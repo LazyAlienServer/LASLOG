@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.probe.ProbeMapper">
+    <resultMap id="projectView" type="org.las.log.probe.ProbeModels$ProjectView">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="visibility" javaType="org.las.log.probe.ProbeModels$Visibility"/>
+            <arg column="lifecycle" javaType="java.lang.String"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="changed_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+            <arg column="metadata" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="applicationView" type="org.las.log.probe.ProbeModels$ApplicationView">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID"/>
+            <arg column="server_id" javaType="java.util.UUID"/>
+            <arg column="applicant_id" javaType="java.util.UUID"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="statement" javaType="java.lang.String"/>
+            <arg column="review_note" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="invitation" type="org.las.log.probe.ProbeModels$Invitation">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID"/>
+            <arg column="capacity" javaType="_int"/>
+            <arg column="redeemed" javaType="_int"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <!-- Same explicit predicate as the OSS DSL. A result/count must not omit this fragment. -->
+    <sql id="readable">
+        p.suspended = false AND pr.lifecycle IN ('ACTIVE','ARCHIVED')
+        AND (pr.expires_at IS NULL OR pr.expires_at &gt; #{q.now})
+        AND (p.platform_admin OR (p.platform_member AND
+             (pr.visibility = 'MEMBER_VISIBLE' OR EXISTS (
+                SELECT 1 FROM probe.project_members pm WHERE pm.project_id=pr.id
+                 AND pm.principal_id=p.id AND pm.active)))
+             OR (pr.visitor_admission AND EXISTS (
+                SELECT 1 FROM probe.visitor_grants vg WHERE vg.project_id=pr.id AND vg.principal_id=p.id
+                  AND NOT vg.revoked AND (vg.valid_until IS NULL OR vg.valid_until &gt; #{q.now}))))
+        <if test="q.lifecycle != null">AND pr.lifecycle = #{q.lifecycle}</if>
+        <if test="q.contains != null">AND position(#{q.contains} in pr.name) &gt; 0</if>
+    </sql>
+    <select id="projects" resultMap="projectView" useCache="false">
+        SELECT pr.id,pr.name,pr.visibility,pr.lifecycle,pr.version,pr.changed_at,pr.expires_at,pr.metadata::text
+          FROM probe.projects pr JOIN probe.principals p ON p.id=#{q.actor}
+         WHERE <include refid="readable"/>
+        <if test="q.after != null">
+          AND (pr.changed_at,pr.id) &lt; (#{q.after.changedAt},#{q.after.id})
+        </if>
+         ORDER BY pr.changed_at DESC,pr.id DESC LIMIT #{q.limit}
+    </select>
+    <select id="projectCount" resultType="_long" useCache="false">
+        SELECT count(*) FROM probe.projects pr JOIN probe.principals p ON p.id=#{q.actor}
+         WHERE <include refid="readable"/>
+    </select>
+    <select id="applications" resultMap="applicationView" useCache="false">
+        SELECT a.id,a.server_id,a.applicant_id,a.state,a.statement,a.review_note
+          FROM probe.applications a JOIN probe.principals p ON p.id=#{actor}
+         WHERE NOT p.suspended AND (a.applicant_id=p.id OR p.platform_admin OR EXISTS (
+            SELECT 1 FROM probe.server_admins sa WHERE sa.server_id=a.server_id
+             AND sa.principal_id=p.id AND sa.active)) ORDER BY a.id
+    </select>
+    <select id="lockInvitation" resultMap="invitation" useCache="false" flushCache="true">
+        SELECT id,capacity,redeemed,expires_at FROM probe.invitations WHERE id=#{id} FOR UPDATE
+    </select>
+    <insert id="insertRedemption">
+        INSERT INTO probe.redemptions(id,invitation_id,principal_id) VALUES (#{id},#{invitation},#{principal})
+    </insert>
+    <select id="redeemed" resultType="_boolean" useCache="false">
+        SELECT EXISTS (SELECT 1 FROM probe.redemptions WHERE invitation_id=#{invitation} AND principal_id=#{principal})
+    </select>
+    <update id="incrementRedemption">
+        UPDATE probe.invitations SET redeemed=redeemed+1 WHERE id=#{invitation}
+    </update>
+    <select id="claimIdentity" resultType="java.util.UUID" affectData="true" flushCache="true" useCache="false">
+        INSERT INTO probe.identity_links(id,mode,minecraft_uuid,owner_id)
+        VALUES (#{id},'OFFLINE',#{minecraftUuid},#{owner}) ON CONFLICT DO NOTHING RETURNING id
+    </select>
+    <update id="rename">
+        UPDATE probe.projects SET name=#{name},version=version+1 WHERE id=#{project} AND version=#{version}
+    </update>
+    <insert id="audit">INSERT INTO probe.audit(id,operation,target_id) VALUES (#{id},'PROBE',#{target})</insert>
+    <insert id="outbox">INSERT INTO probe.outbox(id,operation,target_id) VALUES (#{id},'PROBE',#{target})</insert>
+    <select id="lockPending" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT id FROM probe.outbox WHERE state='PENDING' ORDER BY id LIMIT #{limit} FOR UPDATE SKIP LOCKED
+    </select>
+    <update id="markClaimed">UPDATE probe.outbox SET state='CLAIMED' WHERE id=#{job}</update>
+</mapper>

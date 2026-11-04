@@ -1,0 +1,99 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { principalId, serverId } from '../fixtures/servers'
+import { acceptanceFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
+
+async function identity(page: Page, administrator = false) {
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture', businessPermissions: { admin: true } } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator, revision: '0' } } }))
+}
+test('split spaces keep five navigation entries and no business forms on the dashboard', async ({ page }) => {
+  await identity(page)
+  await page.goto('/workspace')
+  const navigation = page.getByRole('navigation', { name: '主要导航', exact: true })
+  await expect(navigation.getByRole('link')).toHaveCount(5)
+  await expect(navigation.getByRole('link', { name: '我的', exact: true })).toHaveAttribute('href', '/me/profile')
+  await expect(navigation.getByRole('link', { name: '管理', exact: true })).toHaveAttribute('href', '/manage/servers')
+  await expect(page.getByRole('button', { name: '明确提交平台治理' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '读取服务器管理列表' })).toHaveCount(0)
+  await navigation.getByRole('link', { name: '我的', exact: true }).click()
+  await expect(page).toHaveURL(/\/me\/profile$/)
+  await expect(page.getByRole('navigation', { name: '个人空间导航' })).toBeVisible()
+})
+test('identity token claims never open platform administration and entry outages remain unknown', async ({ page }) => {
+  await identity(page)
+  let commands = 0
+  page.on('request', request => { if (request.method() === 'POST') commands++ })
+  await page.goto('/admin/members')
+  await expect(page.getByRole('heading', { name: '此页面需要平台管理员权限' })).toBeVisible()
+  await expect(page.getByLabel('治理目标的 LAS LOG 主体引用')).toHaveCount(0)
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '访问状态暂不可用' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '先完成平台入站' })).toHaveCount(0)
+  expect(commands).toBe(0)
+})
+test('unentered identity sees onboarding instead of fabricated empty server results', async ({ page }) => {
+  await identity(page)
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, administrator: false, revision: null } } }))
+  await page.goto('/servers')
+  await expect(page.getByRole('heading', { name: '先完成平台入站' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '前往入站', exact: true })).toHaveAttribute('href', '/onboarding')
+  await expect(page.getByRole('button', { name: '读取服务器列表' })).toHaveCount(0)
+})
+test('participant tile opens checked dynamic details without accepting rules or submitting applications', async ({ page }) => {
+  await identity(page)
+  let previews = 0; let commands = 0
+  page.on('request', request => { if (request.method() === 'POST') commands++ })
+  await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
+  await page.route(`**/api/v1/servers/${serverId}/preview`, route => { previews++; return route.fulfill({ headers: { ETag: '"v3"' }, json: previewFixture() }) })
+  await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: acceptanceFixture() } }))
+  await page.goto('/servers')
+  await page.getByRole('button', { name: '读取服务器列表', exact: true }).click()
+  await page.locator('.server-tile').click()
+  await expect(page).toHaveURL(new RegExp(`/servers/${serverId}$`))
+  await expect(page.getByText('禁止破坏他人建筑。', { exact: false })).toBeVisible()
+  expect(previews).toBe(1); expect(commands).toBe(0)
+})
+test('unknown or invalid detail selection never fetches arbitrary server private data', async ({ page }) => {
+  await identity(page)
+  let reads = 0
+  await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: { qualificationOwnerAvailable: false, items: [] } } }))
+  await page.route(`**/api/v1/servers/${serverId}/preview`, route => { reads++; return route.abort() })
+  await page.goto(`/servers/${serverId}`)
+  await expect(page.getByRole('button', { name: '读取可预览服务器' })).toBeVisible()
+  expect(reads).toBe(0)
+  await page.goto('/servers/not-a-uuid')
+  await expect(page.getByRole('heading', { name: '服务器引用无效' })).toBeVisible()
+  expect(reads).toBe(0)
+})
+test('gateway and reconciliation pages show actual read-only results and outage is never healthy', async ({ page }) => {
+  await identity(page, true)
+  let reads = 0; let commands = 0
+  page.on('request', request => { if (request.method() === 'POST') commands++ })
+  await page.route('**/api/v1/admin/gateways', route => { reads++; return route.fulfill({ json: { data: [{ gatewayId: serverId, name: '<script>gateway</script>', state: 'ACTIVE', revision: '3', serverIds: [serverId] }] } }) })
+  await page.route('**/api/v1/admin/sso-reconciliation/status', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
+  await page.goto('/admin/gateways')
+  await page.getByRole('button', { name: '读取网关列表' }).click()
+  await page.getByRole('button', { name: '检查 <script>gateway</script>', exact: true }).click()
+  await expect(page.getByText('已读版本 3', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: '读取此范围的游戏执行状态' })).toBeVisible()
+  expect(reads).toBe(1)
+  await page.goto('/admin/operations')
+  await page.getByRole('button', { name: '检查 SSO 对账状态' }).click()
+  await expect(page.getByText('SSO 对账状态暂不可用', { exact: false })).toBeVisible()
+  await expect(page.getByText('本次读取未报告上述异常', { exact: false })).toHaveCount(0)
+  expect(commands).toBe(0)
+})
+test('split workspace remains readable on mobile and desktop with keyboard and reduced motion', async ({ page }, testInfo) => {
+  await identity(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [width, height] of [[1440, 1000], [375, 812], [812, 375]]) {
+    await page.setViewportSize({ width: width!, height: height! })
+    await page.goto('/workspace')
+    await expect(page.getByRole('heading', { name: '欢迎，Fixture' })).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath(`workspace-${width}.png`), fullPage: true })
+    await page.addStyleTag({ content: ':root { font-size: 24px; }' })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})

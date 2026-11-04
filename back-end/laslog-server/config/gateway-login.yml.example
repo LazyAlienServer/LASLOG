@@ -1,0 +1,16 @@
+# Explicit policy inputs for the default-disabled W09-B slice. Review lifetimes for your runtime.
+# No example timeout is a selected production default. Combine with gateway.yml.example.
+laslog:
+  gateway:
+    login:
+      enabled: true
+      profile-base-uri: https://api.minecraftservices.com/minecraft/profile/lookup/name/
+      profile-timeout: ${LASLOG_PROFILE_TIMEOUT}
+      profile-validity: ${LASLOG_PROFILE_VALIDITY}
+      attempt-validity: ${LASLOG_ATTEMPT_VALIDITY}
+      pending-connection-validity: ${LASLOG_PENDING_CONNECTION_VALIDITY}
+      maximum-profile-concurrency: ${LASLOG_PROFILE_CONCURRENCY}
+      maximum-open-connections: ${LASLOG_GATEWAY_OPEN_CONNECTIONS}
+      maintenance-interval: ${LASLOG_GATEWAY_LOGIN_MAINTENANCE_INTERVAL}
+      maintenance-batch: ${LASLOG_GATEWAY_LOGIN_MAINTENANCE_BATCH}
+      development-loopback-profile-http: false

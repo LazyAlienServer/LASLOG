@@ -1,0 +1,9 @@
+# Direct current-target admission only. Default-disabled; supply explicit deployment-reviewed bounds.
+# Requires gateway/login/binding plus current SSO query integration and stored browser confirmations.
+# No Join Pass key, secret, issuance or consumption settings exist.
+laslog:
+  gateway:
+    admission:
+      enabled: ${LASLOG_GATEWAY_ADMISSION_ENABLED:false}
+      decision-validity: ${LASLOG_GATEWAY_ADMISSION_DECISION_VALIDITY}
+      maximum-operations-per-connection: ${LASLOG_GATEWAY_ADMISSION_MAXIMUM_OPERATIONS_PER_CONNECTION}

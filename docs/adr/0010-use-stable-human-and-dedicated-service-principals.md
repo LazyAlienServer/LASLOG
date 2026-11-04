@@ -15,5 +15,7 @@ LAS LOG binds every person's business authority to the immutable SSO subject, ne
 ## Consequences
 
 - SSO identity tokens may carry stable subject, authentication time, and authentication-assurance claims, but LAS LOG still resolves all business authority locally.
-- Platform-administrator assignment or revocation, forced owner removal, each approval adding an owner, permanent-deletion initiation, and changes to backup, audit-retention, or deletion-ledger policy require recent authentication and the required MFA assurance.
+- Platform-administrator assignment/revocation, forced owner removal, each approval adding an owner, permanent-deletion initiation, and changes to backup/audit-retention/deletion-ledger policy require recent SSO password authentication. ADR-0023 removes the MFA requirement, not these freshness or business-authorization checks.
 - Every service principal has independent credentials, capability limits, rotation, revocation, and audit identity; it cannot sign in to the human management interface or impersonate a user.
+
+[ADR-0033](0033-use-laslog-managed-single-gateway-credentials.md)/[W09-A](../w09-gateway-service-credentials-contract.md) now implements per-gateway single random credentials with independent keyed verification storage,immediate old-key replacement,terminal revocation,server scopes and local current-generation transaction checks. Human management uses `platform.gateway.manage` and recent initiating-login password;the stateless service chain explicitly avoids browser session-ID/identity changes. This supplies no human token role or gameplay admission.

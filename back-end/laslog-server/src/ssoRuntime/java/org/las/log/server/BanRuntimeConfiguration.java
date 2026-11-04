@@ -1,0 +1,18 @@
+package org.las.log.server;
+
+import java.time.Clock;
+import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.identity.access.*;
+import org.las.log.identity.session.*;
+import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.server.infrastructure.*;
+import org.springframework.context.annotation.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
+@Configuration(proxyBeanMethods=false)
+@ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
+@Import(BanController.class)
+public class BanRuntimeConfiguration {
+    @Bean BanService bans(BanMapper mapper,BanLifecycle lifecycle,BanPolicy policy,WhitelistApplicationMapper apps,WhitelistReviewMapper reviews,ServerMapper servers,ServerAuthority authority,EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SsoAccessProperties query,org.springframework.transaction.PlatformTransactionManager transactions){return new BanService(mapper,lifecycle,policy,apps,reviews,servers,authority,entry,facts,access,sessions,passwords,Clock.systemUTC(),query.issuer(),transactions);}
+    @Bean BanExpiryScheduler banExpiry(BanLifecycle lifecycle,org.las.log.identity.bff.BffProperties policy){return new BanExpiryScheduler(lifecycle,policy.workerInterval(),Math.min(100,policy.workerBatch()));}
+}

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.infrastructure.GatewayMapper">
+    <select id="hasEndpointInventory" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.gateway_endpoint_inventories WHERE gateway_id=#{id})</select>
+    <delete id="removeScope">DELETE FROM laslog.gateway_server_scopes WHERE gateway_id=#{gateway} AND server_id=#{server}</delete>
+    <resultMap id="row" type="org.las.log.gateway.infrastructure.GatewayMapper$Row"><constructor>
+        <arg column="gateway_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="credential_generation" javaType="_long"/>
+        <arg column="digest_key_id" javaType="java.lang.String"/><arg column="credential_digest" javaType="java.lang.String"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="updated_at" javaType="java.time.Instant"/><arg column="revoked_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="receipt" type="org.las.log.gateway.infrastructure.GatewayMapper$Receipt"><constructor>
+        <arg column="fingerprint" javaType="java.lang.String"/><arg column="gateway_id" javaType="java.util.UUID"/>
+        <arg column="result_revision" javaType="_long"/><arg column="result_generation" javaType="_long"/><arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="columns">gateway_id,name,state,revision,credential_generation,digest_key_id,credential_digest,created_at,updated_at,revoked_at</sql>
+    <select id="list" resultMap="row" useCache="false">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals ORDER BY gateway_id LIMIT 101</select>
+    <select id="get" resultMap="row" useCache="false">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals WHERE gateway_id=#{id}</select>
+    <select id="share" resultMap="row" useCache="false" flushCache="true">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals WHERE gateway_id=#{id} FOR SHARE</select>
+    <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals WHERE gateway_id=#{id} FOR UPDATE</select>
+    <insert id="insert">INSERT INTO laslog.gateway_service_principals(<include refid="columns"/>) VALUES(#{id},#{name},#{state},#{revision},#{generation},#{keyId},#{digest},#{createdAt},#{updatedAt},#{revokedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <update id="rotate">UPDATE laslog.gateway_service_principals SET credential_generation=credential_generation+1,revision=revision+1,digest_key_id=#{keyId},credential_digest=#{digest},updated_at=#{time} WHERE gateway_id=#{id} AND state='ACTIVE' AND revision&lt;9223372036854775807 AND credential_generation&lt;9223372036854775807</update>
+    <update id="revoke">UPDATE laslog.gateway_service_principals SET state='REVOKED',revision=revision+1,digest_key_id=NULL,credential_digest=NULL,updated_at=#{time},revoked_at=#{time} WHERE gateway_id=#{id} AND state='ACTIVE' AND revision&lt;9223372036854775807</update>
+    <update id="advance">UPDATE laslog.gateway_service_principals SET revision=revision+1,updated_at=#{time} WHERE gateway_id=#{id} AND state='ACTIVE' AND revision&lt;9223372036854775807</update>
+    <select id="scopes" resultType="java.util.UUID" useCache="false">SELECT server_id FROM laslog.gateway_server_scopes WHERE gateway_id=#{id} ORDER BY server_id</select>
+    <insert id="addScope">INSERT INTO laslog.gateway_server_scopes(gateway_id,server_id) VALUES(#{id},#{server})</insert>
+    <delete id="clearScopes">DELETE FROM laslog.gateway_server_scopes WHERE gateway_id=#{id}</delete>
+    <select id="lockKey" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) locked</select>
+    <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,gateway_id,result_revision,result_generation,expires_at FROM laslog.gateway_mutation_receipts WHERE actor_id=#{actor} AND operation=#{operation} AND resource_id=#{resource} AND idempotency_key=#{key}</select>
+    <insert id="receiptInsert">INSERT INTO laslog.gateway_mutation_receipts(receipt_id,actor_id,operation,resource_id,idempotency_key,fingerprint,gateway_id,result_revision,result_generation,created_at,expires_at)
+        VALUES(#{receiptId},#{actor},#{operation},#{resource},#{key},#{fingerprint},#{id},#{revision},#{generation},#{time},#{until})</insert>
+</mapper>

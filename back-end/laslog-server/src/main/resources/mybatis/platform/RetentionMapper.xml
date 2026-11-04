@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.retention.infrastructure.RetentionMapper">
+    <resultMap id="shared" type="org.las.log.platform.retention.infrastructure.RetentionMapper$Shared"><constructor>
+        <arg column="anchored" javaType="_int"/><arg column="inbox_deleted" javaType="_int"/><arg column="outbox_deleted" javaType="_int"/><arg column="audits_deleted" javaType="_int"/><arg column="reasons_deleted" javaType="_int"/><arg column="host_deleted" javaType="_int"/><arg column="exports_deleted" javaType="_int"/>
+    </constructor></resultMap>
+    <resultMap id="security" type="org.las.log.platform.retention.infrastructure.RetentionMapper$Security"><constructor><arg column="refresh_deleted" javaType="_int"/><arg column="refresh_receipts_deleted" javaType="_int"/><arg column="sessions_deleted" javaType="_int"/></constructor></resultMap>
+    <resultMap id="aggregate" type="org.las.log.platform.retention.infrastructure.RetentionMapper$Aggregate"><constructor>
+        <arg column="shared_at" javaType="java.time.Instant"/><arg column="security_at" javaType="java.time.Instant"/><arg column="failed_at" javaType="java.time.Instant"/>
+        <arg column="legacy" javaType="_long"/><arg column="due_inbox" javaType="_long"/><arg column="due_audit" javaType="_long"/><arg column="pinned_audit" javaType="_long"/><arg column="due_sessions" javaType="_long"/><arg column="pinned_sessions" javaType="_long"/>
+    </constructor></resultMap>
+    <resultMap id="event" type="org.las.log.platform.retention.infrastructure.RetentionMapper$Event"><constructor>
+        <arg column="event_id" javaType="java.util.UUID"/><arg column="occurred_at" javaType="java.time.Instant"/><arg column="actor_kind" javaType="java.lang.String"/><arg column="actor_issuer" javaType="java.lang.String"/><arg column="actor_subject" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/><arg column="target_id" javaType="java.util.UUID"/><arg column="outcome" javaType="java.lang.String"/><arg column="retain_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="shared" resultMap="shared" useCache="false" flushCache="true" affectData="true">SELECT * FROM laslog.purge_shared_history(#{time},#{limit})</select>
+    <select id="security" resultMap="security" useCache="false" flushCache="true" affectData="true">SELECT * FROM laslog.purge_security_history(#{time},#{limit})</select>
+    <select id="business" resultType="_int" useCache="false" flushCache="true" affectData="true">SELECT laslog.purge_business_text(#{time},#{limit})</select>
+    <resultMap id="businessStatus" type="org.las.log.platform.retention.infrastructure.RetentionMapper$Business"><constructor><arg column="completed_at" javaType="java.time.Instant"/><arg column="due_fields" javaType="_long"/><arg column="protected_fields" javaType="_long"/></constructor></resultMap>
+    <select id="businessStatus" resultMap="businessStatus" useCache="false">SELECT (SELECT completed_at FROM laslog.retention_progress WHERE lane='BUSINESS') completed_at,
+        count(*) FILTER(WHERE has_text AND expires_at&lt;=#{time}) due_fields,count(*) FILTER(WHERE has_text AND expires_at IS NULL) protected_fields FROM laslog.business_text_fields</select>
+    <update id="progress">UPDATE laslog.retention_progress SET completed_at=#{time},deleted_count=deleted_count+#{deleted},anchored_count=anchored_count+#{anchored} WHERE lane=#{lane}</update>
+    <update id="failed">UPDATE laslog.retention_progress SET last_failed_at=#{time} WHERE lane=#{lane}</update>
+    <select id="status" resultMap="aggregate" useCache="false">
+        SELECT (SELECT completed_at FROM laslog.retention_progress WHERE lane='SHARED') shared_at,(SELECT completed_at FROM laslog.retention_progress WHERE lane='SECURITY') security_at,
+            (SELECT max(last_failed_at) FROM laslog.retention_progress) failed_at,
+            (SELECT count(*) FROM laslog.platform_notifications WHERE retention_anchor_at IS NULL) legacy,
+            (SELECT count(*) FROM laslog.platform_notifications WHERE retention_anchor_at&lt;=#{time}-interval '2160 hours') due_inbox,
+            (SELECT count(*) FROM laslog.platform_audit_events WHERE retain_until&lt;=#{time}) due_audit,
+            (SELECT count(*) FROM laslog.platform_audit_events a WHERE a.retain_until&lt;=#{time} AND (EXISTS(SELECT 1 FROM laslog.platform_notification_outbox o WHERE o.event_id=a.event_id) OR EXISTS(SELECT 1 FROM laslog.server_deletion_requests r WHERE r.audit_id=a.event_id AND r.state='EXECUTING'))) pinned_audit,
+            (SELECT count(*) FROM laslog.local_login_sessions WHERE state='ENDED' AND ended_at&lt;=#{time}-interval '2160 hours') due_sessions,
+            (SELECT count(*) FROM laslog.local_login_sessions s WHERE s.state='ENDED' AND s.ended_at&lt;=#{time}-interval '2160 hours' AND (
+                s.process_generation IS NOT DISTINCT FROM(SELECT generation FROM laslog.bff_process_generation WHERE singleton)
+                OR EXISTS(SELECT 1 FROM laslog.session_token_refresh_intents i WHERE i.login_id=s.login_id)
+                OR EXISTS(SELECT 1 FROM laslog.session_authorized_clients c WHERE c.login_id=s.login_id)
+                OR EXISTS(SELECT 1 FROM laslog.token_revocation_jobs j WHERE j.login_id=s.login_id)
+                OR EXISTS(SELECT 1 FROM laslog.local_password_reauthentication p WHERE p.login_id=s.login_id)
+                OR EXISTS(SELECT 1 FROM laslog.platform_host_claims h WHERE h.login_id=s.login_id AND h.state IN('BOUND','HOST_CONFIRMED','ACTIVATED')))) pinned_sessions
+    </select>
+    <select id="events" resultMap="event" useCache="false">SELECT event_id,occurred_at,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,retain_until
+        FROM laslog.platform_audit_events WHERE occurred_at&gt;=#{from} AND occurred_at&lt;#{until} AND retain_until&gt;#{time}
+        <if test="action != null">AND action=#{action}</if> ORDER BY occurred_at,event_id LIMIT 1001</select>
+    <insert id="export">INSERT INTO laslog.audit_export_receipts VALUES(#{id},#{issuer},#{subject},#{fromAt},#{untilAt},#{action,jdbcType=VARCHAR},#{reason},#{rows},#{sha256},#{createdAt},#{retainUntil})</insert>
+</mapper>

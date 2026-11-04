@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.WhitelistApplicationMapper">
+    <resultMap id="row" type="org.las.log.server.infrastructure.WhitelistApplicationMapper$Row"><constructor>
+        <arg column="application_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="acceptance_id" javaType="java.util.UUID"/><arg column="rules_id" javaType="java.util.UUID"/><arg column="rules_version" javaType="_long"/>
+        <arg column="statement" javaType="java.lang.String"/><arg column="source" javaType="java.lang.String"/><arg column="submitted_at" javaType="java.time.Instant"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="end_reason" javaType="java.lang.String"/>
+        <arg column="renewal_entitlement_id" javaType="java.util.UUID"/><arg column="submitted_expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="receipt" type="org.las.log.server.infrastructure.WhitelistApplicationMapper$Receipt"><constructor><arg column="fingerprint" javaType="java.lang.String"/><arg column="application_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
+    <select id="get" resultMap="row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE application_id=#{id}</select>
+    <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.whitelist_applications WHERE application_id=#{id} FOR UPDATE</select>
+    <select id="own" resultMap="row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE principal_id=#{principal} AND server_id=#{server} ORDER BY submitted_at DESC,application_id DESC LIMIT 100</select>
+    <select id="pending" resultMap="row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE principal_id=#{principal} AND server_id=#{server} AND state='SUBMITTED'</select>
+    <select id="pendingRenewal" resultMap="row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE renewal_entitlement_id=#{entitlement} AND state='SUBMITTED'</select>
+    <resultMap id="renewalOutcome" type="org.las.log.server.infrastructure.WhitelistApplicationMapper$RenewalOutcome"><constructor>
+        <arg column="application_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="original_entitlement_id" javaType="java.util.UUID"/><arg column="entitlement_id" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="renewalOutcome" resultMap="renewalOutcome" useCache="false">SELECT * FROM laslog.whitelist_renewal_outcomes WHERE application_id=#{application}</select>
+    <insert id="insertRenewalOutcome">INSERT INTO laslog.whitelist_renewal_outcomes VALUES(#{applicationId},#{principalId},#{serverId},#{originalEntitlementId},#{entitlementId},#{mode},#{revision},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <select id="pendingFor" resultMap="row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE principal_id=#{principal} AND state='SUBMITTED' ORDER BY server_id,application_id</select>
+    <select id="withdrawalCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '24 hours' FROM laslog.whitelist_applications a WHERE principal_id=#{principal} AND server_id=#{server} AND state='WITHDRAWN' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='WITHDRAWAL' AND s.source_id=a.application_id)</select>
+    <insert id="insert">INSERT INTO laslog.whitelist_applications(application_id,principal_id,server_id,acceptance_id,rules_id,rules_version,statement,source,submitted_at,state,revision,ended_at,end_reason,renewal_entitlement_id,submitted_expires_at)
+        VALUES(#{id},#{principalId},#{serverId},#{acceptanceId},#{rulesId},#{rulesVersion},#{statement},#{source},#{submittedAt},#{state},#{revision},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{endReason,jdbcType=VARCHAR},#{renewalEntitlementId,jdbcType=OTHER},#{submittedExpiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <update id="end">UPDATE laslog.whitelist_applications SET state=#{state},revision=revision+1,ended_at=#{time},end_reason=#{reason} WHERE application_id=#{id} AND state='SUBMITTED'</update>
+    <select id="lockKey" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) locked</select>
+    <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,application_id,expires_at FROM laslog.whitelist_submission_receipts WHERE principal_id=#{principal} AND server_id=#{server} AND idempotency_key=#{key}</select>
+    <insert id="receiptInsert">INSERT INTO laslog.whitelist_submission_receipts VALUES(#{principal},#{server},#{key},#{fingerprint},#{application},#{time},#{until})</insert>
+    <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
+        VALUES(#{event},'SYSTEM',#{issuer},NULL,'WHITELIST_APPLICATION_CLOSED',#{application},'SUCCEEDED',#{reason},CAST(#{event} AS text),#{time},#{until})</insert>
+</mapper>

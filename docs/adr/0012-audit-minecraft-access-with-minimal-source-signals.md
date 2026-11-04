@@ -14,8 +14,8 @@ LAS LOG permits one SSO principal to authorize multiple concurrent offline Minec
 
 ## Consequences
 
-- Each record identifies the SSO subject, server, gateway connection, premium or offline mode, observed UUID and username, allow or deny reason, non-secret challenge or pass reference, connection times, and disconnect reason when known. Passwords, cookies, complete links, and bearer credentials are never logged.
+- Each record identifies the SSO subject,server,gateway connection,premium/offline mode,observed UUID/name,decision/reason,non-secret challenge/operation reference,connection times and known disconnect reason. Passwords,cookies,complete links and bearer credentials are never logged. ADR-0035 removes pass references from new direct admissions.
 - Full IP addresses are access-restricted and retained for at most 30 days. Access records, random browser-session markers, and minimized network characteristics are retained for 90 days; confirmed security incidents retain their necessary evidence for two years.
 - Source signals support account-session views, anomaly detection, user notification, and investigation, but do not silently become authorization rules.
 - Users may view and end their own Minecraft connections. Server administrators may view and end connections only within their server and must provide an audited reason; platform administrators may act across servers.
-- LAS LOG imposes no fixed per-account concurrency limit and does not automatically ban unusual concurrency. Join-pass issuance is rate-limited, while new sources and abnormal concurrency produce user notifications or administrator alerts using operationally configured thresholds.
+- LAS LOG imposes no fixed per-account concurrency limit and does not automatically ban unusual concurrency. Confirmation/admission requests have explicit operational limits;new sources and abnormal concurrency produce notifications/alerts at configured thresholds.

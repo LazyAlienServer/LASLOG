@@ -1,5 +1,23 @@
 # 平台准入与邀请
 
+[W07-P](w07-business-text-retention-contract.md) V36在必需root后保留启动增加独立BUSINESS lane、完成后激活；精确来源待办／共享邀请保护，仅清合资格历史文字摘要，不改成员当前权限或键结果墓碑。普通probe-only默认及独立台账开通恢复义务保留；837本地JVM／SDK／BFF／host验证此边界，非完整生产恢复，下文release为历史。
+
+V35／[W07-O](w07-retention-audit-export-contract.md)扩展启动门槛：验证独立root重放后，按固定截止对账可清共享安全保留，再激活业务；安全依赖保留并聚合可见，不代表全平台或生产恢复放行。平台专属普通CSV／明确状态纳入当前822项／145unit+145browser本地边界，下文更早release为历史。
+
+V34／[W07-N](w07-server-deletion-contract.md)在业务入站激活前要求显式独立台账配置并完成服务器root重放。用户选择现有PG服务的独立备份数据库，不强制第二实例；台账缺失／身份错／落后／前缀不完整阻启动，不能关删除设置绕恢复。普通探针模式无台账依赖。[操作规程](server-deletion-operations.md)；798 JVM／SDK／BFF／host零跳过及141unit+141browser验证本地边界，不证明生产整实例恢复／保留或真实SSO。下文更早release为历史。
+
+当前[W07-L](w07-member-invitation-entitlements-contract.md)（2026-10-20）在[K独立来源模型](w07-multiple-entitlements-contract.md)上实现单人成员邀请可选服务器附加。签发1–10服须原login近期密码／理由确认／检查版本，接收须逐服当前规则明确确认。成员、本人接受、独立MEMBER_INVITATION来源、名额及必需审计通知同事务。验证邀请后仅可按用途读取附加可用服规则，含未入站拟成员，不扩大一般内容／服务器受众。保已是成员不消耗及已兑换历史不复活。V32／`w07-l1`41定义，753后端／SDK／BFF／host零跳过及133unit+132browser通过。下文W05快照边界为历史；游戏／真实SSO／保留仍开。
+
+本地W05-A–H交付invite/host-admin-inbox-access/profile/逐人scopedassignment与原子邀请快照，无seed。[最新H](w05-scoped-invitation-contract.md)记录396项零skip、340PG+6Linux/front52+50；actualowner/serverrules/futurecleanup/Windows-SSO待，W05未整体完。
+
+[C](w05-administrator-governance-contract.md)普通任免/lastusable，[E](w05-access-governance-contract.md)preview暂停恢复降级/现platformcleanup同tx；futureowner精确登记participant/证明complete才角色，registry非absentdomain实现。暂停保identity关系拒protecteduse/恢复不复活ended/再promotion新invite。
+
+[D](w05-notification-contract.md)recent100/read/admin积压含E安全kind，暂停保notice但不可读至恢复。[W07-M](w07-whitelist-reminders-contract.md)新增本人全局普通偏好／当前白名单并集提示，不改入站或安全生命周期通知；通用内容／分页／保留仍开，DELIVEREDinbox非read。
+
+[F](w05-profile-contract.md)/[ADR0027](adr/0027-own-profile-fields-are-laslog-owned.md)本人可选displayName64/bio500codepoint，私有ownAPI/可replaceclear/与SSOusername-sub-authority分开。strongIfMatch/sharedrevision受治理变化冲突，audit无旧新text，无publiclookup/avatar/contact。
+
+[G](w05-visitor-assignment-contract.md)逐principal-capability-scope-expiry独立record/resourceownerdoublegate、member升降保留。[H](w05-scoped-invitation-contract.md)新增`SCOPED_VISITOR`：1–10条sealed不可变capability/resource/绝对期限，普通admin签发须原login近期密码，明确兑换原子建立独立assignment。回放只返回历史不续期、不复活endedgrant；撤销/到期link只阻未来兑换。actualowner当前absent使scoped签发不可用，snapshot/grant metadata非ALLOW；member/basic不附visitorgrant，成员邀请服务器权益仍由未来领域实现。
+
 ## 边界
 
 - SSO 负责账号注册、凭据、认证和全局账号生命周期。
@@ -58,6 +76,7 @@
 - 平台成员、服务器访问、项目成员和管理权限是相互独立的事实，除明确规则外互不推导。
 - 有效平台成员可读取普通已发布的平台/服务器内容、作品和可见投票，但不能因此投票、读取项目私有内容、草稿、审计或执行管理操作。
 - 服务器资格是成员邀请唯一可附带的普通服务器能力；每台服务器的资格独立，可到期/移除，并要求接受当前服务器规则。
+- 附加成员邀请签发须原login15分钟近期密码、必填理由确认及精确已检查server版本。逐服当前规则接受与成员／全部独立来源原子提交；封禁／待审／归档／到期／旧确认／失败使首次兑换整体拒绝且不耗名额。已有访客来源不覆盖不转换，普通接收不加密码；已是成员仍不消耗、不领取附加授予。
 
 ## 访客转正式成员
 
@@ -103,4 +122,3 @@
 - `SERVER_VISITOR`：仅针对明确选择的服务器获得申请/访问资格。
 
 预设只是创建辅助，不是角色。链接存储不可变能力快照；后续预设变化不影响已存在链接或分配；兑换后的逐项调整都产生明确历史。
-

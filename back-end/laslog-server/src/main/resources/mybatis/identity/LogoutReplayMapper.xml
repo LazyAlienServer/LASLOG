@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.identity.session.infrastructure.persistence.LogoutReplayMapper">
+    <resultMap id="replay" type="org.las.log.identity.session.infrastructure.persistence.LogoutReplayMapper$ReplayRow">
+        <constructor>
+            <arg column="content_digest" javaType="java.lang.String"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="lease_id" javaType="java.util.UUID"/>
+            <arg column="lease_until" javaType="java.time.Instant"/>
+            <arg column="retain_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <insert id="insert">
+        INSERT INTO laslog.oidc_logout_replay(issuer,registration_id,jti,content_digest,state,retain_until)
+        VALUES (#{key.issuer},#{key.registrationId},#{key.jti},#{digest},'READY',#{retainUntil})
+        ON CONFLICT DO NOTHING
+    </insert>
+    <select id="lock" resultMap="replay" useCache="false" flushCache="true">
+        SELECT content_digest,state,lease_id,lease_until,retain_until FROM laslog.oidc_logout_replay
+        WHERE issuer=#{issuer} AND registration_id=#{registrationId} AND jti=#{jti} FOR UPDATE
+    </select>
+    <update id="claim">
+        UPDATE laslog.oidc_logout_replay SET state='RUNNING',lease_id=#{leaseId},lease_until=#{leaseUntil},
+            retain_until=GREATEST(retain_until,#{retainUntil}),completed_at=NULL
+        WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}
+    </update>
+    <update id="finish">
+        UPDATE laslog.oidc_logout_replay SET state=CASE WHEN #{success} THEN 'SUCCEEDED' ELSE 'READY' END,
+            completed_at=CASE WHEN #{success} THEN #{time} ELSE NULL END,lease_id=NULL,lease_until=NULL
+        WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}
+            AND state='RUNNING' AND lease_id=#{leaseId} AND lease_until &gt; #{time}
+    </update>
+</mapper>

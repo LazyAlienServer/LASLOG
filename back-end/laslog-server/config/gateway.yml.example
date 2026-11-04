@@ -1,0 +1,11 @@
+# Explicit opt-in; combine with reviewed BFF/onboarding configuration for human management.
+# Supply an independent random 32-byte base64 digest key; never reuse the SSO client secret.
+laslog:
+  gateway:
+    enabled: true
+    active-digest-key-id: ${LASLOG_GATEWAY_ACTIVE_DIGEST_KEY_ID}
+    digest-keys:
+      gateway-v1: ${LASLOG_GATEWAY_DIGEST_KEY_V1}
+    development-loopback-http: false
+# Set LASLOG_GATEWAY_ACTIVE_DIGEST_KEY_ID=gateway-v1 for the mapping above.
+# External TLS termination must use the separately reviewed trusted-host/proxy configuration.

@@ -1,0 +1,10 @@
+# Default-disabled. Requires gateway service identity/login;admission must carry executionVersion.
+# Supply deployment-reviewed bounds explicitly. Wait<=20s,batch<=100,concurrency<=64.
+laslog:
+  gateway:
+    execution:
+      enabled: ${LASLOG_GATEWAY_EXECUTION_ENABLED:false}
+      maximum-wait: ${LASLOG_GATEWAY_EXECUTION_MAXIMUM_WAIT}
+      check-interval: ${LASLOG_GATEWAY_EXECUTION_CHECK_INTERVAL}
+      maximum-concurrent-polls: ${LASLOG_GATEWAY_EXECUTION_MAXIMUM_CONCURRENT_POLLS}
+      maximum-batch: ${LASLOG_GATEWAY_EXECUTION_MAXIMUM_BATCH}

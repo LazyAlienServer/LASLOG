@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.BanMapper">
+ <resultMap id="ban" type="org.las.log.server.infrastructure.BanMapper$Ban"><constructor>
+  <arg column="ban_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="creator_id" javaType="java.util.UUID"/><arg column="reason" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="ending_actor_id" javaType="java.util.UUID"/><arg column="ending_reason" javaType="java.lang.String"/><arg column="email_status" javaType="java.lang.String"/>
+ </constructor></resultMap>
+ <resultMap id="appeal" type="org.las.log.server.infrastructure.BanMapper$Appeal"><constructor>
+  <arg column="appeal_id" javaType="java.util.UUID"/><arg column="ban_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="statement" javaType="java.lang.String"/><arg column="submitted_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="reviewer_id" javaType="java.util.UUID"/><arg column="note" javaType="java.lang.String"/>
+ </constructor></resultMap>
+ <resultMap id="receipt" type="org.las.log.server.infrastructure.BanMapper$Receipt"><constructor><arg column="fingerprint" javaType="java.lang.String"/><arg column="id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
+ <select id="ban" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE ban_id=#{id}</select>
+ <select id="lockBan" resultMap="ban" useCache="false" flushCache="true">SELECT * FROM laslog.server_bans WHERE ban_id=#{id} FOR UPDATE</select>
+ <select id="history" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE principal_id=#{principal} AND server_id=#{server} ORDER BY created_at DESC,ban_id DESC LIMIT 100</select>
+ <select id="storedActive" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE principal_id=#{principal} AND server_id=#{server} AND state='ACTIVE'</select>
+ <select id="due" resultMap="ban" useCache="false">SELECT * FROM laslog.server_bans WHERE state='ACTIVE' AND expires_at&lt;=#{time} ORDER BY server_id,ban_id LIMIT #{limit}</select>
+ <insert id="insertBan">INSERT INTO laslog.server_bans VALUES(#{banId},#{principalId},#{serverId},#{creatorId},#{reason},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state},#{revision},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{endingActorId,jdbcType=OTHER},#{endingReason,jdbcType=VARCHAR},#{emailStatus})</insert>
+ <update id="endBan">UPDATE laslog.server_bans SET state=#{state},revision=revision+1,ended_at=#{time},ending_actor_id=#{actor,jdbcType=OTHER},ending_reason=#{reason,jdbcType=VARCHAR} WHERE ban_id=#{id} AND state='ACTIVE'</update>
+ <select id="appeal" resultMap="appeal" useCache="false">SELECT * FROM laslog.server_ban_appeals WHERE appeal_id=#{id}</select>
+ <select id="lockAppeal" resultMap="appeal" useCache="false" flushCache="true">SELECT * FROM laslog.server_ban_appeals WHERE appeal_id=#{id} FOR UPDATE</select>
+ <select id="pending" resultMap="appeal" useCache="false">SELECT * FROM laslog.server_ban_appeals WHERE ban_id=#{ban} AND state='SUBMITTED'</select>
+ <select id="appeals" resultMap="appeal" useCache="false">SELECT * FROM laslog.server_ban_appeals WHERE ban_id=#{ban} ORDER BY submitted_at DESC,appeal_id DESC LIMIT 100</select>
+ <select id="queue" resultMap="appeal" useCache="false">SELECT * FROM laslog.server_ban_appeals WHERE server_id=#{server} AND state='SUBMITTED' ORDER BY submitted_at,appeal_id LIMIT 100</select>
+ <select id="appealCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.server_ban_appeals WHERE ban_id=#{ban} AND state IN ('REJECTED','WITHDRAWN')</select>
+ <insert id="insertAppeal">INSERT INTO laslog.server_ban_appeals VALUES(#{appealId},#{banId},#{principalId},#{serverId},#{statement},#{submittedAt},#{state},#{revision},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{reviewerId,jdbcType=OTHER},#{note,jdbcType=VARCHAR})</insert>
+ <update id="endAppeal">UPDATE laslog.server_ban_appeals SET state=#{state},revision=revision+1,ended_at=#{time},reviewer_id=#{reviewer,jdbcType=OTHER},note=#{note,jdbcType=VARCHAR} WHERE appeal_id=#{id} AND state='SUBMITTED'</update>
+ <select id="banReceipt" resultMap="receipt" useCache="false">SELECT fingerprint,ban_id AS id,expires_at FROM laslog.server_ban_receipts WHERE actor_id=#{actor} AND server_id=#{server} AND idempotency_key=#{key}</select>
+ <insert id="insertBanReceipt">INSERT INTO laslog.server_ban_receipts VALUES(#{actor},#{server},#{key},#{fingerprint},#{id},#{time},#{until})</insert>
+ <select id="appealReceipt" resultMap="receipt" useCache="false">SELECT fingerprint,appeal_id AS id,expires_at FROM laslog.server_appeal_receipts WHERE principal_id=#{principal} AND ban_id=#{ban} AND idempotency_key=#{key}</select>
+ <insert id="insertAppealReceipt">INSERT INTO laslog.server_appeal_receipts VALUES(#{principal},#{ban},#{key},#{fingerprint},#{id},#{server},#{time},#{until})</insert>
+ <update id="advanceGate">UPDATE laslog.platform_authority_gate SET revision=revision+1 WHERE singleton</update>
+ <insert id="audit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until) VALUES(#{event},CASE WHEN CAST(#{subject,jdbcType=OTHER} AS uuid) IS NULL THEN 'SYSTEM' ELSE 'HUMAN' END,#{issuer},#{subject,jdbcType=OTHER},#{action},#{target},'SUCCEEDED',#{code},CAST(#{event} AS text),#{time},#{until})</insert>
+</mapper>

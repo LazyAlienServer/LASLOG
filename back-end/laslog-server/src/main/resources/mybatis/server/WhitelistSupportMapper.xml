@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.WhitelistSupportMapper">
+    <resultMap id="source" type="org.las.log.server.infrastructure.WhitelistSupportMapper$Source"><constructor>
+        <arg column="entitlement_id" javaType="java.util.UUID"/><arg column="eligibility" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
+        <arg column="expires_at" javaType="java.time.Instant"/><arg column="supported_from" javaType="java.time.Instant"/><arg column="supported_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="revision" resultType="java.lang.Long" useCache="false">SELECT revision FROM laslog.whitelist_support_heads WHERE principal_id=#{principal} AND server_id=#{server}</select>
+    <select id="sources" resultMap="source" useCache="false">
+        SELECT e.entitlement_id,e.eligibility,e.revision,e.expires_at,s.supported_from,least(s.supported_until,e.expires_at) AS supported_until
+        FROM laslog.whitelist_support_sources s JOIN laslog.whitelist_entitlements e USING(entitlement_id,principal_id,server_id)
+        JOIN laslog.platform_profiles p USING(principal_id)
+        WHERE s.principal_id=#{principal} AND s.server_id=#{server} AND e.state='ACTIVE' AND e.revision=s.entitlement_revision
+            AND e.created_at&lt;=#{time} AND (e.expires_at IS NULL OR e.expires_at&gt;#{time})
+            AND s.supported_from&lt;=#{time} AND (s.supported_until IS NULL OR s.supported_until&gt;#{time})
+            AND ((e.eligibility='MEMBER' AND p.member) OR (e.eligibility='VISITOR' AND EXISTS(
+                SELECT 1 FROM laslog.visitor_access_assignments a WHERE a.principal_id=e.principal_id AND a.scope_id=e.server_id
+                    AND a.capability='server.access.qualify' AND a.state='ACTIVE' AND a.created_at&lt;=#{time} AND (a.expires_at IS NULL OR a.expires_at&gt;#{time}))
+                AND NOT EXISTS(SELECT 1 FROM laslog.visitor_access_assignments a WHERE a.principal_id=e.principal_id AND a.scope_id=e.server_id AND a.capability='server.access.qualify' AND a.state='ACTIVE' AND a.created_at&gt;#{time})))
+        ORDER BY e.entitlement_id LIMIT 101
+    </select>
+</mapper>

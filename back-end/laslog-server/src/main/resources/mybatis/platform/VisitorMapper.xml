@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.visitor.infrastructure.VisitorMapper">
+    <resultMap id="row" type="org.las.log.platform.visitor.infrastructure.VisitorMapper$Row"><constructor>
+        <idArg column="assignment_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="capability" javaType="java.lang.String"/><arg column="scope_type" javaType="java.lang.String"/><arg column="scope_id" javaType="java.util.UUID"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="ended_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="domains" resultType="string" useCache="false">SELECT scope_type FROM laslog.visitor_resource_domains ORDER BY scope_type</select>
+    <select id="list" resultMap="row" useCache="false">SELECT * FROM laslog.visitor_access_assignments WHERE principal_id=#{principal} ORDER BY created_at,assignment_id LIMIT 101</select>
+    <select id="find" resultMap="row" useCache="false">SELECT * FROM laslog.visitor_access_assignments WHERE assignment_id=#{id}</select>
+    <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.visitor_access_assignments WHERE assignment_id=#{id} FOR UPDATE</select>
+    <insert id="insert">INSERT INTO laslog.visitor_access_assignments(assignment_id,principal_id,capability,scope_type,scope_id,created_at,expires_at,state)
+        VALUES(#{id},#{principalId},#{capability},#{scopeType},#{scopeId},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},'ACTIVE')</insert>
+    <update id="expiry">UPDATE laslog.visitor_access_assignments SET expires_at=#{expires,jdbcType=TIMESTAMP_WITH_TIMEZONE},revision=revision+1 WHERE assignment_id=#{id} AND state='ACTIVE'</update>
+    <update id="end">UPDATE laslog.visitor_access_assignments SET state=#{state},ended_at=#{time},revision=revision+1 WHERE assignment_id=#{id} AND state='ACTIVE'</update>
+    <select id="due" resultMap="row" useCache="false">SELECT * FROM laslog.visitor_access_assignments WHERE state='ACTIVE' AND expires_at &lt;= #{time} ORDER BY expires_at,assignment_id LIMIT #{limit}</select>
+    <select id="scope" resultMap="row" useCache="false">SELECT * FROM laslog.visitor_access_assignments WHERE principal_id=#{principal} AND capability=#{capability} AND scope_id=#{scope} ORDER BY assignment_id</select>
+    <insert id="change">INSERT INTO laslog.visitor_assignment_changes(event_id,assignment_id,principal_id,actor_issuer,actor_subject,action,
+        before_expires_at,after_expires_at,reason,authority_revision,occurred_at,retain_until)
+        VALUES(#{id},#{assignmentId},#{principalId},#{issuer},#{subject,jdbcType=OTHER},#{action},#{beforeExpiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},
+        #{afterExpiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{reason},#{revision},#{time},#{retainUntil})</insert>
+    <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_issuer,actor_subject,actor_kind,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
+        VALUES(#{id},#{issuer},NULL,'SYSTEM','VISITOR_ASSIGNMENT_EXPIRED',#{assignmentId},'SUCCEEDED','EXPIRATION',#{id},#{time},#{retainUntil})</insert>
+</mapper>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.persistence.MyBatisFixtureMapper">
+    <resultMap id="row" type="org.las.log.persistence.MyBatisFixtureMapper$Row">
+        <constructor>
+            <idArg column="id" javaType="java.util.UUID"/>
+            <arg column="changed_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="state" javaType="org.las.log.persistence.MyBatisFixtureMapper$State"/>
+            <arg column="note" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <sql id="columns">id, changed_at, expires_at, version, state, note</sql>
+    <insert id="insert">
+        INSERT INTO laslog.mybatis_fixture (<include refid="columns"/>)
+        VALUES (#{id},#{changedAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{version},#{state},#{note})
+    </insert>
+    <select id="find" resultMap="row" useCache="false">
+        SELECT <include refid="columns"/> FROM laslog.mybatis_fixture WHERE id=#{id}
+    </select>
+    <select id="lock" resultMap="row" useCache="false" flushCache="true">
+        SELECT <include refid="columns"/> FROM laslog.mybatis_fixture WHERE id=#{id} FOR UPDATE
+    </select>
+    <update id="update">
+        UPDATE laslog.mybatis_fixture SET note=#{note},version=version+1 WHERE id=#{id} AND version=#{version}
+    </update>
+    <select id="insertReturning" resultType="java.util.UUID" affectData="true" flushCache="true" useCache="false">
+        INSERT INTO laslog.mybatis_fixture (<include refid="columns"/>)
+        VALUES (#{id},#{changedAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{version},#{state},#{note})
+        RETURNING id
+    </select>
+</mapper>

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.identity.session.infrastructure.persistence.RevocationTaskMapper">
+    <resultMap id="task" type="org.las.log.identity.session.infrastructure.persistence.RevocationTaskMapper$Task">
+        <constructor>
+            <idArg column="task_id" javaType="java.util.UUID"/>
+            <arg column="registration_id" javaType="java.lang.String"/><arg column="issuer" javaType="java.lang.String"/>
+            <arg column="client_id" javaType="java.lang.String"/><arg column="token_hint" javaType="java.lang.String"/>
+            <arg column="digest_key_id" javaType="java.lang.String"/><arg column="token_digest" javaType="java.lang.String"/>
+            <arg column="encryption_generation" javaType="java.util.UUID"/><arg column="key_id" javaType="java.lang.String"/>
+            <arg column="nonce" javaType="_byte[]"/><arg column="ciphertext" javaType="_byte[]"/>
+            <arg column="state" javaType="java.lang.String"/><arg column="attempts" javaType="_int"/>
+            <arg column="next_attempt_at" javaType="java.time.Instant"/><arg column="lease_id" javaType="java.util.UUID"/>
+            <arg column="lease_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="source" type="org.las.log.identity.session.infrastructure.persistence.RevocationTaskMapper$Source">
+        <constructor>
+            <idArg column="job_id" javaType="java.util.UUID"/><arg column="login_id" javaType="java.util.UUID"/>
+            <arg column="registration_id" javaType="java.lang.String"/><arg column="issuer" javaType="java.lang.String"/>
+            <arg column="sso_client_id" javaType="java.lang.String"/>
+            <arg column="process_generation" javaType="java.util.UUID"/><arg column="key_id" javaType="java.lang.String"/>
+            <arg column="nonce" javaType="_byte[]"/><arg column="ciphertext" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+    <sql id="columns">task_id,registration_id,issuer,client_id,token_hint,digest_key_id,token_digest,
+        encryption_generation,key_id,nonce,ciphertext,state,attempts,next_attempt_at,lease_id,lease_until</sql>
+    <select id="lockMaintenanceMarker" resultType="boolean" useCache="false" flushCache="true">
+        SELECT singleton FROM laslog.bff_process_generation WHERE singleton=true FOR UPDATE
+    </select>
+    <select id="shareMaintenanceMarker" resultType="boolean" useCache="false" flushCache="true">
+        SELECT singleton FROM laslog.bff_process_generation WHERE singleton=true FOR SHARE
+    </select>
+    <select id="lockDedup" resultType="boolean" useCache="false" flushCache="true">
+        SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{context}, 817235)) AS locked) scope_lock
+    </select>
+    <select id="find" resultMap="task" useCache="false" flushCache="true">
+        SELECT <include refid="columns"/> FROM laslog.token_revocation_tasks WHERE registration_id=#{registration}
+        AND issuer=#{issuer} AND client_id=#{client} AND token_hint=#{hint} AND digest_key_id=#{key} AND token_digest=#{digest}
+    </select>
+    <insert id="insert">
+        INSERT INTO laslog.token_revocation_tasks(<include refid="columns"/>,accepted_at)
+        VALUES (#{task.taskId},#{task.registrationId},#{task.issuer},#{task.clientId},#{task.tokenHint},#{task.digestKeyId},
+            #{task.tokenDigest},#{task.encryptionGeneration},#{task.keyId},#{task.nonce},#{task.ciphertext},'PENDING',0,
+            #{time},NULL,NULL,#{time}) ON CONFLICT DO NOTHING
+    </insert>
+    <select id="lockSource" resultMap="source" useCache="false" flushCache="true">
+        SELECT j.job_id,j.login_id,j.registration_id,s.issuer,s.sso_client_id,j.process_generation,j.key_id,j.nonce,j.ciphertext
+        FROM laslog.token_revocation_jobs j JOIN laslog.local_login_sessions s ON s.login_id=j.login_id
+        WHERE j.task_id IS NULL AND j.state='PENDING' AND j.import_next_at &lt;= #{time}
+        ORDER BY j.accepted_at,j.job_id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+    </select>
+    <update id="postponeSource">
+        UPDATE laslog.token_revocation_jobs SET import_next_at=#{time},import_code=#{code} WHERE job_id=#{job} AND task_id IS NULL
+    </update>
+    <update id="linkSource">UPDATE laslog.token_revocation_jobs SET task_id=#{task} WHERE job_id=#{job} AND task_id IS NULL</update>
+    <select id="lockDue" resultMap="task" useCache="false" flushCache="true">
+        SELECT <include refid="columns"/> FROM laslog.token_revocation_tasks
+        WHERE (state='PENDING' AND next_attempt_at &lt;= #{time}) OR (state='RUNNING' AND lease_until &lt;= #{time})
+        ORDER BY next_attempt_at,task_id LIMIT 1 FOR UPDATE SKIP LOCKED
+    </select>
+    <select id="lockTask" resultMap="task" useCache="false" flushCache="true">
+        SELECT <include refid="columns"/> FROM laslog.token_revocation_tasks WHERE task_id=#{id} FOR UPDATE
+    </select>
+    <update id="claim">
+        UPDATE laslog.token_revocation_tasks SET state='RUNNING',attempts=attempts+1,lease_id=#{lease},lease_until=#{until}
+        WHERE task_id=#{id}
+    </update>
+    <update id="result">
+        UPDATE laslog.token_revocation_tasks SET state=#{state},result_code=#{code},next_attempt_at=#{next},
+            lease_id=NULL,lease_until=NULL,
+            completed_at=CASE WHEN #{state}='PENDING' THEN NULL ELSE #{time} END,
+            retain_until=#{retain,jdbcType=TIMESTAMP_WITH_TIMEZONE},secret_retain_until=#{secretUntil,jdbcType=TIMESTAMP_WITH_TIMEZONE},
+            key_id=CASE WHEN #{state}='ACKNOWLEDGED' THEN NULL ELSE key_id END,
+            nonce=CASE WHEN #{state}='ACKNOWLEDGED' THEN NULL ELSE nonce END,
+            ciphertext=CASE WHEN #{state}='ACKNOWLEDGED' THEN NULL ELSE ciphertext END
+        WHERE task_id=#{id} AND state='RUNNING' AND lease_id=#{lease} AND lease_until &gt; #{time}
+    </update>
+    <update id="exhaust">
+        UPDATE laslog.token_revocation_tasks SET state='FAILED',result_code='ATTEMPTS_EXHAUSTED',lease_id=NULL,lease_until=NULL,
+            completed_at=#{time},retain_until=#{retain},secret_retain_until=#{secretUntil} WHERE task_id=#{id}
+    </update>
+    <update id="propagate">
+        UPDATE laslog.token_revocation_jobs j SET state=t.state,completed_at=t.completed_at,retain_until=t.retain_until,
+            key_id=CASE WHEN t.ciphertext IS NULL THEN NULL ELSE j.key_id END,
+            nonce=CASE WHEN t.ciphertext IS NULL THEN NULL ELSE j.nonce END,
+            ciphertext=CASE WHEN t.ciphertext IS NULL THEN NULL ELSE j.ciphertext END
+        FROM laslog.token_revocation_tasks t WHERE j.task_id=t.task_id AND t.task_id=#{id} AND j.job_id=#{job}
+            AND t.state IN ('ACKNOWLEDGED','FAILED')
+    </update>
+    <update id="eraseFailedSources">
+        UPDATE laslog.token_revocation_jobs SET key_id=NULL,nonce=NULL,ciphertext=NULL WHERE job_id IN (
+            SELECT j.job_id FROM laslog.token_revocation_jobs j JOIN laslog.token_revocation_tasks t ON t.task_id=j.task_id
+            WHERE j.state='FAILED' AND j.ciphertext IS NOT NULL AND t.secret_retain_until &lt;= #{time}
+            ORDER BY j.job_id LIMIT #{limit} FOR UPDATE OF j SKIP LOCKED)
+    </update>
+    <update id="syncSources">
+        UPDATE laslog.token_revocation_jobs j SET state=t.state,completed_at=t.completed_at,retain_until=t.retain_until,
+            key_id=CASE WHEN t.ciphertext IS NULL THEN NULL ELSE j.key_id END,
+            nonce=CASE WHEN t.ciphertext IS NULL THEN NULL ELSE j.nonce END,
+            ciphertext=CASE WHEN t.ciphertext IS NULL THEN NULL ELSE j.ciphertext END
+        FROM laslog.token_revocation_tasks t WHERE j.task_id=t.task_id AND j.state='PENDING' AND t.state IN ('ACKNOWLEDGED','FAILED')
+            AND j.job_id IN (SELECT s.job_id FROM laslog.token_revocation_jobs s JOIN laslog.token_revocation_tasks r ON r.task_id=s.task_id
+                WHERE s.state='PENDING' AND r.state IN ('ACKNOWLEDGED','FAILED') ORDER BY s.job_id LIMIT #{limit} FOR UPDATE OF s SKIP LOCKED)
+    </update>
+    <update id="eraseFailedTasks">
+        UPDATE laslog.token_revocation_tasks SET key_id=NULL,nonce=NULL,ciphertext=NULL WHERE task_id IN (
+            SELECT task_id FROM laslog.token_revocation_tasks WHERE state='FAILED' AND ciphertext IS NOT NULL
+                AND secret_retain_until &lt;= #{time} ORDER BY task_id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    </update>
+    <delete id="deleteSources">
+        DELETE FROM laslog.token_revocation_jobs WHERE job_id IN (SELECT job_id FROM laslog.token_revocation_jobs
+            WHERE state IN ('ACKNOWLEDGED','FAILED') AND ciphertext IS NULL AND retain_until &lt;= #{time}
+            ORDER BY job_id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    </delete>
+    <delete id="deleteTasks">
+        DELETE FROM laslog.token_revocation_tasks WHERE task_id IN (SELECT t.task_id FROM laslog.token_revocation_tasks t
+            WHERE t.state IN ('ACKNOWLEDGED','FAILED') AND t.ciphertext IS NULL AND t.retain_until &lt;= #{time}
+            AND NOT EXISTS(SELECT 1 FROM laslog.token_revocation_jobs j WHERE j.task_id=t.task_id)
+            ORDER BY t.task_id LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    </delete>
+    <delete id="deleteReplay">
+        DELETE FROM laslog.oidc_logout_replay WHERE (issuer,registration_id,jti) IN (
+            SELECT issuer,registration_id,jti FROM laslog.oidc_logout_replay WHERE state='SUCCEEDED' AND retain_until &lt;= #{time}
+            ORDER BY retain_until,issuer,registration_id,jti LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+    </delete>
+    <delete id="deleteGuards">
+        DELETE FROM laslog.oidc_session_logout_guards WHERE (issuer,registration_id,sid) IN (
+            SELECT g.issuer,g.registration_id,g.sid FROM laslog.oidc_session_logout_guards g WHERE g.revoked_until &lt;= #{time}
+            AND NOT EXISTS(SELECT 1 FROM laslog.local_login_sessions s WHERE s.issuer=g.issuer
+                AND s.sso_registration_id=g.registration_id AND s.sso_sid=g.sid AND s.state='ACTIVE')
+            ORDER BY g.revoked_until,g.issuer,g.registration_id,g.sid LIMIT #{limit} FOR UPDATE OF g SKIP LOCKED)
+    </delete>
+</mapper>

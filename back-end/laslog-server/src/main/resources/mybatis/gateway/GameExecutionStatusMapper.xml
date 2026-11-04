@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper">
+    <resultMap id="counts" type="org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper$Counts"><constructor><arg column="pending" javaType="_long"/><arg column="applied" javaType="_long"/><arg column="unattributed" javaType="_long"/></constructor></resultMap>
+    <select id="gameExecutionCounts" resultMap="counts" useCache="false">
+        SELECT count(*) FILTER(WHERE x.state='PENDING') AS pending,count(*) FILTER(WHERE x.state='APPLIED') AS applied,
+            CASE WHEN #{kind} IN('PRINCIPAL','PRINCIPAL_TARGET') THEN (SELECT count(*) FROM laslog.gateway_execution_commands u WHERE u.state='PENDING' AND NOT EXISTS(SELECT 1 FROM laslog.gateway_execution_subjects s WHERE s.connection_id=u.connection_id)) ELSE 0 END AS unattributed
+        FROM laslog.gateway_execution_commands x
+        WHERE CASE #{kind}
+            WHEN 'BAN' THEN x.source_type='BAN' AND x.source_id=#{id}
+            WHEN 'SERVER' THEN x.target_id=#{id}
+            WHEN 'GATEWAY' THEN x.gateway_id=#{id}
+            WHEN 'PRINCIPAL' THEN EXISTS(SELECT 1 FROM laslog.gateway_execution_subjects s WHERE s.connection_id=x.connection_id AND s.principal_id=#{id})
+            WHEN 'PRINCIPAL_TARGET' THEN (x.target_id=#{target,jdbcType=OTHER} OR x.target_id IS NULL) AND EXISTS(SELECT 1 FROM laslog.gateway_execution_subjects s WHERE s.connection_id=x.connection_id AND s.principal_id=#{id})
+            ELSE false END
+    </select>
+</mapper>

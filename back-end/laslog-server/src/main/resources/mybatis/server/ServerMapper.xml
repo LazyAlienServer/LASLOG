@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.ServerMapper">
+    <resultMap id="row" type="org.las.log.server.infrastructure.ServerMapper$Row"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="application_intake" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
+        <arg column="current_rules_id" javaType="java.util.UUID"/><arg column="rules_version" javaType="_long"/><arg column="created_at" javaType="java.time.Instant"/><arg column="updated_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="rules" type="org.las.log.server.infrastructure.ServerMapper$Rules"><constructor>
+        <arg column="rules_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="version" javaType="_long"/>
+        <arg column="body" javaType="java.lang.String"/><arg column="publisher_principal_id" javaType="java.util.UUID"/><arg column="published_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="assignment" type="org.las.log.server.infrastructure.ServerMapper$Assignment"><constructor>
+        <arg column="assignment_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="ended_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="link" type="org.las.log.server.infrastructure.ServerMapper$Link"><constructor><arg column="label" javaType="java.lang.String"/><arg column="url" javaType="java.lang.String"/></constructor></resultMap>
+    <resultMap id="receipt" type="org.las.log.server.infrastructure.ServerMapper$Receipt"><constructor><arg column="fingerprint" javaType="java.lang.String"/><arg column="server_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
+    <sql id="notSuppressed">NOT EXISTS(SELECT 1 FROM laslog.server_suppression_roots d WHERE d.server_id=laslog.managed_servers.server_id) AND NOT EXISTS(SELECT 1 FROM laslog.server_deletion_requests d WHERE d.server_id=laslog.managed_servers.server_id AND d.state IN('EXECUTING','DELETED'))</sql>
+    <select id="get" resultMap="row" useCache="false">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/></select>
+    <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR UPDATE</select>
+    <select id="share" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR SHARE</select>
+    <select id="managed" resultMap="row" useCache="false">SELECT s.* FROM laslog.managed_servers s WHERE (#{platform}
+        OR EXISTS(SELECT 1 FROM laslog.server_administrator_assignments a WHERE a.server_id=s.server_id AND a.principal_id=#{principal} AND a.state='ACTIVE'
+            AND a.created_at &lt;= #{time} AND (a.expires_at IS NULL OR a.expires_at&gt;#{time})))
+        AND NOT EXISTS(SELECT 1 FROM laslog.server_suppression_roots d WHERE d.server_id=s.server_id)
+        AND NOT EXISTS(SELECT 1 FROM laslog.server_deletion_requests d WHERE d.server_id=s.server_id AND d.state IN('EXECUTING','DELETED')) ORDER BY s.server_id LIMIT 101</select>
+    <insert id="insert">INSERT INTO laslog.managed_servers(server_id,name,summary,state,application_intake,revision,current_rules_id,rules_version,created_at,updated_at)
+        VALUES(#{id},#{name},#{summary,jdbcType=VARCHAR},#{state},#{intake},#{revision},#{rulesId,jdbcType=OTHER},#{rulesVersion},#{createdAt},#{updatedAt})</insert>
+    <update id="profile">UPDATE laslog.managed_servers SET name=#{name},summary=#{summary,jdbcType=VARCHAR},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
+    <update id="advance">UPDATE laslog.managed_servers SET revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
+    <update id="intake">UPDATE laslog.managed_servers SET application_intake=#{intake},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
+    <select id="rules" resultMap="rules" useCache="false">SELECT * FROM laslog.server_rule_revisions WHERE rules_id=#{id}</select>
+    <insert id="insertRules">INSERT INTO laslog.server_rule_revisions(rules_id,server_id,version,body,publisher_principal_id,published_at) VALUES(#{id},#{serverId},#{version},#{body},#{publisher},#{publishedAt})</insert>
+    <update id="currentRules">UPDATE laslog.managed_servers SET current_rules_id=#{rules},rules_version=#{version},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
+    <select id="links" resultMap="link" useCache="false">SELECT label,url FROM laslog.server_resource_links WHERE server_id=#{id} ORDER BY position</select>
+    <delete id="clearLinks">DELETE FROM laslog.server_resource_links WHERE server_id=#{id}</delete>
+    <insert id="insertLinks">INSERT INTO laslog.server_resource_links(server_id,position,label,url) VALUES
+        <foreach collection="links" item="link" index="index" separator=",">(#{id},#{index},#{link.label},#{link.url})</foreach></insert>
+    <select id="assignments" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE server_id=#{server} ORDER BY created_at,assignment_id LIMIT 101</select>
+    <select id="assignment" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE assignment_id=#{id}</select>
+    <select id="lockAssignment" resultMap="assignment" useCache="false" flushCache="true">SELECT * FROM laslog.server_administrator_assignments WHERE assignment_id=#{id} FOR UPDATE</select>
+    <select id="effective" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE server_id=#{server} AND principal_id=#{principal} AND state='ACTIVE'
+        AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time})</select>
+    <insert id="insertAssignment">INSERT INTO laslog.server_administrator_assignments(assignment_id,server_id,principal_id,created_at,expires_at,state,ended_at)
+        VALUES(#{id},#{serverId},#{principalId},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <update id="end">UPDATE laslog.server_administrator_assignments SET state=#{state},ended_at=#{time} WHERE assignment_id=#{id} AND state='ACTIVE'</update>
+    <select id="activeFor" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE principal_id=#{principal} AND state='ACTIVE' ORDER BY server_id,assignment_id</select>
+    <select id="due" resultMap="assignment" useCache="false">SELECT * FROM laslog.server_administrator_assignments WHERE state='ACTIVE' AND expires_at&lt;=#{time} ORDER BY server_id,assignment_id LIMIT #{limit}</select>
+    <insert id="history">INSERT INTO laslog.server_administrator_changes(event_id,assignment_id,server_id,principal_id,actor_kind,actor_issuer,actor_subject,action,reason,occurred_at,retain_until)
+        VALUES(#{id},#{assignmentId},#{serverId},#{principalId},#{actorKind},#{issuer},#{subject,jdbcType=OTHER},#{action},#{reason},#{time},#{until})</insert>
+    <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
+        VALUES(#{id},'SYSTEM',#{issuer},NULL,CASE WHEN #{action}='EXPIRED' THEN 'SERVER_ADMINISTRATOR_EXPIRED' ELSE 'SERVER_ADMINISTRATOR_ENDED' END,#{serverId},'SUCCEEDED',#{reason},CAST(#{id} AS text),#{time},#{until})</insert>
+    <select id="lockKey" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) locked</select>
+    <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,server_id,expires_at FROM laslog.server_creation_receipts WHERE actor_id=#{actor} AND idempotency_key=#{key}</select>
+    <insert id="receiptInsert">INSERT INTO laslog.server_creation_receipts(actor_id,idempotency_key,fingerprint,server_id,created_at,expires_at) VALUES(#{actor},#{key},#{fingerprint},#{server},#{time},#{until})</insert>
+</mapper>

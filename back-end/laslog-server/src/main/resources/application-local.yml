@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:54330/laslog
+    username: laslog
+    password: local-only-laslog
+
+server:
+  address: 127.0.0.1
+  port: 8090
+  servlet:
+    session:
+      cookie:
+        name: laslog_local
+        secure: false

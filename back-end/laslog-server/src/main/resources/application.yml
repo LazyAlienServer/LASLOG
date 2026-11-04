@@ -1,0 +1,71 @@
+spring:
+  application:
+    name: laslog-server
+  datasource:
+    url: ${LASLOG_DB_URL}
+    username: ${LASLOG_DB_USER}
+    password: ${LASLOG_DB_PASSWORD}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-null-for-primitives: true
+      fail-on-trailing-tokens: true
+      accept-float-as-int: false
+    mapper:
+      allow-coercion-of-scalars: false
+
+server:
+  address: ${LASLOG_BIND_ADDRESS:127.0.0.1}
+  port: ${LASLOG_PORT:8090}
+  forward-headers-strategy: none
+  servlet:
+    session:
+      cookie:
+        name: __Host-laslog_session
+        path: /
+        http-only: true
+        secure: true
+        same-site: lax
+
+mybatis:
+  mapper-locations: classpath*:mybatis/**/*.xml
+  configuration:
+    cache-enabled: false
+    local-cache-scope: STATEMENT
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+laslog:
+  gateway:
+    enabled: ${LASLOG_GATEWAY_ENABLED:false}
+  onboarding:
+    enabled: ${LASLOG_ONBOARDING_ENABLED:false}
+  bff:
+    enabled: ${LASLOG_BFF_ENABLED:false}
+  security-state:
+    enabled: ${LASLOG_SECURITY_STATE_ENABLED:false}
+  sso-access:
+    enabled: ${LASLOG_SSO_ACCESS_ENABLED:false}
+    issuer: ${LASLOG_SSO_ISSUER:}
+    query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI:}
+    client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID:}
+    client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET:}
+    timeout: PT2S
+  sso-reconciliation:
+    enabled: ${LASLOG_SSO_RECONCILIATION_ENABLED:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.governance.infrastructure.GovernanceMapper">
+    <resultMap id="gate" type="org.las.log.platform.governance.infrastructure.GovernanceMapper$Gate"><constructor>
+        <arg column="initialized" javaType="_boolean"/><arg column="revision" javaType="_long"/>
+    </constructor></resultMap>
+    <resultMap id="profile" type="org.las.log.platform.governance.infrastructure.GovernanceMapper$Profile"><constructor>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/>
+        <arg column="subject" javaType="java.util.UUID"/><arg column="terminal" javaType="_boolean"/>
+        <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/>
+        <arg column="revision" javaType="_long"/><arg column="administrator" javaType="_boolean"/>
+    </constructor></resultMap>
+    <sql id="profileFields">p.principal_id,i.issuer,i.subject,i.terminal,p.member,p.suspended,p.revision,COALESCE(a.active,false) AS administrator</sql>
+    <select id="lockGate" resultMap="gate" useCache="false" flushCache="true">SELECT initialized,revision FROM laslog.platform_authority_gate WHERE singleton FOR UPDATE</select>
+    <select id="administrators" resultMap="profile" useCache="false">
+        SELECT <include refid="profileFields"/> FROM laslog.platform_administrators a
+        JOIN laslog.platform_profiles p USING(principal_id) JOIN laslog.platform_principals i USING(principal_id) ORDER BY p.principal_id
+    </select>
+    <select id="profile" resultMap="profile" useCache="false">
+        SELECT <include refid="profileFields"/> FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+        LEFT JOIN laslog.platform_administrators a USING(principal_id) WHERE p.principal_id=#{id}
+    </select>
+    <insert id="appoint">INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(#{id},true,#{time})
+        ON CONFLICT(principal_id) DO UPDATE SET active=true,established_at=EXCLUDED.established_at WHERE NOT laslog.platform_administrators.active</insert>
+    <update id="revoke">UPDATE laslog.platform_administrators SET active=false WHERE principal_id=#{id} AND active</update>
+    <update id="advanceProfile">UPDATE laslog.platform_profiles SET revision=revision+1 WHERE principal_id=#{id}</update>
+    <update id="advanceGate">UPDATE laslog.platform_authority_gate SET revision=revision+1 WHERE singleton AND initialized</update>
+    <insert id="recordChange">INSERT INTO laslog.platform_administrator_changes(event_id,actor_issuer,actor_subject,target_principal_id,
+        target_issuer,target_subject,before_active,after_active,authority_revision,occurred_at)
+        VALUES(#{id},#{issuer},#{subject},#{target},#{targetIssuer},#{targetSubject},#{before},#{after},#{revision},#{time})</insert>
+    <insert id="recordReason">INSERT INTO laslog.platform_administrator_change_reasons(event_id,reason,retain_until) VALUES(#{event},#{reason},#{until})</insert>
+    <select id="responsibilityDomains" resultType="string" useCache="false">SELECT domain_key FROM laslog.platform_responsibility_domains ORDER BY domain_key</select>
+    <update id="accessState">UPDATE laslog.platform_profiles SET member=#{member},suspended=#{suspended},revision=revision+1 WHERE principal_id=#{id}</update>
+    <insert id="recordAccessChange">INSERT INTO laslog.platform_access_changes(event_id,actor_issuer,actor_subject,target_principal_id,action,
+        before_member,after_member,before_suspended,after_suspended,authority_revision,impact_digest,reason,occurred_at,retain_until)
+        VALUES(#{id},#{issuer},#{subject},#{target},#{action},#{beforeMember},#{afterMember},#{beforeSuspended},#{afterSuspended},#{revision},#{impactDigest},#{reason},#{time},#{retainUntil})</insert>
+</mapper>

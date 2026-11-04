@@ -1,0 +1,22 @@
+# Use a protected external copy with SPRING_CONFIG_ADDITIONAL_LOCATION.
+# hostToolJar is non-web, does not migrate, and never starts session custody.
+# OS adapter is selected at runtime; no build/profile OS setting.
+# Linux also requires external LASLOG_HOST_AUDIT_PATH (absolute, root-provisioned
+# regular file, root-owned, 0600 or root:laslog-recovery 0660, chattr +a).
+# Windows requires the separately provisioned LASLOG-Recovery Event Log.
+laslog:
+  host-tool:
+    enabled: true
+  sso-access:
+    enabled: true
+    issuer: ${LASLOG_SSO_ISSUER}
+    query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI}
+    client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID}
+    client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET}
+    timeout: ${LASLOG_SSO_ACCESS_TIMEOUT}
+  security-state:
+    enabled: false
+    active-key-id: ${LASLOG_CUSTODY_ACTIVE_KEY_ID}
+    token-keys:
+      current: ${LASLOG_CUSTODY_CURRENT_KEY}
+      # Match the BFF's active ID and retained keys externally.

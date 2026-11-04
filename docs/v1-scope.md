@@ -6,9 +6,12 @@ Deliver the first usable LAS LOG release around SSO-backed identity, Minecraft a
 
 ## Included
 
+V1 does not require MFA. Existing step-up gates use recent SSO password authentication under [ADR-0023](adr/0023-use-password-reauthentication-without-mfa-in-v1.md), without changing business authority, host confirmation or audit requirements.
+
 - SSO sign-in and account-state integration
 - Personal LAS LOG profile
 - Minecraft identity-link and account-state display
+- Gateway-verified premium Minecraft identity and configurable restricted Paper/Limbo waiting for binding and offline browser authentication
 - Server whitelist application and management
 - Server-scoped bans, access decisions, and active-session management
 - Project creation, membership, roles, ownership, archive, suspension, and permanent deletion

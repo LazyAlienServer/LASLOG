@@ -1,0 +1,11 @@
+import type { ApplicationDetail, OwnApplications } from '../../app/utils/whitelist-applications'
+import type { ReviewPreview } from '../../app/utils/whitelist-review'
+import { applicationFixture, applicationsFixture } from './whitelist-applications'
+import { entitlementId, reviewerId } from './whitelist-review'
+export const replacementId = 'cc254809-8807-48df-b3be-8b849d233bc9'
+export function renewalOverview(): OwnApplications { const expiry = new Date(Date.now() + 7 * 86400000).toISOString(); return { ...applicationsFixture(), intake: 'OPEN', activeEntitlementIds: [entitlementId], renewalCandidates: [{ entitlementId, revision: '0', expiresAt: expiry, windowOpensAt: new Date(Date.parse(expiry) - 30 * 86400000).toISOString() }] } }
+export function renewalFixture(state: ApplicationDetail['state'] = 'SUBMITTED', mode: 'EXTENDED' | 'REPLACED' = 'EXTENDED'): ApplicationDetail {
+  const source = renewalOverview().renewalCandidates[0]!; const submittedAt = new Date(Date.now() - 3600000).toISOString(); const endedAt = state === 'SUBMITTED' ? null : new Date(Date.now() - 1800000).toISOString(); const approved = state === 'APPROVED'; const result = mode === 'EXTENDED' ? entitlementId : replacementId
+  return { ...applicationFixture(), source: 'MEMBER_SELF', state, revision: state === 'SUBMITTED' ? '0' : '1', submittedAt, endedAt, endReason: state === 'SUBMITTED' ? null : state === 'WITHDRAWN' ? 'VOLUNTARY_WITHDRAWAL' : state === 'CLOSED' ? 'ENTITLEMENT_ENDED' : approved ? 'APPLICATION_APPROVED' : 'APPLICATION_REJECTED', renewal: { entitlementId, submittedExpiresAt: source.expiresAt }, review: approved || state === 'REJECTED' ? { decision: approved ? 'APPROVE' : 'REJECT', reviewerPrincipalId: reviewerId, reviewedAt: endedAt!, note: approved ? null : 'not ready', selfReview: false, entitlementId: approved ? result : null, actorKind: 'HUMAN', banId: null } : null, renewalOutcome: approved ? { mode, entitlementId: result, revision: mode === 'EXTENDED' ? '1' : '0', expiresAt: null } : null }
+}
+export function renewalPreview(): ReviewPreview { const application = renewalFixture(); return { application, applicantPrincipalId: reviewerId, acceptedRules: '续期提交时的规则。', renewalOriginal: { entitlementId, revision: '0', state: 'ACTIVE', expiresAt: application.renewal!.submittedExpiresAt } } }

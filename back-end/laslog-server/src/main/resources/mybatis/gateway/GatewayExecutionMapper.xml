@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.execution.infrastructure.GatewayExecutionMapper">
+    <resultMap id="command" type="org.las.log.gateway.execution.infrastructure.GatewayExecutionMapper$Command"><constructor>
+        <arg column="command_id" javaType="java.util.UUID"/><arg column="gateway_id" javaType="java.util.UUID"/><arg column="connection_id" javaType="java.util.UUID"/><arg column="native_handle" javaType="java.util.UUID"/>
+        <arg column="target_id" javaType="java.util.UUID"/><arg column="execution_version" javaType="_long"/><arg column="action" javaType="java.lang.String"/><arg column="reason_code" javaType="java.lang.String"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/><arg column="applied_at" javaType="java.time.Instant"/><arg column="ack_active_target" javaType="java.util.UUID"/><arg column="ack_active_version" javaType="java.lang.Long"/>
+    </constructor></resultMap>
+    <resultMap id="counts" type="org.las.log.gateway.execution.infrastructure.GatewayExecutionMapper$Counts"><constructor><arg column="pending" javaType="_long"/><arg column="applied" javaType="_long"/></constructor></resultMap>
+    <insert id="ensureHead">INSERT INTO laslog.gateway_execution_heads SELECT connection_id,gateway_id,native_handle,0 FROM laslog.gateway_game_connections WHERE connection_id=#{connection} ON CONFLICT(connection_id) DO NOTHING</insert>
+    <select id="version" resultType="java.lang.Long" useCache="false">SELECT revision FROM laslog.gateway_execution_heads WHERE connection_id=#{connection}</select>
+    <select id="pending" resultMap="command" useCache="false">SELECT * FROM laslog.gateway_execution_commands WHERE gateway_id=#{gateway} AND state='PENDING' ORDER BY command_order LIMIT #{limit}</select>
+    <select id="command" resultMap="command" useCache="false">SELECT * FROM laslog.gateway_execution_commands WHERE gateway_id=#{gateway} AND command_id=#{id} FOR UPDATE</select>
+    <select id="physicalClosed" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.gateway_physical_closures WHERE gateway_id=#{gateway} AND native_handle=#{handle})</select>
+    <select id="complete" resultType="boolean" affectData="true" useCache="false" flushCache="true">SELECT laslog.complete_gateway_execution(#{gateway},#{id},#{outcome},#{active,jdbcType=OTHER},#{activeVersion,jdbcType=BIGINT})</select>
+    <select id="reconcileClosed" resultType="_int" affectData="true" useCache="false" flushCache="true">WITH selected AS (SELECT x.command_id FROM laslog.gateway_execution_commands x WHERE x.gateway_id=#{gateway} AND x.state='PENDING' AND EXISTS(SELECT 1 FROM laslog.gateway_physical_closures p WHERE p.gateway_id=x.gateway_id AND p.native_handle=x.native_handle) ORDER BY x.command_order LIMIT #{limit} FOR UPDATE SKIP LOCKED)
+        SELECT count(*)::integer FROM selected WHERE laslog.complete_gateway_execution(#{gateway},command_id,'NATIVE_CLOSED',NULL,NULL)</select>
+    <select id="counts" resultMap="counts" useCache="false">SELECT count(*) FILTER(WHERE state='PENDING') AS pending,count(*) FILTER(WHERE state='APPLIED') AS applied FROM laslog.gateway_execution_commands WHERE source_type=#{sourceType} AND source_id=#{source}</select>
+</mapper>

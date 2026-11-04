@@ -1,25 +1,9 @@
 {
+  "files": [],
   "references": [
-    {
-      "path": "./.nuxt/tsconfig.app.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.server.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.shared.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.node.json"
-    },
-    {
-      "path": "tsconfig.vitest.json",
-      "include": [
-        "vitest.config.ts",
-        "**/*"
-      ]
-    }
-  ],
-  // https://nuxt.com/docs/guide/concepts/typescript
-  "files": []
+    { "path": "./.nuxt/tsconfig.app.json" },
+    { "path": "./.nuxt/tsconfig.server.json" },
+    { "path": "./.nuxt/tsconfig.shared.json" },
+    { "path": "./.nuxt/tsconfig.node.json" }
+  ]
 }

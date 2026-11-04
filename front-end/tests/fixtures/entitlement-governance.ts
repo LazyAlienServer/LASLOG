@@ -1,0 +1,8 @@
+import type { EntitlementDetail, GovernanceTarget } from '../../app/utils/entitlement-governance'
+import { principalId, serverId } from './servers'
+import { entitlementId, reviewerId } from './whitelist-review'
+export function governanceTargetFixture(withEntitlement = false): GovernanceTarget { return { principalId, member: true, suspended: false, terminal: false, serverRevision: '3', pendingApplicationId: null, entitlements: withEntitlement ? [directEntitlementFixture()] : [], visitorQualified: false, support: { principalId, serverId, revision: withEntitlement ? '1' : '0', sourceIds: withEntitlement ? [entitlementId] : [], effectiveUntil: null, nextRecheckAt: null } } }
+export function directEntitlementFixture(state: EntitlementDetail['state'] = 'ACTIVE'): EntitlementDetail {
+  const createdAt = '2026-10-14T01:00:00Z'; const endedAt = state === 'ACTIVE' ? null : '2026-10-15T01:00:00Z'
+  return { entitlementId, serverId, principalId, applicationId: null, source: 'DIRECT_GRANT', eligibility: state === 'VISITOR_ACCESS_ENDED' ? 'VISITOR' : 'MEMBER', state, revision: state === 'ACTIVE' ? '0' : '1', createdAt, expiresAt: state === 'EXPIRED' ? endedAt : null, endedAt, grant: { grantorPrincipalId: reviewerId, reason: 'direct member reason', selfGrant: false, grantedAt: createdAt }, ending: state === 'ADMINISTRATIVE_REMOVAL' || state === 'VOLUNTARY_SURRENDER' ? { actorPrincipalId: state === 'VOLUNTARY_SURRENDER' ? principalId : reviewerId, action: state, reason: state === 'ADMINISTRATIVE_REMOVAL' ? 'correction' : null, endedAt: endedAt!, emailStatus: state === 'ADMINISTRATIVE_REMOVAL' ? 'CHANNEL_UNAVAILABLE' : null } : null, invitation: null }
+}

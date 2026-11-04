@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.WhitelistReviewMapper">
+    <update id="advanceGate">UPDATE laslog.platform_authority_gate SET revision=revision+1 WHERE singleton</update>
+    <resultMap id="review" type="org.las.log.server.infrastructure.WhitelistReviewMapper$Review"><constructor>
+        <arg column="application_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="decision" javaType="java.lang.String"/><arg column="reviewer_principal_id" javaType="java.util.UUID"/><arg column="reviewed_at" javaType="java.time.Instant"/>
+        <arg column="note" javaType="java.lang.String"/><arg column="self_review" javaType="_boolean"/><arg column="entitlement_id" javaType="java.util.UUID"/>
+        <arg column="actor_kind" javaType="java.lang.String"/><arg column="ban_id" javaType="java.util.UUID"/>
+    </constructor></resultMap>
+    <resultMap id="entitlement" type="org.las.log.server.infrastructure.WhitelistReviewMapper$Entitlement"><constructor>
+        <arg column="entitlement_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="application_id" javaType="java.util.UUID"/><arg column="source" javaType="java.lang.String"/><arg column="eligibility" javaType="java.lang.String"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/>
+        <arg column="revision" javaType="_long"/><arg column="ended_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="pending" resultMap="org.las.log.server.infrastructure.WhitelistApplicationMapper.row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE server_id=#{server} AND state='SUBMITTED' ORDER BY submitted_at,application_id LIMIT 100</select>
+    <select id="review" resultMap="review" useCache="false">SELECT * FROM laslog.whitelist_application_reviews WHERE application_id=#{application}</select>
+    <insert id="insertReview">INSERT INTO laslog.whitelist_application_reviews(application_id,principal_id,server_id,decision,reviewer_principal_id,reviewed_at,note,self_review,entitlement_id,actor_kind,ban_id) VALUES(#{applicationId},#{principalId},#{serverId},#{decision},#{reviewer,jdbcType=OTHER},#{reviewedAt},#{note,jdbcType=VARCHAR},#{selfReview},#{entitlementId,jdbcType=OTHER},#{actorKind},#{banId,jdbcType=OTHER})</insert>
+    <insert id="insertSystemRejection">INSERT INTO laslog.whitelist_application_reviews VALUES(#{application},#{principal},#{server},'REJECT',NULL,#{time},'SERVER_BANNED',false,NULL,'SYSTEM',#{ban})</insert>
+    <update id="decide">UPDATE laslog.whitelist_applications SET state=#{state},end_reason=#{reason},ended_at=#{time},revision=revision+1 WHERE application_id=#{application} AND state='SUBMITTED'</update>
+    <select id="entitlement" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE entitlement_id=#{id}</select>
+    <select id="lockEntitlement" resultMap="entitlement" useCache="false" flushCache="true">SELECT * FROM laslog.whitelist_entitlements WHERE entitlement_id=#{id} FOR UPDATE</select>
+    <select id="active" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE principal_id=#{principal} AND server_id=#{server} AND state='ACTIVE' AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time}) ORDER BY entitlement_id LIMIT 1</select>
+    <select id="own" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE principal_id=#{principal} AND server_id=#{server} ORDER BY created_at DESC,entitlement_id DESC LIMIT 100</select>
+    <select id="activeFor" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE principal_id=#{principal} AND state='ACTIVE' AND eligibility='MEMBER' ORDER BY server_id,entitlement_id</select>
+    <select id="storedActive" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE principal_id=#{principal} AND server_id=#{server} AND state='ACTIVE' ORDER BY entitlement_id</select>
+    <select id="due" resultMap="entitlement" useCache="false">SELECT * FROM laslog.whitelist_entitlements WHERE state='ACTIVE' AND expires_at&lt;=#{time} ORDER BY server_id,entitlement_id LIMIT #{limit}</select>
+    <insert id="insertEntitlement">INSERT INTO laslog.whitelist_entitlements VALUES(#{id},#{principalId},#{serverId},#{applicationId,jdbcType=OTHER},#{source},#{eligibility},#{createdAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state},#{revision},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <update id="end">UPDATE laslog.whitelist_entitlements SET state=#{state},revision=revision+1,ended_at=#{time} WHERE entitlement_id=#{id} AND state='ACTIVE'</update>
+    <select id="rejectionCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.whitelist_applications a WHERE principal_id=#{principal} AND server_id=#{server} AND state='REJECTED' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='REJECTION' AND s.source_id=a.application_id)</select>
+    <select id="removalCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.whitelist_entitlements e WHERE principal_id=#{principal} AND server_id=#{server} AND state='ADMINISTRATIVE_REMOVAL' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='ADMINISTRATIVE_REMOVAL' AND s.source_id=e.entitlement_id)</select>
+    <insert id="history">INSERT INTO laslog.whitelist_entitlement_changes VALUES(#{id},#{entitlementId},#{principalId},#{serverId},#{actorKind},#{issuer},#{subject,jdbcType=OTHER},#{action},#{time},#{until})</insert>
+    <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
+        VALUES(#{id},'SYSTEM',#{issuer},NULL,CASE WHEN #{action}='EXPIRED' THEN 'WHITELIST_ENTITLEMENT_EXPIRED' ELSE 'WHITELIST_ENTITLEMENT_ENDED' END,#{entitlementId},'SUCCEEDED',CASE WHEN #{action}='EXPIRED' THEN 'EXPIRATION' ELSE #{action} END,CAST(#{id} AS text),#{time},#{until})</insert>
+</mapper>

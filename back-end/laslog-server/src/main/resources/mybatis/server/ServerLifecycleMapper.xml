@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.ServerLifecycleMapper">
+    <select id="pendingDeletion" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.server_deletion_requests WHERE server_id=#{server} AND state IN('WAITING','HELD','EXECUTING'))</select>
+    <update id="advanceGate">UPDATE laslog.platform_authority_gate SET revision=revision+1 WHERE singleton AND initialized</update>
+    <resultMap id="change" type="org.las.log.server.infrastructure.ServerLifecycleMapper$Change"><constructor>
+        <arg column="event_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/>
+        <arg column="actor_principal_id" javaType="java.util.UUID"/><arg column="reason" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
+        <arg column="closed_applications" javaType="_int"/><arg column="email_status" javaType="java.lang.String"/><arg column="occurred_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <update id="transition">UPDATE laslog.managed_servers SET state=#{state},application_intake='PAUSED',revision=revision+1,updated_at=#{time} WHERE server_id=#{server}</update>
+    <select id="pending" resultMap="org.las.log.server.infrastructure.WhitelistApplicationMapper.row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE server_id=#{server} AND state='SUBMITTED' ORDER BY application_id LIMIT 1001</select>
+    <select id="recipients" resultType="java.util.UUID" useCache="false">
+        SELECT principal_id FROM (
+            SELECT principal_id FROM laslog.server_administrator_assignments WHERE server_id=#{server} AND state='ACTIVE' AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time})
+            UNION SELECT principal_id FROM laslog.whitelist_entitlements WHERE server_id=#{server} AND state='ACTIVE'
+            UNION SELECT principal_id FROM laslog.server_bans WHERE server_id=#{server} AND state='ACTIVE'
+            UNION SELECT principal_id FROM laslog.whitelist_applications WHERE server_id=#{server} AND (state='SUBMITTED' OR end_reason='SERVER_ARCHIVED')
+        ) recipients ORDER BY principal_id LIMIT 1001
+    </select>
+    <insert id="insert">INSERT INTO laslog.server_lifecycle_changes VALUES(#{eventId},#{serverId},#{action},#{actorPrincipalId},#{reason},#{revision},#{closedApplications},#{emailStatus},#{occurredAt},#{retainUntil})</insert>
+    <select id="history" resultMap="change" useCache="false">SELECT * FROM laslog.server_lifecycle_changes WHERE server_id=#{server} ORDER BY revision DESC LIMIT 100</select>
+</mapper>

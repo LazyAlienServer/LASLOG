@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.recovery.infrastructure.RecoveryMapper">
+    <resultMap id="gate" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Gate"><constructor><arg column="initialized" javaType="_boolean"/><arg column="revision" javaType="_long"/></constructor></resultMap>
+    <resultMap id="admin" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Administrator"><constructor>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/><arg column="subject" javaType="java.util.UUID"/>
+        <arg column="active" javaType="_boolean"/><arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="terminal" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="claim" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Claim"><constructor>
+        <idArg column="claim_id" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/><arg column="state" javaType="java.lang.String"/>
+        <arg column="issuer" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/>
+        <arg column="host_operator" javaType="java.lang.String"/><arg column="key_id" javaType="java.lang.String"/><arg column="secret_digest" javaType="java.lang.String"/>
+        <arg column="subject" javaType="java.util.UUID"/><arg column="login_id" javaType="java.util.UUID"/><arg column="process_generation" javaType="java.util.UUID"/>
+        <arg column="bound_at" javaType="java.time.Instant"/><arg column="confirmed_at" javaType="java.time.Instant"/><arg column="host_receipt" javaType="java.lang.String"/>
+        <arg column="activated_at" javaType="java.time.Instant"/><arg column="recovery_expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="operation" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Operation"><constructor>
+        <idArg column="operation_id" javaType="java.util.UUID"/><arg column="claim_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/>
+        <arg column="target_principal_id" javaType="java.util.UUID"/><arg column="state" javaType="java.lang.String"/><arg column="reason" javaType="java.lang.String"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="host_operator" javaType="java.lang.String"/><arg column="host_receipt" javaType="java.lang.String"/>
+        <arg column="confirmed_at" javaType="java.time.Instant"/><arg column="applied_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="audit" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Audit"><constructor>
+        <idArg column="event_id" javaType="java.util.UUID"/><arg column="claim_id" javaType="java.util.UUID"/><arg column="operation_id" javaType="java.util.UUID"/>
+        <arg column="phase" javaType="java.lang.String"/><arg column="host_operator" javaType="java.lang.String"/><arg column="issuer" javaType="java.lang.String"/>
+        <arg column="subject" javaType="java.util.UUID"/><arg column="target_principal_id" javaType="java.util.UUID"/><arg column="occurred_at" javaType="java.time.Instant"/>
+        <arg column="host_receipt" javaType="java.lang.String"/><arg column="reason" javaType="java.lang.String"/><arg column="retain_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="lockGate" resultMap="gate" useCache="false" flushCache="true">SELECT initialized,revision FROM laslog.platform_authority_gate WHERE singleton FOR UPDATE</select>
+    <update id="advanceGate">UPDATE laslog.platform_authority_gate SET initialized=#{initialized},revision=revision+1 WHERE singleton</update>
+    <select id="administrators" resultMap="admin" useCache="false">
+        SELECT a.principal_id,i.issuer,i.subject,a.active,p.member,p.suspended,i.terminal FROM laslog.platform_administrators a
+        JOIN laslog.platform_profiles p USING(principal_id) JOIN laslog.platform_principals i USING(principal_id) ORDER BY a.principal_id
+    </select>
+    <select id="claim" resultMap="claim" useCache="false">SELECT * FROM laslog.platform_host_claims WHERE claim_id=#{id}</select>
+    <select id="openClaim" resultMap="claim" useCache="false">SELECT * FROM laslog.platform_host_claims WHERE state IN ('ISSUED','BOUND','HOST_CONFIRMED','ACTIVATED')</select>
+    <select id="lockClaim" resultMap="claim" useCache="false" flushCache="true">SELECT * FROM laslog.platform_host_claims WHERE claim_id=#{id} FOR UPDATE</select>
+    <update id="closeExpired">UPDATE laslog.platform_host_claims SET state='CLOSED' WHERE (state IN ('ISSUED','BOUND','HOST_CONFIRMED') AND expires_at &lt;= #{now}) OR (state='ACTIVATED' AND (mode='BOOTSTRAP' OR recovery_expires_at &lt;= #{now}))</update>
+    <insert id="insertClaim">INSERT INTO laslog.platform_host_claims(claim_id,mode,state,issuer,created_at,expires_at,host_operator,key_id,secret_digest)
+        VALUES(#{id},#{mode},'ISSUED',#{issuer},#{createdAt},#{expiresAt},#{operator},#{keyId},#{digest})</insert>
+    <update id="bind">UPDATE laslog.platform_host_claims SET state='BOUND',subject=#{subject},login_id=#{login},process_generation=#{generation},bound_at=#{now} WHERE claim_id=#{id} AND state='ISSUED'</update>
+    <update id="confirm">UPDATE laslog.platform_host_claims SET state='HOST_CONFIRMED',host_operator=#{operator},host_receipt=#{receipt},confirmed_at=#{now} WHERE claim_id=#{id} AND state='BOUND'</update>
+    <update id="activate">UPDATE laslog.platform_host_claims SET state='ACTIVATED',activated_at=#{now},recovery_expires_at=#{until,jdbcType=TIMESTAMP_WITH_TIMEZONE} WHERE claim_id=#{id} AND state='HOST_CONFIRMED'</update>
+    <update id="close">UPDATE laslog.platform_host_claims SET state='CLOSED' WHERE claim_id=#{id} AND state&lt;&gt;'CLOSED'</update>
+    <insert id="insertAdministrator">INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(#{principal},true,#{now}) ON CONFLICT(principal_id) DO UPDATE SET active=true,established_at=EXCLUDED.established_at</insert>
+    <update id="suspendAdministrator">UPDATE laslog.platform_administrators SET active=false WHERE principal_id=#{principal} AND active</update>
+    <insert id="insertOperation">INSERT INTO laslog.platform_recovery_operations(operation_id,claim_id,action,target_principal_id,state,reason,created_at)
+        VALUES(#{id},#{claimId},#{action},#{target,jdbcType=OTHER},'PREPARED',#{reason},#{createdAt})</insert>
+    <select id="operation" resultMap="operation" useCache="false">SELECT * FROM laslog.platform_recovery_operations WHERE operation_id=#{id}</select>
+    <select id="pendingOperation" resultMap="operation" useCache="false">SELECT * FROM laslog.platform_recovery_operations WHERE claim_id=#{claim} AND state IN ('PREPARED','HOST_CONFIRMED')</select>
+    <select id="lockOperation" resultMap="operation" useCache="false" flushCache="true">SELECT * FROM laslog.platform_recovery_operations WHERE operation_id=#{id} FOR UPDATE</select>
+    <update id="confirmOperation">UPDATE laslog.platform_recovery_operations SET state='HOST_CONFIRMED',host_operator=#{operator},host_receipt=#{receipt},confirmed_at=#{now} WHERE operation_id=#{id} AND state='PREPARED'</update>
+    <update id="applyOperation">UPDATE laslog.platform_recovery_operations SET state='APPLIED',applied_at=#{now} WHERE operation_id=#{id} AND state='HOST_CONFIRMED'</update>
+    <update id="cancelOperations">UPDATE laslog.platform_recovery_operations SET state='CANCELLED' WHERE claim_id=#{claim} AND state IN ('PREPARED','HOST_CONFIRMED')</update>
+    <insert id="audit">INSERT INTO laslog.platform_host_security_audit(event_id,claim_id,operation_id,phase,host_operator,issuer,subject,target_principal_id,occurred_at,host_receipt,reason,retain_until)
+        VALUES(#{id},#{claimId},#{operationId,jdbcType=OTHER},#{phase},#{operator,jdbcType=VARCHAR},#{issuer},#{subject,jdbcType=OTHER},#{target,jdbcType=OTHER},#{time},#{receipt,jdbcType=VARCHAR},#{reason},#{retainUntil})</insert>
+    <select id="auditFor" resultMap="audit" useCache="false">SELECT * FROM laslog.platform_host_security_audit WHERE claim_id=#{claim} ORDER BY occurred_at,event_id LIMIT 100</select>
+</mapper>

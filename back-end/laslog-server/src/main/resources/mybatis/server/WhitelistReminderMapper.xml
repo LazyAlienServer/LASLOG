@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.WhitelistReminderMapper">
+    <resultMap id="scope" type="org.las.log.server.infrastructure.WhitelistReminderMapper$Scope"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+    </constructor></resultMap>
+    <select id="scopes" resultMap="scope" useCache="false" flushCache="true">
+        SELECT principal_id,server_id FROM laslog.whitelist_reminder_scopes
+        ORDER BY checked_order,principal_id,server_id LIMIT #{limit} FOR UPDATE
+    </select>
+    <select id="eligible" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+            CROSS JOIN laslog.managed_servers s WHERE p.principal_id=#{principal} AND NOT p.suspended AND NOT i.terminal
+                AND s.server_id=#{server} AND s.state='ACTIVE')
+    </select>
+    <select id="delivered" resultType="java.util.UUID" useCache="false">
+        SELECT event_id FROM laslog.whitelist_reminder_deliveries
+        WHERE principal_id=#{principal} AND server_id=#{server} AND effective_until=#{until} AND stage_days=#{stage}
+    </select>
+    <insert id="record">INSERT INTO laslog.whitelist_reminder_deliveries(event_id,principal_id,server_id,effective_until,stage_days,created_at)
+        VALUES(#{eventId},#{principalId},#{serverId},#{effectiveUntil},#{stageDays},#{createdAt})</insert>
+    <insert id="audit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
+        SELECT #{eventId},'SYSTEM',issuer,NULL,'WHITELIST_SUPPORT_REMINDER',#{serverId},'SUCCEEDED','SUPPORT_EXPIRING',CAST(#{eventId} AS text),#{createdAt},CAST(#{createdAt} AS timestamptz)+interval '2160 hours'
+        FROM laslog.platform_principals WHERE principal_id=#{principalId}</insert>
+    <update id="advance">UPDATE laslog.whitelist_reminder_scopes SET checked_order=nextval('laslog.whitelist_reminder_scan_order')
+        WHERE principal_id=#{principal} AND server_id=#{server}</update>
+</mapper>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.infrastructure.GatewayEndpointMapper">
+    <resultMap id="endpoint" type="org.las.log.gateway.infrastructure.GatewayEndpointMapper$Endpoint"><constructor>
+        <arg column="endpoint_id" javaType="java.util.UUID"/><arg column="gateway_id" javaType="java.util.UUID"/>
+        <arg column="server_name" javaType="java.lang.String"/><arg column="address" javaType="java.lang.String"/>
+        <arg column="port" javaType="_int"/><arg column="present" javaType="_boolean"/><arg column="revision" javaType="_long"/>
+        <arg column="bound_server" javaType="java.util.UUID"/><arg column="updated_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="list" resultMap="endpoint" useCache="false">SELECT * FROM laslog.gateway_endpoints WHERE gateway_id=#{gateway} ORDER BY server_name LIMIT 101</select>
+    <select id="get" resultMap="endpoint" useCache="false">SELECT * FROM laslog.gateway_endpoints WHERE gateway_id=#{gateway} AND server_name=#{name}</select>
+    <select id="lock" resultMap="endpoint" useCache="false" flushCache="true">SELECT * FROM laslog.gateway_endpoints WHERE gateway_id=#{gateway} AND server_name=#{name} FOR SHARE</select>
+    <select id="inventory" resultType="java.lang.Long" useCache="false">SELECT revision FROM laslog.gateway_endpoint_inventories WHERE gateway_id=#{gateway}</select>
+    <insert id="ensure">INSERT INTO laslog.gateway_endpoint_inventories VALUES(#{gateway},0,#{time}) ON CONFLICT DO NOTHING</insert>
+    <update id="advance">UPDATE laslog.gateway_endpoint_inventories SET revision=revision+1,updated_at=#{time} WHERE gateway_id=#{gateway} AND revision&lt;9223372036854775807</update>
+    <insert id="insert">INSERT INTO laslog.gateway_endpoints VALUES(#{id},#{gateway},#{name},#{address},#{port},#{present},#{revision},#{server,jdbcType=OTHER},#{updatedAt})</insert>
+    <update id="update">UPDATE laslog.gateway_endpoints SET address=#{address},port=#{port},present=#{present},revision=#{revision},bound_server=#{server,jdbcType=OTHER},updated_at=#{updatedAt} WHERE endpoint_id=#{id} AND gateway_id=#{gateway} AND revision=#{revision}-1</update>
+    <select id="admission" resultType="org.las.log.gateway.infrastructure.GatewayEndpointMapper$Admission" useCache="false">SELECT gateway_id AS gateway,transfer_id AS transfer,endpoint_id AS endpoint,endpoint_revision AS revision,server_name AS name FROM laslog.gateway_endpoint_admission_keys WHERE gateway_id=#{gateway} AND transfer_id=#{transfer}</select>
+    <insert id="insertAdmission">INSERT INTO laslog.gateway_endpoint_admission_keys VALUES(#{gateway},#{transfer},#{endpoint},#{revision},#{name})</insert>
+    <insert id="recordBinding">INSERT INTO laslog.gateway_endpoint_binding_changes VALUES(#{event},#{endpoint},#{gateway},#{actor},#{previous,jdbcType=OTHER},#{next,jdbcType=OTHER},#{revision},#{time})</insert>
+</mapper>

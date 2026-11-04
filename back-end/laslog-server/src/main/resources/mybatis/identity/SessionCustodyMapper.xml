@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper">
+    <resultMap id="marker" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$Marker">
+        <constructor>
+            <idArg column="singleton" javaType="_boolean"/>
+            <arg column="generation" javaType="java.util.UUID"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="session" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$SessionRow">
+        <constructor>
+            <idArg column="login_id" javaType="java.util.UUID"/>
+            <arg column="process_generation" javaType="java.util.UUID"/>
+            <arg column="issuer" javaType="java.lang.String"/>
+            <arg column="subject" javaType="java.util.UUID"/>
+            <arg column="sso_sid" javaType="java.lang.String"/>
+            <arg column="http_session_digest" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="idle_expires_at" javaType="java.time.Instant"/>
+            <arg column="absolute_expires_at" javaType="java.time.Instant"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="ended_at" javaType="java.time.Instant"/>
+            <arg column="sso_registration_id" javaType="java.lang.String"/>
+            <arg column="sso_client_id" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="client" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$ClientRow">
+        <constructor>
+            <idArg column="login_id" javaType="java.util.UUID"/>
+            <arg column="registration_id" javaType="java.lang.String"/>
+            <arg column="process_generation" javaType="java.util.UUID"/>
+            <arg column="key_id" javaType="java.lang.String"/>
+            <arg column="nonce" javaType="_byte[]"/>
+            <arg column="ciphertext" javaType="_byte[]"/>
+            <arg column="revision" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="refresh" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$RefreshRow">
+        <constructor>
+            <idArg column="attempt_id" javaType="java.util.UUID"/>
+            <arg column="login_id" javaType="java.util.UUID"/>
+            <arg column="registration_id" javaType="java.lang.String"/>
+            <arg column="process_generation" javaType="java.util.UUID"/>
+            <arg column="expected_revision" javaType="_long"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="started_at" javaType="java.time.Instant"/>
+            <arg column="resolved_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="receipt" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$ReceiptRow">
+        <constructor>
+            <arg column="key_id" javaType="java.lang.String"/>
+            <arg column="result_digest" javaType="java.lang.String"/>
+            <arg column="disposition" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="logoutScope" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$LogoutScope">
+        <constructor>
+            <arg column="issuer" javaType="java.lang.String"/>
+            <arg column="registration_id" javaType="java.lang.String"/>
+            <arg column="sid" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="logoutGuard" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$LogoutGuard">
+        <constructor><arg column="revoked_until" javaType="java.time.Instant"/></constructor>
+    </resultMap>
+    <sql id="sessionColumns">login_id, process_generation, issuer, subject, sso_sid, http_session_digest,
+        created_at, idle_expires_at, absolute_expires_at, state, ended_at, sso_registration_id, sso_client_id</sql>
+    <select id="shareMarker" resultMap="marker" useCache="false" flushCache="true">
+        SELECT singleton,generation FROM laslog.bff_process_generation WHERE singleton = true FOR SHARE
+    </select>
+    <select id="lockMarker" resultMap="marker" useCache="false" flushCache="true">
+        SELECT singleton,generation FROM laslog.bff_process_generation WHERE singleton = true FOR UPDATE
+    </select>
+    <update id="setGeneration">
+        UPDATE laslog.bff_process_generation SET generation=#{generation} WHERE singleton=true
+    </update>
+    <select id="lockActiveSessions" resultMap="session" useCache="false" flushCache="true">
+        SELECT <include refid="sessionColumns"/> FROM laslog.local_login_sessions
+        WHERE state='ACTIVE' ORDER BY login_id FOR UPDATE
+    </select>
+    <select id="lockSession" resultMap="session" useCache="false" flushCache="true">
+        SELECT <include refid="sessionColumns"/> FROM laslog.local_login_sessions WHERE login_id=#{loginId} FOR UPDATE
+    </select>
+    <insert id="insertSession">
+        INSERT INTO laslog.local_login_sessions (<include refid="sessionColumns"/>)
+        VALUES (#{loginId},#{processGeneration},#{issuer},#{subject},#{ssoSid,jdbcType=VARCHAR},
+                #{httpSessionDigest},#{createdAt},#{idleExpiresAt},#{absoluteExpiresAt},#{state},
+                #{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{ssoRegistrationId,jdbcType=VARCHAR},#{ssoClientId,jdbcType=VARCHAR})
+    </insert>
+    <update id="rotateSession">
+        UPDATE laslog.local_login_sessions SET http_session_digest=#{digest} WHERE login_id=#{loginId} AND state='ACTIVE'
+    </update>
+    <update id="endSession">
+        UPDATE laslog.local_login_sessions SET state='ENDED',ended_at=#{endedAt} WHERE login_id=#{loginId} AND state='ACTIVE'
+    </update>
+    <update id="touchSession">
+        UPDATE laslog.local_login_sessions SET idle_expires_at=#{idleExpiresAt}
+        WHERE login_id=#{loginId} AND state='ACTIVE'
+    </update>
+    <insert id="insertClient">
+        INSERT INTO laslog.session_authorized_clients
+            (login_id,registration_id,process_generation,key_id,nonce,ciphertext)
+        VALUES (#{loginId},#{registrationId},#{processGeneration},#{keyId},#{nonce},#{ciphertext})
+    </insert>
+    <select id="findClient" resultMap="client" useCache="false">
+        SELECT login_id,registration_id,process_generation,key_id,nonce,ciphertext,revision
+        FROM laslog.session_authorized_clients WHERE login_id=#{loginId} AND registration_id=#{registrationId}
+    </select>
+    <select id="lockClient" resultMap="client" useCache="false" flushCache="true">
+        SELECT login_id,registration_id,process_generation,key_id,nonce,ciphertext,revision
+        FROM laslog.session_authorized_clients WHERE login_id=#{loginId} AND registration_id=#{registrationId} FOR UPDATE
+    </select>
+    <update id="replaceClient">
+        UPDATE laslog.session_authorized_clients
+        SET key_id=#{encrypted.keyId}, nonce=#{encrypted.nonce}, ciphertext=#{encrypted.ciphertext}, revision=revision+1
+        WHERE login_id=#{loginId} AND registration_id=#{registrationId} AND revision=#{expectedRevision}
+    </update>
+    <insert id="insertRefresh">
+        INSERT INTO laslog.session_token_refresh_intents
+            (attempt_id,login_id,registration_id,process_generation,expected_revision,state,started_at)
+        VALUES (#{attemptId},#{loginId},#{registrationId},#{processGeneration},#{expectedRevision},#{state},#{startedAt})
+    </insert>
+    <select id="lockRefresh" resultMap="refresh" useCache="false" flushCache="true">
+        SELECT attempt_id,login_id,registration_id,process_generation,expected_revision,state,started_at,resolved_at
+        FROM laslog.session_token_refresh_intents WHERE attempt_id=#{attemptId} FOR UPDATE
+    </select>
+    <update id="resolveRefresh">
+        UPDATE laslog.session_token_refresh_intents SET state=#{state},resolved_at=#{resolvedAt}
+        WHERE attempt_id=#{attemptId}
+          AND (state='PENDING' OR (state='UNCERTAIN' AND #{state}='QUEUED'))
+    </update>
+    <select id="hasPendingRefresh" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.session_token_refresh_intents
+            WHERE login_id=#{loginId} AND registration_id=#{registrationId} AND state IN ('PENDING','UNCERTAIN'))
+    </select>
+    <update id="markPendingUncertain">
+        UPDATE laslog.session_token_refresh_intents SET state='UNCERTAIN',resolved_at=#{resolvedAt}
+        WHERE login_id=#{loginId} AND state='PENDING'
+    </update>
+    <insert id="queueRefreshResult">
+        INSERT INTO laslog.token_revocation_jobs
+            (login_id,registration_id,process_generation,key_id,nonce,ciphertext,accepted_at,source_id)
+        VALUES (#{loginId},#{registrationId},#{generation},#{encrypted.keyId},#{encrypted.nonce},
+                #{encrypted.ciphertext},#{acceptedAt},#{attemptId})
+    </insert>
+    <select id="findRefreshReceipt" resultMap="receipt" useCache="false">
+        SELECT key_id,result_digest,disposition FROM laslog.session_refresh_result_receipts WHERE attempt_id=#{attemptId}
+    </select>
+    <insert id="insertRefreshReceipt">
+        INSERT INTO laslog.session_refresh_result_receipts(attempt_id,key_id,result_digest,disposition,accepted_at)
+        VALUES (#{attemptId},#{keyId},#{resultDigest},#{disposition},#{acceptedAt})
+    </insert>
+    <insert id="queueClients">
+        INSERT INTO laslog.token_revocation_jobs
+            (login_id,registration_id,process_generation,key_id,nonce,ciphertext,accepted_at)
+        SELECT login_id,registration_id,process_generation,key_id,nonce,ciphertext,#{acceptedAt}
+        FROM laslog.session_authorized_clients WHERE login_id=#{loginId}
+        ON CONFLICT (login_id,registration_id,source_id) DO NOTHING
+    </insert>
+    <delete id="removeClients">
+        DELETE FROM laslog.session_authorized_clients WHERE login_id=#{loginId}
+    </delete>
+    <delete id="clearPasswordState">
+        DELETE FROM laslog.local_password_reauthentication WHERE login_id=#{loginId}
+    </delete>
+    <select id="findLogoutScope" resultMap="logoutScope" useCache="false">
+        SELECT issuer,sso_registration_id AS registration_id,sso_sid AS sid FROM laslog.local_login_sessions
+        WHERE login_id=#{loginId} AND sso_registration_id IS NOT NULL AND sso_sid IS NOT NULL
+    </select>
+    <insert id="ensureLogoutGuard">
+        INSERT INTO laslog.oidc_session_logout_guards(issuer,registration_id,sid)
+        VALUES (#{issuer},#{registrationId},#{sid}) ON CONFLICT DO NOTHING
+    </insert>
+    <select id="lockLogoutGuard" resultMap="logoutGuard" useCache="false" flushCache="true">
+        SELECT revoked_until FROM laslog.oidc_session_logout_guards
+        WHERE issuer=#{issuer} AND registration_id=#{registrationId} AND sid=#{sid} FOR UPDATE
+    </select>
+    <update id="revokeLogoutGuard">
+        UPDATE laslog.oidc_session_logout_guards SET revoked_until=GREATEST(revoked_until,#{until})
+        WHERE issuer=#{scope.issuer} AND registration_id=#{scope.registrationId} AND sid=#{scope.sid}
+    </update>
+    <select id="lockLogoutSessions" resultMap="session" useCache="false" flushCache="true">
+        SELECT <include refid="sessionColumns"/> FROM laslog.local_login_sessions
+        WHERE issuer=#{issuer} AND sso_registration_id=#{registrationId} AND sso_sid=#{sid} AND state='ACTIVE'
+        ORDER BY login_id FOR UPDATE
+    </select>
+</mapper>

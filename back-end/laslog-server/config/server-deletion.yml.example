@@ -1,0 +1,12 @@
+# Merge only with the approved explicit BFF/onboarding configuration.
+# Provision tools/deletion-ledger/schema.sql in a DIFFERENT database, not through business Flyway.
+# The ledger must NOT be rolled back with the ordinary business database.
+laslog:
+  server-deletion:
+    enabled: true
+    ledger:
+      id: ${LASLOG_SUPPRESSION_LEDGER_ID}
+      url: ${LASLOG_SUPPRESSION_DB_URL}
+      username: ${LASLOG_SUPPRESSION_DB_USER}
+      password: ${LASLOG_SUPPRESSION_DB_PASSWORD}
+      timeout-seconds: ${LASLOG_SUPPRESSION_TIMEOUT_SECONDS}

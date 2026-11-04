@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.entry.infrastructure.InvitationGrantMapper">
+    <resultMap id="snapshot" type="org.las.log.platform.entry.infrastructure.InvitationGrantMapper$Snapshot"><constructor>
+        <idArg column="invitation_id" javaType="java.util.UUID"/><arg column="position" javaType="_int"/>
+        <arg column="capability" javaType="java.lang.String"/><arg column="scope_type" javaType="java.lang.String"/>
+        <arg column="scope_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <insert id="snapshot">INSERT INTO laslog.invitation_grant_snapshots(invitation_id,position,capability,scope_type,scope_id,expires_at)
+        VALUES(#{invitationId},#{position},#{capability},#{scopeType},#{scopeId},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <update id="seal">UPDATE laslog.onboarding_invitations SET grant_snapshot_sealed=true WHERE invitation_id=#{invitation} AND kind='SCOPED_VISITOR' AND NOT grant_snapshot_sealed</update>
+    <select id="snapshots" resultMap="snapshot" useCache="false">SELECT s.* FROM laslog.invitation_grant_snapshots s JOIN laslog.onboarding_invitations i USING(invitation_id)
+        WHERE invitation_id=#{invitation} AND i.grant_snapshot_sealed ORDER BY position LIMIT 11</select>
+    <insert id="source">INSERT INTO laslog.invitation_assignment_sources(invitation_id,position,principal_id,assignment_id) VALUES(#{invitation},#{position},#{principal},#{assignment})</insert>
+</mapper>

@@ -4,6 +4,10 @@ LAS LOG authorization defines who may perform business actions within the platfo
 
 ## Language
 
+**Business Text Erasure（业务文字擦除）**:
+System-governed expiry of a historical statement, human note or free reason while preserving the business decision, source, actor and minimum provenance. “Expired text” is distinct from an originally absent optional note and from a fixed SYSTEM decision code; it does not mean the original permission or restriction was removed.
+_Avoid_: Decision deletion, silent blank input, permission revocation, manual audit editing
+
 **SSO Identity Token（SSO 身份令牌）**:
 An SSO-issued assertion that identifies an authenticated person and the token's intended audience and lifetime. It does not contain or grant LAS LOG platform, server, project, role, ownership, or whitelist authority.
 _Avoid_: Permission token, LAS LOG role token
@@ -168,24 +172,36 @@ _Avoid_: SSO account deactivation, visitor demotion, role revocation
 The terminal LAS LOG representation of an authorization principal whose SSO account has been permanently deleted. It permanently retains only issuer, subject, deletion time, and audit reference for identity and deleted-user attribution; its former assignments and ownership cease to be effective, and personal profile fields are removed.
 _Avoid_: Archived user, disabled account, reusable account record
 
+**Minecraft Login Server（Minecraft 登录服）**:
+A restricted waiting environment for players completing Minecraft identity binding or LAS LOG authentication before entering a gameplay server. Presence in this environment grants neither LAS LOG platform admission nor gameplay access.
+_Avoid_: Whitelisted gameplay server, platform invitation, SSO server
+
+**Minecraft Identity（Minecraft 游戏身份）**:
+A premium or offline game identity distinguished by its authentication mode and UUID rather than its display name. Premium and offline identities sharing a name remain separate, regardless of whether they belong to the same LAS LOG principal.
+_Avoid_: Minecraft username, SSO account, merged premium/offline identity
+
 **Minecraft Identity Link（Minecraft 身份绑定）**:
-The LAS LOG-owned, verified association between one Minecraft UUID and one SSO authorization principal, created when the authenticated principal redeems a binding challenge issued to that UUID's active gateway session. SSO authenticates the principal but does not store or resolve Minecraft UUID ownership.
+The LAS LOG-owned exclusive association of a Minecraft identity, including its premium or offline mode and UUID, with one SSO authorization principal. Premium links require official connection authentication, while offline links reserve a name-derived identity through first browser-confirmed binding and still require owner authentication on every new connection.
 _Avoid_: SSO Minecraft account, username binding
 
+**Offline Minecraft Identity Link（离线 Minecraft 身份绑定）**:
+A persistent Minecraft Identity Link reserving a standard name-derived offline UUID for one LAS LOG principal until the link ends; different UUIDs are independent identities even when their names differ only in case. It records local ownership, not official Minecraft authentication, and alone grants no connection or server access.
+_Avoid_: Offline access session, join pass, premium identity proof
+
 **Offline Minecraft Access Session（离线 Minecraft 访问会话）**:
-A temporary association between one authenticated SSO principal and one active offline-mode gateway connection, authorized by a single-use join pass rather than a persistent UUID link. It survives backend-server changes within that gateway connection, while every target server receives a fresh access decision; one principal may hold multiple concurrent sessions, each independently challenged, authorized, and audited.
-_Avoid_: Offline UUID binding, shared join pass, Minecraft identity link
+A server-managed authentication state of one active offline-mode gateway connection confirmed in the browser by its current Offline Minecraft Identity Link owner. It survives backend-server changes within that gateway connection while each target server receives a fresh access decision; the same principal may authorize multiple independently audited connections.
+_Avoid_: Offline identity link, shared join pass, permanent login
 
 **Minecraft Binding Challenge（Minecraft 绑定凭证）**:
-A five-minute, single-use, opaque credential issued by the login gateway to one active Minecraft UUID session and delivered to that player as a LAS LOG link. Redeeming it while authenticated binds the observed UUID to the current SSO authorization principal; use, expiry, or termination of the gateway session invalidates it.
+A five-minute, single-use, opaque credential delivered by the login gateway to one active Minecraft identity session as a LAS LOG link. Browser confirmation establishes a mode-specific identity link only when the identity is available and the applicable premium or offline binding rules pass; use, expiry, or termination of the gateway session invalidates it.
 _Avoid_: UUID query parameter, permanent activation link, SSO binding
 
-**Offline Join Pass（离线临时通行证）**:
-A single-use, short-lived authorization for one offline-mode gateway connection, server, observed UUID and username, and authenticated SSO principal. It creates no durable Minecraft identity link and cannot be reused by another concurrent connection.
+**Offline Join Pass（离线临时通行证，历史术语）**:
+A former proposal for a single-use offline entry credential, superseded by direct per-target admission from a confirmed connection. V1 has no independent Join Pass credential.
 _Avoid_: Offline binding, reusable session token, shared whitelist token
 
 **Minecraft Access Record（Minecraft 访问记录）**:
-The 90-day evidence of one Minecraft access attempt and resulting connection, including principal, server, gateway connection, login mode, observed UUID and username, decision and reason, non-secret pass reference, and connection times. Records promoted to a security incident follow the two-year security-event retention policy.
+The 90-day evidence of one Minecraft access attempt and resulting connection, including principal, server, gateway connection, login mode, observed UUID and username, decision and reason, non-secret operation reference, and connection times. Records promoted to a security incident follow the two-year security-event retention policy.
 _Avoid_: Permanent player profile, authorization assignment, raw token log
 
 **Connection Source Signal（连接来源信号）**:
@@ -201,7 +217,7 @@ An SSO-originated or user-requested security action, such as global sign-out, se
 _Avoid_: Browser logout, service outage, server switch
 
 **Minecraft Access Anomaly（Minecraft 访问异常）**:
-A pattern such as unusually frequent join-pass issuance, a new connection source, or unexpected concurrency that triggers rate limiting, notification, or administrator attention without itself becoming an automatic ban or a fixed account concurrency limit.
+A pattern such as unusually frequent confirmation or admission requests, a new connection source, or unexpected concurrency that triggers rate limiting, notification, or administrator attention without itself becoming an automatic ban or a fixed account concurrency limit.
 _Avoid_: Confirmed compromise, automatic ban, shared-IP violation
 
 **Minecraft Identity Unlink（Minecraft 身份解绑）**:
@@ -217,7 +233,7 @@ The latest SSO service access decision known to LAS LOG, obtained from a state-c
 _Avoid_: LAS LOG account status, indefinite account cache
 
 **Step-Up Authentication（二次认证）**:
-Fresh SSO evidence, including recent authentication and required MFA assurance, demanded before LAS LOG accepts a high-risk governance or security operation. It proves the actor again but does not itself grant LAS LOG business authority.
+Fresh evidence of SSO password authentication demanded before LAS LOG accepts a high-risk governance or security operation. V1 requires no second factor or MFA assurance. It proves the actor again but does not itself grant LAS LOG business authority.
 _Avoid_: Permission recheck, confirmation dialog
 
 **Service Principal（服务主体）**:
@@ -245,7 +261,7 @@ A governance model in which platform administrators exclusively grant and revoke
 _Avoid_: Full delegation, administrator self-appointment
 
 **Platform Administrator（平台管理员）**:
-An individually authenticated administrator whose authority covers LAS LOG as a whole, automatically includes every business permission in every scope, and includes governing administrative assignments. LAS LOG maintains at least one platform administrator and never permits ordinary administration to remove the last one; multiple administrators, when present, use independent accounts and MFA.
+An individually authenticated administrator whose authority covers LAS LOG as a whole, automatically includes every business permission in every scope, and includes governing administrative assignments. LAS LOG maintains at least one platform administrator and never permits ordinary administration to remove the last one; multiple administrators use independent accounts, and high-risk actions require recent SSO password authentication without MFA in V1.
 _Avoid_: Super administrator, root user
 
 **Platform Administrator Change（平台管理员变更）**:
@@ -253,11 +269,11 @@ A step-up-authenticated grant or revocation performed by an existing platform ad
 _Avoid_: Shared administrator access, unrecorded role edit
 
 **Platform Recovery Claim（平台恢复认领）**:
-A ten-minute, single-use recovery link generated on the LAS LOG host and completed through SSO and MFA by the intended existing user. It identifies the user by verified issuer and subject but grants nothing until the host operator confirms the displayed identity.
+A ten-minute, single-use recovery link generated on the LAS LOG host and completed through recent SSO password authentication by the intended existing user. It identifies the user by verified issuer and subject but grants nothing until the host operator confirms the displayed identity.
 _Avoid_: Username recovery, emailed administrator link, password handoff
 
 **Platform Bootstrap（平台初始化）**:
-The one-time host-confirmed SSO and MFA claim that creates the first formal platform administrator only while LAS LOG has never been initialized and has no platform administrator. Successful bootstrap closes this path permanently; later loss of administration uses platform recovery instead.
+The one-time host-confirmed claim with recent SSO password authentication that creates the first formal platform administrator only while LAS LOG has never been initialized and has no platform administrator. Successful bootstrap closes this path permanently; later loss of administration uses platform recovery instead.
 _Avoid_: Recovery mode, default administrator, reusable setup link
 
 **Recovery Host Operator（恢复主机操作员）**:
@@ -365,8 +381,12 @@ A request by the banned authorization principal for review of one still-effectiv
 _Avoid_: Whitelist application, automatic unban, punishment deletion
 
 **Server Whitelist Entitlement（服务器白名单资格）**:
-The approval of one SSO authorization principal to join one Minecraft server through any currently linked premium UUID or currently authenticated offline gateway session. It is indefinite by default but may have an explicit expiration, after which it grants no access and affected active connections are ended. A member's entitlement ends when that person is demoted to visitor; a visitor's entitlement also ends when its last supporting `server.access.qualify` assignment ends. Removing it immediately blocks and disconnects that principal from the identified server without affecting other servers; UUID entries synchronized to Minecraft are derived access data, not the authoritative whitelist.
+One independently approved or granted source supporting an SSO authorization principal's qualification for one Minecraft server through currently linked premium identities or an owner-authenticated offline gateway session. Multiple sources may coexist, each preserving its provenance, eligibility and independently governed lifetime. A MEMBER source ends on membership removal; a VISITOR source also depends on effective `server.access.qualify` support. Ending one source does not end another or imply principal-wide exclusion while other support remains. UUID entries synchronized to Minecraft are derived access data, not authoritative grants.
 _Avoid_: UUID whitelist approval, Minecraft whitelist entry
+
+**Server Whitelist Support（服务器白名单支持汇总）**:
+The union of one principal's currently effective, independently eligible entitlement sources for one server. A longer or indefinite source may dominate the current result without replacing shorter sources, and loss of that source may fall back to remaining support. This is not itself permission to enter: account and platform restrictions, server lifecycle, bans, identity links and connection authentication remain separate current conditions.
+_Avoid_: Permanent allow cache, merged entitlement, principal-wide ban
 
 **Server Whitelist Application（服务器白名单申请）**:
 A person's recorded request for a server whitelist entitlement for their own authorization principal on one Minecraft server. It preserves the submitted request and its review outcome as history; approval creates a separate whitelist entitlement, while later removal of that entitlement never rewrites the earlier application outcome and a later attempt creates a new application.
@@ -578,7 +598,16 @@ _Avoid_: Deleted row, deletion item
 
 **Deletion Suppression Ledger（删除抑制台账）**:
 An independent, append-only collection of minimal deletion-root records used after historical recovery to prevent permanently deleted business objects and their descendants from being revived. It contains only the object type, non-reusable identifier, deletion time, deletion-scope version, and audit reference.
+Independence means that restoring an ordinary business backup cannot overwrite later deletion evidence; a separate database process alone does not establish that property.
 _Avoid_: Business backup, deleted-content archive, row deletion log
+
+**Ordinary Audit Export（普通操作日志导出）**:
+An explicitly authorized snapshot of retained ordinary event metadata for an administrator's stated purpose. Generation is audited; it neither changes the original events nor extends their retention, reveals protected business bodies or credentials, or proves the browser received the file.
+_Avoid_: Evidence-preservation hold, unrestricted investigation, permanent application archive
+
+**Managed Server Deletion Request（受管服务器永久删除请求）**:
+A platform-administrator-governed request made after archive with a30-day waiting period. A hold stops execution without stopping that clock; cancellation protects the server before irreversible execution, while unholding may make an overdue request immediately due. It is separate from archive/restoration and never grants a human execute-now permission.
+_Avoid_: Archive countdown, immediate deletion, restored cancelled request
 
 **Project Deletion Audit（项目删除审计）**:
 The detailed evidence of a permanent-deletion request and its outcome, including actors, reasons, holds, cancellations, times, and results. It is retained for two years after permanent deletion.

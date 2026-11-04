@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.EntitlementGovernanceMapper">
+    <resultMap id="executionCounts" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$ExecutionCounts"><constructor><arg column="pending" javaType="_long"/><arg column="applied" javaType="_long"/></constructor></resultMap>
+    <select id="executionCounts" resultMap="executionCounts" useCache="false">SELECT count(*) FILTER(WHERE state='PENDING') AS pending,count(*) FILTER(WHERE state='APPLIED') AS applied FROM laslog.gateway_execution_commands WHERE source_type='ENTITLEMENT' AND source_id=#{id}</select>
+    <resultMap id="grant" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$Grant"><constructor>
+        <arg column="entitlement_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="grantor_principal_id" javaType="java.util.UUID"/><arg column="reason" javaType="java.lang.String"/><arg column="self_grant" javaType="_boolean"/><arg column="granted_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="ending" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$Ending"><constructor>
+        <arg column="entitlement_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="actor_principal_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/><arg column="reason" javaType="java.lang.String"/>
+        <arg column="ended_at" javaType="java.time.Instant"/><arg column="email_status" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <resultMap id="receipt" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$Receipt"><constructor>
+        <arg column="fingerprint" javaType="java.lang.String"/><arg column="entitlement_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="grant" resultMap="grant" useCache="false">SELECT * FROM laslog.whitelist_direct_grants WHERE entitlement_id=#{id}</select>
+    <select id="ending" resultMap="ending" useCache="false">SELECT * FROM laslog.whitelist_entitlement_endings WHERE entitlement_id=#{id}</select>
+    <insert id="insertGrant">INSERT INTO laslog.whitelist_direct_grants VALUES(#{entitlementId},#{principalId},#{serverId},#{grantorPrincipalId},#{reason},#{selfGrant},#{grantedAt})</insert>
+    <insert id="insertEnding">INSERT INTO laslog.whitelist_entitlement_endings VALUES(#{entitlementId},#{principalId},#{serverId},#{actorPrincipalId},#{action},#{reason,jdbcType=VARCHAR},#{endedAt},#{emailStatus,jdbcType=VARCHAR})</insert>
+    <select id="lockKey" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) locked</select>
+    <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,entitlement_id,expires_at FROM laslog.whitelist_direct_grant_receipts WHERE actor_id=#{actor} AND server_id=#{server} AND idempotency_key=#{key}</select>
+    <insert id="insertReceipt">INSERT INTO laslog.whitelist_direct_grant_receipts VALUES(#{actor},#{server},#{key},#{fingerprint},#{entitlement},#{time},#{until})</insert>
+    <select id="removalCooldown" resultType="java.time.Instant" useCache="false">SELECT max(ended_at)+interval '168 hours' FROM laslog.whitelist_entitlements e WHERE principal_id=#{principal} AND server_id=#{server} AND state='ADMINISTRATIVE_REMOVAL' AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind='ADMINISTRATIVE_REMOVAL' AND s.source_id=e.entitlement_id)</select>
+    <resultMap id="extension" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$Extension"><constructor>
+        <arg column="extension_id" javaType="java.util.UUID"/><arg column="entitlement_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="actor_principal_id" javaType="java.util.UUID"/><arg column="previous_expires_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="revision" javaType="_long"/><arg column="reason" javaType="java.lang.String"/><arg column="extended_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="cooldownSource" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$CooldownSource"><constructor>
+        <arg column="kind" javaType="java.lang.String"/><arg column="source_id" javaType="java.util.UUID"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="cooldown_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <update id="extend">UPDATE laslog.whitelist_entitlements SET expires_at=#{expires,jdbcType=TIMESTAMP_WITH_TIMEZONE},revision=revision+1 WHERE entitlement_id=#{id} AND state='ACTIVE'</update>
+    <insert id="insertExtension">INSERT INTO laslog.whitelist_entitlement_extensions(extension_id,entitlement_id,principal_id,server_id,actor_principal_id,previous_expires_at,expires_at,revision,reason,extended_at) VALUES(#{extensionId},#{entitlementId},#{principalId},#{serverId},#{actorPrincipalId},#{previousExpiresAt},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{revision},#{reason},#{extendedAt})</insert>
+    <insert id="insertRenewalExtension">INSERT INTO laslog.whitelist_entitlement_extensions VALUES(#{extension.extensionId},#{extension.entitlementId},#{extension.principalId},#{extension.serverId},#{extension.actorPrincipalId},#{extension.previousExpiresAt},#{extension.expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{extension.revision},#{extension.reason},#{extension.extendedAt},#{application})</insert>
+    <select id="extensions" resultMap="extension" useCache="false">SELECT * FROM laslog.whitelist_entitlement_extensions WHERE entitlement_id=#{id} ORDER BY revision DESC LIMIT 100</select>
+    <select id="cooldownSources" resultMap="cooldownSource" useCache="false">
+        SELECT c.* FROM (
+          SELECT CASE state WHEN 'WITHDRAWN' THEN 'WITHDRAWAL' ELSE 'REJECTION' END AS kind,application_id AS source_id,ended_at,ended_at+CASE state WHEN 'WITHDRAWN' THEN interval '24 hours' ELSE interval '168 hours' END AS cooldown_until FROM laslog.whitelist_applications WHERE principal_id=#{principal} AND server_id=#{server} AND state IN ('WITHDRAWN','REJECTED')
+          UNION ALL SELECT 'ADMINISTRATIVE_REMOVAL',entitlement_id,ended_at,ended_at+interval '168 hours' FROM laslog.whitelist_entitlements WHERE principal_id=#{principal} AND server_id=#{server} AND state='ADMINISTRATIVE_REMOVAL'
+        ) c WHERE ended_at&lt;=#{time} AND cooldown_until&gt;#{time} AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind=c.kind AND s.source_id=c.source_id) ORDER BY kind,source_id LIMIT 101
+    </select>
+    <insert id="insertOverride">INSERT INTO laslog.whitelist_cooldown_overrides VALUES(#{id},#{principal},#{server},#{actor},#{digest},#{reason},#{time})</insert>
+    <insert id="insertOverrideSource">INSERT INTO laslog.whitelist_cooldown_override_sources VALUES(#{id},#{principal},#{server},#{source.kind},#{source.sourceId},#{source.endedAt},#{source.cooldownUntil})</insert>
+</mapper>

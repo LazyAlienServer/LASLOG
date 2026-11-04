@@ -1,0 +1,95 @@
+export type Decoder<T> = (value: unknown, response?: Response) => T
+export type Fetcher = (input: string, init: RequestInit) => Promise<Response>
+export interface CsrfProof { headerName: string, token: string }
+
+export class ApiFailure extends Error {
+  constructor(
+    public readonly kind: 'http' | 'network' | 'invalid-response' | 'csrf-required',
+    public readonly status: number | null = null,
+    public readonly code: string | null = null,
+    public readonly requestId: string | null = null,
+  ) {
+    super(kind)
+    this.name = 'ApiFailure'
+  }
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function localApiPath(path: string) {
+  if (!/^\/api\/(?:v1|auth)\/[A-Za-z0-9/_-]+(?:\?[^#]*)?$/.test(path)
+    || /[\\\s]/u.test(path) || [...path].some(char => char.charCodeAt(0) < 32)) {
+    throw new Error('Only local /api/v1/ or /api/auth/ paths are accepted')
+  }
+}
+
+export async function requestJson<T>(
+  path: string,
+  decode: Decoder<T>,
+  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown, csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string } } = {},
+  fetcher: Fetcher = globalThis.fetch,
+): Promise<T> {
+  localApiPath(path)
+  const method = options.method ?? 'GET'
+  const headers = new Headers({ Accept: 'application/json, application/problem+json' })
+  if (options.headers) {
+    const key = options.headers['Idempotency-Key']
+    if (key !== undefined) {
+      if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Invalid request key')
+      headers.set('Idempotency-Key', key)
+    }
+    const expected = options.headers['If-Match']
+    if (expected !== undefined) {
+      const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
+      if (!match || BigInt(match[1]!) > 9223372036854775807n) throw new Error('Invalid expected version')
+      headers.set('If-Match', expected)
+    }
+  }
+  if (method !== 'GET') {
+    const proof = options.csrf
+    // Transport contract supplied by W04, not a guessed cookie name or endpoint.
+    if (!proof || !/^X-(?:CSRF|XSRF)-TOKEN$/i.test(proof.headerName)
+      || !proof.token || proof.token.length > 4096 || /[\r\n]/.test(proof.token)) {
+      throw new ApiFailure('csrf-required')
+    }
+    headers.set(proof.headerName, proof.token)
+  }
+  if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+  const signal = AbortSignal.timeout(8000)
+  let response: Response
+  let body: unknown
+  try {
+    response = await fetcher(path, {
+      method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    })
+    const contentType = response.headers.get('Content-Type')?.split(';')[0]?.trim()
+    if (contentType === 'application/json' || contentType === 'application/problem+json') {
+      body = await response.json()
+    }
+  }
+  catch {
+    throw new ApiFailure('network')
+  }
+  const requestId = response.headers.get('X-Request-Id')
+  if (!response.ok) {
+    const error = isRecord(body) && isRecord(body.error) ? body.error : null
+    const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : null
+    throw new ApiFailure('http', response.status, code, requestId)
+  }
+  try {
+    return decode(body, response)
+  }
+  catch {
+    throw new ApiFailure('invalid-response', response.status, null, requestId)
+  }
+}
+
+export function decodeEnvelope<T>(decode: Decoder<T>): Decoder<T> {
+  return (body, response) => {
+    if (!isRecord(body) || !Object.hasOwn(body, 'data')) throw new Error('Invalid business envelope')
+    return decode(body.data, response)
+  }
+}

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.identity.access.infrastructure.ReconciliationMapper">
+    <resultMap id="source" type="org.las.log.identity.access.infrastructure.ReconciliationMapper$Source"><constructor>
+        <idArg column="subject" javaType="java.util.UUID"/><arg column="active" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="task" type="org.las.log.identity.access.infrastructure.ReconciliationMapper$Task"><constructor>
+        <arg column="issuer" javaType="java.lang.String"/><arg column="subject" javaType="java.util.UUID"/>
+        <arg column="active" javaType="_boolean"/><arg column="state" javaType="java.lang.String"/>
+        <arg column="next_at" javaType="java.time.Instant"/><arg column="lease_id" javaType="java.util.UUID"/>
+        <arg column="lease_until" javaType="java.time.Instant"/><arg column="lease_generation" javaType="java.util.UUID"/>
+        <arg column="failures" javaType="_int"/>
+    </constructor></resultMap>
+    <resultMap id="totals" type="org.las.log.identity.access.infrastructure.ReconciliationMapper$Totals"><constructor>
+        <arg column="active" javaType="_long"/><arg column="inactive" javaType="_long"/>
+        <arg column="due_active" javaType="_long"/><arg column="due_inactive" javaType="_long"/>
+        <arg column="leased" javaType="_long"/><arg column="terminal" javaType="_long"/><arg column="stopped" javaType="_long"/>
+        <arg column="overdue_active" javaType="_long"/><arg column="overdue_inactive" javaType="_long"/>
+        <arg column="unavailable" javaType="_long"/><arg column="budget_deferred" javaType="_long"/>
+        <arg column="last_discovered_at" javaType="java.time.Instant"/><arg column="capacity_exceeded" javaType="_boolean"/>
+        <arg column="epoch_blocked" javaType="_boolean"/>
+        <arg column="rate_limited" javaType="_boolean"/>
+    </constructor></resultMap>
+    <insert id="ensureWorker">INSERT INTO laslog.sso_reconciliation_workers(issuer,generation) VALUES(#{issuer},#{generation}) ON CONFLICT DO NOTHING</insert>
+    <select id="lockWorker" resultType="java.util.UUID" useCache="false" flushCache="true">SELECT generation FROM laslog.sso_reconciliation_workers WHERE issuer=#{issuer} FOR UPDATE</select>
+    <select id="shareWorker" resultType="java.util.UUID" useCache="false" flushCache="true">SELECT generation FROM laslog.sso_reconciliation_workers WHERE issuer=#{issuer} FOR SHARE</select>
+    <update id="generation">UPDATE laslog.sso_reconciliation_workers SET generation=#{generation} WHERE issuer=#{issuer}</update>
+    <update id="restart">UPDATE laslog.sso_reconciliation_tasks SET state='READY',lease_id=NULL,lease_until=NULL,lease_generation=NULL,next_at=LEAST(next_at,#{time})
+        WHERE issuer=#{issuer} AND state='LEASED'</update>
+    <select id="sources" resultMap="source" useCache="false">
+        SELECT subject,bool_or(active) AS active FROM (
+            SELECT subject,false AS active FROM laslog.platform_principals WHERE issuer=#{issuer} AND NOT terminal
+            UNION ALL
+            SELECT s.subject,true AS active FROM laslog.local_login_sessions s JOIN laslog.bff_process_generation p ON p.singleton AND p.generation=s.process_generation
+                WHERE s.issuer=#{issuer} AND s.state='ACTIVE' AND s.idle_expires_at &gt; #{time} AND s.absolute_expires_at &gt; #{time}
+            UNION ALL
+            SELECT p.subject,true AS active FROM laslog.gateway_game_connections c JOIN laslog.platform_principals p ON p.principal_id=c.principal_id
+                WHERE p.issuer=#{issuer} AND NOT p.terminal AND c.state='IDENTITY_CONFIRMED' AND c.expires_at&gt;#{time}
+        ) sources GROUP BY subject ORDER BY subject LIMIT #{limit}
+    </select>
+    <insert id="upsertSources">INSERT INTO laslog.sso_reconciliation_tasks(issuer,subject,active,discovered_at,source_seen_at,next_at)
+        VALUES <foreach collection="sources" item="source" separator=",">(#{issuer},#{source.subject},#{source.active},#{time},#{time},#{source.due})</foreach>
+        ON CONFLICT(issuer,subject) DO UPDATE
+        SET active=EXCLUDED.active,source_seen_at=EXCLUDED.source_seen_at,
+            state=CASE WHEN sso_reconciliation_tasks.state='STOPPED' THEN 'READY' ELSE sso_reconciliation_tasks.state END,
+            next_at=CASE WHEN sso_reconciliation_tasks.state='STOPPED' OR (EXCLUDED.active AND NOT sso_reconciliation_tasks.active)
+                THEN LEAST(sso_reconciliation_tasks.next_at,EXCLUDED.next_at) ELSE sso_reconciliation_tasks.next_at END
+    </insert>
+    <update id="stopAbsent">UPDATE laslog.sso_reconciliation_tasks SET state='STOPPED',active=false,lease_id=NULL,lease_until=NULL,lease_generation=NULL
+        WHERE issuer=#{issuer} AND source_seen_at &lt; #{seen} AND state IN ('READY','LEASED')</update>
+    <update id="discovered">UPDATE laslog.sso_reconciliation_workers SET last_discovered_at=#{time},capacity_exceeded=#{exceeded} WHERE issuer=#{issuer}</update>
+    <select id="lockDue" resultMap="task" useCache="false" flushCache="true">
+        SELECT * FROM laslog.sso_reconciliation_tasks WHERE issuer=#{issuer} AND active=#{active}
+            AND ((state='READY' AND next_at &lt;= #{time}) OR (state='LEASED' AND lease_until &lt;= #{time}))
+        ORDER BY next_at,subject LIMIT 1 FOR UPDATE SKIP LOCKED
+    </select>
+    <update id="claim">UPDATE laslog.sso_reconciliation_tasks SET state='LEASED',lease_id=#{lease},lease_generation=#{generation},lease_until=#{until}
+        WHERE issuer=#{issuer} AND subject=#{subject} AND state IN ('READY','LEASED')</update>
+    <select id="lock" resultMap="task" useCache="false" flushCache="true">SELECT * FROM laslog.sso_reconciliation_tasks WHERE issuer=#{issuer} AND subject=#{subject} FOR UPDATE</select>
+    <update id="finish">UPDATE laslog.sso_reconciliation_tasks SET state=#{state},lease_id=NULL,lease_until=NULL,lease_generation=NULL,failures=0,
+        next_at=#{due},last_query_started_at=#{started},last_succeeded_at=#{time},last_query_id=#{query},last_outcome=#{outcome}
+        WHERE issuer=#{issuer} AND subject=#{subject}</update>
+    <update id="failed">UPDATE laslog.sso_reconciliation_tasks SET state='READY',lease_id=NULL,lease_until=NULL,lease_generation=NULL,
+        next_at=#{due},failures=#{failures},last_outcome=#{outcome} WHERE issuer=#{issuer} AND subject=#{subject}</update>
+    <select id="totals" resultMap="totals" useCache="false">
+        SELECT count(*) FILTER(WHERE t.active AND t.state IN ('READY','LEASED')) AS active,
+            count(*) FILTER(WHERE NOT t.active AND t.state IN ('READY','LEASED')) AS inactive,
+            count(*) FILTER(WHERE t.active AND ((t.state='READY' AND t.next_at &lt;= #{time}) OR (t.state='LEASED' AND t.lease_until &lt;= #{time}))) AS due_active,
+            count(*) FILTER(WHERE NOT t.active AND ((t.state='READY' AND t.next_at &lt;= #{time}) OR (t.state='LEASED' AND t.lease_until &lt;= #{time}))) AS due_inactive,
+            count(*) FILTER(WHERE t.state='LEASED') AS leased,count(*) FILTER(WHERE t.state='TERMINAL') AS terminal,count(*) FILTER(WHERE t.state='STOPPED') AS stopped,
+            count(*) FILTER(WHERE t.active AND t.state IN ('READY','LEASED') AND COALESCE(t.last_query_started_at,t.discovered_at)+interval '1 minute' &lt;= #{time}) AS overdue_active,
+            count(*) FILTER(WHERE NOT t.active AND t.state IN ('READY','LEASED') AND COALESCE(t.last_query_started_at,t.discovered_at)+interval '24 hours' &lt;= #{time}) AS overdue_inactive,
+            count(*) FILTER(WHERE t.state IN ('READY','LEASED') AND t.failures&gt;0) AS unavailable,
+            count(*) FILTER(WHERE t.state IN ('READY','LEASED') AND t.last_outcome='QUERY_BUDGET') AS budget_deferred,
+            w.last_discovered_at,w.capacity_exceeded,COALESCE(b.blocked,false) AS epoch_blocked,COALESCE(c.cooldown_until&gt;#{time},false) AS rate_limited
+        FROM laslog.sso_reconciliation_workers w LEFT JOIN laslog.sso_reconciliation_tasks t ON t.issuer=w.issuer
+            LEFT JOIN laslog.sso_access_epoch_barrier b ON b.issuer=w.issuer
+            LEFT JOIN laslog.sso_query_cooldowns c ON c.issuer=w.issuer
+        WHERE w.issuer=#{issuer} GROUP BY w.last_discovered_at,w.capacity_exceeded,b.blocked,c.cooldown_until
+    </select>
+</mapper>

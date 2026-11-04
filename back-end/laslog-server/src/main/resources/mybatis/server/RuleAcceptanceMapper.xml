@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.RuleAcceptanceMapper">
+    <resultMap id="acceptance" type="org.las.log.server.infrastructure.RuleAcceptanceMapper$Row"><constructor>
+        <arg column="acceptance_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="server_id" javaType="java.util.UUID"/><arg column="rules_id" javaType="java.util.UUID"/>
+        <arg column="rules_version" javaType="_long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="source" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <select id="activeServers" resultMap="org.las.log.server.infrastructure.ServerMapper.row" useCache="false">
+        SELECT * FROM laslog.managed_servers WHERE state='ACTIVE' ORDER BY server_id LIMIT 101
+    </select>
+    <select id="find" resultMap="acceptance" useCache="false">
+        SELECT * FROM laslog.server_rule_acceptances WHERE principal_id=#{principal} AND server_id=#{server} AND rules_id=#{rules}
+    </select>
+    <insert id="insert">
+        INSERT INTO laslog.server_rule_acceptances(acceptance_id,principal_id,server_id,rules_id,rules_version,accepted_at,source)
+        VALUES(#{id},#{principalId},#{serverId},#{rulesId},#{rulesVersion},#{acceptedAt},#{source})
+    </insert>
+</mapper>

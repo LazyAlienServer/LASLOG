@@ -1,0 +1,42 @@
+package org.las.log.server.infrastructure;
+
+import java.time.Instant;
+import java.util.*;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface ServerMapper {
+    record Row(UUID id,String name,String summary,String state,String intake,long revision,UUID rulesId,long rulesVersion,Instant createdAt,Instant updatedAt) { }
+    record Link(String label,String url) { }
+    record Rules(UUID id,UUID serverId,long version,String body,UUID publisher,Instant publishedAt) { }
+    record Assignment(UUID id,UUID serverId,UUID principalId,Instant createdAt,Instant expiresAt,String state,Instant endedAt) { }
+    record Receipt(String fingerprint,UUID serverId,Instant expiresAt) { }
+    record Change(UUID id,UUID assignmentId,UUID serverId,UUID principalId,String actorKind,String issuer,UUID subject,String action,String reason,Instant time,Instant until) { }
+    Row get(@Param("id") UUID id);
+    Row lock(@Param("id") UUID id);
+    Row share(@Param("id") UUID id);
+    List<Row> managed(@Param("principal") UUID principal,@Param("platform") boolean platform,@Param("time") Instant time);
+    int insert(Row row);
+    int profile(@Param("id") UUID id,@Param("name") String name,@Param("summary") String summary,@Param("time") Instant time);
+    int advance(@Param("id") UUID id,@Param("time") Instant time);
+    int intake(@Param("id") UUID id,@Param("intake") String intake,@Param("time") Instant time);
+    Rules rules(@Param("id") UUID id);
+    int insertRules(Rules rules);
+    int currentRules(@Param("id") UUID id,@Param("rules") UUID rules,@Param("version") long version,@Param("time") Instant time);
+    List<Link> links(@Param("id") UUID id);
+    int clearLinks(@Param("id") UUID id);
+    int insertLinks(@Param("id") UUID id,@Param("links") List<Link> links);
+    List<Assignment> assignments(@Param("server") UUID server);
+    Assignment assignment(@Param("id") UUID id);
+    Assignment lockAssignment(@Param("id") UUID id);
+    Assignment effective(@Param("server") UUID server,@Param("principal") UUID principal,@Param("time") Instant time);
+    int insertAssignment(Assignment assignment);
+    int end(@Param("id") UUID id,@Param("state") String state,@Param("time") Instant time);
+    List<Assignment> activeFor(@Param("principal") UUID principal);
+    List<Assignment> due(@Param("time") Instant time,@Param("limit") int limit);
+    int history(Change change);
+    int systemAudit(Change change);
+    boolean lockKey(@Param("key") String key);
+    Receipt receipt(@Param("actor") UUID actor,@Param("key") String key);
+    int receiptInsert(@Param("actor") UUID actor,@Param("key") String key,@Param("fingerprint") String fingerprint,@Param("server") UUID server,@Param("time") Instant time,@Param("until") Instant until);
+}

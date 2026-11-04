@@ -1,0 +1,41 @@
+package org.las.log.server;
+
+import java.util.*;
+import org.las.log.api.*;
+import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.platform.visitor.*;
+import org.las.log.server.infrastructure.ServerMapper;
+
+/** Current participant audience is separate from management and never creates qualification. */
+public final class ServerParticipationPolicy {
+    public record Proof(ServerMapper.Row server,VisitorAssignmentService.AuthorityProof visitor) { }
+    private final ServerMapper servers;private final VisitorResourceRegistry resources;private final VisitorAssignmentService visitors;
+    public ServerParticipationPolicy(ServerMapper servers,VisitorResourceRegistry resources,VisitorAssignmentService visitors){this.servers=servers;this.resources=resources;this.visitors=visitors;}
+    public boolean qualificationOwnerAvailable(){return resources.available(VisitorCapability.SERVER_ACCESS_QUALIFY);}
+    public boolean visitorQualified(Facts subject,UUID serverId){return subject!=null && subject.entered() && !subject.terminal() && !subject.suspended() && qualificationOwnerAvailable() && visitors.authorityProof(subject.id(),VisitorCapability.ScopeType.SERVER,serverId,"server.access.qualify").candidate();}
+    public Proof resolve(Facts subject,UUID serverId){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if(subject==null || !subject.entered() || subject.terminal() || subject.suspended())return null;
+        var row=servers.share(serverId);if(row==null || !row.state().equals("ACTIVE"))return null;
+        if(subject.member())return new Proof(row,null);
+        if(!qualificationOwnerAvailable())return null;
+        var visitor=visitors.authorityProof(subject.id(),VisitorCapability.ScopeType.SERVER,serverId,"server.access.qualify");
+        return visitor.candidate()?new Proof(row,visitor):null;
+    }
+    public Proof require(Facts subject,UUID serverId){var proof=resolve(subject,serverId);if(proof==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return proof;}
+    public void reconcileVisitor(UUID principal,UUID serverId){visitors.reconcileScope(principal,VisitorCapability.SERVER_ACCESS_QUALIFY,serverId);}
+    public void requireVisitorSupport(UUID principal,UUID serverId){if(!visitors.authorityProof(principal,VisitorCapability.ScopeType.SERVER,serverId,"server.access.qualify").candidate())throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
+    public Proof requireEligibility(Facts subject,UUID serverId,String eligibility){
+        var proof=require(subject,serverId);if("MEMBER".equals(eligibility)){if(!subject.member())throw new ApiException(ApiErrorCode.STATE_CONFLICT);return proof;}
+        if(!"VISITOR".equals(eligibility))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        var visitor=visitors.authorityProof(subject.id(),VisitorCapability.ScopeType.SERVER,serverId,"server.access.qualify");
+        if(!visitor.candidate())throw new ApiException(ApiErrorCode.STATE_CONFLICT);return new Proof(proof.server(),visitor);
+    }
+    public void recheckEligibility(Facts subject,Proof proof){
+        var row=servers.share(proof.server().id());if(row==null || !row.state().equals("ACTIVE"))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        if(proof.visitor()!=null){if(!visitors.authorityProof(subject.id(),VisitorCapability.ScopeType.SERVER,row.id(),"server.access.qualify").candidate())throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
+        else if(!subject.member())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+    public void recheck(Facts subject,Proof proof){var current=resolve(subject,proof.server().id());if(current==null || !current.server().equals(proof.server()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        if(proof.visitor()!=null)visitors.recheckAuthorityProof(subject.id(),VisitorCapability.ScopeType.SERVER,proof.server().id(),"server.access.qualify",proof.visitor());}
+}

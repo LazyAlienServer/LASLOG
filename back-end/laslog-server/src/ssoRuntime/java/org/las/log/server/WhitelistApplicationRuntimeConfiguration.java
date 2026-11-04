@@ -1,0 +1,20 @@
+package org.las.log.server;
+
+import java.time.Clock;
+import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.identity.access.*;
+import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.server.infrastructure.*;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.*;
+import org.springframework.transaction.PlatformTransactionManager;
+
+@Configuration(proxyBeanMethods=false)
+@ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
+@Import(WhitelistApplicationController.class)
+public class WhitelistApplicationRuntimeConfiguration {
+    @Bean WhitelistApplicationAuthority whitelistApplicationAuthority(ServerMapper servers,ServerParticipationPolicy participation){return new WhitelistApplicationAuthority(servers,participation);}
+    @Bean WhitelistApplicationService whitelistApplications(WhitelistApplicationMapper mapper,ServerMapper servers,RuleAcceptanceMapper acceptances,WhitelistApplicationLifecycle lifecycle,
+            EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,SsoAccessProperties query,PlatformTransactionManager transactions,WhitelistReviewMapper reviews,BanPolicy bans,ServerParticipationPolicy participation,WhitelistSupportService supports){return new WhitelistApplicationService(mapper,servers,acceptances,lifecycle,entry,facts,access,sessions,query.issuer(),Clock.systemUTC(),transactions,reviews,bans,participation,supports);}
+}

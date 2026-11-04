@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.login.infrastructure.GatewayLoginMapper">
+    <insert id="recordPhysicalClosure">INSERT INTO laslog.gateway_physical_closures VALUES(#{gateway},#{handle},#{time}) ON CONFLICT DO NOTHING</insert>
+    <select id="physicalClosure" resultType="java.time.Instant" useCache="false">SELECT accepted_at FROM laslog.gateway_physical_closures WHERE gateway_id=#{gateway} AND native_handle=#{handle}</select>
+    <delete id="deleteAdmissionDetails">DELETE FROM laslog.gateway_admission_decisions WHERE connection_id IN(SELECT connection_id FROM laslog.gateway_game_connections WHERE gateway_id=#{gateway} AND native_handle=#{handle})</delete>
+    <resultMap id="native" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Native"><constructor>
+        <arg column="gateway_id" javaType="java.util.UUID"/><arg column="native_handle" javaType="java.util.UUID"/><arg column="created_at" javaType="java.time.Instant"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="end_reason" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <resultMap id="attempt" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Attempt"><constructor>
+        <arg column="attempt_id" javaType="java.util.UUID"/><arg column="gateway_id" javaType="java.util.UUID"/><arg column="native_handle" javaType="java.util.UUID"/><arg column="operation_id" javaType="java.util.UUID"/><arg column="fingerprint" javaType="java.lang.String"/>
+        <arg column="exact_name" javaType="java.lang.String"/><arg column="name_key" javaType="java.lang.String"/><arg column="client_protocol" javaType="_int"/><arg column="effective_protocol" javaType="_int"/><arg column="uuid_source" javaType="java.lang.String"/><arg column="declared_uuid" javaType="java.util.UUID"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="routing_method" javaType="java.lang.String"/><arg column="selected_mode" javaType="java.lang.String"/><arg column="expected_uuid" javaType="java.util.UUID"/><arg column="decision_reason" javaType="java.lang.String"/>
+        <arg column="route_generation" javaType="java.lang.Long"/><arg column="retry_window_id" javaType="java.util.UUID"/><arg column="profile_evidence_id" javaType="java.util.UUID"/><arg column="profile_uuid" javaType="java.util.UUID"/><arg column="profile_status" javaType="java.lang.String"/>
+        <arg column="profile_expires_at" javaType="java.time.Instant"/><arg column="issued_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="observation" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Observation"><constructor>
+        <arg column="observation_id" javaType="java.util.UUID"/><arg column="gateway_id" javaType="java.util.UUID"/><arg column="native_handle" javaType="java.util.UUID"/><arg column="sequence" javaType="_long"/><arg column="kind" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/>
+        <arg column="mode" javaType="java.lang.String"/><arg column="profile_uuid" javaType="java.util.UUID"/><arg column="exact_name" javaType="java.lang.String"/><arg column="close_cause" javaType="java.lang.String"/><arg column="received_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="connection" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Connection"><constructor>
+        <arg column="connection_id" javaType="java.util.UUID"/><arg column="gateway_id" javaType="java.util.UUID"/><arg column="native_handle" javaType="java.util.UUID"/><arg column="attempt_id" javaType="java.util.UUID"/><arg column="operation_id" javaType="java.util.UUID"/><arg column="fingerprint" javaType="java.lang.String"/>
+        <arg column="mode" javaType="java.lang.String"/><arg column="effective_uuid" javaType="java.util.UUID"/><arg column="exact_name" javaType="java.lang.String"/><arg column="confirmation_requirement" javaType="java.lang.String"/><arg column="state" javaType="java.lang.String"/><arg column="state_version" javaType="_long"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="ended_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="receipt" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Receipt"><constructor>
+        <arg column="fingerprint" javaType="java.lang.String"/><arg column="native_handle" javaType="java.util.UUID"/><arg column="resource_id" javaType="java.util.UUID"/><arg column="native_sequence" javaType="java.lang.Long"/><arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="route" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Route"><constructor><arg column="selected_mode" javaType="java.lang.String"/><arg column="generation" javaType="_long"/></constructor></resultMap>
+    <resultMap id="window" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Window"><constructor><arg column="window_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
+    <resultMap id="operation" type="org.las.log.gateway.login.infrastructure.GatewayLoginMapper$Operation"><constructor><arg column="native_handle" javaType="java.util.UUID"/><arg column="resource_id" javaType="java.util.UUID"/></constructor></resultMap>
+    <select id="operation" resultMap="operation" useCache="false">SELECT native_handle,resource_id FROM laslog.gateway_login_operations WHERE gateway_id=#{gateway} AND operation=#{kind} AND operation_id=#{id}</select>
+    <insert id="insertOperation">INSERT INTO laslog.gateway_login_operations VALUES(#{gateway},#{kind},#{id},#{handle},#{resource})</insert>
+    <sql id="attemptColumns">attempt_id,gateway_id,native_handle,operation_id,fingerprint,exact_name,name_key,client_protocol,effective_protocol,uuid_source,declared_uuid,state,routing_method,selected_mode,expected_uuid,decision_reason,route_generation,retry_window_id,profile_evidence_id,profile_uuid,profile_status,profile_expires_at,issued_at,expires_at</sql>
+    <select id="lockClock" resultType="java.time.Instant" useCache="false" flushCache="true">SELECT high_water_at FROM laslog.gateway_login_clock WHERE singleton FOR UPDATE</select>
+    <update id="advanceClock">UPDATE laslog.gateway_login_clock SET high_water_at=#{time} WHERE singleton AND high_water_at&lt;=#{time}</update>
+    <sql id="observationColumns">observation_id,gateway_id,native_handle,sequence,kind,outcome,mode,profile_uuid,exact_name,close_cause,received_at</sql>
+    <sql id="connectionColumns">connection_id,gateway_id,native_handle,attempt_id,operation_id,fingerprint,mode,effective_uuid,exact_name,confirmation_requirement,state,state_version,created_at,expires_at,ended_at</sql>
+    <insert id="ensureNative">INSERT INTO laslog.gateway_native_connections(gateway_id,native_handle,created_at) VALUES(#{gateway},#{handle},#{time}) ON CONFLICT(gateway_id,native_handle) DO NOTHING</insert>
+    <select id="lockNative" resultMap="native" useCache="false" flushCache="true">SELECT gateway_id,native_handle,created_at,ended_at,end_reason FROM laslog.gateway_native_connections WHERE gateway_id=#{gateway} AND native_handle=#{handle} FOR UPDATE</select>
+    <update id="endNative">UPDATE laslog.gateway_native_connections SET ended_at=#{time},end_reason=#{reason} WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND ended_at IS NULL</update>
+    <select id="openCount" resultType="_int" useCache="false">SELECT count(*) FROM laslog.gateway_native_connections n WHERE n.gateway_id=#{gateway} AND n.ended_at IS NULL AND (
+        EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle AND c.state&lt;&gt;'ENDED' AND c.expires_at&gt;#{time})
+        OR EXISTS(SELECT 1 FROM laslog.gateway_login_attempts a WHERE a.gateway_id=n.gateway_id AND a.native_handle=n.native_handle AND a.state NOT IN('REGISTERED','ENDED') AND a.expires_at&gt;#{time}))</select>
+    <select id="attempt" resultMap="attempt" useCache="false">SELECT <include refid="attemptColumns"/> FROM laslog.gateway_login_attempts WHERE attempt_id=#{id}</select>
+    <select id="byNative" resultMap="attempt" useCache="false">SELECT <include refid="attemptColumns"/> FROM laslog.gateway_login_attempts WHERE gateway_id=#{gateway} AND native_handle=#{handle}</select>
+    <select id="byOperation" resultMap="attempt" useCache="false">SELECT <include refid="attemptColumns"/> FROM laslog.gateway_login_attempts WHERE gateway_id=#{gateway} AND operation_id=#{operation}</select>
+    <insert id="insertAttempt">INSERT INTO laslog.gateway_login_attempts(<include refid="attemptColumns"/>) VALUES(#{id},#{gateway},#{handle},#{operation},#{fingerprint},#{name},#{nameKey},#{clientProtocol},#{effectiveProtocol},#{source},#{declared,jdbcType=OTHER},#{state},#{method},NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,#{issuedAt},#{expiresAt})</insert>
+    <update id="decide">UPDATE laslog.gateway_login_attempts SET state='DECIDED',selected_mode=#{mode},expected_uuid=#{expected,jdbcType=OTHER},decision_reason=#{reason},route_generation=#{routeGeneration,jdbcType=BIGINT},retry_window_id=#{window,jdbcType=OTHER},profile_evidence_id=#{profileEvidence,jdbcType=OTHER},profile_uuid=#{profileUuid,jdbcType=OTHER},profile_status=#{profileStatus,jdbcType=VARCHAR},profile_expires_at=#{profileUntil,jdbcType=TIMESTAMP_WITH_TIMEZONE},expires_at=#{expiresAt} WHERE attempt_id=#{id} AND state='ROUTING'</update>
+    <update id="established">UPDATE laslog.gateway_login_attempts SET state='ESTABLISHED' WHERE attempt_id=#{id} AND state='DECIDED'</update>
+    <update id="registered">UPDATE laslog.gateway_login_attempts SET state='REGISTERED' WHERE attempt_id=#{id} AND state='ESTABLISHED'</update>
+    <update id="endAttempts">UPDATE laslog.gateway_login_attempts SET state='ENDED' WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND state&lt;&gt;'ENDED'</update>
+    <select id="result" resultMap="observation" useCache="false">SELECT <include refid="observationColumns"/> FROM laslog.gateway_native_observations WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND kind='RESULT' ORDER BY sequence LIMIT 1</select>
+    <select id="byKind" resultMap="observation" useCache="false">SELECT <include refid="observationColumns"/> FROM laslog.gateway_native_observations WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND kind=#{kind}</select>
+    <select id="observationCount" resultType="_int" useCache="false">SELECT count(*) FROM laslog.gateway_native_observations WHERE gateway_id=#{gateway} AND native_handle=#{handle}</select>
+    <select id="observation" resultMap="observation" useCache="false">SELECT <include refid="observationColumns"/> FROM laslog.gateway_native_observations WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND sequence=#{sequence}</select>
+    <insert id="insertObservation">INSERT INTO laslog.gateway_native_observations(<include refid="observationColumns"/>) VALUES(#{id},#{gateway},#{handle},#{sequence},#{kind},#{outcome},#{mode,jdbcType=VARCHAR},#{uuid,jdbcType=OTHER},#{name,jdbcType=VARCHAR},#{cause,jdbcType=VARCHAR},#{time})</insert>
+    <select id="connection" resultMap="connection" useCache="false">SELECT <include refid="connectionColumns"/> FROM laslog.gateway_game_connections WHERE connection_id=#{id}</select>
+    <select id="connectionByNative" resultMap="connection" useCache="false">SELECT <include refid="connectionColumns"/> FROM laslog.gateway_game_connections WHERE gateway_id=#{gateway} AND native_handle=#{handle}</select>
+    <select id="connectionByOperation" resultMap="connection" useCache="false">SELECT <include refid="connectionColumns"/> FROM laslog.gateway_game_connections WHERE gateway_id=#{gateway} AND operation_id=#{operation}</select>
+    <insert id="insertConnection">INSERT INTO laslog.gateway_game_connections(<include refid="connectionColumns"/>) VALUES(#{id},#{gateway},#{handle},#{attempt},#{operation},#{fingerprint},#{mode},#{uuid},#{name},#{requirement},#{state},#{version},#{createdAt},#{expiresAt},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>
+    <update id="endConnections">UPDATE laslog.gateway_game_connections SET state='ENDED',state_version=state_version+1,ended_at=#{time} WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND state&lt;&gt;'ENDED'</update>
+    <select id="lockKey" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) locked</select>
+    <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,native_handle,resource_id,native_sequence,expires_at FROM laslog.gateway_login_receipts WHERE gateway_id=#{gateway} AND operation=#{operation} AND operation_id=#{id}</select>
+    <insert id="receiptInsert">INSERT INTO laslog.gateway_login_receipts(receipt_id,gateway_id,operation,operation_id,native_handle,resource_id,native_sequence,fingerprint,created_at,expires_at)
+        VALUES(#{receipt},#{gateway},#{operation},#{id},#{handle},#{resource,jdbcType=OTHER},#{sequence,jdbcType=BIGINT},#{fingerprint},#{time},#{until})</insert>
+    <select id="route" resultMap="route" useCache="false">SELECT selected_mode,generation FROM laslog.minecraft_name_routes WHERE name_key=#{key} FOR SHARE</select>
+    <select id="window" resultMap="window" useCache="false">SELECT window_id,expires_at FROM laslog.minecraft_retry_windows WHERE name_key=#{key} FOR SHARE</select>
+    <select id="expired" resultMap="native" useCache="false">SELECT n.gateway_id,n.native_handle,n.created_at,n.ended_at,n.end_reason FROM laslog.gateway_native_connections n
+        WHERE n.ended_at IS NULL AND (EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle AND c.expires_at&lt;=#{time})
+            OR (NOT EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle)
+                AND EXISTS(SELECT 1 FROM laslog.gateway_login_attempts a WHERE a.gateway_id=n.gateway_id AND a.native_handle=n.native_handle AND a.expires_at&lt;=#{time}))) ORDER BY n.gateway_id,n.native_handle LIMIT #{limit}</select>
+    <select id="privateExpired" resultMap="native" useCache="false">SELECT n.gateway_id,n.native_handle,n.created_at,n.ended_at,n.end_reason FROM laslog.gateway_native_connections n WHERE n.ended_at&lt;=#{cutoff}
+        AND (EXISTS(SELECT 1 FROM laslog.gateway_login_attempts a WHERE a.gateway_id=n.gateway_id AND a.native_handle=n.native_handle) OR EXISTS(SELECT 1 FROM laslog.gateway_native_observations o WHERE o.gateway_id=n.gateway_id AND o.native_handle=n.native_handle)) ORDER BY n.gateway_id,n.native_handle LIMIT #{limit}</select>
+    <delete id="deleteConnection">DELETE FROM laslog.gateway_game_connections WHERE gateway_id=#{gateway} AND native_handle=#{handle}</delete>
+    <delete id="deleteAttempt">DELETE FROM laslog.gateway_login_attempts WHERE gateway_id=#{gateway} AND native_handle=#{handle}</delete>
+    <delete id="deleteObservations">DELETE FROM laslog.gateway_native_observations WHERE gateway_id=#{gateway} AND native_handle=#{handle}</delete>
+    <insert id="preparePrivatePurge">INSERT INTO laslog.gateway_private_purge_context VALUES(txid_current(),#{gateway},#{handle},#{time})</insert>
+    <delete id="finishPrivatePurge">DELETE FROM laslog.gateway_private_purge_context WHERE transaction_id=txid_current() AND gateway_id=#{gateway} AND native_handle=#{handle}</delete>
+    <select id="purgeReceiptFingerprints" resultType="_int" affectData="true" useCache="false" flushCache="true">SELECT laslog.purge_gateway_login_receipt_fingerprints(#{time},#{limit})</select>
+</mapper>

@@ -123,8 +123,40 @@ fabric.properties
 .idea/caches/build_file_checksums.ser
 
 /front-end/.yarn/
+# Local legacy snapshots may contain old credentials and ignored workstation files.
+# The original source remains in Git history; only backup/README.md is versioned.
+/backup/*
+!/backup/README.md
+**/node_modules/
+**/.nuxt/
+**/.output/
+**/coverage/
+**/.gradle/
+**/build/
+*.iml
+*.ipr
+!**/gradle-wrapper.jar
+/back-end/laslog-server/.env
+/back-end/laslog-server/.env.*
+!/back-end/laslog-server/.env.example
 /.idea/
 /LASLog.iml
 /front-end/pacts/
-/LASLog.iml
-/.idea/
+/front-end/.env
+/front-end/.env.*
+!/front-end/.env.example
+/front-end/test-results/
+/front-end/playwright-report/
+/front-end/dist/
+
+# Disposable Python caches and private diagnostic/runtime material
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.jfr
+*.hprof
+*.dpapi
+/.local/
+/.env
+/.env.*
+!/.env.example

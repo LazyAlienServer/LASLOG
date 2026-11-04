@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.entry.infrastructure.EntryMapper">
+    <select id="memberGrantCount" resultType="int" useCache="false">SELECT COALESCE((SELECT server_count FROM laslog.member_invitation_seals WHERE invitation_id=#{invitation}),0)</select>
+    <resultMap id="principal" type="org.las.log.platform.entry.infrastructure.EntryMapper$Principal">
+        <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/>
+            <arg column="subject" javaType="java.util.UUID"/><arg column="terminal" javaType="_boolean"/></constructor>
+    </resultMap>
+    <resultMap id="profile" type="org.las.log.platform.entry.infrastructure.EntryMapper$Profile">
+        <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="entered_at" javaType="java.time.Instant"/>
+            <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/></constructor>
+    </resultMap>
+    <resultMap id="invitation" type="org.las.log.platform.entry.infrastructure.EntryMapper$Invitation">
+        <constructor><idArg column="invitation_id" javaType="java.util.UUID"/><arg column="issuer_principal_id" javaType="java.util.UUID"/>
+            <arg column="kind" javaType="java.lang.String"/><arg column="target_principal_id" javaType="java.util.UUID"/>
+            <arg column="max_redemptions" javaType="_int"/><arg column="redeemed_count" javaType="_int"/>
+            <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/>
+            <arg column="state" javaType="java.lang.String"/><arg column="revoked_at" javaType="java.time.Instant"/>
+            <arg column="key_id" javaType="java.lang.String"/><arg column="token_digest" javaType="java.lang.String"/></constructor>
+    </resultMap>
+    <resultMap id="redemption" type="org.las.log.platform.entry.infrastructure.EntryMapper$Redemption">
+        <constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="redeemed_at" javaType="java.time.Instant"/><arg column="relationship" javaType="java.lang.String"/></constructor>
+    </resultMap>
+    <resultMap id="receipt" type="org.las.log.platform.entry.infrastructure.EntryMapper$Receipt">
+        <constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="fingerprint" javaType="java.lang.String"/>
+            <arg column="expires_at" javaType="java.time.Instant"/></constructor>
+    </resultMap>
+    <select id="shareGate" resultType="boolean" useCache="false" flushCache="true">
+        SELECT singleton FROM laslog.platform_authority_gate WHERE singleton FOR SHARE
+    </select>
+    <select id="exclusiveGate" resultType="boolean" useCache="false" flushCache="true">SELECT singleton FROM laslog.platform_authority_gate WHERE singleton FOR UPDATE</select>
+    <update id="pinLoginEpoch">
+        UPDATE laslog.local_login_sessions SET service_access_epoch=#{epoch}
+        WHERE login_id=#{login} AND process_generation=#{generation} AND state='ACTIVE'
+            AND (service_access_epoch IS NULL OR service_access_epoch=#{epoch})
+    </update>
+    <select id="findPrincipal" resultMap="principal" useCache="false">
+        SELECT * FROM laslog.platform_principals WHERE issuer=#{issuer} AND subject=#{subject}
+    </select>
+    <insert id="ensurePrincipal">
+        INSERT INTO laslog.platform_principals(principal_id,issuer,subject,terminal)
+        VALUES(#{id},#{issuer},#{subject},false) ON CONFLICT(issuer,subject) DO NOTHING
+    </insert>
+    <select id="lockPrincipal" resultMap="principal" useCache="false" flushCache="true">
+        SELECT * FROM laslog.platform_principals WHERE issuer=#{issuer} AND subject=#{subject} FOR UPDATE
+    </select>
+    <select id="profile" resultMap="profile" useCache="false">
+        SELECT * FROM laslog.platform_profiles WHERE principal_id=#{id}
+    </select>
+    <select id="activeAdministrator" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.platform_administrators a JOIN laslog.platform_profiles p USING(principal_id)
+            WHERE a.principal_id=#{id} AND a.active AND p.member AND NOT p.suspended)
+    </select>
+    <insert id="insertProfile">
+        INSERT INTO laslog.platform_profiles(principal_id,entered_at,member) VALUES(#{id},#{time},#{member})
+    </insert>
+    <update id="promote">
+        UPDATE laslog.platform_profiles SET member=true,revision=revision+1 WHERE principal_id=#{id} AND NOT member AND NOT suspended
+    </update>
+    <select id="invitation" resultMap="invitation" useCache="false">
+        SELECT * FROM laslog.onboarding_invitations WHERE invitation_id=#{id}
+    </select>
+    <select id="lockInvitation" resultMap="invitation" useCache="false" flushCache="true">
+        SELECT * FROM laslog.onboarding_invitations WHERE invitation_id=#{id} FOR UPDATE
+    </select>
+    <insert id="insertInvitation">
+        INSERT INTO laslog.onboarding_invitations(invitation_id,issuer_principal_id,kind,grant_snapshot_sealed,target_principal_id,max_redemptions,
+            created_at,expires_at,key_id,token_digest)
+        VALUES(#{id},#{issuerId},#{kind},(#{kind}&lt;&gt;'SCOPED_VISITOR'),#{targetId,jdbcType=OTHER},#{maximum},#{createdAt},#{expiresAt},#{keyId},#{digest})
+    </insert>
+    <select id="invitationGrantMatches" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.invitation_grant_snapshots s
+        JOIN laslog.onboarding_invitations i USING(invitation_id) WHERE s.invitation_id=#{invitation} AND i.grant_snapshot_sealed
+        AND s.capability=#{capability} AND s.scope_id=#{scope} AND s.expires_at IS NOT DISTINCT FROM #{expires,jdbcType=TIMESTAMP_WITH_TIMEZONE})</select>
+    <update id="incrementInvitation">
+        UPDATE laslog.onboarding_invitations SET redeemed_count=redeemed_count+1,
+            state=CASE WHEN redeemed_count+1=max_redemptions THEN 'EXHAUSTED' ELSE 'ACTIVE' END
+        WHERE invitation_id=#{id} AND state='ACTIVE' AND redeemed_count &lt; max_redemptions
+    </update>
+    <update id="revoke">
+        UPDATE laslog.onboarding_invitations SET state='REVOKED',revoked_at=#{time} WHERE invitation_id=#{id} AND state='ACTIVE'
+    </update>
+    <select id="redemption" resultMap="redemption" useCache="false">
+        SELECT * FROM laslog.invitation_redemptions WHERE invitation_id=#{invitation} AND principal_id=#{principal}
+    </select>
+    <insert id="insertRedemption">
+        INSERT INTO laslog.invitation_redemptions(invitation_id,principal_id,redeemed_at,relationship)
+        VALUES(#{invitationId},#{principalId},#{redeemedAt},#{relationship})
+    </insert>
+    <select id="lockIssueKey" resultType="boolean" useCache="false" flushCache="true">
+        SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) acquired
+    </select>
+    <select id="receipt" resultMap="receipt" useCache="false">
+        SELECT invitation_id,fingerprint,expires_at FROM laslog.invitation_issue_receipts WHERE actor_id=#{actor} AND idempotency_key=#{key}
+    </select>
+    <insert id="insertReceipt">
+        INSERT INTO laslog.invitation_issue_receipts(actor_id,idempotency_key,fingerprint,invitation_id,created_at,expires_at)
+        VALUES(#{actor},#{key},#{fingerprint},#{invitation},#{time},#{until})
+    </insert>
+    <select id="knownProfile" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+            WHERE p.principal_id=#{id} AND NOT i.terminal)
+    </select>
+    <insert id="audit">
+        INSERT INTO laslog.platform_audit_events(event_id,actor_issuer,actor_subject,action,target_id,outcome,reason,
+            before_relationship,after_relationship,request_id,occurred_at,retain_until)
+        VALUES(#{id},#{issuer},#{subject},#{action},#{target,jdbcType=OTHER},#{outcome},#{reason},
+            #{before,jdbcType=VARCHAR},#{after,jdbcType=VARCHAR},#{requestId},#{time},#{retainUntil})
+    </insert>
+    <insert id="notify">
+        INSERT INTO laslog.platform_notification_outbox(event_id,recipient_id,kind,created_at)
+        VALUES(#{event},#{recipient},#{kind},#{time}) ON CONFLICT DO NOTHING
+    </insert>
+</mapper>

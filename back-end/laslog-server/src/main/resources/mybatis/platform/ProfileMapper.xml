@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.profile.infrastructure.ProfileMapper">
+    <resultMap id="profile" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Row"><constructor>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/>
+        <arg column="subject" javaType="java.util.UUID"/><arg column="terminal" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/>
+        <arg column="display_name" javaType="java.lang.String"/><arg column="bio" javaType="java.lang.String"/>
+        <arg column="entered_at" javaType="java.time.Instant"/><arg column="profile_updated_at" javaType="java.time.Instant"/>
+        <arg column="revision" javaType="_long"/>
+    </constructor></resultMap>
+    <sql id="ownProfile">SELECT p.principal_id,i.issuer,i.subject,i.terminal,p.suspended,p.display_name,p.bio,
+        p.entered_at,p.profile_updated_at,p.revision FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+        WHERE i.issuer=#{issuer} AND i.subject=#{subject}</sql>
+    <select id="own" resultMap="profile" useCache="false"><include refid="ownProfile"/></select>
+    <select id="lockOwn" resultMap="profile" useCache="false" flushCache="true"><include refid="ownProfile"/> FOR UPDATE OF p</select>
+    <update id="update">UPDATE laslog.platform_profiles SET display_name=#{displayName,jdbcType=VARCHAR},bio=#{bio,jdbcType=VARCHAR},
+        profile_updated_at=#{time},revision=revision+1 WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended</update>
+</mapper>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.admission.infrastructure.GatewayAdmissionMapper">
+    <resultMap id="operation" type="org.las.log.gateway.admission.infrastructure.GatewayAdmissionMapper$Operation"><constructor>
+        <arg column="gateway_id" javaType="java.util.UUID"/><arg column="transfer_id" javaType="java.util.UUID"/><arg column="connection_id" javaType="java.util.UUID"/>
+        <arg column="transfer_sequence" javaType="_long"/><arg column="target_id" javaType="java.util.UUID"/><arg column="decision_id" javaType="java.util.UUID"/>
+    </constructor></resultMap>
+    <resultMap id="receipt" type="org.las.log.gateway.admission.infrastructure.GatewayAdmissionMapper$Receipt"><constructor>
+        <arg column="gateway_id" javaType="java.util.UUID"/><arg column="transfer_id" javaType="java.util.UUID"/><arg column="connection_id" javaType="java.util.UUID"/>
+        <arg column="transfer_sequence" javaType="_long"/><arg column="server_id" javaType="java.util.UUID"/><arg column="decision_id" javaType="java.util.UUID"/>
+        <arg column="decision" javaType="java.lang.String"/><arg column="reason_code" javaType="java.lang.String"/><arg column="authorization_revision" javaType="java.lang.String"/>
+        <arg column="issued_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="execution_version" javaType="_long"/>
+    </constructor></resultMap>
+    <select id="operation" resultMap="operation" useCache="false">SELECT * FROM laslog.gateway_admission_operation_keys WHERE gateway_id=#{gateway} AND transfer_id=#{transfer}</select>
+    <select id="receipt" resultMap="receipt" useCache="false">SELECT * FROM laslog.gateway_admission_decisions WHERE gateway_id=#{gateway} AND transfer_id=#{transfer}</select>
+    <select id="latest" resultType="_long" useCache="false">SELECT COALESCE(max(transfer_sequence),0) FROM laslog.gateway_admission_operation_keys WHERE connection_id=#{connection}</select>
+    <select id="count" resultType="_int" useCache="false">SELECT count(*) FROM laslog.gateway_admission_operation_keys WHERE connection_id=#{connection}</select>
+    <insert id="insertOperation">INSERT INTO laslog.gateway_admission_operation_keys VALUES(#{gateway},#{transfer},#{connection},#{sequence},#{target},#{decision})</insert>
+    <insert id="insertReceipt">INSERT INTO laslog.gateway_admission_decisions VALUES(#{gateway},#{transfer},#{connection},#{sequence},#{target},#{decision},#{outcome},#{reason,jdbcType=VARCHAR},#{revision},#{issuedAt},#{expiresAt},#{executionVersion})</insert>
+    <select id="authorityRevision" resultType="_long" useCache="false">SELECT revision FROM laslog.platform_authority_gate WHERE singleton</select>
+    <select id="visitorQualified" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.visitor_access_assignments WHERE principal_id=#{principal} AND scope_id=#{server} AND scope_type='SERVER' AND capability='server.access.qualify' AND state='ACTIVE' AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time}))</select>
+    <select id="futureQualification" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.visitor_access_assignments WHERE principal_id=#{principal} AND scope_id=#{server} AND capability='server.access.qualify' AND state='ACTIVE' AND created_at&gt;#{time})</select>
+</mapper>

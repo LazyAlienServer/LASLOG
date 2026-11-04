@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.infrastructure.ServerDeletionMapper">
+    <resultMap id="request" type="org.las.log.server.infrastructure.ServerDeletionMapper$Request"><constructor>
+        <arg column="request_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/>
+        <arg column="requested_at" javaType="java.time.Instant"/><arg column="due_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
+        <arg column="execution_id" javaType="java.util.UUID"/><arg column="audit_id" javaType="java.util.UUID"/><arg column="irreversible_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="change" type="org.las.log.server.infrastructure.ServerDeletionMapper$Change"><constructor>
+        <arg column="event_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="request_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/>
+        <arg column="action" javaType="java.lang.String"/><arg column="reason" javaType="java.lang.String"/><arg column="occurred_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="checkpoint" type="org.las.log.server.infrastructure.ServerDeletionMapper$Checkpoint"><constructor><arg column="ledger_id" javaType="java.util.UUID"/><arg column="sequence" javaType="_long"/></constructor></resultMap>
+    <select id="raw" resultMap="org.las.log.server.infrastructure.ServerMapper.row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{server} FOR SHARE</select>
+    <select id="latest" resultMap="request" useCache="false">SELECT * FROM laslog.server_deletion_requests WHERE server_id=#{server} ORDER BY request_order DESC LIMIT 1</select>
+    <select id="tombstone" resultType="java.time.Instant" useCache="false">SELECT deleted_at FROM laslog.server_deletion_tombstones WHERE server_id=#{server}</select>
+    <select id="next" resultMap="request" useCache="false" flushCache="true">SELECT * FROM laslog.server_deletion_requests WHERE state='EXECUTING' OR (state='WAITING' AND due_at&lt;=#{time}) ORDER BY attempt_order,request_id LIMIT 1 FOR UPDATE</select>
+    <insert id="insert">INSERT INTO laslog.server_deletion_requests(request_id,server_id,actor_id,requested_at,due_at,state,revision) VALUES(#{requestId},#{serverId},#{actorId},#{requestedAt},#{dueAt},#{state},#{revision})</insert>
+    <update id="state">UPDATE laslog.server_deletion_requests SET state=#{state},revision=revision+1 WHERE request_id=#{id} AND state IN('WAITING','HELD')</update>
+    <update id="begin">UPDATE laslog.server_deletion_requests SET state='EXECUTING',revision=revision+1,execution_id=#{execution},audit_id=#{audit},irreversible_at=#{time} WHERE request_id=#{id} AND state='WAITING' AND due_at&lt;=#{time}</update>
+    <update id="attempt">UPDATE laslog.server_deletion_requests SET attempt_order=nextval('laslog.server_deletion_attempt_order') WHERE request_id=#{id} AND state='EXECUTING'</update>
+    <insert id="history">INSERT INTO laslog.server_deletion_changes VALUES(#{eventId},#{serverId},#{requestId},#{actorId},#{action},#{reason},#{occurredAt},#{retainUntil})</insert>
+    <select id="historyFor" resultMap="change" useCache="false">SELECT * FROM laslog.server_deletion_changes WHERE server_id=#{server} ORDER BY occurred_at DESC,event_id DESC LIMIT 100</select>
+    <insert id="recipient">INSERT INTO laslog.server_deletion_recipients VALUES(#{request},#{principal}) ON CONFLICT DO NOTHING</insert>
+    <select id="recipientStored" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.server_deletion_recipients WHERE request_id=#{request} AND principal_id=#{principal})</select>
+    <select id="recipients" resultType="java.util.UUID" useCache="false">SELECT r.principal_id FROM laslog.server_deletion_recipients r JOIN laslog.platform_profiles p USING(principal_id) WHERE request_id=#{request} ORDER BY r.principal_id LIMIT 1001</select>
+    <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until)
+        VALUES(#{root.auditId},'SYSTEM',#{issuer},NULL,'SERVER_DELETION_EXECUTION',#{root.serverId},'SUCCEEDED','CHANNEL_UNAVAILABLE',CAST(#{root.executionId} AS text),#{root.deletedAt},#{until}) ON CONFLICT DO NOTHING</insert>
+    <select id="auditMatches" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.platform_audit_events WHERE event_id=#{root.auditId} AND actor_kind='SYSTEM' AND actor_subject IS NULL AND action='SERVER_DELETION_EXECUTION' AND target_id=#{root.serverId} AND occurred_at=#{root.deletedAt} AND request_id=CAST(#{root.executionId} AS text))</select>
+    <insert id="root">INSERT INTO laslog.server_suppression_roots VALUES(#{root.serverId},#{ledger},#{root.sequence},#{root.deletedAt},#{root.scopeVersion},#{root.auditId},#{root.executionId}) ON CONFLICT DO NOTHING</insert>
+    <select id="rootMatches" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.server_suppression_roots WHERE server_id=#{root.serverId} AND ledger_id=#{ledger} AND sequence=#{root.sequence} AND deleted_at=#{root.deletedAt} AND scope_version=#{root.scopeVersion} AND audit_id=#{root.auditId} AND execution_id=#{root.executionId})</select>
+    <select id="purge" resultType="int" affectData="true" flushCache="true" useCache="false">SELECT laslog.purge_suppressed_server(#{server})</select>
+    <update id="finish">UPDATE laslog.server_deletion_requests r SET state='DELETED',revision=revision+1,execution_id=s.execution_id,audit_id=s.audit_id,irreversible_at=s.deleted_at
+        FROM laslog.server_suppression_roots s WHERE r.server_id=#{server} AND s.server_id=r.server_id AND r.state IN('WAITING','HELD','EXECUTING')</update>
+    <select id="checkpoint" resultMap="checkpoint" useCache="false">SELECT ledger_id,sequence FROM laslog.server_suppression_checkpoint WHERE singleton</select>
+    <insert id="checkpointSave">INSERT INTO laslog.server_suppression_checkpoint VALUES(true,#{ledger},#{sequence}) ON CONFLICT(singleton) DO UPDATE SET sequence=EXCLUDED.sequence WHERE laslog.server_suppression_checkpoint.ledger_id=EXCLUDED.ledger_id AND laslog.server_suppression_checkpoint.sequence&lt;=EXCLUDED.sequence</insert>
+</mapper>

@@ -1,0 +1,90 @@
+# External configuration template only. Copy to a protected deployment location,
+# review values, then supply through SPRING_CONFIG_ADDITIONAL_LOCATION.
+# No sample issuer/client/secret/key or policy lifetime is supplied.
+laslog:
+  onboarding:
+    # Enable only when dedicated service-access query configuration is approved.
+    enabled: ${LASLOG_ONBOARDING_ENABLED:false}
+  sso-access:
+    enabled: ${LASLOG_SSO_ACCESS_ENABLED:false}
+    issuer: ${LASLOG_SSO_ISSUER}
+    query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI}
+    client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID}
+    client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET}
+    timeout: ${LASLOG_SSO_ACCESS_TIMEOUT}
+  sso-reconciliation:
+    # Optional W06-B. Explicit budgets must satisfy the confirmed100/1000 and60s/24h goals.
+    enabled: ${LASLOG_SSO_RECONCILIATION_ENABLED:false}
+    max-active: ${LASLOG_SSO_RECONCILIATION_MAX_ACTIVE}
+    max-known: ${LASLOG_SSO_RECONCILIATION_MAX_KNOWN}
+    active-interval: ${LASLOG_SSO_RECONCILIATION_ACTIVE_INTERVAL}
+    inactive-interval: ${LASLOG_SSO_RECONCILIATION_INACTIVE_INTERVAL}
+    tick-interval: ${LASLOG_SSO_RECONCILIATION_TICK_INTERVAL}
+    active-workers: ${LASLOG_SSO_RECONCILIATION_ACTIVE_WORKERS}
+    inactive-workers: ${LASLOG_SSO_RECONCILIATION_INACTIVE_WORKERS}
+    active-queries-per-second: ${LASLOG_SSO_RECONCILIATION_ACTIVE_QPS}
+    inactive-queries-per-second: ${LASLOG_SSO_RECONCILIATION_INACTIVE_QPS}
+    foreground-queries-per-second: ${LASLOG_SSO_RECONCILIATION_FOREGROUND_QPS}
+    max-query-concurrency: ${LASLOG_SSO_RECONCILIATION_MAX_CONCURRENCY}
+    application-reserve: ${LASLOG_SSO_RECONCILIATION_APPLICATION_RESERVE}
+    margin: ${LASLOG_SSO_RECONCILIATION_MARGIN}
+    lease: ${LASLOG_SSO_RECONCILIATION_LEASE}
+    backoff: ${LASLOG_SSO_RECONCILIATION_BACKOFF}
+    max-backoff: ${LASLOG_SSO_RECONCILIATION_MAX_BACKOFF}
+  bff:
+    enabled: true
+    public-origin: ${LASLOG_BFF_PUBLIC_ORIGIN}
+    issuer: ${LASLOG_SSO_ISSUER}
+    client-id: ${LASLOG_BFF_CLIENT_ID}
+    client-secret: ${LASLOG_BFF_CLIENT_SECRET}
+    authorization-uri: ${LASLOG_BFF_AUTHORIZATION_URI}
+    token-uri: ${LASLOG_BFF_TOKEN_URI}
+    jwk-set-uri: ${LASLOG_BFF_JWK_SET_URI}
+    end-session-uri: ${LASLOG_BFF_END_SESSION_URI}
+    revocation-uri: ${LASLOG_BFF_REVOCATION_URI}
+    scopes: ${LASLOG_BFF_SCOPES}
+    http-timeout: ${LASLOG_BFF_HTTP_TIMEOUT}
+    refresh-before-expiry: ${LASLOG_BFF_REFRESH_BEFORE_EXPIRY}
+    logout-state-ttl: ${LASLOG_BFF_LOGOUT_STATE_TTL}
+    worker-interval: ${LASLOG_BFF_WORKER_INTERVAL}
+    worker-batch: ${LASLOG_BFF_WORKER_BATCH}
+  security-state:
+    enabled: true
+    active-key-id: ${LASLOG_CUSTODY_ACTIVE_KEY_ID}
+    token-keys:
+      current: ${LASLOG_CUSTODY_CURRENT_KEY}
+      # Add retained old key entries externally; active-key-id must match a key.
+  sso-session-adapters:
+    enabled: true
+    idle-lifetime: ${LASLOG_BFF_IDLE_LIFETIME}
+    absolute-lifetime: ${LASLOG_BFF_ABSOLUTE_LIFETIME}
+  sso-refresh:
+    enabled: true
+    timeout: ${LASLOG_BFF_HTTP_TIMEOUT}
+  sso-backchannel:
+    enabled: true
+    lease: ${LASLOG_BACKCHANNEL_LEASE}
+    replay-retention: ${LASLOG_BACKCHANNEL_REPLAY_RETENTION}
+    sid-retention: ${LASLOG_BACKCHANNEL_SID_RETENTION}
+  sso-revocation:
+    enabled: true
+    timeout: ${LASLOG_REVOCATION_HTTP_TIMEOUT}
+    lease: ${LASLOG_REVOCATION_LEASE}
+    max-attempts: ${LASLOG_REVOCATION_MAX_ATTEMPTS}
+    backoff: ${LASLOG_REVOCATION_BACKOFF}
+    max-backoff: ${LASLOG_REVOCATION_MAX_BACKOFF}
+    receipt-retention: ${LASLOG_REVOCATION_RECEIPT_RETENTION}
+    failed-secret-retention: ${LASLOG_REVOCATION_FAILED_SECRET_RETENTION}
+    cleanup-batch: ${LASLOG_REVOCATION_CLEANUP_BATCH}
+server:
+  forward-headers-strategy: none
+  servlet:
+    session:
+      cookie:
+        name: __Host-laslog_session
+        path: /
+        http-only: true
+        secure: true
+        same-site: lax
+# V34 onboarding also requires the independent ledger settings in server-deletion.yml.example.
+# Provision its separate database/roles explicitly; never restore it with the ordinary business backup.
