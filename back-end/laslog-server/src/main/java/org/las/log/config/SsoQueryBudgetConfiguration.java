@@ -9,6 +9,8 @@ import org.springframework.context.annotation.*;
 @ConditionalOnProperty(prefix="laslog.sso-reconciliation",name="enabled",havingValue="true")
 @EnableConfigurationProperties(SsoReconciliationProperties.class)
 public class SsoQueryBudgetConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public SsoQueryBudgetConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean SsoQueryAdmission ssoQueryAdmission(SsoReconciliationProperties policy,SsoAccessProperties query,
             org.springframework.core.env.Environment environment,org.springframework.jdbc.core.simple.JdbcClient jdbc){
         if(!query.enabled() || !environment.getProperty("laslog.onboarding.enabled",Boolean.class,false)
@@ -16,6 +18,6 @@ public class SsoQueryBudgetConfiguration {
                 || !query.issuer().equals(environment.getProperty("laslog.bff.issuer"))
                 || !org.springframework.util.ClassUtils.isPresent("org.las.log.identity.bff.SsoReconciliationScheduler",getClass().getClassLoader()))
             throw new IllegalStateException("SSO reconciliation requires the configured onboarding BFF/query artifact");
-        policy.verify(query.timeout());return new SsoQueryAdmission(policy,System::nanoTime,new SsoQueryCooldownStore(jdbc,query.issuer(),java.time.Clock.systemUTC()));
+        policy.verify(query.timeout());return new SsoQueryAdmission(policy,time::nanoTime,new SsoQueryCooldownStore(jdbc,query.issuer(),time));
     }
 }

@@ -42,7 +42,7 @@ class PlatformHostContextIntegrationTest {
     }
     @org.springframework.boot.SpringBootConfiguration
     @org.springframework.boot.autoconfigure.EnableAutoConfiguration
-    @org.springframework.context.annotation.Import(org.las.log.config.MyBatisPersistenceConfiguration.class)
+    @org.springframework.context.annotation.Import({org.las.log.config.MyBatisPersistenceConfiguration.class,org.las.log.config.TimeAuthorityConfiguration.class,org.las.log.config.WorkStorageHealthConfiguration.class})
     static class MigrationFixture { }
     private SpringApplication application(Class<?> source) {
         var app=new SpringApplication(source);app.setWebApplicationType(WebApplicationType.NONE);app.setRegisterShutdownHook(false);

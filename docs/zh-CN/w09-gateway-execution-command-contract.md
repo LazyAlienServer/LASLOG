@@ -47,8 +47,11 @@ plain SHA `a7b4c25352f3592e0028b9e1ffd107b5457a900537190ac56c423e467a92719f`；b
 准备当前插件／生成前端／固定native制品，显式Java21／Docker复现：
 
 ```powershell
-.\gradlew.bat verifySsoBffRuntime --tests "org.las.log.platform.entry.EntryBffIntegrationTest" verifyGatewayTransferNativeFlow verifyGatewayBrowserNativeFlow verifyGatewayNativeFlow --offline --no-daemon --console=plain -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<compatible-node.exe> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+$env:LASLOG_W09_BROWSER_WORKER='<isolated-LASLOG>/tools/gateway/browser-native-worker.mjs'
+.\gradlew.bat verifySsoBffRuntime --tests "org.las.log.platform.entry.EntryBffIntegrationTest" verifyGatewayTransferNativeFlow verifyGatewayBrowserNativeFlow verifyGatewayNativeFlow --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<isolated-plugin-worktree> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<compatible-node.exe> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
 ```
+
+transfer须显式提供reviewed proxy／manifest及逐文件manifest的Paper cache输入，见[OFFLINE释放契约](t17-offline-identity-release-contract.md)的Native部分；不选相邻runtime、不复制旧run整树。
 
 `config/gateway-execution.yml.example`显式占位／默认关闭。插件long poll独立HTTP transport／deadline及有界lane；fixture只用`las.w09.execution`，不启普通入口。W09-E capture保留历史缺口复现，F capture验已送达owner的此执行边界。回执不承诺尚未送达收紧已执行：送达前仍pending，active可持续到确切owner安装／执行指令。
 

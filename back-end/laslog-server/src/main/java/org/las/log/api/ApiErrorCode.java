@@ -18,6 +18,7 @@ public enum ApiErrorCode {
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "The requested representation is not supported."),
     STATE_CONFLICT(HttpStatus.CONFLICT, "The resource state conflicts with this operation."),
     PRECONDITION_FAILED(HttpStatus.PRECONDITION_FAILED, "The resource changed. Refresh before retrying."),
+    MANAGEMENT_VERSION_CONFLICT(HttpStatus.CONFLICT, "The inspected management revision changed."),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "The request media type is not supported."),
     VALIDATION_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "One or more fields are invalid."),
     PRECONDITION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "A resource version is required."),
@@ -45,6 +46,19 @@ public enum ApiErrorCode {
     CHALLENGE_USED(HttpStatus.CONFLICT, "The confirmation link is no longer pending."),
     IDENTITY_UNAVAILABLE(HttpStatus.CONFLICT, "This identity is unavailable for the current account."),
     ONBOARDING_REQUIRED(HttpStatus.FORBIDDEN, "Complete LASLOG onboarding before confirming a game identity."),
+    PROJECT_LAST_OWNER(HttpStatus.CONFLICT, "The project must retain a responsible owner."),
+    PROJECT_OWNER_SET_CHANGED(HttpStatus.CONFLICT, "The project owner set changed. Inspect and consent again."),
+    PROJECT_READ_ONLY(HttpStatus.CONFLICT, "The project is not currently mutable."),
+    PROJECT_CREATION_SUSPENDED(HttpStatus.CONFLICT, "Project creation is suspended for this principal."),
+    FILE_LIMIT_EXCEEDED(HttpStatus.CONTENT_TOO_LARGE, "The work file capacity is exceeded."),
+    FILE_CONTENT_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "The received file length is invalid."),
+    IMAGE_NOT_DISPLAYABLE(HttpStatus.UNPROCESSABLE_ENTITY, "This file cannot be displayed as an image."),
+    FILE_IN_USE(HttpStatus.CONFLICT, "The file is still in use."),
+    FILE_UPLOAD_IN_PROGRESS(HttpStatus.CONFLICT, "This upload is already in progress."),
+    FILE_TRANSFER_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "File transfer capacity is busy."),
+    FILE_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Private file storage is unavailable."),
+    FILE_TRANSFER_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "The file transfer could not be completed."),
+    WORK_READ_ONLY(HttpStatus.CONFLICT, "The work is not currently mutable."),
     AUTHORIZATION_STATE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Authorization state is unavailable."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "The operation could not be completed.");
 
@@ -61,7 +75,7 @@ public enum ApiErrorCode {
     }
 
     public String publicCode() {
-        return this == PRECONDITION_FAILED ? "VERSION_CONFLICT" : name();
+        return this == PRECONDITION_FAILED || this == MANAGEMENT_VERSION_CONFLICT ? "VERSION_CONFLICT" : name();
     }
 
     public String message() {

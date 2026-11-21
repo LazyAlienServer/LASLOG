@@ -4,6 +4,12 @@ status: accepted
 
 # Deliver game reductions through durable gateway commands
 
+2026-11-20/V67 [platform exact single connection END](../t03-platform-connection-end-contract.md) is approved separately: cross-server current platform-admin inspect, reason and initiating-login15m password on END/replay. It reuses one exact CONNECTION/global END and immutable operation mapping with existing owner/physical ACK; free administrator reason stays private audit only, machine reason fixed. No plugin/wire change or scoped-manager retention-of-VC effect is implied.
+
+V68 implements [scoped conditional exact END](../t03-scoped-connection-end-contract.md): the native owner must prove the same current arrival before and after the one-shot claim. Elsewhere/unknown/superseded results in no action; lost claim confirmation remains uncertain. The independent command/receipt lane never falls back to global END or FENCE. One exact current-arrival fixed experimental provider close was witnessed, not a production/provider matrix.
+
+T03 self-only follow-up (2026-11-19/V63): [explicit own connection END](../t03-own-minecraft-connection-end-contract.md) atomically captures exactly one existing global END_CONNECTION command for the stored own connection/native owner. Operation reads use that immutable mapping, not cumulative source counters; accepted exact closure alone permits PHYSICAL_CLOSED. This changes no machine wire or provider behavior. No recent-password gate is added to this approved self-reduction; manager current-target conditional ending remains separate and unavailable.
+
 W09-J2026-10-30:[configured plugin entry](../w09-configured-plugin-entry-contract.md) makes execution polling and durable close capture mandatory in the configured runtime,with separate network lanes and provider-owned exact channels. This is wiring of the existing decision,no new permission or external plugin dependency. Experimental provider/modern provenance/production gates remain explicit.
 
 W09-I2026-10-30:[scheduled natural expiry](../w09-natural-expiry-contract.md) verifies existing domain workers driving exact-owner physical closure without a new admission. Last-source/overlap/visitor/outage/batch1 cases pass6/89;independent scheduling overrides add no capability or plugin dependency. Local latency observations are not a production SLA and do not bound outage enforcement.

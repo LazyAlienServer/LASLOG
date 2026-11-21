@@ -22,7 +22,7 @@ public class CustodyRefreshConfiguration {
     @Bean
     CustodyAuthorizedClientRefresher custodyRefresher(CustodyAuthorizedClientRepository clients,
             BoundedRefreshTokenResponseClient tokens, LasSsoClientProperties sdk, CustodyRefreshProperties policy,
-            @Qualifier("custodySessionClock") ObjectProvider<Clock> clock) {
-        return new CustodyAuthorizedClientRefresher(clients, tokens, sdk, policy, clock.getIfAvailable(Clock::systemUTC));
+            org.las.log.time.TimeAuthority time) {
+        return new CustodyAuthorizedClientRefresher(clients, tokens, sdk, policy,time);
     }
 }

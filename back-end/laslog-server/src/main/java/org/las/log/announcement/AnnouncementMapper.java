@@ -1,0 +1,34 @@
+package org.las.log.announcement;
+import java.time.Instant;
+import java.util.*;
+import org.apache.ibatis.annotations.*;
+@Mapper
+public interface AnnouncementMapper {
+ record Row(UUID announcementId,String scopeKind,UUID serverId,UUID projectId,String state,boolean everPublished,UUID currentRevision,String priority,boolean requiresAck,boolean visitorAdmission,Instant expiresAt,Integer pinPosition,long version,Instant createdAt,Instant updatedAt,Instant withdrawnAt,String withdrawalExplanation,UUID withdrawalAuditId) { }
+ record Text(UUID announcementId,String title,String body,UUID baseRevision,Instant updatedAt) { }
+ record Revision(UUID revisionId,UUID announcementId,long ordinal,String title,String body,Instant publishedAt,Instant endedAt,Instant retainUntil) { }
+ record Ack(UUID principalId,Instant acknowledgedAt) { }
+ record Operation(UUID operationId,UUID actorId,UUID announcementId,String action,UUID targetId,String outcome,Long version,Instant acceptedAt,Instant retainUntil) { }
+ record Key(UUID operationId,String fingerprint,Instant replayUntil) { }
+ Row find(@Param("id") UUID id);Row lock(@Param("id") UUID id);
+ int insert(Row row);int update(Row row);
+ Text draft(@Param("id") UUID id);int draftPut(Text text);int draftDelete(@Param("id") UUID id);
+ Revision revision(@Param("id") UUID id);int revisionInsert(Revision revision);int endRevision(@Param("id") UUID id,@Param("at") Instant at,@Param("until") Instant until);
+ List<Row> list(@Param("scope") String scope,@Param("scopeId") UUID scopeId,@Param("after") UUID after,@Param("limit") int limit);
+ boolean scopeLock(@Param("scope") String scope,@Param("id") UUID id);
+ List<Row> pins(@Param("scope") String scope,@Param("id") UUID id);int clearExpiredPins(@Param("scope") String scope,@Param("id") UUID id,@Param("at") Instant at);
+ List<UUID> due(@Param("at") Instant at,@Param("limit") int limit);
+ int ack(@Param("announcement") UUID announcement,@Param("revision") UUID revision,@Param("principal") UUID principal,@Param("at") Instant at);
+ int endAcks(@Param("id") UUID id,@Param("until") Instant until);List<Ack> acks(@Param("revision") UUID revision,@Param("after") UUID after,@Param("limit") int limit);
+ @Update("UPDATE laslog.announcements SET pin_position=#{position},version=version+1,updated_at=#{at} WHERE announcement_id=#{id}") int pin(@Param("id") UUID id,@Param("position") Integer position,@Param("at") Instant at);
+ @Select("SELECT laslog.delete_announcement_draft(#{id})") int deleteDraft(@Param("id") UUID id);
+ @Select("SELECT principal_id FROM laslog.platform_profiles WHERE principal_id>#{after} OR CAST(#{after} AS uuid) IS NULL ORDER BY principal_id LIMIT #{limit}") List<UUID> principals(@Param("after") UUID after,@Param("limit") int limit);
+ @Select("SELECT acknowledged_at FROM laslog.announcement_acknowledgements WHERE revision_id=#{revision} AND principal_id=#{principal}") Instant ownAck(@Param("revision") UUID revision,@Param("principal") UUID principal);
+ List<Ack> ackPage(@Param("revision") UUID revision,@Param("principals") List<UUID> principals);
+ @Select("SELECT laslog.anchor_withdrawn_announcement(#{id})") int anchorWithdrawal(@Param("id") UUID id);
+ boolean keyLock(@Param("actor") UUID actor,@Param("key") String key);Key key(@Param("actor") UUID actor,@Param("key") String key);
+ int operation(Operation operation);Operation operationGet(@Param("id") UUID id,@Param("actor") UUID actor);
+ int keyInsert(@Param("actor") UUID actor,@Param("key") String key,@Param("operation") UUID operation,@Param("fingerprint") String fingerprint,@Param("at") Instant at);
+ int audit(@Param("event") UUID event,@Param("id") UUID id,@Param("actor") UUID actor,@Param("action") String action,@Param("target") UUID target,@Param("reason") String reason,@Param("at") Instant at,@Param("until") Instant until);
+ List<UUID> recipients(@Param("id") UUID id,@Param("at") Instant at);
+}

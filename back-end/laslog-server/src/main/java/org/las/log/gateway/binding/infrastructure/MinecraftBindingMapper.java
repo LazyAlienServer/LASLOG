@@ -15,6 +15,10 @@ public interface MinecraftBindingMapper {
     record ConnectionBinding(UUID link,UUID principal,Long routeGeneration,String epoch) { }
     Link active(@Param("mode")String mode,@Param("uuid")UUID uuid);
     Link link(@Param("id")UUID id);
+    @Select("SELECT max(ended_at) FROM laslog.minecraft_identity_links WHERE mode='PREMIUM' AND identity_uuid=#{uuid} AND state='RELEASED'") Instant latestPremiumRelease(UUID uuid);
+    @Select("SELECT coalesce(laslog.legacy_attempt_current(#{id}),false)") boolean legacyAttemptCurrent(UUID id);
+    @Select("SELECT EXISTS(SELECT 1 FROM laslog.minecraft_preserved_route_connections p JOIN laslog.gateway_game_connections c USING(connection_id) WHERE c.connection_id=#{id} AND c.state='IDENTITY_CONFIRMED' AND p.route_generation=c.confirmed_route_generation)") boolean preservedRoute(UUID id);
+    @Select("SELECT laslog.establish_legacy_route(#{key},#{mode})") Long establishLegacyRoute(@Param("key")String key,@Param("mode")String mode);
     int insertLink(Link link);
     Challenge challenge(@Param("id")UUID id);
     Challenge byOperation(@Param("gateway")UUID gateway,@Param("operation")UUID operation);
@@ -33,7 +37,6 @@ public interface MinecraftBindingMapper {
     Confirmation confirmedBy(@Param("id")UUID id);
     ConnectionBinding connectionBinding(@Param("id")UUID id);
     int confirmConnection(@Param("id")UUID id,@Param("link")UUID link,@Param("principal")UUID principal,@Param("route")Long route,@Param("epoch")String epoch,@Param("time")Instant time);
-    int establishRoute(@Param("key")String key,@Param("mode")String mode);
     int clearWindow(@Param("key")String key);
     int expiredChallenges(@Param("time")Instant time,@Param("limit")int limit);
 }

@@ -1,0 +1,34 @@
+package org.las.log.poll;
+import java.time.Instant;
+import java.util.*;
+import org.apache.ibatis.annotations.*;
+@Mapper
+public interface PollMapper {
+ record Row(UUID pollId,String scopeKind,UUID serverId,UUID projectId,String title,String description,String state,boolean archived,boolean everOpened,long version,String privacy,String selectionMode,int maxSelections,boolean abstention,String resultVisibility,String outcomeType,Long quorum,Long ratioNumerator,Long ratioDenominator,boolean visitorAdmission,boolean visitorVoting,Instant deadline,Instant openedAt,Instant closedAt,Instant cancelledAt,String cancellationReason,UUID cancelledBy,Instant createdAt,Instant updatedAt,boolean notifyEligible) { }
+ record Option(UUID optionId,String label,int position) { }
+ record Ballot(UUID ballotId,UUID pollId,UUID principalId,String state,boolean abstention,Instant acceptedAt,Instant endedAt,Instant historyUntil,Instant associationUntil) { }
+ record Count(UUID optionId,long total) { }
+ record Key(UUID operationId,String fingerprint,Instant replayUntil) { }
+ record Operation(UUID operationId,UUID actorId,UUID pollId,String action,String outcome,Long version,Instant acceptedAt,Instant retainUntil) { }
+ @Select("SELECT pg_advisory_xact_lock(hashtextextended('POLL_KEY:'||CAST(#{actor} AS text)||':'||#{key},0)) IS NOT NULL") boolean keyLock(@Param("actor") UUID actor,@Param("key") String key);
+ Key key(@Param("actor") UUID actor,@Param("key") String key);Operation operation(@Param("id") UUID id,@Param("actor") UUID actor);
+ @Insert("INSERT INTO laslog.poll_operations VALUES(#{operationId},#{actorId},#{pollId},#{action},#{outcome},#{version},#{acceptedAt},#{retainUntil})") int operationInsert(Operation operation);
+ @Insert("INSERT INTO laslog.poll_operation_keys VALUES(#{actor},#{key},#{operation},#{fingerprint},#{at}+interval '86400 seconds')") int keyInsert(@Param("actor") UUID actor,@Param("key") String key,@Param("operation") UUID operation,@Param("fingerprint") String fingerprint,@Param("at") Instant at);
+ @Select("SELECT p.principal_id FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id) WHERE NOT p.suspended AND NOT i.terminal AND (CAST(#{after} AS uuid) IS NULL OR p.principal_id>#{after}) ORDER BY p.principal_id LIMIT #{limit}") List<UUID> principals(@Param("after") UUID after,@Param("limit") int limit);
+ @Select("SELECT laslog.anchor_poll_ballots(#{id})") int anchor(@Param("id") UUID id);
+ Row find(@Param("id") UUID id);Row lock(@Param("id") UUID id);int insert(Row row);int update(Row row);
+ List<Option> options(@Param("id") UUID id);int option(@Param("poll") UUID poll,@Param("option") UUID option,@Param("label") String label,@Param("position") int position);
+ Ballot current(@Param("poll") UUID poll,@Param("principal") UUID principal);int ballot(Ballot ballot);int end(@Param("id") UUID id,@Param("state") String state,@Param("at") Instant at);
+ int choose(@Param("ballot") UUID ballot,@Param("poll") UUID poll,@Param("option") UUID option);List<UUID> choices(@Param("ballot") UUID ballot);
+ List<Count> totals(@Param("poll") UUID poll);long participation(@Param("poll") UUID poll);
+ int audit(@Param("event") UUID event,@Param("poll") UUID poll,@Param("actor") UUID actor,@Param("action") String action,@Param("reason") String reason,@Param("at") Instant at,@Param("until") Instant until);
+ List<UUID> participants(@Param("poll") UUID poll);
+ List<UUID> due(@Param("at") Instant at,@Param("limit") int limit);
+ List<Row> list(@Param("scopeKind") String scopeKind,@Param("scopeId") UUID scopeId,@Param("archived") boolean archived,@Param("after") UUID after,@Param("limit") int limit);
+ List<Ballot> named(@Param("poll") UUID poll,@Param("after") UUID after,@Param("limit") int limit);
+ int saveDraft(Row row);int clearOptions(@Param("id") UUID id);
+ @Select("SELECT laslog.delete_poll_draft(#{id})") int deleteDraft(@Param("id") UUID id);
+ @Insert("INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until) VALUES(#{event},'SYSTEM','SYSTEM',NULL,'POLL_DEADLINE_CLOSED',#{poll},'SUCCEEDED','DEADLINE_REACHED','poll-deadline-maintenance',#{at},#{until})") int systemCloseAudit(@Param("event") UUID event,@Param("poll") UUID poll,@Param("at") Instant at,@Param("until") Instant until);
+ Ballot currentRetained(@Param("poll") UUID poll,@Param("principal") UUID principal,@Param("at") Instant at);
+ List<Row> pendingDecisions(@Param("at") Instant at,@Param("after") UUID after,@Param("limit") int limit);
+}

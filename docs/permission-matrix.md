@@ -1,5 +1,31 @@
 # LAS LOG V1 Permission Matrix
 
+V67/catalog `t03-platform-a1` adds implemented `platform.minecraft_connection.manage`, nondelegable SYSTEM_ROLE/PLATFORM_ADMIN: bounded selected-gateway confirmed-history inspect and exact single global END, never bulk/admin binding/SSO control. Mutation/replay require same initiating-login15m password, explicit reason/confirmation/version/key/current role; GET does not. Owner availability follows actual onboarding+gateway+execution service. This is separate from gateway credentials and V63 own END; no scoped-manager whole-VC authority is added. [Contract](t03-platform-connection-end-contract.md).
+
+V69/catalog `t03-scoped-source-a1`: V68 [`server.session.end`](t03-scoped-connection-end-contract.md) is nondelegable SCOPED_ASSIGNMENT/SERVER/SERVER_ADMIN. It is conditional on the same current native arrival in the managed server, with reason, confirmation, current version, key and initiating-login 15-minute password. Unknown/elsewhere/superseded is no action, with no global fallback. V69 [`platform.minecraft_source.investigate`](minecraft-network-source-contract.md) is nondelegable SYSTEM_ROLE/PLATFORM/PLATFORM_ADMIN: current recent password, reason, confirmation and mandatory audit are required for unexpired full source. `server.session.read` exposes only associated masked source.
+
+V66 [retry-window writer](t19-t20-legacy-retry-window-contract.md) adds no human capability or password prompt. Existing current authenticated gateway exact-native RESULT intake remains the only seam; normal current time/process/attempt/name-head proof authorizes separate temporary routing state. Terminal safe END is not window/identity/physical authority. Unknown/CLOSED/old/UUID_HINT/established-route inputs never open; original facts/absolute deadlines cannot be replayed into fresh authority.
+
+V65/catalog `t17-legacy-a1` adds implemented `minecraft.authentication_route.change`, SYSTEM_ROLE/PLATFORM_ADMIN, nondelegable/nonvisitor. It permits only current platform-admin legacy CLEAR/explicit SWITCH with reason/precise impact/confirmation/version/key/audit and initiating-login15m password for mutation/replay, never GET. No admin binding CRUD or SSO management is granted; existing self-only binding contracts remain. Owner availability follows the actual onboarding+gateway-login service, no external lookup under locks, conflicting current owners/unknown official lookup refuse. [Contract](t17-legacy-route-governance-contract.md).
+
+T03 self-only (2026-11-19/V63) extends existing BASELINE/SELF `session.self.manage` to explicit ending of one stored own confirmed Minecraft connection, with no extra recent-password gate. Current login/SSO/epoch/profile, Origin/CSRF, inspected version, confirmation, idempotency, required audit and exact operation-command mapping remain mandatory. Do not casually add password gates: reserve reauthentication for genuinely high-risk operations without removing independently accepted unlink/investigation/governance requirements. No manager write route or historical-ALLOW authority is added; catalog unchanged. [Contract](t03-own-minecraft-connection-end-contract.md).
+
+T09 source implementation (2026-11-05/unpublished local V50/catalog t09-a2) includes real authenticated project creation/current plaintext profiles alongside governance, inherited review and explicit intervention. The user approved required name1–64 Unicode codepoints and optional summary≤500, no other fields; the product decision gate is closed. Frontend profile integration is paused/partial for this backend API milestone, not whole-T09/browser/deployment acceptance. No future T10/T11 content/storage policy or project-server/game grant is implied; see [T09 contract](t09-project-governance-contract.md).
+
+T01/T06 integration (2026-11-05): existing `platform.gateway.manage` remains the fixed nondelegable SYSTEM_ROLE/PLATFORM_ADMIN path. Current list/detail authority and mutation recent-password/CSRF/If-Match/key/reason/confirmation are unchanged; credential UI now consumes them with secret-first-only/terminal-revoke/pending semantics (174 reviewed unit +15 affected browser/static-HTTP, zero final failures/errors/skips). Default complete application packaging adds no permission: feature opt-ins and owning authorization remain required; host tooling contains no SDK/OAuth2/BFF. No catalog/schema change.
+
+T07 (2026-11-05/V46) adds no capability or recovery/reset API. Shared clock faults make security readiness unavailable and reject proof-dependent current authorization; only controlled restart recovers. Known revocation/terminal/physical-capture work remains narrowly durable without new authority. Existing15-minute initiating-login password, CSRF/Origin and owner checks are unchanged. [Contract](session-e-time-authority-contract.md)/ADR0039.
+
+T16 (2026-11-05/V47) publishes catalog `t16-a1`/49: BASELINE/SELF `session.self.manage` owns current-generation usable local-browser inventory/exact own END, and `minecraft.identity_link.self.manage` exposes only own ACTIVE-link/account READ here. No administrator impersonation, visitor grant/delegation, SSO/game termination, unlink or duration policy is added. Strict current SSO/login/epoch/platform checks, protected purpose-bound original-five-minute cursor, body management CAS/idempotency/required audit and exact target cookie/container effect remain owner-enforced. [Own security contract](session-m-own-security-contract.md).
+
+T02/T14 (2026-11-05/V48/catalog `t02-t14-a1`/50): server.session.read is implemented SCOPED_ASSIGNMENT/SERVER/SERVER_ADMIN with existing platform inheritance/current effective server role, including archived retained history via actual ServerAuthority owner/explanation. Own reads use session.self.manage stored confirmed ownership. Selected-server principal discovery uses only existing ACTIVE-server GRANT purpose, not a new directory permission. SQL retention and retained-ALLOW association filter before paging; no T03 termination/online authority is implied. [Contract](session-b-minecraft-connections-contract.md).
+
+T17/V49's OFFLINE release retains its current-owner/recent-password/save-handover contract and original wire/keys/history. V64 separately implements approved **PREMIUM-only** unlink under the same `minecraft.identity_link.self.manage`: inspected exact link generation, one confirmation and initiating-login900s password on POST/replay; status/detail/by-key reads do not require password. No OFFLINE save acknowledgement is accepted for PREMIUM. Exact attached owners alone are disconnected; pending same-UUID is not attributed. Independent operation/mapping/retention and stale pre-release attempt cutoff preserve later claimants. No capability/catalog release or administrator impersonation. Legacy administration remains unimplemented. [OFFLINE](t17-offline-identity-release-contract.md) / [PREMIUM](t17-premium-identity-release-contract.md).
+
+T21 same-complete-facts replacement changes no capability/catalog/schema. Protected transaction eligibility checks complete stored SSO state, epoch/effects eligibility and original plus locked-current deadlines; identical query replacement is not a reusable ALLOW, and identical DENIED may still be consumed by existing internal safety owners. Actual human callers continue current SSO decision/login/platform/resource checks; different state, expired watermark or missing original proof cannot be authorized by an older capture. [SSO transaction contract](w06-sso-security-fence-contract.md).
+
+
+
 ## Decision Model
 
 2026-11-03 [gateway endpoints](gateway-endpoints-contract.md)/ADR-0038,V45 adds no capability (`w09-a1`/47). A gateway may discover only its own Velocity targets;discovery cannot bind business identity. Existing `platform.gateway.manage` is required to read private endpoint metadata and bind/unbind with initiating-login password/reason/confirmation/endpoint version. Scope derives from bindings;server managers have no gateway-binding authority. Target names are resolved by the backend,not accepted as reusable player authority. Changed endpoints queue existing pending execution without a fabricated physical ACK.
@@ -228,7 +254,7 @@ Every capability below is supplied by the fixed Server Administrator system role
 | `server.ban.manage` | Yes | Yes | Exact server/known target/reason-confirm/version/key; no self-conflict override. Create no extra password; manual lift initiating-login recent password. No entitlement deletion. |
 | `server.ban_appeal.review` | Yes | Yes | Exact ban+appeal versions/current scope, never own-subject review; imposing actor may review another's appeal. ACCEPT recent password, REJECT required reason/no extra password. |
 | `server.session.read` | Yes | Yes | Reads active and recent Minecraft connections for this server with restricted source evidence. |
-| `server.session.end` | Yes | Yes | Ends a connection in this server with a recorded reason and audit. |
+| `server.session.end` | Yes | Yes | Exact conditional native close: current server arrival, same-login recent password, version, reason, confirmation, key and audit. No global fallback. |
 | `server.audit.read` | Yes | Yes | Reads server-scoped business audit with network evidence redacted by policy. |
 | `server.announcement.manage` | Yes | Yes | Uses the announcement lifecycle only within this server. |
 | `server.poll.manage` | Yes | Yes | Uses the poll lifecycle only within this server. |
@@ -241,7 +267,7 @@ During archive, scoped ban creation/lift/appeal review and own appeal actions re
 
 | Permission key | Visitor | Platform member | Boundary |
 | --- | ---: | ---: | --- |
-| `minecraft.identity_link.self.manage` | Yes | Yes | Views, completes, or removes the current principal's premium or offline UUID links through mode-specific binding-challenge rules; an existing owner cannot be replaced without release. |
+| `minecraft.identity_link.self.manage` | Yes | Yes | Reads own ACTIVE premium/offline links; confirms mode-specific connection challenges and explicitly releases only own OFFLINE link under current-owner/password/revision/save-handover checks. PREMIUM unlink/legacy administration are not implemented. |
 | `server.relationship.self.read` | Yes | Yes | Reads only the current principal's applications, entitlements, cooldowns, bans, appeals, and disclosed outcomes. |
 | `server.rules.self.accept` | With effective `server.access.qualify` | Yes | Own explicit acknowledgement of the current immutable rules; no qualification, whitelist or game grant. Participant presentation follows the same audience. |
 | `server.whitelist.apply` | With effective `server.access.qualify` | Yes | Also requires open intake, accepted current rules, no blocking ban or cooldown, and other application eligibility. |
@@ -276,7 +302,7 @@ Each game gateway authenticates as a dedicated `SERVICE_ASSIGNMENT` limited to i
 
 ## Project Membership Admission
 
-Project membership is established by invitation and acceptance rather than direct addition. Only an active Platform Member may accept and become a Project Member; a Platform Visitor cannot hold project membership.
+Ordinary project membership is established by invitation and acceptance rather than direct addition. Only an active Platform Member may accept and become a Project Member; a Platform Visitor cannot hold project membership. The sole direct-membership exception is explicit narrow replacement for a zero-owner project archived specifically as `SOLE_OWNER_DELETED` or `SOLE_OWNER_DEMOTED`, described below.
 
 | Permission key | Project owner | Project administrator | Invited or current member | Boundary |
 | --- | ---: | ---: | ---: | --- |
@@ -308,6 +334,7 @@ Project Owners automatically hold every permission in their project. The single 
 | `project.deletion.cancel` | Yes | No | No | By intervention | Cancels a pending request during the waiting period. |
 | `project.deletion.hold` | No | No | No | Yes | Places or removes a reasoned, audited platform hold. |
 | `project.suspension.manage` | No | No | No | Yes | Applies or lifts a platform safety suspension; it is not project archive. |
+| `project.audit.read` | Yes | No general audit; managed-resource history only | No | Bounded inherited review | Project business evidence only; no Minecraft source, protected ballot, or platform security disclosure. |
 
 ### Project Governance Rules
 
@@ -318,60 +345,50 @@ Project Owners automatically hold every permission in their project. The single 
 - Project archive blocks mutation except the owner-reserved restoration and deletion-governance actions that are valid for the archived state. Platform suspension overrides normal owner and delegated operation until lifted.
 - Project works, announcements, and polls use separately listed content capabilities. Holding one content capability grants no role-definition, member-management, visibility, archive, or deletion authority.
 
+### Implemented T09 source paths and review boundary
+
+The accepted policy table now has real approved profile/create source paths; future content owners remain unavailable. Current t09-a2 project governance definitions are:
+
+| Exact keys | Source / PROJECT path | Delegable |
+|---|---|---|
+| `project.member.manage`, `project.role_assignment.manage`, `project.profile.update` | `SCOPED_ASSIGNMENT` / `PROJECT_ADMIN` | Yes, configured effective project administrators only; never ordinary role grants |
+| `project.member_invitation.respond`, `project.membership.leave` | `BASELINE` / `PROJECT_SELF` | No; exact own target/relationship |
+| `project.role_definition.manage`, `project.administrator.manage`, `project.owner.manage`, `project.visibility.manage`, `project.visitor_admission.manage`, `project.lifecycle.archive`, `project.lifecycle.restore`, `project.deletion.request`, `project.deletion.cancel` | `SCOPED_ASSIGNMENT` / `PROJECT_OWNER` | No |
+| `project.deletion.hold`, `project.suspension.manage` | `SYSTEM_ROLE` / `PROJECT_PLATFORM_ADMIN` | No |
+| `project.audit.read` | `SCOPED_ASSIGNMENT` / `PROJECT_READ`; lawful platform review inherits `SYSTEM_ROLE` | No |
+
+The six Sources remain BASELINE, MEMBERSHIP, SYSTEM_ROLE, SCOPED_ASSIGNMENT, VISITOR_ASSIGNMENT, SERVICE_ASSIGNMENT; closed exact domain paths remain, without enum/source refactor. project.content.read retains VISITOR_ASSIGNMENT/VISITOR plus current admission/lifecycle. Existing project.create is now implemented true, MEMBERSHIP / PLATFORM scope / PROJECT_CREATE path, nondelegable, requiring current active Platform Membership/no effective creation restriction. New project.profile.update is implemented true, SCOPED_ASSIGNMENT / PROJECT / PROJECT_ADMIN, delegable only through administrator configuration. Normal profile writes need owner or that configured effective source plus mutable/version/If-Match/key; inherited platform review alone uses explicit PUT /platform/projects/{p}/interventions/profile with context/reason, not the owner endpoint. No extra recent password. Dynamic profileUpdate is source-only independently of mutable. Exact PROFILE history requires resourceId=projectId/current profile authority, not member.manage or role_assignment.manage, and never retains copied old/new profile text. Future content keys remain unassignable; explanations are not reusable permits.
+
+Current eligible Platform Administration may read governance, member/owner rosters, manager invitation details, role definitions/configuration/assignments, owner proposals/responses, and lawful business audit/history without an intervention reason or recent password. Reads recheck current SSO/login/platform, exact project/resource and retention; they reveal only the business DTO and confer no ordinary owner/delegated write.
+
+Actual platform write families are explicit intervention routes for membership invitation/removal, role/administrator governance, forced owner removal/narrow recovery, visibility/admission, archive/restore, and deletion request/cancellation on an owner's behalf. Each requires applicable context and reason, inspected versions/confirmation, required audit and owner-notification intents; operation-specific eligibility/state limits still apply. Ordinary member exit and invitation response remain exact self actions, not platform impersonation. Each owner-add approval, forced owner removal, recovery appointment and deletion initiation uses the initiating login's 900-second password evidence; no blanket password gate is added to reads or ordinary governance.
+
+Ordinary owner addition requires an existing eligible project member and unanimous current owners under the project lock and `ownerSetVersion`; proposals have no artificial expiry, and owner-set changes stale pending consent. Last-owner voluntary exit/forced removal refuses. Only the zero-owner sole-deletion/demotion archive recovery may atomically create a new membership and `PLATFORM_INTERVENTION_REPLACEMENT` ownership, without revival, automatic restore/suspension lift/deletion reset/other-role grants.
+
+Root deletion preserves required minimal immutable project audit, visibility attempts and owner-consent facts to their original two-year deadlines, with logical read expiry and existing BUSINESS retention. Deleted-project audit/history and the minimal tombstone are current-platform-review-only, not a former-owner ACL. This source mapping makes no final test, browser, deployment or whole-T09 acceptance claim.
+
+
 ## Work Capabilities
 
-### Personal Works
+Approved T10/T11 catalog `t10-t11-a1` clean cutover; implementation/evidence remains separately tracked in [status](project-status-and-backlog.md). [Work contract](work-management.md) specifies the exact current-read and mutation boundaries. Six existing Sources remain unchanged; these are closed definitions, never prefix-derived grants.
 
-Personal-work management authority comes from ownership by the current authorization principal and is not assignable to another role. V1 has no personal-work collaborator role.
+| Exact keys | Source / scope / path | Delegation |
+|---|---|---|
+| `work.create` | MEMBERSHIP / PLATFORM / WORK_CREATE | No; current Member creates own PERSONAL |
+| `work.edit`, `work.publish`, `work.archive`, `work.visibility.manage`, `work.visitor_admission.manage`, `work.attribution.manage`, `work.draft.delete`, `work.deletion.request`, `work.deletion.cancel` | BASELINE / WORK / WORK_OWNER | No; personal owner, explicit SYSTEM_ROLE intervention candidate only |
+| `work.attribution.respond`, `work.attribution.withdraw` | BASELINE / WORK / WORK_SELF | No; exact self relation/request, no general read or manage |
+| `work.deletion.hold` | SYSTEM_ROLE / WORK / WORK_PLATFORM_ADMIN | No |
+| `project.work.create/edit/publish/archive/attribution.manage/draft.delete` (six exact keys) | SCOPED_ASSIGNMENT / PROJECT / PROJECT_WORK | Yes; ORDINARY, assignable; administrator configuration also permits these six |
+| `project.work.deletion.request`, `project.work.deletion.cancel` | SCOPED_ASSIGNMENT / PROJECT / PROJECT_OWNER | No; OWNER_RESERVED |
+| `work.read` | Existing VISITOR_ASSIGNMENT / WORK / VISITOR | Existing personal-work double gate, not an eighth visitor key |
 
-| Permission key | Active platform member | Personal-work owner | Platform administrator | Boundary |
-| --- | ---: | ---: | ---: | --- |
-| `personal.work.create` | Yes | Not applicable | Yes | Creates a personal work owned by the current principal; a Platform Visitor cannot create one. |
-| `personal.work.edit` | No | Yes | By intervention | Edits the current draft or prepares a new revision subject to lifecycle rules. |
-| `personal.work.publish` | No | Yes | By intervention | Publishes or unpublishes the work and creates immutable revisions where required. |
-| `personal.work.archive` | No | Yes | By intervention | Archives or restores the work without changing its identity. |
-| `personal.work.visibility.manage` | No | Yes | By intervention | Selects `MEMBER_VISIBLE` or `PRIVATE`; it does not create visitor grants. |
-| `personal.work.visitor_admission.manage` | No | Yes | By intervention | Enables or disables the work-owner side of visitor access; it never creates a visitor assignment. |
-| `personal.work.attribution.manage` | No | Yes | By intervention | Creates or cancels attribution requests and removes current attribution under the consent rules. |
-| `personal.work.draft.delete` | No | Yes | By intervention | Permanently deletes only a draft that has never been published. |
-| `personal.work.deletion.request` | No | Yes | On the owner's behalf only by intervention | Starts the seven-day request for a work that has ever been published. |
-| `personal.work.deletion.cancel` | No | Yes | By intervention | Cancels that request before execution. |
+Ordinary roles allow only the six project work business keys. Administrator configuration allows the old member.manage/role_assignment.manage/profile.update three plus those six; governance/unknown keys cannot leak into ordinary. `platform.content.read` remains unimplemented as a general content-domain capability: actual work Member audience reading does not claim its whole-domain installation.
 
-An active Platform Member may create a personal work even when they hold no project role. Later loss or suspension of Platform Membership prevents new creation and management as defined by account lifecycle rules but does not silently transfer ownership.
+WORK explanations bind exact WORK resourceId; project.work.* binds PROJECT resourceId=projectId and child execution additionally checks work.projectId. PLATFORM create has no resourceId. WORK_SELF accepts BASELINE only; WORK_OWNER and project work owner/business paths permit explicit SYSTEM_ROLE intervention candidates, never ordinary admin write bypass. Every write retains CURRENT_STATE_ON_EXECUTION/OPERATION_VALIDATION/CONFIRMATION_VERSION_AUDIT; deletion request additionally OPERATION_SPECIFIC_PASSWORD.
 
-### Project Works
+Manager-read is current support union of edit/publish/archive/attribution.manage/draft.delete, never create. PROJECT DRAFT exact creator with current same-project create support has only current-read, including after unpublish; not mutable/edit/publish, UNUSED/summary/MANAGEMENT/audit or unrelated pending access. Membership/role removal/expiry and parent read/suspension/deletion barriers still apply. Attribution does not grant read/manage. Personal/platform reading and published audience paths remain independent.
 
-| Permission key | Project owner | Project administrator role | Ordinary project role | Platform administrator | Boundary |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `project.work.create` | Yes | If configured | If assigned | By intervention | Creates a work owned by this project. |
-| `project.work.edit` | Yes | If configured | If assigned | By intervention | Edits drafts or prepares a replacement published revision. |
-| `project.work.publish` | Yes | If configured | If assigned | Publishes and unpublishes project works. |
-| `project.work.archive` | Yes | If configured | If assigned | Archives and restores project works. |
-| `project.work.attribution.manage` | Yes | If configured | If assigned | Manages attribution requests and current attribution under the consent rules. |
-| `project.work.draft.delete` | Yes | If configured | If assigned | Permanently deletes only a never-published project-work draft. |
-| `project.work.deletion.request` | Yes | No | No | On an owner's behalf only by intervention | Starts the seven-day request for a project work that has ever been published. |
-| `project.work.deletion.cancel` | Yes | No | No | By intervention | Cancels that request; no delegated role receives this authority. |
-
-Owners select project-work capabilities independently when defining an ordinary role or configuring the Project Administrator role. Possessing `project.work.edit` does not imply create, publish, archive, attribution, or deletion authority.
-
-### Work Reading
-
-| Permission or source | Reader | Boundary |
-| --- | --- | --- |
-| Personal ownership | Personal-work owner | Reads the owner's own draft, published, archived, and deletion-pending representations permitted by lifecycle rules. |
-| `platform.content.read` | Active Platform Member | Reads a published `MEMBER_VISIBLE` personal work, never a private work or draft. |
-| `work.read` | Effective visitor assignment plus work visitor admission | Reads exactly one identified published personal work while both gates and its lifecycle permit; it grants no access to other or future works. |
-| Project Membership | Active Project Member | Reads published project content according to the project's effective visibility and reads drafts only when a separate work-management capability requires it. |
-| `project.content.read` | Effective visitor assignment plus project visitor admission | Reads eligible published content in exactly one identified project without management authority; an announcement or poll must also include visitors in its frozen audience. |
-| Platform Administrator inheritance | Platform Administrator | Reads every work directly; mutation on an owner's behalf remains an audited intervention. |
-
-### Work Permission Rules
-
-- Read access never implies edit, publication, attribution, archive, or deletion authority.
-- Authorship and contributor attribution grant no read or management capability beyond the audience rules that already apply.
-- No Project Administrator or ordinary Project Role may receive permanent-deletion authority for a work that has ever been published.
-- A project archive or platform suspension overrides descendant work operations without rewriting each work's stored role assignments or lifecycle state.
-- Permanent deletion of a project or principal deletes descendant works under that deletion root rather than requiring independent work permission checks or new waiting periods.
+READABLE is current readable; MANAGEABLE is current manager/owner/platform authorization with frozen summaries, not every action executable; MINE is current readable AND personal owner=caller or project immutable creator=caller. Joining/owning/managing a project or attribution does not include another creator's work; former members may retain own created published works only through a still-valid normal audience path. Filters only narrow, cursor binds relationship. Files with uses follow current work read; UNUSED and inventory summaries require manager-read. Read never grants mutation.
 
 ## Announcement Capabilities
 
@@ -471,6 +488,19 @@ Visitor content access is deny-by-default and requires two independent approvals
 | `platform.security_investigation.read` | No | No | No | Yes | Temporarily reveals specifically justified restricted evidence, such as recent full IP data, another person's retained protected-ballot association, or retained withdrawn content. |
 
 A Project Administrator may see the normal revision, membership, or workflow history presented by a resource they are currently authorized to manage and receipts for their own actions. That operational history is not `project.audit.read`, does not expose unrelated governance or denied attempts, and cannot be exported as project audit.
+
+### Implemented content investigation boundary — 2026-11-17
+
+`platform.security_investigation.read` is a current Platform Member/Administrator operation, not ordinary content management or `platform.audit.read/export`. The concrete owners accept one announcement retained revision, or one protected-poll principal with bounded signed pagination. Every request requires a specific reason, explicit confirmation and password evidence from the initiating login within fifteen minutes. Missing or expired password evidence is `403 RECENT_AUTHENTICATION_REQUIRED`; unavailable custody/DB/session state remains unavailable under its existing authentication contract. No read ticket, prior receipt or prior successful investigation grants future disclosure.
+
+Announcement historical-file disclosure uses a separate JSON POST carrying the exact revision, reason and confirmation; it rechecks the same authority and exact file reference before the private binary response. Descriptor access never authorizes an ordinary history download. Successful and denied attempts require immutable private exact-evidence and matching platform audit writes; a required audit failure releases no content. Expiry is checked logically before disclosure, not only by a background purge.
+
+At valid protected closure plus two UTC calendar years, the governed process atomically moves final selections to fresh random identifiers with no actor, acceptance time, original UUIDv7 identifier/order or old-to-new mapping. All reconstructible ballot receipt/key/fingerprint/vote-audit/notification chains are destroyed. A still-retained investigation event is **not deleted early**: its original event ID, investigator, time and outcome remain until its own two-year expiry, while poll/subject/free reason and central target/before/after linkage are irreversibly removed in the exact internal hard-cutoff context. This narrow linkage expiry is not human audit editing. No incident exception can extend that hard final-association deadline.
+
+UTC calendar-year retention is evaluated per anchor. Around leap-day closure, a pre-close ballot audit/receipt can expire slightly **after** the final-association hard cutoff. Such unexpired domain/platform events are not deleted early: exact governed hard-cutoff unlink clears poll/target/relations/free reason, and the actor-owned minimal receipt returns `pollId: null` without choices or access authority; key fingerprints are erased. Original actor/time/outcome and the original event/receipt deadline remain, with normal deletion at that deadline. This does not extend any protected association or allow a receipt to reconstruct it.
+
+**V1 scope decision, 2026-11-18:** no role receives incident confirmation/preservation WRITE authority, manual retention extension or independent evidence-custody permission. `platform.security_investigation.read` permits audited reads only within existing retention and deletion boundaries; it never renews deadlines or preserves a hidden business copy. Existing server/project/work deletion-hold permissions remain separate and do not pause age-based retention or protected de-identification. This is an explicit V1 exclusion, not an unimplemented release gate; see [ADR-0031](adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md).
+
 
 ## Deletion and Retention Authority
 

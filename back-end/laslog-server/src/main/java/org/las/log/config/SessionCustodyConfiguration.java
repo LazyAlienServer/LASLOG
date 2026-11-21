@@ -15,6 +15,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @EnableConfigurationProperties(SecurityStateProperties.class)
 @ConditionalOnProperty(prefix = "laslog.security-state", name = "enabled", havingValue = "true")
 public class SessionCustodyConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public SessionCustodyConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean(initMethod = "start")
     SessionTokenCustody sessionTokenCustody(SessionCustodyMapper mapper, PlatformTransactionManager transactions,
             SecurityStateProperties properties,org.springframework.core.env.Environment environment,
@@ -22,6 +24,6 @@ public class SessionCustodyConfiguration {
             org.las.log.identity.access.JdbcSsoAccessObservationRepository observations) {
         var fence=environment.getProperty("laslog.onboarding.enabled",Boolean.class,false)
                 ?new org.las.log.identity.access.SsoInitialLoginFence(jdbc,observations,transactions):null;
-        return new SessionTokenCustody(mapper, properties.cipher(), transactions, Clock.systemUTC(),fence);
+        return new SessionTokenCustody(mapper, properties.cipher(), transactions, time,fence);
     }
 }

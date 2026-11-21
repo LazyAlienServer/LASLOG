@@ -5,6 +5,8 @@
 - Baseline: append V35 after V34; `w07-o1`,46 definitions; preserveV1–V34
 - [中文](zh-CN/w07-retention-audit-export-contract.md)
 
+Current scope update, 2026-11-18: [ADR-0031](adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md) explicitly excludes manual incident-retention extensions and independent incident-evidence custody from V1. The earlier deferral below records the W07 slice-time decision, not an outstanding V1 implementation gate. Existing fixed deadlines, dependency-safe cleanup, bounded ordinary export and later audited content investigation READ remain unchanged.
+
 ## Selected policy and scope
 
 The user confirmed90 days after in-app delivery, equally for read/unread notifications, and90 days after termination/completion for old login/refresh history when safety dependencies permit deletion. The user requested log export instead of the proposed manually extended retention. This slice implements a bounded ordinary audit CSV export, not manual evidence preservation, unrestricted audit reading, early-delete controls or exports of protected business bodies. Existing90-day/two-calendar-year audit deadlines remain authoritative.
@@ -34,6 +36,8 @@ CSV is a bounded buffered UTF-8 attachment/no-store/nosniff, fixed `laslog-audit
 Workspace offers explicit aggregate inspection and a separate confirmed export form; no automatic export/retry/storage/SSO-return continuation. Native labels/escaped feedback/keyboard/mobile-large-text/reduced-motion apply. Manual audit preservation is explicitly deferred at the user's steering. Full historical paging, other owner retention, restricted investigation/export, production backup/whole-instance recovery and full W07/M2/game/live SSO remain open.
 
 ## Executed acceptance —2026-10-21
+
+Packaging note: the separate opt-in BFF/ordinary/host checks below are historical evidence, superseded by T06's default same-process application and standard adapter/BFF/host/distribution gates. Configuration opt-ins remain false; independent host isolation is retained. Use the [current backend commands](../back-end/laslog-server/README.md#current-application-distribution--t06); no historical counts are reattributed to T06.
 
 - **561 normal+105 SDK+149 BFF+7 host=822 tests**, zero failures/errors/skips. O adds19 normal cases (18-case retention suite including one CSV projection case, plus server-root audit nonresurrection),3 real BFF/PG cases and2 scheduler JVM cases over N798. Server domain244/entry BFF85. Complete build/host/SDK/BFF, reviewed fixed `.20261007.1` hash/module metadata, POM-only SDK/BFF and separate POM-only opt-in BFF bootJar pass. ZIP verifies V35/retention/export core in all three artifacts; SDK/controller/runtime/scheduler BFF-only, no test classes. V1–V34 unchanged; no SSO edit/build/startup or production operation.
 - Real PostgreSQL18.4 covers exact90-day logical list/read expiry/read not renewing, pending/delayed delivery and audit-parent protection, conservative legacy anchors, outbox detachment without inbox shortening, ordinary immutable-delete refusal, expired admin reasons preserving permanent minimal changes, required-delete rollback/progress/context cleanup, current-generation/active/pending-source/refresh-receipt dependencies, child-first bounded cleanup and real marker lock-wait source acceptance.

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectAuditMapper">
+    <resultMap id="event" type="org.las.log.project.ProjectAuditMapper$Row"><constructor>
+        <arg column="event_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/>
+        <arg column="action" javaType="java.lang.String"/><arg column="target_id" javaType="java.util.UUID"/><arg column="outcome" javaType="java.lang.String"/>
+        <arg column="reason" javaType="java.lang.String"/><arg column="occurred_at" javaType="java.time.Instant"/><arg column="reason_until" javaType="java.time.Instant"/>
+        <arg column="reason_erased" javaType="_boolean"/><arg column="previous_visibility" javaType="java.lang.String"/><arg column="resulting_visibility" javaType="java.lang.String"/>
+        <arg column="proposer_id" javaType="java.util.UUID"/><arg column="candidate_id" javaType="java.util.UUID"/><arg column="response" javaType="java.lang.String"/>
+        <arg column="responded_at" javaType="java.time.Instant"/><arg column="consent_owner_set_version" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <sql id="memberManage">EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=#{project} AND c.capability='project.member.manage')</sql>
+    <sql id="roleManage">EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=#{project} AND c.capability='project.role_assignment.manage')</sql>
+    <select id="retired" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_deletion_tombstones WHERE project_id=#{project})</select>
+    <select id="resource" resultType="boolean" useCache="false">
+        SELECT EXISTS(
+        <choose>
+            <when test="type == 'PROFILE'">SELECT 1 FROM laslog.projects p WHERE p.project_id=#{project} AND p.project_id=#{resource} AND (#{privileged} OR EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=p.project_id AND c.capability='project.profile.update'))</when>
+            <when test="type == 'MEMBER_INVITATION'">SELECT 1 FROM laslog.project_member_invitations i WHERE i.project_id=#{project} AND i.invitation_id=#{resource} AND (#{privileged} OR <include refid="memberManage"/>)</when>
+            <when test="type == 'MEMBERSHIP'">SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=#{project} AND m.membership_id=#{resource} AND (#{privileged} OR (<include refid="memberManage"/> AND m.principal_id&lt;&gt;#{principal} AND NOT EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=m.project_id AND o.principal_id=m.principal_id) AND NOT EXISTS(SELECT 1 FROM laslog.project_administrator_assignments a WHERE a.project_id=m.project_id AND a.principal_id=m.principal_id AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at}))))</when>
+            <when test="type == 'ROLE'">SELECT 1 FROM laslog.project_roles r WHERE r.project_id=#{project} AND r.role_id=#{resource} AND #{privileged}</when>
+            <when test="type == 'ROLE_ASSIGNMENT'">SELECT 1 FROM laslog.project_role_assignments a JOIN laslog.project_roles r ON r.project_id=a.project_id AND r.role_id=a.role_id WHERE a.project_id=#{project} AND a.assignment_id=#{resource} AND (#{privileged} OR (<include refid="roleManage"/> AND r.administrator_assignable AND NOT r.retired AND a.principal_id&lt;&gt;#{principal} AND NOT EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=a.project_id AND o.principal_id=a.principal_id) AND NOT EXISTS(SELECT 1 FROM laslog.project_administrator_assignments p WHERE p.project_id=a.project_id AND p.principal_id=a.principal_id AND p.ended_at IS NULL AND (p.expires_at IS NULL OR p.expires_at&gt;#{at}))))</when>
+            <when test="type == 'ADMINISTRATOR_ASSIGNMENT'">SELECT 1 FROM laslog.project_administrator_assignments a WHERE a.project_id=#{project} AND a.assignment_id=#{resource} AND #{privileged}</when>
+            <when test="type == 'OWNER_PROPOSAL'">SELECT 1 FROM laslog.project_owner_proposals p WHERE p.project_id=#{project} AND p.proposal_id=#{resource} AND #{privileged} UNION ALL SELECT 1 FROM laslog.project_owner_consent_evidence e WHERE e.project_id=#{project} AND e.proposal_id=#{resource} AND e.retain_until&gt;#{at} AND #{privileged}</when>
+            <otherwise>SELECT 1 WHERE false</otherwise>
+        </choose>
+        UNION ALL SELECT 1 FROM laslog.project_changes c WHERE #{privileged} AND c.project_id=#{project} AND c.target_id=#{resource} AND c.retain_until&gt;#{at}
+            AND EXISTS(SELECT 1 FROM laslog.project_deletion_tombstones t WHERE t.project_id=c.project_id)
+            <choose>
+                <when test="type == 'PROFILE'">AND c.project_id=#{resource} AND c.action='PROJECT_PROFILE_CHANGED'</when>
+                <when test="type == 'MEMBER_INVITATION'">AND c.action IN('INVITATION_ISSUED','INVITATION_ACCEPTED','INVITATION_DECLINED','INVITATION_REVOKED','PROJECT_MEMBER_INVITATION_ISSUED','PROJECT_MEMBER_INVITATION_REVOKED')</when>
+                <when test="type == 'MEMBERSHIP'">AND c.action IN('MEMBER_REMOVED','MEMBERSHIP_LEFT','PROJECT_MEMBER_REMOVED')</when>
+                <when test="type == 'ROLE'">AND c.action IN('PROJECT_ROLE_CREATED','PROJECT_ROLE_UPDATED','PROJECT_ROLE_RETIRED')</when>
+                <when test="type == 'ROLE_ASSIGNMENT'">AND c.action IN('PROJECT_ROLE_ASSIGNED','PROJECT_ROLE_ASSIGNMENT_EXTENDED','PROJECT_ROLE_ASSIGNMENT_REVOKED')</when>
+                <when test="type == 'ADMINISTRATOR_ASSIGNMENT'">AND c.action IN('PROJECT_ADMINISTRATOR_APPOINTED','PROJECT_ADMINISTRATOR_EXTENDED','PROJECT_ADMINISTRATOR_REVOKED')</when>
+                <when test="type == 'OWNER_PROPOSAL'">AND c.action IN('OWNER_PROPOSE','OWNER_CANCEL','OWNER_APPROVE','OWNER_REJECT')</when>
+                <otherwise>AND false</otherwise>
+            </choose>)
+    </select>
+    <select id="events" resultMap="event" useCache="false">
+        WITH business AS (
+            SELECT c.event_id,c.project_id,c.actor_id,c.action,c.target_id,'SUCCEEDED'::text outcome,
+                CASE WHEN c.retain_until&gt;#{at} AND NOT c.reason_erased THEN c.reason END reason,c.occurred_at,c.retain_until reason_until,c.reason_erased,
+                v.previous_visibility,v.resulting_visibility,e.proposer_id,e.candidate_id,e.response,e.responded_at,e.owner_set_version::text consent_owner_set_version
+            FROM laslog.project_changes c LEFT JOIN laslog.project_visibility_events v ON v.event_id=c.event_id AND v.project_id=c.project_id AND v.retain_until&gt;#{at}
+            LEFT JOIN laslog.project_owner_consent_evidence e ON e.project_id=c.project_id AND e.proposal_id=c.target_id AND e.principal_id=c.actor_id AND c.action='OWNER_'||e.response AND e.retain_until&gt;#{at}
+            WHERE c.project_id=#{project} AND (c.retain_until&gt;#{at} OR NOT EXISTS(SELECT 1 FROM laslog.project_deletion_tombstones t WHERE t.project_id=c.project_id))
+            <if test="type != null">AND c.target_id=#{resource}
+                <choose>
+                    <when test="type == 'PROFILE'">AND c.project_id=#{resource} AND c.action='PROJECT_PROFILE_CHANGED'</when>
+                    <when test="type == 'MEMBER_INVITATION'">AND c.action IN('INVITATION_ISSUED','INVITATION_ACCEPTED','INVITATION_DECLINED','INVITATION_REVOKED','PROJECT_MEMBER_INVITATION_ISSUED','PROJECT_MEMBER_INVITATION_REVOKED')</when>
+                    <when test="type == 'MEMBERSHIP'">AND c.action IN('MEMBER_REMOVED','MEMBERSHIP_LEFT','PROJECT_MEMBER_REMOVED')</when>
+                    <when test="type == 'ROLE'">AND c.action IN('PROJECT_ROLE_CREATED','PROJECT_ROLE_UPDATED','PROJECT_ROLE_RETIRED')</when>
+                    <when test="type == 'ROLE_ASSIGNMENT'">AND c.action IN('PROJECT_ROLE_ASSIGNED','PROJECT_ROLE_ASSIGNMENT_EXTENDED','PROJECT_ROLE_ASSIGNMENT_REVOKED')</when>
+                    <when test="type == 'ADMINISTRATOR_ASSIGNMENT'">AND c.action IN('PROJECT_ADMINISTRATOR_APPOINTED','PROJECT_ADMINISTRATOR_EXTENDED','PROJECT_ADMINISTRATOR_REVOKED')</when>
+                    <when test="type == 'OWNER_PROPOSAL'">AND c.action IN('OWNER_PROPOSE','OWNER_CANCEL','OWNER_APPROVE','OWNER_REJECT')</when>
+                    <otherwise>AND false</otherwise>
+                </choose>
+            </if>
+            <if test="type == null">
+                UNION ALL
+                SELECT v.event_id,v.project_id,p.principal_id,'PROJECT_VISIBILITY_ATTEMPT',NULL::uuid,v.outcome,NULL::text,v.occurred_at,v.retain_until,false,v.previous_visibility,v.resulting_visibility,NULL::uuid,NULL::uuid,NULL::text,NULL::timestamptz,NULL::text
+                FROM laslog.project_visibility_events v JOIN laslog.platform_principals p ON p.issuer=v.actor_issuer AND p.subject=v.actor_subject
+                WHERE v.project_id=#{project} AND v.retain_until&gt;#{at} AND NOT EXISTS(SELECT 1 FROM laslog.project_changes c WHERE c.event_id=v.event_id)
+                UNION ALL
+                SELECT a.event_id,t.project_id,NULL::uuid,a.action,a.target_id,a.outcome,NULL::text,a.occurred_at,a.retain_until,false,NULL::text,NULL::text,NULL::uuid,NULL::uuid,NULL::text,NULL::timestamptz,NULL::text
+                FROM laslog.project_deletion_tombstones t
+                JOIN laslog.project_suppression_roots r ON r.project_id=t.project_id AND r.audit_id=t.audit_id AND r.deleted_at=t.deleted_at AND r.scope_version=1
+                JOIN laslog.platform_audit_events a ON a.event_id=t.audit_id AND a.target_id=t.project_id AND a.occurred_at=t.deleted_at AND a.request_id=CAST(r.execution_id AS text)
+                WHERE t.project_id=#{project} AND a.actor_kind='SYSTEM' AND a.actor_subject IS NULL AND a.action='PROJECT_DELETION_EXECUTION' AND a.outcome='SUCCEEDED'
+                    AND a.retain_until=((r.deleted_at AT TIME ZONE 'UTC')+interval '2 years') AT TIME ZONE 'UTC' AND a.retain_until&gt;#{at}
+            </if>
+        ) SELECT * FROM business
+        <if test="lastTime != null">WHERE (occurred_at,event_id)&lt;(#{lastTime},#{lastId})</if>
+        ORDER BY occurred_at DESC,event_id DESC LIMIT #{limit}
+    </select>
+</mapper>

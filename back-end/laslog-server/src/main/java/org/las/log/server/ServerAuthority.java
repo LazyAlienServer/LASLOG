@@ -10,10 +10,13 @@ import org.las.log.server.infrastructure.ServerMapper;
 public final class ServerAuthority implements DomainAuthority {
     private final ServerMapper mapper;private final Clock clock;
     public ServerAuthority(ServerMapper mapper,Clock clock){this.mapper=mapper;this.clock=clock;}
-    @Override public Set<String> capabilities(){return Set.of("server.create","server.administrator.manage","server.profile.update","server.rules.manage","server.resources.manage","server.application_intake.manage","server.whitelist_application.review","server.whitelist_entitlement.grant","server.whitelist_entitlement.remove","server.whitelist_entitlement.extend","server.whitelist_cooldown.end","server.ban.manage","server.ban_appeal.review","server.lifecycle.archive","server.lifecycle.restore");}
+    private boolean scopedEndsAvailable;
+    public void scopedEndsAvailable(boolean available){scopedEndsAvailable=available;}
+    @Override public Set<String> capabilities(){var keys=new HashSet<>(Set.of("server.announcement.manage","server.poll.manage","server.create","server.administrator.manage","server.profile.update","server.rules.manage","server.resources.manage","server.application_intake.manage","server.whitelist_application.review","server.whitelist_entitlement.grant","server.whitelist_entitlement.remove","server.whitelist_entitlement.extend","server.whitelist_cooldown.end","server.ban.manage","server.ban_appeal.review","server.lifecycle.archive","server.lifecycle.restore","server.session.read"));if(scopedEndsAvailable)keys.add("server.session.end");return Set.copyOf(keys);}
     @Override public Proof resolve(Facts subject,AuthorizationExplanationService.Request request){
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         var definition=CapabilityCatalog.require(request.capability());if(!capabilities().contains(definition.key()))throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        if(definition.key().equals("server.session.read"))return inspect(subject,request.resourceId());
         boolean usable=subject.entered() && subject.member() && !subject.suspended() && !subject.terminal();boolean platform=usable && subject.administrator();
         if(definition.path()==CapabilityCatalog.Path.SERVER_CREATE)return new Proof(platform,platform?"SYSTEM_ROLE":null,platform?"PLATFORM":null,null,List.of(),null);
         var server=mapper.share(request.resourceId());boolean archivedAllowed=Set.of("server.lifecycle.archive","server.lifecycle.restore","server.ban.manage","server.ban_appeal.review").contains(request.capability());if(server==null || (!server.state().equals("ACTIVE") && !(archivedAllowed && server.state().equals("ARCHIVED"))) || !usable)return denied();

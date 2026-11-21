@@ -47,9 +47,11 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 @ConditionalOnProperty(prefix = "laslog.bff", name = "enabled", havingValue = "true")
 @Import({CsrfController.class, PasswordReauthenticationController.class, FixedSdkConfigurationImport.class})
 public class BffRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public BffRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean org.las.log.identity.session.PasswordEvidenceCustody bffPasswordEvidence(SessionTokenCustody sessions,
             org.las.log.identity.session.infrastructure.persistence.PasswordEvidenceMapper mapper) {
-        return new org.las.log.identity.session.PasswordEvidenceCustody(sessions, mapper, java.time.Clock.systemUTC(), System::nanoTime);
+        return new org.las.log.identity.session.PasswordEvidenceCustody(sessions,mapper,time);
     }
     @Bean PasswordReauthentication bffPasswordReauthentication(CustodyAuthorizedClientRepository clients,
             org.las.log.identity.session.PasswordEvidenceCustody evidence) {
@@ -129,6 +131,68 @@ public class BffRuntimeConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/auth/recent-password").authenticated()
                 .requestMatchers(HttpMethod.POST, "/internal/oidc/backchannel-logout").permitAll();
             if(environment.getProperty("laslog.onboarding.enabled",Boolean.class,false)) {
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/polls/*/files","/api/v1/polls/*/files/*/content").authenticated().requestMatchers(HttpMethod.HEAD,"/api/v1/polls/*/files/*/content").authenticated().requestMatchers(HttpMethod.POST,"/api/v1/polls/*/files").authenticated();
+                authorize.requestMatchers(HttpMethod.POST,"/api/v1/platform/polls/*/investigations","/api/v1/platform/announcements/*/investigations","/api/v1/platform/announcements/*/investigations/files/*/content").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/poll-operations/*","/api/v1/polls","/api/v1/polls/*","/api/v1/polls/*/ballots/self","/api/v1/polls/*/ballots/named","/api/v1/polls/*/results").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/polls","/api/v1/polls/*/commands","/api/v1/polls/*/ballots","/api/v1/platform/poll-interventions","/api/v1/platform/polls/*/interventions/commands","/api/v1/platform/polls/*/interventions/files").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/polls/*/draft","/api/v1/platform/polls/*/interventions/draft").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/polls/*/draft","/api/v1/polls/*/files/*","/api/v1/platform/polls/*/interventions/draft","/api/v1/platform/polls/*/interventions/files/*").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/pending-decisions").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/polls/*/authority").authenticated();
+                authorize.requestMatchers(HttpMethod.POST,"/api/v1/platform/announcement-interventions","/api/v1/platform/announcements/*/interventions/files").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/platform/announcements/*/interventions/pin","/api/v1/platform/announcements/*/interventions/draft/files").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/platform/announcements/*/interventions/draft").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/announcements/*/acknowledgements/self").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/announcements/*/draft").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/announcements/*/draft/files").authenticated();
+                authorize.requestMatchers(HttpMethod.POST,"/api/v1/platform/announcements/*/interventions/commands").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/announcements/*/acknowledgements").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/announcements","/api/v1/announcements/*","/api/v1/announcements/*/draft","/api/v1/announcements/*/authority","/api/v1/announcements/*/files","/api/v1/announcements/*/files/*/content","/api/v1/me/announcement-operations/*").authenticated()
+                    .requestMatchers(HttpMethod.HEAD,"/api/v1/announcements/*/files/*/content").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/announcements","/api/v1/announcements/*/commands","/api/v1/announcements/*/acknowledgements","/api/v1/announcements/*/files").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/announcements/*/pin").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/works","/api/v1/works/*","/api/v1/works/*/authority","/api/v1/works/*/files","/api/v1/works/*/files/summary","/api/v1/works/*/files/*","/api/v1/works/*/files/*/content","/api/v1/works/*/attributions","/api/v1/works/*/attributions/*","/api/v1/works/*/attribution-targets","/api/v1/works/*/attribution-requests","/api/v1/works/*/attribution-requests/*","/api/v1/works/*/audit","/api/v1/works/*/deletion-requests/current","/api/v1/me/work-operations/by-key","/api/v1/me/work-operations/*","/api/v1/me/work-attribution-requests","/api/v1/me/work-attributions").authenticated()
+                    .requestMatchers(HttpMethod.HEAD,"/api/v1/works/*/files/*/content").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/works","/api/v1/works/*/files","/api/v1/works/*/file-uses","/api/v1/works/*/attribution-requests","/api/v1/works/*/attribution-requests/*/response","/api/v1/works/*/deletion-requests","/api/v1/works/*/deletion-requests/*/cancel","/api/v1/platform/projects/*/work-interventions","/api/v1/platform/works/*/interventions/files","/api/v1/platform/works/*/interventions/file-uses","/api/v1/platform/works/*/interventions/attribution-requests","/api/v1/platform/works/*/interventions/deletion-requests","/api/v1/platform/works/*/interventions/deletion-requests/*/cancel").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/works/*/content","/api/v1/works/*/lifecycle","/api/v1/works/*/visibility","/api/v1/works/*/visitor-admission","/api/v1/platform/works/*/interventions/content","/api/v1/platform/works/*/interventions/lifecycle","/api/v1/platform/works/*/interventions/visibility","/api/v1/platform/works/*/interventions/visitor-admission","/api/v1/platform/works/*/deletion-requests/*/hold").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/works/*","/api/v1/works/*/files/*","/api/v1/works/*/attribution-requests/*","/api/v1/works/*/attributions/*","/api/v1/platform/works/*/interventions/files/*","/api/v1/platform/works/*/interventions/attribution-requests/*","/api/v1/platform/works/*/interventions/attributions/*","/api/v1/platform/works/*/interventions/draft").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/browser-sessions","/api/v1/me/minecraft-identities").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/me/browser-sessions/*/end").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/minecraft/connections","/api/v1/me/minecraft/connections/*","/api/v1/servers/*/connections","/api/v1/servers/*/connections/*","/api/v1/servers/*/entitlements/targets").authenticated();
+                authorize.requestMatchers(HttpMethod.POST,"/api/v1/me/minecraft/connections/*/end").authenticated()
+                    .requestMatchers(HttpMethod.GET,"/api/v1/me/minecraft/connection-end-operations/*").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/projects","/api/v1/projects/*/governance","/api/v1/projects/*/authority","/api/v1/projects/*/members").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/projects/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/projects").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/projects/*/profile","/api/v1/platform/projects/*/interventions/profile").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/project-invitations","/api/v1/me/project-invitations/*","/api/v1/me/project-operations/by-key","/api/v1/me/project-operations/*","/api/v1/projects/*/member-invitations","/api/v1/projects/*/member-invitations/*","/api/v1/projects/*/member-targets","/api/v1/projects/*/membership-exit-impact","/api/v1/projects/*/members/*/removal-impact").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/projects/*/member-invitations","/api/v1/me/project-invitations/*/response","/api/v1/projects/*/membership-exit").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/projects/*/member-invitations/*","/api/v1/projects/*/members/*").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/projects/*/capabilities","/api/v1/projects/*/roles","/api/v1/projects/*/roles/*","/api/v1/projects/*/administrator-role","/api/v1/projects/*/role-assignments","/api/v1/projects/*/role-assignments/*","/api/v1/projects/*/administrator-assignments","/api/v1/projects/*/administrator-assignments/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/projects/*/roles","/api/v1/projects/*/role-assignments","/api/v1/projects/*/administrator-assignments").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/projects/*/roles/*","/api/v1/projects/*/administrator-role","/api/v1/projects/*/role-assignments/*","/api/v1/projects/*/administrator-assignments/*").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/projects/*/roles/*","/api/v1/projects/*/role-assignments/*","/api/v1/projects/*/administrator-assignments/*").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/projects/*/owners","/api/v1/projects/*/owner-proposals","/api/v1/projects/*/owner-proposals/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/projects/*/owner-proposals","/api/v1/projects/*/owner-proposals/*/response","/api/v1/projects/*/owner-exit","/api/v1/platform/projects/*/interventions/owner-replacement","/api/v1/platform/projects/*/interventions/owner-removal").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/projects/*/owner-proposals/*").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/projects/*/visibility","/api/v1/projects/*/visitor-admission","/api/v1/platform/projects/*/suspension","/api/v1/me/project-creation","/api/v1/platform/principals/*/project-creation-restriction","/api/v1/projects/*/deletion","/api/v1/platform/projects/*/tombstone","/api/v1/projects/*/audit","/api/v1/projects/*/history").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/projects/*/visibility","/api/v1/projects/*/visitor-admission","/api/v1/platform/projects/*/suspension","/api/v1/platform/principals/*/project-creation-restriction").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/projects/*/archive","/api/v1/projects/*/restore","/api/v1/projects/*/deletion","/api/v1/platform/projects/*/deletion/hold","/api/v1/platform/projects/*/interventions/visibility","/api/v1/platform/projects/*/interventions/visitor-admission","/api/v1/platform/projects/*/interventions/archive","/api/v1/platform/projects/*/interventions/restore","/api/v1/platform/projects/*/interventions/deletion").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/projects/*/deletion","/api/v1/platform/projects/*/deletion/hold","/api/v1/platform/projects/*/interventions/deletion").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/projects/*/role-assignment-targets").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/platform/projects/*/interventions/member-invitations","/api/v1/platform/projects/*/interventions/roles","/api/v1/platform/projects/*/interventions/role-assignments","/api/v1/platform/projects/*/interventions/administrator-assignments").authenticated()
+                    .requestMatchers(HttpMethod.PUT,"/api/v1/platform/projects/*/interventions/roles/*","/api/v1/platform/projects/*/interventions/administrator-role","/api/v1/platform/projects/*/interventions/role-assignments/*","/api/v1/platform/projects/*/interventions/administrator-assignments/*").authenticated()
+                    .requestMatchers(HttpMethod.DELETE,"/api/v1/platform/projects/*/interventions/member-invitations/*","/api/v1/platform/projects/*/interventions/members/*","/api/v1/platform/projects/*/interventions/roles/*","/api/v1/platform/projects/*/interventions/role-assignments/*","/api/v1/platform/projects/*/interventions/administrator-assignments/*").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/minecraft/offline-identities/*","/api/v1/me/minecraft/offline-unlink-operations/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/me/minecraft/offline-identities/*/release").authenticated();
+                authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/minecraft/premium-identities/*","/api/v1/me/minecraft/premium-unlink-operations/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/me/minecraft/premium-identities/*/release").authenticated();
+                if(environment.getProperty("laslog.gateway.login.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/platform/minecraft/legacy-routes/*","/api/v1/me/minecraft/legacy-route-operations/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/platform/minecraft/legacy-routes/*/commands").authenticated();
+                if(environment.getProperty("laslog.gateway.enabled",Boolean.class,false) && environment.getProperty("laslog.gateway.execution.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/platform/gateways/*/minecraft/connections","/api/v1/platform/gateways/*/minecraft/connections/*","/api/v1/me/minecraft/platform-connection-end-operations/*").authenticated()
+                    .requestMatchers(HttpMethod.POST,"/api/v1/platform/gateways/*/minecraft/connections/*/end").authenticated();
+                if(environment.getProperty("laslog.gateway.scoped-end.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/servers/*/connections/*/end-inspection","/api/v1/servers/*/connection-end-operations/*").authenticated().requestMatchers(HttpMethod.POST,"/api/v1/servers/*/connections/*/end").authenticated();
+                if(environment.getProperty("laslog.gateway.source.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/servers/*/connections/*/source").authenticated().requestMatchers(HttpMethod.POST,"/api/v1/platform/minecraft/connections/*/source-investigations").authenticated();
                 if(environment.getProperty("laslog.gateway.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/admin/gateways/*/endpoints").authenticated().requestMatchers(HttpMethod.PUT,"/api/v1/admin/gateways/*/endpoints/*/binding").authenticated();
                 if(environment.getProperty("laslog.gateway.binding.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.POST,"/api/v1/minecraft/challenges/inspect","/api/v1/minecraft/challenges/confirm").authenticated();
                 if(environment.getProperty("laslog.gateway.enabled",Boolean.class,false)) {

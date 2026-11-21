@@ -46,6 +46,9 @@ public interface SessionCustodyMapper {
     int setGeneration(@Param("generation") UUID generation);
     List<SessionRow> lockActiveSessions();
     SessionRow lockSession(@Param("loginId") UUID loginId);
+    SessionRow managementOwnerSnapshot(@Param("loginId") UUID loginId);
+    @org.apache.ibatis.annotations.Select("SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended('browser-management:'||#{issuer}||':'||CAST(#{subject} AS text),0))) locked")
+    boolean lockManagementSubject(@Param("issuer") String issuer,@Param("subject") UUID subject);
     LogoutScope findLogoutScope(@Param("loginId") UUID loginId);
     int ensureLogoutGuard(LogoutScope scope);
     LogoutGuard lockLogoutGuard(LogoutScope scope);

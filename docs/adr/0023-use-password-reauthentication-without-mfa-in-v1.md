@@ -8,6 +8,8 @@
 
 ## Decision
 
+2026-11-19 approved operation policy: ending one exact own Minecraft connection does not require extra recent-password evidence. Minimize password prompts; require reauthentication only for genuinely high-risk operations, not by default for every mutation. Current login, exact ownership, Origin/CSRF, inspected version, confirmation, idempotency and required audit remain mandatory. Independently accepted identity-unlink, investigation and governance gates are not removed. Server-manager ending remains separately unresolved and is not enabled by this self-only decision. [T03 contract](../t03-own-minecraft-connection-end-contract.md).
+
 W07-H operation policy (user-confirmed2026-10-17):creating a server ban requires current scope/reason/confirmation/version/audit but no additional recent-password step. Manual lift and ACCEPT appeal both require the current initiating browser/login's15-minute SSO password evidence; rejection and own appeal submission/withdrawal do not. No factor or MFA gate is introduced; password freshness never bypasses self-conflict or current authority. [Local contract](../w07-ban-appeal-contract.md).
 
 The user explicitly decided that LASLOG V1 does not require MFA. Neither ordinary login nor platform administration, bootstrap, recovery, identity unlinking or security investigations requires a second factor or an elevated MFA assurance claim. Adding SSO MFA is not a V1 dependency or release gate.
@@ -23,6 +25,13 @@ The user confirmed that recent password authentication may be reused across high
 D1 must specify and verify the evidence flow, exact expiry and invalidation rules. SSO-side PostgreSQL tests now verify OIDC `prompt=login`/`max_age`, browser/request-bound password challenges and signed ID Token `auth_time` snapshots preserved at refresh. This prerequisite does not validate LASLOG's local-session isolation or freshness boundaries; the relying-party implementation remains pending. See D1 §7 for verified behavior and the proposed callback/expiry contract.
 
 Unknown/expired evidence blocks only the operation requiring reauthentication. Reauthentication must not automatically replay the pending high-risk command. Users explicitly resubmit after successful authentication; current business authority is checked again. Passwords and reusable credentials are not handed to LASLOG, a host operator or a gateway.
+
+T17 implementation (2026-11-05): explicit OFFLINE release reuses the existing initiating-login 900-second `PasswordEvidenceCustody` gate, not a subject-wide or refreshed-token timestamp. Detail and original-operation reads do not require renewed password; original-key release replay still does. Real PG/HTTP/browser/native fixtures exercise the actual custody begin/bind/complete path, not real SSO password collection; no MFA or automatic command replay is introduced. See [T17 contract](../t17-offline-identity-release-contract.md).
+
+2026-11-19 approved PREMIUM unlink is a high-risk identity release, separately retaining the same initiating-login900s password gate on POST and replay. It has one exact-unlink confirmation, no OFFLINE save-handover item, and no password gate on original-actor status/detail/by-key GET. The self-connection END exemption does not remove this independently accepted gate. [PREMIUM contract](../t17-premium-identity-release-contract.md).
+
+2026-11-20 platform administrators' cross-server exact connection END/replay is separately approved with reason and same initiating-login15m password; inspect/status GET adds none. V63 own END remains no-extra-password. No scoped-manager step-up choice is inferred. [Platform contract](../t03-platform-connection-end-contract.md).
+
 
 ## Consequences
 

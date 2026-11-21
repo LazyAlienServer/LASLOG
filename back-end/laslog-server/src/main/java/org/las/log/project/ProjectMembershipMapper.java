@@ -1,0 +1,36 @@
+package org.las.log.project;
+
+import java.time.Instant;
+import java.util.*;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface ProjectMembershipMapper {
+    record Invitation(UUID invitationId,UUID projectId,UUID principalId,UUID issuerId,Instant issuedAt,Instant expiresAt,String state,long revision,Instant endedAt) { }
+    record Operation(UUID operationId,UUID actorId,UUID projectId,UUID targetId,String action,String outcome,long managementVersion,long ownerSetVersion,Instant acceptedAt,Instant retainUntil) { }
+    record Key(UUID operationId,String fingerprint,Instant expiresAt) { }
+    record Target(UUID principalId,String displayName) { }
+    ProjectMapper.Row lock(@Param("id") UUID id);
+    ProjectMapper.Row share(@Param("id") UUID id);
+    boolean keyLock(@Param("actor") UUID actor,@Param("key") String key);
+    Key key(@Param("actor") UUID actor,@Param("key") String key);
+    Operation operation(@Param("id") UUID id,@Param("actor") UUID actor);
+    int operationInsert(Operation row);
+    int keyInsert(@Param("actor") UUID actor,@Param("key") String key,@Param("operation") UUID operation,@Param("fingerprint") String fingerprint,@Param("at") Instant at);
+    Invitation invitation(@Param("id") UUID id);
+    List<Invitation> invitations(@Param("project") UUID project,@Param("principal") UUID principal,@Param("lastTime") Instant lastTime,@Param("lastId") UUID lastId,@Param("limit") int limit);
+    int invite(Invitation row);
+    int invitationState(@Param("id") UUID id,@Param("state") String state,@Param("at") Instant at);
+    int join(@Param("membership") UUID membership,@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
+    int endMember(@Param("project") UUID project,@Param("principal") UUID principal,@Param("reason") String reason,@Param("at") Instant at);
+    int endAdministrators(@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
+    int endRoles(@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
+    int advance(@Param("project") UUID project,@Param("at") Instant at);
+    int change(@Param("event") UUID event,@Param("project") UUID project,@Param("actor") UUID actor,@Param("action") String action,@Param("target") UUID target,@Param("reason") String reason,@Param("at") Instant at,@Param("until") Instant until);
+    List<UUID> owners(@Param("project") UUID project);
+    List<Target> targets(@Param("issuer") String issuer,@Param("after") UUID after,@Param("limit") int limit);
+    boolean invited(@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
+    ProjectQueryService.Member member(@Param("project") UUID project,@Param("principal") UUID principal);
+    boolean executing(@Param("project") UUID project);
+    boolean delegated(@Param("project") UUID project,@Param("capability") String capability);
+}

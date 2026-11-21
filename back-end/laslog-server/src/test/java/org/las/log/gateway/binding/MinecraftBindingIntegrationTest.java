@@ -35,6 +35,7 @@ class MinecraftBindingIntegrationTest {
     @Autowired JdbcClient jdbc;@Autowired GatewayLoginMapper login;@Autowired GatewayMapper gateways;@Autowired MinecraftBindingMapper mapper;
     @Autowired EntryMapper entry;@Autowired SessionCustodyMapper custody;@Autowired PasswordEvidenceMapper passwordMapper;
     @Autowired JdbcSsoAccessObservationRepository observations;@Autowired PlatformTransactionManager tx;
+    @Autowired org.las.log.time.TimeProofMapper proofMapper;
     Clock clock;GatewayLoginService lifecycle;MinecraftBindingService binding;MinecraftBrowserConfirmation browser;SessionTokenCustody sessions;GatewayServiceIdentity.Proof proof;
     SsoAccessObservationService access;AtomicBoolean ssoUnavailable;AtomicInteger ssoQueries;AtomicReference<SsoAccessState> ssoState;
     static final UUID PREMIUM=UUID.fromString("11111111-2222-4333-8444-555555555555");
@@ -44,13 +45,14 @@ class MinecraftBindingIntegrationTest {
         // Each owning test has an isolated DB; explicitly name every new dependent table.
         jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_login_operations,laslog.gateway_login_receipts,laslog.gateway_private_purge_context,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals,laslog.minecraft_name_routes,laslog.minecraft_retry_windows,laslog.gateway_login_clock").update();
         jdbc.sql("INSERT INTO laslog.gateway_login_clock VALUES(true,'1970-01-01T00:00:00Z')").update();jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true").update();
-        var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));sessions=new SessionTokenCustody(custody,keys.cipher(),tx,clock);sessions.start();
+        var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));sessions=new SessionTokenCustody(custody,keys.cipher(),tx,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));sessions.start();
         ssoUnavailable=new AtomicBoolean();ssoQueries=new AtomicInteger();ssoState=new AtomicReference<>(new SsoAccessState("bind-epoch",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,1,time));
         access=accessService();
         one=actor();two=actor();var policy=new GatewayLoginProperties(true,java.net.URI.create("https://profile.invalid/"),Duration.ofSeconds(1),Duration.ofMinutes(5),Duration.ofMinutes(5),Duration.ofMinutes(10),2,16,false,Duration.ofHours(1),100);
         var credentials=new GatewayCredentials(new GatewayProperties(true,"fixture",keys.tokenKeys(),true));var identities=new GatewayServiceIdentity(gateways,credentials,entry,jdbcServer(),tx);
         gateway=UUID.randomUUID();var secret=credentials.issue(gateway);gateways.insert(new GatewayMapper.Row(gateway,"binding fixture","ACTIVE",0,1,secret.keyId(),secret.digest(),time,time,null));proof=identities.authenticate(secret.token());
-        lifecycle=new GatewayLoginService(login,identities,new OfficialNameProfiles(policy,clock),policy,clock,entry,tx,mapper);lifecycle.accountAccess(access);
+        var proofs=new org.las.log.time.GatewayTimeProofs(new org.las.log.time.TimeAuthority(clock,()->Duration.between(time,clock.instant()).toNanos()),proofMapper,tx);proofs.start();
+        lifecycle=new GatewayLoginService(login,identities,new OfficialNameProfiles(policy,clock),policy,clock,entry,tx,mapper,proofs);lifecycle.accountAccess(access);
         binding=new MinecraftBindingService(mapper,login,gateways,identities,lifecycle,new MinecraftBindingProperties(true,java.net.URI.create("https://log.example"),"fixture",keys.tokenKeys(),Duration.ofMillis(1),10));
         browser=new MinecraftBrowserConfirmation(binding,mapper,lifecycle,entry,access,sessions);
     }
@@ -205,7 +207,7 @@ class MinecraftBindingIntegrationTest {
         assertThat(login.connectionByNative(gateway,request.original().nativeHandle())).isNull();assertThat(login.attempt(request.attemptId()).state()).isEqualTo("ESTABLISHED");
         ((MutableClock)clock).advance(-1);assertCode(()->lifecycle.register(proof,request),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
-    private SsoAccessObservationService accessService(){return new SsoAccessObservationService(subject->{ssoQueries.incrementAndGet();if(ssoUnavailable.get())throw new SsoStateUnavailableException();return ssoState.get();},observations,"https://auth.example",clock,()->Duration.between(time,clock.instant()).toNanos());}
+    private SsoAccessObservationService accessService(){return new SsoAccessObservationService(subject->{ssoQueries.incrementAndGet();if(ssoUnavailable.get())throw new SsoStateUnavailableException();return ssoState.get();},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->Duration.between(time,clock.instant()).toNanos()),null);}
     private void bindPremium(){var registered=lifecycle.register(proof,established("SeedPremium","UUID_HINT","PREMIUM",null));browser.confirm(one,token(issue(registered)),true,"seed-premium");}
     private RegistrationRequest established(String name,String method,String mode,Long route){
         UUID handle=UUID.randomUUID(),operation=UUID.randomUUID(),attempt=BusinessIds.at(clock.instant());UUID uuid=mode.equals("PREMIUM")?PREMIUM:GatewayLoginService.offline(name);boolean hint=method.equals("UUID_HINT");Instant issued=clock.instant();

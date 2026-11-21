@@ -13,6 +13,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(BanController.class)
 public class BanRuntimeConfiguration {
-    @Bean BanService bans(BanMapper mapper,BanLifecycle lifecycle,BanPolicy policy,WhitelistApplicationMapper apps,WhitelistReviewMapper reviews,ServerMapper servers,ServerAuthority authority,EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SsoAccessProperties query,org.springframework.transaction.PlatformTransactionManager transactions){return new BanService(mapper,lifecycle,policy,apps,reviews,servers,authority,entry,facts,access,sessions,passwords,Clock.systemUTC(),query.issuer(),transactions);}
+    private final org.las.log.time.TimeAuthority time;
+    public BanRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
+    @Bean BanService bans(BanMapper mapper,BanLifecycle lifecycle,BanPolicy policy,WhitelistApplicationMapper apps,WhitelistReviewMapper reviews,ServerMapper servers,ServerAuthority authority,EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SsoAccessProperties query,org.springframework.transaction.PlatformTransactionManager transactions){return new BanService(mapper,lifecycle,policy,apps,reviews,servers,authority,entry,facts,access,sessions,passwords,time,query.issuer(),transactions);}
     @Bean BanExpiryScheduler banExpiry(BanLifecycle lifecycle,org.las.log.identity.bff.BffProperties policy){return new BanExpiryScheduler(lifecycle,policy.workerInterval(),Math.min(100,policy.workerBatch()));}
 }

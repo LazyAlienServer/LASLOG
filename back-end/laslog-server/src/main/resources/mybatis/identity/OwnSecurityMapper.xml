@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper">
+    <resultMap id="browser" type="org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper$Browser"><constructor>
+        <arg column="login_id" javaType="java.util.UUID"/><arg column="session_ref" javaType="java.util.UUID"/><arg column="management_revision" javaType="_long"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="idle_expires_at" javaType="java.time.Instant"/><arg column="absolute_expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="ended_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="browser" resultMap="browser" useCache="false">SELECT login_id,session_ref,management_revision,created_at,idle_expires_at,absolute_expires_at,state,ended_at FROM laslog.local_login_sessions WHERE login_id=#{login}</select>
+    <select id="browsers" resultMap="browser" useCache="false">SELECT login_id,session_ref,management_revision,created_at,idle_expires_at,absolute_expires_at,state,ended_at FROM laslog.local_login_sessions
+        WHERE issuer=#{issuer} AND subject=#{subject} AND process_generation=#{generation} AND login_id&lt;&gt;#{current} AND state='ACTIVE' AND created_at&lt;=#{time} AND idle_expires_at&gt;#{time} AND absolute_expires_at&gt;#{time}
+        <if test="lastTime != null">AND (created_at,session_ref)&lt;(#{lastTime},#{lastId})</if>
+        ORDER BY created_at DESC,session_ref DESC LIMIT #{limit}
+    </select>
+    <resultMap id="link" type="org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper$Link"><constructor>
+        <arg column="link_id" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/><arg column="identity_uuid" javaType="java.util.UUID"/><arg column="created_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="links" resultMap="link" useCache="false">SELECT link_id,mode,identity_uuid,created_at FROM laslog.minecraft_identity_links WHERE principal_id=#{principal} AND state='ACTIVE'
+        <if test="lastTime != null">AND (created_at,link_id)&lt;(#{lastTime},#{lastId})</if>
+        ORDER BY created_at DESC,link_id DESC LIMIT #{limit}
+    </select>
+</mapper>

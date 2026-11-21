@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectProfileMapper">
+    <resultMap id="restriction" type="org.las.log.project.ProjectProfileMapper$Restriction"><constructor>
+        <arg column="imposed" javaType="_boolean"/><arg column="restriction_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="restriction" resultMap="restriction" useCache="false">SELECT imposed,restriction_until FROM laslog.project_creation_restrictions WHERE principal_id=#{principal}</select>
+    <insert id="create">INSERT INTO laslog.projects(project_id,name,summary,lifecycle,visibility,visitor_admission,management_version,owner_set_version,created_at,updated_at) VALUES(#{project},#{name},#{summary,jdbcType=VARCHAR},'ACTIVE','MEMBER_VISIBLE',false,0,0,#{at},#{at})</insert>
+    <insert id="firstOwner">INSERT INTO laslog.project_owners(project_id,principal_id,established_at,source) VALUES(#{project},#{principal},#{at},'INITIAL_OWNER')</insert>
+    <update id="update">UPDATE laslog.projects SET name=#{name},summary=#{summary,jdbcType=VARCHAR},management_version=management_version+1,updated_at=#{at} WHERE project_id=#{project} AND management_version=#{version} AND management_version&lt;9223372036854775807 AND lifecycle='ACTIVE' AND NOT deletion_executing AND (NOT suspension_imposed OR suspension_until&lt;=#{at})</update>
+</mapper>

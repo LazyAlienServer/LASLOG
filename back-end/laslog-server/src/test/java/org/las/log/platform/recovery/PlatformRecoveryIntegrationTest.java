@@ -55,22 +55,24 @@ class PlatformRecoveryIntegrationTest {
     final Map<UUID,SsoAccessState.Reason> reasons=new java.util.concurrent.ConcurrentHashMap<>();
     static final String OPERATOR="S-1-5-21-1|fixture-operator";
     final HostSecurityAudit os=evidence->"fixture-os:"+evidence.operationId();
+    @org.springframework.beans.factory.annotation.Autowired org.las.log.project.ProjectAccountLifecycleMapper projectAccounts;
     @BeforeEach void reset() {
-        jdbc.sql("TRUNCATE laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
+        jdbc.sql("TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
                 "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_access_changes,laslog.platform_responsibility_domains,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,"
                 +"laslog.platform_notifications,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,"
                 +"laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,"
                 +"laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,"
                 +"laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,"
                 +"laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions").update();
+        jdbc.sql("INSERT INTO laslog.platform_responsibility_domains VALUES('projects')").update();
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=false,revision=0").update();clock=new MutableClock();reasons.clear();
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
-        sessions=new SessionTokenCustody(sessionsMapper,keys.cipher(),transactions,clock);sessions.start();
-        passwords=new PasswordEvidenceCustody(sessions,passwordMapper,clock,()->clock.nanos);
+        sessions=new SessionTokenCustody(sessionsMapper,keys.cipher(),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));sessions.start();
+        passwords=new PasswordEvidenceCustody(sessions,passwordMapper,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
         access=new SsoAccessObservationService(subject->{var reason=reasons.getOrDefault(subject,SsoAccessState.Reason.ACTIVE);if(reason==SsoAccessState.Reason.ACCOUNT_STATE_INVALID)throw new SsoStateUnavailableException();
-            return new SsoAccessState("recovery-epoch",reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1L,Instant.parse("2026-10-12T00:00:00Z"));},observations,"https://auth.example",clock,()->clock.nanos);
+            return new SsoAccessState("recovery-epoch",reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1L,Instant.parse("2026-10-12T00:00:00Z"));},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
-        governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions);
+        governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts))));
         notifications=new org.las.log.platform.notification.PlatformNotificationService(notificationMapper,entry,access,sessions,clock,"https://auth.example",transactions);
         profiles=new org.las.log.platform.profile.PlatformProfileService(profileMapper,entry,access,sessions,clock,"https://auth.example",transactions);
     }
@@ -91,7 +93,7 @@ class PlatformRecoveryIntegrationTest {
     }
     @Test void noPasswordOtherBrowserWrongSubjectAndTamperedSecretNeverBind() {
         var issued=service.issue("BOOTSTRAP",OPERATOR);var actor=actor(false);
-        assertThatThrownBy(()->service.bind(actor,issued.token())).isInstanceOf(SecurityStateException.class);
+        assertThatThrownBy(()->service.bind(actor,issued.token())).isInstanceOfSatisfying(ApiException.class,e->assertThat(e.code()).isEqualTo(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED));
         var owner=actor(true);assertThatThrownBy(()->service.bind(owner,issued.claimId()+"."+"A".repeat(43))).isInstanceOf(ApiException.class);service.bind(owner,issued.token());
         assertThatThrownBy(()->service.bind(actor(true),issued.token())).isInstanceOf(ApiException.class);
         assertThatThrownBy(()->service.confirmHost(issued.claimId(),owner.issuer(),UUID.randomUUID(),OPERATOR,os)).isInstanceOf(ApiException.class);
@@ -169,7 +171,7 @@ class PlatformRecoveryIntegrationTest {
         jdbc.sql("UPDATE laslog.observed_sso_access SET state_epoch='new-epoch'").update();
         assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(SecurityStateException.class);
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
-        var restarted=new SessionTokenCustody(sessionsMapper,keys.cipher(),transactions,clock);restarted.start();
+        var restarted=new SessionTokenCustody(sessionsMapper,keys.cipher(),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));restarted.start();
         assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(SecurityStateException.class);
         assertThat(count("platform_administrators")).isZero();
     }
@@ -186,8 +188,7 @@ class PlatformRecoveryIntegrationTest {
         finally{jdbc.sql("ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT fixture_no_recovery_notify").update();}
         assertThat(entry.findPrincipal(actor.issuer(),actor.subject())).isNull();assertThat(mapper.operation(operation.id()).state()).isEqualTo("HOST_CONFIRMED");
         // A restored SSO account needs a greater same-epoch version, not a fixture version regression.
-        access=new SsoAccessObservationService(subject->new SsoAccessState("recovery-epoch",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,100,clock.instant()),
-                observations,"https://auth.example",clock,()->clock.nanos);
+        access=new SsoAccessObservationService(subject->new SsoAccessState("recovery-epoch",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,100,clock.instant()),observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
         service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
         assertThatThrownBy(()->service.apply(actor,operation.id())).isInstanceOf(ApiException.class);assertThat(count("platform_administrators")).isOne();
@@ -244,7 +245,7 @@ class PlatformRecoveryIntegrationTest {
         var member=actor(true);UUID memberId=memberProfile(member);
         jdbc.sql("DELETE FROM laslog.local_password_reauthentication WHERE login_id=:id").param("id",admin.login().loginId()).update();
         assertThatThrownBy(()->governance.change(admin,memberId,true,"password required",true,governance.overview(admin).revision(),"password"))
-                .isInstanceOf(SecurityStateException.class);
+                .isInstanceOfSatisfying(ApiException.class,e->assertThat(e.code()).isEqualTo(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED));
         assertThat(count("platform_administrator_changes")).isZero();
     }
     @Test void ordinaryRevocationProtectsLastUsableAndImmediatelyEndsInvitationAuthority() {
@@ -386,7 +387,7 @@ class PlatformRecoveryIntegrationTest {
         jdbc.sql("UPDATE laslog.platform_profiles SET revision=revision+1 WHERE principal_id=:id").param("id",id).update();
         assertThatThrownBy(()->accessChange(admin,id,preview)).isInstanceOf(ApiException.class);
         jdbc.sql("DELETE FROM laslog.local_password_reauthentication WHERE login_id=:id").param("id",admin.login().loginId()).update();
-        var next=governance.accessImpact(admin,id,"DEMOTE");assertThatThrownBy(()->accessChange(admin,id,next)).isInstanceOf(SecurityStateException.class);
+        var next=governance.accessImpact(admin,id,"DEMOTE");assertThatThrownBy(()->accessChange(admin,id,next)).isInstanceOfSatisfying(ApiException.class,e->assertThat(e.code()).isEqualTo(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED));
         assertThat(entry.profile(id).member()).isTrue();assertThat(count("platform_access_changes")).isZero();
     }
     @Test void ordinaryVisitorOrUnknownIdentityCannotPreviewAccessGovernanceAndInvalidCommandsDoNotChangeState() {
@@ -429,7 +430,7 @@ class PlatformRecoveryIntegrationTest {
                     if(expire.get())clock.advance(61);
                     return Set.of(principal);}
             };
-            var registry=new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(participant));
+            var registry=new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(participant,new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts)));
             governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,registry);
             var original=governance.accessImpact(admin,id,"DEMOTE");assertThat(original.impacts()).hasSize(2);
             jdbc.sql("UPDATE laslog.fixture_responsibility SET revision=2").update();assertThatThrownBy(()->accessChange(admin,id,original)).isInstanceOf(ApiException.class);

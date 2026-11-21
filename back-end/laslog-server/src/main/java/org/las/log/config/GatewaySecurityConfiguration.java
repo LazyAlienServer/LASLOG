@@ -22,8 +22,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 @EnableConfigurationProperties(GatewayProperties.class)
 @ConditionalOnProperty(prefix="laslog.gateway",name="enabled",havingValue="true")
 public class GatewaySecurityConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public GatewaySecurityConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean GatewayCredentials gatewayCredentials(GatewayProperties properties) {return new GatewayCredentials(properties);}
-    @Bean GatewayEndpointService gatewayEndpoints(org.las.log.gateway.infrastructure.GatewayEndpointMapper endpoints,GatewayServiceIdentity identities){return new GatewayEndpointService(endpoints,identities,java.time.Clock.systemUTC());}
+    @Bean GatewayEndpointService gatewayEndpoints(org.las.log.gateway.infrastructure.GatewayEndpointMapper endpoints,GatewayServiceIdentity identities){return new GatewayEndpointService(endpoints,identities,time);}
     @Bean GatewayServiceIdentity gatewayServiceIdentity(GatewayMapper mapper,GatewayCredentials credentials,EntryMapper entry,ServerMapper servers,PlatformTransactionManager transactions) {
         return new GatewayServiceIdentity(mapper,credentials,entry,servers,transactions);
     }
@@ -39,6 +41,8 @@ public class GatewaySecurityConfiguration {
                 authorize.requestMatchers(HttpMethod.GET,"/api/v1/gateway/endpoints").hasAuthority("GATEWAY_SERVICE");
                 authorize.requestMatchers(HttpMethod.PUT,"/api/v1/gateway/endpoints").hasAuthority("GATEWAY_SERVICE");
                 if(environment.getProperty("laslog.gateway.execution.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/gateway/execution-commands","/api/v1/gateway/execution-commands/*").hasAuthority("GATEWAY_SERVICE").requestMatchers(HttpMethod.POST,"/api/v1/gateway/execution-commands/*/ack").hasAuthority("GATEWAY_SERVICE");
+                if(environment.getProperty("laslog.gateway.scoped-end.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.GET,"/api/v1/gateway/scoped-end-commands","/api/v1/gateway/scoped-end-commands/*").hasAuthority("GATEWAY_SERVICE").requestMatchers(HttpMethod.POST,"/api/v1/gateway/scoped-end-commands/*/claim","/api/v1/gateway/scoped-end-commands/*/receipt").hasAuthority("GATEWAY_SERVICE");
+                if(environment.getProperty("laslog.gateway.source.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/login-attempts/*/source").hasAuthority("GATEWAY_SERVICE");
                 if(environment.getProperty("laslog.gateway.login.enabled",Boolean.class,false)) {
                     if(environment.getProperty("laslog.gateway.admission.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/connections/*/admissions").hasAuthority("GATEWAY_SERVICE");
                     if(environment.getProperty("laslog.gateway.binding.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/connections/*/challenges").hasAuthority("GATEWAY_SERVICE");

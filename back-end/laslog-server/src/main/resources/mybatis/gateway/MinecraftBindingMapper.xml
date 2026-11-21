@@ -26,12 +26,12 @@
     <select id="active" resultMap="link" useCache="false">SELECT link_id,mode,identity_uuid,principal_id,created_at,ended_at,state FROM laslog.minecraft_identity_links WHERE mode=#{mode} AND identity_uuid=#{uuid} AND state='ACTIVE'</select>
     <select id="confirmedRouteCurrent" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.gateway_game_connections c JOIN laslog.gateway_login_attempts a USING(attempt_id)
         LEFT JOIN laslog.minecraft_name_routes r ON r.name_key=a.name_key WHERE c.connection_id=#{id}
-            AND (a.routing_method='UUID_HINT' OR (r.selected_mode=c.mode AND r.generation=COALESCE(c.confirmed_route_generation,a.route_generation))))</select>
+            AND (a.routing_method='UUID_HINT' OR EXISTS(SELECT 1 FROM laslog.minecraft_preserved_route_connections p WHERE p.connection_id=c.connection_id AND c.state='IDENTITY_CONFIRMED' AND p.route_generation=c.confirmed_route_generation) OR (r.selected_mode=c.mode AND r.generation=COALESCE(c.confirmed_route_generation,a.route_generation))))</select>
     <select id="principal" resultType="org.las.log.platform.entry.infrastructure.EntryMapper$Principal" useCache="false">SELECT principal_id AS id,issuer,subject,terminal FROM laslog.platform_principals WHERE principal_id=#{id}</select>
     <select id="eligiblePrincipal" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING(principal_id)
         WHERE p.principal_id=#{id} AND p.issuer=#{issuer} AND p.subject=#{subject} AND NOT p.terminal AND NOT f.suspended)</select>
     <select id="link" resultMap="link" useCache="false">SELECT link_id,mode,identity_uuid,principal_id,created_at,ended_at,state FROM laslog.minecraft_identity_links WHERE link_id=#{id}</select>
-    <insert id="insertLink">INSERT INTO laslog.minecraft_identity_links VALUES(#{id},#{mode},#{uuid},#{principal},#{createdAt},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state})</insert>
+    <insert id="insertLink">INSERT INTO laslog.minecraft_identity_links(link_id,mode,identity_uuid,principal_id,created_at,ended_at,state) VALUES(#{id},#{mode},#{uuid},#{principal},#{createdAt},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{state})</insert>
     <select id="challenge" resultMap="challenge" useCache="false">SELECT <include refid="challengeColumns"/> FROM laslog.minecraft_binding_challenges WHERE challenge_id=#{id}</select>
     <select id="byOperation" resultMap="challenge" useCache="false">SELECT <include refid="challengeColumns"/> FROM laslog.minecraft_binding_challenges WHERE gateway_id=#{gateway} AND operation_id=#{operation}</select>
     <select id="pending" resultMap="challenge" useCache="false">SELECT <include refid="challengeColumns"/> FROM laslog.minecraft_binding_challenges WHERE connection_id=#{connection} AND state='PENDING'</select>
@@ -43,7 +43,6 @@
     <select id="confirmedBy" resultMap="confirmation" useCache="false">SELECT principal_id,login_id,process_generation FROM laslog.minecraft_challenge_confirmations WHERE challenge_id=#{id}</select>
     <select id="connectionBinding" resultMap="binding" useCache="false">SELECT link_id,principal_id,confirmed_route_generation,confirmed_sso_epoch FROM laslog.gateway_game_connections WHERE connection_id=#{id}</select>
     <update id="confirmConnection">UPDATE laslog.gateway_game_connections SET state='IDENTITY_CONFIRMED',state_version=state_version+1,link_id=#{link},principal_id=#{principal},confirmed_at=#{time},confirmed_route_generation=#{route,jdbcType=BIGINT},confirmed_sso_epoch=#{epoch} WHERE connection_id=#{id} AND state='AWAITING_CONFIRMATION'</update>
-    <insert id="establishRoute">INSERT INTO laslog.minecraft_name_routes VALUES(#{key},#{mode},1) ON CONFLICT(name_key) DO NOTHING</insert>
     <delete id="clearWindow">DELETE FROM laslog.minecraft_retry_windows WHERE name_key=#{key}</delete>
     <update id="expiredChallenges">UPDATE laslog.minecraft_binding_challenges SET state='ENDED',digest_key_id=NULL,secret_digest=NULL WHERE challenge_id IN(SELECT challenge_id FROM laslog.minecraft_binding_challenges WHERE state IN('PENDING','CONSUMED') AND expires_at&lt;=#{time} ORDER BY challenge_id LIMIT #{limit} FOR UPDATE SKIP LOCKED)</update>
 </mapper>

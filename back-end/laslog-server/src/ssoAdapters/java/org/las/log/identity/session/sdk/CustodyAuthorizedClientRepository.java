@@ -211,6 +211,14 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
         return ended;
     }
 
+    /** Owning self-management has already committed END; never end the unrelated caller. */
+    public void invalidateManagedLogin(UUID loginId){
+        if(loginId==null)return;var binding=live.get(loginId);if(binding==null)return;
+        synchronized(binding){binding.ended=true;}
+        try{binding.session.invalidate();}catch(IllegalStateException alreadyEnded){/* idempotent container END */}
+        live.remove(loginId,binding);
+    }
+
     public LocalLoginHandle currentLogin(Authentication authentication, HttpServletRequest request) {
         return refreshHandle(authentication, request);
     }

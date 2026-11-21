@@ -1,0 +1,2904 @@
+{
+  "capturedUtc": "2026-11-19T03:09:56.617469+00:00",
+  "scope": "Existing production annotated controllers in main+ssoRuntime only. Filter/SDK-owned OIDC routes documented separately. No new business delta inferred.",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections/{id}/admissions",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/admission/GatewayAdmissionController.java",
+      "line": 20,
+      "annotation": "@PostMapping(\"/api/v1/gateway/connections/{id}/admissions\")",
+      "sourceSha256": "b97ff10eb124b02af7855092a28494af4947169714c525ce654f676d942155a5",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections/{id}/challenges",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/binding/MinecraftChallengeController.java",
+      "line": 18,
+      "annotation": "@PostMapping(\"/api/v1/gateway/connections/{id}/challenges\")",
+      "sourceSha256": "820617229b6d536cd0af20c8b7d762d3fe5f006c383c7c1e34b619d66ff16843",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/execution-commands",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/gateway/execution-commands\")",
+      "sourceSha256": "ce36207cbc702340cc11b82d7bb30df655a2f55dea586dc0e7987037c5a38098",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/execution-commands/{id}",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "line": 27,
+      "annotation": "@GetMapping(\"/api/v1/gateway/execution-commands/{id}\")",
+      "sourceSha256": "ce36207cbc702340cc11b82d7bb30df655a2f55dea586dc0e7987037c5a38098",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/execution-commands/{id}/ack",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "line": 28,
+      "annotation": "@PostMapping(\"/api/v1/gateway/execution-commands/{id}/ack\")",
+      "sourceSha256": "ce36207cbc702340cc11b82d7bb30df655a2f55dea586dc0e7987037c5a38098",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/endpoints",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
+      "line": 17,
+      "annotation": "@GetMapping(\"/api/v1/gateway/endpoints\")",
+      "sourceSha256": "7f92976474245ba63923d1a72bc89b9ccf3b074281e4452b7557dcccfff0fe11",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/gateway/endpoints",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
+      "line": 18,
+      "annotation": "@PutMapping(\"/api/v1/gateway/endpoints\")",
+      "sourceSha256": "7f92976474245ba63923d1a72bc89b9ccf3b074281e4452b7557dcccfff0fe11",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/service",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayServiceController.java",
+      "line": 15,
+      "annotation": "@GetMapping(\"/api/v1/gateway/service\")",
+      "sourceSha256": "bca5e068f37a0590278b672a28c6623a229d35c8a0acde7d782cef44677f7c45",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/native-connections/{handle}/closure",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/gateway/native-connections/{handle}/closure\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/login-attempts",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 26,
+      "annotation": "@PostMapping(\"/api/v1/gateway/login-attempts\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/login-attempts/{id}/outcome",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 31,
+      "annotation": "@PostMapping(\"/api/v1/gateway/login-attempts/{id}/outcome\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 34,
+      "annotation": "@PostMapping(\"/api/v1/gateway/connections\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/connections/{id}",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 40,
+      "annotation": "@GetMapping(\"/api/v1/gateway/connections/{id}\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections/{id}/end",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 43,
+      "annotation": "@PostMapping(\"/api/v1/gateway/connections/{id}/end\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/native-connections/{handle}/end",
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 46,
+      "annotation": "@PostMapping(\"/api/v1/gateway/native-connections/{handle}/end\")",
+      "sourceSha256": "27c9801a6dc4b5d1c2f49603234ba7fb38f84381f255a52871aafdb0de4eee9e",
+      "authentication": "machine gateway credential/current scope"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 15,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/authority",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 16,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}/authority\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 17,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}/draft\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 18,
+      "annotation": "@GetMapping(\"/api/v1/announcements\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 19,
+      "annotation": "@PostMapping(value={\"/api/v1/announcements\",\"/api/v1/platform/announcement-interventions\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcement-interventions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 19,
+      "annotation": "@PostMapping(value={\"/api/v1/announcements\",\"/api/v1/platform/announcement-interventions\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/commands",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 20,
+      "annotation": "@PostMapping(value={\"/api/v1/announcements/{id}/commands\",\"/api/v1/platform/announcements/{id}/interventions/commands\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/interventions/commands",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 20,
+      "annotation": "@PostMapping(value={\"/api/v1/announcements/{id}/commands\",\"/api/v1/platform/announcements/{id}/interventions/commands\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/acknowledgements",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 21,
+      "annotation": "@PostMapping(value=\"/api/v1/announcements/{id}/acknowledgements\",consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/announcements/{id}/pin",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 22,
+      "annotation": "@PutMapping(value={\"/api/v1/announcements/{id}/pin\",\"/api/v1/platform/announcements/{id}/interventions/pin\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/announcements/{id}/interventions/pin",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 22,
+      "annotation": "@PutMapping(value={\"/api/v1/announcements/{id}/pin\",\"/api/v1/platform/announcements/{id}/interventions/pin\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/announcement-operations/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/me/announcement-operations/{id}\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/announcement-operations/by-key",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/me/announcement-operations/by-key\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/acknowledgements/self",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}/acknowledgements/self\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/announcements/{id}/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 26,
+      "annotation": "@DeleteMapping(value={\"/api/v1/announcements/{id}/draft\",\"/api/v1/platform/announcements/{id}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/announcements/{id}/interventions/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 26,
+      "annotation": "@DeleteMapping(value={\"/api/v1/announcements/{id}/draft\",\"/api/v1/platform/announcements/{id}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/announcements/{id}/draft/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 27,
+      "annotation": "@PutMapping(value={\"/api/v1/announcements/{id}/draft/files\",\"/api/v1/platform/announcements/{id}/interventions/draft/files\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/announcements/{id}/interventions/draft/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 27,
+      "annotation": "@PutMapping(value={\"/api/v1/announcements/{id}/draft/files\",\"/api/v1/platform/announcements/{id}/interventions/draft/files\"},consumes=\"application/json\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/acknowledgements",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 28,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}/acknowledgements\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 29,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}/files\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 30,
+      "annotation": "@PostMapping({\"/api/v1/announcements/{id}/files\",\"/api/v1/platform/announcements/{id}/interventions/files\"})",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/interventions/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 30,
+      "annotation": "@PostMapping({\"/api/v1/announcements/{id}/files\",\"/api/v1/platform/announcements/{id}/interventions/files\"})",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/files/{f}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 31,
+      "annotation": "@GetMapping(\"/api/v1/announcements/{id}/files/{f}/content\")",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/announcements/{id}/files/{f}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 32,
+      "annotation": "@RequestMapping(value=\"/api/v1/announcements/{id}/files/{f}/content\",method=RequestMethod.HEAD)",
+      "sourceSha256": "901a8ddc85091e1a826bcff5e2337aed40166dbd80e04d81b3bb05263e1b18e5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/authorization/capabilities",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "line": 20,
+      "annotation": "@GetMapping(\"/api/v1/authorization/capabilities\")",
+      "sourceSha256": "9ee8778d332e7e118c5fb1e06b359325803aee160165829fe24a4010f6af7aa3",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/authorization/explain",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "line": 21,
+      "annotation": "@PostMapping(\"/api/v1/me/authorization/explain\")",
+      "sourceSha256": "9ee8778d332e7e118c5fb1e06b359325803aee160165829fe24a4010f6af7aa3",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/authorization/explain",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "line": 22,
+      "annotation": "@PostMapping(\"/api/v1/admin/authorization/explain\")",
+      "sourceSha256": "9ee8778d332e7e118c5fb1e06b359325803aee160165829fe24a4010f6af7aa3",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/admin/gateways\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/admin/gateways/{id}\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/gateways",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 30,
+      "annotation": "@PostMapping(\"/api/v1/admin/gateways\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways/{id}/endpoints",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 34,
+      "annotation": "@GetMapping(\"/api/v1/admin/gateways/{id}/endpoints\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/gateways/{id}/endpoints/{name}/binding",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 35,
+      "annotation": "@PutMapping(\"/api/v1/admin/gateways/{id}/endpoints/{name}/binding\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/gateways/{id}/credentials/rotate",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 39,
+      "annotation": "@PostMapping(\"/api/v1/admin/gateways/{id}/credentials/rotate\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/gateways/{id}/revoke",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 43,
+      "annotation": "@PostMapping(\"/api/v1/admin/gateways/{id}/revoke\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/gateways/{id}/servers",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 47,
+      "annotation": "@PutMapping(\"/api/v1/admin/gateways/{id}/servers\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways/{id}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 51,
+      "annotation": "@GetMapping(\"/api/v1/admin/gateways/{id}/execution\")",
+      "sourceSha256": "12214d6d577efb2ad585417f97c23f38fef63bd2b3f267a696a3d5c5219bc050",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/connections",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/me/minecraft/connections\")",
+      "sourceSha256": "c6fb36bfff1216f5587363da41050336fd02b19fc9a8bac24c062b5841ad0aed",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/connections/{connection}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/me/minecraft/connections/{connection}\")",
+      "sourceSha256": "c6fb36bfff1216f5587363da41050336fd02b19fc9a8bac24c062b5841ad0aed",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connections",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/connections\")",
+      "sourceSha256": "c6fb36bfff1216f5587363da41050336fd02b19fc9a8bac24c062b5841ad0aed",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connections/{connection}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/connections/{connection}\")",
+      "sourceSha256": "c6fb36bfff1216f5587363da41050336fd02b19fc9a8bac24c062b5841ad0aed",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/targets",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/targets\")",
+      "sourceSha256": "c6fb36bfff1216f5587363da41050336fd02b19fc9a8bac24c062b5841ad0aed",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/minecraft/challenges/inspect",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
+      "line": 22,
+      "annotation": "@PostMapping(\"/api/v1/minecraft/challenges/inspect\")",
+      "sourceSha256": "3f65cec888c074552843791ae5ca0e807f76119de44aeecc845e121eae389c70",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/minecraft/challenges/confirm",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
+      "line": 23,
+      "annotation": "@PostMapping(\"/api/v1/minecraft/challenges/confirm\")",
+      "sourceSha256": "3f65cec888c074552843791ae5ca0e807f76119de44aeecc845e121eae389c70",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/offline-identities/{identity}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/me/minecraft/offline-identities/{identity}\")",
+      "sourceSha256": "e70e28baf5fb7b29e4b80e5c03a85b4c7a0f1d1895b24e3dd45afd62a2c5d3d5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/minecraft/offline-identities/{link}/release",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/me/minecraft/offline-identities/{link}/release\")",
+      "sourceSha256": "e70e28baf5fb7b29e4b80e5c03a85b4c7a0f1d1895b24e3dd45afd62a2c5d3d5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/offline-unlink-operations/{operation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "line": 29,
+      "annotation": "@GetMapping(\"/api/v1/me/minecraft/offline-unlink-operations/{operation}\")",
+      "sourceSha256": "e70e28baf5fb7b29e4b80e5c03a85b4c7a0f1d1895b24e3dd45afd62a2c5d3d5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/csrf",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/CsrfController.java",
+      "line": 13,
+      "annotation": "@GetMapping(\"/api/auth/csrf\")",
+      "sourceSha256": "635b9b625b76b8adb3dfde4394a506997f7422372b7f901c2336b775115fb2e0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/browser-sessions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/me/browser-sessions\")",
+      "sourceSha256": "7f013be2d7e54a13b8b7090e1064b2c6599965f3105ad4d2e150f6ca94ba28d9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft-identities",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/me/minecraft-identities\")",
+      "sourceSha256": "7f013be2d7e54a13b8b7090e1064b2c6599965f3105ad4d2e150f6ca94ba28d9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/browser-sessions/{reference}/end",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/me/browser-sessions/{reference}/end\")",
+      "sourceSha256": "7f013be2d7e54a13b8b7090e1064b2c6599965f3105ad4d2e150f6ca94ba28d9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/reauthenticate",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
+      "line": 22,
+      "annotation": "@PostMapping(\"/api/auth/reauthenticate\")",
+      "sourceSha256": "cc2cf6f4297edc260611a3e951eb83e58e6fd2b363fb0050148a26765c2553dd",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/recent-password",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
+      "line": 33,
+      "annotation": "@GetMapping(\"/api/auth/recent-password\")",
+      "sourceSha256": "cc2cf6f4297edc260611a3e951eb83e58e6fd2b363fb0050148a26765c2553dd",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/sso-reconciliation/status",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/SsoReconciliationStatusController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/admin/sso-reconciliation/status\")",
+      "sourceSha256": "feb4f1e8d5836e0bddf4a1a3bc3f105ff1c07b13849948a391c56219aaaced35",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/entry-state",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 31,
+      "annotation": "@GetMapping(\"/api/v1/entry-state\")",
+      "sourceSha256": "d9218267e6e2ca861e526a9826bf939c450f576f12684842bbe1ba2e57bc771e",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invitations/inspect",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 35,
+      "annotation": "@PostMapping(\"/api/v1/invitations/inspect\")",
+      "sourceSha256": "d9218267e6e2ca861e526a9826bf939c450f576f12684842bbe1ba2e57bc771e",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invitations/redeem",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 39,
+      "annotation": "@PostMapping(\"/api/v1/invitations/redeem\")",
+      "sourceSha256": "d9218267e6e2ca861e526a9826bf939c450f576f12684842bbe1ba2e57bc771e",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/invitations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 45,
+      "annotation": "@PostMapping(\"/api/v1/admin/invitations\")",
+      "sourceSha256": "d9218267e6e2ca861e526a9826bf939c450f576f12684842bbe1ba2e57bc771e",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/invitations/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 71,
+      "annotation": "@GetMapping(\"/api/v1/admin/invitations/{id}\")",
+      "sourceSha256": "d9218267e6e2ca861e526a9826bf939c450f576f12684842bbe1ba2e57bc771e",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/invitations/{id}/revoke",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 75,
+      "annotation": "@PostMapping(\"/api/v1/admin/invitations/{id}/revoke\")",
+      "sourceSha256": "d9218267e6e2ca861e526a9826bf939c450f576f12684842bbe1ba2e57bc771e",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/administrators",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/admin/administrators\")",
+      "sourceSha256": "b36e804086057de6d0a2b72dc566a9e51a5195cf8c2663ddf2043ff8f9322644",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/administrators/targets/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/admin/administrators/targets/{id}\")",
+      "sourceSha256": "b36e804086057de6d0a2b72dc566a9e51a5195cf8c2663ddf2043ff8f9322644",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/administrators/{id}/assignment",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 28,
+      "annotation": "@PostMapping(\"/api/v1/admin/administrators/{id}/assignment\")",
+      "sourceSha256": "b36e804086057de6d0a2b72dc566a9e51a5195cf8c2663ddf2043ff8f9322644",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/platform-access/{id}/impact",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 33,
+      "annotation": "@GetMapping(\"/api/v1/admin/platform-access/{id}/impact\")",
+      "sourceSha256": "b36e804086057de6d0a2b72dc566a9e51a5195cf8c2663ddf2043ff8f9322644",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/platform-access/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 37,
+      "annotation": "@PostMapping(\"/api/v1/admin/platform-access/{id}\")",
+      "sourceSha256": "b36e804086057de6d0a2b72dc566a9e51a5195cf8c2663ddf2043ff8f9322644",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/platform-access/{id}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 42,
+      "annotation": "@GetMapping(\"/api/v1/admin/platform-access/{id}/execution\")",
+      "sourceSha256": "b36e804086057de6d0a2b72dc566a9e51a5195cf8c2663ddf2043ff8f9322644",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/notifications",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/me/notifications\")",
+      "sourceSha256": "17fdc7760e785e0fb90f90bc33c62ffb648a398ee48df5610f7d7466575ef2e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/notification-preferences",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/me/notification-preferences\")",
+      "sourceSha256": "17fdc7760e785e0fb90f90bc33c62ffb648a398ee48df5610f7d7466575ef2e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/notification-preferences",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 28,
+      "annotation": "@PutMapping(\"/api/v1/me/notification-preferences\")",
+      "sourceSha256": "17fdc7760e785e0fb90f90bc33c62ffb648a398ee48df5610f7d7466575ef2e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/notifications/status",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 34,
+      "annotation": "@GetMapping(\"/api/v1/admin/notifications/status\")",
+      "sourceSha256": "17fdc7760e785e0fb90f90bc33c62ffb648a398ee48df5610f7d7466575ef2e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/notifications/{id}/read",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 36,
+      "annotation": "@PostMapping(\"/api/v1/me/notifications/{id}/read\")",
+      "sourceSha256": "17fdc7760e785e0fb90f90bc33c62ffb648a398ee48df5610f7d7466575ef2e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/profile",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/me/profile\")",
+      "sourceSha256": "d44e20fc1a7829750b4f6e1b5bcb903417e61c42483ff75a2189414a6e52f8b2",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/profile",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 25,
+      "annotation": "@PutMapping(\"/api/v1/me/profile\")",
+      "sourceSha256": "d44e20fc1a7829750b4f6e1b5bcb903417e61c42483ff75a2189414a6e52f8b2",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/host-claims/bind",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 30,
+      "annotation": "@PostMapping(\"/api/v1/host-claims/bind\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/host-claims/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 32,
+      "annotation": "@GetMapping(\"/api/v1/host-claims/{id}\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/host-claims/{id}/activate",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 34,
+      "annotation": "@PostMapping(\"/api/v1/host-claims/{id}/activate\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recovery/{id}/administrators",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 36,
+      "annotation": "@GetMapping(\"/api/v1/recovery/{id}/administrators\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recovery/{id}/audit",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 38,
+      "annotation": "@GetMapping(\"/api/v1/recovery/{id}/audit\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recovery/{id}/operation",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 40,
+      "annotation": "@GetMapping(\"/api/v1/recovery/{id}/operation\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recovery/{id}/operations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 42,
+      "annotation": "@PostMapping(\"/api/v1/recovery/{id}/operations\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recovery/operations/{id}/apply",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 44,
+      "annotation": "@PostMapping(\"/api/v1/recovery/operations/{id}/apply\")",
+      "sourceSha256": "d2a6bb2f4c09cc1c2f9926e88c1890d14f0d4c487f7525691df3cc0138f3c96a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retention/status",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/retention/RetentionController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/admin/retention/status\")",
+      "sourceSha256": "39424b74f62901f97204eedcd3dd10accd73377ef5eaf6b3ae5e420485282113",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/audit/export",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/retention/RetentionController.java",
+      "line": 22,
+      "annotation": "@PostMapping(\"/api/v1/admin/audit/export\")",
+      "sourceSha256": "39424b74f62901f97204eedcd3dd10accd73377ef5eaf6b3ae5e420485282113",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/visitor-capabilities",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/visitor-capabilities\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/visitor-assignments/targets/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/admin/visitor-assignments/targets/{id}\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/visitor-assignments",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 27,
+      "annotation": "@GetMapping(\"/api/v1/me/visitor-assignments\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/visitor-assignments",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 29,
+      "annotation": "@PostMapping(\"/api/v1/admin/visitor-assignments\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/visitor-assignments/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 33,
+      "annotation": "@PutMapping(\"/api/v1/admin/visitor-assignments/{id}\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/visitor-assignments/{id}/revoke",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 36,
+      "annotation": "@PostMapping(\"/api/v1/admin/visitor-assignments/{id}/revoke\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/visitor-assignments/{id}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 39,
+      "annotation": "@GetMapping(\"/api/v1/admin/visitor-assignments/{id}/execution\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/visitor-assignments/{id}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 40,
+      "annotation": "@GetMapping(\"/api/v1/me/visitor-assignments/{id}/execution\")",
+      "sourceSha256": "325968b317e116c41eb287e994a8eb1f9c6802469ac8fcc1aac11d1dc55644b5",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/polls/{id}/investigations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "line": 14,
+      "annotation": "@PostMapping(value=\"/api/v1/platform/polls/{id}/investigations\",consumes=\"application/json\")",
+      "sourceSha256": "e8bb96a7a13e1e1f7234bd3d60a9f81adc798df9826f8dfcf24b7a3350f0b03f",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/investigations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "line": 15,
+      "annotation": "@PostMapping(value=\"/api/v1/platform/announcements/{id}/investigations\",consumes=\"application/json\")",
+      "sourceSha256": "e8bb96a7a13e1e1f7234bd3d60a9f81adc798df9826f8dfcf24b7a3350f0b03f",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/investigations/files/{file}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "line": 16,
+      "annotation": "@PostMapping(value=\"/api/v1/platform/announcements/{id}/investigations/files/{file}/content\",consumes=\"application/json\")",
+      "sourceSha256": "e8bb96a7a13e1e1f7234bd3d60a9f81adc798df9826f8dfcf24b7a3350f0b03f",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/poll-operations/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 15,
+      "annotation": "@GetMapping(\"/api/v1/me/poll-operations/{id}\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/poll-operations/by-key",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 16,
+      "annotation": "@GetMapping(\"/api/v1/me/poll-operations/by-key\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 17,
+      "annotation": "@PostMapping(value={\"/api/v1/polls\",\"/api/v1/platform/poll-interventions\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/poll-interventions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 17,
+      "annotation": "@PostMapping(value={\"/api/v1/polls\",\"/api/v1/platform/poll-interventions\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 18,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/authority",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 19,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}/authority\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/commands",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 20,
+      "annotation": "@PostMapping(value={\"/api/v1/polls/{id}/commands\",\"/api/v1/platform/polls/{id}/interventions/commands\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/polls/{id}/interventions/commands",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 20,
+      "annotation": "@PostMapping(value={\"/api/v1/polls/{id}/commands\",\"/api/v1/platform/polls/{id}/interventions/commands\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/ballots",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 21,
+      "annotation": "@PostMapping(value=\"/api/v1/polls/{id}/ballots\",consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/ballots/self",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}/ballots/self\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/results",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}/results\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/polls\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/ballots/named",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}/ballots/named\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/pending-decisions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/me/pending-decisions\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/polls/{id}/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 27,
+      "annotation": "@PutMapping(value={\"/api/v1/polls/{id}/draft\",\"/api/v1/platform/polls/{id}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/polls/{id}/interventions/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 27,
+      "annotation": "@PutMapping(value={\"/api/v1/polls/{id}/draft\",\"/api/v1/platform/polls/{id}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/polls/{id}/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 28,
+      "annotation": "@DeleteMapping(value={\"/api/v1/polls/{id}/draft\",\"/api/v1/platform/polls/{id}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/polls/{id}/interventions/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 28,
+      "annotation": "@DeleteMapping(value={\"/api/v1/polls/{id}/draft\",\"/api/v1/platform/polls/{id}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "4f6592eea7158c199b9a568a45728108d10386592eb600399fdb6167305d78e6",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 11,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}/files\")",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 12,
+      "annotation": "@PostMapping(value={\"/api/v1/polls/{id}/files\",\"/api/v1/platform/polls/{id}/interventions/files\"})",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/polls/{id}/interventions/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 12,
+      "annotation": "@PostMapping(value={\"/api/v1/polls/{id}/files\",\"/api/v1/platform/polls/{id}/interventions/files\"})",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/files/{file}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 18,
+      "annotation": "@GetMapping(\"/api/v1/polls/{id}/files/{file}/content\")",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/polls/{id}/files/{file}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 19,
+      "annotation": "@RequestMapping(value=\"/api/v1/polls/{id}/files/{file}/content\",method=RequestMethod.HEAD)",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/polls/{id}/files/{file}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 20,
+      "annotation": "@DeleteMapping(value={\"/api/v1/polls/{id}/files/{file}\",\"/api/v1/platform/polls/{id}/interventions/files/{file}\"},consumes=\"application/json\")",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/polls/{id}/interventions/files/{file}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 20,
+      "annotation": "@DeleteMapping(value={\"/api/v1/polls/{id}/files/{file}\",\"/api/v1/platform/polls/{id}/interventions/files/{file}\"},consumes=\"application/json\")",
+      "sourceSha256": "2ea7b6a7327e314160bcd080d5e8218ce8c0523feb1cdd9dd001b8c126e3b74c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/audit",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectAuditController.java",
+      "line": 20,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/audit\")",
+      "sourceSha256": "05949deefa7710e61b20a5d3ec785e50f99b5677485c69ba04a1421e809fe000",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/history",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectAuditController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/history\")",
+      "sourceSha256": "05949deefa7710e61b20a5d3ec785e50f99b5677485c69ba04a1421e809fe000",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 20,
+      "annotation": "@GetMapping(\"/api/v1/projects\")",
+      "sourceSha256": "2d9f7728d0ab0908db3722fd005310fa4283ecfdb395a623293310943e5e8304",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/governance",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/governance\")",
+      "sourceSha256": "2d9f7728d0ab0908db3722fd005310fa4283ecfdb395a623293310943e5e8304",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/authority",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/authority\")",
+      "sourceSha256": "2d9f7728d0ab0908db3722fd005310fa4283ecfdb395a623293310943e5e8304",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/members",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/members\")",
+      "sourceSha256": "2d9f7728d0ab0908db3722fd005310fa4283ecfdb395a623293310943e5e8304",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/deletion\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/projects/{project}/tombstone",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/platform/projects/{project}/tombstone\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 23,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/deletion\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 24,
+      "annotation": "@DeleteMapping(\"/api/v1/projects/{project}/deletion\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 25,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/deletion\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 26,
+      "annotation": "@DeleteMapping(\"/api/v1/platform/projects/{project}/interventions/deletion\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/deletion/hold",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 27,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/deletion/hold\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/deletion/hold",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 28,
+      "annotation": "@DeleteMapping(\"/api/v1/platform/projects/{project}/deletion/hold\")",
+      "sourceSha256": "881c5c3702cfaf91057ab2b3b72f66150887d7f7c73299f35a72106103ccd808",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/member-invitations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/member-invitations\")",
+      "sourceSha256": "e03ff078f571c7a88a15a45bf8c4b0f78a920336e39636ef52eda59ec8020431",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/member-invitations/{invitation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "line": 29,
+      "annotation": "@DeleteMapping(\"/api/v1/platform/projects/{project}/interventions/member-invitations/{invitation}\")",
+      "sourceSha256": "e03ff078f571c7a88a15a45bf8c4b0f78a920336e39636ef52eda59ec8020431",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/members/{principal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "line": 35,
+      "annotation": "@DeleteMapping(\"/api/v1/platform/projects/{project}/interventions/members/{principal}\")",
+      "sourceSha256": "e03ff078f571c7a88a15a45bf8c4b0f78a920336e39636ef52eda59ec8020431",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/member-invitations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 20,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/member-invitations\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-invitations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/me/project-invitations\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/member-invitations/{invitation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/member-invitations/{invitation}\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-invitations/{invitation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/me/project-invitations/{invitation}\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/member-invitations",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/member-invitations\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/project-invitations/{invitation}/response",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 25,
+      "annotation": "@PostMapping(\"/api/v1/me/project-invitations/{invitation}/response\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/member-invitations/{invitation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 26,
+      "annotation": "@DeleteMapping(\"/api/v1/projects/{project}/member-invitations/{invitation}\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/members/{principal}/removal-impact",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 27,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/members/{principal}/removal-impact\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/membership-exit-impact",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 28,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/membership-exit-impact\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/membership-exit",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 29,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/membership-exit\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/members/{principal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 30,
+      "annotation": "@DeleteMapping(\"/api/v1/projects/{project}/members/{principal}\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/member-targets",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 31,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/member-targets\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-operations/by-key",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 32,
+      "annotation": "@GetMapping(\"/api/v1/me/project-operations/by-key\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-operations/{operation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 33,
+      "annotation": "@GetMapping(\"/api/v1/me/project-operations/{operation}\")",
+      "sourceSha256": "0de823b0b6db68f17c6a7797d16c231305909717f1121b7db00e8721e617c2b9",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/owners",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/owners\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/owner-proposals",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/owner-proposals\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/owner-proposals/{proposal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/owner-proposals/{proposal}\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/owner-proposals",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/owner-proposals\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/owner-proposals/{proposal}/response",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 25,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/owner-proposals/{proposal}/response\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/owner-proposals/{proposal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 26,
+      "annotation": "@DeleteMapping(\"/api/v1/projects/{project}/owner-proposals/{proposal}\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/owner-exit",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 27,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/owner-exit\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/owner-replacement",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 28,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/owner-replacement\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/owner-removal",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 29,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/owner-removal\")",
+      "sourceSha256": "c3dbc0845068c556085b9d1bc61ef4f01e8739f7f9fd9125995a86de4678363b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 21,
+      "annotation": "@PostMapping(\"/api/v1/projects\")",
+      "sourceSha256": "6554e705f49e04a7458db78d944e9b28048c0c1a04f7216815cc1fe0e6e75dc8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}\")",
+      "sourceSha256": "6554e705f49e04a7458db78d944e9b28048c0c1a04f7216815cc1fe0e6e75dc8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/profile",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 23,
+      "annotation": "@PutMapping(\"/api/v1/projects/{project}/profile\")",
+      "sourceSha256": "6554e705f49e04a7458db78d944e9b28048c0c1a04f7216815cc1fe0e6e75dc8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/interventions/profile",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 24,
+      "annotation": "@PutMapping(\"/api/v1/platform/projects/{project}/interventions/profile\")",
+      "sourceSha256": "6554e705f49e04a7458db78d944e9b28048c0c1a04f7216815cc1fe0e6e75dc8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/projects/{project}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 19,
+      "annotation": "@RequestMapping(\"/api/v1/projects/{project}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/capabilities",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/capabilities\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/roles",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/roles\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/role-assignment-targets",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/role-assignment-targets\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/roles/{role}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/roles/{role}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/roles",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 27,
+      "annotation": "@PostMapping(\"/roles\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/roles/{role}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 28,
+      "annotation": "@PutMapping(\"/roles/{role}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/roles/{role}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 29,
+      "annotation": "@DeleteMapping(\"/roles/{role}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/administrator-role",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 30,
+      "annotation": "@GetMapping(\"/administrator-role\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/administrator-role",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 31,
+      "annotation": "@PutMapping(\"/administrator-role\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/{family:role-assignments|administrator-assignments}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 32,
+      "annotation": "@GetMapping(\"/{family:role-assignments|administrator-assignments}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/{family:role-assignments|administrator-assignments}/{assignment}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 33,
+      "annotation": "@GetMapping(\"/{family:role-assignments|administrator-assignments}/{assignment}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/{family:role-assignments|administrator-assignments}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 34,
+      "annotation": "@PostMapping(\"/{family:role-assignments|administrator-assignments}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/{family:role-assignments|administrator-assignments}/{assignment}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 35,
+      "annotation": "@PutMapping(\"/{family:role-assignments|administrator-assignments}/{assignment}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/{family:role-assignments|administrator-assignments}/{assignment}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 36,
+      "annotation": "@DeleteMapping(\"/{family:role-assignments|administrator-assignments}/{assignment}\")",
+      "sourceSha256": "5abb6011ad0762969a7b391f3a6ba6c7ef2825c00a95e67b4535ab00a8ee8043",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "ANY",
+      "path": "/api/v1/platform/projects/{project}/interventions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 19,
+      "annotation": "@RequestMapping(\"/api/v1/platform/projects/{project}/interventions\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/roles",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 23,
+      "annotation": "@PostMapping(\"/roles\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/roles/{role}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 24,
+      "annotation": "@PutMapping(\"/roles/{role}\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/roles/{role}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 25,
+      "annotation": "@DeleteMapping(\"/roles/{role}\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/administrator-role",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 26,
+      "annotation": "@PutMapping(\"/administrator-role\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/{family:role-assignments|administrator-assignments}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 27,
+      "annotation": "@PostMapping(\"/{family:role-assignments|administrator-assignments}\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/{family:role-assignments|administrator-assignments}/{assignment}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 28,
+      "annotation": "@PutMapping(\"/{family:role-assignments|administrator-assignments}/{assignment}\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/{family:role-assignments|administrator-assignments}/{assignment}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 29,
+      "annotation": "@DeleteMapping(\"/{family:role-assignments|administrator-assignments}/{assignment}\")",
+      "sourceSha256": "55335175b0dd9494fe90dbd31f9166b83ba5ef4cdf2c98965a2beed0469746dc",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/visibility",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/visibility\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/visitor-admission",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/projects/{project}/visitor-admission\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/projects/{project}/suspension",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/platform/projects/{project}/suspension\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-creation",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/me/project-creation\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/principals/{principal}/project-creation-restriction",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/platform/principals/{principal}/project-creation-restriction\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/visibility",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 27,
+      "annotation": "@PutMapping(\"/api/v1/projects/{project}/visibility\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/visitor-admission",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 28,
+      "annotation": "@PutMapping(\"/api/v1/projects/{project}/visitor-admission\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/archive",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 29,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/archive\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/restore",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 30,
+      "annotation": "@PostMapping(\"/api/v1/projects/{project}/restore\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/suspension",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 31,
+      "annotation": "@PutMapping(\"/api/v1/platform/projects/{project}/suspension\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/principals/{principal}/project-creation-restriction",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 32,
+      "annotation": "@PutMapping(\"/api/v1/platform/principals/{principal}/project-creation-restriction\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/visibility",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 33,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/visibility\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/visitor-admission",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 34,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/visitor-admission\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/archive",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 35,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/archive\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/restore",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 36,
+      "annotation": "@PostMapping(\"/api/v1/platform/projects/{project}/interventions/restore\")",
+      "sourceSha256": "8439b07fe7221aad78a7bc89ab9cf49c901d420b1288335812e2671895dd58f0",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/targets/{principal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/bans/targets/{principal}\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/bans/me\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/bans/{ban}\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/bans",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 25,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/bans\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/bans/{ban}/execution\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}/execution/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 27,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/bans/{ban}/execution/me\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/bans/{ban}/lift",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 28,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/bans/{ban}/lift\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}/appeals/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 29,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/bans/{ban}/appeals/me\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/bans/{ban}/appeals",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 30,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/bans/{ban}/appeals\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/appeals/review-queue",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 31,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/appeals/review-queue\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 32,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/appeals/{appeal}\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 33,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/appeals/{appeal}/me\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}/withdraw",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 34,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/appeals/{appeal}/withdraw\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}/review",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 35,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/appeals/{appeal}/review\")",
+      "sourceSha256": "23cbb53c71a759ce2b048abf36e5afb416a28b83101ec42960337a5179653f4b",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/targets/{principal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/targets/{principal}\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/support/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/support/me\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/me\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 26,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/entitlements\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/remove",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 27,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/remove\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/surrender",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 28,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/surrender\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 29,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/execution\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/execution/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 30,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/execution/me\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/extensions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 31,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/extensions\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/extensions/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 32,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/extensions/me\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/extend",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 33,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/extend\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/servers/{server}/cooldowns/targets/{principal}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 34,
+      "annotation": "@GetMapping(\"/api/v1/admin/servers/{server}/cooldowns/targets/{principal}\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/servers/{server}/cooldowns/targets/{principal}/end",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 35,
+      "annotation": "@PostMapping(\"/api/v1/admin/servers/{server}/cooldowns/targets/{principal}/end\")",
+      "sourceSha256": "cf52e53876a08e97e36b0d34218c3a83b11763b33c18c1daee372702ed53e917",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/servers\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/servers\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/servers/{id}\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/lifecycle-history",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 26,
+      "annotation": "@GetMapping(\"/api/v1/servers/{id}/lifecycle-history\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/archive",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 27,
+      "annotation": "@PostMapping(\"/api/v1/servers/{id}/archive\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/restore",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 28,
+      "annotation": "@PostMapping(\"/api/v1/servers/{id}/restore\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/execution",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 29,
+      "annotation": "@GetMapping(\"/api/v1/servers/{id}/execution\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 30,
+      "annotation": "@PutMapping(\"/api/v1/servers/{id}\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/rules",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 31,
+      "annotation": "@PostMapping(\"/api/v1/servers/{id}/rules\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}/resources",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 32,
+      "annotation": "@PutMapping(\"/api/v1/servers/{id}/resources\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/administrators",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 33,
+      "annotation": "@GetMapping(\"/api/v1/servers/{id}/administrators\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}/intake",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 34,
+      "annotation": "@PutMapping(\"/api/v1/servers/{id}/intake\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/administrators",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 35,
+      "annotation": "@PostMapping(\"/api/v1/servers/{id}/administrators\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/administrators/{assignment}/revoke",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 36,
+      "annotation": "@PostMapping(\"/api/v1/servers/{id}/administrators/{assignment}/revoke\")",
+      "sourceSha256": "0fccb1ec3aa7bd363644752dd7c24628c5473581e74f51186a98cf05a601d747",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/deletion\")",
+      "sourceSha256": "4c090fb38d9b4e1ed3f2c02017e05f5a4b0b97b6c2dfa89334bc7acfe3f0d2b8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/deletion-history",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/deletion-history\")",
+      "sourceSha256": "4c090fb38d9b4e1ed3f2c02017e05f5a4b0b97b6c2dfa89334bc7acfe3f0d2b8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/deletion",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "line": 23,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/deletion\")",
+      "sourceSha256": "4c090fb38d9b4e1ed3f2c02017e05f5a4b0b97b6c2dfa89334bc7acfe3f0d2b8",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/available",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/servers/available\")",
+      "sourceSha256": "fe3488e5c76ed63e1e4250b4c7fd06cdbacd704c8c15545f2c57485a8bd6932a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/preview",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/servers/{id}/preview\")",
+      "sourceSha256": "fe3488e5c76ed63e1e4250b4c7fd06cdbacd704c8c15545f2c57485a8bd6932a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/rule-acceptance",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/servers/{id}/rule-acceptance\")",
+      "sourceSha256": "fe3488e5c76ed63e1e4250b4c7fd06cdbacd704c8c15545f2c57485a8bd6932a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/rule-acceptance",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/servers/{id}/rule-acceptance\")",
+      "sourceSha256": "fe3488e5c76ed63e1e4250b4c7fd06cdbacd704c8c15545f2c57485a8bd6932a",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 21,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/applications/me\")",
+      "sourceSha256": "18f5e0fcea267653db5889b7c0dd90de44444129b9a8d2afbe1f0e244dfc7b07",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/{application}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/applications/{application}\")",
+      "sourceSha256": "18f5e0fcea267653db5889b7c0dd90de44444129b9a8d2afbe1f0e244dfc7b07",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/applications",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 23,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/applications\")",
+      "sourceSha256": "18f5e0fcea267653db5889b7c0dd90de44444129b9a8d2afbe1f0e244dfc7b07",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/applications/{application}/withdraw",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/applications/{application}/withdraw\")",
+      "sourceSha256": "18f5e0fcea267653db5889b7c0dd90de44444129b9a8d2afbe1f0e244dfc7b07",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/renewals",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 25,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/entitlements/{entitlement}/renewals\")",
+      "sourceSha256": "18f5e0fcea267653db5889b7c0dd90de44444129b9a8d2afbe1f0e244dfc7b07",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/review-queue",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 22,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/applications/review-queue\")",
+      "sourceSha256": "b3bd237ced0dc450ee567556ee7e9bcf9b374d0243233f3ec46d537ad1e8e271",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/{application}/review-preview",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/applications/{application}/review-preview\")",
+      "sourceSha256": "b3bd237ced0dc450ee567556ee7e9bcf9b374d0243233f3ec46d537ad1e8e271",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/applications/{application}/review",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 24,
+      "annotation": "@PostMapping(\"/api/v1/servers/{server}/applications/{application}/review\")",
+      "sourceSha256": "b3bd237ced0dc450ee567556ee7e9bcf9b374d0243233f3ec46d537ad1e8e271",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/me",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 28,
+      "annotation": "@GetMapping(\"/api/v1/servers/{server}/entitlements/me\")",
+      "sourceSha256": "b3bd237ced0dc450ee567556ee7e9bcf9b374d0243233f3ec46d537ad1e8e271",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attributions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 14,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/attributions\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attributions/{a}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 15,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/attributions/{a}\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attribution-targets",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 16,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/attribution-targets\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attribution-requests",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 17,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/attribution-requests\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/attribution-requests",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 18,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/attribution-requests\",\"/api/v1/platform/works/{w}/interventions/attribution-requests\"},consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/attribution-requests",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 18,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/attribution-requests\",\"/api/v1/platform/works/{w}/interventions/attribution-requests\"},consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attribution-requests/{r}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 19,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/attribution-requests/{r}\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/attribution-requests/{r}/response",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 20,
+      "annotation": "@PostMapping(value=\"/api/v1/works/{w}/attribution-requests/{r}/response\",consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}/attribution-requests/{r}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 21,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}/attribution-requests/{r}\",\"/api/v1/platform/works/{w}/interventions/attribution-requests/{r}\"},consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/attribution-requests/{r}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 21,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}/attribution-requests/{r}\",\"/api/v1/platform/works/{w}/interventions/attribution-requests/{r}\"},consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}/attributions/{a}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 22,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}/attributions/{a}\",\"/api/v1/platform/works/{w}/interventions/attributions/{a}\"},consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/attributions/{a}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 22,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}/attributions/{a}\",\"/api/v1/platform/works/{w}/interventions/attributions/{a}\"},consumes=\"application/json\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-attribution-requests",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 23,
+      "annotation": "@GetMapping(\"/api/v1/me/work-attribution-requests\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-attributions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/me/work-attributions\")",
+      "sourceSha256": "cc515a897ec2ee1d71f1dc9e957863693ac2ffd8e893c2d0e589db412a588f47",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/audit",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 14,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/audit\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 15,
+      "annotation": "@PostMapping(value=\"/api/v1/works\",consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{p}/work-interventions",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 16,
+      "annotation": "@PostMapping(value=\"/api/v1/platform/projects/{p}/work-interventions\",consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 17,
+      "annotation": "@GetMapping(\"/api/v1/works\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 18,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/authority",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 19,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/authority\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 20,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/content\",\"/api/v1/platform/works/{w}/interventions/content\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 20,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/content\",\"/api/v1/platform/works/{w}/interventions/content\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/lifecycle",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 21,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/lifecycle\",\"/api/v1/platform/works/{w}/interventions/lifecycle\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/lifecycle",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 21,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/lifecycle\",\"/api/v1/platform/works/{w}/interventions/lifecycle\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/visibility",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 22,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/visibility\",\"/api/v1/platform/works/{w}/interventions/visibility\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/visibility",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 22,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/visibility\",\"/api/v1/platform/works/{w}/interventions/visibility\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/visitor-admission",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 23,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/visitor-admission\",\"/api/v1/platform/works/{w}/interventions/visitor-admission\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/visitor-admission",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 23,
+      "annotation": "@PutMapping(value={\"/api/v1/works/{w}/visitor-admission\",\"/api/v1/platform/works/{w}/interventions/visitor-admission\"},consumes=\"application/json\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-operations/by-key",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 24,
+      "annotation": "@GetMapping(\"/api/v1/me/work-operations/by-key\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-operations/{operation}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 25,
+      "annotation": "@GetMapping(\"/api/v1/me/work-operations/{operation}\")",
+      "sourceSha256": "1c0c51917e3215c1e71021e188af7766d81059e29c06fcba2f17be4087bf4773",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 14,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}\",\"/api/v1/platform/works/{w}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/draft",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 14,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}\",\"/api/v1/platform/works/{w}/interventions/draft\"},consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/deletion-requests",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 15,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/deletion-requests\",\"/api/v1/platform/works/{w}/interventions/deletion-requests\"},consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/deletion-requests",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 15,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/deletion-requests\",\"/api/v1/platform/works/{w}/interventions/deletion-requests\"},consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/deletion-requests/current",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 16,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/deletion-requests/current\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/deletion-requests/{r}/cancel",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 17,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/deletion-requests/{r}/cancel\",\"/api/v1/platform/works/{w}/interventions/deletion-requests/{r}/cancel\"},consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/deletion-requests/{r}/cancel",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 17,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/deletion-requests/{r}/cancel\",\"/api/v1/platform/works/{w}/interventions/deletion-requests/{r}/cancel\"},consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/deletion-requests/{r}/hold",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 18,
+      "annotation": "@PutMapping(value=\"/api/v1/platform/works/{w}/deletion-requests/{r}/hold\",consumes=\"application/json\")",
+      "sourceSha256": "941d7958191283b5f6409bd7def74bbca7b7f173d4276b086b8e2e87d113ea12",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 18,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/files\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files/summary",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 19,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/files/summary\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files/{f}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 20,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/files/{f}\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 21,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/files\",\"/api/v1/platform/works/{w}/interventions/files\"})",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/files",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 21,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/files\",\"/api/v1/platform/works/{w}/interventions/files\"})",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/file-uses",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 28,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/file-uses\",\"/api/v1/platform/works/{w}/interventions/file-uses\"},consumes=\"application/json\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/file-uses",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 28,
+      "annotation": "@PostMapping(value={\"/api/v1/works/{w}/file-uses\",\"/api/v1/platform/works/{w}/interventions/file-uses\"},consumes=\"application/json\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}/files/{f}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 29,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}/files/{f}\",\"/api/v1/platform/works/{w}/interventions/files/{f}\"},consumes=\"application/json\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/files/{f}",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 29,
+      "annotation": "@DeleteMapping(value={\"/api/v1/works/{w}/files/{f}\",\"/api/v1/platform/works/{w}/interventions/files/{f}\"},consumes=\"application/json\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files/{f}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 30,
+      "annotation": "@GetMapping(\"/api/v1/works/{w}/files/{f}/content\")",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/works/{w}/files/{f}/content",
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 35,
+      "annotation": "@RequestMapping(value=\"/api/v1/works/{w}/files/{f}/content\",method=RequestMethod.HEAD)",
+      "sourceSha256": "720b478d6bec868fd1f4e81fe4356e52dd1857bebda6b0634f9795fb83dad08c",
+      "authentication": "BFF session + current business authority (enabled route only)"
+    }
+  ]
+}

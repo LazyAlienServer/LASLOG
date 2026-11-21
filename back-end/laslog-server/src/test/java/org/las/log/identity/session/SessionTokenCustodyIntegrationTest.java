@@ -495,7 +495,7 @@ class SessionTokenCustodyIntegrationTest {
     void failedStartupDoesNotPublishGenerationOrPartiallyEndOldSessions() {
         var login = login("startup-rollback", UUID.randomUUID());
         store.saveInitial(login, "las-sso", TokenSnapshotCipherTest.snapshot());
-        var next = new SessionTokenCustody(mapper, cipher, transactions, clock);
+        var next = new SessionTokenCustody(mapper,cipher,transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));
         jdbc.sql("ALTER TABLE laslog.token_revocation_jobs ADD CONSTRAINT fixture_reject CHECK(false)").update();
         try {
             assertThatThrownBy(next::start).isInstanceOf(SecurityStateException.class);
@@ -607,7 +607,7 @@ class SessionTokenCustodyIntegrationTest {
     }
 
     private SessionTokenCustody nextStore() {
-        var next = new SessionTokenCustody(mapper, cipher, transactions, clock);
+        var next = new SessionTokenCustody(mapper,cipher,transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));
         next.start();
         return next;
     }

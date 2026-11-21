@@ -23,9 +23,8 @@ public class CustodySessionAdapterConfiguration {
     @Bean
     CustodyAuthorizedClientRepository custodyAuthorizedClientRepository(SessionTokenCustody custody,
             ClientRegistrationRepository registrations, LasSsoClientProperties sdk, CustodySessionAdapterProperties policy,
-            @Qualifier("custodySessionClock") ObjectProvider<Clock> clock) {
-        return new CustodyAuthorizedClientRepository(custody, registrations, sdk.registrationId(), policy,
-                clock.getIfAvailable(Clock::systemUTC));
+            org.las.log.time.TimeAuthority time) {
+        return new CustodyAuthorizedClientRepository(custody, registrations, sdk.registrationId(), policy,time);
     }
     @Bean(name = "lasSsoSessionLifecycleListener")
     ServletListenerRegistrationBean<CustodySessionLifecycleListener> lifecycle(CustodyAuthorizedClientRepository clients,

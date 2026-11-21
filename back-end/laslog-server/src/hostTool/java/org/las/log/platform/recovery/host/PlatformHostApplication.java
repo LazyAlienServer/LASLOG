@@ -16,7 +16,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
         "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"})
 @EnableConfigurationProperties({org.las.log.identity.access.SsoAccessProperties.class,org.las.log.identity.session.SecurityStateProperties.class})
 @Import({org.las.log.config.MyBatisPersistenceConfiguration.class,org.las.log.config.SsoAccessConfiguration.class,
-        org.las.log.identity.access.JdbcSsoAccessObservationRepository.class})
+        org.las.log.identity.access.JdbcSsoAccessObservationRepository.class,org.las.log.config.TimeAuthorityConfiguration.class,org.las.log.config.WorkStorageHealthConfiguration.class})
 public class PlatformHostApplication {
     public static void main(String[] args) {
         var nativeHost=HostSecurity.current(); // runtime OS selection and authorization before datasource/config access
@@ -50,9 +50,9 @@ public class PlatformHostApplication {
             org.las.log.platform.entry.infrastructure.EntryMapper entry,org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SecurityStateProperties keys,org.las.log.identity.access.SsoAccessProperties policy,
             org.springframework.transaction.PlatformTransactionManager transactions,org.springframework.core.env.Environment environment,
-            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+            org.springframework.jdbc.core.simple.JdbcClient jdbc,org.las.log.time.TimeAuthority time) {
         if(!policy.enabled() || !environment.getProperty("laslog.host-tool.enabled",Boolean.class,false))throw new IllegalStateException("Explicit host-tool/query configuration required");
         if(jdbc.sql("SELECT count(*) FROM public.flyway_schema_history WHERE version='11' AND success").query(Long.class).single()!=1)throw new IllegalStateException("Host tool requires an already migrated V11 database");
-        return new PlatformRecoveryService(mapper,entry,access,null,null,keys,java.time.Clock.systemUTC(),policy.issuer(),transactions);
+        return new PlatformRecoveryService(mapper,entry,access,null,null,keys,time,policy.issuer(),transactions);
     }
 }

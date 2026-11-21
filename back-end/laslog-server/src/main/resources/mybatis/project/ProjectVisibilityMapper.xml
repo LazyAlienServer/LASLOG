@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectVisibilityMapper">
+    <resultMap id="restriction" type="org.las.log.project.ProjectVisibilityMapper$Restriction"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="imposed" javaType="_boolean"/><arg column="restriction_until" javaType="java.time.Instant"/><arg column="revision" javaType="_long"/><arg column="reason" javaType="java.lang.String"/></constructor></resultMap>
+    <update id="visibility">UPDATE laslog.projects SET visibility=#{value} WHERE project_id=#{project} AND NOT deletion_executing</update>
+    <update id="admission">UPDATE laslog.projects SET visitor_admission=#{value} WHERE project_id=#{project} AND NOT deletion_executing</update>
+    <update id="lifecycle">UPDATE laslog.projects SET lifecycle=#{value},archive_reason=NULL WHERE project_id=#{project} AND NOT deletion_executing</update>
+    <update id="suspension">UPDATE laslog.projects SET suspension_imposed=#{imposed},suspension_until=#{until,jdbcType=TIMESTAMP_WITH_TIMEZONE} WHERE project_id=#{project} AND NOT deletion_executing</update>
+    <select id="restriction" resultMap="restriction" useCache="false">SELECT * FROM laslog.project_creation_restrictions WHERE principal_id=#{principal}</select>
+    <insert id="restrictionWrite">INSERT INTO laslog.project_creation_restrictions(principal_id,imposed,restriction_until,revision,reason,updated_at) VALUES(#{principal},#{imposed},#{until,jdbcType=TIMESTAMP_WITH_TIMEZONE},1,#{reason},#{at}) ON CONFLICT(principal_id) DO UPDATE SET imposed=excluded.imposed,restriction_until=excluded.restriction_until,revision=laslog.project_creation_restrictions.revision+1,reason=excluded.reason,updated_at=excluded.updated_at WHERE laslog.project_creation_restrictions.revision=#{revision} AND laslog.project_creation_restrictions.revision&lt;9223372036854775807</insert>
+    <insert id="restrictionEvent">INSERT INTO laslog.project_creation_restriction_events(event_id,principal_id,actor_id,imposed,restriction_until,reason,occurred_at,retain_until) VALUES(#{event},#{principal},#{actor},#{imposed},#{until,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{reason},#{at},#{retain})</insert>
+    <insert id="visibilityEvent">INSERT INTO laslog.project_visibility_events VALUES(#{event},#{project},#{actorIssuer},#{actorSubject},#{previous,jdbcType=VARCHAR},#{result,jdbcType=VARCHAR},#{outcome},#{reason},#{request},#{at},#{retain})</insert>
+</mapper>

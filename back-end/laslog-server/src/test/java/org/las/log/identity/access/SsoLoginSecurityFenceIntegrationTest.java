@@ -30,10 +30,10 @@ class SsoLoginSecurityFenceIntegrationTest {
     @BeforeEach void setup(){
         jdbc.sql("TRUNCATE laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_host_security_audit,laslog.platform_audit_events,laslog.platform_notification_outbox,laslog.platform_notifications,laslog.session_authorized_clients,laslog.local_password_reauthentication,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.local_login_sessions,laslog.oidc_session_logout_guards,laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,laslog.sso_login_subject_fences,laslog.sso_login_security_revisions").update();
         clock=new MutableClock();fence=new SsoInitialLoginFence(jdbc,observations,transactions);
-        sessions=new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),transactions,clock,fence);sessions.start();
-        passwords=new PasswordEvidenceCustody(sessions,passwordMapper,clock,()->clock.nanos);
+        sessions=new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()),fence);sessions.start();
+        passwords=new PasswordEvidenceCustody(sessions,passwordMapper,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
         response.set(state("epoch-a",SsoAccessState.Reason.ACTIVE,1));
-        access=new SsoAccessObservationService(subject->response.get(),observations,ISSUER,clock,()->clock.nanos);
+        access=new SsoAccessObservationService(subject->response.get(),observations,ISSUER,new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
     }
     @Test void denialAtomicallyEndsAllSubjectBrowsersTokensPasswordAndRecoveryButPreservesOtherIdentities(){
         UUID subject=UUID.randomUUID();access.refresh(subject);var first=login(subject,"first");var second=login(subject,"second");var other=login(UUID.randomUUID(),"other");
@@ -78,7 +78,7 @@ class SsoLoginSecurityFenceIntegrationTest {
     }
     @Test void unavailableOrConflictingResponseNeverFabricatesSubjectDenialOrEndsExistingLogin(){
         UUID subject=UUID.randomUUID();access.refresh(subject);var original=login(subject,"original");
-        var failing=new SsoAccessObservationService(s->{throw new SsoStateUnavailableException();},observations,ISSUER,clock,()->clock.nanos);
+        var failing=new SsoAccessObservationService(s->{throw new SsoStateUnavailableException();},observations,ISSUER,new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         assertThatThrownBy(()->failing.refresh(subject)).isInstanceOf(SsoStateUnavailableException.class);assertThat(sessions.isActive(original)).isTrue();
         response.set(state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,1));assertThatThrownBy(()->access.refresh(subject)).isInstanceOf(SsoStateUnavailableException.class);
         assertThat(sessions.isActive(original)).isTrue();assertThat(count("token_revocation_jobs")).isZero();assertThat(count("sso_login_subject_fences")).isZero();
@@ -120,7 +120,7 @@ class SsoLoginSecurityFenceIntegrationTest {
     }
     @Test void queryDeadlineCrossedBeforeResponseCannotCommitDenialOrSecurityEffects(){
         UUID subject=UUID.randomUUID();access.refresh(subject);var original=login(subject,"original");
-        var delayed=new SsoAccessObservationService(s->{clock.advance(61);return state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2);},observations,ISSUER,clock,()->clock.nanos);
+        var delayed=new SsoAccessObservationService(s->{clock.advance(61);return state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2);},observations,ISSUER,new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         assertThatThrownBy(()->delayed.refresh(subject)).isInstanceOf(SsoStateUnavailableException.class);
         assertThat(sessions.isActive(original)).isTrue();assertThat(count("token_revocation_jobs")).isZero();assertThat(count("sso_login_subject_fences")).isZero();
         assertThat(observations.find(ISSUER,subject).orElseThrow().state().version()).isEqualTo(2);
@@ -151,7 +151,7 @@ class SsoLoginSecurityFenceIntegrationTest {
     @Test void expiredAllowRetainsOrderingButCannotClearExistingSubjectFence(){
         UUID subject=UUID.randomUUID();access.refresh(subject);login(subject,"original");response.set(state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2));access.refresh(subject);
         var restored=state("epoch-a",SsoAccessState.Reason.ACTIVE,3);
-        var delayed=new SsoAccessObservationService(s->{clock.advance(61);return restored;},observations,ISSUER,clock,()->clock.nanos);
+        var delayed=new SsoAccessObservationService(s->{clock.advance(61);return restored;},observations,ISSUER,new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         assertThatThrownBy(()->delayed.refresh(subject)).isInstanceOf(SsoStateUnavailableException.class);
         assertThat(observations.find(ISSUER,subject).orElseThrow().state().version()).isEqualTo(3);
         assertThat(jdbc.sql("SELECT blocked FROM laslog.sso_login_subject_fences WHERE issuer=:issuer AND subject=:subject").param("issuer",ISSUER).param("subject",subject).query(Boolean.class).single()).isTrue();

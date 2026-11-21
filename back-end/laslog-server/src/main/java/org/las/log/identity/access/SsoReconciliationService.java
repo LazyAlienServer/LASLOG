@@ -14,14 +14,13 @@ public final class SsoReconciliationService {
                          String overdueActive,String overdueInactive,String unavailable,String budgetDeferred,Instant lastDiscoveredAt,boolean capacityExceeded,
                          boolean epochBlocked,boolean rateLimited,boolean clockUnavailable,boolean discoveryUnavailable) { }
     private final ReconciliationMapper mapper;private final SsoAccessObservationService access;
-    private final SsoReconciliationProperties policy;private final String issuer;private final Clock clock;private final LongSupplier nanos;
+    private final SsoReconciliationProperties policy;private final String issuer;private final org.las.log.time.TimeAuthority clock;
     private final TransactionTemplate tx;private final UUID generation=UUID.randomUUID();
-    private final Instant origin;private final long originNanos;private Instant lastWall;private volatile boolean clockFault;private volatile boolean started;
+    private volatile boolean started;
     public SsoReconciliationService(ReconciliationMapper mapper,SsoAccessObservationService access,SsoReconciliationProperties policy,
-            String issuer,Clock clock,LongSupplier nanos,PlatformTransactionManager transactions){
-        this.mapper=mapper;this.access=access;this.policy=policy;this.issuer=issuer;this.clock=clock;this.nanos=nanos;
+            String issuer,org.las.log.time.TimeAuthority clock,PlatformTransactionManager transactions){
+        this.mapper=mapper;this.access=access;this.policy=policy;this.issuer=issuer;this.clock=clock;
         tx=new TransactionTemplate(transactions);tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        origin=clock.instant();lastWall=origin;originNanos=nanos.getAsLong();
     }
     public synchronized void start(){if(started)throw new SsoStateUnavailableException();tx.execute(status->{
         mapper.ensureWorker(issuer,generation);mapper.lockWorker(issuer);mapper.restart(issuer,generation,now());require(mapper.generation(issuer,generation));return null;});started=true;}
@@ -59,16 +58,14 @@ public final class SsoReconciliationService {
         if(delay.compareTo(policy.maxBackoff())>0)delay=policy.maxBackoff();require(mapper.failed(issuer,claim.subject(),now().plus(delay),failures,reason.name()));
         if(!now().isBefore(current.leaseUntil()))throw new SsoStateUnavailableException();return true;
     });}
-    public Status status(){var row=mapper.totals(issuer,clock.instant());if(row==null)throw new SsoStateUnavailableException();return new Status(Long.toString(row.active()),Long.toString(row.inactive()),Long.toString(row.dueActive()),Long.toString(row.dueInactive()),
+    public Status status(){var time=clock.safetyClock().instant();var row=mapper.totals(issuer,time);if(row==null)throw new SsoStateUnavailableException();return new Status(Long.toString(row.active()),Long.toString(row.inactive()),Long.toString(row.dueActive()),Long.toString(row.dueInactive()),
         Long.toString(row.leased()),Long.toString(row.terminal()),Long.toString(row.stopped()),Long.toString(row.overdueActive()),Long.toString(row.overdueInactive()),
-        Long.toString(row.unavailable()),Long.toString(row.budgetDeferred()),row.lastDiscoveredAt(),row.capacityExceeded(),row.epochBlocked(),row.rateLimited(),clockFault,
-        row.lastDiscoveredAt()==null || !clock.instant().isBefore(row.lastDiscoveredAt().plus(policy.tickInterval().multipliedBy(2))));}
+        Long.toString(row.unavailable()),Long.toString(row.budgetDeferred()),row.lastDiscoveredAt(),row.capacityExceeded(),row.epochBlocked(),row.rateLimited(),!clock.ready(),
+        row.lastDiscoveredAt()==null || !time.isBefore(row.lastDiscoveredAt().plus(policy.tickInterval().multipliedBy(2))));}
     private boolean owned(Task claim,Task row,Instant time){return row!=null && row.state().equals("LEASED") && generation.equals(row.leaseGeneration())
         && Objects.equals(claim.leaseId(),row.leaseId()) && Objects.equals(claim.leaseGeneration(),row.leaseGeneration()) && time.isBefore(row.leaseUntil());}
     private void ownWorker(){if(!generation.equals(mapper.shareWorker(issuer)))throw new SsoStateUnavailableException();}
     private void current(){if(!started)throw new SsoStateUnavailableException();now();}
-    private synchronized Instant now(){Instant time=clock.instant();long elapsed=nanos.getAsLong()-originNanos;
-        if(clockFault || elapsed<0 || time.isBefore(lastWall) || Duration.between(origin.plusNanos(Math.max(0,elapsed)),time).abs().compareTo(Duration.ofSeconds(1))>0){clockFault=true;throw new SsoStateUnavailableException();}
-        lastWall=time;return time.truncatedTo(java.time.temporal.ChronoUnit.MICROS);}
+    private Instant now(){try{return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);}catch(org.las.log.api.ApiException unavailable){throw new SsoStateUnavailableException();}}
     private static void require(int count){if(count!=1)throw new SsoStateUnavailableException();}
 }

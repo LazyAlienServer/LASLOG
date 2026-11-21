@@ -52,6 +52,7 @@ public final class GatewayAdmissionService {
         });
     }
     private Decision execute(GatewayServiceIdentity.Proof proof,UUID id,Request request,SsoAccessObservation observation){
+        lifecycle.currentTimeProofs();
         org.las.log.gateway.infrastructure.GatewayEndpointMapper.Endpoint endpoint=null;
         if(request.targetServerName()!=null){
             endpoint=endpoints.lock(proof.gatewayId(),request.targetServerName());
@@ -73,6 +74,8 @@ public final class GatewayAdmissionService {
         if(original!=null){
             var receipt=mapper.receipt(proof.gatewayId(),request.transferId());
             if(receipt==null || !now().isBefore(receipt.expiresAt()) || (receipt.outcome().equals("ALLOW") && (receipt.executionVersion()!=floor || authority.reason()!=null || !receipt.revision().equals(authority.revision()))))throw new ApiException(ApiErrorCode.ADMISSION_NO_LONGER_VALID);
+            if(receipt.outcome().equals("ALLOW"))lifecycle.currentAdmission(receipt.decision());
+            lifecycle.proofBefore(receipt.expiresAt());
             return decision(receipt,endpoint);
         }
         if(mapper.count(id)>=policy.maximumOperationsPerConnection())unavailable();
@@ -86,6 +89,7 @@ public final class GatewayAdmissionService {
         var finalAuthority=authority(proof,current,servers.share(request.targetServerId()),request.targetServerId(),observation);
         if(endpoint!=null && !endpoint.equals(endpoints.get(proof.gatewayId(),endpoint.name())))unavailable();
         if(!Objects.equals(authority.reason(),finalAuthority.reason()) || !authority.revision().equals(finalAuthority.revision()) || !floor.equals(execution.version(id)) || !now().isBefore(until))unavailable();
+        lifecycle.proofBefore(until);
         return decision(receipt,endpoint);
     }
     private Authority authority(GatewayServiceIdentity.Proof proof,Connection connection,ServerMapper.Row server,UUID target,SsoAccessObservation observation){

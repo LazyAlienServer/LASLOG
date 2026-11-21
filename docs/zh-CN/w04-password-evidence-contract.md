@@ -1,5 +1,8 @@
 # W04-B 发起会话近期密码证据——本地验收
 
+T07（2026-11-05）取代本消费者旧独立clock guard／重启假设：统一authority、保阈值、readiness故障、原proof期限／最终commit屏障、仅受控重启恢复；保已知安全work／高水位。见[共享时间契约](session-e-time-authority-contract.md)／[ADR0039](adr/0039-share-time-faults-and-recover-only-by-restart.md)。不含T08自动恢复／权限或session时长变更。
+
+
 - 日期：2026-10-12
 - 状态：本地持久化/公开SDK/协议/前端切片已验，实际独立SSO/TLS待验
 - 依据：[W04-A](w04-bff-runtime-contract.md)、[D1](d1-identity-onboarding-contract.md)、ADR-0023/24、固定SDK `.20261007.1`
@@ -38,11 +41,13 @@ finish与结束/已知jobs/client删除同事务删除slot，普通global退出/
 | GET auth/recent-password | 当前auth login、no-store无envelope `{recent,authTime,expiresAt}`，false为null |
 | 原授权/callback | 同固定登记、新SDK协议事务、本地forced-password关联 |
 
-仅opt-in默认关BFF提供，普通仍探针。状态只是本browser assurance，非资格/成员/admin。internal requireRecent拒缺失/到期/不可用；未来所属高风险命令执行前仍与权限/资源重查。此切片不开放领域command/bootstrap/recovery/lifecycle政策。
+默认完整应用已包含这些 BFF 端点的实现，但仍只在显式 `laslog.bff.enabled=true` 且完整审定配置／持久适配可用时提供；开关默认 false，关闭保留拒绝边界，显式启用缺参则启动失败。无需 BFF 构建属性或另一个 BFF 进程，见[当前分发接口](w04-bff-runtime-contract.md#1-t06-当前分发与显式配置门槛)。状态只是本browser assurance，非资格/成员/admin。internal requireRecent拒缺失/到期/不可用；高风险命令仍须在执行前重查权限/资源。此历史切片本身不开放领域command/bootstrap/recovery/lifecycle政策。
 
 Nuxt工作台checking/not-recent/recent/unavailable，每次begin取新CSRF顶层同源POST，密码只SSO，返回重查、提示用户显式重提操作。客户端到期不延server权限，无密码页/token证据持久化/fixture授予/自动执行/MFA门槛。故障为不可用非recent。
 
 ## 5. 已执行证据——2026-10-12
+
+本节保留 2026-10-12 当期执行及旧打包证据；“普通／仅 -bff／独立 plain build”不是 T06 当前接口。现在标准 `build`／`check` 包含 SDK、BFF、host 与分发验证，默认 `bootJar` 已含同进程 BFF；当前复现沿[W04/T06 命令](w04-bff-runtime-contract.md#4-作业与验收范围)，前端沿现有 README。未因本次文档更新重跑这些检查。
 
 **普通102＋SDK105＋BFF36＝243项，零失败/错误/跳过，211真实PG**。W04-B新增13PG保管＋16协议/PG/Tomcat，历史W04-A214。元数据/POM/opt-in build均通过、SDK hash不变；JAR验V9/owned persistence在普通、协议重认证/starter仅-bff，无fixture。
 

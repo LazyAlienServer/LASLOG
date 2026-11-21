@@ -52,7 +52,7 @@ class GatewayBrowserNativeFlowIntegrationTest {
     static final int EDGE=freePort();
     static final String ORIGIN="https://127.0.0.1:"+EDGE;
     static final com.sun.net.httpserver.HttpServer PROFILES=profiles();
-    static int freePort(){try(var socket=new java.net.ServerSocket(0,1,InetAddress.getLoopbackAddress())){return socket.getLocalPort();}catch(Exception failure){throw new IllegalStateException(failure);}}
+    static int freePort(){try{for(;;){try(var socket=new java.net.ServerSocket(0,1,InetAddress.getLoopbackAddress())){int port=socket.getLocalPort();if(!Set.of(9000,8090,3443,54329,54330,25565,25566,25567,13000,18090,18091).contains(port))return port;}}}catch(Exception failure){throw new IllegalStateException(failure);}}
     static com.sun.net.httpserver.HttpServer profiles(){try{var server=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);server.createContext("/profiles/",exchange->{exchange.sendResponseHeaders(404,-1);exchange.close();});server.start();return server;}catch(Exception failure){throw new IllegalStateException(failure);}}
     @DynamicPropertySource static void settings(DynamicPropertyRegistry p)throws Exception{
         if(System.getProperty("laslog.expiry.mode")!=null){for(String owner:List.of("entitlement","visitor")){p.add("laslog.access-expiry."+owner+".interval",()->"PT0.1S");p.add("laslog.access-expiry."+owner+".batch",()->1);}}
@@ -74,16 +74,17 @@ class GatewayBrowserNativeFlowIntegrationTest {
         assertThat(keytool.waitFor(30,TimeUnit.SECONDS)).isTrue();assertThat(keytool.exitValue()).isZero();
         UUID gateway=UUID.randomUUID();var secret=credentials.issue(gateway);Instant now=Instant.now();gateways.insert(new GatewayMapper.Row(gateway,"Browser/native fixture","ACTIVE",0,1,secret.keyId(),secret.digest(),now,now,null));
         UUID target=UUID.randomUUID();servers.insert(new org.las.log.server.infrastructure.ServerMapper.Row(target,"Isolated admission target",null,"ACTIVE","PAUSED",0,null,0,now,now));gateways.addScope(gateway,target);
-        boolean configured=System.getProperty("laslog.configured.mode")!=null,expiry=System.getProperty("laslog.expiry.mode")!=null,recovery=System.getProperty("laslog.recovery.mode")!=null,transfer=configured || expiry || System.getProperty("laslog.transfer.mode")!=null;String mode=System.getProperty(configured?"laslog.configured.mode":expiry?"laslog.expiry.mode":recovery?"laslog.recovery.mode":transfer?"laslog.transfer.mode":"laslog.browser.mode","all");
+        boolean offline=System.getProperty("laslog.offline.mode")!=null,configured=System.getProperty("laslog.configured.mode")!=null,expiry=System.getProperty("laslog.expiry.mode")!=null,recovery=System.getProperty("laslog.recovery.mode")!=null,transfer=offline || configured || expiry || System.getProperty("laslog.transfer.mode")!=null;String mode=System.getProperty(offline?"laslog.offline.mode":configured?"laslog.configured.mode":expiry?"laslog.expiry.mode":recovery?"laslog.recovery.mode":transfer?"laslog.transfer.mode":"laslog.browser.mode","all");
         var builder=new ProcessBuilder("python",recovery?"tools/w09-login/run_closure_recovery.py":transfer?"tools/w09-login/run_real_transfer.py":"tools/w09-login/run_real_confirmation.py","--java-home",java25,"--node",node,"--mode",mode).directory(plugin.toFile()).redirectErrorStream(true).redirectOutput(folder.resolve("runner.log").toFile());
         if(expiry)builder.command().addAll(List.of("--matrix","expiry"));
         if(configured)builder.command().addAll(List.of("--matrix","configured"));
+        if(offline)builder.command().addAll(List.of("--matrix","offline"));
         var env=builder.environment();env.put("LASLOG_W09_BACKEND_URI","http://127.0.0.1:"+port+"/api/v1/gateway/");env.put("LASLOG_W09_GATEWAY_CREDENTIAL",secret.token());env.put("LASLOG_W09_CONFIRMATION_ORIGIN",ORIGIN);env.put("LASLOG_W09_FIXTURE_KEY",KEY);env.put("LASLOG_W09_EDGE_PFX",pfx.toString());
         env.put("LASLOG_W09_TARGET_ID",target.toString());
         Process process=builder.start();if(!process.waitFor(360,TimeUnit.SECONDS)){new ProcessBuilder("taskkill","/PID",Long.toString(process.pid()),"/T","/F").start().waitFor(10,TimeUnit.SECONDS);throw new AssertionError("Browser/native deadline; see "+folder);}
         String output=Files.readString(folder.resolve("runner.log"));assertThat(process.exitValue()).as("Browser/native evidence %s\n%s",folder,output).isZero();
         String prefix=recovery?"W09_RECOVERY_RESULT ":transfer?"W09_TRANSFER_RESULT ":"W09_CONFIRMATION_RESULT ";String report=output.lines().filter(line->line.startsWith(prefix)).reduce((a,b)->b).orElseThrow().substring(prefix.length());
-        var evidence=JsonMapper.builder().build().readTree(Files.readString(Path.of(report)));assertThat(evidence.get("passed").booleanValue()).isTrue();assertThat(evidence.get("results").size()).isEqualTo(mode.equals("all")?(configured?7:expiry?6:recovery?4:transfer?18:6):1);
+        var evidence=JsonMapper.builder().build().readTree(Files.readString(Path.of(report)));assertThat(evidence.get("passed").booleanValue()).isTrue();assertThat(evidence.get("results").size()).isEqualTo(mode.equals("all")?(offline?2:configured?7:expiry?6:recovery?4:transfer?18:6):1);
         if(recovery){
             for(var result:evidence.get("results")){UUID old=UUID.fromString(result.get("handles").get(0).stringValue());long closed=jdbc.sql("SELECT count(*) FROM laslog.gateway_physical_closures WHERE gateway_id=:g AND native_handle=:h").param("g",gateway).param("h",old).query(Long.class).single();assertThat(closed).isEqualTo(result.get("mode").stringValue().equals("uncaptured-close")?0:1);}
             System.out.println("W09_CLOSURE_RECOVERY_EVIDENCE "+report);return;
@@ -94,7 +95,7 @@ class GatewayBrowserNativeFlowIntegrationTest {
             assertThat(jdbc.sql("SELECT count(*) FROM laslog.gateway_game_connections WHERE gateway_id=:g AND native_handle=:h AND state<>'ENDED'").param("g",gateway).param("h",handle).query(Long.class).single()).isZero();
             if(transfer){
                 String scenario=result.get("mode").stringValue();String decision=Set.of("denied","revoked-before-request").contains(scenario)?"DENY":"ALLOW";
-                assertThat(jdbc.sql("SELECT count(*) FROM laslog.gateway_admission_decisions d JOIN laslog.gateway_game_connections c USING(connection_id) WHERE c.gateway_id=:g AND c.native_handle=:h AND d.decision=:decision").param("g",gateway).param("h",handle).param("decision",decision).query(Long.class).single()).isEqualTo(1L);
+                long decisions=jdbc.sql("SELECT count(*) FROM laslog.gateway_admission_decisions d JOIN laslog.gateway_game_connections c USING(connection_id) WHERE c.gateway_id=:g AND c.native_handle=:h AND d.decision=:decision").param("g",gateway).param("h",handle).param("decision",decision).query(Long.class).single();if(offline)assertThat(decisions).isBetween(1L,2L);else assertThat(decisions).isEqualTo(1L);
                 if(expiry){
                     assertThat(jdbc.sql("SELECT count(*) FROM laslog.gateway_execution_commands WHERE gateway_id=:g AND native_handle=:h AND state='PENDING'").param("g",gateway).param("h",handle).query(Long.class).single()).isZero();
                     assertThat(jdbc.sql("SELECT count(*) FROM laslog.gateway_execution_commands WHERE gateway_id=:g AND native_handle=:h AND action='FENCE_TARGET' AND outcome IN('PHYSICAL_CLOSED','NATIVE_CLOSED')").param("g",gateway).param("h",handle).query(Long.class).single()).isPositive();
@@ -124,7 +125,7 @@ class GatewayBrowserNativeFlowIntegrationTest {
         @Bean(name="gatewayLoginClock") FixtureClock time(){return new FixtureClock();}
         @Bean SsoAccessProperties queryPolicy(){return new SsoAccessProperties(true,"https://auth.example",URI.create("https://auth.example"),"fixture-query","fixture-secret",Duration.ofSeconds(2));}
         @Bean QueryState queryState(){return new QueryState();}
-        @Bean SsoAccessObservationService access(JdbcSsoAccessObservationRepository repository,QueryState state){var version=new AtomicLong();return new SsoAccessObservationService(subject->new SsoAccessState("browser-native",state.denied.contains(subject)?SsoAccessState.Decision.DENIED:SsoAccessState.Decision.ALLOWED,state.denied.contains(subject)?SsoAccessState.Reason.ACCOUNT_FROZEN:SsoAccessState.Reason.ACTIVE,version.incrementAndGet(),CHANGED),repository,"https://auth.example",Clock.systemUTC(),System::nanoTime);}
+        @Bean SsoAccessObservationService access(JdbcSsoAccessObservationRepository repository,QueryState state){var version=new AtomicLong();return new SsoAccessObservationService(subject->new SsoAccessState("browser-native",state.denied.contains(subject)?SsoAccessState.Decision.DENIED:SsoAccessState.Decision.ALLOWED,state.denied.contains(subject)?SsoAccessState.Reason.ACCOUNT_FROZEN:SsoAccessState.Reason.ACTIVE,version.incrementAndGet(),CHANGED),repository,"https://auth.example",new org.las.log.time.TimeAuthority(Clock.systemUTC(),System::nanoTime),null);}
         @Bean @Order(-200) SecurityFilterChain fixtureChain(HttpSecurity http)throws Exception{return http.securityMatcher("/__fixture/**").csrf(csrf->csrf.disable()).authorizeHttpRequests(auth->auth.anyRequest().permitAll()).build();}
     }
     /** Never in a runtime source set/JAR. Creates explicit fixture identity, not an OIDC acceptance claim. */
@@ -136,9 +137,11 @@ class GatewayBrowserNativeFlowIntegrationTest {
         @Autowired EntryMapper entry;@Autowired JdbcClient jdbc;@Autowired FixtureClock clock;
         @Autowired org.las.log.server.infrastructure.WhitelistReviewMapper entitlements;@Autowired org.springframework.transaction.PlatformTransactionManager transactions;
         @Autowired QueryState queryState;@Autowired SsoAccessObservationService access;
+        @Autowired org.las.log.identity.session.PasswordEvidenceCustody passwords;
+        @PostMapping("/__fixture/recent-password") Map<String,Object> recent(HttpServletRequest request,org.springframework.security.core.Authentication authentication){check(request);var handle=clients.currentLogin(authentication,request);var user=(OidcUser)((OAuth2AuthenticationToken)authentication).getPrincipal();var attempt=passwords.begin(handle,"/me/security");String state=UUID.randomUUID().toString();passwords.bind(handle,attempt.id(),state);passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(user.getSubject()),user.getClaimAsString("sid"),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));return Map.of("fixturePassword",true);}
         @Autowired org.las.log.gateway.infrastructure.GatewayEndpointMapper endpoints;@Autowired GatewayMapper gateways;
         @PostMapping("/__fixture/unbind-endpoint/{target}/{name}") Map<String,Object> unbindEndpoint(@PathVariable UUID target,@PathVariable String name,HttpServletRequest request){
-            check(request);if(System.getProperty("laslog.configured.mode")==null)throw new IllegalStateException("Configured fixture required");
+            check(request);if(System.getProperty("laslog.configured.mode")==null && System.getProperty("laslog.offline.mode")==null)throw new IllegalStateException("Configured fixture required");
             return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->{
                 if(!entry.exclusiveGate())throw new IllegalStateException("Fixture gate unavailable");
                 var owner=gateways.list().stream().filter(row->row.state().equals("ACTIVE")).findFirst().orElseThrow();gateways.lock(owner.id());var row=endpoints.get(owner.id(),name);
@@ -148,7 +151,7 @@ class GatewayBrowserNativeFlowIntegrationTest {
             });
         }
         @PostMapping("/__fixture/bind-endpoint/{target}/{name}") Map<String,Object> bindEndpoint(@PathVariable UUID target,@PathVariable String name,HttpServletRequest request){
-            check(request);if(System.getProperty("laslog.configured.mode")==null)throw new IllegalStateException("Configured fixture required");
+            check(request);if(System.getProperty("laslog.configured.mode")==null && System.getProperty("laslog.offline.mode")==null)throw new IllegalStateException("Configured fixture required");
             return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->{
                 if(!entry.exclusiveGate())throw new IllegalStateException("Fixture gate unavailable");
                 var owner=gateways.list().stream().filter(row->row.state().equals("ACTIVE")).findFirst().orElseThrow();gateways.lock(owner.id());
@@ -198,12 +201,12 @@ class GatewayBrowserNativeFlowIntegrationTest {
         }
         @PostMapping("/__fixture/advance") Map<String,Object> advance(HttpServletRequest request){check(request);clock.seconds.addAndGet(300);return Map.of("advanced",true);}
         @GetMapping("/__fixture/closure-state/{handle}") Map<String,Object> closureState(@PathVariable UUID handle,HttpServletRequest request){check(request);return jdbc.sql("SELECT c.state,EXISTS(SELECT 1 FROM laslog.gateway_physical_closures p WHERE p.gateway_id=c.gateway_id AND p.native_handle=c.native_handle) AS closed,(SELECT count(*) FROM laslog.gateway_execution_commands x WHERE x.connection_id=c.connection_id AND x.state='PENDING') AS pending FROM laslog.gateway_game_connections c WHERE c.native_handle=:handle").param("handle",handle).query((r,index)->Map.<String,Object>of("state",r.getString("state"),"closed",r.getBoolean("closed"),"pending",r.getLong("pending"))).single();}
-        @PostMapping("/__fixture/target/{target}/{action}") Map<String,Object> entitlement(@PathVariable UUID target,@PathVariable String action,HttpServletRequest request){
+        @PostMapping({"/__fixture/target/{target}/{action}","/__fixture/target/{target}/{action}/{owner}"}) Map<String,Object> entitlement(@PathVariable UUID target,@PathVariable String action,@PathVariable(required=false) String owner,HttpServletRequest request){
             check(request);if(!Set.of("grant","revoke","reset","visitor","ban","archive","demote","suspend","scope","link","sso").contains(action))throw new IllegalArgumentException("Unknown fixture action");
             if(action.equals("sso")){queryState.denied.add(ONE);access.refresh(ONE);return Map.of("fixtureAction",action);}
             if(action.equals("reset")){queryState.denied.remove(ONE);access.refresh(ONE);}
             return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->{
-                if(!entry.exclusiveGate())throw new IllegalStateException("Fixture gate unavailable");var principal=entry.findPrincipal("https://auth.example",ONE);if(principal==null)throw new IllegalStateException("Fixture owner absent");Instant time=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+                if(!entry.exclusiveGate())throw new IllegalStateException("Fixture gate unavailable");if(owner!=null && !Set.of("one","two").contains(owner))throw new IllegalArgumentException("Unknown fixture owner");var principal=entry.findPrincipal("https://auth.example","two".equals(owner)?TWO:ONE);if(principal==null)throw new IllegalStateException("Fixture owner absent");Instant time=clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                 if(action.equals("reset")){
                     jdbc.sql("UPDATE laslog.platform_profiles SET member=true,suspended=false,revision=revision+1 WHERE principal_id=:p").param("p",principal.id()).update();
                     jdbc.sql("UPDATE laslog.managed_servers SET state='ACTIVE',revision=revision+1 WHERE server_id=:s AND state<>'ACTIVE'").param("s",target).update();

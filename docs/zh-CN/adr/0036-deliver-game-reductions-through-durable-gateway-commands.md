@@ -4,6 +4,12 @@ status: accepted
 
 # 通过持久网关命令执行游戏权限收紧
 
+2026-11-20／V67独立批准[平台exact单连接END](../t03-platform-connection-end-contract.md)：跨服当前platform admin inspect，END/重放理由及发起login15m密码。复用恰一CONNECTION/globalEND和不可变operation map/原owner物理ACK；自由理由仅private audit，machine固定reason。不改plugin/wire，也不代表服管保VC移离效果。
+
+V68 实现[服管条件 exact END](../t03-scoped-connection-end-contract.md)：native owner 在一次性 claim 前后核对同一当前到达。别处／未知／过时不动作，丢失 claim 确认仍为 uncertain；独立命令／回执通道不回退全局 END 或 FENCE。固定实验 provider 实证一例，不是生产或正式 provider 矩阵。
+
+T03本人后续（2026-11-19／V63）：[明确结束本人连接](../t03-own-minecraft-connection-end-contract.md)同事务为存储的本人connection/native owner捕获恰一既有global END_CONNECTION；operation按不可变映射读取，不用累计source counters，只有accepted exact closure可给PHYSICAL_CLOSED。不改machine wire/provider行为，依批准本人减权不加近期密码；服管current-target条件执行仍独立不可用。
+
 W09-J2026-10-30：[插件配置入口](../w09-configured-plugin-entry-contract.md)在配置runtime中必须启执行轮询及持久关闭捕获、独立网络lane和provider确切channel；只是既有决定接线，不新增权限或外部插件依赖。实验provider／现代来源／生产门槛仍明确。
 
 W09-I2026-10-30：[调度自然到期](../w09-natural-expiry-contract.md)验证既有领域worker无需新准入即可驱动确切owner物理关闭。末来源／重叠／访客／失联／batch1共6／89通过，独立调度覆盖不增能力或插件依赖。本地延迟观察不等生产SLA，也不为失联执行设有限时限。

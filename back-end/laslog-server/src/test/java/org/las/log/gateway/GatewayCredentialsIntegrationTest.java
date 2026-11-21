@@ -50,8 +50,8 @@ class GatewayCredentialsIntegrationTest {
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true,revision=revision+1").update();
         clock=new MutableClock();reasons.clear();
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
-        sessions=new SessionTokenCustody(custody,keys.cipher(),transactions,clock);sessions.start();passwords=new PasswordEvidenceCustody(sessions,evidence,clock,()->clock.nanos);
-        var access=new SsoAccessObservationService(subject->{var reason=reasons.getOrDefault(subject,SsoAccessState.Reason.ACTIVE);return new SsoAccessState("gateway-epoch",reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1,Instant.parse("2026-10-01T00:00:00Z").plusSeconds(reason.ordinal()));},observations,"https://auth.example",clock,()->clock.nanos);
+        sessions=new SessionTokenCustody(custody,keys.cipher(),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));sessions.start();passwords=new PasswordEvidenceCustody(sessions,evidence,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
+        var access=new SsoAccessObservationService(subject->{var reason=reasons.getOrDefault(subject,SsoAccessState.Reason.ACTIVE);return new SsoAccessState("gateway-epoch",reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1,Instant.parse("2026-10-01T00:00:00Z").plusSeconds(reason.ordinal()));},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         service=new GatewayManagementService(mapper,entry,servers,credentials,access,sessions,passwords,clock,"https://auth.example",transactions);
         admin=actor(true);member=actor(true);visitor=actor(false);recent(admin);recent(member);recent(visitor);
         jdbc.sql("INSERT INTO laslog.platform_administrators VALUES(:id,true,:time)").param("id",id(admin)).param("time",clock.instant().atOffset(ZoneOffset.UTC)).update();
@@ -186,7 +186,7 @@ class GatewayCredentialsIntegrationTest {
         jdbc.sql("INSERT INTO laslog.gateway_endpoint_inventories VALUES(:gateway,1,:time)").param("gateway",issued.gatewayId()).param("time",clock.instant().atOffset(ZoneOffset.UTC)).update();
         jdbc.sql("INSERT INTO laslog.gateway_endpoints VALUES(:id,:gateway,'game','127.0.0.1',25566,true,0,:server,:time)").param("id",UUID.randomUUID()).param("gateway",issued.gatewayId()).param("server",server).param("time",clock.instant().atOffset(ZoneOffset.UTC)).update();
         var old=identities.authenticate(issued.credential());
-        new TransactionTemplate(transactions).execute(status->{entry.exclusiveGate();deletion.root(new SuppressionLedger.Root(server,1,clock.instant(),1,UUID.randomUUID(),UUID.randomUUID()),UUID.randomUUID());deletion.purge(server);return null;});
+        new TransactionTemplate(transactions).execute(status->{entry.exclusiveGate();deletion.root(new SuppressionLedger.Root(SuppressionLedger.Kind.SERVER,server,1,clock.instant(),1,UUID.randomUUID(),UUID.randomUUID(),null),UUID.randomUUID());deletion.purge(server);return null;});
         assertThat(mapper.scopes(issued.gatewayId())).containsExactly(other);assertThat(mapper.get(issued.gatewayId()).state()).isEqualTo("ACTIVE");
         assertThat(mapper.get(issued.gatewayId()).revision()).isOne();assertCode(()->identities.self(old),ApiErrorCode.ACCESS_DENIED);
         new TransactionTemplate(transactions).execute(status->{deletion.purge(server);return null;});assertThat(mapper.get(issued.gatewayId()).revision()).isOne();

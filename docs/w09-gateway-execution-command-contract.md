@@ -47,8 +47,11 @@ Regression evidence:`browser-native-b2d78fc6-4b5c-4236-964c-d83a7eb4ee7b`,`real-
 Reproduce using explicit Java21/Docker plus prepared current plugin/generated frontend/fixed native artifacts:
 
 ```powershell
-.\gradlew.bat verifySsoBffRuntime --tests "org.las.log.platform.entry.EntryBffIntegrationTest" verifyGatewayTransferNativeFlow verifyGatewayBrowserNativeFlow verifyGatewayNativeFlow --offline --no-daemon --console=plain -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<compatible-node.exe> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+$env:LASLOG_W09_BROWSER_WORKER='<isolated-LASLOG>/tools/gateway/browser-native-worker.mjs'
+.\gradlew.bat verifySsoBffRuntime --tests "org.las.log.platform.entry.EntryBffIntegrationTest" verifyGatewayTransferNativeFlow verifyGatewayBrowserNativeFlow verifyGatewayNativeFlow --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<isolated-plugin-worktree> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<compatible-node.exe> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
 ```
+
+For transfer, supply the explicit reviewed proxy/manifest and individually manifested Paper cache inputs described in the Native section of the [OFFLINE release contract](t17-offline-identity-release-contract.md); do not select an adjacent runtime or copy an old run tree.
 
 `config/gateway-execution.yml.example` supplies explicit placeholders with default-disabled activation. Plugin long polling uses a distinct HTTP transport/deadline and independent bounded lane;fixture activation is `las.w09.execution`,not the ordinary plugin entry. The retained W09-E capture remains a historical failing-seam reproduction;the F capture verifies closure of that delivered-owner seam. No command receipt promises that a still-undelivered reduction was already enforced:before delivery it remains pending,and active gameplay may continue until the exact owner installs/executes the command.
 

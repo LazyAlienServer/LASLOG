@@ -71,12 +71,92 @@ class SsoAccessObservationServiceTest {
     }
 
     @Test
+    void sameCompleteFactsRefreshPreservesCapturedProofAndExecutesProtectedCallbackOnce() {
+        var clock=new MutableClock(Instant.parse("2026-11-05T00:00:00Z"));
+        var state=allowed(1,clock.instant());var access=service(ignored->state,clock);UUID subject=UUID.randomUUID();
+        var captured=access.refresh(subject);clock.advance(Duration.ofSeconds(1));var replacement=access.refresh(subject);
+        assertThat(replacement.state()).isEqualTo(captured.state());assertThat(replacement.queryId()).isNotEqualTo(captured.queryId());
+        jdbc.sql("CREATE TABLE IF NOT EXISTS public.sso_protected_callback_fixture(id uuid PRIMARY KEY)").update();UUID marker=UUID.randomUUID();var calls=new AtomicInteger();
+        assertThat(jdbc.sql("SELECT count(*) FROM public.sso_protected_callback_fixture WHERE id=:id").param("id",marker).query(Long.class).single()).isZero();
+        assertThat(access.withCurrent(captured,()->{calls.incrementAndGet();jdbc.sql("INSERT INTO public.sso_protected_callback_fixture VALUES(:id)").param("id",marker).update();return "protected";})).isEqualTo("protected");
+        assertThat(calls).hasValue(1);assertThat(jdbc.sql("SELECT count(*) FROM public.sso_protected_callback_fixture WHERE id=:id").param("id",marker).query(Long.class).single()).isOne();
+    }
+
+    @Test
+    void completeFactsCompatibilityDoesNotGrantAllowedDecisionOrRequireReplacementTiming() {
+        var clock=new MutableClock(Instant.parse("2026-11-05T00:00:00Z"));
+        var state=denied(1,SsoAccessState.Reason.ACCOUNT_FROZEN,clock.instant());var access=service(ignored->state,clock);
+        var captured=access.refresh(UUID.randomUUID());clock.advance(Duration.ofSeconds(1));
+        // Another service commits its own timing after the DB row; captured proof remains the only proof used here.
+        var other=service(ignored->state,clock);var replacement=other.refresh(captured.subject());
+        assertThat(replacement.queryId()).isNotEqualTo(captured.queryId());assertThat(access.withCurrent(captured,()->captured.state().decision())).isEqualTo(SsoAccessState.Decision.DENIED);
+    }
+
+    @Test
+    void protectedReadRejectsChangedCompleteStateAndInvalidCurrentEligibility() {
+        for(String change:java.util.List.of("version","changedAt","decision","reason","blocked","epoch","retired","conflict","exact-watermark","replacement-watermark","older-query","future-query","expired-current","foreign-subject","foreign-issuer","missing-timing","old-expired")) {
+            clearObservations();var clock=new MutableClock(Instant.parse("2026-11-05T00:00:00Z"));
+            var initial=change.equals("reason")?denied(1,SsoAccessState.Reason.ACCOUNT_FROZEN,clock.instant()):allowed(1,clock.instant());
+            var response=new AtomicReference<>(initial);var access=service(ignored->response.get(),clock);var captured=access.refresh(UUID.randomUUID());
+            clock.advance(Duration.ofSeconds(1));
+            switch(change) {
+                case "version" -> {response.set(allowed(2,initial.changedAt()));access.refresh(captured.subject());}
+                case "changedAt" -> {response.set(allowed(1,initial.changedAt().plusSeconds(1)));assertThatThrownBy(()->access.refresh(captured.subject())).isInstanceOf(SsoStateUnavailableException.class);}
+                case "decision" -> {response.set(denied(2,SsoAccessState.Reason.ACCOUNT_FROZEN,clock.instant()));access.refresh(captured.subject());}
+                case "reason" -> {response.set(denied(2,SsoAccessState.Reason.DELETION_PENDING,initial.changedAt()));access.refresh(captured.subject());}
+                case "blocked" -> jdbc.sql("UPDATE laslog.sso_access_epoch_barrier SET blocked=true WHERE issuer=:i").param("i",captured.issuer()).update();
+                case "epoch" -> {response.set(inEpoch("epoch-b",allowed(1,clock.instant())));assertThatThrownBy(()->access.refresh(captured.subject())).isInstanceOf(SsoStateUnavailableException.class);}
+                case "retired" -> jdbc.sql("INSERT INTO laslog.sso_retired_access_epochs(issuer,state_epoch) VALUES(:i,:e)").param("i",captured.issuer()).param("e",captured.state().stateEpoch()).update();
+                case "conflict" -> jdbc.sql("UPDATE laslog.observed_sso_access SET conflicted=true WHERE subject=:s").param("s",captured.subject()).update();
+                case "exact-watermark" -> jdbc.sql("UPDATE laslog.observed_sso_access SET security_effects_eligible=false WHERE subject=:s").param("s",captured.subject()).update();
+                case "replacement-watermark" -> repository.recordExpiredWatermark(observation(captured.subject(),initial,clock.instant()),repository.generation(captured.issuer()));
+                case "older-query" -> jdbc.sql("UPDATE laslog.observed_sso_access SET query_id=:q,query_started_at=:start,valid_until=:until WHERE subject=:s").param("q",UUID.randomUUID()).param("start",captured.queryStartedAt().minusSeconds(1).atOffset(ZoneOffset.UTC)).param("until",captured.validUntil().minusSeconds(1).atOffset(ZoneOffset.UTC)).param("s",captured.subject()).update();
+                case "future-query" -> jdbc.sql("UPDATE laslog.observed_sso_access SET query_id=:q,query_started_at=:start,valid_until=:until WHERE subject=:s").param("q",UUID.randomUUID()).param("start",clock.instant().plusSeconds(1).atOffset(ZoneOffset.UTC)).param("until",clock.instant().plusSeconds(61).atOffset(ZoneOffset.UTC)).param("s",captured.subject()).update();
+                case "expired-current" -> jdbc.sql("UPDATE laslog.observed_sso_access SET query_id=:q,valid_until=:until WHERE subject=:s").param("q",UUID.randomUUID()).param("until",clock.instant().atOffset(ZoneOffset.UTC)).param("s",captured.subject()).update();
+                case "old-expired" -> {clock.advance(Duration.ofSeconds(29));access.refresh(captured.subject());clock.advance(Duration.ofSeconds(30));}
+                default -> { }
+            }
+            var supplied=change.equals("foreign-subject")?new SsoAccessObservation(captured.issuer(),UUID.randomUUID(),captured.state(),captured.queryId(),captured.queryStartedAt(),captured.validUntil(),false):change.equals("foreign-issuer")?new SsoAccessObservation("https://other.example",captured.subject(),captured.state(),captured.queryId(),captured.queryStartedAt(),captured.validUntil(),false):captured;
+            var consumer=change.equals("missing-timing")?service(ignored->initial,clock):access;var calls=new AtomicInteger();
+            assertThatThrownBy(()->consumer.withCurrent(supplied,()->{calls.incrementAndGet();return "must-not-run";})).as(change).isInstanceOf(SsoStateUnavailableException.class);
+            assertThat(calls).as(change).hasValue(0);
+        }
+    }
+
+    @Test
+    void multiProofCompatibilityIsAtomicAndCallsOnceInStableOwnerOrder() {
+        var clock=new MutableClock(Instant.parse("2026-11-05T00:00:00Z"));var response=new AtomicReference<>(allowed(1,clock.instant()));var access=service(ignored->response.get(),clock);
+        var first=access.refresh(UUID.randomUUID());var second=access.refresh(UUID.randomUUID());clock.advance(Duration.ofSeconds(1));access.refresh(first.subject());access.refresh(second.subject());
+        var calls=new AtomicInteger();assertThat(access.withCurrentAll(java.util.List.of(second,first,second),()->calls.incrementAndGet())).isOne();
+        response.set(allowed(2,clock.instant()));access.refresh(second.subject());
+        jdbc.sql("CREATE TABLE IF NOT EXISTS public.sso_protected_callback_fixture(id uuid PRIMARY KEY)").update();UUID marker=UUID.randomUUID();
+        assertThatThrownBy(()->access.withCurrentAll(java.util.List.of(second,first),()->{calls.incrementAndGet();jdbc.sql("INSERT INTO public.sso_protected_callback_fixture VALUES(:id)").param("id",marker).update();return "must-not-run";})).isInstanceOf(SsoStateUnavailableException.class);assertThat(calls).hasValue(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM public.sso_protected_callback_fixture WHERE id=:id").param("id",marker).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void replacementCannotExtendOldDeadlineAndShorterCurrentDeadlineAlsoRollsBack() {
+        jdbc.sql("CREATE TABLE IF NOT EXISTS public.sso_protected_callback_fixture(id uuid PRIMARY KEY)").update();
+        for(boolean shorter:java.util.List.of(false,true))for(boolean atCommit:java.util.List.of(false,true)) {
+            clearObservations();var clock=new MutableClock(Instant.parse("2026-11-05T00:00:00Z"));var state=allowed(1,clock.instant());var access=service(ignored->state,clock);var captured=access.refresh(UUID.randomUUID());clock.advance(Duration.ofSeconds(1));access.refresh(captured.subject());
+            if(shorter)jdbc.sql("UPDATE laslog.observed_sso_access SET valid_until=:until WHERE subject=:s").param("until",clock.instant().plusSeconds(1).atOffset(ZoneOffset.UTC)).param("s",captured.subject()).update();
+            Duration remaining=Duration.ofSeconds(shorter?1:59);UUID marker=UUID.randomUUID();var calls=new AtomicInteger();
+            assertThatThrownBy(()->access.withCurrent(captured,()->{
+                calls.incrementAndGet();jdbc.sql("INSERT INTO public.sso_protected_callback_fixture VALUES(:id)").param("id",marker).update();
+                if(atCommit)org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){public int getOrder(){return Integer.MAX_VALUE-1;}public void beforeCommit(boolean readOnly){clock.advance(remaining);}});
+                else clock.advance(remaining);return "returned-before-commit";
+            })).isInstanceOf(RuntimeException.class);
+            assertThat(calls).hasValue(1);assertThat(jdbc.sql("SELECT count(*) FROM public.sso_protected_callback_fixture WHERE id=:id").param("id",marker).query(Long.class).single()).isZero();
+        }
+    }
+
+    @Test
     void persistsObservationAndDoesNotLetAnOlderVersionReplaceIt() {
         UUID subject = UUID.randomUUID();
         MutableClock clock = new MutableClock(Instant.parse("2026-10-02T00:00:00Z"));
         AtomicReference<SsoAccessState> response = new AtomicReference<>(allowed(2, clock.instant()));
         var client = (SsoServiceAccessClient) ignored -> response.get();
-        var service = new SsoAccessObservationService(client, repository, "https://auth.example", clock, clock::nanoTime);
+        var service = new SsoAccessObservationService(client,repository,"https://auth.example",new org.las.log.time.TimeAuthority(clock,clock::nanoTime),null);
 
         SsoAccessObservation first = service.refresh(subject);
         response.set(denied(1, SsoAccessState.Reason.ACCOUNT_FROZEN, clock.instant()));
@@ -93,8 +173,7 @@ class SsoAccessObservationServiceTest {
         UUID subject = UUID.randomUUID();
         MutableClock clock = new MutableClock(Instant.parse("2026-10-02T00:00:00Z"));
         AtomicReference<SsoAccessState> response = new AtomicReference<>(allowed(4, clock.instant()));
-        var service = new SsoAccessObservationService((ignored) -> response.get(), repository,
-                "https://auth.example", clock, clock::nanoTime);
+        var service = new SsoAccessObservationService((ignored) -> response.get(),repository,"https://auth.example",new org.las.log.time.TimeAuthority(clock,clock::nanoTime),null);
         service.refresh(subject);
         response.set(denied(4, SsoAccessState.Reason.ACCOUNT_FROZEN, clock.instant()));
 
@@ -111,7 +190,7 @@ class SsoAccessObservationServiceTest {
         var service = new SsoAccessObservationService(ignored -> {
             if (calls.incrementAndGet() > 1) throw new SsoStateUnavailableException();
             return allowed(1, clock.instant());
-        }, repository, "https://auth.example", clock, clock::nanoTime);
+        },repository,"https://auth.example",new org.las.log.time.TimeAuthority(clock,clock::nanoTime),null);
         service.refresh(subject);
         clock.advance(Duration.ofMinutes(1));
 
@@ -136,7 +215,7 @@ class SsoAccessObservationServiceTest {
                 throw new SsoStateUnavailableException();
             }
             return allowed(1, clock.instant());
-        }, repository, "https://auth.example", clock, clock::nanoTime);
+        },repository,"https://auth.example",new org.las.log.time.TimeAuthority(clock,clock::nanoTime),null);
 
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> service.refresh(subject));
@@ -246,7 +325,7 @@ class SsoAccessObservationServiceTest {
         clock.advance(Duration.ofSeconds(10));
         clock.current = clock.current.minusSeconds(5);
         assertThatThrownBy(() -> service.current(subject)).isInstanceOf(SsoStateUnavailableException.class);
-        assertThat(calls).hasValue(2);
+        assertThat(calls).hasValue(1); // shared incident refuses new queries rather than treating a retry as recovery
     }
 
     @Test
@@ -655,8 +734,17 @@ class SsoAccessObservationServiceTest {
         }
     }
 
+    @Test void timeFaultAtElapsedSampleRejectsConsumerWithoutLeakingClockException(){
+        UUID subject=UUID.randomUUID();var wall=new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-11-05T00:00:00Z"));var samples=new AtomicInteger();var armed=new java.util.concurrent.atomic.AtomicBoolean();
+        Clock source=new Clock(){public Instant instant(){return wall.get();}public ZoneOffset getZone(){return ZoneOffset.UTC;}public Clock withZone(java.time.ZoneId zone){return this;}};
+        var authority=new org.las.log.time.TimeAuthority(source,()->{if(armed.get() && samples.incrementAndGet()==3)wall.updateAndGet(value->value.plusMillis(1003));return 0L;});
+        var access=new SsoAccessObservationService(ignored->allowed(1,wall.get()),repository,"https://auth.example",authority,null);var observation=access.refresh(subject);
+        armed.set(true);
+        assertThatThrownBy(()->access.withCurrent(observation,()->"must-not-return")).isInstanceOf(SsoStateUnavailableException.class);
+        assertThat(authority.ready()).isFalse();
+    }
     private SsoAccessObservationService service(SsoServiceAccessClient client, MutableClock clock) {
-        return new SsoAccessObservationService(client, repository, "https://auth.example", clock, clock::nanoTime);
+        return new SsoAccessObservationService(client,repository,"https://auth.example",new org.las.log.time.TimeAuthority(clock,clock::nanoTime),null);
     }
 
     private SsoAccessObservation record(SsoAccessObservation observation) {

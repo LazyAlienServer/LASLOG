@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectAccountLifecycleMapper">
+    <resultMap id="impact" type="org.las.log.platform.governance.PlatformResponsibilityParticipant$Impact"><constructor>
+        <arg column="domain" javaType="java.lang.String"/><arg column="resource_id" javaType="java.util.UUID"/>
+        <arg column="effect" javaType="java.lang.String"/><arg column="version" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <resultMap id="deleted" type="org.las.log.project.ProjectAccountLifecycleMapper$DeletedUser"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="kind" javaType="java.lang.String"/><arg column="deleted_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="preview" resultMap="impact" useCache="false">
+        WITH affected AS (
+            SELECT project_id FROM laslog.project_memberships WHERE principal_id=#{principal} AND ended_at IS NULL
+            UNION SELECT project_id FROM laslog.project_administrator_assignments WHERE principal_id=#{principal} AND ended_at IS NULL
+            UNION SELECT project_id FROM laslog.project_role_assignments WHERE principal_id=#{principal} AND ended_at IS NULL
+            UNION SELECT project_id FROM laslog.project_owners WHERE principal_id=#{principal}
+        ), impacts AS (
+            SELECT project_id resource_id,'END_PROJECT_RELATIONSHIPS' effect,management_version version FROM laslog.projects JOIN affected USING(project_id)
+            UNION ALL SELECT membership_id,'END_PROJECT_MEMBERSHIP',revision FROM laslog.project_memberships WHERE principal_id=#{principal} AND ended_at IS NULL
+            UNION ALL SELECT assignment_id,'END_PROJECT_ADMINISTRATION',revision FROM laslog.project_administrator_assignments WHERE principal_id=#{principal} AND ended_at IS NULL
+            UNION ALL SELECT assignment_id,'END_PROJECT_ROLE',revision FROM laslog.project_role_assignments WHERE principal_id=#{principal} AND ended_at IS NULL
+            UNION ALL SELECT p.project_id,'END_PROJECT_OWNERSHIP',p.owner_set_version FROM laslog.projects p JOIN laslog.project_owners o USING(project_id) WHERE o.principal_id=#{principal}
+            UNION ALL SELECT p.project_id,'ARCHIVE_OWNERLESS_PROJECT',p.management_version FROM laslog.projects p JOIN laslog.project_owners o USING(project_id)
+                WHERE o.principal_id=#{principal} AND NOT EXISTS(SELECT 1 FROM laslog.project_owners other WHERE other.project_id=p.project_id AND other.principal_id&lt;&gt;#{principal})
+        ) SELECT 'projects' domain,resource_id,effect,CAST(version AS text) version FROM impacts ORDER BY resource_id,effect
+    </select>
+    <select id="endDemoted" resultType="java.util.UUID" affectData="true" flushCache="true" useCache="false">
+        SELECT recipient FROM laslog.end_project_account_relationships(#{principal},'PLATFORM_DEMOTED') ORDER BY recipient
+    </select>
+    <select id="replayTrustedDeletions" resultType="int" affectData="true" flushCache="true" useCache="false">SELECT laslog.replay_project_trusted_deletions()</select>
+    <select id="deletedUser" resultMap="deleted" useCache="false">
+        SELECT p.principal_id,'DELETED_USER' kind,t.deleted_at FROM laslog.project_trusted_deleted_subjects t
+        JOIN laslog.platform_principals p USING(issuer,subject) WHERE p.principal_id=#{principal}
+    </select>
+</mapper>

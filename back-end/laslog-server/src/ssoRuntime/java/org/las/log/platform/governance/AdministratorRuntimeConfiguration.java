@@ -10,6 +10,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(AdministratorController.class)
 public class AdministratorRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public AdministratorRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean PlatformResponsibilityRegistry platformResponsibilityRegistry(org.las.log.platform.governance.infrastructure.GovernanceMapper mapper,
             org.springframework.beans.factory.ObjectProvider<PlatformResponsibilityParticipant> participants) {
         return new PlatformResponsibilityRegistry(mapper,participants.orderedStream().toList());
@@ -19,6 +21,6 @@ public class AdministratorRuntimeConfiguration {
             org.las.log.identity.session.SessionTokenCustody sessions,org.las.log.identity.session.PasswordEvidenceCustody passwords,
             org.las.log.identity.bff.BffProperties bff,org.springframework.transaction.PlatformTransactionManager transactions,
             PlatformResponsibilityRegistry responsibilities) {
-        return new PlatformAdministratorService(mapper,entry,access,sessions,passwords,Clock.systemUTC(),bff.issuer().toString(),transactions,responsibilities);
+        return new PlatformAdministratorService(mapper,entry,access,sessions,passwords,time,bff.issuer().toString(),transactions,responsibilities);
     }
 }

@@ -14,7 +14,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(WhitelistApplicationController.class)
 public class WhitelistApplicationRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public WhitelistApplicationRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean WhitelistApplicationAuthority whitelistApplicationAuthority(ServerMapper servers,ServerParticipationPolicy participation){return new WhitelistApplicationAuthority(servers,participation);}
     @Bean WhitelistApplicationService whitelistApplications(WhitelistApplicationMapper mapper,ServerMapper servers,RuleAcceptanceMapper acceptances,WhitelistApplicationLifecycle lifecycle,
-            EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,SsoAccessProperties query,PlatformTransactionManager transactions,WhitelistReviewMapper reviews,BanPolicy bans,ServerParticipationPolicy participation,WhitelistSupportService supports){return new WhitelistApplicationService(mapper,servers,acceptances,lifecycle,entry,facts,access,sessions,query.issuer(),Clock.systemUTC(),transactions,reviews,bans,participation,supports);}
+            EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,SsoAccessProperties query,PlatformTransactionManager transactions,WhitelistReviewMapper reviews,BanPolicy bans,ServerParticipationPolicy participation,WhitelistSupportService supports){return new WhitelistApplicationService(mapper,servers,acceptances,lifecycle,entry,facts,access,sessions,query.issuer(),time,transactions,reviews,bans,participation,supports);}
 }

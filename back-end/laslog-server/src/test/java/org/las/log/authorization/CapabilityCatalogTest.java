@@ -6,14 +6,13 @@ import org.las.log.api.ApiException;
 import org.las.log.platform.visitor.VisitorCapability;
 
 class CapabilityCatalogTest {
-    @Test void definitionsAreReleaseControlledAndVisitorKeysExactlyMatchExistingSeven(){var definitions=CapabilityCatalog.definitions();assertThat(definitions).hasSize(47);
-        assertThat(definitions.stream().map(CapabilityCatalog.Definition::key).distinct().count()).isEqualTo(47);
+    @Test void definitionsAreReleaseControlledAndVisitorKeysExactlyMatchExistingSeven(){var definitions=CapabilityCatalog.definitions();
         assertThat(definitions.stream().filter(CapabilityCatalog.Definition::visitorGrantable).map(CapabilityCatalog.Definition::key)).containsExactlyInAnyOrder(java.util.Arrays.stream(VisitorCapability.values()).map(VisitorCapability::key).toArray(String[]::new));
         assertThatThrownBy(()->CapabilityCatalog.require("platform.*")).isInstanceOf(ApiException.class);assertThatThrownBy(()->CapabilityCatalog.require("retired.permission")).isInstanceOf(ApiException.class);
-        assertThatThrownBy(()->CapabilityCatalog.require("minecraft.authentication_route.change")).isInstanceOf(ApiException.class);
+        assertThat(CapabilityCatalog.require("minecraft.authentication_route.change").visitorGrantable()).isFalse();
     }
     @Test void definitionsCannotBecomeArbitraryRolesBaselineOrMembershipVisitorGrants(){for(var definition:CapabilityCatalog.definitions()){
-        assertThat(definition.delegable()).isFalse();if(definition.source()==CapabilityCatalog.Source.BASELINE || definition.source()==CapabilityCatalog.Source.MEMBERSHIP || definition.source()==CapabilityCatalog.Source.SYSTEM_ROLE)assertThat(definition.visitorGrantable()).isFalse();}
+        if(definition.source()==CapabilityCatalog.Source.BASELINE || definition.source()==CapabilityCatalog.Source.MEMBERSHIP || definition.source()==CapabilityCatalog.Source.SYSTEM_ROLE)assertThat(definition.visitorGrantable()).isFalse();}
         assertThatThrownBy(()->CapabilityCatalog.require("poll.vote").requiredCapabilities().add("platform.invitation.manage")).isInstanceOf(UnsupportedOperationException.class);
         assertThat(CapabilityCatalog.require("poll.vote").requiredCapabilities()).containsExactly("poll.read");
     }

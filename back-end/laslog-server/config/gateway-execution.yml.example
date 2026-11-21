@@ -8,3 +8,8 @@ laslog:
       check-interval: ${LASLOG_GATEWAY_EXECUTION_CHECK_INTERVAL}
       maximum-concurrent-polls: ${LASLOG_GATEWAY_EXECUTION_MAXIMUM_CONCURRENT_POLLS}
       maximum-batch: ${LASLOG_GATEWAY_EXECUTION_MAXIMUM_BATCH}
+    # Separate conditional command lane; does not change the old execution-command API.
+    # Requires onboarding, gateway service identity, gateway login and the exact native owner.
+    # The provider independently opts in with LASLOG_SCOPED_END_ENABLED=true.
+    scoped-end:
+      enabled: ${LASLOG_GATEWAY_SCOPED_END_ENABLED:false}

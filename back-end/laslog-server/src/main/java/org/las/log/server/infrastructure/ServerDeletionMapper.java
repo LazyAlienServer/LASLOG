@@ -9,7 +9,6 @@ import org.las.log.platform.deletion.SuppressionLedger;
 public interface ServerDeletionMapper extends org.las.log.platform.retention.infrastructure.BusinessTextReader {
     record Request(UUID requestId,UUID serverId,UUID actorId,Instant requestedAt,Instant dueAt,String state,long revision,UUID executionId,UUID auditId,Instant irreversibleAt) { }
     record Change(UUID eventId,UUID serverId,UUID requestId,UUID actorId,String action,String reason,Instant occurredAt,Instant retainUntil) { @Override public String toString(){return "ServerDeletionChange[REDACTED]";} }
-    record Checkpoint(UUID ledgerId,long sequence) { }
     ServerMapper.Row raw(@Param("server")UUID server);
     Request latest(@Param("server")UUID server);
     Instant tombstone(@Param("server")UUID server);
@@ -29,6 +28,4 @@ public interface ServerDeletionMapper extends org.las.log.platform.retention.inf
     boolean rootMatches(@Param("root")SuppressionLedger.Root root,@Param("ledger")UUID ledger);
     int purge(@Param("server")UUID server);
     int finish(@Param("server")UUID server);
-    Checkpoint checkpoint();
-    int checkpointSave(@Param("ledger")UUID ledger,@Param("sequence")long sequence);
 }

@@ -33,6 +33,7 @@ public final class SessionTokenCustody {
     private final TransactionTemplate transactions;
     private final TransactionTemplate participating;
     private final Clock clock;
+    private final org.las.log.time.TimeAuthority timeAuthority;
     private final InitialLoginFence initialFence;
     private final UUID generation = UUID.randomUUID();
     private final Set<UUID> invalidated = ConcurrentHashMap.newKeySet();
@@ -42,18 +43,19 @@ public final class SessionTokenCustody {
     private volatile boolean started;
 
     public SessionTokenCustody(SessionCustodyMapper mapper, TokenSnapshotCipher cipher,
-            PlatformTransactionManager transactionManager, Clock clock) {
+            PlatformTransactionManager transactionManager,org.las.log.time.TimeAuthority clock) {
         this(mapper,cipher,transactionManager,clock,null);
     }
     public SessionTokenCustody(SessionCustodyMapper mapper, TokenSnapshotCipher cipher,
-            PlatformTransactionManager transactionManager, Clock clock,InitialLoginFence initialFence) {
+            PlatformTransactionManager transactionManager,org.las.log.time.TimeAuthority clock,InitialLoginFence initialFence) {
         this.mapper = mapper;
         this.cipher = cipher;
         this.transactions = new TransactionTemplate(transactionManager);
         // Custody acceptance must be committed before returning, independent of any caller transaction.
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.participating = new TransactionTemplate(transactionManager);
-        this.clock = clock;
+        this.timeAuthority=java.util.Objects.requireNonNull(clock);
+        this.clock=timeAuthority.safetyClock();
         this.initialFence=initialFence;
     }
 
@@ -75,6 +77,7 @@ public final class SessionTokenCustody {
         String digest = digest(httpSessionId);
         validateIdentity(issuer, subject, sid);
         return currentTransaction(() -> {
+            requireTrustedTime();
             Instant time = now();
             Instant idle = precision(idleExpiresAt);
             Instant absolute = precision(absoluteExpiresAt);
@@ -97,6 +100,7 @@ public final class SessionTokenCustody {
         return establishInitial(httpSessionId,issuer,subject,sid,idleExpiresAt,absoluteExpiresAt,registrationId,clientId,snapshot,null);
     }
     public InitialLoginFence.Checkpoint captureInitialLogin(String issuer) {
+        requireTrustedTime();
         return initialFence==null?null:initialFence.capture(issuer);
     }
     public LocalLoginHandle establishInitial(String httpSessionId,String issuer,UUID subject,String sid,
@@ -118,6 +122,7 @@ public final class SessionTokenCustody {
         uncommittedInitialResults.put(sourceId, recovery);
         try {
             Supplier<LocalLoginHandle> acceptance=() -> participating.execute(status -> {
+                requireTrustedTime();
                 var marker=mapper.shareMarker();if(marker==null || !generation.equals(marker.generation()))throw new SecurityStateException();
                 if (scopeRefused(new LogoutScope(issuer, registrationId, sid))) throw new SecurityStateException();
                 // Deadlines can expire while waiting for the current-generation marker.
@@ -186,6 +191,7 @@ public final class SessionTokenCustody {
     public <T> T withCurrentLogin(LocalLoginHandle handle, java.util.function.Function<SessionRow,T> operation) {
         if (!started) throw new SecurityStateException();
         return participating.execute(status -> {
+            requireTrustedTime();
             var marker=mapper.shareMarker();
             if (marker==null || !generation.equals(marker.generation())) throw new SecurityStateException();
             var login=active(handle); if(login==null) throw new SecurityStateException();
@@ -194,6 +200,35 @@ public final class SessionTokenCustody {
                 throw new SecurityStateException();
             }
             return result;
+        });
+    }
+
+    /** Own-management composition: the caller's SSO transaction owns commit; no nested REQUIRES_NEW. */
+    public <T>T withManagedSessions(LocalLoginHandle caller,UUID targetId,java.util.function.BiFunction<SessionRow,SessionRow,T> operation){
+        if(!started || !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new SecurityStateException();
+        requireTrustedTime();var marker=mapper.shareMarker();if(marker==null || !generation.equals(marker.generation()))throw new SecurityStateException();
+        var initial=mapper.managementOwnerSnapshot(caller.loginId());if(initial==null)throw new SecurityStateException();
+        if(!mapper.lockManagementSubject(initial.issuer(),initial.subject()))throw new SecurityStateException();
+        var ids=new java.util.TreeSet<UUID>();ids.add(caller.loginId());if(targetId!=null)ids.add(targetId);
+        var scopes=new java.util.TreeMap<String,LogoutScope>();
+        for(UUID id:ids){var scope=mapper.findLogoutScope(id);if(scope!=null)scopes.put(scope.issuer()+"\n"+scope.registrationId()+"\n"+scope.sid(),scope);}
+        var refused=new java.util.HashSet<LogoutScope>();for(var scope:scopes.values())if(scopeRefused(scope))refused.add(scope);
+        var rows=new java.util.HashMap<UUID,SessionRow>();for(UUID id:ids){var row=mapper.lockSession(id);if(row!=null)rows.put(id,row);}
+        var current=rows.get(caller.loginId());
+        if(!matches(current,caller) || !"ACTIVE".equals(current.state()) || invalidated.contains(caller.loginId()) || refused.contains(mapper.findLogoutScope(caller.loginId())))throw new SecurityStateException();
+        timeAuthority.before(current.idleExpiresAt());timeAuthority.before(current.absoluteExpiresAt());
+        var target=targetId==null?null:rows.get(targetId);
+        if(target!=null && (!target.issuer().equals(current.issuer()) || !target.subject().equals(current.subject()) || !target.processGeneration().equals(generation)))target=null;
+        T result=operation.apply(current,target);
+        if(!now().isBefore(current.idleExpiresAt()) || !now().isBefore(current.absoluteExpiresAt()))throw new SecurityStateException();
+        return result;
+    }
+    /** Must be called only inside withManagedSessions owning transaction after current authority/CAS. */
+    public void finishManaged(SessionRow target){
+        if(target==null || !generation.equals(target.processGeneration()) || !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new SecurityStateException();
+        finish(target,now());
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization(){
+            @Override public void afterCommit(){invalidated.add(target.loginId());}
         });
     }
 
@@ -305,7 +340,7 @@ public final class SessionTokenCustody {
                         finish(session, time);
                         return false;
                     }
-                    return !revoked && "ACTIVE".equals(session.state()) && !invalidated.contains(attempt.loginId())
+                    return trustedTime() && !revoked && "ACTIVE".equals(session.state()) && !invalidated.contains(attempt.loginId())
                             && generation.equals(marker.generation()) && saved != null
                             && saved.revision() == attempt.expectedRevision() + 1
                             && !mapper.hasPendingRefresh(attempt.loginId(), attempt.registrationId());
@@ -316,7 +351,7 @@ public final class SessionTokenCustody {
                 }
                 if (!("PENDING".equals(intent.state()) || "UNCERTAIN".equals(intent.state()))) throw new SecurityStateException();
                 Instant time = now();
-                boolean current = generation.equals(marker.generation()) && "PENDING".equals(intent.state())
+                boolean current = trustedTime() && generation.equals(marker.generation()) && "PENDING".equals(intent.state())
                         && !revoked && "ACTIVE".equals(session.state()) && !invalidated.contains(attempt.loginId())
                         && time.isBefore(session.idleExpiresAt()) && time.isBefore(session.absoluteExpiresAt());
                 var client = current ? mapper.lockClient(attempt.loginId(), attempt.registrationId()) : null;
@@ -325,6 +360,7 @@ public final class SessionTokenCustody {
                         && time.isBefore(session.idleExpiresAt()) && time.isBefore(session.absoluteExpiresAt());
                 if (current && client != null && client.revision() == attempt.expectedRevision()
                         && generation.equals(client.processGeneration())) {
+                    requireTrustedTime();
                     requireOne(mapper.replaceClient(attempt.loginId(), attempt.registrationId(),
                             attempt.expectedRevision(), encrypted));
                     requireOne(mapper.insertRefreshReceipt(attempt.attemptId(), receiptKeyId, resultDigest, "APPLIED", time));
@@ -490,6 +526,7 @@ public final class SessionTokenCustody {
     }
 
     private SessionRow active(LocalLoginHandle handle) {
+        requireTrustedTime();
         if (handle == null || !generation.equals(handle.processGeneration()) || invalidated.contains(handle.loginId())) {
             return null;
         }
@@ -507,6 +544,7 @@ public final class SessionTokenCustody {
             finish(session, time);
             return null;
         }
+        timeAuthority.before(session.idleExpiresAt());timeAuthority.before(session.absoluteExpiresAt());
         return invalidated.contains(session.loginId()) ? null : session;
     }
 
@@ -555,6 +593,8 @@ public final class SessionTokenCustody {
     }
 
     private Instant now() { return precision(clock.instant()); }
+    private boolean trustedTime(){return timeAuthority.ready();}
+    private void requireTrustedTime(){timeAuthority.instant();}
 
     private static Instant precision(Instant value) {
         if (value == null) throw new SecurityStateException();

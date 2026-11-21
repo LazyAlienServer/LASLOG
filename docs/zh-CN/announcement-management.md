@@ -1,5 +1,36 @@
 # 公告管理
 
+## T12 后端 API 与隔离验收
+
+隔离 T12 工作区包含真实公告 service/controller 与共享私有内容存储。这些 API 定义不是独立验收证据；实际编译/运行范围见下方“本地后端切片实际证据”。以下已接受政策仍是权威。用户于2026-11-18明确将安全事件手动延长保留、独立事件证据保留排除出V1，不再作为未决实现门槛。普通管理权不是受限历史调查权；已实现受审计调查只在既有授权、固定保留期限和父级删除边界内读取。前端页面/renderer、真人SSO及生产恢复仍独立验收。
+
+| 路由 | 合同 |
+| --- | --- |
+| `POST /api/v1/announcements` | 建草稿：`scopeKind` 为 `PLATFORM`/`SERVER`/`PROJECT`，可空 `scopeId`，`title`、`body`、`priority`、`requiresAck`、`visitorAdmission`、可空 `expiresAt`、`confirmed`。 |
+| `GET /api/v1/announcements/{id}` | 当前稳定详情和强表示 ETag，不混入调用者确认/权限；普通撤回详情不含标题、正文、修订标识。 |
+| `GET /api/v1/announcements` | 当前授权列表：`scopeKind`、可选 `scopeId`、`archived`、`limit`、`cursor`；精确分页语义仍待实现审阅/真实验收，不自动采用 common API proposal。 |
+| `GET /api/v1/announcements/{id}/authority`、`/draft` | 动态管理可用性与仅管理者可见草稿分别读取。 |
+| `POST /api/v1/announcements/{id}/commands` | 动作为 `SAVE_DRAFT`/`PUBLISH`/`CORRECT`/`PRESENTATION`/`ARCHIVE`/`RESTORE`/`WITHDRAW`；十进制字符串 `version`、`action`，可空 title/body/priority/expiry/explanation/revisionId，布尔 `requiresAck`/`visitorAdmission`/`notifyAudience`/`confirmed`。必需已检查强 `If-Match`；当前实现同时核 version 与表示 tag，任一旧值按 precondition 失败处理，不形成两套竞争 CAS 错误。 |
+| `PUT /api/v1/announcements/{id}/pin` | 十进制字符串 `version`、可空十进制字符串 `position`（1–3，空为取消）、`confirmed`、已检查 `If-Match`；同作用域容量必须串行。 |
+| `POST /api/v1/announcements/{id}/acknowledgements` | 精确 `revisionId`、`confirmed`，重新检查当前受众/当前需确认修订，不是页面阅读统计。 |
+| `GET/POST /api/v1/announcements/{id}/files` | GET 当前引用或管理者 `draft=true`；POST 原始 `application/octet-stream`，query 为 `fileName`/`mediaType`/十进制 `size`/`confirmed=true`。上传直接引用草稿；每修订最多10文件，单件20000000 SI字节/总计50000000 SI字节，不是所有历史库存总额，也没有作品 UNUSED TTL。 |
+| `GET/HEAD /api/v1/announcements/{id}/files/{fileId}/content` | 每次当前授权的私有二进制流，普通入口仅当前修订引用，不以不透明ID作bearer；实际socket Range/HEAD范围见本地后端切片证据。 |
+| `GET /api/v1/me/announcement-operations/{operationId}`、`/by-key` | 原操作主体回执，重新检查当前披露权；by-key使用原 `Idempotency-Key` header。 |
+| `GET /api/v1/announcements/{id}/acknowledgements` | 仅管理者分页读取当前需确认修订的当前受众：主体、已确认标记、可空确认时间；不是一般实名页面阅读或历史确认名单。 |
+| `GET /api/v1/announcements/{id}/acknowledgements/self` | 本人当前修订确认状态，与稳定详情/ETag及管理者受众名单分离。 |
+| `PUT /api/v1/announcements/{id}/draft/files` | 替换完整可编辑附件集合：十进制字符串 `version`、`fileIds` 数组、`confirmed`、精确详情 `If-Match`；提交纠正前不改已发布引用。 |
+| `DELETE /api/v1/announcements/{id}/draft` | 仅删除从未发布初始草稿：十进制字符串 `version`、`confirmed`、精确详情 `If-Match`；不是已发布内容独立永久删除。 |
+
+所有写入必需 `Idempotency-Key`、当前浏览器/Origin/CSRF和域权限。初始/单个纠正草稿直接持文件，提交冻结修订引用，取消必须只清理独占对象。共享存储沿用 `laslog.work.storage.root`/`id`、`.laslog-store-id` marker 和 FULL 恢复校验，但域引用/容量规则独立。common API 除明确采用的实现条目外仍是 proposal。
+
+新增冻结管理动作为 `CANCEL_DRAFT`：丢弃单个纠正草稿而非已发布修订，仅草稿独占对象可成为删除候选。从未发布初始草稿使用上述 DELETE 入口，不得把取消解释为静默删除已发布历史。物理清理由统一内容删除意图 owner 执行，保留历史引用阻止孤儿删除。具体已执行范围见下方证据，不由API定义本身暗示验收。
+
+共享 Tomcat 对拒绝正文采用**有限**drain预算 `max(配置作品库存quota,20000000)` 字节（当前50000000），使普通客户端提交20000001字节能读到完整413 `FILE_LIMIT_EXCEEDED`，而非并发写socket中止导致响应丢失。这只是传输清理，**没有提高公告上传限额**：单附件仍至多20000000字节、每修订50000000字节。超出有限transport envelope的正文可明确拒绝后受控关连接，仍在异步写入的客户端可能报transport abort；没有无限drain。原普通客户端失败证据保留，c1修复有同客户端独立窄回归，不等于整个域完成验收。
+
+### 本地后端切片实际证据
+
+固定 runtime-b2 真实 HTTP/PG18.4/私有FS覆盖当前授权生命周期、访客双门/项目三门、服务器作用域、置顶容量/并发、当前/旧确认竞态、1002隐藏行后分页、受限附件格式及精确修订容量。独立file-tail通过纠正取消/独占物理清理、旧版独占文件披露拒绝、从未发布草稿直接删除和必需audit/outbox失败回滚。runtime-c1随后以原普通客户端通过20000001字节拒绝窄回归（完整413，无Expect/IOException）；另136.98秒真实父root/独立最新ledger/旧DB+blob成套FULL恢复，清理到期撤回修订/确认且保无关作品。这些是不同固定runtime的实际观察，不是虚构一次全绿总套件。首失败、精确命令、实际执行/UP-TO-DATE、owned清理及边界保留在仓外 `AI-WORKSPACES/t12-t13-execution/t12-slice-final-status.md`。后续s1历史附件受限下载及调查成功/拒绝审计实证见 `AI-WORKSPACES/t12-t13-execution/delivery-status.md`；内容调查读取已经实现，不代表整个T15完成。2026-11-18决定将事件延期保留排除出V1。合成身份fixture不证明前端或生产恢复完成。
+
 ## 已确认边界
 
 - 公告是持久化的有作用域信息，且恰属于平台、受管服务器或项目之一。
@@ -63,11 +94,12 @@
 - 从未发布的草稿可直接删除，不进删除抑制台账。
 - 曾发布公告不能独立永久删除，只能归档或撤回。平台公告没有删除根。
 - 服务器/项目永久删除时，其公告、修订、附件和确认记录作为删除根后代删除，不单独建台账项，历史恢复不得复活。
-- 被替换修订和撤回内容最多受限保留两年，安全事件 hold 除外；到期后只保留不可复用标识、作用域、撤回时间、安全解释和审计引用，标题/正文/附件/受众数据移除。
+- 被替换修订及仅由其引用的附件，自被替换时起受限保留两年；撤回公告的原内容、修订及附件自撤回时起受限保留两年，到期自动清理。到期后仅保不可复用标识、作用域、撤回时间、安全解释和审计引用，移除原标题/正文/附件/受众数据。
 - 管理者不能仅凭管理权浏览旧/撤回内容；需审计或安全调查权限且自身被审计。
 - 恢复历史备份后先做保留对账和删除根抑制，再暴露公告，过期内容不得重新出现。
+- V1不在删除时判定安全证据，不提供安全事件手动延期保留，也不在父级永久删除后独立保留证据副本。调查、理由和访问审计不会续内容期限。既有明确授权的父级删除hold保持独立，不暂停按年龄的内容到期，也不建立独立证据保管。见[ADR-0031](adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md)。
 
 ## 审计与运维保留
 
-发布、纠正、优先级、置顶、到期、归档、恢复、撤回和确认要求变更均产生两年不可变管理审计；确认记录在当前版本和结束后两年内保留；通知投递记录保留 90 天，升级为安全事件时按更长策略。访问旧/撤回版本也审计两年。审计不能编辑或提前删除，保留到期由受控流程执行。
+发布、纠正、优先级、置顶、到期、归档、恢复、撤回和确认要求变更均产生两年不可变管理审计；确认记录在当前版本和结束后两年内保留；通知投递记录按共享投递及依赖安全规则保留90天，V1无提升为安全事件后的保留例外。访问旧/撤回版本也审计两年。审计不能编辑或提前删除，保留到期由受控流程执行。
 

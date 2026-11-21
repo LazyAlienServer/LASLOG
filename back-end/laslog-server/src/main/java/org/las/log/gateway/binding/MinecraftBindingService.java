@@ -28,10 +28,12 @@ public final class MinecraftBindingService {
         if(request==null || request.operationId()==null)invalid();
         return lifecycle.withObservedTime(()->identities.withCurrent(proof,null,()->{
             lock("minecraft-challenge-operation:"+proof.gatewayId()+":"+request.operationId());
+            lifecycle.currentTimeProofs();
             Connection connection=connection(id,proof.gatewayId());branch(connection,false);
+            if(connection.mode().equals("PREMIUM"))identity(connection);
             if(!connection.state().equals("AWAITING_CONFIRMATION"))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
             var repeated=mapper.byOperation(proof.gatewayId(),request.operationId());
-            if(repeated!=null){if(!repeated.connection().equals(id) || !Objects.equals(repeated.replaces(),request.replaceChallengeId()))throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);return offer(repeated,null);}
+            if(repeated!=null){if(!repeated.connection().equals(id) || !Objects.equals(repeated.replaces(),request.replaceChallengeId()))throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);lifecycle.currentChallenge(repeated.id());return offer(repeated,null);}
             if(mapper.operationChallenge(proof.gatewayId(),request.operationId())!=null)throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);
             var pending=mapper.pending(id);
             if(request.replaceChallengeId()==null){if(pending!=null)throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
@@ -55,25 +57,30 @@ public final class MinecraftBindingService {
         var gateway=gateways.share(initial.gateway());if(gateway==null || !gateway.state().equals("ACTIVE"))throw new ApiException(ApiErrorCode.CONNECTION_ENDED);
         var physical=login.lockNative(initial.gateway(),initial.handle());var current=login.connection(id);
         if(physical==null || physical.endedAt()!=null || current==null || current.state().equals("ENDED") || !now().isBefore(current.expiresAt()))throw new ApiException(ApiErrorCode.CONNECTION_ENDED);
+        if(current.state().equals("AWAITING_CONFIRMATION"))lifecycle.currentAttempt(current.attempt());
         return current;
     }
     /** Lock ordering: physical -> name(for legacy) -> identity. Caller owns platform/gateway gates. */
     public Long branch(Connection connection,boolean establish){
         var attempt=login.attempt(connection.attempt());if(attempt==null)throw new ApiException(ApiErrorCode.CONNECTION_ENDED);
         if(attempt.method().equals("UUID_HINT"))return null;
+        var stored=mapper.connectionBinding(connection.id());if(connection.state().equals("IDENTITY_CONFIRMED") && mapper.preservedRoute(connection.id()))return stored.routeGeneration();
         lock("minecraft-route:"+attempt.nameKey());var route=login.route(attempt.nameKey());
+        if(!connection.state().equals("IDENTITY_CONFIRMED") && !mapper.legacyAttemptCurrent(attempt.id()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         var confirmed=mapper.connectionBinding(connection.id());
         Long expected=confirmed!=null && confirmed.routeGeneration()!=null?confirmed.routeGeneration():attempt.routeGeneration();
         if(expected!=null){if(route==null || route.generation()!=expected || !route.mode().equals(connection.mode()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);return route.generation();}
         if(route!=null)throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         if(attempt.window()!=null){var window=login.window(attempt.nameKey());if(window==null || !window.id().equals(attempt.window()) || !now().isBefore(window.expiresAt()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
-        if(establish){require(mapper.establishRoute(attempt.nameKey(),connection.mode()));mapper.clearWindow(attempt.nameKey());if(login.window(attempt.nameKey())!=null)unavailable();return 1L;}
+        if(establish){Long generation=mapper.establishLegacyRoute(attempt.nameKey(),connection.mode());if(generation==null)unavailable();mapper.clearWindow(attempt.nameKey());if(login.window(attempt.nameKey())!=null)unavailable();return generation;}
         return null;
     }
-    public Link identity(Connection connection){lock("minecraft-identity:"+connection.mode()+":"+connection.uuid());return mapper.active(connection.mode(),connection.uuid());}
+    public Link identity(Connection connection){lock("minecraft-identity:"+connection.mode()+":"+connection.uuid());if(connection.mode().equals("PREMIUM")){var cutoff=mapper.latestPremiumRelease(connection.uuid());var attempt=login.attempt(connection.attempt());if(attempt==null || cutoff!=null && !attempt.issuedAt().isAfter(cutoff))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}return mapper.active(connection.mode(),connection.uuid());}
     public String routeEffect(Connection connection){var attempt=login.attempt(connection.attempt());return attempt.method().equals("UUID_HINT")?"NO_COMPATIBILITY_WRITE":attempt.routeGeneration()==null?"ESTABLISH_MISSING_ROUTE":"CHECK_EXISTING_ROUTE";}
     public void live(Challenge challenge,Connection connection){
+        lifecycle.currentChallenge(challenge.id());
         if(!now().isBefore(challenge.expiresAt()))throw new ApiException(ApiErrorCode.CHALLENGE_EXPIRED);
+        lifecycle.proofBefore(challenge.expiresAt());
         if(!challenge.connection().equals(connection.id()) || !challenge.gateway().equals(connection.gateway()) || !challenge.handle().equals(connection.handle())
             || !challenge.mode().equals(connection.mode()) || !challenge.name().equals(connection.name()) || !challenge.purpose().equals(connection.requirement()))unavailable();
         connection(connection.id(),connection.gateway());

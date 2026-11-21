@@ -78,6 +78,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "laslog.sso-session-adapters.absolute-lifetime=PT180S",
         "laslog.sso-refresh.enabled=true", "laslog.sso-refresh.timeout=PT2S"})
 @Testcontainers(disabledWithoutDocker = true)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class CustodySdkRefreshIntegrationTest {
     @Container @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18.4-alpine");
@@ -108,7 +109,6 @@ class CustodySdkRefreshIntegrationTest {
         SecurityContextHolder.clearContext();
         jdbc.sql("TRUNCATE laslog.local_password_reauthentication,laslog.session_refresh_result_receipts,laslog.token_revocation_jobs,laslog.session_token_refresh_intents,"
                 + "laslog.session_authorized_clients,laslog.local_login_sessions").update();
-        clock.time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         httpExecutor = java.util.concurrent.Executors.newCachedThreadPool();
         server.setExecutor(httpExecutor);
@@ -521,7 +521,7 @@ class CustodySdkRefreshIntegrationTest {
         try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             var refresh = executor.submit(() -> refresher.refresh(auth, request, new MockHttpServletResponse()));
             await(entered);
-            new SessionTokenCustody(mapper, cipher, transactions, clock).start();
+            new SessionTokenCustody(mapper,cipher,transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos())).start();
             release.countDown();
             assertThatThrownBy(() -> refresh.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(OAuth2AuthorizationException.class);
         }
@@ -582,7 +582,7 @@ class CustodySdkRefreshIntegrationTest {
         if (!latch.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("fixture wait expired");
     }
     static final class MutableClock extends Clock {
-        volatile Instant time = Instant.now();
+        volatile Instant time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         @Override public ZoneId getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() { return time; }
@@ -604,8 +604,9 @@ class CustodySdkRefreshIntegrationTest {
     @Import({CustodySessionAdapterConfiguration.class, CustodyRefreshConfiguration.class, FixedSdkConfigurationImport.class})
     static class Fixture {
         @Bean(name = "custodySessionClock") MutableClock clock() { return new MutableClock(); }
-        @Bean(initMethod = "start") SessionTokenCustody fixtureCustody(SessionCustodyMapper mapper, PlatformTransactionManager tm, MutableClock clock) {
-            return new SessionTokenCustody(mapper, new TokenSnapshotCipher("fixture", Map.of("fixture", new byte[32])), tm, clock);
+        @Bean @org.springframework.context.annotation.Primary org.las.log.time.TimeAuthority sdkTime(MutableClock clock){return new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos());}
+        @Bean(initMethod = "start") SessionTokenCustody fixtureCustody(SessionCustodyMapper mapper, PlatformTransactionManager tm, org.las.log.time.TimeAuthority authority) {
+            return new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture", Map.of("fixture", new byte[32])),tm,authority);
         }
         @Bean Registrations registrations() { var value = new Registrations(); value.set("https://auth.example/oauth2/token"); return value; }
         @Bean LasSsoRevocationTaskSink sink() { return (registration, token, hint) -> { }; }

@@ -12,7 +12,7 @@ public class OnboardingArtifactGuard {
     @Bean Object requireOnboardingArtifact(Environment environment) {
         if(!environment.getProperty("laslog.bff.enabled",Boolean.class,false)
                 || !ClassUtils.isPresent("org.las.log.platform.entry.EntryRuntimeConfiguration",ClassUtils.getDefaultClassLoader())) {
-            throw new IllegalStateException("Onboarding requires the opt-in BFF artifact and configured identity/access gates");
+            throw new IllegalStateException("Onboarding requires the complete application and configured identity/access gates");
         }
         return new Object();
     }

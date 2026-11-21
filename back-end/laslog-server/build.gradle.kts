@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.jar.JarFile
 
 plugins {
     alias(libs.plugins.spring.boot)
@@ -18,7 +19,7 @@ dependencyManagement {
     }
 }
 
-// Resolve the library in an isolated probe; do not auto-configure an unfinished OIDC integration.
+// Complete application dependency graph; core/host classpaths remain independent of the SDK.
 val ssoStarterProbe = configurations.create("ssoStarterProbe") {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -29,12 +30,7 @@ val ssoStarterProbe = configurations.create("ssoStarterProbe") {
         attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
         attribute(org.gradle.api.attributes.java.TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
     }
-    // Included source is locked by its owning SSO build; its substituted module isn't an artifact.
-    if (providers.gradleProperty("lasSsoSourceBuild").isPresent) {
-        resolutionStrategy.deactivateDependencyLocking()
-    } else {
-        resolutionStrategy.activateDependencyLocking()
-    }
+    resolutionStrategy.activateDependencyLocking()
 }
 
 dependencies {
@@ -48,26 +44,11 @@ val compileSsoSdkProbe = tasks.register<JavaCompile>("compileSsoSdkProbe") {
     destinationDirectory = layout.buildDirectory.dir("classes/ssoSdkProbe")
 }
 
-// Staged SDK adapters are exercised against the fixed delivery without loading the starter
-// in the foundation application. W04 will explicitly wire the accepted runtime slice.
+// Compile existing application adapters once, outside the core used by the non-Web host tool.
 val ssoAdaptersOutput = layout.buildDirectory.dir("classes/ssoAdapters")
 val ssoAdapterTestsOutput = layout.buildDirectory.dir("classes/ssoAdapterTest")
-val bffRuntime = providers.gradleProperty("lasSsoBffRuntime").map(String::toBoolean).getOrElse(false)
 val ssoRuntimeOutput = layout.buildDirectory.dir("classes/ssoRuntime")
 val ssoRuntimeTestsOutput = layout.buildDirectory.dir("classes/ssoRuntimeTest")
-if (bffRuntime) {
-    require(!providers.gradleProperty("lasSsoSourceBuild").isPresent) { "BFF runtime requires the reviewed artifact delivery" }
-    sourceSets.main { java.srcDirs("src/ssoAdapters/java", "src/ssoRuntime/java") }
-    dependencies {
-        implementation(platform("org.springframework.security:spring-security-bom:${libs.versions.spring.security.get()}"))
-        implementation("org.las:las-sso-spring-boot-starter:${libs.versions.las.sso.starter.get()}")
-    }
-    tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
-        dependsOn("verifySsoStarterDependency")
-        archiveClassifier = "bff"
-    }
-    tasks.named<Jar>("jar") { archiveClassifier = "bff-plain" }
-}
 val compileSsoAdapters = tasks.register<JavaCompile>("compileSsoAdapters") {
     dependsOn(tasks.named("classes"))
     source("src/ssoAdapters/java")
@@ -97,6 +78,18 @@ val compileSsoRuntime = tasks.register<JavaCompile>("compileSsoRuntime") {
     classpath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoStarterProbe)
     destinationDirectory = ssoRuntimeOutput
 }
+val applicationClasspath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoRuntimeOutput, ssoStarterProbe)
+tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    dependsOn(compileSsoRuntime, tasks.named("verifySsoStarterDependency"))
+    mainClass = "org.las.log.LasLogApplication"
+    classpath(applicationClasspath)
+}
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    dependsOn(compileSsoRuntime, tasks.named("verifySsoStarterDependency"))
+    mainClass = "org.las.log.LasLogApplication"
+    classpath = applicationClasspath
+}
+tasks.named<Jar>("jar") { archiveClassifier = "core" }
 val hostToolOutput = layout.buildDirectory.dir("classes/hostTool")
 val compileHostTool = tasks.register<JavaCompile>("compileHostTool") {
     dependsOn(tasks.named("classes"))
@@ -112,7 +105,6 @@ tasks.register<org.springframework.boot.gradle.tasks.bundling.BootJar>("hostTool
     targetJavaVersion = JavaVersion.VERSION_21
     mainClass = "org.las.log.platform.recovery.host.PlatformHostApplication"
     classpath(files(hostToolOutput, sourceSets.main.get().output, configurations.runtimeClasspath))
-    doFirst { check(!bffRuntime) { "Build hostToolJar separately without lasSsoBffRuntime" } }
 }
 val hostToolTestsOutput = layout.buildDirectory.dir("classes/hostToolTest")
 val compileHostToolTests = tasks.register<JavaCompile>("compileHostToolTests") {
@@ -137,7 +129,7 @@ val compileSsoRuntimeTests = tasks.register<JavaCompile>("compileSsoRuntimeTests
 }
 tasks.register<Test>("verifySsoBffRuntime") {
     group = "verification"
-    description = "Verify opt-in BFF chain/CSRF/session routes and bounded jobs against the fixed SDK"
+    description = "Verify complete application BFF chain/CSRF/session routes and bounded jobs against the fixed SDK"
     dependsOn(compileSsoRuntimeTests, tasks.named("verifySsoStarterDependency"))
     inputs.property("ssoMetadataMode", providers.gradleProperty("lasSsoPomOnly").orElse("false"))
     testClassesDirs = files(ssoRuntimeTestsOutput)
@@ -156,7 +148,7 @@ tasks.register<Test>("verifyGatewayNativeFlow") {
     description = "Exercise real gateway login HTTP/PG with the opt-in exact native proxy and main plugin client"
     testClassesDirs = gatewayNativeTest.output.classesDirs
     classpath = gatewayNativeTest.runtimeClasspath
-    systemProperty("laslog.native.pluginRoot", layout.projectDirectory.dir("../../../LASVCPlugin").asFile.absolutePath)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
     providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
     providers.gradleProperty("laslogNativeMode").orNull?.let { systemProperty("laslog.native.mode", it) }
 }
@@ -179,7 +171,7 @@ tasks.register<Test>("verifyGatewayBrowserNativeFlow") {
     testClassesDirs = files(gatewayBrowserTestsOutput)
     classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
         configurations.testRuntimeClasspath, ssoStarterProbe)
-    systemProperty("laslog.native.pluginRoot", layout.projectDirectory.dir("../../../LASVCPlugin").asFile.absolutePath)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
     providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
     providers.gradleProperty("laslogBrowserNativeMode").orNull?.let { systemProperty("laslog.browser.mode", it) }
@@ -193,7 +185,7 @@ tasks.register<Test>("verifyGatewayTransferNativeFlow") {
     testClassesDirs = files(gatewayBrowserTestsOutput)
     classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
         configurations.testRuntimeClasspath, ssoStarterProbe)
-    systemProperty("laslog.native.pluginRoot", layout.projectDirectory.dir("../../../LASVCPlugin").asFile.absolutePath)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
     systemProperty("laslog.transfer.mode", providers.gradleProperty("laslogTransferNativeMode").orElse("all").get())
     providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
@@ -207,7 +199,7 @@ tasks.register<Test>("verifyGatewayClosureRecovery") {
     testClassesDirs = files(gatewayBrowserTestsOutput)
     classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
         configurations.testRuntimeClasspath, ssoStarterProbe)
-    systemProperty("laslog.native.pluginRoot", layout.projectDirectory.dir("../../../LASVCPlugin").asFile.absolutePath)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
     systemProperty("laslog.recovery.mode", providers.gradleProperty("laslogClosureRecoveryMode").orElse("all").get())
     providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
@@ -221,7 +213,7 @@ tasks.register<Test>("verifyGatewayNaturalExpiry") {
     testClassesDirs = files(gatewayBrowserTestsOutput)
     classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
         configurations.testRuntimeClasspath, ssoStarterProbe)
-    systemProperty("laslog.native.pluginRoot", layout.projectDirectory.dir("../../../LASVCPlugin").asFile.absolutePath)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
     systemProperty("laslog.expiry.mode", providers.gradleProperty("laslogNaturalExpiryMode").orElse("all").get())
     providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
@@ -235,27 +227,40 @@ tasks.register<Test>("verifyGatewayConfiguredEntry") {
     testClassesDirs = files(gatewayBrowserTestsOutput)
     classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
         configurations.testRuntimeClasspath, ssoStarterProbe)
-    systemProperty("laslog.native.pluginRoot", layout.projectDirectory.dir("../../../LASVCPlugin").asFile.absolutePath)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
     systemProperty("laslog.configured.mode", providers.gradleProperty("laslogConfiguredEntryMode").orElse("all").get())
+    providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
+    providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
+}
+
+tasks.register<Test>("verifyOfflineReleaseNativeFlow") {
+    group = "verification"
+    description = "Verify exact OFFLINE owner release, physical native closure and held old-generation rejection"
+    dependsOn(compileGatewayBrowserTests, tasks.named("verifySsoStarterDependency"))
+    outputs.upToDateWhen { false }
+    inputs.file("src/gatewayBrowserTest/resources/browser-native.properties")
+    testClassesDirs = files(gatewayBrowserTestsOutput)
+    classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
+        configurations.testRuntimeClasspath, ssoStarterProbe)
+    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
+    systemProperty("laslog.offline.mode", providers.gradleProperty("laslogOfflineNativeMode").orElse("all").get())
     providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
 }
 
 tasks.register("verifySsoStarterDependency") {
     group = "verification"
-    description = "Resolve a configured starter artifact/source build without enabling its runtime auto-configuration"
+    description = "Verify reviewed SDK bytes and dependency alignment on the actual application and core classpaths"
     dependsOn(compileSsoSdkProbe)
     doLast {
         val artifacts = ssoStarterProbe.resolvedConfiguration.resolvedArtifacts
         val starter = artifacts.singleOrNull { it.moduleVersion.id.group == "org.las" &&
             it.moduleVersion.id.name == "las-sso-spring-boot-starter" }
         check(starter != null && starter.file.isFile) { "Expected exactly one starter JAR" }
-        if (!providers.gradleProperty("lasSsoSourceBuild").isPresent) {
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(starter.file.readBytes()).joinToString("") { "%02x".format(it) }
-            check(digest == "7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32") {
-                "Starter bytes do not match the reviewed development delivery"
-            }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(starter.file.readBytes()).joinToString("") { "%02x".format(it) }
+        check(starter.moduleVersion.id.version == "0.1.0-dev.20261007.1" && digest == "7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32") {
+            "Starter version/bytes do not match the reviewed development delivery"
         }
         val expected = mapOf("org.springframework.boot" to "4.1.1",
             "org.springframework.security" to "7.1.1", "org.springframework" to "7.0.9",
@@ -270,8 +275,66 @@ tasks.register("verifySsoStarterDependency") {
                 }
             }
         }
-        logger.lifecycle("Verified starter {} on the isolated dependency probe", starter.moduleVersion.id)
+        logger.lifecycle("Verified starter {} on the complete application distribution classpath", starter.moduleVersion.id)
     }
+}
+
+tasks.register("verifyApplicationDistribution") {
+    group = "verification"
+    description = "Verify executable application and isolated host-tool artifact contracts"
+    dependsOn(tasks.named("bootJar"), tasks.named("hostToolJar"))
+    doLast {
+        val application = tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar").get().archiveFile.get().asFile
+        val host = tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("hostToolJar").get().archiveFile.get().asFile
+        for ((artifact, isApplication) in listOf(application to true, host to false)) {
+            JarFile(artifact).use { jar ->
+                val entries = jar.entries().asSequence().map { it.name }.toSet()
+                check(("BOOT-INF/classes/org/las/log/identity/bff/BffRuntimeConfiguration.class" in entries) == isApplication) { "BFF packaging differs: ${artifact.name}" }
+                check(entries.any { it.startsWith("BOOT-INF/lib/las-sso-spring-boot-starter-") } == isApplication) { "SDK packaging differs: ${artifact.name}" }
+                check(entries.any { it.startsWith("BOOT-INF/lib/spring-security-oauth2-") } == isApplication) { "OAuth2 packaging differs: ${artifact.name}" }
+                check(("BOOT-INF/classes/org/las/log/platform/recovery/host/PlatformHostApplication.class" in entries) == !isApplication) { "Host entrypoint packaging differs: ${artifact.name}" }
+                check(entries.none { it.endsWith("Test.class") || it.contains("/__fixture/") || it.contains("/ssoSdkProbe/") || it.contains("/w08login/") }) { "Test/probe fixture leaked: ${artifact.name}" }
+                check(jar.manifest.mainAttributes.getValue("Start-Class") == if (isApplication) "org.las.log.LasLogApplication" else "org.las.log.platform.recovery.host.PlatformHostApplication") { "Wrong executable entrypoint: ${artifact.name}" }
+            }
+        }
+    }
+}
+
+val compileDistributionTests = tasks.register<JavaCompile>("compileDistributionTests") {
+    dependsOn(tasks.named("testClasses"))
+    source("src/distributionTest/java")
+    classpath = files(sourceSets.main.get().output, configurations.testCompileClasspath)
+    destinationDirectory = layout.buildDirectory.dir("classes/distributionTest")
+}
+tasks.register<Test>("verifyApplicationStartup") {
+    group = "verification"
+    description = "Run default executable and bootRun with disposable PostgreSQL and fail-closed configuration cases"
+    dependsOn(compileDistributionTests, tasks.named("verifyApplicationDistribution"))
+    testClassesDirs = files(compileDistributionTests.flatMap { it.destinationDirectory })
+    classpath = files(testClassesDirs, sourceSets.main.get().output, configurations.testRuntimeClasspath)
+    outputs.upToDateWhen { false }
+    systemProperty("laslog.distribution.jar", tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar").flatMap { it.archiveFile }.get().asFile.absolutePath)
+    systemProperty("laslog.distribution.repository", providers.gradleProperty("lasSsoArtifactRepository").orElse("").get())
+    systemProperty("laslog.distribution.fixture-classpath", files(compileDistributionTests.flatMap { it.destinationDirectory }, applicationClasspath, configurations.testRuntimeClasspath).asPath)
+}
+
+val compileHumanBrowserTests = tasks.register<JavaCompile>("compileHumanBrowserTests") {
+    dependsOn(compileSsoRuntime, tasks.named("testClasses"))
+    source("src/humanBrowserTest/java")
+    classpath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoRuntimeOutput, configurations.testCompileClasspath, ssoStarterProbe)
+    destinationDirectory = layout.buildDirectory.dir("classes/humanBrowserTest")
+}
+tasks.register<Test>("verifyHumanBrowserFlow") {
+    group = "verification"
+    description = "Run explicit real human API/PG and generated-static browser acceptance without native/plugin processes"
+    dependsOn(compileHumanBrowserTests, tasks.named("verifySsoStarterDependency"))
+    outputs.upToDateWhen { false }
+    inputs.file("src/humanBrowserTest/resources/human-browser.properties")
+    testClassesDirs = files(compileHumanBrowserTests.flatMap { it.destinationDirectory })
+    classpath = files(testClassesDirs, sourceSets.main.get().output, sourceSets.test.get().output, ssoAdaptersOutput, ssoRuntimeOutput, configurations.testRuntimeClasspath, ssoStarterProbe)
+    systemProperty("laslog.human.mode", providers.gradleProperty("laslogHumanBrowserMode").orElse("T01").get())
+    systemProperty("laslog.human.projectRoot", layout.projectDirectory.dir("../..").asFile.absolutePath)
+    providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.human.node", it) }
 }
 
 java {
@@ -289,6 +352,8 @@ dependencies {
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.flyway.postgresql)
+    implementation(libs.commonmark)
+    implementation(libs.imageio.webp)
     runtimeOnly(libs.postgresql)
 
     testImplementation(libs.spring.boot.starter.test)
@@ -302,11 +367,14 @@ dependencies {
 
 dependencyLocking {
     lockAllConfigurations()
-    lockFile = file(if (bffRuntime) "gradle-bff.lockfile" else "gradle.lockfile")
 }
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+}
+
+tasks.named("check") {
+    dependsOn("verifySsoSessionAdapters", "verifySsoBffRuntime", "verifyHostTool", "verifyApplicationDistribution", "verifyApplicationStartup")
 }
 
 tasks.withType<JavaCompile>().configureEach {

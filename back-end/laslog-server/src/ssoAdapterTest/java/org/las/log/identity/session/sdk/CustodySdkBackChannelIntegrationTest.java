@@ -69,6 +69,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "laslog.sso-backchannel.lease=PT5S", "laslog.sso-backchannel.replay-retention=PT10M",
         "laslog.sso-backchannel.sid-retention=PT10M"})
 @Testcontainers(disabledWithoutDocker = true)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class CustodySdkBackChannelIntegrationTest {
     @Container @ServiceConnection static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18.4-alpine");
     @Autowired ApplicationContext context;
@@ -91,7 +92,6 @@ class CustodySdkBackChannelIntegrationTest {
         SecurityContextHolder.clearContext();
         jdbc.sql("TRUNCATE laslog.local_password_reauthentication,laslog.oidc_logout_replay,laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,"
                 + "laslog.token_revocation_jobs,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions").update();
-        clock.time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         decoder.verifier = null;
         mvc = MockMvcBuilders.standaloneSetup(context.getBean("lasSsoBackChannelLogoutController")).build();
     }
@@ -211,7 +211,7 @@ class CustodySdkBackChannelIntegrationTest {
     void restartPreservesSidBarrierAndReplaySuccessButNeverBrowserLogin() {
         var local = login("restart", UUID.randomUUID());
         replay.process(ISSUER, "restart-jti", DIGEST, deadline(), () -> sessions.invalidate("restart", null));
-        var next = new SessionTokenCustody(mapper, new TokenSnapshotCipher("fixture", Map.of("fixture", new byte[32])), transactions, clock);
+        var next = new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture", Map.of("fixture", new byte[32])),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));
         next.start();
         assertThat(local.session.isInvalid()).isTrue();
         assertThat(jdbc.sql("SELECT revoked_until > :now FROM laslog.oidc_session_logout_guards")
@@ -508,7 +508,7 @@ class CustodySdkBackChannelIntegrationTest {
     }
     private static MockHttpServletRequest request(MockHttpSession session) { var req = new MockHttpServletRequest(); req.setSession(session); return req; }
     static class MutableClock extends Clock {
-        volatile Instant time = Instant.now();
+        volatile Instant time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         @Override public ZoneId getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() { return time; }
@@ -521,8 +521,9 @@ class CustodySdkBackChannelIntegrationTest {
     @Import({CustodySessionAdapterConfiguration.class, CustodyBackChannelConfiguration.class, FixedSdkConfigurationImport.class})
     static class Fixture {
         @Bean(name="custodySessionClock") MutableClock clock() { return new MutableClock(); }
-        @Bean(initMethod="start") SessionTokenCustody fixtureCustody(SessionCustodyMapper mapper, PlatformTransactionManager tm, MutableClock clock) {
-            return new SessionTokenCustody(mapper, new TokenSnapshotCipher("fixture", Map.of("fixture", new byte[32])), tm, clock);
+        @Bean @org.springframework.context.annotation.Primary org.las.log.time.TimeAuthority sdkTime(MutableClock clock){return new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos());}
+        @Bean(initMethod="start") SessionTokenCustody fixtureCustody(SessionCustodyMapper mapper, PlatformTransactionManager tm, org.las.log.time.TimeAuthority authority) {
+            return new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture", Map.of("fixture", new byte[32])),tm,authority);
         }
         @Bean ClientRegistrationRepository registrations() {
             return new InMemoryClientRegistrationRepository(ClientRegistration.withRegistrationId("las-sso")

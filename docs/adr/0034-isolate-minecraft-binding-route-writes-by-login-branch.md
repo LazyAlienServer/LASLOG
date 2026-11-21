@@ -4,6 +4,10 @@ status: accepted
 
 # Isolate Minecraft binding route writes by login branch
 
+2026-11-20 [V65](../t17-legacy-route-governance-contract.md) adds the explicit human governance exception to ordinary first-binding-only writes: platform CLEAR/explicit SWITCH, durable missing/present revision, old pending-proof refusal and exact confirmed-route preservation. UUID_HINT and binding/eligibility/SSO fences remain unchanged; both actions clear residual window but do not open one. No admin identity-binding CRUD is added.
+
+2026-11-19/V64 [PREMIUM release](../t17-premium-identity-release-contract.md) does not write compatibility routes/windows in either branch. Its exact PREMIUM UUID latest RELEASED cutoff rejects pre-release stored-attempt proof at register/challenge consumption, preserving fresh new-generation binding without reusing prior owner consent. It does not change the branch rules below, OFFLINE behavior or undecided legacy management/retry policies.
+
 On 2026-10-27 the user explicitly accepted ADR-0021's previously proposed state-write policy:
 
 - UUID_HINT binding/current-owner confirmation never creates,overwrites or invalidates compatibility name routes/windows. An opposite compatibility route is not a denial of that branch's identity ownership.

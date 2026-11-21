@@ -21,13 +21,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix = "laslog.sso-backchannel", name = "enabled", havingValue = "true")
 public class CustodyBackChannelConfiguration {
     @Bean LogoutReplayCustody logoutReplayCustody(LogoutReplayMapper mapper, PlatformTransactionManager transactions,
-            CustodyBackChannelProperties policy, @Qualifier("custodySessionClock") ObjectProvider<Clock> clock,
+            CustodyBackChannelProperties policy,org.las.log.time.TimeAuthority time,
             CustodySessionAdapterProperties session) {
         if (policy.replayRetention().compareTo(session.absoluteLifetime()) < 0
                 || policy.sidRetention().compareTo(session.absoluteLifetime().plus(Duration.ofMinutes(3))) < 0) {
             throw new SecurityStateException();
         }
-        return new LogoutReplayCustody(mapper, transactions, clock.getIfAvailable(Clock::systemUTC), policy.lease(), policy.replayRetention());
+        return new LogoutReplayCustody(mapper,transactions,time.safetyClock(),policy.lease(),policy.replayRetention());
     }
     @Bean CustodyLogoutReplayStore custodyLogoutReplayStore(LogoutReplayCustody replay,
             ClientRegistrationRepository registrations, LasSsoClientProperties sdk) {
@@ -36,8 +36,8 @@ public class CustodyBackChannelConfiguration {
     }
     @Bean CustodyBackChannelSessionStore custodyBackChannelSessionStore(SessionTokenCustody custody,
             CustodyAuthorizedClientRepository clients, ClientRegistrationRepository registrations, LasSsoClientProperties sdk,
-            CustodyBackChannelProperties policy, @Qualifier("custodySessionClock") ObjectProvider<Clock> clock) {
-        return new CustodyBackChannelSessionStore(custody, clients, registrations.findByRegistrationId(sdk.registrationId())
-                .getProviderDetails().getIssuerUri(), sdk.registrationId(), policy, clock.getIfAvailable(Clock::systemUTC));
+            CustodyBackChannelProperties policy,org.las.log.time.TimeAuthority time) {
+        return new CustodyBackChannelSessionStore(custody,clients,registrations.findByRegistrationId(sdk.registrationId())
+                .getProviderDetails().getIssuerUri(),sdk.registrationId(),policy,time.safetyClock());
     }
 }

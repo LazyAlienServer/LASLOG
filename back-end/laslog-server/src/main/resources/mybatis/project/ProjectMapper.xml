@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectMapper">
+    <resultMap id="project" type="org.las.log.project.ProjectMapper$Row"><constructor>
+        <arg column="project_id" javaType="java.util.UUID"/><arg column="lifecycle" javaType="java.lang.String"/><arg column="visibility" javaType="java.lang.String"/>
+        <arg column="visitor_admission" javaType="_boolean"/><arg column="management_version" javaType="_long"/><arg column="owner_set_version" javaType="_long"/>
+        <arg column="suspension_imposed" javaType="_boolean"/><arg column="suspension_until" javaType="java.time.Instant"/><arg column="created_at" javaType="java.time.Instant"/>
+        <arg column="archive_reason" javaType="java.lang.String"/>
+        <arg column="name" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <resultMap id="access" type="org.las.log.project.ProjectMapper$Access"><constructor>
+        <idArg column="project_id" javaType="java.util.UUID"/>
+        <arg resultMap="project" javaType="org.las.log.project.ProjectMapper$Row"/>
+        <arg column="is_owner" javaType="_boolean"/><arg column="is_member" javaType="_boolean"/><arg column="is_administrator" javaType="_boolean"/>
+        <arg column="member_manage" javaType="_boolean"/><arg column="readable" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="authority_until" javaType="java.time.Instant"/>
+        <arg column="profile_update" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="member" type="org.las.log.project.ProjectQueryService$Member"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="membership_id" javaType="java.util.UUID"/><arg column="joined_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="proofJoins">
+        CROSS JOIN LATERAL(SELECT #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=p.project_id AND o.principal_id=#{principal}) AS is_owner,
+          #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=p.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL) AS is_member,
+          p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}) AS suspended) relation
+        LEFT JOIN LATERAL(SELECT true AS present,a.expires_at FROM laslog.project_administrator_assignments a WHERE relation.is_member AND a.project_id=p.project_id AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})) administrator ON true
+        CROSS JOIN LATERAL(SELECT count(*)&gt;0 AS present,CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS expires_at FROM laslog.visitor_access_assignments v WHERE v.principal_id=#{principal} AND v.scope_type='PROJECT' AND v.scope_id=p.project_id AND v.capability='project.content.read' AND v.state='ACTIVE' AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})) visitor
+        CROSS JOIN LATERAL(SELECT #{platformAdmin} OR relation.is_owner OR (#{platformMember} AND (p.visibility='MEMBER_VISIBLE' OR relation.is_member)) AS base_read,
+          relation.is_owner OR (COALESCE(administrator.present,false) AND EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=p.project_id AND c.capability='project.member.manage')) AS member_manage,
+          relation.is_owner OR (COALESCE(administrator.present,false) AND EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=p.project_id AND c.capability='project.profile.update')) AS profile_update) base
+        CROSS JOIN LATERAL(SELECT (NOT relation.suspended OR relation.is_owner OR #{platformAdmin}) AND (base.base_read OR (p.visitor_admission AND visitor.present)) AS readable,
+          LEAST(CASE WHEN COALESCE(administrator.present,false) THEN administrator.expires_at END,CASE WHEN NOT base.base_read AND p.visitor_admission AND visitor.present THEN visitor.expires_at END) AS authority_until) proof
+    </sql>
+    <sql id="proofFields">p.*,relation.is_owner,relation.is_member,COALESCE(administrator.present,false) AS is_administrator,base.member_manage,base.profile_update,proof.readable,relation.suspended,proof.authority_until</sql>
+    <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/> WHERE p.project_id=#{id} FOR SHARE OF p</select>
+    <select id="list" resultMap="access" useCache="false">
+        SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/>
+        WHERE proof.readable
+          <if test="relationship == 'MANAGEABLE'">AND (#{platformAdmin} OR relation.is_owner OR COALESCE(administrator.present,false))</if>
+          <if test="relationship == 'MINE'">AND (relation.is_member OR relation.is_owner)</if>
+          <if test="lastTime != null">AND (p.created_at,p.project_id)&lt;(#{lastTime},#{lastId})</if>
+        ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p
+    </select>
+    <select id="members" resultMap="member" useCache="false">SELECT principal_id,membership_id,joined_at FROM laslog.project_memberships WHERE project_id=#{id} AND ended_at IS NULL <if test="after != null">AND principal_id&gt;#{after}</if> ORDER BY principal_id LIMIT #{limit}</select>
+</mapper>

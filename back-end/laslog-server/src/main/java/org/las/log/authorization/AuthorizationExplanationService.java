@@ -27,6 +27,12 @@ public final class AuthorizationExplanationService {
     private final VisitorAssignmentService visitors;private final SsoAccessObservationService access;private final SessionTokenCustody sessions;
     private final String issuer;private final Clock clock;private final TransactionTemplate auditTx;
     private final DomainAuthorityRegistry domains;
+    private boolean legacyRoutesAvailable;
+    public void legacyRoutesAvailable(boolean available){legacyRoutesAvailable=available;}
+    private boolean platformConnectionsAvailable;
+    public void platformConnectionsAvailable(boolean available){platformConnectionsAvailable=available;}
+    private boolean networkSourceAvailable;
+    public void networkSourceAvailable(boolean available){networkSourceAvailable=available;}
     public AuthorizationExplanationService(AuthorizationFactsMapper facts,EntryMapper entry,VisitorResourceRegistry resources,VisitorAssignmentService visitors,
             SsoAccessObservationService access,SessionTokenCustody sessions,String issuer,Clock clock,PlatformTransactionManager transactions){
         this(facts,entry,resources,visitors,access,sessions,issuer,clock,transactions,new DomainAuthorityRegistry(List.of()));
@@ -81,12 +87,15 @@ public final class AuthorizationExplanationService {
         Instant deadline=context.deadline();VisitorAssignmentService.AuthorityProof proof=null;DomainAuthority.Proof domainProof=null;var sources=new ArrayList<String>();
         if(subject.terminal() || subject.suspended() || (target!=null && target.state().decision()!=SsoAccessState.Decision.ALLOWED))reason="SUBJECT_RESTRICTED";
         else if(!definition.implemented()){decision="UNAVAILABLE";reason="IMPLEMENTATION_UNAVAILABLE";}
+        else if(definition.key().equals("minecraft.authentication_route.change") && !available(definition)){decision="UNAVAILABLE";reason="RESOURCE_DOMAIN_UNAVAILABLE";}
+        else if(definition.key().equals("platform.minecraft_connection.manage") && !available(definition)){decision="UNAVAILABLE";reason="RESOURCE_DOMAIN_UNAVAILABLE";}
+        else if(definition.key().equals("platform.minecraft_source.investigate") && !available(definition)){decision="UNAVAILABLE";reason="RESOURCE_DOMAIN_UNAVAILABLE";}
         else if(definition.path()==CapabilityCatalog.Path.SELF && request.resourceId()!=null && !request.resourceId().equals(subject.id()))reason="OWNER_MISMATCH";
-        else if(definition.path().name().startsWith("SERVER_")){
+        else if(DomainAuthorityRegistry.owned(definition.path())){
             if(!domains.available(definition.key())){decision="UNAVAILABLE";reason="RESOURCE_DOMAIN_UNAVAILABLE";}
             else {domainProof=domains.owner(definition.key()).resolve(subject,request);if(domainProof.candidate()){
-                if(!definition.scopeType().name().equals(domainProof.scopeType()) || (definition.scopeType()==CapabilityCatalog.Scope.SERVER && !Objects.equals(request.resourceId(),domainProof.scopeId()))
-                     || !(domainProof.source().equals(definition.source().name()) || (definition.path()==CapabilityCatalog.Path.SERVER_ADMIN && domainProof.source().equals("SYSTEM_ROLE")) || (definition.path()==CapabilityCatalog.Path.SERVER_APPLICATION && domainProof.source().equals("VISITOR_ASSIGNMENT"))))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                if(!definition.scopeType().name().equals(domainProof.scopeType()) || ((definition.scopeType()==CapabilityCatalog.Scope.SERVER||definition.scopeType()==CapabilityCatalog.Scope.PROJECT||definition.scopeType()==CapabilityCatalog.Scope.WORK) && !Objects.equals(request.resourceId(),domainProof.scopeId()))
+                     || !(domainProof.source().equals(definition.source().name()) || (Set.of(CapabilityCatalog.Path.SERVER_ADMIN,CapabilityCatalog.Path.PROJECT_ADMIN,CapabilityCatalog.Path.PROJECT_READ,CapabilityCatalog.Path.PROJECT_OWNER,CapabilityCatalog.Path.PROJECT_WORK,CapabilityCatalog.Path.WORK_OWNER).contains(definition.path()) && domainProof.source().equals("SYSTEM_ROLE")) || (definition.path()==CapabilityCatalog.Path.SERVER_APPLICATION && domainProof.source().equals("VISITOR_ASSIGNMENT"))))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                 decision="CANDIDATE";reason="AUTHORITY_PRESENT";scopeType=domainProof.scopeType();scopeId=domainProof.scopeId();sources.add(domainProof.source());dependencies.addAll(domainProof.dependencies());deadline=min(deadline,domainProof.until());
             }else reason=definition.path()==CapabilityCatalog.Path.SERVER_CREATE?"MISSING_PLATFORM_ADMINISTRATOR":"RESOURCE_ACCESS_NOT_ESTABLISHED";}
         }
@@ -110,11 +119,11 @@ public final class AuthorizationExplanationService {
         if(!now().isBefore(deadline))throw new SsoStateUnavailableException();
         return new Explanation(CapabilityCatalog.VERSION,definition.key(),definition.path().name(),decision,reason,List.copyOf(sources),scopeType,scopeId,List.copyOf(dependencies),deadline,definition.remainingChecks());
     }
-    private boolean available(CapabilityCatalog.Definition definition){return definition.implemented() && (definition.path().name().startsWith("SERVER_")?domains.available(definition.key()):definition.path()!=CapabilityCatalog.Path.VISITOR || resources.available(VisitorCapability.from(definition.key())));}
+    private boolean available(CapabilityCatalog.Definition definition){return definition.implemented() && (!definition.key().equals("minecraft.authentication_route.change") || legacyRoutesAvailable) && (!definition.key().equals("platform.minecraft_connection.manage") || platformConnectionsAvailable) && (!definition.key().equals("platform.minecraft_source.investigate") || networkSourceAvailable) && (DomainAuthorityRegistry.owned(definition.path())?domains.available(definition.key()):definition.path()!=CapabilityCatalog.Path.VISITOR || resources.available(VisitorCapability.from(definition.key())));}
     private static void validate(Request request){if(request==null || request.resourceType()==null)invalid();var definition=CapabilityCatalog.require(request.capability());
         if(definition.path()==CapabilityCatalog.Path.VISITOR){if(request.resourceId()==null || !Set.of("SERVER","PROJECT","WORK","ANNOUNCEMENT","POLL").contains(request.resourceType()))invalid();}
         else if(!definition.scopeType().name().equals(request.resourceType()) || (definition.scopeType()==CapabilityCatalog.Scope.PLATFORM && request.resourceId()!=null)
-            || (definition.scopeType()==CapabilityCatalog.Scope.SERVER && request.resourceId()==null))invalid();}
+            || ((definition.scopeType()==CapabilityCatalog.Scope.SERVER||definition.scopeType()==CapabilityCatalog.Scope.PROJECT||definition.scopeType()==CapabilityCatalog.Scope.WORK) && request.resourceId()==null))invalid();}
     private void audit(EntryActor actor,UUID target,String requestId,String outcome,String reason){Instant time=now();if(entry.audit(new EntryMapper.Audit(BusinessIds.at(time),actor.issuer(),actor.subject(),"AUTHORIZATION_EXPLAIN_OTHER",target,outcome,reason,null,null,requestId,time,time.plusSeconds(90*86400L)))!=1)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
     private void failure(EntryActor actor,UUID target,String requestId,String outcome,String reason){try{auditTx.execute(status->{audit(actor,target,requestId,outcome,reason);return null;});}catch(RuntimeException unavailable){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}}
     private Instant now(){return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);}

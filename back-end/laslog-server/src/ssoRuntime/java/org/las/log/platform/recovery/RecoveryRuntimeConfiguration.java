@@ -17,9 +17,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(RecoveryController.class)
 public class RecoveryRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public RecoveryRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean PlatformRecoveryService platformRecoveryService(RecoveryMapper mapper,EntryMapper entry,SsoAccessObservationService access,
             SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SecurityStateProperties keys,
             org.las.log.identity.bff.BffProperties bff,PlatformTransactionManager transactions) {
-        return new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,Clock.systemUTC(),bff.issuer().toString(),transactions);
+        return new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,time,bff.issuer().toString(),transactions);
     }
 }

@@ -1,5 +1,7 @@
 # 身份与 Minecraft 访问
 
+2026-11-19／V64：[PREMIUM精确owner解绑](t17-premium-identity-release-contract.md)保发起login900秒密码和一个确认，仅release已检查link代次，不加OFFLINE save交接项。只为exact已附owners排END，不断同UUID unbound pending。旧release前attempt不能迟到register/旧challenge附新owner，须新认证attempt/fresh challenge。release不动legacy route/roles/entitlements/bans/saves/SSO，OFFLINE合同独立保留。
+
 [W09-H](w09-native-closure-recovery-contract.md)／ADR-0037明确失联可用性：保已准入既有gameplay，拒需当前权威的新入服／转服，通信／执行恢复前收紧保pending。重启／缺owner／business-END reason不是物理证据，仅已持久捕获exact close可重投；恢复不确认replacement、不复用旧browser consent。V43／47，不改token权限。
 
 [W09-F](w09-gateway-execution-command-contract.md)／ADR-0036现以持久command、单调准入版本、owner fence及物理回执执行确切connection／native／target收紧。link／SSO／suspend连接结束排全局END，目标收紧保独立support／无关健康目标。不加identity-token权、Join Pass或新principal。旧ALLOW／active终止／丢ACK实测通过，未送达仍pending，生产freshness／重启／provider分开。
@@ -118,8 +120,10 @@ W05-A enabledcallback/protectedbrowser绑定service-accessEpoch/basicentry-invit
 
 ## 离线身份解绑与换绑
 
+实现记录（2026-11-05／V49）：[仅OFFLINE exact-owner契约](t17-offline-identity-release-contract.md)已交本人详情、发起login近期密码／双确认释放、不可变operation结果、持久确切owner执行及明确physical状态。真PG／browser／固定P native证据包含新活动challenge／新owner代次，旧release／物理callback不影响后来claimant。authority同事务失效，断连为异步，在accepted物理证据前仍pending／UNKNOWN。此操作不读、删除或迁移任何save文件；PREMIUM解绑／legacy route管理仍为独立未实现政策项。
+
 - 离线身份被绑定期间，其他用户不能认领；服务器资格到期或被移除也不释放绑定。常规释放由当前绑定者通过既有的二次认证自助解绑流程完成。
-- 解绑立即失效该身份未完成的挑战、准入权威和活动离线访问会话，并断开受影响连接。释放后，新绑定者必须使用新的活动连接挑战并完成网页确认；原绑定者的白名单、封禁、角色和其他账号权限不随之转移。
+- 解绑立即失效未完成challenge／准入权威／活动离线访问会话，同事务排确切owner断连；accepted closure证据前physical仍pending／UNKNOWN，失联不能假报已关闭。新owner须新活动连接challenge／网页确认，不继承原entitlement／ban／role／authorization。
 - 继续遵守既有 SSO 生命周期规则：停用/删除待定时保留绑定但拒绝访问；账号永久删除时移除其活动身份绑定。应用永久删除状态时，同时失效受影响的挑战、准入权威和会话，后来的绑定者不能复用旧凭证。
 - 主动解绑和 SSO 账号永久删除后的自动释放采用相同规则：释放离线角色，允许其他用户重新认领，并保留既有后端 UUID 和游戏数据。新绑定者可以接手该 UUID 下保留的背包、末影箱、进度及角色数据；V1 在这两种情况下均不自动清空、隔离或迁移存档，永久删除也不额外引入角色封存或管理员释放步骤。
 - 主动解绑页面必须展示目标离线角色，并明确提示“其他用户重新绑定后，可能获得该角色的原有游戏数据”。当前绑定者须明确确认这一后果，并完成既有二次认证；LAS LOG 将该确认与解绑一同审计。
@@ -160,7 +164,7 @@ W05-A enabledcallback/protectedbrowser绑定service-accessEpoch/basicentry-invit
 - 用户只能查看和结束自己的 Minecraft 连接。
 - 服务器管理员只能查看和结束本服务器连接，管理员终止必须写明理由。
 - 平台管理员可跨服务器处理，但受审计和敏感证据规则约束。
-- 完整 IP 最多保留 30 天；普通访问记录和最小化来源信号保留 90 天；提升为安全事件的证据可保留两年。
+- 完整IP最多保留30天；普通访问记录和最小化来源信号保留90天。依2026-11-18的V1范围决定，不提供提升为安全事件或手动延长保留，调查不续这些期限。见[ADR-0031](adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md)。
 - V1 不设置固定的每账号并发连接上限。异常并发通过限流、用户提示或管理员告警处理，不自动等同于封禁。
 
 ## SSO 账号状态同步

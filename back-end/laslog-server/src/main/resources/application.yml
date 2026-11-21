@@ -21,6 +21,13 @@ server:
   address: ${LASLOG_BIND_ADDRESS:127.0.0.1}
   port: ${LASLOG_PORT:8090}
   forward-headers-strategy: none
+  tomcat:
+    connection-timeout: 30s
+    threads:
+      max: 200
+      max-queue-capacity: 100
+    max-connections: 256
+    accept-count: 100
   servlet:
     session:
       cookie:
@@ -38,6 +45,10 @@ mybatis:
     log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
 
 laslog:
+  work:
+    storage:
+      root: ${LASLOG_WORK_STORAGE_ROOT:}
+      id: ${LASLOG_WORK_STORAGE_ID:}
   gateway:
     enabled: ${LASLOG_GATEWAY_ENABLED:false}
   onboarding:
@@ -68,4 +79,4 @@ management:
       show-details: never
       group:
         readiness:
-          include: readinessState,db
+          include: readinessState,db,clock,workStorage

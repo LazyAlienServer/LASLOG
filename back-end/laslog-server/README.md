@@ -1,10 +1,28 @@
-# LASLOG V1 server foundation
+# LASLOG V1 backend
+
+## T10/T11 private work storage — 2026-11-09
+
+[English](../../docs/work-management.md) / [中文](../../docs/zh-CN/work-management.md), [operator recovery](../../docs/server-deletion-operations.md). Required existing absolute private LASLOG_WORK_STORAGE_ROOT and explicit UUID LASLOG_WORK_STORAGE_ID must match marker/PG; no source/build/static default. One writer. Default per-work ACTIVE50000000SIbytes includesUNUSED; files are opaque. Current text/files versions are separate, without bodyhistory. Implemented ledger3WORK/PRINCIPAL_WORKS and actual stopped-app PG+entire-volume COMPLETE/FULL localrestore retain independently latest ledger as a separate release gate, not green-health proof or production provisioning.
+
+Actual evidence (2026-11-09): domain14/low-level FS31 checks and the28-row/141-cell owned PG18.4/HTTP/private-FS/pinned-Nginx/standard paired-backup/FULL-restore matrix passed using combined actual observations plus approved source-review boundaries. Final unfiltered JDK21/fixed-SDK `build` passed: EXIT0,2m53s,22 actionable tasks (4 executed/18 up-to-date). Fresh final checks were starter/distribution, executable ApplicationStartup1 and SessionAdapters105 tests, all0 failures/errors/skips. Current main906, HostTool12 and BFF187 green reports were UP-TO-DATE, not newly rerun. The actual historical v1→v2→v3 ledger scripts and production adapter passed exact-prefix preservation and four typed roots sharing one UUID.
+
+The actual built host jar was additionally consumed with only extracted BOOT-INF/classes/own libraries plus a temporary probe: real non-Web context UP/INACTIVE, no work-domain/session/storage-writer/Web runtime, then close. Unchanged native CLI invocation separately exited1 at host authorization; it is not health proof. Original absent-Docker and three fresh full-build failures, final commands/counts/timestamps, temporary source/init, raw logs and backup manifests remain separately preserved externally. No permanent new test/task, CLI/security bypass, shared-service/SSO operation or production RPO/RTO/latestness claim.
 
 Independent Java 21 / Spring Boot 4.1.1 / Gradle 9.6.1 application, with PostgreSQL 18.4 and Flyway. Security 7.1.1, Framework 7.0.9, Jackson 3.1.7, Tomcat 11.0.26 and Log4j 2.25.5 match the reviewed SSO development input. Previous applications are archived in `../../backup/`; no legacy business-data import is planned.
 
 ## Current boundary
 
-For the current completed/partial/missing inventory,start with [status/backlog](../../docs/project-status-and-backlog.md) / [中文](../../docs/zh-CN/project-status-and-backlog.md) and [parallel task book](../../docs/session-delivery-plan.md) / [中文](../../docs/zh-CN/session-delivery-plan.md). This README retains dated implementation evidence below;older probe-only/pending statements describe their artifact/slice,not absence of today's opt-in BFF/domain implementation. Default complete-application distribution and shared time recovery are planned D/E tasks,not delivered changes.
+For the current completed/partial/missing inventory, start with [status/backlog](../../docs/project-status-and-backlog.md) / [中文](../../docs/zh-CN/project-status-and-backlog.md) and [parallel task book](../../docs/session-delivery-plan.md) / [中文](../../docs/zh-CN/session-delivery-plan.md). T06 delivers the default complete-application distribution described below; it does not change security/session behavior or enable features. This README retains dated implementation evidence: older probe-only, separate opt-in BFF, packaging exclusions, commands and test totals describe the artifacts and executions at that date, not today's distribution. Those packaging modes are superseded; use the current commands below rather than replaying historical build switches.
+
+T09 backend API milestone (2026-11-05/unpublished V50, catalog `t09-a2`): [English](../../docs/t09-project-governance-contract.md) / [中文](../../docs/zh-CN/t09-project-governance-contract.md) now includes approved POST create, current-readable profile GET, guarded owner/delegated profile PUT and separate reasoned platform intervention. Name is required1–64 Unicode codepoints; optional plain-text summary≤500 follows exact ServerText normalization. V50 has required explicit name/no default or backfill; V1–V49 are unchanged. Catalog adds17 project keys over the pre-T09 frame (67 total), including profile delegation; existing project.create becomes implemented MEMBERSHIP/PLATFORM/PROJECT_CREATE. Focused PG18, history2 new (20 including inherited18), concurrency2 and actual RANDOM_PORT socket HTTP2 pass; real create POST uses no project seed. Earlier standard1166 and Nuxt/generated-static/browser results remain `t09-a1` history, not new-source full verification. New profile UI source is paused/partial in its independent tree and not overlaid or accepted; only strict catalog API consumers were synchronized. Whole-T09 UI acceptance is deferred by user priority, not an unresolved field decision. Typed SERVER/PROJECT suppression retains one ledger identity/global sequence and original evidence deadlines; install the reviewed independent-ledger schema upgrade before enabling that runtime. Only isolated test databases were upgraded here; no operator runtime, real-user SSO or production acceptance is claimed.
+
+T21 same-complete-facts protected-query replacement (2026-11-05): two owning production files now permit identical-state queryId refresh under locked current eligibility without adopting new proof or lifetime. Captured Timing/epoch/MAX60s and min(old,current) final deadline remain; exact watermark, different state, invalid multi-proof and crossed-expiry SQL fail closed. Real PG red→green plus actual scheduler/control HTTP200/authenticated and changed-version503 validate this narrow fix, not historical root or full T21 capacity/native acceptance. [English](../../docs/w06-sso-security-fence-contract.md) / [中文](../../docs/zh-CN/w06-sso-security-fence-contract.md).
+
+T17 OFFLINE-only (2026-11-05/V49, catalog`t02-t14-a1`/50): [English](../../docs/t17-offline-identity-release-contract.md) / [中文](../../docs/zh-CN/t17-offline-identity-release-contract.md) owns current link detail, initiating-login password/two save-handover acknowledgements, body revision/key replay, atomic release/audit/notice and exact-operation execution/physical status. Actual PG/HTTP/static/browser and normal-plugin fixed-P/Limbo758 native cover selected physical closure, unaffected other channel/later independent-Paper transfer, new-challenge/new-owner generation and old callback isolation. All native tasks take explicit `-PlaslogNativePluginRoot` only at execution, leaving normal build/host independent. No save/role/whitelist transfer, PREMIUM/legacy policy, real SSO/user or supported-provider/production completion is implied.
+
+T02/T14 (2026-11-05): V48/catalog `t02-t14-a1`/50 adds actual stored-owner/self and selected-server retained-ALLOW connection list/detail plus existing ACTIVE-server GRANT-purpose local-principal picker. One T16 ProtectedCursor, true keyset/retention SQL/current authority/ARCHIVED read/physical UNKNOWN boundaries; no T03 writes. [English](../../docs/session-b-minecraft-connections-contract.md) / [中文](../../docs/zh-CN/session-b-minecraft-connections-contract.md). Standard build715+105SDK+176BFF+12host+1startup=1009 zero failure/error/skip; actual generated-static HTTPS/BFF/PG modeT02_T14 passes1JUnit with22 named checks/42GET-only business requests and no native/real-SSO effect claim.
+
+T16 (2026-11-05): V47/catalog `t16-a1`/49 delivers current-generation own local-browser inventory/exact current-or-other END and active Minecraft identity/account reads, using one protected original-five-minute cursor shared with T02/T14, body expectedRevision/409, required audit/receipt/custody work and exact target container/cookie effect. [English contract](../../docs/session-m-own-security-contract.md) / [中文](../../docs/zh-CN/session-m-own-security-contract.md). No remember-me/session-duration/SSO/game/unlink change. Standard build passed707 normal+105SDK+176BFF+12host+1startup=1001 zero failure/error/skip; actual generated-static HTTPS/BFF/PG T01 andT16 each1JUnit pass (35/31 and27/25 driver invocation/unique checks). Fixture SSO/native acceptance is not claimed. See isolated backend-t16-evidence and frontend-t16-actual-a1-evidence handoff indices.
 
 2026-11-03 [gateway endpoints](../../docs/gateway-endpoints-contract.md)/[中文](../../docs/zh-CN/gateway-endpoints-contract.md),V45/ADR0038: authenticated bounded full-inventory CAS,stable gateway+target-name identities,current-admin password/version binding,derived scope,endpoint-version admission and durable reduction. Empty gateway creation is supported. V44 upgrade preserves credentials/business scope without invented endpoint mappings;root deletion clears current bindings but preserves discovery/minimal attribution. Normal plugin uses automatic inventory rather than configured UUIDs;legacy admission only before an inventory exists. See the paired contract for the exact local/native/production boundary.
 
@@ -46,30 +64,56 @@ Current W07-J [archive/restoration](../../docs/w07-server-archive-contract.md)/[
 
 W07-I supersedes the H visitor-owner statement below: V29 / `w07-i1` /39 definitions installs an unconditional actual SERVER owner for qualification only. Member/qualified-visitor initial/renewal/review/direct grant/extension preserve immutable origins; last support ends visitor entitlements and closes pending visitor work without new cooldown. Promotion never converts old visitor provenance; manual endings reconcile due support and report actual terminal results. `server.content.read` stays unavailable. **465 normal+105 SDK+121 BFF+7 host=698 zero failures/errors/skips**, frontend120unit+120browser; full/module-POM/separate BFF/artifact isolation pass. [Contract](../../docs/w07-visitor-qualification-contract.md)/[中文](../../docs/zh-CN/w07-visitor-qualification-contract.md). Lifecycle/invitation-attached entitlements/reminders/retention/content/registered game/live SSO-host and full W07/M2 remain open. Local success is not physical game ACK; no SSO/production changes.
 
-Ordinary app exposes liveness/readiness and denies other routes. Opt-in BFF/onboarding supports W04 auth/password, W05-A–H platform/invitations, W06-A–C fences/query/catalog and W07-A–H server configuration/member initial-renewal applications/entitlements/cooldowns/independent bans/own appeals/expiry/cleanup. V28 seeds no relationship/role/ban/appeal and adds no game API or visitor qualification owner. Submission is not approval; local entitlement or ban mutation is not gameplay ALLOW/disconnect ACK. Shared catalog `w07-h1`/39 definitions reports delivered paths and owner availability separately.
+## Current application distribution — T06
 
-The ordinary artifact excludes the SDK. **W04-A opt-in BFF packaging is now verified:** `-PlasSsoBffRuntime=true` produces a separately named `-bff.jar` with hash-verified fixed starter and accepted adapters, using `gradle-bff.lockfile`. `laslog.bff.enabled` still defaults false. Complete explicit configuration enables only protocol/session/CSRF/logout, not business/gateway routes. See [W04-A](../../docs/w04-bff-runtime-contract.md) / [中文](../../docs/zh-CN/w04-bff-runtime-contract.md); recent-password/eligibility/onboarding and real SSO remain pending.
+The ordinary `bootJar` and `bootRun` compose the existing core + `src/ssoAdapters` + `src/ssoRuntime` + fixed external SSO SDK in the **same LASLOG process**. BFF is not a second backend service and SSO remains independently owned. There is no `lasSsoBffRuntime` build switch, `-bff.jar`, `gradle-bff.lockfile` or SDK source/composite-build mode. `gradle.lockfile` owns the fixed external dependency graph.
+
+| Task / artifact in `build/libs/` | Role |
+| --- | --- |
+| `bootJar` → `laslog-server-0.1.0-SNAPSHOT.jar` | Executable application, `org.las.log.LasLogApplication`; core, SDK, adapters and BFF runtime together |
+| `jar` → `laslog-server-0.1.0-SNAPSHOT-core.jar` | Core library, not an executable website or alternate application distribution |
+| `hostToolJar` → `laslog-server-0.1.0-SNAPSHOT-host-tool.jar` | Independent `PlatformHostApplication`, `WebApplicationType.NONE`; no SSO starter, OAuth2 dependencies or BFF classes |
+
+The host tool keeps its separate classpath and entrypoint: no application component scan, browser BFF, session-custody startup, security workers or Flyway migrations. It uses an already migrated database and protected external host configuration; packaging it alongside the app does not start it or authorize host operations. See the [host contract](../../docs/w05-host-recovery-contract.md).
+
+**Packaging is not configuration or deployment acceptance.** Feature opt-ins, including `laslog.bff.enabled` and onboarding/gateway policies, remain false. Disabled configuration retains the deny-by-default route boundary; an unconfigured JAR is not a usable complete website. Missing mandatory database inputs or incomplete explicitly enabled policy/custody/client/ledger settings fail closed. Supply reviewed HTTPS origin, dedicated SSO client/endpoints, durable keys and every enabled feature's external settings before using those routes. This cutover does not change authorization, session/refresh/logout/CSRF/Origin, password evidence, recovery, audit or migration behavior. Static frontend/edge, real SSO and target-host acceptance remain their owning gates.
+
+The external SDK remains `org.las:las-sso-spring-boot-starter:0.1.0-dev.20261007.1`, SHA-256 `7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32`. `verifySsoStarterDependency` compiles public SDK APIs, verifies those bytes and checks Boot 4.1.1 / Security 7.1.1 / Framework 7.0.9 / Tomcat 11.0.26 / Jackson 3.1.7 / Log4j 2.25.5 alignment on the **actual complete application distribution graph** and independent core graph, not an unused probe graph. `bootJar`/`bootRun` depend on that check. Select the reviewed extracted `sdk/maven` repository explicitly; no source build, moving sibling HEAD, implicit Maven Local or arbitrary cached JAR is a substitute. `-PlasSsoPomOnly=true` remains the supported metadata-consumption variant for the same fixed artifact.
 
 ## Local setup
 
-Set `JAVA_HOME` to JDK 21 and start Docker. From this directory:
+Set `JAVA_HOME` to JDK 21, start Docker and supply the reviewed external SDK repository. From this directory, the local profile is useful for database/probe development only, not a configured secure website:
 
 ```powershell
 docker compose up -d
-.\gradlew.bat bootRun --args="--spring.profiles.active=local"
+.\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.profiles.active=local"
 ```
 
 PostgreSQL binds only `127.0.0.1:54330`, uses `laslog` database/user and an explicitly local-only password; it has a separate named volume from SSO's Compose. The app binds `127.0.0.1:8090`. Verify `/actuator/health/readiness`; it includes the database health. The broader `/actuator/health` path is not anonymously exposed.
 
-Non-local startup requires `LASLOG_DB_URL`, `LASLOG_DB_USER` and `LASLOG_DB_PASSWORD`. `LASLOG_BIND_ADDRESS` and `LASLOG_PORT` are explicit deployment overrides; defaults remain loopback/8090. Forwarded headers are not trusted by default. Non-local session cookies are secure, host-only and separately named; there is no active session/login feature yet. Missing settings never fall back to the archived remote services.
+Non-local startup requires `LASLOG_DB_URL`, `LASLOG_DB_USER` and `LASLOG_DB_PASSWORD`. `LASLOG_BIND_ADDRESS` and `LASLOG_PORT` are explicit deployment overrides; defaults remain loopback/8090. Forwarded headers are not trusted by default. Non-local session cookies are secure, host-only and separately named. Feature configuration remains default-disabled; the local profile's insecure cookie cannot silently satisfy the enabled BFF's secure host-cookie policy. Missing settings never fall back to archived remote services. Use a protected external configuration for a configured application:
+
+```powershell
+.\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.config.additional-location=file:<protected-application-config>"
+.\gradlew.bat bootJar --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional-location=file:<protected-application-config>
+```
+
+For the prepared local real-SSO environment, retain the existing private configuration/keys and follow [local validation](../../docs/local-real-sso-validation.md#startup-and-verification). Do not run `clean` over its ignored runtime directory.
 
 ## Verification
 
 ```powershell
-.\gradlew.bat build --no-daemon --console=plain
-.\gradlew.bat :test --tests "org.las.log.config.FoundationSecurityTest"
-.\gradlew.bat :test --tests "org.las.log.FoundationDatabaseIntegrationTest"
+.\gradlew.bat build --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+# check runs the same verification gates without requesting the build lifecycle:
+.\gradlew.bat check --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+# Same fixed SDK, POM-only metadata variant:
+.\gradlew.bat build --no-daemon --console=plain -PlasSsoPomOnly=true -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+# Independent host artifact, no BFF build switch:
+.\gradlew.bat hostToolJar --no-daemon --console=plain
 ```
+
+Standard `build`/`check` include `verifySsoSessionAdapters`, `verifySsoBffRuntime`, `verifyHostTool`, `verifyApplicationDistribution` and `verifyApplicationStartup`. The startup gate requires Docker (not disabledWithoutDocker): it runs the actual executable and no-build-flag bootRun with disposable PostgreSQL/independent suppression and external fixture configuration, verifies anonymous identity/protected denial and missing-input failure, then stops its child processes. It does not prove browser/static/Origin/live SSO/native acceptance. Artifact verification checks entrypoints, SDK/OAuth2/BFF inclusion versus host isolation and test/probe exclusion. Environment-dependent native/browser suites remain explicit, not implied by these gates.
 
 The database test starts its own PostgreSQL Testcontainer rather than using Compose. It is disabledWithoutDocker: inspect skipped counts and rerun with Docker before claiming startup/migration verified. Do not use H2 or a shared development database as a substitute. The MVC slice verifies fail-closed security without Docker.
 
@@ -81,7 +125,7 @@ Java 21 / Gradle 9.6.1 `build --offline --no-daemon --console=plain` passed: 4 t
 
 Compose configuration also passed `docker compose config --quiet`. The Compose development database and an externally accessible `bootRun` server were not started during this verification; startup/readiness evidence comes from the container-backed Spring test. No SSO/browser/gateway login flow was exercised.
 
-## Next contract
+## Historical implementation evidence — packaging modes superseded by T06
 
 ### W07-H server bans and own appeals —2026-10-17
 
@@ -193,10 +237,12 @@ Executed **148 normal +105 SDK +49 BFF +7 host =309 tests**, zero failures/error
 
 Ten-minute single-delivery keyed claim binds current issuer/subject/login/generation after recent password evidence. Identified host confirmation commits prepared LASLOG audit → protected OS append/readback → LASLOG receipt, then the original browser explicitly activates. Bootstrap requires never-initialized/zero administrators and closes permanently after one formal member/admin. Recovery requires no currently usable administrator, creates no ordinary authority and lasts exactly one hour. Each constrained establish-self/suspend-inaccessible/close operation requires independent host confirmation and explicit browser apply; a formal grant ends recovery immediately. Audit/outbox failure rolls back authority. [English contract](../../docs/w05-host-recovery-contract.md) / [中文](../../docs/zh-CN/w05-host-recovery-contract.md).
 
+The build-mode/V11 instructions in the following dated paragraph are historical: T06 no longer has a BFF build property; the current independent host task and command below use an already migrated database at the current schema. OS authorization/audit protections are unchanged.
+
 Build `hostToolJar` separately, without `-PlasSsoBffRuntime=true`. The same Java21 non-web entrypoint selects Windows/Linux at runtime; unknown OS is rejected. It requires already-migrated V11 and protected external `config/host-tool.yml.example`, never migrates/starts BFF custody. Windows requires enabled Administrator or local recovery-group membership and protected retain/archive `LASLOG-Recovery` Event Log. Linux requires effective root or the local recovery group plus `LASLOG_HOST_AUDIT_PATH` to a root-owned0600/root:laslog-recovery0660, single-linked, kernel append-only file in protected root-owned directories. Native `id/ls/lsattr` and procfs are prerequisites; exact permissions/ACL/flags/dev-inode/force+readback are checked, no systemd dependency. No account/log/privilege auto-provisioning or web host confirmation. Shared host identities are operationally prohibited.
 
 ```powershell
-.\gradlew.bat build hostToolJar verifyHostTool verifySsoSessionAdapters verifySsoBffRuntime --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/package/sdk/maven
+.\gradlew.bat hostToolJar --offline --no-daemon --console=plain
 # Protected external configuration via SPRING_CONFIG_ADDITIONAL_LOCATION; identified interactive host console:
 java -jar build/libs/laslog-server-0.1.0-SNAPSHOT-host-tool.jar issue BOOTSTRAP
 java -jar build/libs/laslog-server-0.1.0-SNAPSHOT-host-tool.jar issue RECOVERY
@@ -334,7 +380,7 @@ Remaining gates: actual dedicated-client SSO-04 acceptance, local OIDC/entry enf
 
 These helpers add no production business controller or permit rule. Contract controllers/allow rules exist only in test sources. No persistent idempotency, signed cursor service or UUID-v7 entity generator is claimed. Such policies and transactions remain in the common/domain contracts. D1 protocol responses are not automatically wrapped; the starter uses different refresh-error semantics.
 
-### Starter delivery probe
+### Starter delivery probe — historical acceptance and current fixed input
 
 The fixed development input is `org.las:las-sso-spring-boot-starter:0.1.0-dev.20261007.1`, source `a442b0b1b9c5d7668c6dc214b5e6440ee927f443` (not the sibling's moving HEAD). Select its extracted `sdk/maven` repository explicitly:
 
@@ -343,7 +389,7 @@ The fixed development input is `org.las:las-sso-spring-boot-starter:0.1.0-dev.20
 .\gradlew.bat verifySsoStarterDependency --rerun-tasks -PlasSsoPomOnly=true -PlasSsoArtifactRepository=file:///absolute/path/to/package/sdk/maven
 ```
 
-Both Gradle module metadata and POM-only consumption passed: the probe compiles against the public security customizer and authorized-client/session/replay/revocation interfaces, validates the JAR SHA-256 and checks both probe/application dependency alignment. `src/ssoSdkProbe` is outside main/test sources; normal `build` neither resolves nor packages the starter. The legacy opt-in `lasSsoSourceBuild` composite remains available for separately authorized source work; it was not used for this delivery.
+Both Gradle module metadata and POM-only consumption passed at that acceptance: the probe compiled against the public security customizer and authorized-client/session/replay/revocation interfaces, validated the JAR SHA-256 and checked probe/application dependency alignment. `src/ssoSdkProbe` stays outside packaged application sources. The historical normal-build exclusion and optional `lasSsoSourceBuild` composite mode are superseded: T06 packages the fixed external SDK in the default application and checks its actual distribution graph; no SDK source-build mode remains. The delivery evidence did not use a source build.
 
 Starter SHA-256: `7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32`; distribution ZIP SHA-256: `9f41ee29b14efae8534ca052678af48d01a27d115cfc9949a9c63669cbe88d1b`. Both actual files matched the SSO return manifest. Version catalog and Gradle-generated locks pin the input; version overrides are not accepted. For an intentional new delivery, review its provenance/hash and regenerate locks with Gradle. Repository locations/proxy settings/secrets remain external. This is a local development delivery, not a signed hosted production release.
 

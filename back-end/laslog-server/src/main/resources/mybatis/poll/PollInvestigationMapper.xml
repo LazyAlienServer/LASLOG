@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.poll.PollInvestigationMapper">
+<select id="retained" resultMap="org.las.log.poll.PollMapper.ballot">SELECT b.* FROM laslog.poll_ballots b JOIN laslog.polls p USING(poll_id) WHERE b.poll_id=#{poll} AND b.principal_id=#{principal} AND (b.history_until IS NULL OR b.history_until&gt;#{at}) AND (b.association_until IS NULL OR b.association_until&gt;#{at}) AND (b.state='CURRENT' OR p.state='CANCELLED' OR p.closed_at IS NULL OR p.closed_at+interval '2160 hours'&gt;#{at}) AND (b.state&lt;&gt;'CURRENT' OR laslog.poll_hard_cutoff(p.poll_id) IS NULL OR laslog.poll_hard_cutoff(p.poll_id)&gt;#{at}) AND (p.state&lt;&gt;'CANCELLED' OR ((p.cancelled_at AT TIME ZONE 'UTC')+interval '2 years') AT TIME ZONE 'UTC'&gt;#{at})<if test="after != null"> AND b.ballot_id&gt;#{after}</if> ORDER BY b.ballot_id LIMIT #{limit}</select>
+</mapper>

@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
     "laslog.gateway.login.attempt-validity=PT10S","laslog.gateway.login.pending-connection-validity=PT30S","laslog.gateway.login.maximum-profile-concurrency=2",
     "laslog.gateway.login.maximum-open-connections=3","laslog.gateway.login.development-loopback-profile-http=true","laslog.gateway.login.maintenance-interval=PT1H","laslog.gateway.login.maintenance-batch=100"})
 @Testcontainers(disabledWithoutDocker=true)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class GatewayLoginIntegrationTest {
     @Container @ServiceConnection static final PostgreSQLContainer<?> POSTGRES=new PostgreSQLContainer<>("postgres:18.4-alpine");
     static final UUID PREMIUM=UUID.fromString("11111111-2222-4333-8444-555555555555");
@@ -60,7 +61,7 @@ class GatewayLoginIntegrationTest {
     @Autowired EntryMapper entry;@Autowired PlatformTransactionManager transactions;
     final JsonMapper json=JsonMapper.builder().build();HttpClient http;UUID gateway;String credential;
     @BeforeEach void setup(){
-        MODE.set("ABSENT");CALLS.set(0);LEAK.set(false);entered=new CountDownLatch(1);release=new CountDownLatch(1);clock.time=Instant.now();
+        MODE.set("ABSENT");CALLS.set(0);LEAK.set(false);entered=new CountDownLatch(1);release=new CountDownLatch(1);
         jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_login_operations,laslog.gateway_login_clock,laslog.gateway_private_purge_context,laslog.gateway_login_receipts,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals,laslog.minecraft_name_routes,laslog.minecraft_retry_windows").update();
         jdbc.sql("INSERT INTO laslog.gateway_login_clock VALUES(true,'1970-01-01T00:00:00Z')").update();
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true").update();gateway=UUID.randomUUID();var token=secrets.issue(gateway);credential=token.token();
@@ -273,6 +274,14 @@ class GatewayLoginIntegrationTest {
     private long count(String table){return jdbc.sql("SELECT count(*) FROM laslog."+table).query(Long.class).single();}
     private void route(String name,String mode,long generation){jdbc.sql("INSERT INTO laslog.minecraft_name_routes VALUES(:name,:mode,:generation)").param("name",name).param("mode",mode).param("generation",generation).update();}
     private void window(String name){jdbc.sql("INSERT INTO laslog.minecraft_retry_windows VALUES(:name,:id,:time,:until)").param("name",name).param("id",UUID.randomUUID()).param("time",clock.instant().atOffset(ZoneOffset.UTC)).param("until",clock.instant().plusSeconds(300).atOffset(ZoneOffset.UTC)).update();}
-    @TestConfiguration(proxyBeanMethods=false) static class TimeFixture {@Bean(name="gatewayLoginClock") MutableClock time(){return new MutableClock();}}
-    static final class MutableClock extends Clock {volatile Instant time=Instant.now();void advance(Duration value){time=time.plus(value);}@Override public Instant instant(){return time;}@Override public ZoneId getZone(){return ZoneOffset.UTC;}@Override public Clock withZone(ZoneId zone){return this;}}
+    @TestConfiguration(proxyBeanMethods=false) static class TimeFixture {
+        @Bean MutableClock time(){return new MutableClock();}
+        @Bean @org.springframework.context.annotation.Primary org.las.log.time.TimeAuthority testTimeAuthority(MutableClock clock){return new org.las.log.time.TimeAuthority(clock,()->Duration.between(Instant.EPOCH,clock.instant()).toNanos());}
+    }
+    static final class MutableClock extends Clock {
+        static Instant seed=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);volatile Instant time;
+        MutableClock(){synchronized(MutableClock.class){time=seed=seed.plusMillis(1);}}
+        void advance(Duration value){time=time.plus(value);synchronized(MutableClock.class){if(time.isAfter(seed))seed=time;}}
+        @Override public Instant instant(){return time;}@Override public ZoneId getZone(){return ZoneOffset.UTC;}@Override public Clock withZone(ZoneId zone){return this;}
+    }
 }

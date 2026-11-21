@@ -60,7 +60,7 @@ public final class VisitorAssignmentService {
                 var scope=resources.scope(capability,scopeId);if(!scope.assignable())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 reconcile(principal,capability,scope);scope=resources.scope(capability,scopeId);if(bounded(principal).size()>=100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                 Instant time=now();future(expires,time);var row=new Row(BusinessIds.at(time),principal,key,capability.scopeType().name(),scopeId,time,precision(expires),"ACTIVE",0,null);
-                require(mapper.insert(row));resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
+                require(mapper.insert(row));scope=resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
                 record(actor,row,"CREATED",null,row.expiresAt(),reason,requestId);future(row.expiresAt(),now());
                 if(!resources.scope(capability,scopeId).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 return view(row);
@@ -79,8 +79,9 @@ public final class VisitorAssignmentService {
                 if(!scope.assignable())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 future(expires,now());future(expires,row.createdAt());
                 if(Objects.equals(row.expiresAt(),precision(expires)))return ended(row);
-                reconcile(row.principalId(),capability,scope);require(mapper.expiry(id,precision(expires)));var updated=mapper.find(id);
-                resources.changed(row.principalId(),capability,scope,effective(row.principalId(),capability,row.scopeId()));
+                reconcile(row.principalId(),capability,scope);scope=resources.scope(capability,row.scopeId());
+                require(mapper.expiry(id,precision(expires)));var updated=mapper.find(id);
+                scope=resources.changed(row.principalId(),capability,scope,effective(row.principalId(),capability,row.scopeId()));
                 record(actor,updated,"EXPIRY_CHANGED",row.expiresAt(),updated.expiresAt(),reason,requestId);active(updated);
                 if(!resources.scope(capability,row.scopeId()).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 return ended(updated);
@@ -98,7 +99,7 @@ public final class VisitorAssignmentService {
         if(!scope.assignable())throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
         reconcile(principal,capability,scope);scope=resources.scope(capability,scopeId);if(bounded(principal).size()>=100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         Instant time=now();future(expires,time);var row=new Row(BusinessIds.at(time),principal,key,capability.scopeType().name(),scopeId,time,precision(expires),"ACTIVE",0,null);
-        require(mapper.insert(row));resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
+        require(mapper.insert(row));scope=resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
         record(accepting,row,"CREATED",null,row.expiresAt(),"INVITATION_ACCEPTED:"+invitation,requestId);future(row.expiresAt(),now());
         if(!resources.scope(capability,scopeId).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         return view(row);

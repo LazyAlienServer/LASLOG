@@ -19,15 +19,9 @@ public final class PasswordEvidenceCustody {
     public record Status(boolean recent, Instant authTime, Instant expiresAt) { }
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceMapper mapper;
-    private final Clock clock;
-    private final LongSupplier nanos;
-    private final Instant origin;
-    private final long originNanos;
-    private volatile boolean clockFault;
-    private Instant lastWall;
-    public PasswordEvidenceCustody(SessionTokenCustody sessions, PasswordEvidenceMapper mapper, Clock clock, LongSupplier nanos) {
-        this.sessions = sessions; this.mapper = mapper; this.clock = clock; this.nanos = nanos;
-        origin = clock.instant(); originNanos = nanos.getAsLong(); lastWall = origin;
+    private final org.las.log.time.TimeAuthority clock;
+    public PasswordEvidenceCustody(SessionTokenCustody sessions,PasswordEvidenceMapper mapper,org.las.log.time.TimeAuthority clock) {
+        this.sessions = sessions; this.mapper = mapper; this.clock = clock;
     }
     public Attempt begin(LocalLoginHandle handle, String returnPath) {
         if (!org.las.log.api.BrowserReturnPaths.PASSWORD.contains(returnPath)) throw new SecurityStateException();
@@ -57,6 +51,7 @@ public final class PasswordEvidenceCustody {
             require(mapper.consume(handle.loginId(), attempt, authTime, authTime.plusSeconds(900)));
             Instant after = now();
             if (!after.isBefore(row.expiresAt()) || !after.isBefore(authTime.plusSeconds(900))) throw new SecurityStateException();
+            clock.before(row.expiresAt());clock.before(authTime.plusSeconds(900));
             return row.returnPath();
         });
     }
@@ -70,16 +65,21 @@ public final class PasswordEvidenceCustody {
     }
     /** Owning command must still resolve current eligibility/authority/resource state. */
     public void requireRecent(LocalLoginHandle handle) {
-        if (!status(handle).recent()) throw new SecurityStateException();
+        if (!status(handle).recent()) throw new org.las.log.api.ApiException(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);
     }
     /** Authority activation joins the owning SSO/login transaction and rechecks exact expiry after work. */
     public <T> T withRecent(LocalLoginHandle handle, java.util.function.Supplier<T> operation) {
+        return withRecentDeadline(handle, ignored -> operation.get());
+    }
+    /** Supplies the exact verified expiry without opening another session transaction. */
+    public <T> T withRecentDeadline(LocalLoginHandle handle, java.util.function.Function<Instant,T> operation) {
         return sessions.withCurrentLogin(handle, login -> {
             var row=mapper.find(handle.loginId());
             if(row==null || !row.generation().equals(handle.processGeneration()) || !"CONSUMED".equals(row.state())
-                    || row.authTime().isAfter(now()) || !now().isBefore(row.evidenceExpiresAt())) throw new SecurityStateException();
-            T result=operation.get();
-            if(!now().isBefore(row.evidenceExpiresAt())) throw new SecurityStateException();
+                    || row.authTime().isAfter(now()) || !now().isBefore(row.evidenceExpiresAt())) throw new org.las.log.api.ApiException(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);
+            T result=operation.apply(row.evidenceExpiresAt());
+            if(!now().isBefore(row.evidenceExpiresAt())) throw new org.las.log.api.ApiException(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);
+            clock.before(row.evidenceExpiresAt());
             return result;
         });
     }
@@ -99,16 +99,9 @@ public final class PasswordEvidenceCustody {
                 || !state.equals(row.state()) || now.isBefore(row.createdAt()) || !now.isBefore(row.expiresAt())) throw new SecurityStateException();
         return row;
     }
-    private synchronized Instant now() {
-        Instant now = clock.instant(); long elapsed = nanos.getAsLong() - originNanos;
-        Instant monotonicTime = origin.plusNanos(Math.max(0, elapsed));
-        if (clockFault || elapsed < 0 || now.isBefore(lastWall)
-                || Duration.between(monotonicTime, now).abs().compareTo(Duration.ofSeconds(1)) > 0) {
-            clockFault = true; throw new SecurityStateException();
-        }
-        lastWall = now;
-        // Never extend freshness with a slow/backward wall clock; no generic JWT skew.
-        return (now.isBefore(monotonicTime) ? monotonicTime : now).truncatedTo(ChronoUnit.MICROS);
+    private Instant now() {
+        try { return clock.instant().truncatedTo(ChronoUnit.MICROS); }
+        catch (org.las.log.api.ApiException unavailable) { throw new SecurityStateException(); }
     }
     private static String digest(String state) {
         if (state == null || state.isBlank() || state.length() > 512) throw new SecurityStateException();

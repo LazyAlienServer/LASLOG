@@ -1,155 +1,138 @@
 # Work Management
 
-## Confirmed Ownership Boundary
+## Contract and delivery boundary
 
-- A work has exactly one ownership scope: `PERSONAL` or `PROJECT`.
-- A personal work belongs directly to one LAS LOG authorization principal and does not require a project.
-- A project work belongs to exactly one project and follows that project's governance, visibility, archive, suspension, and permanent-deletion rules.
-- Authorship and contribution attribution are separate from ownership. Multiple contributors do not create multiple owners.
-- Deleting or removing a contributor does not delete a project-owned work.
+The approved T10/T11 single-instance private-files contract replaces the former **work** immutable revisions, two-year body history and ten-files/20 MB-per-file rules. Announcement and poll contracts are unchanged. This page defines the approved contract; implementation and exercised evidence are tracked separately in [status](project-status-and-backlog.md). No work pages, upload UI or Markdown renderer are delivered by the frontend caller adaptation.
 
-## Account-Lifecycle Boundary
+## Ownership, current reading and authority
 
-- SSO account deactivation and SSO account deletion pending are reversible restrictions. Personal works and their attachments remain stored, retain their current visibility, and cannot be managed by the restricted owner.
-- Cancellation or reactivation makes those unchanged works manageable again after a new valid login; it does not create restored copies or new work identifiers.
-- Confirmed permanent SSO account deletion permanently removes every personal work owned by that principal together with its attachments.
-- The deleted principal acts as the deletion root for personal works. The deletion-suppression ledger prevents those works and attachments from being revived by historical recovery, while the account-deletion audit supplies the minimal evidence for their removal.
-- Project works are shared business content and are not deleted when an author or contributor's account is permanently deleted.
+A work has exactly one immutable PERSONAL principal owner or PROJECT owner. Project works retain an immutable server-recorded creator principal UUID; clients cannot set it and ordinary detail does not expose it. Creation does not automatically create author attribution. Attribution, project membership and creator identity never transfer ownership or grant editing.
 
-## Attribution After Principal Deletion
+Personal creation/management requires a current active Platform Member, and management belongs to the owner. MEMBER_VISIBLE is the initial personal visibility; PRIVATE restricts normal reading to owner/platform and effective two-sided visitors. PROJECT inherits the parent's current visibility/admission. Platform read may inherit; ordinary mutation does not. Platform mutation uses the separate reasoned intervention endpoints, current formal administrator identity, context VIOLATION/SECURITY_EVENT/OWNER_UNAVAILABLE/DISPUTE/OWNER_REQUEST and a required single-line reason of at most 512 codepoints, with owner notification/audit. No MFA or ordinary-edit password gate is introduced.
 
-- Authorship and contribution relationships on retained project works remain in their original positions.
-- Username, display name, avatar, QQ identifier, and other removed profile fields are not retained as attribution snapshots.
-- User-facing attribution for the deleted principal becomes `已删除用户` and resolves only to the minimal deleted-principal representation.
-- This substitution changes presentation, not the historical authorship or contribution relationship.
+The existing visitor key `work.read` applies only to an exact published personal work with owner-enabled admission and an effective platform-issued assignment. Project children use existing `project.content.read` with WORK resource bound to its PROJECT scope. Neither grant opens personal archives/drafts or provides management. Owner restriction disables visitor reading without deleting the assignment.
 
-## Personal-Work Visibility
+Six exact project keys are ORDINARY and assignable: `project.work.create`, `project.work.edit`, `project.work.publish`, `project.work.archive`, `project.work.attribution.manage`, `project.work.draft.delete`. Ordinary roles allow only these six; the single administrator configuration allows its existing `project.member.manage`, `project.role_assignment.manage`, `project.profile.update` plus these six. Owners have project authority; `project.work.deletion.request/cancel` remain OWNER_RESERVED. Unknown/governance/announcement/poll keys cannot enter ordinary roles.
 
-- A personal-work draft is readable only by its owner and platform administrators.
-- A published personal work has one of two visibility modes: `MEMBER_VISIBLE` or `PRIVATE`.
-- `MEMBER_VISIBLE` is the default on first publication and permits every active platform member to discover and read the work.
-- `PRIVATE` permits discovery and reading only by the owner, platform administrators, and visitors satisfying both the work's visitor-admission gate and a separately defined effective grant.
-- A platform administrator may directly read a draft or private personal work through inherited platform authority. Read-only access alone requires no intervention reason or owner notification; editing or disposition on the owner's behalf is a separate audited administrative action.
-- V1 provides no anonymous-public personal-work mode.
-- A visitor receives no personal-work visibility merely by being a visitor. Visitor access requires both owner-enabled visitor admission for the work and an explicit visitor-grantable assignment.
-- Changing visibility grants no management, publishing, voting, project, or server authority.
-- A project work does not use personal-work visibility; drafts follow project management authority and published works follow the owning project's current content visibility.
+Manager-read is the current union of edit/publish/archive/attribution.manage/draft.delete support, not create. Multiple valid supports preserve the latest expiry (or no expiry if any is indefinite), with original proof deadlines rechecked. A PROJECT DRAFT also permits its exact creator to read while that caller still has current `project.work.create` support in that same project. This read-only exception survives unpublication but not lost membership/role/expiry, parent read restrictions, suspension or deletion hiding. It grants no mutable/edit/publish action, inventory management, UNUSED/summary, audit or unrelated pending requests.
 
-## Visitor Personal-Work Grant
+`GET /api/v1/works` uses SQL authorization before keyset pagination:
+- READABLE (default): current readable works.
+- MANAGEABLE: current manager/owner/platform management authorization, retaining governed frozen read-only summaries; not an assertion that every mutation is executable. Creator-read/create alone is excluded.
+- MINE: current readable AND (PERSONAL owner is caller OR PROJECT immutable creator is caller). Joined projects, ownership of a project, managing another creator's work or attribution alone do not add it. A former member's own created published work may remain MINE if another normal audience path still permits reading.
 
-- The stable visitor-grantable capability is `work.read`, scoped to exactly one personal-work identifier.
-- Only a platform administrator may establish, extend, shorten, or remove the grant, either through a visitor access link or by editing an individual visitor access assignment.
-- Only the Personal Work owner may enable or disable visitor admission for that work. Admission is disabled by default and cannot be enabled by a visitor grant alone.
-- One visitor access link may contain grants for multiple existing works; redemption creates one independently governed assignment per work.
-- The grant may remain indefinite or have an explicit expiration. Expiration and removal take effect immediately for subsequent authorization decisions.
-- The grant covers only the identified published work. It never covers that owner's drafts, other current works, or future works.
-- A visibility change does not create or remove the grant or visitor admission. A visitor may read in either published visibility mode only while both gates remain effective; disabling admission denies visitor reading without deleting the grant.
-- Unpublishing, archiving, owner restriction, or permanent deletion overrides the grant according to the work lifecycle rules. The grant never permits management, publishing, attribution changes, audit access, project authority, or server qualification.
+Owner/state filters only narrow these sets. Modes may overlap; none grants authority. Cursors bind normalized relationship, owner/state/order/limit as well as current principal/login/process/time generation, with a five-minute original deadline.
 
-## Content Format and Attachments
+## Current text and future rendering
 
-- A work title and summary are plain text. Its body uses the shared restricted Markdown content model.
-- V1 Markdown supports headings, paragraphs, emphasis, lists, tables, quotations, code blocks, and ordinary links.
-- Raw HTML, executable script, iframe, active embed, and other user-supplied executable content are rejected.
-- A work may select one uploaded JPEG, PNG, WebP, or GIF as its cover image.
-- V1 attachments are limited to JPEG, PNG, WebP, GIF, PDF, plain text, and Markdown. Executables, archives, SVG, HTML, audio, video, and macro-enabled office documents are rejected.
-- One work revision may reference at most ten uploaded files including its cover, each no larger than 20 MB and no more than 50 MB in total.
-- External links, including links to externally hosted audio, video, or large files, are allowed, but LAS LOG does not fetch their contents or generate server-side previews.
-- File extension, declared media type, and observed file signature must agree with an allowed type. A user-supplied filename is presentation metadata and never determines storage or execution behavior.
-- Every cover and attachment inherits the work's audience and current lifecycle. Each download re-evaluates authorization, and an attachment identifier never acts as a public access token.
+Title is required single-line plaintext, maximum 128 Unicode scalar values; optional multiline summary maximum 2000; nullable body maximum 100000. Reject invalid surrogates, NUL and nontext controls; do not truncate or normalize NFC/NFKC. Body converts CRLF/CR to LF only, preserves indentation/leading/trailing whitespace/TAB, and maps all-whitespace to null. Saving does not reject unfinished Markdown, HTML source or unsupported formatting. The API returns raw body as application/json, never bodyHtml, rendered preview, template/script or notification HTML.
 
-## Lifecycle and Revisions
+The future display subset is GLFM-style headings/paragraphs/emphasis/strikethrough/lists/tasks/quotes/code/tables/links/standard images, not GitLab includes/issue/notification semantics. A future shared preview/detail renderer must disable and escape raw HTML, sanitize generated HTML and dangerous attributes/URLs, allow ordinary links only http/https/fragment without userinfo, and preserve disabled math/diagram syntax literally. This is an output-chain requirement, not an implemented renderer or a reason to reject source storage.
 
-- A work has exactly one lifecycle state: `DRAFT`, `PUBLISHED`, or `ARCHIVED`.
-- A `DRAFT` is editable and visible only to its currently authorized managers. A draft that has never been published may be permanently deleted directly.
-- First publication changes `DRAFT` to `PUBLISHED` and creates the first immutable work revision.
-- A `PUBLISHED` work is readable under its effective personal or project visibility. Every later content or attachment change creates a new immutable revision atomically; ordinary readers see only the current revision.
-- Prior revisions are governed history, not separately discoverable works, and cannot be edited in place.
-- Unpublishing changes `PUBLISHED` back to `DRAFT`, immediately ends ordinary member and visitor reading, and preserves the work identity and prior revision history.
-- Archiving changes `PUBLISHED` to `ARCHIVED`. An archived work is read-only and absent from default listings, but remains accessible through its detail view to the audience that can currently read it.
-- Restoring an archived work returns it to `PUBLISHED` without changing its identifier or revision history.
-- A project archive or platform suspension overrides each descendant project's work state and access without rewriting the individual work states. Lifting that outer restriction reveals the unchanged prior states again.
+Standard local image syntax is `![alt](/api/v1/works/{workId}/files/{fileId}/content?disposition=inline)`. CommonMark image-node traversal (not regex) derives the complete INLINE_IMAGE set, including reference-style images, deduplicated. Code, HTML nodes, ordinary links, unused definitions and nested images inside alt are not uses. Accept the exact root-relative content path or same-configured-public-origin absolute HTTPS, strict UUIDs, no userinfo/fragment, no query or unique disposition=inline. Do not trust request Host. A recognized local path to another work, missing or DELETING file fails uniformly 404 and preserves old body/uses. Unsupported image URLs stay source but must not be fetched by the future renderer.
 
-## Permanent Deletion
+Future images permit canonical local inline URLs or absolute HTTPS without userinfo; reject protocol-relative/http/data/file/javascript and arbitrary site-page src. External HTTPS is browser-direct, lazy and no-referrer, not fetched/proxied by LASLOG, does not consume inventory and may disclose reader IP or fail. CSP may permit self/HTTPS images, not scripts/iframes. Body save atomically updates current body and INLINE_IMAGE difference after fresh authorization/version/file checks; clients do not submit inlineImageFileIds.
 
-- A draft that has never been published may be permanently deleted directly by a currently authorized manager. It has no published revision history and receives no deletion-suppression ledger entry.
-- A personal work that has ever been published requires a seven-day deletion request initiated by its owner.
-- A project work that has ever been published requires a seven-day deletion request initiated by any project owner. Project administrators cannot receive published-work permanent-deletion authority.
-- Starting a deletion request records the preceding lifecycle state and visibility, immediately hides the work from ordinary readers and visitors, and freezes all content and lifecycle changes other than cancellation or an administrative hold.
-- Every project owner is notified when a project-work deletion request begins. Any project owner may cancel it; the personal owner may cancel their personal-work request.
-- Platform administration may place a reasoned, audited hold on either kind of request. Acting on behalf of an owner to start a request is also a reasoned, audited intervention.
-- Cancellation restores the exact preceding lifecycle state and visibility without creating a new work revision.
-- When seven days expire without cancellation or hold, LAS LOG permanently deletes the work, every revision, cover, attachment, and work-scoped visitor grant.
-- Independent permanent deletion leaves a permanent minimal tombstone containing only the non-reusable work identifier, ownership-scope type, deletion time, and deletion-audit reference. Deletion audit evidence is retained for two years.
-- An independently deleted work is a deletion root in the deletion-suppression ledger so historical recovery cannot revive its content or descendants.
-- Permanent deletion of a project deletes its works as descendants of the project deletion root after the project's own 30-day process; separate work requests or tombstones are unnecessary.
-- Permanent SSO account deletion deletes that principal's personal works under the deleted-principal root after the SSO waiting period and does not begin an additional seven-day work request.
+## Unified private inventory and purposes
 
-## Management Authority
+Each work owns independent opaque files. A file may have INLINE_IMAGE, one work-wide unique COVER, and/or DOWNLOAD_ATTACHMENT. All three purposes share one fileId/blob/size charge. No cross-work reuse or hash-based deduplication. An image embedded in body is not automatically a reader download attachment. Removing a purpose never deletes inventory; zero purposes means UNUSED, derived rather than stored. UNUSED remains across restarts without TTL until explicit manager deletion or root purge, and **still consumes capacity**.
 
-### Personal Works
+Default per-work maximum is **50,000,000 SI bytes**, configurable positive long below 2,000,000,000 in this release. It counts every distinct ACTIVE file, including UNUSED, once; no permanent file-count, individual 20 MB, personal cumulative or project cumulative quota. Lowering the limit does not erase files or revoke existing reads/text/use edits, but new uploads must fit the current total. Overflow counts as over-limit. Physical DELETING bytes awaiting unlink are not ACTIVE logical capacity.
 
-- The personal-work owner may create, edit, publish, unpublish, archive, restore, change visibility, manage attribution, delete a never-published draft, and initiate or cancel permanent deletion.
-- A named author or contributor receives attribution only and no management authority.
-- V1 has no personal-work collaborator or editor assignment. Multi-person managed work uses project ownership instead.
+Any opaque bytes may be stored: HTML/SVG/EXE/ZIP/PDF/audio/video/non-UTF8/NUL are not blocked by extension or content allowlists, unpacked, scanned or certified safe. Filename is display metadata only: 1–255 codepoints, no malformed Unicode/control/U+2028/U+2029/path or HTTP-dangerous characters `<>:"/\\|?*`, dot/dot-dot, trailing ASCII space/dot. Generated UUIDs alone select paths. Default reading is application/octet-stream attachment with nosniff; storing HTML does not permit executing it inline.
 
-### Project Works
+Only JPEG/PNG/WebP/GIF positive first-image dimensions are lightly identified for inline/cover using a bounded 262144-byte header prefix, without pixel/frame decode/transcode or full-file memory buffering. Extension need not match. Invalid/over-budget headers produce IMAGE_NOT_DISPLAYABLE 422 after authorization; opaque download remains allowed. A readable header may precede a corrupt tail; this is neither full image validation nor antivirus.
 
-- Every project owner automatically has every project-work management capability.
-- Ordinary project membership and attribution grant no work-management authority.
-- Project owners may include these project-scoped capabilities in ordinary project roles or, where classified as delegable administration, in the single project-administrator role:
-  - `project.work.create`
-  - `project.work.edit`
-  - `project.work.publish`, covering publication and unpublication
-  - `project.work.archive`, covering archive and restoration
-  - `project.work.attribution.manage`
-  - `project.work.draft.delete`, limited to never-published drafts
-- Each capability applies to works in that project only. It does not grant personal-work, other-project, project-governance, or server authority.
-- No project role or project administrator receives authority to initiate or cancel permanent deletion of a work that has ever been published; that authority remains with project owners.
-- Losing the supporting project membership, role assignment, or capability ends work-management authority immediately without changing existing works or attribution.
+## Lifecycle, versions and consent
 
-### Platform Administration
+Only current content is stored; no immutable work revisions, historical body endpoint, old attachment-set snapshots or historical attribution collections. DRAFT → PUBLISHED (PUBLISH) sets sticky everPublished; UNPUBLISH returns PUBLISHED → DRAFT; ARCHIVE/RESTORE toggle PUBLISHED ↔ ARCHIVED with the same ID. ARCHIVED is default-list-hidden/read-only but current audiences may read details subject to visitor rules. Parent archive/suspension/deletion overrides child state without rewriting it.
 
-- Platform administrators may read every work through inherited authority. Read-only access requires no intervention reason or owner notification.
-- Any platform-administrator mutation performed on behalf of a personal owner requires a recorded reason, notification to that owner, and immutable audit evidence.
-- Any platform-administrator mutation performed on behalf of a project follows Platform Project Intervention and notifies every project owner.
+`version` describes current content/governance; `filesVersion` describes inventory/purposes. Initial values are zero. Content, lifecycle, visibility and active-attribution changes advance work version. Content image differences additionally advance filesVersion. Explicit file-uses advances both. Pure upload and UNUSED delete advance only filesVersion/fileBytes, never body version/updatedAt/detail strong ETag. Editors must retain original draft vN through upload; never replace it from receipt/summary. Real concurrent edits still fail 412. Dynamic inventory is absent from stable work details.
 
-## Attribution Consent and Removal
+Attribution requires a known LASLOG principal and AUTHOR/CONTRIBUTOR consent; one effective PENDING tuple per work/principal/type, original 30-day deadline. Duplicate pending returns the original request without renewed TTL/audit/notification (even when work version changed). Accept/reject belongs to exact target; managers cancel pending/remove current relations; principals withdraw own current relation. Self actions require current login/known profile and exact binding, not work body reading or project membership. They do not grant general access. Inbox/own relationships expose identifiers/owner scope/type/deadline, not private title/body/other subjects. Current relations keep position; withdrawal/removal deletes the current row, retaining minimal consent/action evidence only.
 
-- Linking an existing LAS LOG principal as an author or contributor creates a pending attribution request rather than immediately publishing the relationship.
-- A request expires 30 days after creation if it has not been accepted, rejected, or cancelled.
-- At most one pending request may exist for the same work, proposed principal, and attribution type. A duplicate attempt returns the existing request instead of creating another notification or audit trail.
-- A pending request is visible only to the proposed principal and currently authorized work managers. It grants no read or management authority and is not shown to the work's ordinary audience.
-- Acceptance activates the linked attribution. Rejection closes the request without changing the work's displayed attribution.
-- Expiration, rejection, and cancellation are terminal for that request. A currently authorized manager may later create a new request, which receives a new identifier, a new 30-day period, a new notification, and its own audit event.
-- An attributed principal may later withdraw their own active attribution. A currently authorized work manager may also remove an active attribution and must notify the removed principal.
-- Acceptance, withdrawal, and manager removal change the current attribution set. If the work is already published, each change creates a new immutable work revision.
-- Prior revisions preserve their historical attribution relationship but remain governed history unavailable to ordinary readers. Withdrawal does not rewrite immutable prior revisions.
-- Every request, acceptance, rejection, withdrawal, cancellation, and manager removal is audited. Attribution grants no ownership, editing, publishing, deletion, project, or server authority.
-- A person without a LAS LOG profile cannot receive linked attribution in V1. A work may mention an external contributor in ordinary restricted-rich-content text, but that text is not an identity link, contributor record, invitation, or permission grant.
-- Permanent deletion of an actively attributed principal follows the existing deleted-principal rule: the historical relationship remains, while user-facing presentation becomes `已删除用户` and removed profile fields are not retained.
+Archive, suspension and deletion waiting/held/executing freeze ordinary mutations including self acceptance/rejection/withdrawal. Automatic expiry continues and never renews 30 days; current reads/writes enforce the original deadline even if workers lag. Never-published draft direct deletion and work-archive restore/published deletion exceptions do not bypass frozen parents. A deleted principal on retained project works projects only minimal 已删除用户/UUID/position, no old username/avatar/contact snapshots. Reversible restriction and Member demotion do not delete owned personal works; trusted eligible permanent-account deletion does.
 
-## Revision Retention
+## HTTP contract
 
-- The current published revision remains with the work for as long as that work exists, including while the work is archived.
-- A published revision that ceases to be current through replacement or unpublication remains available only to currently authorized work managers and platform administrators for two years from that transition.
-- Ordinary readers and visitors can never select or retrieve a superseded revision.
-- After two years, the retention process permanently removes the old revision body and every attachment referenced only by that revision, unless the material is governed by an active security-incident hold.
-- Expiry never removes a file still referenced by the current draft, current published revision, or another independently governed resource.
-- Permanent work or owning-root deletion overrides revision retention and follows the applicable deletion-suppression rules.
+All routes below are under `/api/v1`. Current actor comes from BFF custody, never client ownership fields. Strict known query/body/primitive/UUID/decimal-string version handling applies; nullable fields remain explicit. JSON mutations require confirmed:true, Idempotency-Key `[A-Za-z0-9._:-]{8,128}`, CSRF/Origin and applicable strong If-Match. Duplicate sensitive headers are rejected, not arbitrary extension headers. Missing version precondition 428, malformed 400, weak/stale 412.
 
-## Audit and Notifications
+| Method / route | Contract |
+|---|---|
+| POST /works | `{ownerType,projectId,title,summary,body,confirmed}`; PERSONAL projectId=null, PROJECT UUID; no If-Match; 201 receipt |
+| GET /works | relationship/ownerType/ownerId/state/limit/cursor; default20/max100 |
+| GET /works/{w} | `{workId,owner:{type,id},title,summary,body,state,everPublished,visibility,visitorAdmission,coverFileId,version,createdAt,updatedAt}`; PROJECT visibility/admission=null; stable work ETag |
+| GET /works/{w}/authority | Dynamic readable/mutable/actions/owner/platformReview; no-store/no ETag, not permit |
+| PUT /works/{w}/content | `{version,title,summary,body,confirmed}` + work If-Match |
+| PUT /works/{w}/lifecycle | `{version,action,confirmed}`; PUBLISH/UNPUBLISH/ARCHIVE/RESTORE |
+| PUT /works/{w}/visibility | PERSONAL `{version,visibility,confirmed}` |
+| PUT /works/{w}/visitor-admission | PERSONAL `{version,enabled,confirmed}` |
+| GET /works/{w}/files | DOWNLOADS default (download-purpose only) or MANAGEMENT (manager/all ACTIVE); MANAGEMENT alone accepts purpose and usage ALL/USED/UNUSED; UNUSED+purpose400; filesVersion-bound cursor |
+| GET /works/{w}/files/{f} | `{fileId,name,size,sha256,uses,usageState,createdAt}`; decimal size, fixed INLINE_IMAGE/COVER/DOWNLOAD_ATTACHMENT ordering; envelope ETag filesVersion |
+| POST /works/{w}/files | Raw application/octet-stream; required query fileName,size(nonnegative decimal long),confirmed=true; key/CSRF, no client hash or work If-Match; optional Content-Length must match size; legal chunked accepted; 201 UNUSED receipt |
+| POST /works/{w}/file-uses | `{version,addDownloadFileIds,removeDownloadFileIds,coverFileId,confirmed}` + work If-Match; each array≤100/no duplicates/overlap; same-work ACTIVE; preserves INLINE_IMAGE |
+| DELETE /works/{w}/files/{f} | `{filesVersion,confirmed}` + files If-Match; current edit, zero uses only; 409 FILE_IN_USE otherwise; logical DELETING/intention, not proof of unlink |
+| GET/HEAD /works/{w}/files/{f}/content | Only binary route; disposition=attachment(default)/inline; used inventory follows current read, UNUSED manager-only; cross-scope/DELETING/unauthorized404 |
+| GET /works/{w}/files/summary | Manager-only `{filesVersion,fileBytes,usedBytes,unusedBytes,maxTotalBytes}` all decimal strings; used/unused mutually exclusive, not purpose-row sums; no-store/no ETag |
+| GET /works/{w}/attributions | Current relations, profile/minimal deleted-user; dynamic no ETag |
+| GET /works/{w}/attributions/{a} | Current reader/exact self/manager; `{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag, no dynamic profile |
+| GET /works/{w}/attribution-targets | Current attribution manager, known profile pagination |
+| GET/POST /works/{w}/attribution-requests | Manager list items `{requestId,workId,principalId,type,createdAt,expiresAt,effectiveState,initiatorId}` have no ETag/revision/requestVersion; inspect child detail before writing. POST `{version,principalId,type,confirmed}` + work If-Match |
+| GET /works/{w}/attribution-requests/{r} | Manager/exact target, fixed request fields/request revision ETag |
+| POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed}` ACCEPT/REJECT + request If-Match |
+| DELETE /works/{w}/attribution-requests/{r} | Manager `{requestVersion,confirmed}` + request If-Match |
+| DELETE /works/{w}/attributions/{a} | Self/manager `{attributionVersion,confirmed}` + relation If-Match |
+| GET /me/work-attribution-requests | Own requests; effective pending default, optional state |
+| GET /me/work-attributions | Own current relations; optional type/workId, no private title/body |
+| GET /works/{w}/audit | Current personal owner/project owner/work manager/platform; minimum metadata, no body history; after root only current platform |
+| GET /me/work-operations/by-key, /me/work-operations/{op} | Current actor's own minimum receipt; by-key original header |
 
-- Every attempted and completed creation, edit, publication, unpublication, archive, restoration, visibility change, attribution action, draft deletion, permanent-deletion request, cancellation, hold, and execution creates immutable audit evidence retained for two years.
-- Audit evidence records the actor, work identifier, ownership scope, time, request source, outcome, and applicable before-and-after lifecycle, visibility, attribution, or revision identifiers. A denied or failed attempt records a stable reason code.
-- Routine draft edits and ordinary published-content revisions create audit evidence but no audience-wide or owner-wide notification.
-- Publication, unpublication, archive, restoration, permanent-deletion governance, and attribution changes are important events.
-- For a personal work, important events notify the owner and every directly affected attribution principal.
-- For a project work, important events notify every project owner and every directly affected attribution principal.
-- A delivery failure does not roll back a valid work action. V1 guarantees only in-app notification; failures are retried and persistent failure is surfaced to platform administration.
-- Work views and attachment downloads do not create named reader analytics. Security-relevant access denials follow the shared authorization-denial and incident-retention policies.
-- No human administrator may edit audit evidence or delete it before expiry; expiry is performed only by the governed retention process.
+Receipt is `{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVersion,filesVersion}`; versions are original successful transaction decimal strings or explicit null, not current permits. Upload/UNUSED delete set workVersion:null and targetId=fileId. Actor+original key successful replay lasts 24h; same key different intent409, key after24h409, receipt readable for two calendar years, digest nonreuse permanent. Upload fingerprints contain metadata/context/reason but no client hash/body version: same key/name/size with different content replays the first success; changing file requires a new explicit key. Successful replay does not read retry body or resurrect deleted inventory. In-progress same key409 FILE_UPLOAD_IN_PROGRESS; failed uncommitted upload can restart from byte zero with same intent/key; no offsets/stage/READY protocol.
 
-## Still Open
+Platform mutations use `/platform/works/{w}/interventions/{content|lifecycle|visibility|visitor-admission|file-uses|attribution-requests|attribution-requests/{r}|attributions/{a}|draft}` with matching method/body plus context/reason (draft DELETE). Raw upload uses `.../interventions/files` query context/reason; file DELETE `.../interventions/files/{f}`. Project intervention creation is POST `/platform/projects/{p}/work-interventions`; never create PERSONAL for another owner.
 
-- API, persistence, storage, and acceptance-test contracts
+## Transfer, storage and failure semantics
+
+Single application/single writer/exclusive private volume only. Required `LASLOG_WORK_STORAGE_ROOT` is an existing absolute private directory, never source/build/static/ephemeral; `LASLOG_WORK_STORAGE_ID` is explicit UUID, matched against DB and `.laslog-store-id`. Existing data with missing/wrong marker/volume fails closed; no empty replacement. `.writer.lock` remains held until shutdown; second writer refused. UUID paths are staging/{fileId}.part and objects/{last-two-hex}/{fileId}.bin, with no-follow/root/regular-file checks; operator ACL, POSIX0700/0600 or managed Windows inherited ACL.
+
+Uploads obtain nonblocking global4/per-actor2 slots and reserve declared disk bytes in memory; download slots8. Full slots503 FILE_TRANSFER_BUSY, no unbounded queue. Disk baseline reserve1GiB. Stream fixed65536-byte buffer, actual length/SHA-256, detect declared size+1; over declaration/cap413, short EOF422, zero bytes valid. Force file and same-volume ATOMIC_MOVE without overwrite; unsupported atomic move503, no copy fallback. Final short transaction freshly checks identity/current exact edit/parent barriers/capacity before ACTIVE/receipt/audit/required intents. No DB locks/connections span long I/O. Commit-unknown final blobs stay private until reconciliation; failure does not erase possibly committed inventory. Successful reply lost requires original-key inspection/retry, not automatic POST/new-key replay. Upload progress100% means transmitted/committing, not complete until201/original successful receipt.
+
+Per-request synchronous read scope pins the immutable blob and all substreams through Spring converter completion, including multipart tail, HEAD/304/416/error/disconnect. All unlink paths share the pin coordinator. Child-stream close does not release pin; request-finally closes all handles, then pin, then slot. Unsafe handle close retains deletion blocking and marks health DOWN. Logical deletion denies new pins, existing pinned reading can finish. No transaction spans copying. Soft PT30M budget/current proof checks occur after I/O returns, including read/skip/transferTo; not hard cancellation of blocked socket/disk, not instantaneous revocation or recall of emitted/proxy-buffered bytes.
+
+Spring Framework7.0.9 Resource/ResourceRegion converters own GET Range/copying: ordinary200, valid single/multipart206; malformed/unsatisfiable/unknown-unit generally416 with bytes */N and an explicit empty body/Content-Length:0 adaptation. No application Range parser/custom error code. Framework limits include at most100 ranges and multi-range total<N. Explicit HEAD opens/authenticates metadata but reads no body, ignores Range, returns200/full size/Accept-Ranges; conditional If-None-Match may304. GET honors Range under If-Range only for the sole matching strong SHA ETag; weak/date/mismatch hides Range, returning full200. Binary headers include no-store/nosniff/X-Request-Id/safe UTF-8 disposition/content SHA strong ETag; no Last-Modified. Once handed to binary conversion, failures abort/rethrow and never append JSON, even before response committed. Pre-handoff errors remain ordinary JSON.
+
+FILE_LIMIT_EXCEEDED413; FILE_CONTENT_INVALID422; IMAGE_NOT_DISPLAYABLE422; FILE_IN_USE409; FILE_UPLOAD_IN_PROGRESS409; FILE_TRANSFER_BUSY/FILE_STORAGE_UNAVAILABLE/FILE_TRANSFER_FAILED503; WORK_READ_ONLY409. No client-hash-mismatch or required-length/custom Range code. Proxy413/408/502/504 may not be JSON. Errors/logs contain stable codes/request references, not paths/body/file bytes/exception messages. Tomcat connection-timeout30s, threads200/queue100/connections256/accept100 are bounded-container defaults, not a whole-upload deadline. Exact proxy configuration and log privacy are in [operations](server-deletion-operations.md).
+
+Reconciliation follows suppression/retention first: surviving ACTIVE regular files must match store and size; explicit recovery FULL additionally streams SHA and verifies aggregate fileBytes, uses/unique cover/body image set. Default SIZE avoids startup-wide hashing. Mismatch503/DOWN/isolation, never repair size/hash/empty files to hide corruption. Only after inventory verification may intents/unowned generated-format part/final files older than PT24H be reclaimed, excluding active writer/pins; unknown paths/DB outage never authorize deletion. Cleanup PT15M/batch100 never expires UNUSED. Disabled onboarding is INACTIVE/UP; storage failure affects file readiness, not liveness.
+
+## Permanent deletion, audit and recovery
+
+DELETE `/works/{w}` with `{version,confirmed}` + work If-Match/key permits only never-published DRAFT under owner/project.work.draft.delete; true current-data purge/file intents, no independent ledger root. everPublished remains sticky after unpublish.
+
+POST `/works/{w}/deletion-requests` with `{version,confirmed}` requires personal/project owner, work If-Match/key and initiating-login password evidence within15min; fixed7×86400s. Waiting/held/executing hides ordinary audiences including creator-only read and freezes mutations; managers retain governed read-only inspection. GET `.../current` gives management request/ETag. POST `.../{r}/cancel` `{version,requestVersion,confirmed}` + request If-Match restores exact preceding state/visibility until irreversible claim, even after due if unclaimed. PUT `/platform/works/{w}/deletion-requests/{r}/hold` `{version,requestVersion,held,reason,confirmed}` uses current formal platform admin/request If-Match; hold/unhold preserves original dueAt. Platform request/cancel use `.../interventions/deletion-requests[/{r}/cancel]` with context/reason and their own password evidence for request; no execute-now.
+
+GET `/works/{w}/deletion-requests/current` stable management data is flat `{requestId,workId,requestedAt,dueAt,state,revision}`, revision a decimal string and ETag the request revision. No dynamic work version is embedded: cancel/hold separately inspect manager-readable frozen work detail for body.version. New deletion request201, cancel/hold200. ARCHIVED never permits RESTORE across an additional WAITING/HELD/EXECUTING deletion freeze.
+
+Executor commits irreversible EXECUTING/audit before independent ledger I/O; append failure stays suppressed/retryable with same executionId, never cancellation. Ledger **format3** roots have kind/rootId/sequence/deletedAt/scopeVersion/auditId/executionId/ownerType. WORK requires ownerType PERSONAL/PROJECT; SERVER/PROJECT/PRINCIPAL_WORKS require null; scopeVersion1. No old append overload or format2 acceptance. WORK replay can construct accurate minimal tombstone even if no local work/request survives. PRINCIPAL_WORKS uses LASLOG principal UUID and trusted eligible/nonconflicted ACCOUNT_DELETED facts, not ordering-only watermarks. It purges only personal works. Parent PROJECT purge truly removes all descendant work rows/uses/consent/visitor data and queues every inventory file; no extra independent root/tombstone per descendant. Existing independent claims survive parent purge and finish original append facts.
+
+Purge first persists FK-independent storeId/fileId/expected-size/hash deletion intents for all files including UNUSED/DELETING, then erases current domain rows. Physical unlink retries after commit/pins, not falsely reported complete. Tombstone holds only workId/ownerType/deletedAt/auditId. Two-calendar-year UTC minimum audits/consent/receipts contain no old title/summary/body/attachment snapshots; fingerprint expires24h, permanent key nonreuse survives. Routine edits do not mass-notify; publication/lifecycle/attribution/deletion notify personal owner/all project owners/direct parties as appropriate. Required audit/intent/receipt failure rolls back mutation; later notification delivery failure does not undo it. No named view/download analytics.
+
+Unique startup sequence is independent ledger identity/format/prefix → trusted permanent markers/personal roots → latest prefix → shared retention/consent expiry → SIZE/FULL surviving inventory verification → intents/orphans → readiness. [Operations](server-deletion-operations.md) defines stopped-application PG+entire-volume COMPLETE manifest backup and isolated FULL restore. Independent latest-ledger/WAL evidence is mandatory before release: mutually consistent rolled-back business+ledger cannot prove freshness, and green health is not restore authorization. Production provisioning, proxy/ACL/capacity/keys/maintenance-window inputs and ADR0005 RPO15min/RTO4h remain deployment acceptance, not claims from local fixtures.
+
+## Typed configuration reference
+
+All properties use `laslog.work`; values are startup-validated, not per-handler scattered constants. Storage root/id have no workstation defaults. JSON size cap applies only to JSON mutation routes, never raw uploads.
+
+| Property suffix | Initial value / constraint |
+|---|---|
+| storage.root / storage.id | Existing absolute private directory / explicit UUID; LASLOG_WORK_STORAGE_ROOT / LASLOG_WORK_STORAGE_ID |
+| files.max-total-bytes | 50000000; positive long below2000000000, ACTIVE including UNUSED |
+| text.title-max-codepoints / summary-max-codepoints / body-max-codepoints | 128 / 2000 / 100000 |
+| transfer.soft-timeout / buffer-bytes | PT30M / 65536 upload buffer; no custom download converter |
+| upload.concurrent / per-actor-concurrent / download.concurrent | 4 / 2 / 8, nonblocking slots |
+| storage.min-free-bytes | 1073741824; conservative full active declared-byte reservations |
+| cleanup.interval / batch / orphan-grace | PT15M / 100 / PT24H; never UNUSED TTL |
+| http.json-max-bytes / uses.batch-max | 1572864 / 100, not permanent file-count limits |
+| images.header-max-bytes | 262144 bounded prefix |
+| storage.verification-mode | SIZE ordinary startup; explicit FULL isolated restore |
+

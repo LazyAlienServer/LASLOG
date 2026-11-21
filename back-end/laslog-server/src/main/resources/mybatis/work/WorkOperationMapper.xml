@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.work.WorkOperationMapper">
+ <resultMap id="operation" type="org.las.log.work.WorkOperationMapper$Operation"><constructor><idArg column="operation_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="target_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/><arg column="work_version" javaType="java.lang.Long"/><arg column="files_version" javaType="java.lang.Long"/></constructor></resultMap>
+ <resultMap id="key" type="org.las.log.work.WorkOperationMapper$Key"><constructor><arg column="operation_id" javaType="java.util.UUID"/><arg column="fingerprint" javaType="java.lang.String"/><arg column="replay_until" javaType="java.time.Instant"/></constructor></resultMap>
+ <select id="keyLock" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended('project-key:'||#{actor}::text||':'||#{key},0))) acquired</select>
+ <select id="key" resultMap="key" useCache="false">SELECT * FROM laslog.work_operation_keys WHERE actor_id=#{actor} AND key_digest=#{digest}</select>
+ <select id="operation" resultMap="operation" useCache="false">SELECT * FROM laslog.work_operations WHERE operation_id=#{id} AND actor_id=#{actor}</select>
+ <insert id="insert">INSERT INTO laslog.work_operations VALUES(#{operationId},#{actorId},#{workId},#{targetId},#{action},#{outcome},#{acceptedAt},#{retainUntil},#{workVersion},#{filesVersion})</insert>
+ <insert id="keyInsert">INSERT INTO laslog.work_operation_keys VALUES(#{actor},#{digest},#{operation},#{fingerprint},#{at},#{at}+interval '86400 seconds')</insert>
+</mapper>

@@ -42,8 +42,8 @@ class PasswordEvidenceCustodyIntegrationTest {
                 +"laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,"
                 +"laslog.session_authorized_clients,laslog.local_login_sessions").update();
         clock=new MutableClock(); subject=UUID.randomUUID();
-        sessions=new SessionTokenCustody(sessionsMapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),transactions,clock);
-        sessions.start(); evidence=new PasswordEvidenceCustody(sessions,mapper,clock,()->clock.nanos);
+        sessions=new SessionTokenCustody(sessionsMapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));
+        sessions.start(); evidence=new PasswordEvidenceCustody(sessions,mapper,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
         handle=login("browser-A");
     }
     @Test void evidenceIsIsolatedToStableBrowserLoginAndExpiresExactlyAt900Seconds() {
@@ -134,7 +134,7 @@ class PasswordEvidenceCustodyIntegrationTest {
     @Test void restartEndsOldEvidenceAndPendingCallbackWhileKeepingNoFreshnessShortcut() {
         var attempt=bound(handle,"restart"); evidence.complete(handle,attempt.id(),"restart","https://auth.example",subject,"sid",clock.time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         var pending=login("pending-browser"); bound(pending,"pending-restart");
-        var next=new SessionTokenCustody(sessionsMapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),transactions,clock); next.start();
+        var next=new SessionTokenCustody(sessionsMapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos())); next.start();
         assertThat(mapper.find(handle.loginId())).isNull(); assertThatThrownBy(()->evidence.status(handle)).isInstanceOf(SecurityStateException.class);
         assertThat(mapper.find(pending.loginId())).isNull();
     }

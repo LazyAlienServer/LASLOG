@@ -21,6 +21,9 @@ public interface GatewayLoginMapper {
     record Route(String mode,long generation) { }
     record Window(UUID id,Instant expiresAt) { }
     record Operation(UUID handle,UUID resource) { }
+    @Select("SELECT expires_at FROM laslog.minecraft_retry_history WHERE name_key=#{name}") Instant retryHistory(String name);
+    @Insert("INSERT INTO laslog.minecraft_retry_history(name_key,expires_at) VALUES(#{name},#{until}) ON CONFLICT(name_key) DO UPDATE SET expires_at=EXCLUDED.expires_at") int retryHistoryInsert(@Param("name")String name,@Param("until")Instant until);
+    @Insert("INSERT INTO laslog.minecraft_retry_windows(name_key,window_id,opened_at,expires_at) VALUES(#{name},#{id},#{at},#{until}) ON CONFLICT(name_key) DO UPDATE SET window_id=EXCLUDED.window_id,opened_at=EXCLUDED.opened_at,expires_at=EXCLUDED.expires_at") int retryWindowInsert(@Param("name")String name,@Param("id")UUID id,@Param("at")Instant at,@Param("until")Instant until);
     Operation operation(@Param("gateway")UUID gateway,@Param("kind")String kind,@Param("id")UUID id);
     int insertOperation(@Param("gateway")UUID gateway,@Param("kind")String kind,@Param("id")UUID id,@Param("handle")UUID handle,@Param("resource")UUID resource);
     int ensureNative(@Param("gateway")UUID gateway,@Param("handle")UUID handle,@Param("time")Instant time);

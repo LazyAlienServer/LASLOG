@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.human.PlatformConnectionMapper">
+ <sql id="projection">c.connection_id,c.mode,c.effective_uuid,c.exact_name,c.state,c.state_version,c.created_at,c.confirmed_at,c.expires_at,c.ended_at,p.accepted_at AS physical_closed_at,NULL::timestamptz AS last_allowed_at,n.ended_at+interval '2160 hours' AS private_until</sql>
+ <sql id="from">FROM laslog.gateway_game_connections c JOIN laslog.gateway_native_connections n ON n.gateway_id=c.gateway_id AND n.native_handle=c.native_handle LEFT JOIN laslog.gateway_physical_closures p ON p.gateway_id=c.gateway_id AND p.native_handle=c.native_handle</sql>
+ <sql id="readable">c.gateway_id=#{gateway} AND c.principal_id IS NOT NULL AND c.confirmed_at IS NOT NULL AND c.state IN('IDENTITY_CONFIRMED','ENDED') AND (n.ended_at IS NULL OR n.ended_at&gt;#{now}-interval '2160 hours')</sql>
+ <select id="list" resultMap="org.las.log.gateway.human.HumanConnectionMapper.row" useCache="false">SELECT <include refid="projection"/> <include refid="from"/> WHERE <include refid="readable"/>
+  <if test="lastTime != null">AND (c.created_at,c.connection_id)&lt;(#{lastTime},#{lastId})</if> ORDER BY c.created_at DESC,c.connection_id DESC LIMIT #{limit}
+ </select>
+ <select id="detail" resultMap="org.las.log.gateway.human.HumanConnectionMapper.row" useCache="false">SELECT <include refid="projection"/> <include refid="from"/> WHERE c.connection_id=#{connection} AND <include refid="readable"/></select>
+</mapper>

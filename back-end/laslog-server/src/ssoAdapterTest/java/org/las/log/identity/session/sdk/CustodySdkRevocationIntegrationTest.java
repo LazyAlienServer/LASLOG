@@ -74,6 +74,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "laslog.sso-revocation.receipt-retention=PT30S","laslog.sso-revocation.failed-secret-retention=PT10S",
         "laslog.sso-revocation.cleanup-batch=10"})
 @Testcontainers(disabledWithoutDocker=true)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class CustodySdkRevocationIntegrationTest {
     @Container @ServiceConnection static final PostgreSQLContainer<?> POSTGRES=new PostgreSQLContainer<>("postgres:18.4-alpine");
     @Autowired ApplicationContext context;
@@ -104,7 +105,6 @@ class CustodySdkRevocationIntegrationTest {
         jdbc.sql("TRUNCATE laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_logout_replay,"
                 +"laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,"
                 +"laslog.session_authorized_clients,laslog.local_login_sessions").update();
-        clock.time=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         httpExecutor=java.util.concurrent.Executors.newCachedThreadPool();server.setExecutor(httpExecutor);
         endpoint.set(exchange->respond(exchange,200,""));
@@ -502,9 +502,10 @@ class CustodySdkRevocationIntegrationTest {
     @Import({CustodySessionAdapterConfiguration.class,CustodyRevocationConfiguration.class,FixedSdkConfigurationImport.class})
     static class Fixture{
         @Bean(name="custodySessionClock") MutableClock clock(){return new MutableClock();}
+        @Bean @org.springframework.context.annotation.Primary org.las.log.time.TimeAuthority sdkTime(MutableClock clock){return new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos());}
         @Bean SecurityStateProperties fixtureKeys(){return new SecurityStateProperties(false,"fixture",Map.of("fixture",java.util.Base64.getEncoder().encodeToString(new byte[32])));}
-        @Bean(initMethod="start") SessionTokenCustody sessions(SessionCustodyMapper mapper,PlatformTransactionManager tx,MutableClock clock){
-            return new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),tx,clock);}
+        @Bean(initMethod="start") SessionTokenCustody sessions(SessionCustodyMapper mapper,PlatformTransactionManager tx,org.las.log.time.TimeAuthority authority){
+            return new SessionTokenCustody(mapper,new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32])),tx,authority);}
         @Bean Registrations registrations(){var regs=new Registrations();regs.set("https://auth.example/revoke","https://auth.example","revocation-fixture");return regs;}
     }
 }

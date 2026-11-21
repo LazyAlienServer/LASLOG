@@ -1,5 +1,7 @@
 # Minecraft 网关 API——字段契约草案
 
+T17／V49已实现独立[人类OFFLINE释放契约](t17-offline-identity-release-contract.md)：GET `/api/v1/me/minecraft/offline-identities/{identityUuid}`读取当前本人ACTIVE OFFLINE详情；POST `/api/v1/me/minecraft/offline-identities/{linkRef}/release`使用原`Idempotency-Key`及严格`{confirmed:true,saveHandoverAcknowledged:true,expectedRevision:"0"}`；GET `/api/v1/me/minecraft/offline-unlink-operations/{operationRef}`只给原principal最小exact-operation执行／物理结果。不伪ETag／If-Match版本，旧revision409 VERSION_CONFLICT，foreign／missing／PREMIUM404。release核发起login近期密码及当前owner，捕获commands仍pending则202；200或RELEASED均不等物理关闭。旧native／challenge／ALLOW／replay不能给新link代次授权。machine wire不变，PREMIUM解绑／legacy route仍未定，不作为此API别名。
+
 2026-11-03 V45／[ADR-0038](adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)：[端点契约](gateway-endpoints-contract.md)已实现GET／PUT `/api/v1/gateway/endpoints`、平台GET清单／PUT端点绑定及name＋endpointRevision准入。正常插件不再发送配置的业务UUID目标，由LASLOG解析认证gateway／name绑定；响应保解析targetServerId并加targetServerName／endpointRevision。旧UUID wire仅清单前兼容，端点变化失效重放／排旧目标持久执行；其他草案段落保显式状态。
 
 W09-H：[physical-close恢复wire](w09-native-closure-recovery-contract.md)实现当前exact gateway proof下GET `/api/v1/gateway/native-connections/{handle}/closure`→200／no-store `{nativeHandle,state:PHYSICAL_CLOSED|UNKNOWN,acceptedAt}`。V43分独立接受close与business-END reason，历史重投／读取不授native权。ADR-0037失联保既有gameplay，新入服／转服仍当前授权，pending不变成功。

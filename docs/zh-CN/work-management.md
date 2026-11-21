@@ -1,116 +1,131 @@
 # 作品管理
 
-## 归属边界
+## 当前合同与交付边界
 
-- 每件作品只有一个归属作用域：`PERSONAL`（个人）或 `PROJECT`（项目）。
-- 个人作品直接属于一个 LAS LOG 授权主体，不需要项目。
-- 项目作品恰属于一个项目，遵循该项目的治理、可见性、归档、暂停和永久删除规则。
-- 作者/贡献者署名与所有权分离；多人署名不会产生多人所有者。
-- 删除贡献者不会删除项目作品。
+用户批准的T10/T11单实例私有文件系统合同成套替换旧**作品**不可变修订、两年正文历史、每版10件/单件20MB规则；公告和投票规则不变。本文是已批准合同，实现及真实验收另见[状态](project-status-and-backlog.md)，不能把合同当测试通过。本轮前端只适配严格caller，不建设作品页、上传UI或Markdown渲染器。[English](../work-management.md)。
 
-## 账号生命周期
+## 归属、当前读取和权限
 
-- SSO 停用或 deletion-pending 是可逆限制：个人作品和附件继续保存、保持可见性，但受限所有者不能管理。
-- 恢复后原作品原标识重新可管理，不创建副本。
-- SSO 永久删除会连同附件永久删除该主体拥有的所有个人作品；删除主体是这些作品的删除根，删除抑制台账防止备份恢复复活。
-- 项目作品是共享内容，不因作者/贡献者账号永久删除而删除。
+作品恰属一个不可变PERSONAL主体或PROJECT项目。项目作品另存服务器取实际caller的不可变创建者UUID，客户端不能设置、普通详情不输出；创建不自动署名。署名、成员身份和创建者身份不转移所有权、不授编辑权。个人创建/管理需当前active Platform Member，owner固定本人。个人初始MEMBER_VISIBLE/admission=false；PRIVATE仅owner/platform与通过双门槛的访客。PROJECT继承父可见性/准入，个人控制字段为null。
 
-## 删除后的署名
+平台可继承读，不继承普通写。代行只能独立干预路由，当前正式管理员、context=VIOLATION/SECURITY_EVENT/OWNER_UNAVAILABLE/DISPUTE/OWNER_REQUEST及必填单行reason≤512码点，通知个人owner或所有项目owner并审计。不新增MFA或普通编辑密码要求。既有work.read只授权精确已发布个人作品，需owner开启准入和有效平台分配；项目child使用既有project.content.read的WORK→PROJECT绑定。不新增第八访客键；grant不开放个人草稿/归档或管理，owner受限使访客失效但不删grant。
 
-- 保留项目作品中原有作者/贡献关系的位置。
-- 不保留用户名、显示名、头像、QQ 等被删除资料快照。
-- 面向用户显示为 `已删除用户`，只解析到最小化已删除主体表示；这是展示变化，不改变历史关系。
+六个ORDINARY可分配键为project.work.create/edit/publish/archive/attribution.manage/draft.delete。普通角色只允许这六个；单一管理员配置允许原project.member.manage、project.role_assignment.manage、project.profile.update加六个。project.work.deletion.request/cancel是OWNER_RESERVED，未知/治理/公告/投票键不能进入ordinary。manager-read只求edit/publish/archive/attribution.manage/draft.delete五键当前支持并集，不含create；有无限期支持则无限期，否则取有效支持最晚expiry，同时重查原proof deadline。
 
-## 个人作品可见性
+PROJECT DRAFT精确创建者在同项目仍有当前project.work.create支持时可只读（含曾发布后撤回）；失去成员/角色/期限、父read屏障、暂停/删除隐藏均不可绕。该分支不增加mutable/edit/publish，也不开放UNUSED、summary、MANAGEMENT、audit或无关pending。
 
-- 未发布草稿只有当前所有者和平台管理员可读。
-- 已发布个人作品有 `MEMBER_VISIBLE`（首次发布默认）和 `PRIVATE` 两种模式。
-- `MEMBER_VISIBLE` 允许所有有效平台成员发现和读取。
-- `PRIVATE` 仅所有者、平台管理员以及同时通过“作品访客准入 + 明确访客授权”的访客可读。
-- 平台管理员只读草稿/私有作品不要求干预理由或通知；代表所有者编辑或处置是另一个需审计的管理动作。
-- V1 没有匿名公开个人作品。访客身份本身不产生读取权。
-- 改变可见性不产生管理、发布、投票、项目或服务器权限。项目作品遵循项目可见性，不使用个人模式。
+GET /api/v1/works先SQL授权再分页：READABLE缺省为当前可读；MANAGEABLE为当前manager/owner/platform管理授权，保冻结只读摘要，不代表每项动作可执行；MINE为当前可读且PERSONAL owner=caller或PROJECT immutable creator=caller。加入项目、任项目负责人、管理他人作品或作者/贡献者署名都不会把他人项目作品加入MINE。本人退出后若仍有正常受众读取支持，本人创建的已发布作品仍可在MINE。模式可重叠、不授权限；owner/state筛选只收窄。cursor绑定规范relationship及owner/state/order/limit、principal/login/process/time generation，原五分钟不续。
 
-## 访客个人作品授权
+## 当前原文与未来安全渲染
 
-- 稳定权限键为 `work.read`，作用域恰为一件个人作品。
-- 只有平台管理员可通过访客链接或直接编辑访客分配建立、延长、缩短、移除；作品所有者只能开关该作品的访客准入（默认关闭）。
-- 一个访客链接可以包含多件已有作品的授权；兑换后每件作品产生独立分配。
-- 授权可无限期或有明确到期；只覆盖指定的已发布作品，不覆盖草稿、其他/未来作品。
-- 可见性变化不创建/删除授权；任一门槛关闭即拒绝后续读取但保留分配。
-- 取消发布、归档、所有者受限或永久删除按作品生命周期覆盖授权；授权永远不包含管理、发布、署名、审计、项目或服务器资格。
+title必填单行≤128 Unicode scalar；summary可空多行≤2000；body可空≤100000。拒非法surrogate/NUL/非文本控制，不截断、不NFC/NFKC。body只把CRLF/CR转LF，保首尾空白/缩进/TAB，全空白归null；不因未闭合Markdown、HTML源串或未启用排版拒保存。API仅application/json原文，不生成bodyHtml/预览、不拼模板/脚本/通知HTML。
 
-## 内容格式与附件
+未来展示用GLFM通用子集（标题/段落/强调/删除线/列表/任务/引用/代码/表格/普通链接/标准图片），不带GitLab includes/Issue/通知权限语义。预览与详情必须共用可信输出链：raw HTML关闭转义、生成HTML清洗危险标签/属性/URL；普通链接限无userinfo的http/https/fragment；未启用数学/图表保字面。此为未来输出要求，不是本轮已验证渲染。
 
-- 标题和摘要为纯文本；正文使用受限 Markdown：标题、段落、强调、列表、表格、引用、代码块和普通链接。
-- 拒绝原始 HTML、脚本、iframe、动态嵌入及其他可执行用户内容。
-- 封面可选 JPEG、PNG、WebP、GIF 之一。
-- 附件仅允许 JPEG、PNG、WebP、GIF、PDF、纯文本和 Markdown；拒绝可执行文件、压缩包、SVG、HTML、音视频和带宏 Office 文件。
-- 每个作品修订最多 10 个文件（含封面），单文件不超过 20MB，总计不超过 50MB。
-- 外部链接可以指向音视频或大文件，但 LAS LOG 不抓取其内容，也不生成服务端预览。
-- 扩展名、声明媒体类型和实际文件签名必须一致；用户文件名只是展示元数据，不能决定存储或执行行为。
-- 封面和附件继承作品受众与生命周期；每次下载都重新授权，附件标识不是公开访问 token。
+本站图片标准写法为`![说明](/api/v1/works/{workId}/files/{fileId}/content?disposition=inline)`。CommonMark真实图片节点提取完整INLINE_IMAGE集合，含引用式/去重，不计代码/HTML节点/普通链接/未使用定义/alt内嵌图片。仅精确根相对content路径或配置publicOrigin同origin绝对HTTPS，严格UUID、无userinfo/fragment、无query或唯一disposition=inline；不信请求Host。识别到的路径若跨work/不存在/DELETING统一404且保旧正文/用途。其它图片URL保原文但未来渲染不得请求。
 
-## 生命周期与修订
+未来图片仅规范本站inline或无userinfo绝对HTTPS，禁协议相对/http/data/file/javascript及任意本站页面src；浏览器直连外链lazy/no-referrer，不抓取/代理、不计本站库存，第三方可见IP且可失效。CSP只为图片放self/HTTPS，不放脚本/iframe。保存最终fresh事务原子更新正文/INLINE_IMAGE差集，客户端不提交inlineImageFileIds。
 
-- 作品状态只有 `DRAFT`、`PUBLISHED`、`ARCHIVED`。
-- 草稿可编辑，只向当前有管理权者可见；从未发布的草稿可直接永久删除。
-- 首次发布从 `DRAFT` 变为 `PUBLISHED` 并生成第一版不可变修订。
-- 已发布作品每次正文/附件变化都原子生成新不可变修订，普通读者只看当前修订。
-- 旧修订是受治理历史，不是可单独发现的作品，也不能原地编辑。
-- 取消发布回到 `DRAFT`，立即结束普通成员/访客读取，但保留标识和修订历史。
-- 归档从 `PUBLISHED` 变为只读 `ARCHIVED`，从默认列表移除；仍可由当前受众从详情读取。恢复回 `PUBLISHED`，不变更标识或历史。
-- 项目归档/平台暂停覆盖后代作品访问和操作；解除后恢复各作品原状态。
+## 统一私有库存与用途
 
-## 永久删除
+每work独立opaque文件；同fileId可同时INLINE_IMAGE/COVER/DOWNLOAD_ATTACHMENT，只存/计量一次，work最多一个COVER。无跨work复用或hash去重；正文图不自动进读者下载列表。撤用途不删库存，零用途由查询派生UNUSED，不存易漂移状态；UNUSED跨重启无限期保留至手动删除/root purge，仍占容量。
 
-- 从未发布的草稿可由当前管理者直接删除，不进入删除抑制台账。
-- 曾发布的个人作品由所有者发起 7 天删除请求；曾发布的项目作品由任一项目负责人发起 7 天请求，项目管理员不能获得该权限。
-- 请求记录原生命周期/可见性，立即从普通/访客读取中隐藏，并冻结除取消/hold 外的内容和生命周期变更。
-- 项目作品请求通知所有负责人；任一负责人可取消。平台管理员可带理由设置审计化 hold；代负责人发起也属于有理由的平台干预。
-- 取消恢复完全相同的原状态和可见性，不生成新修订。
-- 7 天无取消/hold 后，删除作品、所有修订、封面、附件和作品级访客分配。
-- 独立删除只保留不可复用作品标识、归属类型、删除时间和审计引用的最小墓碑，删除证据保留两年，并作为删除根写入台账。
-- 项目永久删除时，项目作品作为项目删除根的后代删除，不另启作品等待期；SSO 主体永久删除同理由外根流程处理，不再叠加 7 天作品请求。
+默认每work合计**50,000,000 SI bytes**，可配置正long且首版小于2,000,000,000，按全部不同ACTIVE fileId算一次；无永久文件数、单件20MB、个人/项目累计配额。调低不删旧文件/撤读权，文字/既有用途可改；新上传须符合当前合计，溢出视超限。DELETING等待物理回收不算ACTIVE逻辑占用。
 
-## 管理权限
+任意opaque bytes可存：HTML/SVG/EXE/ZIP/PDF/音视频/非UTF8/NUL不按后缀/内容白名单拒、不解包/扫描/宣称无病毒。文件名仅展示元数据1–255码点，拒非法Unicode/控制/U+2028/U+2029/路径和HTTP危险字符、点/双点、尾ASCII空格/点；生成UUID才决定路径。默认octet-stream attachment/nosniff，存HTML不代表允许inline执行。
 
-### 个人作品
+仅inline/cover对JPEG/PNG/WebP/GIF作最多262144字节前缀的首图正尺寸轻量识别，不解像素/逐帧/转码/整件入内存，不要求后缀一致。非图/头超预算在授权后422 IMAGE_NOT_DISPLAYABLE，但仍可普通下载；头可读尾损坏可能通过，不是完整验证/杀毒。
 
-所有者可创建、编辑、发布/取消发布、归档/恢复、改可见性、管理署名、删未发布草稿和发起/取消永久删除。署名作者/贡献者只有署名，没有管理权；V1 没有个人作品协作者角色，多人管理使用项目作品。
+## 生命周期、版本及同意
 
-### 项目作品
+只存当前内容，无不可变作品修订/历史正文API/旧附件集合/历史署名集合。PUBLISH DRAFT→PUBLISHED置sticky everPublished；UNPUBLISH回DRAFT；ARCHIVE/RESTORE在PUBLISHED↔ARCHIVED间切换，ID不变。ARCHIVED默认列表隐藏/只读，当前受众仍可按规则详情读；父归档/暂停/删除覆盖访问而不改child state。
 
-项目负责人自动拥有全部项目作品权限。普通成员和署名不产生管理权。负责人可把以下能力放入普通角色，或在发布分类允许时放入单一项目管理员角色：
+version为当前内容/治理；filesVersion为库存/用途，初值0。正文/生命周期/可见性/当前署名推进work version；正文图片差集另推进filesVersion；file-uses推进两者。纯上传/删UNUSED只推进filesVersion/fileBytes，不改正文version/updatedAt/详情强ETag。编辑器上传时保原草稿vN，不借receipt/summary偷升CAS；真实并发编辑仍412。详情不含动态库存字段。
 
-`project.work.create`、`project.work.edit`、`project.work.publish`、`project.work.archive`、`project.work.attribution.manage`、`project.work.draft.delete`（仅未发布草稿）。
+署名需已有LASLOG主体AUTHOR/CONTRIBUTOR同意：每work/principal/type一个有效PENDING，原30天不续；重复返回原请求不增审计/通知，即使正文版本变。精确目标accept/reject，manager cancel pending/remove current，本人withdraw。self只检查当前login/已知profile/精确绑定及非冻结，不要求项目成员/body read，也不授一般访问。本人inbox/关系只给ID/owner scope/type/deadline，不泄私有title/body/其它pending。当前关系保position；移除删当前行，仅留最小consent/action证据。
 
-能力只对该项目有效，不产生个人作品、其他项目、项目治理或服务器权限。曾发布作品的永久删除请求/取消始终保留给项目负责人。失去成员、角色或能力立即失权，但不改变现有作品和署名。
+归档/暂停/删除WAITING/HELD/EXECUTING冻结普通mutation，含本人接受/拒绝/撤回；自动到期继续，worker迟到不延长期限。work自身RESTORE/曾发布7天删除例外不绕父冻结。删除主体在仍存项目作品只投影最小已删除用户/UUID/position，不留昵称/头像/联系方式。可逆限制/DEMOTE不删个人作品，仅可信eligible且非conflicted的ACCOUNT_DELETED永久事实触发。
 
-### 平台管理员
+## 精确HTTP合同
 
-平台管理员可继承只读访问所有作品；代表个人所有者修改需理由、通知所有者和不可变审计；代表项目修改遵循平台项目干预并通知所有负责人。
+所有路径在/api/v1下，actor来自BFF custody。严格已知query/body/primitive/完整UUID/decimal-string版本，可空字段显式存在；拒重复敏感头，不禁任意扩展头。JSON mutation要confirmed:true、Idempotency-Key `[A-Za-z0-9._:-]{8,128}`、CSRF/Origin及适用强If-Match。缺前置428、语法400、弱/旧412。
 
-## 署名同意与移除
+| 方法/路径 | 输入/输出 |
+|---|---|
+| POST /works | `{ownerType,projectId,title,summary,body,confirmed}`；PERSONAL projectId=null，PROJECT UUID；无If-Match；201 receipt |
+| GET /works | relationship/ownerType/ownerId/state/limit/cursor，default20/max100 |
+| GET /works/{w} | `{workId,owner:{type,id},title,summary,body,state,everPublished,visibility,visitorAdmission,coverFileId,version,createdAt,updatedAt}`；PROJECT visibility/admission=null；稳定work ETag |
+| GET /works/{w}/authority | 动态readable/mutable/actions/owner/platformReview；no-store无ETag，不是permit |
+| PUT /works/{w}/content | `{version,title,summary,body,confirmed}` + work If-Match |
+| PUT /works/{w}/lifecycle | `{version,action,confirmed}`；PUBLISH/UNPUBLISH/ARCHIVE/RESTORE |
+| PUT /works/{w}/visibility | PERSONAL `{version,visibility,confirmed}` |
+| PUT /works/{w}/visitor-admission | PERSONAL `{version,enabled,confirmed}` |
+| GET /works/{w}/files | DOWNLOADS缺省只下载用途；MANAGEMENT需manager/全部ACTIVE；仅管理接受purpose与usage ALL/USED/UNUSED；UNUSED+purpose400；cursor绑定filesVersion |
+| GET /works/{w}/files/{f} | `{fileId,name,size,sha256,uses,usageState,createdAt}`；size decimal，uses固定INLINE_IMAGE/COVER/DOWNLOAD_ATTACHMENT序；envelope ETag filesVersion |
+| POST /works/{w}/files | raw application/octet-stream；query必填fileName/size非负decimal long/confirmed=true＋key/CSRF；无client hash/work If-Match，Content-Length可选且须匹配size，合法chunked可用；201 UNUSED receipt |
+| POST /works/{w}/file-uses | `{version,addDownloadFileIds,removeDownloadFileIds,coverFileId,confirmed}`＋work If-Match；数组各≤100无重复/重叠，同work ACTIVE；保INLINE_IMAGE |
+| DELETE /works/{w}/files/{f} | `{filesVersion,confirmed}`＋files If-Match；当前edit且零用途才DELETING/排intent；仍用409；非unlink证明 |
+| GET/HEAD /works/{w}/files/{f}/content | 唯一binary路径；disposition=attachment默认/inline；有用途跟当前read，UNUSED仅manager；跨scope/DELETING/未授权404 |
+| GET /works/{w}/files/summary | manager-only `{filesVersion,fileBytes,usedBytes,unusedBytes,maxTotalBytes}`全decimal字符串；used/unused互斥非用途相加；no-store无ETag |
+| GET /works/{w}/attributions | 当前关系/profile或最小deleted-user，动态无ETag |
+| GET /works/{w}/attributions/{a} | 当前reader/精确本人/manager；`{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag，不嵌profile |
+| GET /works/{w}/attribution-targets | 当前attribution manager已知profile分页 |
+| GET/POST /works/{w}/attribution-requests | manager列表项`{requestId,workId,principalId,type,createdAt,expiresAt,effectiveState,initiatorId}`无ETag/revision/requestVersion，写前GET子详情；POST `{version,principalId,type,confirmed}`＋work If-Match |
+| GET /works/{w}/attribution-requests/{r} | manager/精确目标，固定请求字段/request revision ETag |
+| POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed}` ACCEPT/REJECT＋request If-Match |
+| DELETE /works/{w}/attribution-requests/{r} | manager `{requestVersion,confirmed}`＋request If-Match |
+| DELETE /works/{w}/attributions/{a} | self/manager `{attributionVersion,confirmed}`＋relation If-Match |
+| GET /me/work-attribution-requests | 本人有效pending缺省，可选state |
+| GET /me/work-attributions | 本人当前关系，可选type/workId，无私有title/body |
+| GET /works/{w}/audit | 当前personal owner/project owner/work manager/platform最小元数据，无正文历史；root后仅当前platform |
+| GET /me/work-operations/by-key、/me/work-operations/{op} | 当前actor本人的最小receipt，by-key用原header |
 
-- 把已有 LAS LOG 主体加入作者/贡献者会产生待处理署名请求，不会立即生效。
-- 请求 30 天后过期；同一作品、主体、署名类型最多一个待处理请求，重复返回原请求。
-- 请求只对拟署名主体和当前管理者可见，不给予读取或管理权，也不显示给普通受众。
-- 接受激活署名；拒绝、过期和取消都是终态，可之后创建新请求（新标识、新 30 天期限和独立审计）。
-- 已署名主体可主动撤回；管理者可移除并通知。已发布作品的署名变化会生成新不可变修订，旧修订保留历史关系。
-- 不能给无 LAS LOG 资料的人建立链接署名；普通正文可提及外部贡献者，但不是身份链接、邀请或权限。
-- 主体永久删除后保留历史关系，展示替换为 `已删除用户`，不保留被删资料字段。
+receipt=`{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVersion,filesVersion}`，版本是原成功事务decimal字符串或显式null，不是当前permit。上传/删UNUSED workVersion:null、targetId=fileId。actor+原key成功重放24h；不同意图同key409，24h后409；receipt读两日历年，digest永久不复用。上传fingerprint只有metadata/context/reason无客户端hash/正文版本：同key/名/size换内容只能重放首次成功，换文件需明确新key。成功重放不读body/不复活已删文件；进行中409 FILE_UPLOAD_IN_PROGRESS；未成功可原意图/key从零重传，无offset/stage/READY。
 
-## 修订保留
+平台mutation为`/platform/works/{w}/interventions/{content|lifecycle|visibility|visitor-admission|file-uses|attribution-requests|attribution-requests/{r}|attributions/{a}|draft}`，同方法/body加context/reason，draft DELETE。raw上传`.../interventions/files` query加context/reason，DELETE `.../interventions/files/{f}`。项目代创建POST `/platform/projects/{p}/work-interventions`，不代他人建PERSONAL。
 
-- 当前发布修订只要作品存在就保留，包括归档期间。
-- 被替换或取消发布的旧修订只对当前管理者和平台管理员可见，转换后保留两年；普通读者/访客永远不能选择旧修订。
-- 两年后受控流程删除旧修订正文及仅被其引用的附件，安全事件 hold 除外；仍被当前草稿/发布版/其他资源引用的文件不得删除。
-- 作品或所属删除根永久删除时覆盖普通修订保留规则并执行删除抑制。
+## 传输、存储与失败
 
-## 审计与通知
+单应用/单writer/独占私有卷。LASLOG_WORK_STORAGE_ROOT必须已存在绝对私有目录，不在源码/build/static/易失层；LASLOG_WORK_STORAGE_ID显式UUID与PG及.laslog-store-id一致。已有数据缺/错marker/卷拒绝，不造空卷。.writer.lock持至关闭，第二writer拒绝；UUID路径staging/{fileId}.part、objects/{末两hex}/{fileId}.bin，NOFOLLOW/root/普通文件检查；operator ACL，POSIX0700/0600或Windows受管继承ACL。
 
-创建、编辑、发布、取消发布、归档、恢复、可见性、署名、草稿删除、删除请求/取消/hold/执行均产生两年不可变审计；失败尝试记录稳定原因码。
+上传非阻塞抢global4/per-actor2槽，下载8；满503 FILE_TRANSFER_BUSY不无限排队。内存预留声明磁盘bytes，安全水位1GiB。65536固定buffer流式长度/SHA，最多读声明剩余+1；超声明/容量413，EOF短422，零字节可用。force并同卷ATOMIC_MOVE不覆盖，不支持503不copy降级。最终短事务fresh identity/精确edit/父barrier/真实容量再ACTIVE/receipt/audit/必需intent；长I/O无DB锁/连接。提交未知保私有blob待reconcile，不误删可能已提交库存。丢成功回复查原key/明确原样重试，禁止自动POST/新key重放；进度100%仅已传输/提交中，201或原成功receipt才完成。
 
-普通草稿编辑和普通修订不群发通知；发布、取消发布、归档、恢复、删除治理和署名变化通知所有者、项目负责人及直接受影响的署名主体。通知失败不回滚，应用内重试，持续失败上报平台管理员。作品浏览和附件下载不生成实名读者分析；审计不能提前编辑或删除。
+同步请求scope持不可变blob pin及所有子流直到Spring转换真正结束，含multipart尾/HEAD/304/416/异常/断连。所有unlink共用coordinator；子流close不还pin，filter finally先关全部handle再pin再槽；不安全close保删除阻挡/health DOWN。逻辑删除拒新pin，既有pin可读完。复制无事务；PT30M软预算/原proof检查只在I/O返回后协作，不硬取消阻塞socket/disk，不即时回收已发/代理缓冲字节。
+
+Spring7.0.9 Resource/ResourceRegion负责GET Range/复制：普通200、有效单/多206、坏/越界/未知单位通常416 bytes */N，专用适配保证空体/Content-Length:0；不自写Range parser/error code。框架最多100段、多段合计<N。独立HEAD授权/open metadata但不读正文，忽略Range，200/full size/Accept-Ranges；If-None-Match可304。GET If-Range仅唯一匹配强SHA tag保Range，弱/date/失配屏蔽Range回完整200。binary no-store/nosniff/X-Request-Id/安全UTF8 disposition/SHA强ETag，无Last-Modified；handoff后异常rethrow/终止，不因尚未committed而追加JSON，预检失败仍JSON。
+
+错误FILE_LIMIT_EXCEEDED413、FILE_CONTENT_INVALID422、IMAGE_NOT_DISPLAYABLE422、FILE_IN_USE409、FILE_UPLOAD_IN_PROGRESS409、FILE_TRANSFER_BUSY/FILE_STORAGE_UNAVAILABLE/FILE_TRANSFER_FAILED503、WORK_READ_ONLY409。无客户端hash mismatch/必需length/自定义Range码。代理413/408/502/504可能非JSON；错误不带路径/原文/文件内容/异常message。Tomcat30s connection-timeout、threads200/queue100/connections256/accept100不是全上传硬期限；精确代理和日志隐私见[操作手册](server-deletion-operations.md)。
+
+startup先suppression/retention后核存活ACTIVE同store普通文件/size；恢复FULL另流式SHA及fileBytes合计/用途/唯一cover/正文图片集合；默认SIZE不每次全盘hash。不一致503/DOWN隔离，不改size/hash/造空件掩错。验证后仅清intent及满PT24H、无库存、生成格式的part/final，排writer/pin；未知路径/DB不可用不删。PT15M/batch100清理不设UNUSED TTL；onboarding关闭INACTIVE/UP，存储故障不改liveness。
+
+## 永久删除、审计与恢复
+
+DELETE `/works/{w}` `{version,confirmed}`＋work If-Match/key仅never-published DRAFT及owner/project.work.draft.delete，真删当前域/排文件intent，无独立ledger；unpublish不重置everPublished。
+
+POST `/works/{w}/deletion-requests` `{version,confirmed}`＋work If-Match/key需personal/project owner及发起login15分钟密码证据，固定7×86400秒。waiting/held/executing隐藏普通受众含creator-read，冻结普通写，manager保治理只读。GET `.../current`给管理请求/ETag。POST `.../{r}/cancel` `{version,requestVersion,confirmed}`＋request If-Match在不可逆claim前恢复精确原state/visibility，due过但未claim仍可。PUT `/platform/works/{w}/deletion-requests/{r}/hold` `{version,requestVersion,held,reason,confirmed}`＋request If-Match需当前正式admin；hold/unhold不改dueAt。平台代request/cancel走`.../interventions/deletion-requests[/{r}/cancel]`加context/reason，request用本人密码证据；无execute-now。
+
+GET `/works/{w}/deletion-requests/current`稳定管理data为扁平`{requestId,workId,requestedAt,dueAt,state,revision}`，revision为decimal字符串，ETag=request revision；不嵌动态work version，cancel/hold另读冻结下manager仍可读作品detail取body.version。新删除request201，cancel/hold200；ARCHIVED不得RESTORE跨附加WAITING/HELD/EXECUTING删除冻结。
+
+executor先commit不可逆EXECUTING/audit，再事务外独立ledger append，失败保barrier/原executionId重试，不可取消。ledger **format3** Root为kind/rootId/sequence/deletedAt/scopeVersion/auditId/executionId/ownerType；WORK必须PERSONAL/PROJECT，其它SERVER/PROJECT/PRINCIPAL_WORKS必须null，scopeVersion1，无旧append重载/format2兼容。WORK即使无本地work/request也能造准确最小墓碑；PRINCIPAL_WORKS根ID为LASLOG principal UUID，仅用可信eligible/非conflicted ACCOUNT_DELETED，不用ordering-only水位，只删个人作品。PROJECT parent purge真删作品/用途/consent/visitor后代并排所有文件，不给每child另建root/tombstone；已独立claim保原append事实。
+
+purge先为全部UNUSED/DELETING等库存持久化无FK的storeId/fileId/期望size/hash deletion intent，再删当前域。commit后物理unlink遵pin/失败重试，不能伪称完成。墓碑仅workId/ownerType/deletedAt/auditId。两日历年UTC最小audit/consent/receipt不存旧title/summary/body/附件快照；fingerprint24h擦除，key永久不复用。普通编辑不群发；发布/生命周期/署名/删除按需通知owner/全部project owner/直接当事人。必需audit/intent/receipt失败整事务回滚，后续投递失败不撤已提交命令；不做实名浏览/下载分析。
+
+唯一startup顺序：独立ledger身份/格式/prefix→可信永久marker/个人root→最新prefix→共享retention/consent expiry→SIZE/FULL存活库存→intent/orphan→ready。[操作手册](server-deletion-operations.md)规定停应用PG＋整卷COMPLETE manifest成套备份/隔离FULL恢复。放流前必须有独立最新ledger/WAL证据：一致双回滚无法自证最新，绿色health不是恢复授权。生产root/ACL/容量/代理/密钥/维护窗口及ADR0005 RPO15分钟/RTO4小时仍是部署验收输入，不因本地fixture宣称达标。
+
+## typed配置初值
+
+全部前缀laslog.work并启动校验，不在handler散常量；root/id无工作站默认，JSON限长只包JSON mutation不包raw上传。
+
+| 属性后缀 | 初值/约束 |
+|---|---|
+| storage.root / storage.id | 已存在绝对私有目录/显式UUID，LASLOG_WORK_STORAGE_ROOT / LASLOG_WORK_STORAGE_ID |
+| files.max-total-bytes | 50000000，正long小于2000000000，全部ACTIVE含UNUSED |
+| text.title-max-codepoints / summary-max-codepoints / body-max-codepoints | 128 / 2000 / 100000 |
+| transfer.soft-timeout / buffer-bytes | PT30M / 65536上传buffer，不自写下载转换器 |
+| upload.concurrent / per-actor-concurrent / download.concurrent | 4 / 2 / 8，非阻塞取槽 |
+| storage.min-free-bytes | 1073741824，保守扣全部活跃声明bytes整笔预留 |
+| cleanup.interval / batch / orphan-grace | PT15M / 100 / PT24H，无UNUSED TTL |
+| http.json-max-bytes / uses.batch-max | 1572864 / 100，不是永久文件数限制 |
+| images.header-max-bytes | 262144有界头前缀 |
+| storage.verification-mode | 普通SIZE，隔离恢复显式FULL |
 

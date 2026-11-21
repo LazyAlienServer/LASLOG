@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectWorkCapabilityMapper">
+  <resultMap id="support" type="org.las.log.project.ProjectWorkCapabilityMapper$Support"><constructor><arg column="supported" javaType="_boolean"/><arg column="until" javaType="java.time.Instant"/></constructor></resultMap>
+  <sql id="key"><choose><when test="managerRead">IN('project.work.edit','project.work.publish','project.work.archive','project.work.attribution.manage','project.work.draft.delete')</when><otherwise>=#{capability}</otherwise></choose></sql>
+  <select id="support" resultMap="support" useCache="false">
+    SELECT count(*)&gt;0 AS supported,CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE max(expires_at) END AS until FROM (
+      SELECT NULL::timestamptz AS expires_at FROM laslog.project_owners o WHERE #{member} AND o.project_id=#{project} AND o.principal_id=#{principal}
+      UNION ALL
+      SELECT a.expires_at FROM laslog.project_administrator_assignments a
+      WHERE #{member} AND a.project_id=#{project} AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+        AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=a.project_id AND m.principal_id=a.principal_id AND m.ended_at IS NULL)
+        AND EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=a.project_id AND c.capability <include refid="key"/>)
+      UNION ALL
+      SELECT a.expires_at FROM laslog.project_role_assignments a JOIN laslog.project_roles r ON r.role_id=a.role_id AND r.project_id=a.project_id
+      WHERE #{member} AND a.project_id=#{project} AND a.principal_id=#{principal} AND a.ended_at IS NULL AND NOT r.retired AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+        AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=a.project_id AND m.principal_id=a.principal_id AND m.ended_at IS NULL)
+        AND EXISTS(SELECT 1 FROM laslog.project_role_capabilities c WHERE c.role_id=r.role_id AND c.capability <include refid="key"/>)
+    ) supports
+  </select>
+</mapper>

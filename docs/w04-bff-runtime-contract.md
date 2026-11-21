@@ -1,4 +1,7 @@
-# W04-A Opt-in BFF Runtime — Verified Local Slice
+# W04-A BFF Runtime — Local Slice and Current Distribution
+
+T07 (2026-11-05) supersedes independent clock-guard/restart assumptions for this consumer: one shared authority, unchanged thresholds, readiness fault, original proof deadlines/final commit barrier and controlled restart-only recovery; known safety work/high-water remain. See [shared time contract](session-e-time-authority-contract.md) / [ADR-0039](adr/0039-share-time-faults-and-recover-only-by-restart.md). No T08 automatic recovery or permission/session-duration change.
+
 
 - Date: 2026-10-11
 - Status: runtime packaging/owned chain/CSRF/logout/finite job scheduling verified locally; W04 is not complete
@@ -6,13 +9,24 @@
 
 Latest B2026-10-12: [login password evidence](w04-password-evidence-contract.md), V9/five-minute/strict signed900s/end/frontend. **102+105+36=243/zero skips211PG**, frontend27unit+17browser. A counts historical; actualclient/TLS/SSO/eligibility/entry pending.
 
-## 1. Two explicit gates
+## 1. Current packaging and explicit activation — T06
 
-The ordinary backend artifact remains probe-only and excludes SDK/adapters/BFF classes. `-PlasSsoBffRuntime=true` compiles the accepted `src/ssoAdapters` and new `src/ssoRuntime`, includes the hash-verified fixed starter, and produces `laslog-server-0.1.0-SNAPSHOT-bff.jar`. It uses separate Gradle-generated `gradle-bff.lockfile`; ordinary resolution keeps `gradle.lockfile`. No sibling source/composite input is accepted for runtime packaging.
+Ordinary `bootJar` and `bootRun` now compose core + accepted `src/ssoAdapters` + `src/ssoRuntime` + the fixed external SDK in the **same LASLOG process**. `bootJar` produces executable `laslog-server-0.1.0-SNAPSHOT.jar`; `jar` produces library `laslog-server-0.1.0-SNAPSHOT-core.jar`. There is no `lasSsoBffRuntime` property, `-bff.jar`, separate `gradle-bff.lockfile` or SDK source/composite-build mode. The existing `gradle.lockfile` owns the fixed dependency graph. This replaces W04-A's historical probe-only ordinary artifact and separately opted-in BFF packaging; dated evidence below still describes what actually ran then.
 
-Even the BFF artifact defaults `laslog.bff.enabled=false`. The application excludes automatic SDK configuration and imports its public configuration only through the enabled, deferred application-owned composition. Disabled artifact tests show no SDK controller or worker and one foundation deny chain. Enabling a foundation-only artifact fails startup; enabling runtime without complete reviewed settings or concrete durable adapters also fails. Build mode alone does not open authentication.
+The fixed SDK remains `0.1.0-dev.20261007.1`, SHA-256 `7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32`. `verifySsoStarterDependency` checks public API compilation, fixed bytes and reviewed Boot/Security/Framework/Tomcat/Jackson/Log4j alignment on the actual application distribution graph and independent core graph; `bootJar`/`bootRun` depend on it. Use the reviewed external `sdk/maven` input, not a rebuilt sibling or moving HEAD.
 
-The enabled chain permits exact protocol/own-session/CSRF routes and probes; all business/gateway routes remain denied, including an authenticated identity. It creates no LASLOG profile, membership, role, recent-password evidence or eligibility grant. Current SSO service-access/onboarding/epoch enforcement remains its next consumer integration, not implied by ID Token validation.
+`laslog.bff.enabled` and other feature opt-ins still default false. The application excludes automatic SDK configuration and imports its public configuration only through enabled, deferred application-owned composition. Disabled configuration keeps the deny-by-default route boundary. Missing mandatory datasource settings or incomplete explicitly enabled BFF/policy/custody/client configuration fails closed; an unconfigured executable is **not a usable complete website**. Packaging alone grants no authentication, membership, role, recent-password evidence or eligibility. Later domain/gateway routes retain their own explicit activation and authorization contracts; W04-A's original protocol-only scope is not a claim that those later implementations are absent.
+
+`hostToolJar` remains an independent `laslog-server-0.1.0-SNAPSHOT-host-tool.jar`: `PlatformHostApplication`, `WebApplicationType.NONE`, no SSO starter/OAuth2/BFF classes, no application component scan, migrations, session custody or security-worker startup. It requires an already migrated database and protected host configuration; neither packaging nor app startup invokes host operations. See the current backend guide (local evidence, not in this checkout).
+
+### T06 executed acceptance — 2026-11-05
+
+Isolated approved-baseline worktree, Java21 and the reviewed external SDK: default `build --offline --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>` exited0 (685.34s;22 actionable tasks,11 executed/11 up-to-date). Fresh XML: normal686 + adapter105 + BFF175 + host12 + executable-startup1 =979, all0 failures/errors/skips. `check -PlasSsoPomOnly=true` exited0 (278.84s); metadata-sensitive adapter/BFF and actual startup reran, unchanged normal/host tasks were UP-TO-DATE rather than falsely claimed fresh. Portable launcher/environment isolation/exact `authenticated:false` corrections were then exercised by focused startup exit0 (106.10s). Linux launcher branch is implemented but not executed on this Windows host.
+
+The new standard `verifyApplicationDistribution` checks actual application/host manifests and SDK/OAuth2/BFF/test/probe boundaries. `verifyApplicationStartup` requires Docker (zero silent skip), launches real JAR and no-build-flag `bootRun` with independent PostgreSQL/suppression and external test-only configuration on OS-selected free ports, reads readiness/anonymous session, verifies protected401 and fixture-route refusal, and confirms missing DB or enabled-BFF client input exits nonzero. It proves backend startup/HTTP boundaries, not static-browser/Origin, real SSO authentication or native effects. Fixture source/configuration is outside application/host packages. Initial packaging contract was observed red (`BFF packaging differs`); intermediate Gradle compile and startup-log assertion failures are retained, not hidden.
+
+Evidence is retained locally at `AI-WORKSPACES/backend-t06-evidence/` (commands/counts/source manifest/cleanup); no SSO/operator service or secret was used. Own Java/Gradle child processes and Testcontainers were absent at final cleanup. Optional gateway-native/browser suites were **not run**: their older sibling-relative plugin/browser-worker root assumptions need explicit current-worktree inputs before truthful isolated acceptance. Do not point them at original runtime outputs or count earlier native evidence as T06 verification.
+
 
 ## 2. Configuration and transport
 
@@ -56,9 +70,14 @@ HttpSessionCsrfTokenRepository plus Spring's masked request handler protects tok
 
 SDK/session failures integrate safe LASLOG JSON errors: SESSION_EXPIRED401, AUTHENTICATION_STATE_UNAVAILABLE503, AUTHENTICATION_FAILED401, CSRF_INVALID/ORIGIN_INVALID403. Auth/protocol success shapes stay unwrapped. Request IDs/no-store/no-referrer remain; no raw OP error/Token/password is displayed. Callback dependency failure differs from invalid identity. All other routes retain default denial.
 
+T21 same-complete-facts protected-query repair leaves these public routes/shapes unchanged. A still-fresh captured login observation may survive a committed queryId-only refresh only under full locked state/epoch/effects eligibility and min(original,current) expiry; different facts or unavailable proof still returns the existing safe SSO_STATE_UNAVAILABLE503, not invented logout or anonymous success. No authentication retry is added. [Owning SSO contract](w06-sso-security-fence-contract.md).
+
+
 ## 4. Jobs and verified scope
 
 SecurityWorkScheduler is enabled only with the complete runtime gate, runs one fixed-delay thread and finite batches through the existing durable W02 worker. No overlap, automatic command replay or retry storm; task DB leases/backoff/budget/secret erasure remain W02. A failed tick reports only a stable warning, keeps durable work for the next interval. No session/refresh-history purge, dead-letter administrator tool, new schema or historical-RT compensation is introduced.
+
+The following W04-A executions are dated historical evidence. Their separate-BFF/probe-only artifacts and lock mode are superseded by T06; no historical counts or executed commands are reattributed to the current distribution.
 
 Executed Java21/Docker evidence: **89 normal +105 SDK +20 W04-A =214 tests, zero failures/errors/skips**,182 real-PG cases (14 new PG/HTTP/MockMvc/Tomcat plus6 policy/custody cases). Module metadata and POM-only SDK/runtime modes pass. Opt-in BFF build/disabled foundation pass; JAR inspection confirms SDK/BFF only in -bff and no test fixtures. External placeholder-only configuration template is `back-end/laslog-server/config/bff.yml.example`.
 
@@ -67,11 +86,13 @@ New tests exercise actual Code/PKCE/nonce/RS256/JWKS/callback and PG custody, wr
 Frontend lint/type/static build passes with **24 unit +13 browser/HTTP cases**, zero failures/skips. Actual proxy includes `/logged-out`, static page is `/signed-out`, local/global form proofs and failure/no submission/confirmation are tested. Browser identity fixtures do not prove real SSO or server-side authorization.
 
 ```powershell
-# backend, Java21/Docker; supply reviewed artifact repository externally
-.\gradlew.bat build verifySsoSessionAdapters verifySsoBffRuntime --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
-.\gradlew.bat verifySsoSessionAdapters verifySsoBffRuntime --offline --no-daemon --console=plain -PlasSsoPomOnly=true -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
-.\gradlew.bat build verifySsoBffRuntime --offline --no-daemon --console=plain -PlasSsoBffRuntime=true -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
+# Current T06 commands, backend Java21/Docker; not new execution evidence
+.\gradlew.bat build --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
+.\gradlew.bat check --offline --no-daemon --console=plain -PlasSsoPomOnly=true -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
+.\gradlew.bat bootJar --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
 ```
+
+Standard `build`/`check` include `verifySsoSessionAdapters`, `verifySsoBffRuntime`, `verifyHostTool` and `verifyApplicationDistribution`. The distribution gate inspects actual application/host JAR entrypoints, SDK/OAuth2/BFF inclusion versus isolation and test/probe exclusion. The named suites remain available for focused runs, not opt-in coverage outside normal `build`. Run the application with `java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional-location=file:<protected-application-config>` or `bootRun` with the same external configuration; no separate BFF service is required. See [local real-SSO setup](local-real-sso-validation.md#startup-and-verification) for the existing private local environment.
 
 ## 5. Next W04 slice and true acceptance
 

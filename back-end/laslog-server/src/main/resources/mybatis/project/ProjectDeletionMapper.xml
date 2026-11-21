@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectDeletionMapper">
+    <resultMap id="request" type="org.las.log.project.ProjectDeletionMapper$Request"><constructor>
+        <arg column="request_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/>
+        <arg column="requested_at" javaType="java.time.Instant"/><arg column="due_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
+        <arg column="execution_id" javaType="java.util.UUID"/><arg column="audit_id" javaType="java.util.UUID"/><arg column="irreversible_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="tombstone" type="org.las.log.project.ProjectDeletionService$Tombstone"><constructor><arg column="project_id" javaType="java.util.UUID"/><arg column="deleted_at" javaType="java.time.Instant"/><arg column="audit_id" javaType="java.util.UUID"/></constructor></resultMap>
+    <select id="tombstone" resultMap="tombstone" useCache="false">SELECT project_id,deleted_at,audit_id FROM laslog.project_deletion_tombstones WHERE project_id=#{project}</select>
+    <select id="latest" resultMap="request" useCache="false">SELECT * FROM laslog.project_deletion_requests WHERE project_id=#{project} ORDER BY request_order DESC LIMIT 1</select>
+    <select id="next" resultMap="request" useCache="false" flushCache="true">SELECT * FROM laslog.project_deletion_requests WHERE state='EXECUTING' OR (state='WAITING' AND due_at&lt;=#{at}) ORDER BY attempt_order,request_id LIMIT 1 FOR UPDATE</select>
+    <insert id="insert">INSERT INTO laslog.project_deletion_requests(request_id,project_id,actor_id,requested_at,due_at,state,revision) VALUES(#{requestId},#{projectId},#{actorId},#{requestedAt},#{dueAt},#{state},#{revision})</insert>
+    <update id="state">UPDATE laslog.project_deletion_requests SET state=#{state},revision=revision+1 WHERE request_id=#{id} AND state=#{from}</update>
+    <update id="begin">UPDATE laslog.project_deletion_requests SET state='EXECUTING',revision=revision+1,execution_id=#{execution},audit_id=#{audit},irreversible_at=#{at} WHERE request_id=#{id} AND state='WAITING' AND due_at&lt;=#{at}</update>
+    <update id="barrier">UPDATE laslog.projects SET deletion_executing=true,management_version=management_version+1,updated_at=#{at} WHERE project_id=#{project} AND NOT deletion_executing AND management_version&lt;9223372036854775807</update>
+    <update id="attempt">UPDATE laslog.project_deletion_requests SET attempt_order=nextval('laslog.project_deletion_attempt_order') WHERE request_id=#{id} AND state='EXECUTING'</update>
+    <insert id="root">INSERT INTO laslog.project_suppression_roots SELECT #{root.rootId},#{ledger},#{root.sequence},#{root.deletedAt},#{root.scopeVersion},#{root.auditId},#{root.executionId} WHERE #{root.kind}='PROJECT' ON CONFLICT DO NOTHING</insert>
+    <select id="rootMatches" resultType="boolean" useCache="false">SELECT #{root.kind}='PROJECT' AND EXISTS(SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=#{root.rootId} AND ledger_id=#{ledger} AND sequence=#{root.sequence} AND deleted_at=#{root.deletedAt} AND scope_version=#{root.scopeVersion} AND audit_id=#{root.auditId} AND execution_id=#{root.executionId})</select>
+    <insert id="systemAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until) VALUES(#{root.auditId},'SYSTEM',#{issuer},NULL,'PROJECT_DELETION_EXECUTION',#{root.rootId},'SUCCEEDED','PROJECT_DELETION_DUE',CAST(#{root.executionId} AS text),#{root.deletedAt},#{until}) ON CONFLICT DO NOTHING</insert>
+    <select id="auditMatches" resultType="boolean" useCache="false">SELECT #{root.kind}='PROJECT' AND EXISTS(SELECT 1 FROM laslog.platform_audit_events WHERE event_id=#{root.auditId} AND actor_kind='SYSTEM' AND actor_subject IS NULL AND action='PROJECT_DELETION_EXECUTION' AND target_id=#{root.rootId} AND occurred_at=#{root.deletedAt} AND request_id=CAST(#{root.executionId} AS text))</select>
+    <select id="purge" resultType="int" affectData="true" useCache="false" flushCache="true">SELECT laslog.purge_suppressed_project(#{project})</select>
+    <select id="notificationMatches" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.platform_notification_outbox WHERE event_id=#{root.auditId} AND recipient_id=#{recipient} AND kind='PROJECT_DELETED' AND created_at=#{root.deletedAt})</select>
+</mapper>

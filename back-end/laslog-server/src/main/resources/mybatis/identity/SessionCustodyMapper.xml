@@ -82,6 +82,7 @@
     <select id="lockSession" resultMap="session" useCache="false" flushCache="true">
         SELECT <include refid="sessionColumns"/> FROM laslog.local_login_sessions WHERE login_id=#{loginId} FOR UPDATE
     </select>
+    <select id="managementOwnerSnapshot" resultMap="session" useCache="false">SELECT <include refid="sessionColumns"/> FROM laslog.local_login_sessions WHERE login_id=#{loginId}</select>
     <insert id="insertSession">
         INSERT INTO laslog.local_login_sessions (<include refid="sessionColumns"/>)
         VALUES (#{loginId},#{processGeneration},#{issuer},#{subject},#{ssoSid,jdbcType=VARCHAR},

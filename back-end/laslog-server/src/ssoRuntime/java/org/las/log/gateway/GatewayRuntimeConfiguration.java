@@ -14,10 +14,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(name={"laslog.gateway.enabled","laslog.onboarding.enabled"},havingValue="true")
 @Import(GatewayManagementController.class)
 public class GatewayRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public GatewayRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean GatewayEndpointManagement gatewayEndpointManagement(GatewayManagementService management,GatewayEndpointService inventory,org.las.log.gateway.infrastructure.GatewayEndpointMapper endpoints,GatewayMapper gateways,ServerMapper servers){return new GatewayEndpointManagement(management,inventory,endpoints,gateways,servers);}
     @Bean GatewayManagementService gatewayManagement(GatewayMapper mapper,EntryMapper entry,ServerMapper servers,GatewayCredentials credentials,
             SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,
             SsoAccessProperties policy,PlatformTransactionManager transactions) {
-        return new GatewayManagementService(mapper,entry,servers,credentials,access,sessions,passwords,Clock.systemUTC(),policy.issuer(),transactions);
+        return new GatewayManagementService(mapper,entry,servers,credentials,access,sessions,passwords,time,policy.issuer(),transactions);
     }
 }

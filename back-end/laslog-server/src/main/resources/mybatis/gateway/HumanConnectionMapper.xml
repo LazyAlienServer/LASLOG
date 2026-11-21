@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.human.HumanConnectionMapper">
+    <resultMap id="row" type="org.las.log.gateway.human.HumanConnectionMapper$Row"><constructor>
+        <arg column="connection_id" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/><arg column="effective_uuid" javaType="java.util.UUID"/><arg column="exact_name" javaType="java.lang.String"/><arg column="state" javaType="java.lang.String"/><arg column="state_version" javaType="_long"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="confirmed_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="physical_closed_at" javaType="java.time.Instant"/><arg column="last_allowed_at" javaType="java.time.Instant"/>
+        <arg column="private_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="projection">c.connection_id,c.mode,c.effective_uuid,c.exact_name,c.state,c.state_version,c.created_at,c.confirmed_at,c.expires_at,c.ended_at,p.accepted_at AS physical_closed_at,n.ended_at+interval '90 days' AS private_until,
+        <choose><when test="server != null">(SELECT max(d.issued_at) FROM laslog.gateway_admission_decisions d WHERE d.connection_id=c.connection_id AND d.server_id=#{server} AND d.decision='ALLOW')</when><otherwise>NULL::timestamptz</otherwise></choose> AS last_allowed_at
+    </sql>
+    <sql id="from">FROM laslog.gateway_game_connections c JOIN laslog.gateway_native_connections n ON n.gateway_id=c.gateway_id AND n.native_handle=c.native_handle
+        LEFT JOIN laslog.gateway_physical_closures p ON p.gateway_id=c.gateway_id AND p.native_handle=c.native_handle
+    </sql>
+    <sql id="readable">c.principal_id IS NOT NULL AND c.confirmed_at IS NOT NULL AND c.state IN('IDENTITY_CONFIRMED','ENDED') AND (n.ended_at IS NULL OR n.ended_at&gt;#{now}-interval '90 days')
+        <if test="principal != null">AND c.principal_id=#{principal}</if>
+        <if test="server != null">AND EXISTS(SELECT 1 FROM laslog.gateway_admission_decisions d WHERE d.connection_id=c.connection_id AND d.server_id=#{server} AND d.decision='ALLOW')</if>
+    </sql>
+    <select id="list" resultMap="row" useCache="false">SELECT <include refid="projection"/> <include refid="from"/> WHERE <include refid="readable"/>
+        <if test="lastTime != null">AND (c.created_at,c.connection_id)&lt;(#{lastTime},#{lastId})</if>
+        ORDER BY c.created_at DESC,c.connection_id DESC LIMIT #{limit}
+    </select>
+    <select id="detail" resultMap="row" useCache="false">SELECT <include refid="projection"/> <include refid="from"/> WHERE c.connection_id=#{connection} AND <include refid="readable"/></select>
+    <resultMap id="principal" type="org.las.log.gateway.human.HumanConnectionMapper$Principal"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/></constructor></resultMap>
+    <select id="principals" resultMap="principal" useCache="false">SELECT p.principal_id,CASE WHEN p.terminal THEN NULL ELSE f.display_name END display_name FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING(principal_id) WHERE p.issuer=#{issuer}
+        <if test="lastId != null">AND p.principal_id&gt;#{lastId}</if>
+        ORDER BY p.principal_id LIMIT #{limit}
+    </select>
+</mapper>

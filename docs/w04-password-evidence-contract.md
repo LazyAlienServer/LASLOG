@@ -1,5 +1,8 @@
 # W04-B Initiating-Session Password Evidence — Local Acceptance
 
+T07 (2026-11-05) supersedes independent clock-guard/restart assumptions for this consumer: one shared authority, unchanged thresholds, readiness fault, original proof deadlines/final commit barrier and controlled restart-only recovery; known safety work/high-water remain. See [shared time contract](session-e-time-authority-contract.md) / [ADR-0039](adr/0039-share-time-faults-and-recover-only-by-restart.md). No T08 automatic recovery or permission/session-duration change.
+
+
 - Date: 2026-10-12
 - Status: local persistence/public-SDK/protocol/frontend slice verified; actual dedicated SSO/TLS acceptance pending
 - Depends on: [W04-A BFF](w04-bff-runtime-contract.md), [D1 identity](d1-identity-onboarding-contract.md), ADR-0023/0024, pinned SDK `0.1.0-dev.20261007.1`
@@ -42,7 +45,7 @@ No password, raw OAuth state/nonce/PKCE, ID Token, client credential, command bo
 | GET `/api/auth/recent-password` | Authenticated own login only, no-store unwrapped `{recent,authTime,expiresAt}`; false uses null times |
 | Existing authorization/callback | Same fixed registration/callback, fresh SDK protocol transaction, local forced-password correlation |
 
-These routes exist only in the explicit default-disabled BFF runtime; ordinary artifact remains probe-only. GET status reports this browser's assurance, not SSO eligibility/member/admin permission. Internal `requireRecent` rejects absent/expired/unusable evidence; each future owning high-risk command must recheck it with current authorization/resource state before execution. No high-risk domain command, administrator bootstrap/recovery or lifecycle policy is enabled by this slice.
+These routes are packaged in the default same-process application under T06 but require explicitly enabled, completely configured BFF runtime; `laslog.bff.enabled` still defaults false. The former probe-only ordinary artifact/separate-BFF build split is superseded, not a route-activation shortcut. GET status reports this browser's assurance, not SSO eligibility/member/admin permission. Internal `requireRecent` rejects absent/expired/unusable evidence; each owning high-risk command must recheck it with current authorization/resource state before execution. W04-B alone enables no domain command, administrator bootstrap/recovery or lifecycle policy.
 
 Nuxt workspace has a recent-password panel with checking/not-recent/recent/unavailable states. Each initiation obtains fresh proof then submits a top-level same-origin POST; password entry remains at SSO. Return rechecks server state and explicitly asks the user to resubmit the operation. Display expiry never prolongs server authority; no password form, persisted token/evidence, fixture-derived authority, automatic command replay or MFA gate. A failed state/proof request is unavailable, never proof of recency.
 
@@ -54,7 +57,7 @@ Custody cases cover two-browser/stable-login isolation, exact900s/five-minute lo
 
 Frontend lint/type/static build, **27 unit +17 browser/HTTP** pass, zero failures/skips; strict evidence DTO, fresh-CSRF top-level POST, failure-no-submission, explicit resubmission/no auto-run and small-screen/large-text/reduced-motion/keyboard password-panel use. Browser fixtures do not authenticate a human or prove backend authority.
 
-Reproduce using [W04-A commands](w04-bff-runtime-contract.md#4-jobs-and-verified-scope) with Java21/Docker and externally reviewed SDK repository, plus frontend README commands. Both BFF module-metadata build and `bootJar verifySsoBffRuntime -PlasSsoBffRuntime=true -PlasSsoPomOnly=true` were executed. Runtime explicitly supplies the already pinned Security BOM so POM-only compile resolution matches the same BFF lock; no version or lock upgrade. `verifySsoSessionAdapters`/`verifySsoBffRuntime` remain explicit, outside plain backend build. No SSO build/startup/admin/credentialed test-site call.
+Current reproduction uses the [T06 commands](w04-bff-runtime-contract.md#4-jobs-and-verified-scope) with Java21/Docker and the reviewed external SDK repository, plus frontend README commands. Standard `build`/`check` now include `verifySsoSessionAdapters`, `verifySsoBffRuntime`, `verifyHostTool` and `verifyApplicationDistribution`; default `bootJar` creates the unclassified application JAR. Historical execution on2026-10-12 included the BFF module-metadata build and `bootJar verifySsoBffRuntime -PlasSsoBffRuntime=true -PlasSsoPomOnly=true`, with the pinned Security BOM matching that dated BFF lock and no dependency upgrade. That property/separate lock/optional-build-coverage mode is superseded, not a current command. No SSO build/startup/admin/credentialed test-site call was performed for this evidence.
 
 ## 6. Remaining real acceptance and next work
 

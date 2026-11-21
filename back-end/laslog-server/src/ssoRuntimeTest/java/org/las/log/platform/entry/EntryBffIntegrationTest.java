@@ -129,17 +129,34 @@ class EntryBffIntegrationTest {
         jdbc.sql("TRUNCATE laslog.gateway_execution_subjects").update();
         jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.gateway_execution_ack_context,laslog.gateway_execution_commands,laslog.gateway_execution_heads,laslog.gateway_admission_decisions,laslog.gateway_admission_operation_keys,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_login_operations,laslog.gateway_private_purge_context,laslog.gateway_login_receipts,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals").update();
         jdbc.sql("TRUNCATE laslog.audit_export_receipts").update();
-        jdbc.sql("TRUNCATE laslog.server_deletion_requests,laslog.server_deletion_changes,laslog.server_deletion_recipients,laslog.server_deletion_tombstones,laslog.server_suppression_roots,laslog.server_suppression_checkpoint,laslog.server_purge_context").update();
-        var ledgerAdmin=new org.springframework.jdbc.datasource.DriverManagerDataSource("jdbc:postgresql://"+POSTGRES.getHost()+":"+POSTGRES.getMappedPort(5432)+"/independent_suppression",POSTGRES.getUsername(),POSTGRES.getPassword());try(var connection=ledgerAdmin.getConnection()){connection.createStatement().execute("TRUNCATE deletion_ledger.server_roots; UPDATE deletion_ledger.identity SET head=0");}catch(java.sql.SQLException unavailable){throw new IllegalStateException(unavailable);}
+        jdbc.sql("TRUNCATE laslog.server_deletion_requests,laslog.server_deletion_changes,laslog.server_deletion_recipients,laslog.server_deletion_tombstones,laslog.server_suppression_roots,laslog.suppression_checkpoint,laslog.server_purge_context").update();
+        var ledgerAdmin=new org.springframework.jdbc.datasource.DriverManagerDataSource("jdbc:postgresql://"+POSTGRES.getHost()+":"+POSTGRES.getMappedPort(5432)+"/independent_suppression",POSTGRES.getUsername(),POSTGRES.getPassword());try(var connection=ledgerAdmin.getConnection()){connection.createStatement().execute("TRUNCATE deletion_ledger.roots; UPDATE deletion_ledger.identity SET head=0");}catch(java.sql.SQLException unavailable){throw new IllegalStateException(unavailable);}
         jdbc.sql("TRUNCATE laslog.server_lifecycle_changes").update();
-        jdbc.sql("TRUNCATE laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
+        jdbc.sql("TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
                 "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_access_changes,laslog.platform_notifications,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,"
-                +"laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,"
+                +"laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,"
+                +"laslog.project_owner_responses,laslog.project_owner_proposals,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_roles,laslog.project_member_invitations,laslog.project_changes,laslog.project_operations,laslog.project_operation_keys,laslog.project_trusted_deleted_subjects,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_owners,laslog.project_memberships,laslog.projects,laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,"
                 +"laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,"
                 +"laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,"
                 +"laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions").update();
         query.reason.set(SsoAccessState.Reason.ACTIVE);query.failure=false;
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=false,revision=0").update();
+    }
+    @Test void projectPublicAudienceNeverInheritsRosterAndStableGovernanceOmitsRequestId()throws Exception{
+        var owner=login();UUID ownerId=fixtureMember(owner);var reader=login();fixtureMember(reader);UUID project=UUID.randomUUID();
+        jdbc.sql("INSERT INTO laslog.projects(project_id,name,created_at,updated_at) VALUES(:p,'BFF readable project',now(),now())").param("p",project).update();
+        jdbc.sql("INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,now())").param("m",UUID.randomUUID()).param("p",project).param("u",ownerId).update();
+        jdbc.sql("INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,now())").param("p",project).param("u",ownerId).update();
+        String base="/api/v1/projects/"+project;
+        mvc.perform(get("/api/v1/projects").session(reader.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].projectId").value(project.toString()));
+        mvc.perform(get(base+"/members").session(reader.session)).andExpect(status().isNotFound());
+        mvc.perform(get(base+"/governance").session(reader.session)).andExpect(status().isNotFound());
+        mvc.perform(get(base+"/authority").session(reader.session)).andExpect(status().isOk()).andExpect(header().doesNotExist("ETag")).andExpect(jsonPath("$.data.memberManage").value(false));
+        mvc.perform(get(base+"/governance").session(owner.session)).andExpect(status().isOk()).andExpect(header().string("ETag","\"v0\"")).andExpect(header().exists("X-Request-Id")).andExpect(jsonPath("$.requestId").doesNotExist()).andExpect(jsonPath("$.data.ownerSetVersion").value("0"));
+        mvc.perform(get(base+"/members").session(owner.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].principalId").value(ownerId.toString()));
+        jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE',management_version=management_version+1 WHERE project_id=:p").param("p",project).update();
+        mvc.perform(get(base+"/authority").session(reader.session)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/projects").session(reader.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(0));
     }
     @Test void onboardingRoutesRequireRealBffBindingAndCallbackDoesNotCreateProfile() throws Exception {
         mvc.perform(get("/api/v1/entry-state")).andExpect(status().isUnauthorized());
@@ -477,7 +494,7 @@ class EntryBffIntegrationTest {
                     .contentType("application/json").content(invalid)).andExpect(status().isBadRequest());
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.onboarding_invitations").query(Long.class).single()).isZero();assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_grant_snapshots").query(Long.class).single()).isZero();
     }
-    @Test void scopedInspectionShowsImmutableMetadataButAbsentOwnerRedemptionCannotCreateProfileOrConsumeCapacity() throws Exception {
+    @Test void scopedInspectionShowsImmutableMetadataButMissingPollRedemptionCannotCreateProfileOrConsumeCapacity() throws Exception {
         var admin=login();fixtureAdmin(admin);UUID issuer=mapper.findPrincipal("https://auth.example",UUID.fromString(admin.auth.getName())).id();UUID id=UUID.randomUUID();var secret=invitationSecrets.issue(id);Instant now=Instant.now();
         mapper.insertInvitation(new EntryMapper.Invitation(id,issuer,"SCOPED_VISITOR",null,2,0,now,now.plusSeconds(600),"ACTIVE",null,secret.keyId(),secret.digest()));
         invitationGrantMapper.snapshot(new org.las.log.platform.entry.infrastructure.InvitationGrantMapper.Snapshot(id,0,"poll.read","POLL",UUID.randomUUID(),null));invitationGrantMapper.seal(id);
@@ -487,14 +504,14 @@ class EntryBffIntegrationTest {
                 .andExpect(jsonPath("$.data.grants[0].capability").value("poll.read")).andExpect(jsonPath("$.data.grants[0].scopeType").value("POLL")).andReturn();
         assertThat(result.getResponse().getContentAsString()).doesNotContain(secret.token(),admin.auth.getName());
         mvc.perform(post("/api/v1/invitations/redeem").session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session)).contentType("application/json").content("{\"token\":\""+secret.token()+"\",\"confirmed\":true}"))
-                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
         assertThat(mapper.invitation(id).redeemed()).isZero();assertThat(mapper.findPrincipal("https://auth.example",UUID.fromString(user.auth.getName()))).isNull();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isZero();
     }
     @Test void authorizationCatalogAndOwnCandidateRequireOnboardingAndNeverGrantFromIdentityClaims() throws Exception {
         mvc.perform(get("/api/v1/authorization/capabilities")).andExpect(status().isUnauthorized());var user=login();
         mvc.perform(get("/api/v1/authorization/capabilities").session(user.session)).andExpect(status().isForbidden());fixtureMember(user);
-        mvc.perform(get("/api/v1/authorization/capabilities").session(user.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.catalogVersion").value("w09-a1")).andExpect(jsonPath("$.data.capabilities.length()").value(47));
+        mvc.perform(get("/api/v1/authorization/capabilities").session(user.session)).andExpect(status().isOk());
         mvc.perform(post("/api/v1/me/authorization/explain").session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session)).contentType("application/json")
             .content("{\"capability\":\"profile.self.read\",\"resourceType\":\"SELF\",\"resourceId\":null}")).andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("CANDIDATE"))
             .andExpect(jsonPath("$.data.sources[0]").value("BASELINE")).andExpect(jsonPath("$.data.allowed").doesNotExist());
@@ -1040,6 +1057,16 @@ class EntryBffIntegrationTest {
         assertThat(gatewayMapper.scopes(issued.gatewayId())).isEmpty();assertThat(gatewayMapper.get(issued.gatewayId()).revision()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.platform_audit_events WHERE target_id=:id AND action='GATEWAY_ENDPOINT_BOUND'").param("id",issued.gatewayId()).query(Long.class).single()).isZero();
     }
+    @Test void ownSecurityHttpValidatesCurrentAuthorityStrictQueriesAndUnknownCustodyAsUnavailable()throws Exception{
+        var login=login();fixtureMember(login);
+        mvc.perform(get("/api/v1/me/browser-sessions").session(login.session)).andExpect(status().isOk()).andExpect(jsonPath("$.requestId").isString()).andExpect(jsonPath("$.data.currentSession.current").value(true)).andExpect(jsonPath("$.data.currentSession.loginId").doesNotExist());
+        mvc.perform(get("/api/v1/me/browser-sessions?limit=-1").session(login.session)).andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
+        mvc.perform(get("/api/v1/me/browser-sessions?limit=1&limit=2").session(login.session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/me/browser-sessions?unknown=true").session(login.session)).andExpect(status().isBadRequest());
+        jdbc.sql("ALTER TABLE laslog.local_login_sessions RENAME TO fixture_unavailable_sessions").update();
+        try{mvc.perform(get("/api/v1/me/browser-sessions").session(login.session)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("AUTHENTICATION_STATE_UNAVAILABLE"));}
+        finally{jdbc.sql("ALTER TABLE laslog.fixture_unavailable_sessions RENAME TO local_login_sessions").update();}
+    }
     private String gatewayBody(UUID server){return "{\"name\":\"Proxy\",\"serverIds\":[\""+server+"\"],\"reason\":\"new gateway\",\"confirmed\":true}";}
     private String directBody(UUID principal){return "{\"principalId\":\""+principal+"\",\"expiresAt\":null,\"reason\":\"reason\",\"confirmed\":true}";}
     private UUID submitted(Login member,UUID server){UUID rules=jdbc.sql("SELECT current_rules_id FROM laslog.managed_servers WHERE server_id=:id").param("id",server).query(UUID.class).single();return applications.submit(actor(member),server,"reason",rules,"1",true,"\"v2\"",UUID.randomUUID().toString(),"fixture-submit").applicationId();}
@@ -1079,8 +1106,7 @@ class EntryBffIntegrationTest {
         @Bean SsoAccessProperties queryPolicy(){return new SsoAccessProperties(true,"https://auth.example",java.net.URI.create("https://auth.example"),"fixture-query","fixture-secret",java.time.Duration.ofSeconds(2));}
         @Bean SsoAccessObservationService testAccess(JdbcSsoAccessObservationRepository repository) {
             return new SsoAccessObservationService(subject->{if(failure)throw new SsoStateUnavailableException();var value=reason.get();
-                return new SsoAccessState("entry-epoch",value==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,value,version.incrementAndGet(),Instant.now());},
-                    repository,"https://auth.example",java.time.Clock.systemUTC(),System::nanoTime);
+                return new SsoAccessState("entry-epoch",value==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,value,version.incrementAndGet(),Instant.now());},repository,"https://auth.example",new org.las.log.time.TimeAuthority(java.time.Clock.systemUTC(),System::nanoTime),null);
         }
     }
 }

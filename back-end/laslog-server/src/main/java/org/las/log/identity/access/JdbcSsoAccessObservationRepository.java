@@ -48,31 +48,40 @@ public class JdbcSsoAccessObservationRepository {
 
     /** Owning protected transaction commits before return, independent of any caller transaction. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
-    public <T> T withCurrent(SsoAccessObservation observation, BooleanSupplier fresh, java.util.function.Supplier<T> operation) {
-        var barrier = jdbc.sql("SELECT * FROM laslog.sso_access_epoch_barrier WHERE issuer=:issuer FOR SHARE")
-                .param("issuer", observation.issuer()).query((row,index) -> new SsoAccessGeneration(row.getString("issuer"),
-                        row.getObject("generation",UUID.class),row.getString("current_epoch"),row.getBoolean("blocked"))).optional();
-        var current = jdbc.sql("SELECT * FROM laslog.observed_sso_access WHERE issuer=:issuer AND subject=:subject FOR SHARE")
-                .param("issuer",observation.issuer()).param("subject",observation.subject()).query(this::map).optional();
-        if (barrier.isEmpty() || barrier.get().blocked() || !observation.state().stateEpoch().equals(barrier.get().stateEpoch())
-                || current.isEmpty() || !current.get().equals(observation) || current.get().conflicted()
-                || !fresh.getAsBoolean()) throw new SsoStateUnavailableException();
+    public <T> T withCurrent(SsoAccessObservation observation, BooleanSupplier fresh,
+            java.util.function.Predicate<SsoAccessObservation> currentFresh, java.util.function.Supplier<T> operation) {
+        var current=lockCompatible(observation);
+        if(!fresh.getAsBoolean() || !currentFresh.test(current))throw new SsoStateUnavailableException();
         T result=operation.get();
-        if (!fresh.getAsBoolean()) throw new SsoStateUnavailableException();
+        if(!fresh.getAsBoolean() || !currentFresh.test(current))throw new SsoStateUnavailableException();
         return result;
     }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
-    public <T> T withCurrentAll(java.util.List<SsoAccessObservation> observations,BooleanSupplier fresh,java.util.function.Supplier<T> operation) {
+    public <T> T withCurrentAll(java.util.List<SsoAccessObservation> observations,BooleanSupplier fresh,
+            java.util.function.Predicate<SsoAccessObservation> currentFresh,java.util.function.Supplier<T> operation) {
+        var locked=new java.util.ArrayList<SsoAccessObservation>(observations.size());
         for(var observation:observations.stream().distinct().sorted(java.util.Comparator.comparing(SsoAccessObservation::issuer)
-                .thenComparing(value->value.subject().toString())).toList()) {
-            var barrier=epochShared(observation.issuer());
-            var current=jdbc.sql("SELECT * FROM laslog.observed_sso_access WHERE issuer=:issuer AND subject=:subject FOR SHARE")
-                    .param("issuer",observation.issuer()).param("subject",observation.subject()).query(this::map).optional();
-            if(barrier.blocked() || !observation.state().stateEpoch().equals(barrier.stateEpoch()) || current.isEmpty() || !current.get().equals(observation)
-                    || current.get().conflicted())throw new SsoStateUnavailableException();
-        }
-        if(!fresh.getAsBoolean())throw new SsoStateUnavailableException();T result=operation.get();
-        if(!fresh.getAsBoolean())throw new SsoStateUnavailableException();return result;
+                .thenComparing(value->value.subject().toString())).toList())locked.add(lockCompatible(observation));
+        if(!fresh.getAsBoolean() || !locked.stream().allMatch(currentFresh))throw new SsoStateUnavailableException();
+        T result=operation.get();
+        if(!fresh.getAsBoolean() || !locked.stream().allMatch(currentFresh))throw new SsoStateUnavailableException();
+        return result;
+    }
+    private record LockedObservation(SsoAccessObservation observation,boolean securityEffectsEligible) { }
+    private SsoAccessObservation lockCompatible(SsoAccessObservation captured) {
+        var barrier=epochShared(captured.issuer());
+        var locked=jdbc.sql("SELECT * FROM laslog.observed_sso_access WHERE issuer=:issuer AND subject=:subject FOR SHARE")
+                .param("issuer",captured.issuer()).param("subject",captured.subject())
+                .query((row,index)->new LockedObservation(map(row,index),row.getBoolean("security_effects_eligible"))).optional();
+        if(barrier.blocked() || !captured.state().stateEpoch().equals(barrier.stateEpoch())
+                || isRetired(captured.issuer(),captured.state().stateEpoch()) || captured.conflicted() || locked.isEmpty()
+                || !locked.get().securityEffectsEligible())throw new SsoStateUnavailableException();
+        var current=locked.get().observation();
+        // A new query may replace ordering evidence, never the captured state or proof lifetime.
+        if(current.conflicted() || !current.issuer().equals(captured.issuer()) || !current.subject().equals(captured.subject())
+                || !current.state().equals(captured.state()) || current.queryStartedAt().isBefore(captured.queryStartedAt()))
+            throw new SsoStateUnavailableException();
+        return current;
     }
     private SsoAccessGeneration epochShared(String issuer) {
         return jdbc.sql("SELECT * FROM laslog.sso_access_epoch_barrier WHERE issuer=:issuer FOR SHARE").param("issuer",issuer)

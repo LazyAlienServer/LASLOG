@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectMemberInterventionMapper">
+    <resultMap id="counts" type="org.las.log.project.ProjectMemberInterventionMapper$Counts"><constructor>
+        <arg column="administrators" javaType="_long"/><arg column="roles" javaType="_long"/>
+    </constructor></resultMap>
+    <select id="counts" resultMap="counts" useCache="false">
+        SELECT (SELECT count(*) FROM laslog.project_administrator_assignments WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL AND (expires_at IS NULL OR expires_at&gt;#{at})) administrators,
+            (SELECT count(*) FROM laslog.project_role_assignments WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL AND (expires_at IS NULL OR expires_at&gt;#{at})) roles
+    </select>
+    <update id="endAdministrators">UPDATE laslog.project_administrator_assignments SET ended_at=#{at},revision=revision+1 WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL AND (expires_at IS NULL OR expires_at&gt;#{at})</update>
+    <update id="endRoles">UPDATE laslog.project_role_assignments SET ended_at=#{at},revision=revision+1 WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL AND (expires_at IS NULL OR expires_at&gt;#{at})</update>
+</mapper>

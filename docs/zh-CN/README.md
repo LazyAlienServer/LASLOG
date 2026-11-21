@@ -1,5 +1,19 @@
 # LAS LOG V1 需求与领域设计（中文版）
 
+**后端交付基线——2026-11-19：**[V62集成交接及精确证据边界](../backend-delivery/README.md)汇总现有生产API、固定输入、英中运维、非空V45→V62迁移、V62恢复日历retention窄证据与基线归档；最终业务／软件门槛仍按该入口列为待闭合，下方旧里程碑保当期历史范围。
+
+## T10/T11合同变更记录——2026-11-08
+
+[作品合同](work-management.md)/[English](../work-management.md)原位替换作品不可变修订/两年正文历史/10件20MB，为当前正文/统一opaque库存（50000000 SI bytes含UNUSED）。[权限](permission-matrix.md)/[持久化](persistence-contract.md)/[操作恢复](server-deletion-operations.md)同步catalog t10-t11-a1、ordinary六/admin三+六、creator-read/MINE、ledger3、停writer COMPLETE/FULL/独立最新ledger恢复。公告投票不变。前端现有选定11单测/typecheck通过，后端实际验收待执行；作品UI/renderer后置未交。下方旧里程碑保原日期证据。
+
+真实验收检查点：V51/V52/ledger3源码已写，生产/BFF/临时runner编译与固定SDK校验已通过，但无运行Docker入口，baseline无法启固定PG/Nginx。HTTP/PG/FS/恢复仍external BLOCKED_INPUT/NOT RUN，不声称生产可用，见[状态](project-status-and-backlog.md)。
+
+**T09后端API里程碑——2026-11-05：**[当前工程契约](t09-project-governance-contract.md)／[English](../t09-project-governance-contract.md)，未发布V50／catalog `t09-a2`。用户已批准必填name1–64 Unicode码点、可选纯文本summary≤500；真实创建／读取／修改API、当前成员／创建限制检查、资料委派及独立显式平台干预已实现，无无名默认值／回填或未来正文owner。聚焦PG18、history新增2（含继承18共20）、并发2及真实socket HTTP2通过，创建走production POST且不seed项目。旧standard1166／browser证据属于`t09-a1`历史。新profile UI在独立树中暂停且部分完成，未overlay、未验收；依用户优先级延期整体T09 UI验收，不再是未答产品字段门槛。契约分别记录API、fixture身份、UI、真人与生产证据。
+
+**T17本人OFFLINE释放——2026-11-05：**[当前契约](t17-offline-identity-release-contract.md)／[English](../t17-offline-identity-release-contract.md)，V49／catalog`t02-t14-a1`／50。已实现exact-own详情、发起login近期密码、存档交接双确认、管理revision／幂等、同事务release／audit／notification、exact-operation执行／物理状态。真PG／HTTP／static UI及正常plugin固定P／Limbo758已验physical close、无关client保留及独立Paper后续转服、新challenge／新claim代次、旧release／callback不伤新owner。不清档／迁移／转移role白名单或授admin冒查；整体T17仍因PREMIUM／legacy政策partial，真人SSO／发布及supported provider／T04／T21仍另列。
+
+**T06 当前构建／运行接口：**默认 `bootJar`／`bootRun` 已组合现有 core、SSO adapters、BFF runtime 和固定外部 SDK；BFF／业务／作业属于同一 LASLOG 进程。可执行应用 `laslog-server-0.1.0-SNAPSHOT.jar`、库 `-core.jar` 与独立非 Web `-host-tool.jar` 分离；host 不带 SSO starter／OAuth2／BFF。不再使用 `lasSsoBffRuntime`、`-bff` classifier、`gradle-bff.lockfile` 或兄弟 SSO source-build。标准 `build`／`check` 包含 adapters、BFF、host 和 `verifyApplicationDistribution`；[当前命令及配置门槛](w04-bff-runtime-contract.md#1-t06-当前分发与显式配置门槛)／[隔离环境](d0-development-environment.md)／[本地真实 SSO 启动](local-real-sso-validation.md#启动与核验)。功能开关仍默认 false；缺必需数据库配置或显式启用策略缺参时 fail closed，未经配置的制品不是可用完整网站。本条不声称新执行构建／测试；下方及各契约带日期的“普通／独立 BFF”包内容、旧命令及计数仅为当期历史证据，已由当前分发接口取代，不改写过去执行。
+
 **当前起点——2026-11-04：**先读[已完成／部分完成／缺失与待办总表](project-status-and-backlog.md)／[English](../project-status-and-backlog.md)，再读[多AI任务书](session-delivery-plan.md)／[English](../session-delivery-plan.md)。第一波A–E为网关UI、人类连接、provider兼容、分发、时间可靠性，后续提示覆盖项目／内容／文件／发现／本人会话／waiting／时效／恢复，含文件归属、契约／迁移门槛及启动登记。仅文档规划，未启动实现session。[时钟事件及运行恢复](local-vc-management-test.md#安全时钟事件2026-11-04)恢复worker，不等机制改造。下方带日期快照保当期范围。
 
 2026-11-04：[持续本地VC管理环境](local-vc-management-test.md)／[English](../local-vc-management-test.md)。LASLOG V45、用户启动的真人SSO、已凭据接入的固定P代理及两台回环Paper均运行。实际自动端点发现及1.18.2 Limbo／challenge／end冒烟通过；业务端点绑定及真人管理验收仍待操作，配对指南列已交UI、手测顺序及缺口。
@@ -94,7 +108,7 @@ W03（2026-10-11）：[ADR-0026](adr/0026-use-nuxt-static-spa-with-spring-bff.md
 
 **选型依据：**[技术栈官方来源横向调研](research/technology-stack-selection-2026-10-08.md) · [后端/持久层专项](research/backend-persistence-stack-comparison-2026-10-08.md)。比较优缺点、兼容范围、保留理由和改选条件，未宣称性能基准或依赖迁移。
 
-**已确定数据访问：**[ADR-0025：普通MyBatis](adr/0025-use-plain-mybatis-for-domain-persistence.md) · [持久化规范](persistence-contract.md)。基础/W02-A/B历史构建依次53→71→88；当前W02-C–F **普通89＋独立SDK/PG105＝194项零跳过**（见下文），普通`build`不含独立SDK任务。D1-A JDBC保留，Plus/jOOQ未采用；[需求优先研究](research/requirements-first-stack-selection-2026-10-08.md)保留历史对比。
+**已确定数据访问：**[ADR-0025：普通MyBatis](adr/0025-use-plain-mybatis-for-domain-persistence.md) · [持久化规范](persistence-contract.md)。基础/W02-A/B历史构建依次53→71→88；W02-C–F 当期为**普通89＋独立SDK/PG105＝194项零跳过**（见下文），当时普通 `build` 不含独立 SDK 任务；当前 T06 标准 `build`／`check` 已包含这些验证。D1-A JDBC保留，Plus/jOOQ未采用；[需求优先研究](research/requirements-first-stack-selection-2026-10-08.md)保留历史对比。
 
 **实际候选验证：**[2026-10-09 OSS/MyBatis验证](research/persistence-candidate-validation-2026-10-09.md)。隔离PG/codegen对照33项零跳过，其自身不启用生产mapper/领域权限，商业Policy/audit/高级列便利明确排除；后续实际后端保管另在下文记录。
 

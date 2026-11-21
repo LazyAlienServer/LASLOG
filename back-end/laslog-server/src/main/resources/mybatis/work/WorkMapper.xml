@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.work.WorkMapper">
+  <resultMap id="row" type="org.las.log.work.WorkMapper$Row"><constructor>
+    <idArg column="work_id" javaType="java.util.UUID"/><arg column="owner_type" javaType="java.lang.String"/><arg column="owner_principal_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/><arg column="created_by_principal_id" javaType="java.util.UUID"/>
+    <arg column="title" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/><arg column="body" javaType="java.lang.String"/><arg column="state" javaType="java.lang.String"/><arg column="ever_published" javaType="_boolean"/><arg column="visibility" javaType="java.lang.String"/><arg column="visitor_admission" javaType="_boolean"/>
+    <arg column="version" javaType="_long"/><arg column="files_version" javaType="_long"/><arg column="file_bytes" javaType="_long"/><arg column="created_at" javaType="java.time.Instant"/><arg column="updated_at" javaType="java.time.Instant"/>
+  </constructor></resultMap>
+  <resultMap id="access" type="org.las.log.work.WorkMapper$Access"><constructor>
+    <idArg column="work_id" javaType="java.util.UUID"/><arg resultMap="row" javaType="org.las.log.work.WorkMapper$Row"/>
+    <arg column="readable" javaType="_boolean"/><arg column="manager" javaType="_boolean"/><arg column="is_owner" javaType="_boolean"/><arg column="creator_read" javaType="_boolean"/><arg column="frozen" javaType="_boolean"/><arg column="support_until" javaType="java.time.Instant"/>
+    <arg column="deleting" javaType="_boolean"/><arg column="parent_frozen" javaType="_boolean"/><arg column="visitor_read" javaType="_boolean"/>
+  </constructor></resultMap>
+  <select id="find" resultMap="row" useCache="false">SELECT * FROM laslog.works WHERE work_id=#{id}</select>
+  <sql id="ownerSecurity">EXISTS(SELECT 1 FROM laslog.observed_sso_access o JOIN laslog.sso_access_epoch_barrier e ON e.issuer=o.issuer WHERE o.issuer=i.issuer AND o.subject=i.subject AND o.decision='ALLOWED' AND NOT o.conflicted AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch)</sql>
+  <select id="ownerEligible" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.platform_profiles own JOIN laslog.platform_principals i USING(principal_id) WHERE own.principal_id=#{owner} AND own.member AND NOT own.suspended AND NOT i.terminal AND <include refid="ownerSecurity"/>)</select>
+  <select id="lock" resultMap="row" useCache="false">SELECT * FROM laslog.works WHERE work_id=#{id} FOR UPDATE</select>
+  <select id="lockReadParents" resultType="java.util.UUID" useCache="false" flushCache="true">SELECT project_id FROM laslog.projects WHERE project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach> ORDER BY project_id FOR SHARE</select>
+  <select id="lockReadWorks" resultType="java.util.UUID" useCache="false" flushCache="true">SELECT work_id FROM laslog.works WHERE work_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach> ORDER BY work_id FOR SHARE</select>
+  <insert id="create">INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,project_id,created_by_principal_id,title,summary,body,state,ever_published,visibility,visitor_admission,version,files_version,file_bytes,created_at,updated_at) VALUES(#{workId},#{ownerType},#{ownerPrincipalId},#{projectId},#{createdByPrincipalId},#{title},#{summary},#{body},#{state},#{everPublished},#{visibility},#{visitorAdmission},#{version},#{filesVersion},#{fileBytes},#{createdAt},#{updatedAt})</insert>
+  <update id="content">UPDATE laslog.works SET title=#{title},summary=#{summary},body=#{body},version=version+1,files_version=files_version+CASE WHEN #{filesChanged} THEN 1 ELSE 0 END,updated_at=#{at} WHERE work_id=#{id} AND version&lt;9223372036854775807 AND (NOT #{filesChanged} OR files_version&lt;9223372036854775807)</update>
+  <update id="state">UPDATE laslog.works SET state=#{state},ever_published=ever_published OR #{state}='PUBLISHED',version=version+1,updated_at=#{at} WHERE work_id=#{id} AND version&lt;9223372036854775807</update>
+  <update id="visibility">UPDATE laslog.works SET visibility=#{visibility},version=version+1,updated_at=#{at} WHERE work_id=#{id} AND owner_type='PERSONAL' AND version&lt;9223372036854775807</update>
+  <update id="admission">UPDATE laslog.works SET visitor_admission=#{enabled},version=version+1,updated_at=#{at} WHERE work_id=#{id} AND owner_type='PERSONAL' AND version&lt;9223372036854775807</update>
+  <update id="advance">UPDATE laslog.works SET version=version+1,files_version=files_version+CASE WHEN #{files} THEN 1 ELSE 0 END,updated_at=#{at} WHERE work_id=#{id} AND version&lt;9223372036854775807 AND (NOT #{files} OR files_version&lt;9223372036854775807)</update>
+  <update id="inventory">UPDATE laslog.works SET files_version=files_version+1,file_bytes=file_bytes+#{delta} WHERE work_id=#{id} AND files_version&lt;9223372036854775807 AND file_bytes+#{delta}&gt;=0</update>
+  <sql id="proofJoins">
+    LEFT JOIN laslog.projects p ON p.project_id=w.project_id
+    CROSS JOIN LATERAL(SELECT #{member} AND (COALESCE(w.owner_principal_id=#{principal},false) OR EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=w.project_id AND o.principal_id=#{principal})) AS is_owner,
+      #{member} AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=w.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL) AS project_member,
+      COALESCE(p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}),false) AS suspended,
+      (EXISTS(SELECT 1 FROM laslog.work_deletion_requests d WHERE d.work_id=w.work_id AND d.state IN('WAITING','HELD','EXECUTING')) OR (w.owner_type='PERSONAL' AND EXISTS(SELECT 1 FROM laslog.work_principal_purge_requests d WHERE d.principal_id=w.owner_principal_id AND NOT d.completed))) AS deleting) relation
+    CROSS JOIN LATERAL(SELECT count(*) FILTER(WHERE key&lt;&gt;'project.work.create')&gt;0 AS manager_support,
+      count(*) FILTER(WHERE key='project.work.create')&gt;0 AS creator_support,
+      CASE WHEN bool_or(expires_at IS NULL) FILTER(WHERE key&lt;&gt;'project.work.create') THEN NULL ELSE max(expires_at) FILTER(WHERE key&lt;&gt;'project.work.create') END AS manager_until,
+      CASE WHEN bool_or(expires_at IS NULL) FILTER(WHERE key='project.work.create') THEN NULL ELSE max(expires_at) FILTER(WHERE key='project.work.create') END AS creator_until
+      FROM (
+        SELECT c.capability AS key,a.expires_at FROM laslog.project_administrator_assignments a JOIN laslog.project_administrator_capabilities c USING(project_id)
+          WHERE relation.project_member AND a.project_id=w.project_id AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at}) AND c.capability IN('project.work.create','project.work.edit','project.work.publish','project.work.archive','project.work.attribution.manage','project.work.draft.delete')
+        UNION ALL
+        SELECT c.capability,a.expires_at FROM laslog.project_role_assignments a JOIN laslog.project_roles r ON r.role_id=a.role_id AND r.project_id=a.project_id JOIN laslog.project_role_capabilities c ON c.role_id=r.role_id
+          WHERE relation.project_member AND a.project_id=w.project_id AND a.principal_id=#{principal} AND a.ended_at IS NULL AND NOT r.retired AND (a.expires_at IS NULL OR a.expires_at&gt;#{at}) AND c.capability IN('project.work.create','project.work.edit','project.work.publish','project.work.archive','project.work.attribution.manage','project.work.draft.delete')
+      ) supports) role
+    CROSS JOIN LATERAL(SELECT count(*)&gt;0 AS supported,CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS until
+      FROM laslog.visitor_access_assignments v WHERE v.principal_id=#{principal} AND v.state='ACTIVE' AND (v.expires_at IS NULL OR v.expires_at&gt;#{at}) AND
+      ((w.owner_type='PERSONAL' AND v.scope_type='WORK' AND v.scope_id=w.work_id AND v.capability='work.read') OR (w.owner_type='PROJECT' AND v.scope_type='PROJECT' AND v.scope_id=w.project_id AND v.capability='project.content.read'))) visitor
+    CROSS JOIN LATERAL(SELECT #{platform} OR relation.is_owner OR (w.owner_type='PROJECT' AND #{member} AND role.manager_support) AS manager,
+      w.owner_type='PROJECT' AND w.state='DRAFT' AND w.created_by_principal_id=#{principal} AND role.creator_support AS creator_read,
+      (w.owner_type='PERSONAL' AND #{member} AND w.visibility='MEMBER_VISIBLE') OR (w.owner_type='PROJECT' AND (#{platform} OR relation.is_owner OR (#{member} AND (relation.project_member OR p.visibility='MEMBER_VISIBLE')))) AS audience_base,
+      w.owner_type='PERSONAL' OR ((NOT relation.suspended OR relation.is_owner OR #{platform}) AND (#{platform} OR relation.is_owner OR (#{member} AND (relation.project_member OR p.visibility='MEMBER_VISIBLE')) OR (p.visitor_admission AND visitor.supported))) AS parent_read,
+      CASE WHEN w.owner_type='PERSONAL' THEN (w.visitor_admission AND EXISTS(SELECT 1 FROM laslog.platform_profiles own JOIN laslog.platform_principals i USING(principal_id) WHERE own.principal_id=w.owner_principal_id AND own.member AND NOT own.suspended AND NOT i.terminal AND <include refid="ownerSecurity"/>)) ELSE p.visitor_admission END AS visitor_eligible) base
+    CROSS JOIN LATERAL(SELECT base.parent_read AND (base.manager OR (NOT relation.deleting AND (base.creator_read OR (w.state&lt;&gt;'DRAFT' AND ((#{member} AND (w.owner_type='PROJECT' OR w.visibility='MEMBER_VISIBLE')) OR (w.state='PUBLISHED' AND base.visitor_eligible AND visitor.supported)))))) AS readable,
+      w.state='ARCHIVED' OR relation.deleting OR (w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing)) AS frozen,
+      CASE WHEN #{platform} OR relation.is_owner THEN NULL WHEN base.manager THEN role.manager_until WHEN base.creator_read THEN role.creator_until WHEN NOT base.audience_base THEN visitor.until ELSE NULL END AS support_until) proof
+  </sql>
+  <sql id="proofFields">w.*,proof.readable,base.manager,relation.is_owner,base.creator_read,proof.frozen,proof.support_until,relation.deleting,COALESCE(w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing),false) AS parent_frozen,NOT base.manager AND NOT base.creator_read AND NOT base.audience_base AS visitor_read</sql>
+  <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.works w <include refid="proofJoins"/> WHERE w.work_id=#{id}</select>
+  <select id="list" resultMap="access" useCache="false">
+    SELECT <include refid="proofFields"/> FROM laslog.works w <include refid="proofJoins"/>
+    WHERE proof.readable
+    <if test="relationship == 'MANAGEABLE'">AND base.manager</if>
+    <if test="relationship == 'MINE'">AND ((w.owner_type='PERSONAL' AND w.owner_principal_id=#{principal}) OR (w.owner_type='PROJECT' AND w.created_by_principal_id=#{principal}))</if>
+    <if test="ownerType != null">AND w.owner_type=#{ownerType}</if><if test="ownerId != null">AND COALESCE(w.owner_principal_id,w.project_id)=#{ownerId}</if>
+    <choose><when test="state != null">AND w.state=#{state}</when><otherwise>AND w.state&lt;&gt;'ARCHIVED'</otherwise></choose>
+    <if test="lastTime != null">AND (w.created_at,w.work_id)&lt;(#{lastTime},#{lastId})</if>
+    ORDER BY w.created_at DESC,w.work_id DESC LIMIT #{limit}
+  </select>
+  <select id="cover" resultType="java.util.UUID" useCache="false">SELECT file_id FROM laslog.work_file_uses WHERE work_id=#{id} AND purpose='COVER'</select>
+  <select id="recipients" resultType="java.util.UUID" useCache="false">SELECT owner_principal_id FROM laslog.works WHERE work_id=#{id} AND owner_type='PERSONAL' UNION SELECT o.principal_id FROM laslog.works w JOIN laslog.project_owners o USING(project_id) WHERE w.work_id=#{id}</select>
+  <select id="all" resultMap="row" useCache="false">SELECT * FROM laslog.works ORDER BY work_id</select>
+</mapper>

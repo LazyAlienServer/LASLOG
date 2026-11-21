@@ -16,9 +16,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(EntryController.class)
 public class EntryRuntimeConfiguration {
-    @Bean MemberInvitationOwner memberInvitationOwner(org.las.log.server.infrastructure.MemberInvitationMapper mapper,EntryMapper entry,org.las.log.server.infrastructure.ServerMapper servers,org.las.log.server.infrastructure.RuleAcceptanceMapper acceptances,org.las.log.server.infrastructure.WhitelistApplicationMapper applications,org.las.log.server.infrastructure.WhitelistReviewMapper entitlements,org.las.log.server.WhitelistEntitlementLifecycle lifecycle,org.las.log.server.BanPolicy bans){return new org.las.log.server.MemberInvitationEntitlementOwner(mapper,entry,servers,acceptances,applications,entitlements,lifecycle,bans,Clock.systemUTC());}
+    private final org.las.log.time.TimeAuthority time;
+    public EntryRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
+    @Bean MemberInvitationOwner memberInvitationOwner(org.las.log.server.infrastructure.MemberInvitationMapper mapper,EntryMapper entry,org.las.log.server.infrastructure.ServerMapper servers,org.las.log.server.infrastructure.RuleAcceptanceMapper acceptances,org.las.log.server.infrastructure.WhitelistApplicationMapper applications,org.las.log.server.infrastructure.WhitelistReviewMapper entitlements,org.las.log.server.WhitelistEntitlementLifecycle lifecycle,org.las.log.server.BanPolicy bans){return new org.las.log.server.MemberInvitationEntitlementOwner(mapper,entry,servers,acceptances,applications,entitlements,lifecycle,bans,time);}
     @Bean InvitationGrantService invitationGrantService(org.las.log.platform.entry.infrastructure.InvitationGrantMapper mapper,
-            org.las.log.platform.visitor.VisitorResourceRegistry resources,org.las.log.platform.visitor.VisitorAssignmentService assignments){return new InvitationGrantService(mapper,resources,assignments,Clock.systemUTC());}
+            org.las.log.platform.visitor.VisitorResourceRegistry resources,org.las.log.platform.visitor.VisitorAssignmentService assignments){return new InvitationGrantService(mapper,resources,assignments,time);}
     @Bean InvitationSecrets invitationSecrets(SecurityStateProperties keys){return new InvitationSecrets(keys);}
     @Bean PlatformEntryService platformEntryService(EntryMapper mapper,SsoAccessObservationService access,SessionTokenCustody sessions,
             InvitationSecrets secrets,PlatformTransactionManager transactions,SsoAccessProperties policy,
@@ -26,7 +28,7 @@ public class EntryRuntimeConfiguration {
         if(!bff.enabled() || !policy.enabled() || !bff.issuer().toString().equals(policy.issuer())) {
             throw new IllegalStateException("Onboarding requires matching configured BFF/service-access issuer");
         }
-        return new PlatformEntryService(mapper,access,sessions,secrets,Clock.systemUTC(),transactions,grants,passwords,members);
+        return new PlatformEntryService(mapper,access,sessions,secrets,time,transactions,grants,passwords,members);
     }
     @Bean EntrySessionGuard entrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,
             org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository clients,EntryMapper mapper) {

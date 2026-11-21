@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.deletion.infrastructure.SuppressionReplayMapper">
+    <resultMap id="checkpoint" type="org.las.log.platform.deletion.infrastructure.SuppressionReplayMapper$Checkpoint"><constructor><arg column="ledger_id" javaType="java.util.UUID"/><arg column="sequence" javaType="_long"/></constructor></resultMap>
+    <select id="checkpoint" resultMap="checkpoint" useCache="false">SELECT ledger_id,sequence FROM laslog.suppression_checkpoint WHERE singleton</select>
+    <insert id="checkpointSave">INSERT INTO laslog.suppression_checkpoint VALUES(true,#{ledger},#{sequence}) ON CONFLICT(singleton) DO UPDATE SET sequence=EXCLUDED.sequence WHERE laslog.suppression_checkpoint.ledger_id=EXCLUDED.ledger_id AND laslog.suppression_checkpoint.sequence&lt;=EXCLUDED.sequence</insert>
+</mapper>

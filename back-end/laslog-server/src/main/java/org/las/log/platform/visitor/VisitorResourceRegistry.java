@@ -23,8 +23,10 @@ public final class VisitorResourceRegistry {
         if(resource==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);if(!id.equals(resource.id()))unavailable();validScope(resource.scope(),capability);version(resource.revision());
         if(capability!=VisitorCapability.SERVER_CONTENT_READ && capability!=VisitorCapability.PROJECT_CONTENT_READ
                 && (resourceType!=capability.scopeType() || !id.equals(resource.scope().id())))unavailable();return resource;}
-    public void changed(UUID principal,VisitorCapability capability,VisitorResourceOwner.Scope scope,List<VisitorAssignmentService.Assignment> effective){
-        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())unavailable();capabilityOwner(capability).assignmentsChanged(principal,capability,scope,effective);}
+    public VisitorResourceOwner.Scope changed(UUID principal,VisitorCapability capability,VisitorResourceOwner.Scope scope,List<VisitorAssignmentService.Assignment> effective){
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())unavailable();
+        validScope(scope,capability);capabilityOwner(capability).assignmentsChanged(principal,capability,scope,effective);
+        var current=scope(capability,scope.id());if(current.type()!=scope.type()||!current.id().equals(scope.id()))unavailable();return current;}
     private static void validScope(VisitorResourceOwner.Scope scope,VisitorCapability capability){if(scope==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
         if(scope.type()!=capability.scopeType() || scope.id()==null)unavailable();version(scope.revision());}
     private void validate(){Set<String> registered=Set.copyOf(mapper.domains());if(!registered.equals(owners.keySet().stream().map(Enum::name).collect(java.util.stream.Collectors.toSet())))unavailable();}

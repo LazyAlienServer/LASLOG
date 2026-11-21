@@ -1,0 +1,93 @@
+package org.las.log.project;
+
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.time.*;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.function.Function;
+import org.las.log.api.*;
+import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.identity.access.*;
+import org.las.log.identity.session.*;
+import org.las.log.platform.entry.EntryActor;
+import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.server.ServerText;
+import org.las.log.time.TimeAuthority;
+
+/** Current-audience plain-text profiles and atomic first-owner creation. */
+public final class ProjectProfileService {
+    public record Profile(UUID projectId,String name,@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS) String summary,String revision) { }
+    public record Guard(long managementVersion,long ownerSetVersion,boolean confirmed) { }
+    private record Context(EntryActor actor,Facts caller) { }
+    private static final Set<String> INTERVENTIONS=Set.of("VIOLATION","SECURITY_EVENT","OWNER_UNAVAILABLE","DISPUTE","OWNER_REQUEST");
+    private final ProjectProfileMapper profiles;private final ProjectMembershipMapper members;private final ProjectMapper projects;
+    private final EntryMapper entry;private final AuthorizationFactsMapper facts;private final SessionTokenCustody sessions;
+    private final SsoAccessObservationService access;private final TimeAuthority time;private final String issuer;
+    public ProjectProfileService(ProjectProfileMapper profiles,ProjectMembershipMapper members,ProjectMapper projects,EntryMapper entry,AuthorizationFactsMapper facts,SessionTokenCustody sessions,SsoAccessObservationService access,TimeAuthority time,String issuer){this.profiles=profiles;this.members=members;this.projects=projects;this.entry=entry;this.facts=facts;this.sessions=sessions;this.access=access;this.time=time;this.issuer=issuer;}
+
+    public Profile profile(EntryActor actor,UUID project){return browser(actor,false,c->{var row=readable(c,project,platform(c)).project();var value=new Profile(row.projectId(),row.name(),row.summary(),Long.toString(row.managementVersion()));readable(c,project,platform(c));return value;});}
+    public ProjectMembershipService.Receipt create(EntryActor actor,String name,String summary,boolean confirmed,String key,String request){
+        validKey(key,confirmed);String canonicalName=name(name),canonicalSummary=ServerText.text(summary,500,false,true);
+        String fingerprint=hash("PROJECT_CREATE",canonicalName,canonicalSummary,confirmed);
+        return browser(actor,true,c->{
+            var prior=replay(c,key,fingerprint);if(prior!=null)return prior;
+            creation(c);Instant at=now();UUID project=BusinessIds.at(at);
+            require(profiles.create(project,canonicalName,canonicalSummary,at));
+            require(members.join(BusinessIds.at(at),project,c.caller().id(),at));
+            require(profiles.firstOwner(project,c.caller().id(),at));
+            record(c,project,"PROJECT_CREATED",null,request,at);
+            creation(c);
+            return store(c,project,"PROJECT_CREATED",0,0,key,fingerprint,at);
+        });
+    }
+    public ProjectMembershipService.Receipt update(EntryActor actor,UUID project,String name,String summary,Guard guard,String match,String key,String request){return change(actor,project,name,summary,null,null,guard,match,key,request);}
+    public ProjectMembershipService.Receipt intervene(EntryActor actor,UUID project,String name,String summary,String context,String reason,Guard guard,String match,String key,String request){
+        if(context==null||!INTERVENTIONS.contains(context))invalid();
+        return change(actor,project,name,summary,context,ServerText.text(reason,512,true,false),guard,match,key,request);
+    }
+    private ProjectMembershipService.Receipt change(EntryActor actor,UUID project,String name,String summary,String context,String reason,Guard guard,String match,String key,String request){
+        validate(guard,key);String canonicalName=name(name),canonicalSummary=ServerText.text(summary,500,false,true);
+        String fingerprint=hash(context==null?"PROJECT_PROFILE_UPDATE":"PROJECT_PROFILE_INTERVENTION",project,canonicalName,canonicalSummary,guard.managementVersion(),guard.ownerSetVersion(),guard.confirmed(),match,context,reason);
+        return browser(actor,true,c->{
+            var prior=replay(c,key,fingerprint);if(prior!=null)return prior;
+            if(context!=null&&!platform(c))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+            var locked=members.lock(project);if(locked==null)missing();
+            var scope=manager(c,project,context!=null);versions(locked,guard,match);mutable(scope);
+            Instant at=now();require(profiles.update(project,canonicalName,canonicalSummary,locked.managementVersion(),at));
+            record(c,project,"PROJECT_PROFILE_CHANGED",context==null?null:context+": "+reason,request,at);
+            mutable(manager(c,project,context!=null));
+            return store(c,project,"PROJECT_PROFILE_CHANGED",locked.managementVersion()+1,locked.ownerSetVersion(),key,fingerprint,at);
+        });
+    }
+    private ProjectMapper.Access readable(Context c,UUID project,boolean inherited){var scope=projects.access(project,c.caller().id(),c.caller().member(),inherited,now());if(scope==null||!scope.readable())missing();deadline(scope);return scope;}
+    private ProjectMapper.Access manager(Context c,UUID project,boolean intervention){var scope=readable(c,project,intervention);if(!intervention&&!scope.profileUpdate())missing();return scope;}
+    private void mutable(ProjectMapper.Access scope){if(!scope.project().lifecycle().equals("ACTIVE")||scope.suspended()||members.executing(scope.project().projectId()))throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);deadline(scope);}
+    private void deadline(ProjectMapper.Access scope){if(scope.authorityUntil()!=null)time.before(scope.authorityUntil());}
+    private void creation(Context c){if(!c.caller().member())throw new ApiException(ApiErrorCode.ACCESS_DENIED);var restriction=profiles.restriction(c.caller().id());if(restriction!=null&&restriction.imposed()&&(restriction.until()==null||now().isBefore(restriction.until())))throw new ApiException(ApiErrorCode.PROJECT_CREATION_SUSPENDED);}
+    private void record(Context c,UUID project,String action,String reason,String request,Instant at){UUID event=BusinessIds.at(at);Instant until=retain(at);require(members.change(event,project,c.caller().id(),action,project,reason,at,until));require(entry.audit(new EntryMapper.Audit(event,issuer,c.actor().subject(),action,project,"SUCCEEDED",reason==null?"CHANGE_CONFIRMED":"PLATFORM_INTERVENTION",null,null,request,at,until)));for(UUID recipient:new TreeSet<>(members.owners(project)))require(entry.notify(event,recipient,action,at));}
+    private ProjectMembershipService.Receipt store(Context c,UUID project,String action,long version,long owners,String key,String fingerprint,Instant at){var row=new ProjectMembershipMapper.Operation(BusinessIds.at(at),c.caller().id(),project,project,action,"SUCCEEDED",version,owners,at,retain(at));require(members.operationInsert(row));require(members.keyInsert(c.caller().id(),key,row.operationId(),fingerprint,at));return receipt(row,false);}
+    private ProjectMembershipService.Receipt replay(Context c,String key,String fingerprint){if(!members.keyLock(c.caller().id(),key))unavailable();var saved=members.key(c.caller().id(),key);if(saved==null)return null;if(saved.fingerprint()==null||!now().isBefore(saved.expiresAt())||!saved.fingerprint().equals(fingerprint))throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);time.before(saved.expiresAt());var row=members.operation(saved.operationId(),c.caller().id());if(row==null||!now().isBefore(row.retainUntil()))missing();time.before(row.retainUntil());return receipt(row,true);}
+    private static ProjectMembershipService.Receipt receipt(ProjectMembershipMapper.Operation row,boolean repeated){return new ProjectMembershipService.Receipt(row.operationId(),row.projectId(),row.action(),row.targetId(),row.outcome(),row.acceptedAt(),repeated,"INTENT_RECORDED");}
+    private <T>T browser(EntryActor actor,boolean write,Function<Context,T> work){
+        var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer())||!issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();
+        if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+        return access.withCurrent(observed,()->sessions.withCurrentLogin(actor.login(),login->{
+            if(!issuer.equals(login.issuer())||!actor.subject().equals(login.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
+            if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+            if(!(write?entry.exclusiveGate():entry.shareGate()))unavailable();
+            var caller=facts.own(issuer,actor.subject());usable(caller);facts.shareProfiles(List.of(caller.id()));caller=facts.own(issuer,actor.subject());usable(caller);
+            T result=work.apply(new Context(actor,caller));usable(facts.own(issuer,actor.subject()));time.before(observed.validUntil());return result;
+        }));
+    }
+    private static String name(String value){if(value!=null&&value.codePoints().anyMatch(cp->cp==0x2028||cp==0x2029))invalid();String canonical=ServerText.text(value,64,true,false);if(canonical.codePoints().allMatch(cp->Character.isWhitespace(cp)||Character.isSpaceChar(cp)))invalid();return canonical;}
+    private static void versions(ProjectMapper.Row row,Guard guard,String match){new ResourceVersion(row.managementVersion()).requireIfMatch(match);if(row.managementVersion()!=guard.managementVersion()||row.ownerSetVersion()!=guard.ownerSetVersion())throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);}
+    private static void validate(Guard guard,String key){if(guard==null||guard.managementVersion()<0||guard.ownerSetVersion()<0)invalid();validKey(key,guard.confirmed());}
+    private static void validKey(String key,boolean confirmed){if(!confirmed||key==null||!key.matches("[A-Za-z0-9._:-]{8,128}"))invalid();}
+    private static boolean platform(Context c){return c.caller().member()&&c.caller().administrator();}
+    private static void usable(Facts f){if(f==null||!f.entered())throw new ApiException(ApiErrorCode.ACCESS_DENIED);if(f.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);if(f.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);}
+    private static String hash(Object... fields){try{var digest=MessageDigest.getInstance("SHA-256");for(Object field:fields){digest.update((byte)(field==null?0:1));if(field!=null){byte[] bytes=field.toString().getBytes(StandardCharsets.UTF_8);int n=bytes.length;digest.update((byte)(n>>>24));digest.update((byte)(n>>>16));digest.update((byte)(n>>>8));digest.update((byte)n);digest.update(bytes);}}return HexFormat.of().formatHex(digest.digest());}catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}
+    private Instant now(){return time.instant().truncatedTo(ChronoUnit.MICROS);}private static Instant retain(Instant at){return at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();}
+    private static void require(int count){if(count!=1)unavailable();}private static void unavailable(){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}private static void missing(){throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);}private static void invalid(){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}
+}

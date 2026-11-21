@@ -14,6 +14,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(EntitlementGovernanceController.class)
 public class EntitlementGovernanceRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public EntitlementGovernanceRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean EntitlementGovernanceService entitlementGovernance(EntitlementGovernanceMapper mapper,WhitelistReviewMapper entitlements,WhitelistApplicationMapper applications,ServerMapper servers,WhitelistEntitlementLifecycle lifecycle,ServerAuthority authority,
-            EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SsoAccessProperties query,PlatformTransactionManager transactions,BanPolicy bans,ServerParticipationPolicy participation,WhitelistSupportService supports,MemberInvitationMapper invitations){return new EntitlementGovernanceService(mapper,entitlements,applications,servers,lifecycle,authority,entry,facts,access,sessions,passwords,query.issuer(),Clock.systemUTC(),transactions,bans,participation,supports,invitations);}
+            EntryMapper entry,AuthorizationFactsMapper facts,SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SsoAccessProperties query,PlatformTransactionManager transactions,BanPolicy bans,ServerParticipationPolicy participation,WhitelistSupportService supports,MemberInvitationMapper invitations){return new EntitlementGovernanceService(mapper,entitlements,applications,servers,lifecycle,authority,entry,facts,access,sessions,passwords,query.issuer(),time,transactions,bans,participation,supports,invitations);}
 }

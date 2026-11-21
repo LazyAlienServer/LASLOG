@@ -39,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
     "laslog.gateway.admission.enabled=true","laslog.gateway.admission.decision-validity=PT2S","laslog.gateway.admission.maximum-operations-per-connection=100",
     "laslog.gateway.execution.enabled=true","laslog.gateway.execution.maximum-wait=PT0.5S","laslog.gateway.execution.check-interval=PT0.01S","laslog.gateway.execution.maximum-concurrent-polls=2","laslog.gateway.execution.maximum-batch=10"})
 @Testcontainers(disabledWithoutDocker=true)
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class GatewayAdmissionIntegrationTest {
     @Container @ServiceConnection static final PostgreSQLContainer<?> PG=new PostgreSQLContainer<>("postgres:18.4-alpine");
     @Autowired JdbcClient jdbc;@Autowired GatewayAdmissionService service;@Autowired GatewayLoginService lifecycle;@Autowired GatewayLoginMapper login;
@@ -55,7 +56,7 @@ class GatewayAdmissionIntegrationTest {
     final JsonMapper json=JsonMapper.builder().build();
     @BeforeEach void setup(){
         jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories").update();
-        clock.time=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);time=clock.instant();fixture.unavailable.set(false);fixture.denied.set(false);
+        time=clock.instant();fixture.unavailable.set(false);fixture.denied.set(false);
         jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.gateway_execution_ack_context,laslog.gateway_execution_commands,laslog.gateway_execution_heads,laslog.gateway_admission_decisions,laslog.gateway_admission_operation_keys,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_login_operations,laslog.gateway_login_receipts,laslog.gateway_private_purge_context,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals,laslog.minecraft_name_routes,laslog.minecraft_retry_windows,laslog.gateway_login_clock").update();
         jdbc.sql("INSERT INTO laslog.gateway_login_clock VALUES(true,'1970-01-01T00:00:00Z')").update();jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true").update();
         principal=UUID.randomUUID();subject=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(principal,"https://auth.example",subject,false));entry.insertProfile(principal,time,true);
@@ -345,6 +346,27 @@ class GatewayAdmissionIntegrationTest {
             org.flywaydb.core.Flyway.configure().dataSource(url,PG.getUsername(),PG.getPassword()).load().migrate();assertThat(fixture.sql("SELECT credential_digest FROM laslog.gateway_service_principals WHERE gateway_id=:id").param("id",id).query(String.class).single()).isEqualTo("a".repeat(64));assertThat(fixture.sql("SELECT count(*) FROM laslog.gateway_execution_commands").query(Long.class).single()).isZero();assertThat(fixture.sql("SELECT column_default FROM information_schema.columns WHERE table_schema='laslog' AND table_name='gateway_admission_decisions' AND column_name='execution_version'").query(String.class).single()).isEqualTo("0");
         }finally{try(var c=PG.createConnection("")){c.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
+    @Autowired org.las.log.time.TimeProofMapper timeProofMapper;
+    @Autowired org.las.log.gateway.binding.MinecraftBindingService bindingService;
+    @Test void restartFenceRejectsOldAllowButPreservesConfirmedConnectionAndAllowsFreshDecision()throws Exception{
+        UUID c=connection(true,"UUID_HINT");grant(target,null,"MEMBER");var request=request(1,target);var first=post(c,request);assertThat(first.statusCode()).isEqualTo(200);
+        var before=login.connection(c);var high=jdbc.sql("SELECT high_water_at FROM laslog.gateway_login_clock").query(Instant.class).single();long commands=count("gateway_execution_commands");
+        var wall=Clock.fixed(clock.instant(),ZoneOffset.UTC);var restartedTime=new org.las.log.time.TimeAuthority(wall,()->0L);
+        var restartedProofs=new org.las.log.time.GatewayTimeProofs(restartedTime,timeProofMapper,transactions);restartedProofs.start();
+        var policy=new org.las.log.gateway.login.GatewayLoginProperties(true,URI.create("https://profile.invalid/"),Duration.ofSeconds(1),Duration.ofMinutes(5),Duration.ofMinutes(5),Duration.ofMinutes(10),2,16,false,Duration.ofHours(1),100);
+        try(var profiles=new org.las.log.gateway.login.OfficialNameProfiles(policy,restartedTime)){
+            var next=new GatewayLoginService(login,identities,profiles,policy,restartedTime,entry,transactions,links,restartedProofs);next.accountAccess(access);
+            var newBinding=new org.las.log.gateway.binding.MinecraftBindingService(links,login,gateways,identities,next,new org.las.log.gateway.binding.MinecraftBindingProperties(true,URI.create("https://log.example"),"fixture",java.util.Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),Duration.ofMillis(1),10));
+            var evaluator=new GatewayAdmissionService(admissionMapper,identities,gateways,login,next,newBinding,links,entry,servers,supports,bans,access,admissionPolicy,executionMapper,endpointMapper);
+            assertThatThrownBy(()->evaluator.evaluate(proof,c,request)).isInstanceOf(ApiException.class).satisfies(failure->assertThat(((ApiException)failure).code()).isEqualTo(ApiErrorCode.ADMISSION_NO_LONGER_VALID));
+            assertThat(evaluator.evaluate(proof,c,request(2,target)).decision()).isEqualTo("ALLOW");
+        }
+        assertThat(login.connection(c)).isEqualTo(before);assertThat(count("gateway_execution_commands")).isEqualTo(commands);assertThat(jdbc.sql("SELECT high_water_at FROM laslog.gateway_login_clock").query(Instant.class).single()).isAfterOrEqualTo(high);
+    }
+    @Autowired org.las.log.gateway.admission.infrastructure.GatewayAdmissionMapper admissionMapper;
+    @Autowired org.las.log.server.infrastructure.WhitelistSupportMapper supports;
+    @Autowired org.las.log.gateway.admission.GatewayAdmissionProperties admissionPolicy;
+    @Autowired org.las.log.gateway.execution.infrastructure.GatewayExecutionMapper executionMapper;
     private List<String> commandReasons(){return jdbc.sql("SELECT reason_code FROM laslog.gateway_execution_commands ORDER BY command_order").query(String.class).list();}
     private void endSource(UUID source){jdbc.sql("UPDATE laslog.whitelist_entitlements SET state='EXPIRED',revision=revision+1,ended_at=:time WHERE entitlement_id=:id").param("time",time.atOffset(ZoneOffset.UTC)).param("id",source).update();}
     private HttpResponse<String> poll(int wait)throws Exception{return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/gateway/execution-commands?waitMillis="+wait+"&limit=10")).timeout(Duration.ofSeconds(3)).header("Authorization","Bearer "+credential).GET().build(),HttpResponse.BodyHandlers.ofString());}
@@ -368,8 +390,14 @@ class GatewayAdmissionIntegrationTest {
     private JsonNode data(HttpResponse<String> response){return json.readTree(response.body()).get("data");}private String code(HttpResponse<String> response){return json.readTree(response.body()).get("error").get("code").stringValue();}private long count(String table){return jdbc.sql("SELECT count(*) FROM laslog."+table).query(Long.class).single();}
     @TestConfiguration(proxyBeanMethods=false) static class Fixture {
         final AtomicBoolean unavailable=new AtomicBoolean(),denied=new AtomicBoolean();final Instant changed=Instant.now();
-        @Bean(name="gatewayLoginClock") MutableClock clock(){return new MutableClock();}
-        @Bean SsoAccessObservationService access(JdbcSsoAccessObservationRepository repository,MutableClock clock){return new SsoAccessObservationService(subject->{if(unavailable.get())throw new SsoStateUnavailableException();return new SsoAccessState("admission-fixture",denied.get()?SsoAccessState.Decision.DENIED:SsoAccessState.Decision.ALLOWED,denied.get()?SsoAccessState.Reason.ACCOUNT_FROZEN:SsoAccessState.Reason.ACTIVE,denied.get()?2:1,changed);},repository,"https://auth.example",clock,()->Duration.between(Instant.EPOCH,clock.instant()).toNanos());}
+        @Bean MutableClock clock(){return new MutableClock();}
+        @Bean @org.springframework.context.annotation.Primary org.las.log.time.TimeAuthority testTimeAuthority(MutableClock clock){return new org.las.log.time.TimeAuthority(clock,()->Duration.between(Instant.EPOCH,clock.instant()).toNanos());}
+        @Bean SsoAccessObservationService access(JdbcSsoAccessObservationRepository repository,org.las.log.time.TimeAuthority time){return new SsoAccessObservationService(subject->{if(unavailable.get())throw new SsoStateUnavailableException();return new SsoAccessState("admission-fixture",denied.get()?SsoAccessState.Decision.DENIED:SsoAccessState.Decision.ALLOWED,denied.get()?SsoAccessState.Reason.ACCOUNT_FROZEN:SsoAccessState.Reason.ACTIVE,denied.get()?2:1,changed);},repository,"https://auth.example",time,null);}
     }
-    static final class MutableClock extends Clock {volatile Instant time=Instant.now();void advance(Duration duration){time=time.plus(duration);}public Instant instant(){return time;}public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return this;}}
+    static final class MutableClock extends Clock {
+        static Instant seed=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);volatile Instant time;
+        MutableClock(){synchronized(MutableClock.class){time=seed=seed.plusMillis(1);}}
+        void advance(Duration duration){time=time.plus(duration);synchronized(MutableClock.class){if(time.isAfter(seed))seed=time;}}
+        public Instant instant(){return time;}public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return this;}
+    }
 }

@@ -19,6 +19,7 @@ import static org.las.log.gateway.login.LoginProtocol.*;
 
 /** Actual attempt/native-result/connection ownership. Identity confirmation never grants gameplay ALLOW. */
 public final class GatewayLoginService {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(GatewayLoginService.class);
     private static final long MAX_SEQUENCE=9007199254740991L;
     private static final Set<String> FAILURES=Set.of("CLIENT_PROTOCOL_OR_CRYPTO_REJECTED","LOCAL_POLICY_DENIED","SESSION_TRANSPORT_ERROR",
         "SESSION_RESPONSE_INVALID","SESSION_JOIN_NOT_CONFIRMED","SESSION_SERVICE_RATE_LIMITED","SESSION_SERVICE_UNAVAILABLE");
@@ -33,16 +34,24 @@ public final class GatewayLoginService {
     private final org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings;
     private SsoAccessObservationService accountAccess;
     public void accountAccess(SsoAccessObservationService access){this.accountAccess=access;}
+    private final org.las.log.time.GatewayTimeProofs timeProofs;
+    public void currentTimeProofs(){timeProofs.current();}
+    public void currentChallenge(UUID id){timeProofs.challenge(id);}
+    public void currentAdmission(UUID id){timeProofs.admission(id);}
+    public void currentAttempt(UUID id){timeProofs.attempt(id);}
+    public void proofBefore(Instant deadline){timeProofs.before(deadline);}
     public GatewayLoginService(GatewayLoginMapper mapper,GatewayServiceIdentity gateways,OfficialNameProfiles profiles,
-            GatewayLoginProperties policy,Clock clock,EntryMapper entry,PlatformTransactionManager transactions,org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings) {
+            GatewayLoginProperties policy,Clock clock,EntryMapper entry,PlatformTransactionManager transactions,org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,org.las.log.time.GatewayTimeProofs timeProofs) {
         policy.validate();this.mapper=mapper;this.gateways=gateways;this.profiles=profiles;this.policy=policy;this.clock=clock;this.entry=entry;
         this.transactions=new TransactionTemplate(transactions);
         this.bindings=bindings;
+        this.timeProofs=Objects.requireNonNull(timeProofs);
     }
     public Decision decide(GatewayServiceIdentity.Proof proof,AttemptRequest request) {
         hello(request);touch();String fingerprint=hash(request.toString());
         Attempt prepared=current(proof,()-> {
             key(proof,"ATTEMPT",request.operationId());
+            currentTimeProofs();
             if(!mapper.lockKey("login-capacity:"+proof.gatewayId()))unavailable();
             mapper.ensureNative(proof.gatewayId(),request.gatewayConnectionId(),now());
             Native physical=mapper.lockNative(proof.gatewayId(),request.gatewayConnectionId());live(physical);
@@ -52,6 +61,7 @@ public final class GatewayLoginService {
             var row=mapper.byNative(proof.gatewayId(),request.gatewayConnectionId());
             if(row!=null) {
                 if(!row.operation().equals(request.operationId()) || !row.fingerprint().equals(fingerprint))conflict();
+                currentAttempt(row.id());
                 until(row.expiresAt());if(row.state().equals("ENDED"))ended();return row;
             }
             if(mapper.openCount(proof.gatewayId(),now())>=policy.maximumOpenConnections())unavailable();
@@ -60,7 +70,7 @@ public final class GatewayLoginService {
                 input.clientProtocol(),input.effectiveProtocol(),input.uuidSource(),input.declaredUuid(),"ROUTING",input.uuidSource().equals("CLIENT")?"UUID_HINT":"LEGACY_NAME",null,null,null,null,null,null,null,null,null,time,time.plus(policy.attemptValidity()));
             require(mapper.insertAttempt(row));require(mapper.insertOperation(row.gateway(),"ATTEMPT",row.operation(),row.handle(),row.id()));return row;
         });
-        if(!prepared.state().equals("ROUTING"))return current(proof,()->{live(mapper.lockNative(proof.gatewayId(),prepared.handle()));until(prepared.expiresAt());routeCurrent(prepared);return decision(prepared);});
+        if(!prepared.state().equals("ROUTING"))return current(proof,()->{currentAttempt(prepared.id());live(mapper.lockNative(proof.gatewayId(),prepared.handle()));until(prepared.expiresAt());routeCurrent(prepared);return decision(prepared);});
         // Known legacy state can decide without external I/O. Rechecked again after every lookup.
         Decision known=current(proof,()->tryDecide(prepared,null));if(known!=null)return known;
         OfficialNameProfiles.Evidence evidence=null;ApiException failure=null;
@@ -75,6 +85,7 @@ public final class GatewayLoginService {
     }
     private Decision tryDecide(Attempt prepared,OfficialNameProfiles.Evidence profile) {
         live(mapper.lockNative(prepared.gateway(),prepared.handle()));Attempt row=mapper.attempt(prepared.id());until(row.expiresAt());
+        currentAttempt(row.id());
         if(row.state().equals("ENDED"))ended();if(!row.state().equals("ROUTING"))return decision(row);
         String mode=null,reason=null;UUID expected=null,window=null;Long generation=null;Instant expiry=row.expiresAt();
         if(row.method().equals("LEGACY_NAME")) {
@@ -106,6 +117,7 @@ public final class GatewayLoginService {
                 if(!same(previous,identity))mismatch();
             } else {
                 live(physical);until(row.expiresAt());routeCurrent(row);
+                currentAttempt(row.id());
                 if(!row.state().equals("DECIDED"))mismatch();
                 require(mapper.insertObservation(new Observation(BusinessIds.at(now()),row.gateway(),row.handle(),identity.sequence(),"RESULT",identity.mode().equals("PREMIUM")?"SESSION_VERIFIED":"OFFLINE_ESTABLISHED",identity.mode(),identity.uuid(),identity.exactName(),null,now())));
                 require(mapper.established(row.id()));
@@ -140,10 +152,12 @@ public final class GatewayLoginService {
                 if(previous.state().equals("IDENTITY_CONFIRMED"))confirmedCurrent(previous,observed);else routeCurrent(row);
                 until(row.expiresAt());return registered(previous);}
             routeCurrent(row);
+            currentAttempt(row.id());
             if(mapper.connectionByOperation(row.gateway(),request.operationId())!=null)conflict();
             if(mapper.operation(row.gateway(),"REGISTER",request.operationId())!=null)conflict();
             if(!row.state().equals("ESTABLISHED"))mismatch();
             if(!mapper.lockKey("minecraft-identity:"+original.mode()+":"+original.uuid()))unavailable();var link=bindings.active(original.mode(),original.uuid());
+            if(original.mode().equals("PREMIUM")){var cutoff=bindings.latestPremiumRelease(original.uuid());if(cutoff!=null && !row.issuedAt().isAfter(cutoff))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
             boolean direct=link!=null && original.mode().equals("PREMIUM") && (row.method().equals("UUID_HINT") || row.routeGeneration()!=null);
             String confirmation=link==null?"BIND_IDENTITY":original.mode().equals("OFFLINE")?"CONFIRM_OFFLINE_CONNECTION":row.method().equals("LEGACY_NAME") && row.routeGeneration()==null?"CONFIRM_LEGACY_ROUTE_OWNER":"NONE";
             Instant time=now();var connection=new Connection(BusinessIds.at(time),row.gateway(),row.handle(),row.id(),request.operationId(),fingerprint,original.mode(),original.uuid(),original.name(),
@@ -197,38 +211,52 @@ public final class GatewayLoginService {
         if(!now().isBefore(connection.expiresAt()))ended();
     }
     public EndReceipt endConnection(GatewayServiceIdentity.Proof proof,UUID connectionId,EndRequest request) {
-        if(request==null || request.operationId()==null || request.nativeHandle()==null)invalid();reason(request.reason());touch();
-        Connection found=ownedConnection(proof,connectionId);if(!found.handle().equals(request.nativeHandle()))mismatch();String fingerprint=hash(request.toString());
+        if(request==null || request.operationId()==null || request.nativeHandle()==null)invalid();reason(request.reason());String fingerprint=hash(request.toString());Instant captured=safetyTime();
+        Connection found=ownedConnection(proof,connectionId);if(!found.handle().equals(request.nativeHandle()))mismatch();
         return current(proof,()-> {
             key(proof,"CONNECTION_END",request.operationId());mapper.lockNative(proof.gatewayId(),found.handle());
-            var previous=receipt(proof,"CONNECTION_END",request.operationId(),fingerprint,found.handle());
-            if(previous==null){end(proof.gatewayId(),found.handle(),request.reason().equals("NATIVE_CHANNEL_CLOSED")?"CONNECTION_END_REPORTED":request.reason());save(proof,"CONNECTION_END",request.operationId(),found.handle(),found.id(),null,fingerprint);}
+            var previous=safetyReceipt(proof,"CONNECTION_END",request.operationId(),fingerprint,found.handle(),captured);
+            if(previous==null){endAt(proof.gatewayId(),found.handle(),request.reason().equals("NATIVE_CHANNEL_CLOSED")?"CONNECTION_END_REPORTED":request.reason(),captured);saveAt(proof,"CONNECTION_END",request.operationId(),found.handle(),found.id(),null,fingerprint,captured);}
             return new EndReceipt(request.operationId(),found.handle(),found.id(),"ENDED");
         });
     }
     /** Safe before attempt creation: a terminal handle tombstone makes delayed creates/registers impossible. */
     public record PhysicalClosure(UUID nativeHandle,String state,Instant acceptedAt){ }
     public PhysicalClosure physicalClosure(GatewayServiceIdentity.Proof proof,UUID handle){if(handle==null)invalid();return current(proof,()->{var time=mapper.physicalClosure(proof.gatewayId(),handle);return new PhysicalClosure(handle,time==null?"UNKNOWN":"PHYSICAL_CLOSED",time);});}
+    private record RetryTicket(Attempt attempt,Instant received,UUID process) { }
     public EndReceipt endNative(GatewayServiceIdentity.Proof proof,UUID handle,NativeEndRequest request) {
-        if(handle==null || request==null || request.operationId()==null)invalid();reason(request.reason());nativeEvent(request);touch();String fingerprint=hash(request.toString());
-        return current(proof,()-> {
-            key(proof,"NATIVE_END",request.operationId());mapper.ensureNative(proof.gatewayId(),handle,now());Native physical=mapper.lockNative(proof.gatewayId(),handle);
-            var previous=receipt(proof,"NATIVE_END",request.operationId(),fingerprint,handle);
+        if(handle==null || request==null || request.operationId()==null)invalid();reason(request.reason());nativeEvent(request);String fingerprint=hash(request.toString());Instant captured=safetyTime();
+        RetryTicket[] ticket=new RetryTicket[1];EndReceipt accepted=current(proof,()-> {
+            key(proof,"NATIVE_END",request.operationId());mapper.ensureNative(proof.gatewayId(),handle,captured);Native physical=mapper.lockNative(proof.gatewayId(),handle);
+            var previous=safetyReceipt(proof,"NATIVE_END",request.operationId(),fingerprint,handle,captured);
             if(previous!=null)return new EndReceipt(request.operationId(),handle,previous.resource(),"ENDED");
             if((request.reason().equals("NATIVE_CHANNEL_CLOSED") && request.sequence()==null) || "CLOSED".equals(request.kind())){
-                mapper.recordPhysicalClosure(proof.gatewayId(),handle,now());if(mapper.physicalClosure(proof.gatewayId(),handle)==null)unavailable();
+                mapper.recordPhysicalClosure(proof.gatewayId(),handle,captured);if(mapper.physicalClosure(proof.gatewayId(),handle)==null)unavailable();
             }
-            if(request.sequence()!=null && (physical.endedAt()==null || now().isBefore(physical.endedAt().plusSeconds(90L*86400)))) {
+            if(request.sequence()!=null && (physical.endedAt()==null || captured.isBefore(physical.endedAt().plusSeconds(90L*86400)))) {
                 var sameKind=mapper.byKind(proof.gatewayId(),handle,request.kind());if(sameKind!=null && sameKind.sequence()!=request.sequence())mismatch();
                 var result=mapper.result(proof.gatewayId(),handle);if(request.kind().equals("CLOSED") && result!=null && !result.outcome().equals(request.outcome()))mismatch();
                 var observation=mapper.observation(proof.gatewayId(),handle,request.sequence());
                 if(observation!=null) {if(!observation.kind().equals(request.kind()) || !observation.outcome().equals(request.outcome()) || !Objects.equals(observation.cause(),request.closeCause()))mismatch();}
-                else require(mapper.insertObservation(new Observation(BusinessIds.at(now()),proof.gatewayId(),handle,request.sequence(),request.kind(),request.outcome(),null,null,null,request.closeCause(),now())));
+                else {require(mapper.insertObservation(new Observation(BusinessIds.at(captured),proof.gatewayId(),handle,request.sequence(),request.kind(),request.outcome(),null,null,null,request.closeCause(),captured)));if(request.kind().equals("RESULT") && request.outcome().equals("SESSION_JOIN_NOT_CONFIRMED")){var attempt=mapper.byNative(proof.gatewayId(),handle);if(attempt!=null && attempt.state().equals("DECIDED") && attempt.method().equals("LEGACY_NAME") && "PREMIUM".equals(attempt.mode()) && attempt.routeGeneration()==null && attempt.window()==null)ticket[0]=new RetryTicket(attempt,captured,timeProofs.generation());}}
             }
-            end(proof.gatewayId(),handle,request.reason());Connection connection=mapper.connectionByNative(proof.gatewayId(),handle);
-            UUID id=connection==null?null:connection.id();save(proof,"NATIVE_END",request.operationId(),handle,id,request.sequence(),fingerprint);
+            endAt(proof.gatewayId(),handle,request.reason(),captured);Connection connection=mapper.connectionByNative(proof.gatewayId(),handle);
+            UUID id=connection==null?null:connection.id();saveAt(proof,"NATIVE_END",request.operationId(),handle,id,request.sequence(),fingerprint,captured);
             return new EndReceipt(request.operationId(),handle,id,"ENDED");
         });
+        if(ticket[0]!=null)openRetry(proof,ticket[0]);return accepted;
+    }
+    /** Enabling proof is deliberately a separate transaction after terminal safety capture committed. */
+    private void openRetry(GatewayServiceIdentity.Proof proof,RetryTicket ticket){
+        try {gateways.withCurrent(proof,null,()->{
+            Attempt original=ticket.attempt();if(!timeProofs.generation().equals(ticket.process()))return null;
+            if(mapper.lockNative(original.gateway(),original.handle())==null)return null;var current=mapper.byNative(original.gateway(),original.handle());var fact=mapper.result(original.gateway(),original.handle());
+            if(current==null || !current.id().equals(original.id()) || !current.state().equals("ENDED") || fact==null || !fact.kind().equals("RESULT") || !fact.outcome().equals("SESSION_JOIN_NOT_CONFIRMED") || fact.sequence()!=1 || !fact.time().equals(ticket.received()))return null;
+            currentAttempt(original.id());Instant until=ticket.received().plusSeconds(300);if(original.issuedAt().isAfter(ticket.received()))return null;
+            nameLock(original.nameKey());Instant at=now();if(!at.isBefore(original.expiresAt()) || !at.isBefore(until) || mapper.route(original.nameKey())!=null || !bindings.legacyAttemptCurrent(original.id()))return null;
+            var window=mapper.window(original.nameKey());if(window!=null && at.isBefore(window.expiresAt()))return null;Instant floor=mapper.retryHistory(original.nameKey());if(floor!=null && (!original.issuedAt().isAfter(floor) || !ticket.received().isAfter(floor)))return null;
+            proofBefore(original.expiresAt());proofBefore(until);UUID id=BusinessIds.at(ticket.received());require(mapper.retryHistoryInsert(original.nameKey(),until));require(mapper.retryWindowInsert(original.nameKey(),id,ticket.received(),until));return null;
+        });}catch(ApiException ineligible){if(ineligible.code()!=ApiErrorCode.ATTEMPT_EXPIRED && ineligible.code()!=ApiErrorCode.STATE_CONFLICT)LOG.warn("Gateway retry-window enabling is unavailable");}catch(RuntimeException unavailable){LOG.warn("Gateway retry-window enabling is unavailable");}finally{observedTime.remove();}
     }
     /** Owning bounded maintenance; expiry is a DB state, never invented physical disconnect evidence. */
     public int maintain(int limit) {
@@ -259,6 +287,7 @@ public final class GatewayLoginService {
     private Connection ownedConnection(GatewayServiceIdentity.Proof proof,UUID id) {var row=mapper.connection(id);if(row==null || !row.gateway().equals(proof.gatewayId()))missing();return row;}
     private void routeCurrent(Attempt row) {
         if(!row.method().equals("LEGACY_NAME"))return;nameLock(row.nameKey());var route=mapper.route(row.nameKey());
+        if(!bindings.legacyAttemptCurrent(row.id()))stale();
         if(row.routeGeneration()!=null) {if(route==null || route.generation()!=row.routeGeneration() || !route.mode().equals(row.mode()))stale();}
         else if(route!=null)stale();
         if(row.window()!=null){var window=mapper.window(row.nameKey());if(window==null || !window.id().equals(row.window()) || !now().isBefore(window.expiresAt()))stale();}
@@ -287,6 +316,10 @@ public final class GatewayLoginService {
     }
     public <T>T withObservedTime(java.util.function.Supplier<T> work){touch();try{return work.get();}finally{flushTime();}}
     public Instant observedNow(){return now();}
+    private Instant safetyTime(){return timeProofs.safetyTime().truncatedTo(ChronoUnit.MICROS);}
+    private Receipt safetyReceipt(GatewayServiceIdentity.Proof proof,String operation,UUID id,String fingerprint,UUID handle,Instant time){var row=mapper.receipt(proof.gatewayId(),operation,id);if(row!=null && (!time.isBefore(row.expiresAt()) || !Objects.equals(row.fingerprint(),fingerprint) || !row.handle().equals(handle)))conflict();return row;}
+    private void saveAt(GatewayServiceIdentity.Proof proof,String operation,UUID id,UUID handle,UUID resource,Long sequence,String fingerprint,Instant time){require(mapper.receiptInsert(BusinessIds.at(time),proof.gatewayId(),operation,id,handle,resource,sequence,fingerprint,time,time.plusSeconds(86400)));}
+    private void endAt(UUID gateway,UUID handle,String reason,Instant time){mapper.endNative(gateway,handle,reason,time);mapper.endConnections(gateway,handle,time);mapper.endAttempts(gateway,handle);var nativeRow=mapper.lockNative(gateway,handle);var attempt=mapper.byNative(gateway,handle);var connection=mapper.connectionByNative(gateway,handle);if(nativeRow==null || nativeRow.endedAt()==null || (attempt!=null && !attempt.state().equals("ENDED")) || (connection!=null && !connection.state().equals("ENDED")))unavailable();}
     /** Run only after owning transactions released their locks/connections, including rolled-back expiry checks. */
     private void flushTime(){
         Instant observed=observedTime.get();observedTime.remove();if(observed==null)return;
@@ -311,8 +344,8 @@ public final class GatewayLoginService {
     public static UUID offline(String name) {return UUID.nameUUIDFromBytes(("OfflinePlayer:"+name).getBytes(StandardCharsets.UTF_8));}
     private static String hash(String value) {try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}
     private Instant now() {Instant current=clock.instant().truncatedTo(ChronoUnit.MICROS);Instant previous=observedTime.get();if(previous==null || previous.isBefore(current))observedTime.set(current);return current;}
-    private void until(Instant time) {if(!now().isBefore(time))throw new ApiException(ApiErrorCode.ATTEMPT_EXPIRED);}
-    private void untilProfile(Instant time) {if(!now().isBefore(time))throw new ApiException(ApiErrorCode.PROFILE_LOOKUP_UNAVAILABLE);}
+    private void until(Instant time) {if(!now().isBefore(time))throw new ApiException(ApiErrorCode.ATTEMPT_EXPIRED);proofBefore(time);}
+    private void untilProfile(Instant time) {if(!now().isBefore(time))throw new ApiException(ApiErrorCode.PROFILE_LOOKUP_UNAVAILABLE);proofBefore(time);}
     private static Instant min(Instant a,Instant b) {return a.isBefore(b)?a:b;}
     private static void live(Native physical) {if(physical==null || physical.endedAt()!=null)ended();}
     private static void require(int rows) {if(rows!=1)unavailable();}

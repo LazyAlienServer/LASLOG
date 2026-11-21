@@ -1,0 +1,22 @@
+# Optional source evidence only, never authentication/identity or normal login policy.
+# Keep disabled until the fixed provider and actual listener/proxy network owner proves provenance.
+# No actual gateway, key, address, deployment or credential is supplied.
+laslog:
+  gateway:
+    source:
+      enabled: false
+      active-key-id: ${LASLOG_SOURCE_ACTIVE_KEY_ID}
+      keys:
+        current: ${LASLOG_SOURCE_CURRENT_KEY}
+      # External authorities map uses actual exact gateway UUID keys, with:
+      # authority-id: fixed server-approved non-secret origin identifier
+      # provenance: DIRECT or TRUSTED_PROXY
+      # socket-peers: [] for DIRECT, explicit numeric exact socket-peer allowlist for proxy
+      # DIRECT provider additionally checks real proxy-protocol is disabled and socket==player.
+      # TRUSTED_PROXY provider additionally checks it is enabled, socket allowlisted,
+      # and forwarded player differs; unproven forwarding is not reported.
+      authorities: {}
+# Plugin optional environment contract (values external; no examples that guess topology):
+# LASLOG_SOURCE_PROVENANCE, LASLOG_SOURCE_AUTHORITY, LASLOG_SOURCE_PROXY_PEERS
+# Empty/invalid/unknown provenance disables optional reporting without affecting admission.
+# Report has no replay/body logs or persisted full-IP receipt. Original attempt age bounds retention.

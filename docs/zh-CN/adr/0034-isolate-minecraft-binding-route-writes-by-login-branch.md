@@ -4,6 +4,10 @@ status: accepted
 
 # 按登录分支隔离Minecraft绑定的名字路由写入
 
+2026-11-20[V65](../t17-legacy-route-governance-contract.md)增加普通首绑写之外明确人工治理：平台CLEAR/明确SWITCH、持久missing/present revision、拒旧pending proof及精确confirmed route保留。UUID_HINT、binding/资格/SSO屏障不变，两动作清残留window不开户；不授admin身份绑定CRUD。
+
+2026-11-19／V64[PREMIUM解绑](../t17-premium-identity-release-contract.md)两分支均不写compatibility route/window；精确PREMIUM UUID最新RELEASED cutoff在register/challenge消费拒旧release前stored attempt，允许新代fresh证明，不复用旧owner consent。不改下方分支规则、OFFLINE或未定legacy管理/retry政策。
+
 2026-10-27用户明确接受ADR-0021原建议写策略：
 
 - UUID_HINT绑定／当前owner确认不创建覆盖或失效compatibility name route-window，相反兼容路由不拒该分支身份归属。

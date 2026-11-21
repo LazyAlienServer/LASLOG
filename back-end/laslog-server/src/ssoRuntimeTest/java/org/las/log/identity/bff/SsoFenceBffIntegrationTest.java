@@ -133,6 +133,6 @@ class SsoFenceBffIntegrationTest {
     @TestConfiguration(proxyBeanMethods=false) static class QueryFixture {
         final AtomicReference<SsoAccessState> state=new AtomicReference<>();
         @Bean SsoAccessProperties policy(){return new SsoAccessProperties(true,ISSUER,URI.create(ISSUER),"fixture","fixture",Duration.ofSeconds(2));}
-        @Bean SsoAccessObservationService access(JdbcSsoAccessObservationRepository repository){return new SsoAccessObservationService(subject->state.get(),repository,ISSUER,Clock.systemUTC(),System::nanoTime);}
+        @Bean SsoAccessObservationService access(JdbcSsoAccessObservationRepository repository){return new SsoAccessObservationService(subject->state.get(),repository,ISSUER,new org.las.log.time.TimeAuthority(Clock.systemUTC(),System::nanoTime),null);}
     }
 }

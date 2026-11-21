@@ -20,8 +20,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class CustodyRevocationConfiguration{
     @Bean TokenRevocationCustody tokenRevocationCustody(RevocationTaskMapper mapper,SecurityStateProperties keys,
             PlatformTransactionManager transactions,CustodyRevocationProperties policy,
-            @Qualifier("custodySessionClock") ObjectProvider<Clock> clock){
-        return new TokenRevocationCustody(mapper,keys.cipher(),transactions,clock.getIfAvailable(Clock::systemUTC),policy.policy());
+            org.las.log.time.TimeAuthority time){
+        return new TokenRevocationCustody(mapper,keys.cipher(),transactions,time.safetyClock(),policy.policy());
     }
     @Bean CustodyRevocationTaskSink custodyRevocationTaskSink(TokenRevocationCustody custody,ClientRegistrationRepository registrations){
         return new CustodyRevocationTaskSink(custody,registrations);

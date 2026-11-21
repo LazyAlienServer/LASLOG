@@ -15,8 +15,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 @Import(ServerRulesAcceptanceController.class)
 public class ServerParticipationRuntimeConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public ServerParticipationRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean ServerParticipationPolicy serverParticipationPolicy(ServerMapper servers,VisitorResourceRegistry registry,VisitorAssignmentService visitors){return new ServerParticipationPolicy(servers,registry,visitors);}
     @Bean ServerParticipantAuthority serverParticipantAuthority(ServerParticipationPolicy policy){return new ServerParticipantAuthority(policy);}
     @Bean ServerRulesAcceptanceService serverRulesAcceptance(ServerMapper servers,RuleAcceptanceMapper acceptances,ServerParticipationPolicy policy,EntryMapper entry,AuthorizationFactsMapper facts,
-            SsoAccessObservationService access,SessionTokenCustody sessions,SsoAccessProperties query,PlatformTransactionManager transactions){return new ServerRulesAcceptanceService(servers,acceptances,policy,entry,facts,access,sessions,query.issuer(),Clock.systemUTC(),transactions);}
+            SsoAccessObservationService access,SessionTokenCustody sessions,SsoAccessProperties query,PlatformTransactionManager transactions){return new ServerRulesAcceptanceService(servers,acceptances,policy,entry,facts,access,sessions,query.issuer(),time,transactions);}
 }

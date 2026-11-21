@@ -14,10 +14,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 @EnableConfigurationProperties(GatewayLoginProperties.class)
 @ConditionalOnProperty(prefix="laslog.gateway.login",name="enabled",havingValue="true")
 public class GatewayLoginConfiguration {
-    @Bean(destroyMethod="close") OfficialNameProfiles officialNameProfiles(GatewayLoginProperties policy,@org.springframework.beans.factory.annotation.Qualifier("gatewayLoginClock") org.springframework.beans.factory.ObjectProvider<Clock> clock) {return new OfficialNameProfiles(policy,clock.getIfAvailable(()->new GatewayLoginClock(Clock.systemUTC(),System::nanoTime)));}
+    @Bean(initMethod="start") org.las.log.time.GatewayTimeProofs gatewayTimeProofs(org.las.log.time.TimeAuthority time,org.las.log.time.TimeProofMapper mapper,PlatformTransactionManager transactions){return new org.las.log.time.GatewayTimeProofs(time,mapper,transactions);}
+    @Bean(destroyMethod="close") OfficialNameProfiles officialNameProfiles(GatewayLoginProperties policy,org.las.log.time.TimeAuthority time) {return new OfficialNameProfiles(policy,time);}
     @Bean GatewayLoginService gatewayLoginService(GatewayLoginMapper mapper,GatewayServiceIdentity identities,OfficialNameProfiles profiles,
-            GatewayLoginProperties policy,EntryMapper entry,PlatformTransactionManager transactions,@org.springframework.beans.factory.annotation.Qualifier("gatewayLoginClock") org.springframework.beans.factory.ObjectProvider<Clock> clock,org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,org.springframework.beans.factory.ObjectProvider<org.las.log.identity.access.SsoAccessObservationService> access) {
-        var service=new GatewayLoginService(mapper,identities,profiles,policy,clock.getIfAvailable(()->new GatewayLoginClock(Clock.systemUTC(),System::nanoTime)),entry,transactions,bindings);service.accountAccess(access.getIfAvailable());return service;
+            GatewayLoginProperties policy,EntryMapper entry,PlatformTransactionManager transactions,org.las.log.time.TimeAuthority time,org.las.log.time.GatewayTimeProofs proofs,org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,org.springframework.beans.factory.ObjectProvider<org.las.log.identity.access.SsoAccessObservationService> access) {
+        var service=new GatewayLoginService(mapper,identities,profiles,policy,time,entry,transactions,bindings,proofs);service.accountAccess(access.getIfAvailable());return service;
     }
     @Bean GatewayLoginMaintenance gatewayLoginMaintenance(GatewayLoginService service,GatewayLoginProperties policy) {return new GatewayLoginMaintenance(service,policy);}
 }

@@ -17,6 +17,8 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(SsoAccessProperties.class)
 @ConditionalOnProperty(prefix = "laslog.sso-access", name = "enabled", havingValue = "true")
 public class SsoAccessConfiguration {
+    private final org.las.log.time.TimeAuthority time;
+    public SsoAccessConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
 
     @Bean(destroyMethod = "close")
     HttpClient ssoAccessHttpClient(SsoAccessProperties properties) {
@@ -32,6 +34,6 @@ public class SsoAccessConfiguration {
     SsoAccessObservationService ssoAccessObservationService(SsoServiceAccessClient client,
             JdbcSsoAccessObservationRepository repository, SsoAccessProperties properties,
             org.springframework.beans.factory.ObjectProvider<org.las.log.identity.access.SsoQueryAdmission> admission) {
-        return new SsoAccessObservationService(client, repository, properties.issuer(), Clock.systemUTC(), System::nanoTime,admission.getIfAvailable());
+        return new SsoAccessObservationService(client,repository,properties.issuer(),time,admission.getIfAvailable());
     }
 }
