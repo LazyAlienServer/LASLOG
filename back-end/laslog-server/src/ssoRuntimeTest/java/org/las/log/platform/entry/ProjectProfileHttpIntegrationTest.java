@@ -9,6 +9,8 @@ import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.las.log.LasLogApplication;
+import org.las.log.gateway.GatewayCredentials;
+import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.deletion.IndependentLedgerFixture;
@@ -102,6 +104,9 @@ class ProjectProfileHttpIntegrationTest {
         }
     }
     @Autowired Identities identities;
+    @Autowired GatewayCredentials gatewayCredentials;
+    @Autowired GatewayMapper gateways;
+    @Autowired TimeAuthority time;
     final JsonMapper json=JsonMapper.builder().build();
     record Login(HttpClient client,String cookie) { }
     record Reply(int status,JsonNode root,String etag) {JsonNode data(){return root.path("data");}}
@@ -140,6 +145,24 @@ class ProjectProfileHttpIntegrationTest {
     Map<String,Object> guarded(Login actor,String base)throws Exception {var governance=ok(get(actor,base+"/governance"));return body("managementVersion",governance.path("managementVersion").stringValue(),"ownerSetVersion",governance.path("ownerSetVersion").stringValue(),"confirmed",true);}
     Map<String,Object> profile(Login actor,String base,String name,String summary)throws Exception {var command=guarded(actor,base);command.put("name",name);command.put("summary",summary);return command;}
     void current(Login actor,String base,String name,String summary)throws Exception {var result=get(actor,base);var data=ok(result);fields(data,"projectId","name","summary","revision");assertThat(data.path("name").stringValue()).isEqualTo(name);if(summary==null)assertThat(data.path("summary").isNull()).isTrue();else assertThat(data.path("summary").stringValue()).isEqualTo(summary);assertThat(result.etag()).isEqualTo("\"v"+data.path("revision").stringValue()+"\"");assertThat(result.root().has("requestId")).isFalse();}
+
+    @Test void gatewayLongPollCompletesOnTheFullRuntimeWithContentFilters() throws Exception {
+        var id=UUID.randomUUID();
+        var secret=gatewayCredentials.issue(id);
+        var now=time.instant();
+        gateways.insert(new GatewayMapper.Row(id,"Full runtime poll fixture","ACTIVE",0,1,
+                secret.keyId(),secret.digest(),now,now,null));
+        var path="/api/v1/gateway/execution-commands?waitMillis=500&limit=1";
+        try(var client=HttpClient.newHttpClient()) {
+            var response=client.send(request(path).header("Authorization","Bearer "+secret.token()).GET().build(),HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
+            assertThat(json.readTree(response.body()).path("data").path("commands").toString()).isEqualTo("[]");
+            var anonymous=client.send(request(path).GET().build(),HttpResponse.BodyHandlers.discarding());
+            assertThat(anonymous.statusCode()).isEqualTo(401);
+        }
+    }
+
     @Test void actualSocketCreateProfileDelegationAndPlatformHistoryUseCurrentAuthorityAndOriginalKeys()throws Exception {
         identities.seed();var owner=login("owner");var delegate=login("delegate");var visitor=login("visitor");var platform=login("platform");
         assertThat(ok(get(owner,"/api/v1/projects?relationship=MINE&limit=100")).path("items").size()).isZero();

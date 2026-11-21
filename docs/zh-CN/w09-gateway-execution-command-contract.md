@@ -21,6 +21,8 @@ V41存每连接单调execution head及最小不可变指令，仅全局连接结
 
 `GET /api/v1/gateway/execution-commands/{id}`仅向当前所属gateway返回no-store `{requestId,data:{commandId,state,outcome,executionVersion}}`。冲突的已完成ACK返回409；独立对账NATIVE_CLOSED可确认原物理回执已完成但不改结果。stateless chain不持久security context，ASYNC redispatch重新认证原Bearer，不整体放行async。
 
+内容文件读取与 JSON 限制过滤器只在初始 REQUEST 运行，内容处理仍为同步。其 Servlet 注册必须兼容异步，避免无关的网关长轮询无法进入 ASYNC；重新派发时仍必须重验网关 Bearer 凭据。
+
 网关独立有界single-flight poll／ACK worker，网络不在native owner。无secret已执行回执缓存到ACK成功，并在后续有界tick幂等重交；这是ACK协议重投，不是transport／admission／challenge自动POST重试。本地确切context未知不证明关闭；后端可用已接受native CLOSED对账，否则重启／丢失继续pending。
 
 ## Native执行与领域报告

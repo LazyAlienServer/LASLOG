@@ -21,6 +21,8 @@ The same source is deduplicated only inside its transaction,not forever:restore/
 
 `GET /api/v1/gateway/execution-commands/{id}` returns no-store `{requestId,data:{commandId,state,outcome,executionVersion}}` for that current gateway only. A conflicting completed ACK is409;the independently reconciled NATIVE_CLOSED result can acknowledge an already completed physical receipt without rewriting it. ASYNC redispatch reauthenticates the original Bearer because the stateless chain does not persist a security context;it never grants blanket async permission.
 
+Content file-read and JSON-limit filters run on the initial REQUEST and keep their synchronous content handling. Their servlet registrations must be async-compatible so unrelated gateway long polls can enter ASYNC; the gateway Bearer recheck on redispatch remains mandatory.
+
 The gateway uses a separate bounded single-flight poll/ACK worker. Network work never runs on the native owner. It caches completed secret-free receipts until ACK success and retries them on subsequent bounded ticks;this is protocol-level ACK redelivery,not transport/admission/challenge POST retry. Unknown exact local context is not proof of closure. The backend can reconcile already accepted native CLOSED facts with pending commands;otherwise uncertainty stays pending across restart/loss.
 
 ## Native execution and domain reporting
