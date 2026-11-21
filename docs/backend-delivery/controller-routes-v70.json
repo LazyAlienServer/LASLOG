@@ -1,0 +1,3507 @@
+{
+  "version": "V70",
+  "scope": "Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
+  "counts": {
+    "annotated": 347,
+    "protocol": 10,
+    "total": 357,
+    "byChannel": {
+      "browser": 334,
+      "internal": 3,
+      "machine": 20
+    },
+    "typedEligible": 313
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/auth/csrf",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/CsrfController.java",
+      "line": 13
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/reauthenticate",
+      "channel": "browser",
+      "transport": "form-redirect",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/recent-password",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/administrators",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/administrators/targets/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 26
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/administrators/{id}/assignment",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 28
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/audit/export",
+      "channel": "browser",
+      "transport": "csv",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/retention/RetentionController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/authorization/explain",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/gateways",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 26
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/gateways/{id}/credentials/rotate",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 39
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways/{id}/endpoints",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 34
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/gateways/{id}/endpoints/{name}/binding",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 35
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/gateways/{id}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 51
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/gateways/{id}/revoke",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 43
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/gateways/{id}/servers",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "line": 47
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/invitations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 45
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/invitations/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 71
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/invitations/{id}/revoke",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 75
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/notifications/status",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 34
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/platform-access/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 37
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/platform-access/{id}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 42
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/platform-access/{id}/impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/retention/status",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/retention/RetentionController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/servers/{server}/cooldowns/targets/{principal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 34
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/servers/{server}/cooldowns/targets/{principal}/end",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 35
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/sso-reconciliation/status",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/SsoReconciliationStatusController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/visitor-assignments",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/visitor-assignments/targets/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 25
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/visitor-assignments/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/visitor-assignments/{id}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 39
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/visitor-assignments/{id}/revoke",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 36
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 19
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 20,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 16
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/acknowledgements",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 29
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/acknowledgements",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 22,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/acknowledgements/self",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/authority",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 17
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/commands",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/announcements/{id}/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 27,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 18
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/announcements/{id}/draft/files",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 28,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/files",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 30
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/files",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/files/{f}/content",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 32
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/announcements/{id}/files/{f}/content",
+      "channel": "browser",
+      "transport": "binary-headers",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 33
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/announcements/{id}/pin",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 23,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/authorization/capabilities",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "line": 20
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/entry-state",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 31
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 34
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/connections/{id}",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 40
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections/{id}/admissions",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/admission/GatewayAdmissionController.java",
+      "line": 20
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections/{id}/challenges",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/binding/MinecraftChallengeController.java",
+      "line": 18
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/connections/{id}/end",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 43
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/endpoints",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
+      "line": 17
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/gateway/endpoints",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
+      "line": 18
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/execution-commands",
+      "channel": "machine",
+      "transport": "json-long-poll",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/execution-commands/{id}",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "line": 27
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/execution-commands/{id}/ack",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "line": 28
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/login-attempts",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 26
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/login-attempts/{attempt}/source",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/source/NetworkSourceController.java",
+      "line": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/login-attempts/{id}/outcome",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/native-connections/{handle}/closure",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/native-connections/{handle}/end",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "line": 46
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/scoped-end-commands",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "line": 8
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/scoped-end-commands/{id}",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "line": 9
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/scoped-end-commands/{id}/claim",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "line": 10
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/scoped-end-commands/{id}/receipt",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "line": 11
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/gateway/service",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayServiceController.java",
+      "line": 15
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/host-claims/bind",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/host-claims/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 32
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/host-claims/{id}/activate",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 34
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invitations/inspect",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/invitations/redeem",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "line": 39
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/announcement-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/announcement-operations/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/authorization/explain",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/browser-sessions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/browser-sessions/{reference}/end",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft-identities",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/connection-end-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OwnConnectionEndController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/connection-end-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OwnConnectionEndController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/connections",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/connections/{connection}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/minecraft/connections/{connection}/end",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OwnConnectionEndController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/legacy-route-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/legacy-route-operations/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/offline-identities/{identity}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/minecraft/offline-identities/{link}/release",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/offline-unlink-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/platform-connection-end-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/platform-connection-end-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/premium-identities/{identity}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/minecraft/premium-identities/{link}/release",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/premium-unlink-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/minecraft/premium-unlink-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/notification-preferences",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 26
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/notification-preferences",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/notifications",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/notifications/{id}/read",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "line": 36
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/pending-decisions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 27
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/poll-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 17
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/poll-operations/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 16
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/profile",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 23
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/profile",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-creation",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-invitations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-invitations/{invitation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/project-invitations/{invitation}/response",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 32
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/project-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/visitor-assignments",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 27
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/visitor-assignments/{id}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 40
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-attribution-requests",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-attributions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/minecraft/challenges/confirm",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/minecraft/challenges/inspect",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcement-interventions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 20,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/interventions/commands",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/announcements/{id}/interventions/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 27,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/announcements/{id}/interventions/draft/files",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 28,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/interventions/files",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 31
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/announcements/{id}/interventions/pin",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "line": 23,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/investigations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "line": 16,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/announcements/{id}/investigations/files/{file}/content",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "line": 17,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/gateways/{gateway}/minecraft/connections",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/gateways/{gateway}/minecraft/connections/{connection}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/gateways/{gateway}/minecraft/connections/{connection}/end",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/minecraft/connections/{connection}/source-investigations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/source/NetworkSourceController.java",
+      "line": 9
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/minecraft/legacy-routes/{name}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/minecraft/legacy-routes/{name}/commands",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/poll-interventions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 18,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/polls/{id}/interventions/commands",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/polls/{id}/interventions/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 29,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/polls/{id}/interventions/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 28,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/polls/{id}/interventions/files",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 13
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/polls/{id}/interventions/files/{file}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/polls/{id}/investigations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "line": 15,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/principals/{principal}/project-creation-restriction",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 26
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/principals/{principal}/project-creation-restriction",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 32
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/deletion/hold",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 28
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/deletion/hold",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 27
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/interventions/administrator-role",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 26
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/archive",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 35
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 26
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/member-invitations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "line": 24
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/member-invitations/{invitation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "line": 29
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/members/{principal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/owner-removal",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 29
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/owner-replacement",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 28
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/interventions/profile",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/restore",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 36
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/roles",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 23
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/roles/{role}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 25
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/interventions/roles/{role}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/visibility",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 33
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/visitor-admission",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 34
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/{family:role-assignments|administrator-assignments}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 27
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/{family:role-assignments|administrator-assignments}/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 29
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/interventions/{family:role-assignments|administrator-assignments}/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/projects/{project}/suspension",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 24
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/projects/{project}/suspension",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/projects/{project}/tombstone",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{p}/work-interventions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 16,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/deletion-requests/{r}/hold",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 18,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/attribution-requests",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 18,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/attribution-requests/{r}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/attributions/{a}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 22,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 20,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/deletion-requests",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 15,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/deletion-requests/{r}/cancel",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 17,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 14,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/file-uses",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 28,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/platform/works/{w}/interventions/files",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 21
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/works/{w}/interventions/files/{f}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 29,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/lifecycle",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/visibility",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 22,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/platform/works/{w}/interventions/visitor-admission",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 23,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 18,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 19
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/authority",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 20
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/ballots",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 22,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/ballots/named",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/ballots/self",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/commands",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/polls/{id}/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 29,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/polls/{id}/draft",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 28,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/files",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 12
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/files",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 13
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/polls/{id}/files/{file}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/files/{file}/content",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 19
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/polls/{id}/files/{file}/content",
+      "channel": "browser",
+      "transport": "binary-headers",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "line": 20
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/results",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 20
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/administrator-role",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 30
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/administrator-role",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 31
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/archive",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/audit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectAuditController.java",
+      "line": 20
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/authority",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/capabilities",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 23
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 21
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/governance",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/history",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectAuditController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/member-invitations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 20
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/member-invitations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 24
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/member-invitations/{invitation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/member-invitations/{invitation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/member-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/members",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "line": 23
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/members/{principal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/members/{principal}/removal-impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 27
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/membership-exit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/membership-exit-impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "line": 28
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/owner-exit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 27
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/owner-proposals",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/owner-proposals",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 24
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/owner-proposals/{proposal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/owner-proposals/{proposal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/owner-proposals/{proposal}/response",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/owners",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "line": 21
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/profile",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/restore",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/role-assignment-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/roles",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/roles",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 27
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/roles/{role}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/roles/{role}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 26
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/roles/{role}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/visibility",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 22
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/visibility",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 27
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/visitor-admission",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 23
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/visitor-admission",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 32
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 34
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 36
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 33
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recovery/operations/{id}/apply",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 44
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recovery/{id}/administrators",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 36
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recovery/{id}/audit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 38
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recovery/{id}/operation",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 40
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recovery/{id}/operations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "line": 42
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/available",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 25
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/administrators",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 33
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/administrators",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/administrators/{assignment}/revoke",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 36
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/archive",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 27
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 29
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}/intake",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 34
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/lifecycle-history",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/preview",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 22
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}/resources",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 32
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/restore",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/rule-acceptance",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/rule-acceptance",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{id}/rules",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/appeals/review-queue",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 32
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 33
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}/review",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/appeals/{appeal}/withdraw",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 34
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/applications",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/review-queue",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/{application}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/applications/{application}/review",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/applications/{application}/review-preview",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 23
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/applications/{application}/withdraw",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/bans",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/targets/{principal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/bans/{ban}/appeals",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}/appeals/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/{ban}/execution/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 27
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/bans/{ban}/lift",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connection-end-operations/by-key",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "line": 11
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connection-end-operations/{operation}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "line": 12
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connections",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connections/{connection}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 24
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/connections/{connection}/end",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "line": 10
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connections/{connection}/end-inspection",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "line": 9
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/connections/{connection}/source",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/source/NetworkSourceController.java",
+      "line": 8
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "line": 21
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/deletion-history",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "line": 22
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 26
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/support/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "line": 25
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/targets/{principal}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/execution",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/execution/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 30
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/extend",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/extensions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/extensions/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 32
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/remove",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 27
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/renewals",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "line": 25
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/surrender",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "line": 28
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/visitor-capabilities",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 17
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 15,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 14,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 18
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attribution-requests",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 17
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/attribution-requests",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 18,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}/attribution-requests/{r}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attribution-requests/{r}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 19
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/attribution-requests/{r}/response",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 20,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attribution-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 16
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attributions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 14
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}/attributions/{a}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 22,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/attributions/{a}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "line": 15
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/audit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 14
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/authority",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 19
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 20,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/deletion-requests",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 15,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/deletion-requests/current",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 16
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/deletion-requests/{r}/cancel",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "line": 17,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/file-uses",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 28,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 18
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/files",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 21
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files/summary",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 19
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/works/{w}/files/{f}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 29,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files/{f}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 20
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/files/{f}/content",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 30
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/works/{w}/files/{f}/content",
+      "channel": "browser",
+      "transport": "binary-headers",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "line": 35
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/lifecycle",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 21,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/visibility",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 22,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{w}/visitor-admission",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "line": 23,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    }
+  ],
+  "protocolRoutes": [
+    {
+      "method": "GET",
+      "path": "/actuator/health/liveness",
+      "channel": "internal",
+      "transport": "health-probe",
+      "typedEligible": false,
+      "owner": "Spring Boot Actuator",
+      "source": "back-end/laslog-server/src/main/resources/application.yml",
+      "configuration": "back-end/laslog-server/src/main/resources/application.yml"
+    },
+    {
+      "method": "GET",
+      "path": "/actuator/health/readiness",
+      "channel": "internal",
+      "transport": "health-probe",
+      "typedEligible": false,
+      "owner": "Spring Boot Actuator",
+      "source": "back-end/laslog-server/src/main/resources/application.yml",
+      "configuration": "back-end/laslog-server/src/main/resources/application.yml"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/login",
+      "channel": "browser",
+      "transport": "redirect",
+      "typedEligible": false,
+      "owner": "LAS SSO SDK LasSsoSessionController.login",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "channel": "browser",
+      "transport": "form-redirect",
+      "typedEligible": false,
+      "owner": "LAS SSO SDK LasSsoSecurityConfigurer → Spring Security LogoutFilter",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout/global",
+      "channel": "browser",
+      "transport": "form-redirect",
+      "typedEligible": false,
+      "owner": "LAS SSO SDK LasSsoGlobalLogoutController",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/session",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "owner": "LAS SSO SDK LasSsoSessionController.session",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "POST",
+      "path": "/internal/oidc/backchannel-logout",
+      "channel": "internal",
+      "transport": "signed-oidc-form",
+      "typedEligible": false,
+      "owner": "LAS SSO SDK",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "GET",
+      "path": "/logged-out",
+      "channel": "browser",
+      "transport": "oidc-redirect",
+      "typedEligible": false,
+      "owner": "LAS SSO SDK logout callback",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "GET",
+      "path": "/login/oauth2/code/las-sso",
+      "channel": "browser",
+      "transport": "oidc-redirect",
+      "typedEligible": false,
+      "owner": "Spring Security OAuth2 callback",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    },
+    {
+      "method": "GET",
+      "path": "/oauth2/authorization/las-sso",
+      "channel": "browser",
+      "transport": "oidc-redirect",
+      "typedEligible": false,
+      "owner": "Spring Security OAuth2 client / LAS SSO SDK",
+      "source": "docs/w04-bff-runtime-contract.md#3-routes-and-csrf",
+      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+    }
+  ]
+}

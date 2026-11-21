@@ -1,0 +1,229 @@
+"""Index declared V70 routes, not runtime activation, security decisions or DTO schemas."""
+
+import argparse
+from collections import Counter
+import itertools
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = Path('back-end/laslog-server')
+JAVA = APP / 'src'
+INDEX = ROOT / 'docs/backend-delivery/controller-routes-v70.json'
+MAPPINGS = {'RequestMapping': None, **{
+    verb.title() + 'Mapping': verb for verb in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH')
+}}
+ANNOTATION = re.compile(r'@(?:[\w.]+\.)?(?:' + '|'.join(MAPPINGS) + r')\b')
+VERBS = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE')
+TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[\w$]+|[^\s]', re.S)
+DELIMITERS = {'(': ')', '{': '}', '[': ']'}
+BFF = (JAVA / 'ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java').as_posix()
+CONFIG = (JAVA / 'main/resources/application.yml').as_posix()
+PROTOCOL = 'docs/w04-bff-runtime-contract.md#3-routes-and-csrf'
+
+# Entries with application annotations are indexed by the scanner, not repeated here.
+# The fixed SDK's SecurityConfigurer installs logoutUrl("/api/auth/logout"); BFF only changes the success handler.
+EXTERNAL = (
+    ('GET', '/api/auth/login', 'browser', 'redirect', 'LAS SSO SDK LasSsoSessionController.login', PROTOCOL),
+    ('GET', '/api/auth/session', 'browser', 'json', 'LAS SSO SDK LasSsoSessionController.session', PROTOCOL),
+    ('POST', '/api/auth/logout', 'browser', 'form-redirect', 'LAS SSO SDK LasSsoSecurityConfigurer → Spring Security LogoutFilter', PROTOCOL),
+    ('POST', '/api/auth/logout/global', 'browser', 'form-redirect', 'LAS SSO SDK LasSsoGlobalLogoutController', PROTOCOL),
+    ('GET', '/oauth2/authorization/las-sso', 'browser', 'oidc-redirect', 'Spring Security OAuth2 client / LAS SSO SDK', PROTOCOL),
+    ('GET', '/login/oauth2/code/las-sso', 'browser', 'oidc-redirect', 'Spring Security OAuth2 callback', PROTOCOL),
+    ('GET', '/logged-out', 'browser', 'oidc-redirect', 'LAS SSO SDK logout callback', PROTOCOL),
+    ('POST', '/internal/oidc/backchannel-logout', 'internal', 'signed-oidc-form', 'LAS SSO SDK', PROTOCOL),
+    ('GET', '/actuator/health/liveness', 'internal', 'health-probe', 'Spring Boot Actuator', CONFIG),
+    ('GET', '/actuator/health/readiness', 'internal', 'health-probe', 'Spring Boot Actuator', CONFIG),
+)
+
+
+def groups(values):
+    """Separate top-level comma expressions without splitting Java annotation arrays."""
+    stack, part = [], []
+    for value in values:
+        if value == ',' and not stack:
+            yield part
+            part = []
+            continue
+        if value in DELIMITERS:
+            stack.append(DELIMITERS[value])
+        elif value in DELIMITERS.values():
+            if not stack or stack.pop() != value:
+                raise ValueError('Unbalanced annotation delimiters')
+        part.append(value)
+    if stack:
+        raise ValueError('Unclosed annotation delimiters')
+    if part:
+        yield part
+
+
+def array(values):
+    return list(groups(values[1:-1])) if values[0] == '{' and values[-1] == '}' else [values]
+
+
+def strings(values):
+    if not values:
+        raise ValueError('Missing annotation value')
+    result = []
+    for item in array(values):
+        if len(item) != 1 or not item[0].startswith('"'):
+            raise ValueError(f'Expected literal mapping string, got {item}')
+        result.append(json.loads(item[0]))
+    return result
+
+
+def mapping(name, args):
+    attrs = {}
+    for part in groups(args):
+        key, value = (part[0], part[2:]) if part[1:2] == ['='] else ('value', part)
+        if key in attrs or key not in {'value', 'path', 'method', 'name', 'params', 'headers', 'consumes', 'produces'}:
+            raise ValueError(f'Unsupported or repeated mapping attribute {key}')
+        attrs[key] = value
+    if 'path' in attrs and 'value' in attrs:
+        raise ValueError('Specify only one of @RequestMapping path/value aliases')
+    paths = strings(attrs.get('path', attrs.get('value', ['""']))) or ['']
+    methods = [MAPPINGS[name]] if MAPPINGS[name] else []
+    if 'method' in attrs:
+        if methods:
+            raise ValueError(f'Unexpected method on @{name}')
+        for item in array(attrs['method']):
+            if (len(item) != 1 and item[:-1] != ['RequestMethod', '.']) or not item or item[-1] not in VERBS:
+                raise ValueError(f'Expected literal RequestMethod, got {item}')
+            methods.append(item[-1])
+    conditions = {key: strings(attrs[key]) for key in ('params', 'headers', 'consumes', 'produces') if key in attrs}
+    return paths, methods, conditions
+
+
+def scan(text):
+    tokens = [token for token in TOKEN.finditer(text) if not token[0].startswith(('//', '/*'))]
+    prefix = ([''], [], {})
+    depth = 0
+    i = 0
+    has_class = False
+    while i < len(tokens):
+        token = tokens[i]
+        i += 1
+        if token[0] == '@':
+            name = tokens[i][0]
+            i += 1
+            while i + 1 < len(tokens) and tokens[i][0] == '.':
+                name = tokens[i + 1][0]
+                i += 2
+            args = []
+            if i < len(tokens) and tokens[i][0] == '(':
+                start = i + 1
+                nesting = 1
+                i += 1
+                while i < len(tokens) and nesting:
+                    nesting += (tokens[i][0] == '(') - (tokens[i][0] == ')')
+                    i += 1
+                if nesting:
+                    raise ValueError('Unclosed annotation')
+                args = [arg[0] for arg in tokens[start:i-1]]
+            if name not in MAPPINGS:
+                continue
+            direct = mapping(name, args)
+            if depth == 0 and not has_class:
+                prefix = direct
+            elif depth == 1 and has_class:
+                for first, second in itertools.product(prefix[0], direct[0]):
+                    path = '/' + '/'.join(segment.strip('/') for segment in (first, second) if segment.strip('/'))
+                    # Spring RequestMappingInfo combines method conditions by union.
+                    for verb in sorted(set(prefix[1] + direct[1])) or ['ANY']:
+                        yield verb, path, text.count('\n', 0, token.start()) + 1, prefix[2], direct[2]
+            else:
+                raise ValueError(f'Unsupported mapping depth {depth}')
+        elif token[0] in ('class', 'interface', 'record', 'enum') and depth == 0:
+            if has_class:
+                raise ValueError('Multiple top-level types in mapped source')
+            has_class = True
+        elif token[0] == '{':
+            depth += 1
+        elif token[0] == '}':
+            depth -= 1
+
+
+def transport(method, path):
+    if (method, path) == ('POST', '/api/auth/reauthenticate'):
+        return 'form-redirect'
+    if path == '/api/v1/admin/audit/export':
+        return 'csv'
+    if path == '/api/v1/gateway/execution-commands' and method == 'GET':
+        return 'json-long-poll'
+    if re.fullmatch(r'/api/v1/(?:announcements|polls|works)/\{\w+\}/files/\{\w+\}/content', path):
+        return 'binary-headers' if method == 'HEAD' else 'binary-download'
+    if method == 'POST' and re.fullmatch(
+        r'/api/v1/(?:platform/)?(?:announcements|polls|works)/\{\w+\}/(?:interventions/)?files', path
+    ):
+        return 'binary-upload'
+    if path == '/api/v1/platform/announcements/{id}/investigations/files/{file}/content':
+        return 'binary-download'
+    return 'json'
+
+
+def generate():
+    routes = []
+    for tree in ('main', 'ssoRuntime'):
+        for path in sorted((ROOT / JAVA / tree / 'java').rglob('*.java')):
+            text = path.read_text(encoding='utf-8')
+            if not ANNOTATION.search(text):
+                continue
+            source = path.relative_to(ROOT).as_posix()
+            try:
+                for method, route, line, class_conditions, conditions in scan(text):
+                    # GatewaySecurityConfiguration owns this namespace even for controllers in ssoRuntime.
+                    if route.startswith('/api/v1/gateway/'):
+                        channel = 'machine'
+                    elif tree == 'ssoRuntime' and route.startswith(('/api/v1/', '/api/auth/')):
+                        channel = 'browser'
+                    else:
+                        raise ValueError(f'Unclassified route {method} {route}')
+                    wire = transport(method, route)
+                    entry = dict(method=method, path=route, channel=channel, transport=wire,
+                                 typedEligible=channel == 'browser' and wire == 'json' and method != 'ANY',
+                                 source=source, line=line)
+                    if class_conditions:
+                        entry['classConditions'] = class_conditions
+                    if conditions:
+                        entry['methodConditions'] = conditions
+                    routes.append(entry)
+            except ValueError as error:
+                raise ValueError(f'{source}: {error}') from error
+    protocol = [dict(method=m, path=p, channel=c, transport=t, typedEligible=c == 'browser' and t == 'json',
+                     owner=o, source=s, configuration=BFF if s == PROTOCOL else CONFIG)
+                for m, p, c, t, o, s in EXTERNAL]
+    keys = Counter((row['method'], row['path']) for row in routes + protocol)
+    if any(count > 1 for count in keys.values()):
+        raise ValueError(f'Duplicate route keys: {[key for key, count in keys.items() if count > 1]}')
+    key = lambda row: (row['path'], row['method'])
+    return dict(version='V70', scope='Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
+                counts=dict(annotated=len(routes), protocol=len(protocol), total=len(routes) + len(protocol),
+                            byChannel=dict(sorted(Counter(row['channel'] for row in routes + protocol).items())),
+                            typedEligible=sum(row['typedEligible'] for row in routes + protocol)),
+                routes=sorted(routes, key=key), protocolRoutes=sorted(protocol, key=key))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--write', action='store_true', help='Regenerate the V70 source index')
+    mode.add_argument('--check', action='store_true', help='Compare checked-in bytes with the source index')
+    options = parser.parse_args()
+    try:
+        index = generate()
+        content = (json.dumps(index, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+        if options.write:
+            INDEX.write_bytes(content)
+        elif INDEX.read_bytes() != content:
+            raise ValueError(f'{INDEX.name} is stale; use routes.py --write')
+        print(json.dumps(index['counts'], sort_keys=True))
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

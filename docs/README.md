@@ -1,6 +1,6 @@
 # LAS LOG V1 Requirements Documentation
 
-**Backend delivery baseline — 2026-11-19:** [V62 integration handoff and exact evidence boundaries](backend-delivery/README.md) indexes existing production APIs, fixed inputs, paired operations, nonempty V45→V62 migration, narrow V62 restored-calendar retention and baseline archive. Final business/software gates remain pending there; dated milestones below retain their historical scope.
+**Current backend delivery — V70:** Start with the [delivery index](backend-delivery/README.md), [browser JSON consumer guide](backend-delivery/openapi-v70.md), [OpenAPI contract](backend-delivery/openapi-v70.json), and [current full route index](backend-delivery/controller-routes-v70.json). The evidence milestones below retain their historical scope.
 
 ## T10/T11 contract changelog — 2026-11-08
 

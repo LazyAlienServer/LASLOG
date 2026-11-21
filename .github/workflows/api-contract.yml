@@ -1,0 +1,34 @@
+name: API contract
+
+on:
+  pull_request:
+    paths: &contract_paths
+      - '.github/workflows/api-contract.yml'
+      - 'tools/api-contract/**'
+      - 'docs/backend-delivery/controller-routes-v70.json'
+      - 'docs/backend-delivery/openapi-v70.json'
+      - 'docs/w04-bff-runtime-contract.md'
+      - 'back-end/laslog-server/**'
+  push:
+    paths: *contract_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm --prefix tools/api-contract ci --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix tools/api-contract run check

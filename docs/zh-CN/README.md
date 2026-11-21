@@ -1,6 +1,6 @@
 # LAS LOG V1 需求与领域设计（中文版）
 
-**后端交付基线——2026-11-19：**[V62集成交接及精确证据边界](../backend-delivery/README.md)汇总现有生产API、固定输入、英中运维、非空V45→V62迁移、V62恢复日历retention窄证据与基线归档；最终业务／软件门槛仍按该入口列为待闭合，下方旧里程碑保当期历史范围。
+**当前后端交付——V70：**先读[交付入口](../backend-delivery/README.md)、[浏览器 JSON 接入指南](../backend-delivery/openapi-v70.zh-CN.md)、[OpenAPI 规范](../backend-delivery/openapi-v70.json)及[当前全量路由索引](../backend-delivery/controller-routes-v70.json)。下方各里程碑仅保留当时的证据范围。
 
 ## T10/T11合同变更记录——2026-11-08
 

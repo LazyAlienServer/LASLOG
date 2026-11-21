@@ -1,0 +1,114 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import SwaggerParser from '@apidevtools/swagger-parser';
+import openapiTS, { astToString } from 'openapi-typescript';
+
+const docs = new URL('../../docs/backend-delivery/', import.meta.url);
+const methods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
+const placeholders = /\{([^{}]+)\}/g;
+const normalize = path => path.replaceAll(placeholders, '{}');
+
+function concretePaths(path) {
+  // The only constrained Spring templates are the two project assignment families.
+  const value = '{family:role-assignments|administrator-assignments}';
+  if (path.includes(value)) {
+    return ['role-assignments', 'administrator-assignments'].map(family => path.replace(value, family));
+  }
+  if (/\{[^}]*:/.test(path)) throw new Error(`Unreviewed Spring path constraint: ${path}`);
+  return [path];
+}
+
+function checkReferenceScope(document) {
+  const pending = [document];
+  for (let value; pending.length;) {
+    value = pending.pop();
+    if (!value || typeof value !== 'object') continue;
+    if ('$ref' in value && (typeof value.$ref !== 'string' || !value.$ref.startsWith('#/'))) {
+      throw new Error(`Only document-local JSON Pointer references are supported: ${value.$ref}`);
+    }
+    pending.push(...Object.values(value));
+  }
+}
+
+function checkCoverage(spec, index) {
+  const eligible = new Map();
+  const uncovered = new Set();
+  for (const route of [...index.routes, ...index.protocolRoutes]) {
+    if (!route.typedEligible) continue;
+    for (const path of concretePaths(route.path)) {
+      const label = `${route.method} ${path}`;
+      const key = `${route.method} ${normalize(path)}`;
+      if (eligible.has(key)) throw new Error(`Ambiguous route index key: ${label}`);
+      eligible.set(key, label);
+      uncovered.add(label);
+    }
+  }
+  const operationIds = new Set();
+  let operations = 0;
+  for (const [path, item] of Object.entries(spec.paths ?? {})) {
+    const names = [...path.matchAll(placeholders)].map(match => match[1]);
+    if (new Set(names).size !== names.length || names.some(name => !/^[\w-]+$/.test(name))) {
+      throw new Error(`Invalid OpenAPI path template: ${path}`);
+    }
+    for (const [method, op] of Object.entries(item)) {
+      if (!methods.has(method)) continue;
+      const label = `${method.toUpperCase()} ${path}`;
+      const route = eligible.get(`${method.toUpperCase()} ${normalize(path)}`);
+      if (!route) throw new Error(`Operation is not an eligible browser JSON route: ${label}`);
+      if (!uncovered.delete(route)) throw new Error(`Duplicate normalized operation: ${label}`);
+      if (typeof op.operationId !== 'string' || !op.operationId || operationIds.has(op.operationId)) {
+        throw new Error(`Missing or duplicate operationId: ${label}`);
+      }
+      operationIds.add(op.operationId);
+      const pathParams = new Map();
+      for (const parameters of [item.parameters, op.parameters]) {
+        const seen = new Set();
+        for (const parameter of parameters ?? []) {
+          if (parameter.in !== 'path') continue;
+          if (seen.has(parameter.name)) throw new Error(`Repeated path parameter ${parameter.name}: ${label}`);
+          seen.add(parameter.name);
+          pathParams.set(parameter.name, parameter);
+        }
+      }
+      if (pathParams.size !== names.length || names.some(name => pathParams.get(name)?.required !== true)) {
+        throw new Error(`Path parameters do not match the required template variables: ${label}`);
+      }
+      if (op.callbacks) throw new Error(`Callback operations are outside the static browser contract: ${label}`);
+      operations++;
+    }
+  }
+  if (uncovered.size) {
+    throw new Error(`Missing ${uncovered.size} eligible browser JSON operations:\n${[...uncovered].sort().join('\n')}`);
+  }
+  console.log(JSON.stringify({
+    indexedRoutes: index.counts.total,
+    typedEligibleMappings: index.counts.typedEligible,
+    typedEligibleOperationKeys: eligible.size,
+    openapiOperations: operations,
+    uncoveredOperationKeys: uncovered.size,
+  }));
+}
+
+async function main() {
+  if (process.argv.length > 3 || (process.argv[2] && !process.argv[2].endsWith('.d.ts'))) {
+    throw new Error('Usage: node openapi.mjs [output.d.ts]');
+  }
+  const spec = JSON.parse(await readFile(new URL('openapi-v70.json', docs), 'utf8'));
+  const index = JSON.parse(await readFile(new URL('controller-routes-v70.json', docs), 'utf8'));
+  if (spec.openapi !== '3.1.0' || index.version !== 'V70' || spec.webhooks) {
+    throw new Error('Expected the V70 browser OpenAPI 3.1.0 contract without webhooks');
+  }
+  checkReferenceScope(spec);
+  const parsed = await SwaggerParser.validate(structuredClone(spec), { resolve: { external: false } });
+  checkCoverage(parsed, index);
+  // Type generation uses original references for reusable named component types.
+  const declarations = astToString(await openapiTS(spec));
+  if (process.argv[2]) await writeFile(resolve(process.argv[2]), declarations, { encoding: 'utf8', flag: 'wx' });
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

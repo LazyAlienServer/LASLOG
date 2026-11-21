@@ -1,0 +1,14 @@
+{
+  "name": "laslog-api-contract-tools",
+  "private": true,
+  "engines": { "node": ">=22.12.0", "npm": ">=10" },
+  "scripts": {
+    "check": "python routes.py --check && node openapi.mjs",
+    "types": "node openapi.mjs"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "12.1.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
