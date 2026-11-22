@@ -10,7 +10,7 @@ W05-A establishes immutable principal anchors, entry profiles and visitor/member
 
 This slice supports two invitation configurations:
 
-- `MEMBER_INVITATION`: single recipient, capacity one; explicit acceptance creates or promotes the same principal to member. An existing member consumes no place.
+- `MEMBER_INVITATION`: single recipient, capacity one; explicit acceptance creates or promotes the same principal to member with valid QQ. An existing member consumes no place and is not forced to provide QQ again.
 - `BASIC_VISITOR`: bounded visitor link with **no additional resource capabilities**. First entry creates visitor; existing visitor/member relationship is preserved. This is a basic-visitor preset snapshot, not a new role or arbitrary permission source.
 
 Only a currently eligible, nonsuspended active member with an active Platform Administrator assignment may issue, read management metadata or revoke invitations. This uses the existing `platform.invitation.manage` capability. Recovery authority, server/project administrators and identity/Token claims cannot issue them. Invitation redemption creates no administrator. There is no runtime administrator seed, default credential, manual-role tool or fixture grant.
@@ -36,8 +36,8 @@ These are LASLOG JSON business APIs using `{requestId,data}`, safe errors and no
 | Method/path | Input | Result / gate |
 | --- | --- | --- |
 | GET `/api/v1/entry-state` | Current session only | `{relationship:UNENTERED|VISITOR|MEMBER,principalId,administrator,revision}`; unentered uses null ID/revision, false administrator |
-| POST `/api/v1/invitations/inspect` | `{token}` | Own-account safe invitation reference/kind/state/deadline/remaining/alreadyRedeemed/alreadyMember; no target or other redeemer identity |
-| POST `/api/v1/invitations/redeem` | `{token,confirmed:true}` | `{invitationId,relationship,redeemedAt,repeated}`; historical original redemption on replay; existing member's no-op has null redeemedAt |
+| POST `/api/v1/invitations/inspect` | `{token}` | Own-account safe invitation reference/kind/state/deadline/remaining/alreadyRedeemed/alreadyMember and `qqRequired` when new QQ input is needed. No target identity or QQ. |
+| POST `/api/v1/invitations/redeem` | `{token,confirmed:true,qq?}` (and server consents when applicable) | `qq` is a 5–12 ASCII-digit string with a nonzero first digit and is accepted only on member invitations. `{invitationId,relationship,redeemedAt,repeated}` plus any entitlement references; original receipt on replay, existing-member no-op has null redeemedAt. |
 | POST `/api/v1/admin/invitations` | `{kind,targetPrincipalId?,maxRedemptions?,lifetimeDays?}` + `Idempotency-Key` | Administrator-only `{invitationId,expiresAt,token,repeated}`; defaults capacity1/lifetime7days |
 | GET `/api/v1/admin/invitations/{id}` | Invitation reference | Administrator-only safe metadata, including effective terminal state, no raw secret |
 | POST `/api/v1/admin/invitations/{id}/revoke` | No payload | Administrator-only204; already-revoked repeat succeeds; existing entry/redemption remains |
@@ -57,6 +57,8 @@ The invitation bearer is `<invitation UUID>.<256-bit random base64url secret>`. 
 Issuance receipts serialize by current administrator and operation key. The reviewed24h replay horizon binds kind/target/capacity/lifetime fingerprint. Replays first reauthorize the actor, then return safe invitation metadata with **token:null**; raw bearer is first delivery only and is never recovered from receipt storage. Conflicting or expired keys reject; retained expired keys cannot accidentally create a second invitation. If the first response is lost, the actor can inspect/revoke its reference and explicitly create a new request. The current UI keeps the same key for manual same-operation retry and has an explicit new-issuance action. No automatic mutation retry.
 
 Redemption locks invitation then principal, validates target/account/platform state/expiry/capacity, inserts missing profile or promotes visitor, inserts unique invitation/principal receipt and increments capacity. Relation, capacity, successful audit and notification intent commit together; failure rolls all of them back. A repeated actor cannot consume twice, and final-place distinct-principal races admit at most one. Revoke serializes with redemption and prevents subsequent admissions, leaving committed relations/receipts intact.
+
+QQ provided for a real member transition, or reuse of an already stored valid QQ, is checked inside the same redemption transaction. Missing or invalid required QQ means no membership, entitlement or capacity change. The entry UI asks only when inspection reports `qqRequired`; no QQ appears in inspection, receipt, audit, invitation credentials or notifications. See the [profile contract](w05-profile-contract.md) for legacy-member prompts and privately editing contact.
 
 Management/success evidence has a two-calendar-year retention deadline; failed/denied/unavailable service operations have90days. Platform audit is append-only (DB UPDATE/DELETE trigger), records stable identity/action/target/request ID/time/reason/before-after relationship and no bearer/credential/network body. Controlled retention deletion, incident holds, admin audit views and independent bootstrap/recovery OS evidence are not provided by this table. The future retention owner needs an explicit governed purge mechanism; the trigger is not permanent-retention policy.
 

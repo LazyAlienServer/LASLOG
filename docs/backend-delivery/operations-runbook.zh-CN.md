@@ -38,6 +38,8 @@ T07 shared authority 已交：wall/monotonic/sample/divergence 故障锁存 read
 
 恢复到新隔离 DB/卷，阻普通 ingress 与生产 egress；先独立最新 suppression/permanent markers/personal roots 并验 prefix，再公告到期/poll overdue closure→retention→所有存活 WORK/ANNOUNCEMENT/POLL blobs 的 SIZE/FULL→intents/orphans→readiness。另核 current SSO epoch/key/deletion，以及 gateway credential/scope/ban/entitlement/command floor；重复 replay 证明幂等与不复活。部分恢复不放流量。V62 旧实际启动与此前 all-owner FULL recovery 为不同日期证据，不是假填本候选 fresh 全矩阵。
 
+V71 的头像及 QQ 属于私人 PostgreSQL 数据（`profile_avatars`、`profile_contacts`），不发布静态目录、不进入共享 blob 库存。单头像保存 PNG 最大 320 KiB（千人满额约 313 MiB），另计表/TOAST、vacuum 余量、WAL 和保留备份。边缘限制头像请求体至资料契约的 2 MiB，不缓存授权后图片/API 响应，不采集请求/响应体，不向支持日志、清单或报告导出 QQ。两表随业务数据库备份加密、管控访问及到期。恢复放流量前，在恢复业务库应用独立可信的最新永久删除抑制根，并核验被抑制的文本/头像/联系方式不会复活。这是活动/恢复行的逻辑擦除，不表示立即覆写旧 WAL 或备份介质。详见[资料契约](../zh-CN/w05-profile-contract.md)。
+
 V63增量迁移／恢复实证（本地证据，不随仓库分发）：一次非空V62→V63升级保十表JSON；真实旧V63 dump→新DB restore后生产direct owning retention保pending90d pin、独立擦除24h receipt payload及原key不复用／exact pending owner，无closure。不是完整应用startup replay、独立latestness、paired FULL、native效果或最终D17；不把V62旧证据改称V63。
 
 保固定年龄/parent-root retention 与受审计 investigation READ；2026-11-18 已排除手动 incident 延期、删除分类和独立证据副本。parent hold 不暂停年龄到期；PROTECTED ballot hard cutoff 不能从旧 receipt/audit/notice 重建关联。

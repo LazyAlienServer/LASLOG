@@ -1,14 +1,14 @@
-# 后端交付入口：V70 本地交接／后端 API
+# 后端交付入口：V71 源码契约与历史证据
 
-当前隔离交付为 **V70**。前端先读 [V70 浏览器 API 指南](openapi-v70.md)／[中文版](openapi-v70.zh-CN.md)、[OpenAPI 3.1](openapi-v70.json) 及[当前全量路由索引](controller-routes-v70.json)。规范与索引是交接后的静态文档，不开启 Swagger UI 或运行时端点，不修改已发制品。
+当前源码契约为 **V71**：[浏览器 API 指南](openapi-v70.md)／[中文](openapi-v70.zh-CN.md)、[OpenAPI 3.1](openapi-v71.json)、[全量路由索引](controller-routes-v71.json)及[资料增量](../zh-CN/w05-profile-contract.md)。静态规范与索引不启用 Swagger UI 或运行时端点，不改已发制品。
 
-本地交付证据见 D17 V70 标准构建结果（本地证据，不随仓库分发）及 D18 V70 交接回执（本地证据，不随仓库分发）。不等同于部署许可、正式 provider 认证、真实 SSO 或完整 V1 端到端验收。
+历史 V70 本地证据见 D17 标准构建结果及 D18 交接回执（本地证据，不随仓库分发）。这些不覆盖 V71，也不等于部署许可、正式 provider 认证、真实 SSO 或完整 V1 验收。
 
 ## 历史基线与逐次交接证据（V62–V69）
 
 **统一候选交接（partial）**：[V66 single source/evidence handoff](v66-candidate-handoff.md)串approved commit＋D01 exact availability＋有序V63–66增量／逐文件前置hash、supported命令／旧制品身份与actual实证／T21-N1明确carry disposition。新D01 baseline availability receipt（本地证据，不随仓库分发）补此前只有hash无immutable bytes缺口；实际source reconstruction receipt（本地证据，不随仓库分发）用Temp按receipt/preconditions正常重放，527最终production文件hash/长度匹配、D01删除保留、Temp已清。只字节可重建，不新JAR/build/final readiness；D14 freshV66 EmptySchema→66 actualapp/HTTP与未跑finalpackage门已分开列精确log行。
 
-**历史证据入口**：[V69 D12–D16 候选与实证](v69-handoff.md) · [V68/V69 十一路由 API 增量](scoped-end-and-source-api-delta.md)。下列 V62–V69 记录为历史基线或逐片实测，不代表 V70 缺少后来交付的功能，亦不取代 V70 API 规范和全量索引。
+**历史证据入口**：[V69 D12–D16 候选与实证](v69-handoff.md) · [V68/V69 十一路由 API 增量](scoped-end-and-source-api-delta.md)。下列 V62–V69 记录不取代当前规范和全量索引。
 
 | 任务 | 可读取成果 | 当前结论 |
 |---|---|---|

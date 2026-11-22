@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
 const token = `${id}.${'A'.repeat(43)}`
-const invitation = { invitationId: id, kind: 'MEMBER_INVITATION', state: 'ACTIVE', expiresAt: '2026-10-19T00:00:00Z', remaining: 1, alreadyRedeemed: false, alreadyMember: false }
+const invitation = { invitationId: id, kind: 'MEMBER_INVITATION', state: 'ACTIVE', expiresAt: '2026-10-19T00:00:00Z', remaining: 1, alreadyRedeemed: false, alreadyMember: false, qqRequired: true }
+const syntheticQq = String(10 ** 11 + 5)
 async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture', businessPermissions: { admin: true } } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
@@ -22,7 +23,7 @@ test('invitation inspect never auto-redeems and confirmation checks the current 
   })
   await page.route('**/api/v1/invitations/redeem', route => {
     submissions++
-    expect(route.request().postDataJSON()).toEqual({ token, confirmed: true })
+    expect(route.request().postDataJSON()).toEqual({ token, confirmed: true, qq: syntheticQq })
     redeemed = true
     return route.fulfill({ json: { data: { invitationId: id, relationship: 'MEMBER', redeemedAt: '2026-10-12T00:00:00Z', repeated: false } } })
   })
@@ -33,6 +34,7 @@ test('invitation inspect never auto-redeems and confirmation checks the current 
   await page.getByRole('button', { name: '检查邀请', exact: true }).click()
   await expect(page.getByRole('button', { name: '确认兑换' })).toBeDisabled()
   expect(submissions).toBe(0)
+  await page.getByLabel('QQ 号码（成为成员必填）').fill(syntheticQq)
   await page.getByRole('checkbox', { name: /确认以当前 SSO 账号 Fixture 接受/ }).check()
   await page.getByRole('button', { name: '确认兑换' }).click()
   await expect(page.getByText('平台成员', { exact: true })).toBeVisible()
@@ -63,6 +65,7 @@ test('conflict or expired redemption sends one command and requires a new inspec
   await page.goto('/onboarding')
   await page.getByLabel('邀请凭据', { exact: true }).fill(token)
   await page.getByRole('button', { name: '检查邀请', exact: true }).click()
+  await page.getByLabel('QQ 号码（成为成员必填）').fill(syntheticQq)
   await page.getByRole('checkbox', { name: /确认以当前 SSO/ }).check()
   await page.getByRole('button', { name: '确认兑换' }).click()
   await expect(page.getByText('邀请已过期', { exact: false })).toBeVisible()

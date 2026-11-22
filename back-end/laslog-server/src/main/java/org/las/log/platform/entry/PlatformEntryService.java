@@ -14,13 +14,14 @@ import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper.Invitation;
+import org.las.log.platform.profile.QqNumber;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Explicit invitation entry. Queries happen before locks; exact SSO/domain facts are pinned at commit. */
 public final class PlatformEntryService {
     public record EntryState(String relationship, UUID principalId, boolean administrator, String revision) { }
-    public record Inspect(UUID invitationId,String kind,String state,Instant expiresAt,int remaining,boolean alreadyRedeemed,boolean alreadyMember,List<InvitationGrantService.View> grants,List<MemberInvitationOwner.Offer> memberServers) { }
+    public record Inspect(UUID invitationId,String kind,String state,Instant expiresAt,int remaining,boolean alreadyRedeemed,boolean alreadyMember,List<InvitationGrantService.View> grants,List<MemberInvitationOwner.Offer> memberServers,boolean qqRequired) { }
     public record Redeemed(UUID invitationId,String relationship,Instant redeemedAt,boolean repeated,List<UUID> entitlementIds) {
         public Redeemed(UUID invitationId,String relationship,Instant redeemedAt,boolean repeated){this(invitationId,relationship,redeemedAt,repeated,List.of());}
     }
@@ -79,16 +80,22 @@ public final class PlatformEntryService {
             if(principal!=null) {checkPrincipal(principal);checkProfile(mapper.profile(principal.id()));}
             target(invitation,principal==null?null:principal.id());
             var prior=principal==null?null:mapper.redemption(id,principal.id());
-            boolean member=principal!=null && mapper.profile(principal.id())!=null && mapper.profile(principal.id()).member();
+            var profile=principal==null?null:mapper.profile(principal.id());
+            boolean member=profile!=null && profile.member();
             if(prior==null) usable(invitation);
+            boolean memberInvite="MEMBER_INVITATION".equals(invitation.kind());
+            boolean qqRequired=prior==null && memberInvite && !member && (profile==null || !mapper.hasContact(profile.id()));
             return new Inspect(id,invitation.kind(),effectiveState(invitation),invitation.expiresAt(),invitation.maximum()-invitation.redeemed(),prior!=null,
-                    member && "MEMBER_INVITATION".equals(invitation.kind()),snapshot(invitation),memberOffers(invitation));
+                    member && memberInvite,snapshot(invitation),memberOffers(invitation),qqRequired);
         });
     }
     public Redeemed redeem(EntryActor actor,String token,boolean confirmed,String requestId) {
         return redeem(actor,token,confirmed,List.of(),requestId);
     }
     public Redeemed redeem(EntryActor actor,String token,boolean confirmed,List<MemberInvitationOwner.Consent> consents,String requestId) {
+        return redeem(actor,token,confirmed,consents,null,requestId);
+    }
+    public Redeemed redeem(EntryActor actor,String token,boolean confirmed,List<MemberInvitationOwner.Consent> consents,String qq,String requestId) {
         if(consents==null || consents.size()>10)throw new ApiException(ApiErrorCode.INVALID_REQUEST);
         if(!confirmed) {recordFailure(actor,"INVITATION_REDEEM",null,requestId,"DENIED","INVALID_REQUEST");throw new ApiException(ApiErrorCode.INVALID_REQUEST);}
         UUID id=reference(actor,token,"INVITATION_REDEEM",requestId);
@@ -98,15 +105,19 @@ public final class PlatformEntryService {
             mapper.ensurePrincipal(new EntryMapper.Principal(org.las.log.api.BusinessIds.at(now()),actor.issuer(),actor.subject(),false));
             var principal=mapper.lockPrincipal(actor.issuer(),actor.subject());checkPrincipal(principal);
             var profile=mapper.profile(principal.id());checkProfile(profile);target(invitation,principal.id());
+            boolean member="MEMBER_INVITATION".equals(invitation.kind());
+            if(!member && qq!=null)throw new ApiException(ApiErrorCode.INVALID_REQUEST);
             var prior=mapper.redemption(id,principal.id());
             if(prior!=null) return new Redeemed(id,prior.relationship(),prior.redeemedAt(),true,hasMemberOffers(invitation)?memberOwner().granted(id,principal.id()):List.of());
-            if(profile!=null && profile.member() && "MEMBER_INVITATION".equals(invitation.kind())) {
+            if(profile!=null && profile.member() && member) {
                 usable(invitation);return new Redeemed(id,"MEMBER",null,false);
             }
             usable(invitation);Instant now=now();String before=profile==null?"UNENTERED":relationship(profile);
-            boolean member="MEMBER_INVITATION".equals(invitation.kind());
+            if(member && QqNumber.checked(qq)==null && (profile==null || !mapper.hasContact(principal.id())))
+                throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
             if(profile==null) require(mapper.insertProfile(principal.id(),now,member));
             else if(member) require(mapper.promote(principal.id()));
+            if(member && qq!=null)require(mapper.saveContact(principal.id(),qq));
             String after=member?"MEMBER":profile==null?"VISITOR":relationship(profile);
             require(mapper.insertRedemption(new EntryMapper.Redemption(id,principal.id(),now,after)));
             boolean attached=hasMemberOffers(invitation);if(!attached && !consents.isEmpty())throw new ApiException(ApiErrorCode.INVALID_REQUEST);
@@ -154,7 +165,7 @@ public final class PlatformEntryService {
     public Inspect administratorDetail(EntryActor actor,UUID id,String requestId) {
         return protectedOperation(actor,"INVITATION_DETAIL",id,requestId,()-> {
             administrator(actor);var row=mapper.invitation(id);if(row==null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-            return new Inspect(id,row.kind(),effectiveState(row),row.expiresAt(),row.maximum()-row.redeemed(),false,false,snapshot(row),memberOffers(row));
+            return new Inspect(id,row.kind(),effectiveState(row),row.expiresAt(),row.maximum()-row.redeemed(),false,false,snapshot(row),memberOffers(row),false);
         });
     }
     public void revoke(EntryActor actor,UUID id,String requestId) {
@@ -220,7 +231,7 @@ public final class PlatformEntryService {
     private static void target(Invitation row,UUID principal) {
         if(row.targetId()!=null && !row.targetId().equals(principal)) throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
     }
-    private static void checkPrincipal(EntryMapper.Principal principal) {if(principal.terminal()) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);}
+    private void checkPrincipal(EntryMapper.Principal principal) {if(principal.terminal() || mapper.profileSuppressed(principal.id())) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);}
     private static void checkProfile(EntryMapper.Profile profile) {if(profile!=null && profile.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);}
     private static String relationship(EntryMapper.Profile profile) {return profile.member()?"MEMBER":"VISITOR";}
     private UUID audit(EntryActor actor,String action,UUID target,String outcome,String reason,String before,String after,String requestId,Instant now) {

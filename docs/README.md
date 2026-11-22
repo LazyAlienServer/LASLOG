@@ -1,6 +1,6 @@
 # LAS LOG V1 Requirements Documentation
 
-**Current backend delivery — V70:** Start with the [delivery index](backend-delivery/README.md), [browser JSON consumer guide](backend-delivery/openapi-v70.md), [OpenAPI contract](backend-delivery/openapi-v70.json), and [current full route index](backend-delivery/controller-routes-v70.json). The evidence milestones below retain their historical scope.
+**Current backend source contract — V71:** See the [delivery index](backend-delivery/README.md), [browser API consumer guide](backend-delivery/openapi-v70.md), [OpenAPI contract](backend-delivery/openapi-v71.json), and [full route index](backend-delivery/controller-routes-v71.json). The [profile contract](w05-profile-contract.md) describes the V71 change. Earlier evidence keeps its historical scope.
 
 ## T10/T11 contract changelog — 2026-11-08
 
@@ -194,7 +194,7 @@ If documents appear to conflict, treat that as a design defect: resolve it expli
 
 - **Historical W05-G (2026-10-13):** [scoped assignment foundation](w05-visitor-assignment-contract.md)/[中文](zh-CN/w05-visitor-assignment-contract.md), V16 seven-key per-principal scopes/expiry/revocation/history/current admin-password-revision/resource-owner double gate/finite expiry/SYSTEM audit. **204+105+61+7=377 zero skips,323PG+6Linux;front49+46 final pass**. H above now supplies invitation snapshots. Actual resource owners remain absent (unavailable catalog, no made-up UUID grant); real domain enforcement and external acceptance remain open.
 
-- **W05-F (2026-10-13):** [own profile](w05-profile-contract.md)/[中文](zh-CN/w05-profile-contract.md), user-confirmed optional displayName64/plain bio500 codepoints, V15/current-owner/SSO-login-platform gates/strong ETag-If-Match/profile CAS/private-text-free audit. **186+105+58+7=356 zero skips,306PG+6Linux;front46+42**. Scoped visitor/public profile/avatar/contact/future lifecycle and real external acceptance remain open; [ADR-0027](adr/0027-own-profile-fields-are-laslog-owned.md).
+- **W05-F historical evidence (2026-10-13):** V15 own display name (64 code points) and plain biography (500), current-owner/SSO/login/platform gates, strong ETag and CAS, no personal text in audit. **186+105+58+7=356 zero skips, 306 PG+6 Linux; frontend 46+42.** This evidence predates the V71 [profile and contact contract](w05-profile-contract.md) / [中文](zh-CN/w05-profile-contract.md) and does not establish V71 or real external acceptance.
 
 - **W05-E (2026-10-13):** [platform access/cleanup](w05-access-governance-contract.md)/[中文](zh-CN/w05-access-governance-contract.md), V14 suspension/restoration/demotion/checked revision-impact/current password/last-usable/required participant registration and postconditions/audit-outbox. **171+105+55+7=338 zero skips,291PG+6Linux;frontend42+37**. Future domain/game cleanup, profile/scoped visitor and real external acceptance remain open.
 

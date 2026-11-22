@@ -73,6 +73,7 @@ onBeforeUnmount(() => { live = false })
       <label class="checkbox-label"><input v-model="confirmed" type="checkbox" :disabled="busy || !!lastAdministrator" />确认以当前账号对上述主体执行所选动作，并理解列出的全部影响。</label>
       <button class="button primary" :disabled="busy || !confirmed || !reason.trim() || !!lastAdministrator" @click="change">明确提交平台治理</button>
     </div>
+    <MemberContactPanel v-if="preview?.target.member && !preview.target.suspended" :key="preview.target.principalId" :target="preview.target.principalId" :disabled="busy" />
     <p v-if="busy" role="status">正在检查或提交，请等待。</p><p v-if="error" role="alert" class="caption">{{ error }}</p>
   </section>
 </template>

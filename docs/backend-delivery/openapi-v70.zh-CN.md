@@ -1,12 +1,12 @@
-# V70 浏览器 JSON API
+# V71 浏览器 API 接入指南
 
-[English](openapi-v70.md) · [后端交付入口](README.md) · [OpenAPI 3.1 JSON](openapi-v70.json) · [V70 全量路由索引](controller-routes-v70.json)
+[English](openapi-v70.md) · [后端交付入口](README.md) · [OpenAPI 3.1 JSON](openapi-v71.json) · [V71 全量路由索引](controller-routes-v71.json)
 
-浏览器请求和响应类型以静态 OpenAPI 为准，行为以当前实现及各领域权威合同为准。规范覆盖 **321 项具体浏览器 JSON 操作**：313 个符合条件的模板（包括固定 SDK 的会话读取），其中两个受限的项目角色分配路径族展开后多出 8 项操作。没有刻意省略任何浏览器 JSON 操作。全量索引另外包含本规范不收录的 44 项；索引共 347 条注解路由和 10 条 SDK、过滤器或健康探针入口。每项操作的 `x-source` 标明实现来源，Controller 路由还标注注解行号；`x-required-properties` 表示启用条件，不代表授权。V62 的[机器可读索引](existing-controller-routes.json)、[路由表](existing-controller-routes.md)及 [D03 消费指南](existing-api-consumer-guide.md)仅反映历史基线，其缺项和版本说明不适用于 V70。V63–V69 增量文档保留各次交付的内容和证据；已发 V70 制品归档不变。
+静态 OpenAPI 定义浏览器 JSON 及头像二进制增量；行为以当前实现和领域契约为准。`x-source` 标明实现，`x-required-properties` 表示功能启用条件，不代表授权。V62 索引和 V63–V70 制品与证据仍是历史记录。
 
 ## 前端调用范围
 
-当前 `front-end/app` 快照的 API 调用集中在以下 `utils/*.ts`。其所有 JSON 请求都在规范中，包括动态方法／路径分支和只通过请求头携带原键的回执查询。这里记录的是调用点，不等于每项操作都有已交付的界面，也不表示现有界面已与 V70 联调。
+下表列出前端调用模块，不等于每项 API 均有已交付界面或已和 V71 联调。
 
 | 当前 JSON 消费场景 | 工具模块（`front-end/app/utils/` 下，省略 `.ts`） |
 | --- | --- |
@@ -16,7 +16,7 @@
 | 项目成员与治理 | `projects`、`project-history`、`project-invitations`、`project-owners`、`project-roles`、`project-settings` |
 | Minecraft 与网关 | `minecraft-confirmation`、`minecraft-connections`、`offline-identity-release`、`gateways`、`game-execution`（全部范围分支） |
 
-`api.ts` 是 JSON 传输层，不单独调用某条路由。`navigation.ts` 发起登录跳转，`csrf.ts` 和 `recent-password.ts` 还提交浏览器表单，`audit-retention.ts` 还下载 CSV；这些非 JSON 调用只进全量索引。对应的 Vue 文件没有直接调用 API。规范同时覆盖已实现的公告、投票和作品操作（含附件元数据和 JSON 调查）、项目资料及生命周期、平台与服管 END、掩码及受限连接来源调查、PREMIUM／OFFLINE 解绑、legacy 名称路由治理，以及网关范围和凭据治理。不要把旧前端 fixture 当成线上约定：当前 `authorization.ts` 的解码器固定接受 `t10-t11-a1`，V70 返回 `t03-scoped-source-a1`。消费 V70 需要更新该解码器；此次文档不改前端。
+`api.ts` 提供同源 JSON 与原始头像上传（响应为 JSON）；`profile.ts` 也读取会话私有 PNG。只有头像二进制增量进入 OpenAPI，登录/密码表单和审计 CSV 仍只在索引。V71 不改权限解释目录，目录不授浏览器业务权限。旧解码器或 fixture 不能代替当前合同。
 
 ## 客户端须遵循的传输规则
 
@@ -27,10 +27,11 @@
 - 本人／平台 END 和身份解绑可能返回 `202`，并带 `X-Game-Execution: ENFORCEMENT_PENDING`。条件式服管 END 等操作即使在排队也返回 **200**；必须查看精确操作状态及物理证据。逻辑 `ENDED`、已排队、`APPLIED`、`NO_ACTION`、`UNCERTAIN`、`PHYSICAL_CLOSED` 不等价。期限到达或 owner 不可用不等于有固定物理关断保证。见[本人 END](../zh-CN/t03-own-minecraft-connection-end-contract.md)、[平台 END](../zh-CN/t03-platform-connection-end-contract.md)、[服管 END](../zh-CN/t03-scoped-connection-end-contract.md)和[网络来源](../zh-CN/minecraft-network-source-contract.md)。
 - V70 扩展经验证的 SERVER 抑制事务：待领取操作结为不动作，已领取结为不确定，既有终态事实不变。只擦除该根的私有关联与操作／回执载荷，保留 actor/key 不可复用及最小不可变事实。不发出服管 native 动作；原有全局命令及审计生命周期不变。
 - 服管读只返回 IPv4 `/24` 或 IPv6 `/48` 掩码、来源类型及其原始时间／期限（最多 90 天）。只有强制审计且要求近期密码的平台调查能返回完整地址，从原始时间起最多 30 天。不要持久化、记日志、导出或放入 URL。来源不能授权准入，不能证明身份、设备或玩家当前位置。来源上报可关闭；隔离 DIRECT 实证不等于生产转发可信。
+- V71 [资料](../zh-CN/w05-profile-contract.md)本人文本、联系方式与头像共用强 ETag。访客的他人展示省略两个文本键，展示始终不含 QQ。号码只在本人资料或当前有权且发起登录内近期密码有效的显式审计查阅中返回，不入 URL、日志或浏览器存储。头像上传为原始 octet-stream，读取成功为私有 PNG。
 
 ## 仅保留在全量索引中的操作
 
-精确清单见 [`controller-routes-v70.json`](controller-routes-v70.json) 中 `routes` 和 `protocolRoutes` 的 `typedEligible: false` 条目，每项都有方法、路径、`channel` 和 `transport`。以下类别正好覆盖全部 44 项；不把这些协议伪装成未知 JSON 响应：
+参见 [V71 索引](controller-routes-v71.json) 的方法、路径、`channel` 和 `transport`。头像上传/PNG 读取是明确建模的非 JSON 增量；以下类别仍不进入 OpenAPI，不伪装成未知 JSON 响应：
 
 | 数量 | 边界 | 协议资料 |
 | ---: | --- | --- |
@@ -47,7 +48,7 @@
 ```sh
 npm --prefix tools/api-contract ci --ignore-scripts --no-audit --no-fund
 npm --prefix tools/api-contract run check
-npm --prefix tools/api-contract run types -- /path/to/new/laslog-v70.d.ts
+npm --prefix tools/api-contract run types -- /path/to/new/laslog-v71.d.ts
 ```
 
 声明输出必须是新的 `.d.ts` 路径，不覆盖已有文件。`check` 检查索引与当前源的对应关系、OpenAPI 3.1 合法性、浏览器 JSON 路由的精确正向覆盖及 TypeScript 声明生成。[文档 CI](../../.github/workflows/api-contract.yml)对相关变更运行同一检查。不发布生成的声明、Swagger UI、嵌入式服务器配置或公开 OpenAPI／Swagger 端点。类型检查不配置浏览器传输，不校验任意运行时响应，也不授予权限或证明生产部署可用。

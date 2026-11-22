@@ -5,8 +5,8 @@ on:
     paths: &contract_paths
       - '.github/workflows/api-contract.yml'
       - 'tools/api-contract/**'
-      - 'docs/backend-delivery/controller-routes-v70.json'
-      - 'docs/backend-delivery/openapi-v70.json'
+      - 'docs/backend-delivery/controller-routes-v71.json'
+      - 'docs/backend-delivery/openapi-v71.json'
       - 'docs/w04-bff-runtime-contract.md'
       - 'back-end/laslog-server/**'
   push:

@@ -1,4 +1,4 @@
-"""Index declared V70 routes, not runtime activation, security decisions or DTO schemas."""
+"""Index declared V71 routes, not runtime activation, security decisions or DTO schemas."""
 
 import argparse
 from collections import Counter
@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path('back-end/laslog-server')
 JAVA = APP / 'src'
-INDEX = ROOT / 'docs/backend-delivery/controller-routes-v70.json'
+INDEX = ROOT / 'docs/backend-delivery/controller-routes-v71.json'
 MAPPINGS = {'RequestMapping': None, **{
     verb.title() + 'Mapping': verb for verb in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH')
 }}
@@ -152,6 +152,10 @@ def transport(method, path):
         return 'csv'
     if path == '/api/v1/gateway/execution-commands' and method == 'GET':
         return 'json-long-poll'
+    if method == 'GET' and (path == '/api/v1/me/profile/avatar' or path == '/api/v1/profiles/{principalId}/avatar'):
+        return 'binary-download'
+    if method == 'PUT' and path == '/api/v1/me/profile/avatar':
+        return 'binary-upload'
     if re.fullmatch(r'/api/v1/(?:announcements|polls|works)/\{\w+\}/files/\{\w+\}/content', path):
         return 'binary-headers' if method == 'HEAD' else 'binary-download'
     if method == 'POST' and re.fullmatch(
@@ -198,7 +202,7 @@ def generate():
     if any(count > 1 for count in keys.values()):
         raise ValueError(f'Duplicate route keys: {[key for key, count in keys.items() if count > 1]}')
     key = lambda row: (row['path'], row['method'])
-    return dict(version='V70', scope='Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
+    return dict(version='V71', scope='Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
                 counts=dict(annotated=len(routes), protocol=len(protocol), total=len(routes) + len(protocol),
                             byChannel=dict(sorted(Counter(row['channel'] for row in routes + protocol).items())),
                             typedEligible=sum(row['typedEligible'] for row in routes + protocol)),
@@ -208,7 +212,7 @@ def generate():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--write', action='store_true', help='Regenerate the V70 source index')
+    mode.add_argument('--write', action='store_true', help='Regenerate the V71 source index')
     mode.add_argument('--check', action='store_true', help='Compare checked-in bytes with the source index')
     options = parser.parse_args()
     try:

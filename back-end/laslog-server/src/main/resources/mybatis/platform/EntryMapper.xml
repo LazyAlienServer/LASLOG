@@ -58,6 +58,10 @@
     <update id="promote">
         UPDATE laslog.platform_profiles SET member=true,revision=revision+1 WHERE principal_id=#{id} AND NOT member AND NOT suspended
     </update>
+    <select id="profileSuppressed" resultType="boolean" useCache="false">SELECT laslog.profile_is_suppressed(#{id})</select>
+    <select id="hasContact" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.profile_contacts WHERE principal_id=#{id})</select>
+    <insert id="saveContact">INSERT INTO laslog.profile_contacts(principal_id,qq) VALUES(#{id},#{qq})
+        ON CONFLICT(principal_id) DO UPDATE SET qq=EXCLUDED.qq</insert>
     <select id="invitation" resultMap="invitation" useCache="false">
         SELECT * FROM laslog.onboarding_invitations WHERE invitation_id=#{id}
     </select>

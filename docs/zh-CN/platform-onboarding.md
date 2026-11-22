@@ -14,7 +14,7 @@ V34／[W07-N](w07-server-deletion-contract.md)在业务入站激活前要求显�
 
 [D](w05-notification-contract.md)recent100/read/admin积压含E安全kind，暂停保notice但不可读至恢复。[W07-M](w07-whitelist-reminders-contract.md)新增本人全局普通偏好／当前白名单并集提示，不改入站或安全生命周期通知；通用内容／分页／保留仍开，DELIVEREDinbox非read。
 
-[F](w05-profile-contract.md)/[ADR0027](adr/0027-own-profile-fields-are-laslog-owned.md)本人可选displayName64/bio500codepoint，私有ownAPI/可replaceclear/与SSOusername-sub-authority分开。strongIfMatch/sharedrevision受治理变化冲突，audit无旧新text，无publiclookup/avatar/contact。
+[资料](w05-profile-contract.md)与 [ADR-0027](adr/0027-own-profile-fields-are-laslog-owned.md)：LASLOG 的显示名、简介、可选头像和私人 QQ 独立于 SSO 身份及权限。成员可读合资格资料的文本与头像，访客只看他人头像；没有匿名资料或公开查询。QQ 自报、不验证，只用于成员联络；仅本人及通过审计接口明确查阅的当前联络管理员可见。
 
 [G](w05-visitor-assignment-contract.md)逐principal-capability-scope-expiry独立record/resourceownerdoublegate、member升降保留。[H](w05-scoped-invitation-contract.md)新增`SCOPED_VISITOR`：1–10条sealed不可变capability/resource/绝对期限，普通admin签发须原login近期密码，明确兑换原子建立独立assignment。回放只返回历史不续期、不复活endedgrant；撤销/到期link只阻未来兑换。actualowner当前absent使scoped签发不可用，snapshot/grant metadata非ALLOW；member/basic不附visitorgrant，成员邀请服务器权益仍由未来领域实现。
 
@@ -53,6 +53,7 @@ V34／[W07-N](w07-server-deletion-contract.md)在业务入站激活前要求显�
 - 链接过期只影响未来兑换，不缩短已生成分配。
 - `EXPIRED`、`EXHAUSTED`、`REVOKED` 是终态；之后必须重新签发。
 - 兑换名额只有在“资料准入、关系建立（如需）和全部访问分配”作为一个事务成功提交后才消耗。
+- 新成员或访客升级为成员时，同一兑换事务须有有效 QQ；可复用已保存号码，邀请检查不回显。访客邀请不收 QQ；旧成员缺号只在本人资料提示补填，不要求重兑、不阻止其他访问。
 - 认证失败、资格拒绝、账号状态拒绝或事务失败不消耗名额；并发最后名额最多准入一人。
 - 平台暂停、SSO 停用或 SSO deletion-pending 的主体不能兑换。
 - 链接终态后仍可查看签发人、不可变配置、成功兑换者、时间和最终状态。

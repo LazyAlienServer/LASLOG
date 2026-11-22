@@ -4,6 +4,7 @@ import { visitorScopes } from './visitor-assignments'
 import { decodeMemberServers, validateMemberGrants } from './member-invitation-servers'
 import type { MemberServerOffer, MemberServerGrant, MemberServerConsent } from './member-invitation-servers'
 import { normalizeServerText } from './servers'
+import { qqPattern } from './profile'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export interface EntryState {
   relationship: 'UNENTERED' | 'VISITOR' | 'MEMBER'
@@ -22,6 +23,7 @@ export interface InvitationView {
   grants: InvitationGrantView[]
   memberServers: MemberServerOffer[]
 }
+type InspectedInvitation = InvitationView & { qqRequired: boolean }
 export interface InvitationGrantView { capability: string, scopeType: string, scopeId: string, expiresAt: string | null }
 export interface InvitationGrantInput { capability: string, scopeId: string, expiresAt: string | null }
 export interface InvitationIssue { invitationId: string, expiresAt: string, token: string | null, repeated: boolean }
@@ -61,15 +63,21 @@ export function decodeIssued(value: unknown): InvitationIssue {
 }
 export function fetchEntry() { return requestJson('/api/v1/entry-state', decodeEnvelope(decodeEntry)) }
 export async function inspectInvitation(token: string) {
-  return requestJson('/api/v1/invitations/inspect', decodeEnvelope(decodeInvitation), { method: 'POST', body: { token }, csrf: await fetchProof() })
+  return requestJson('/api/v1/invitations/inspect', decodeEnvelope((value): InspectedInvitation => {
+    const invitation = decodeInvitation(value)
+    if (!isRecord(value) || typeof value.qqRequired !== 'boolean'
+      || (value.qqRequired && (invitation.kind !== 'MEMBER_INVITATION' || invitation.alreadyMember || invitation.alreadyRedeemed))) throw new Error('Invalid contact requirement')
+    return { ...invitation, qqRequired: value.qqRequired }
+  }), { method: 'POST', body: { token }, csrf: await fetchProof() })
 }
-export async function redeemInvitation(token: string, serverConsents: MemberServerConsent[] = []) {
+export async function redeemInvitation(token: string, serverConsents: MemberServerConsent[] = [], qq?: string) {
+  if (qq !== undefined && !qqPattern.test(qq)) throw new Error('Invalid QQ format')
   return requestJson('/api/v1/invitations/redeem', decodeEnvelope((value) => {
     if (!isRecord(value) || !['VISITOR', 'MEMBER'].includes(String(value.relationship)) || typeof value.repeated !== 'boolean'
       || typeof value.invitationId !== 'string' || !uuid.test(value.invitationId) || (value.redeemedAt !== null && !instant(value.redeemedAt))) throw new Error('Invalid redemption')
     const ids = value.entitlementIds === undefined ? [] : value.entitlementIds; if (!Array.isArray(ids) || ids.length > 10 || ids.some(id => typeof id !== 'string' || !uuid.test(id)) || new Set(ids).size !== ids.length) throw new Error('Invalid invitation source references')
     return { relationship: value.relationship, repeated: value.repeated, entitlementIds: ids as string[] }
-  }), { method: 'POST', body: { token, confirmed: true, ...(serverConsents.length ? { serverConsents } : {}) }, csrf: await fetchProof() })
+  }), { method: 'POST', body: { token, confirmed: true, ...(serverConsents.length ? { serverConsents } : {}), ...(qq !== undefined ? { qq } : {}) }, csrf: await fetchProof() })
 }
 export async function issueInvitation(kind: 'MEMBER_INVITATION' | 'BASIC_VISITOR', maximum: number, days: number, key: string) {
   return requestJson('/api/v1/admin/invitations', decodeEnvelope(decodeIssued), {

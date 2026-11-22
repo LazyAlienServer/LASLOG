@@ -2,17 +2,38 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.platform.profile.infrastructure.ProfileMapper">
     <resultMap id="profile" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Row"><constructor>
-        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/>
-        <arg column="subject" javaType="java.util.UUID"/><arg column="terminal" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="member" javaType="_boolean"/>
         <arg column="display_name" javaType="java.lang.String"/><arg column="bio" javaType="java.lang.String"/>
         <arg column="entered_at" javaType="java.time.Instant"/><arg column="profile_updated_at" javaType="java.time.Instant"/>
         <arg column="revision" javaType="_long"/>
     </constructor></resultMap>
-    <sql id="ownProfile">SELECT p.principal_id,i.issuer,i.subject,i.terminal,p.suspended,p.display_name,p.bio,
-        p.entered_at,p.profile_updated_at,p.revision FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
-        WHERE i.issuer=#{issuer} AND i.subject=#{subject}</sql>
-    <select id="own" resultMap="profile" useCache="false"><include refid="ownProfile"/></select>
+    <sql id="ownProfile">SELECT p.principal_id,p.member,p.display_name,p.bio,p.entered_at,p.profile_updated_at,p.revision
+        FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+        WHERE i.issuer=#{issuer} AND i.subject=#{subject} AND NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)</sql>
+    <select id="own" resultMap="profile" useCache="false"><include refid="ownProfile"/> FOR SHARE OF p</select>
     <select id="lockOwn" resultMap="profile" useCache="false" flushCache="true"><include refid="ownProfile"/> FOR UPDATE OF p</select>
     <update id="update">UPDATE laslog.platform_profiles SET display_name=#{displayName,jdbcType=VARCHAR},bio=#{bio,jdbcType=VARCHAR},
         profile_updated_at=#{time},revision=revision+1 WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended</update>
+    <select id="suppressed" resultType="boolean" useCache="false">SELECT laslog.profile_is_suppressed(#{id})</select>
+    <select id="target" resultType="org.las.log.platform.profile.infrastructure.ProfileMapper$Target" useCache="false">
+        SELECT p.principal_id AS id,i.issuer,i.subject,p.member FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
+        WHERE p.principal_id=#{id} AND NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
+    </select>
+    <select id="presentation" resultType="org.las.log.platform.profile.infrastructure.ProfileMapper$Text" useCache="false">
+        SELECT principal_id AS id,display_name AS "displayName",bio FROM laslog.platform_profiles WHERE principal_id=#{id}
+    </select>
+    <select id="hasAvatar" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.profile_avatars WHERE principal_id=#{id})</select>
+    <resultMap id="avatarBytes" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Avatar">
+        <constructor><arg column="png" javaType="_byte[]"/></constructor>
+    </resultMap>
+    <select id="avatar" resultMap="avatarBytes" useCache="false">SELECT png FROM laslog.profile_avatars WHERE principal_id=#{id}</select>
+    <insert id="putAvatar">INSERT INTO laslog.profile_avatars(principal_id,png) VALUES(#{id},#{png})
+        ON CONFLICT(principal_id) DO UPDATE SET png=EXCLUDED.png</insert>
+    <delete id="deleteAvatar">DELETE FROM laslog.profile_avatars WHERE principal_id=#{id}</delete>
+    <select id="contact" resultType="string" useCache="false">SELECT qq FROM laslog.profile_contacts WHERE principal_id=#{id}</select>
+    <insert id="putContact">INSERT INTO laslog.profile_contacts(principal_id,qq) VALUES(#{id},#{qq})
+        ON CONFLICT(principal_id) DO UPDATE SET qq=EXCLUDED.qq</insert>
+    <delete id="deleteContact">DELETE FROM laslog.profile_contacts WHERE principal_id=#{id}</delete>
+    <update id="touch">UPDATE laslog.platform_profiles SET profile_updated_at=#{time},revision=revision+1
+        WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended</update>
 </mapper>

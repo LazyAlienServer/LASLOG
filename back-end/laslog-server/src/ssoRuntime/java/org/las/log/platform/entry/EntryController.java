@@ -36,11 +36,14 @@ public final class EntryController {
     public ResponseEntity<ApiResponse<PlatformEntryService.Inspect>> inspect(@RequestBody InvitationToken body,HttpServletRequest request,Authentication auth) {
         return response(request,service.inspect(actor(request,auth),body.token(),RequestIdFilter.requestId(request)));
     }
-    @PostMapping("/api/v1/invitations/redeem")
-    public ResponseEntity<ApiResponse<PlatformEntryService.Redeemed>> redeem(@RequestBody JsonNode body,HttpServletRequest request,Authentication auth) {
-        if(body==null || !body.isObject() || !body.has("token") || !body.get("token").isString() || !body.has("confirmed") || !body.get("confirmed").isBoolean())invalid();for(var field:body.properties())if(!java.util.Set.of("token","confirmed","serverConsents").contains(field.getKey()))invalid();var consents=new java.util.ArrayList<MemberInvitationOwner.Consent>();
+    @PostMapping(path="/api/v1/invitations/redeem",consumes="application/json")
+    public ResponseEntity<ApiResponse<PlatformEntryService.Redeemed>> redeem(HttpServletRequest request,Authentication auth) {
+        if(request.getQueryString()!=null)invalid();
+        JsonNode body=org.las.log.api.BoundedBrowserJson.read(request,8192);
+        if(body==null || !body.isObject() || !body.has("token") || !body.get("token").isString() || !body.has("confirmed") || !body.get("confirmed").isBoolean())invalid();for(var field:body.properties())if(!java.util.Set.of("token","confirmed","serverConsents","qq").contains(field.getKey()))invalid();var consents=new java.util.ArrayList<MemberInvitationOwner.Consent>();
         if(body.has("serverConsents")){var rows=body.get("serverConsents");if(!rows.isArray() || rows.size()>10)invalid();for(var row:rows){if(!row.isObject() || row.size()!=4 || !row.has("serverId") || !row.has("rulesId") || !row.has("rulesVersion") || !row.has("serverRevision"))invalid();consents.add(new MemberInvitationOwner.Consent(uuid(row.get("serverId")),uuid(row.get("rulesId")),version(row.get("rulesVersion"),true),version(row.get("serverRevision"),false)));}}
-        return response(request,service.redeem(actor(request,auth),body.get("token").stringValue(),body.get("confirmed").booleanValue(),List.copyOf(consents),RequestIdFilter.requestId(request)));
+        if(body.has("qq") && !body.get("qq").isString())invalid();
+        return response(request,service.redeem(actor(request,auth),body.get("token").stringValue(),body.get("confirmed").booleanValue(),List.copyOf(consents),body.has("qq")?body.get("qq").stringValue():null,RequestIdFilter.requestId(request)));
     }
     @PostMapping("/api/v1/admin/invitations")
     public ResponseEntity<ApiResponse<PlatformEntryService.Issued>> issue(@RequestBody JsonNode body,@RequestHeader("Idempotency-Key") String key,

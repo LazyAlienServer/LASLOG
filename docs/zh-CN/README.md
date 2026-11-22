@@ -1,6 +1,6 @@
 # LAS LOG V1 需求与领域设计（中文版）
 
-**当前后端交付——V70：**先读[交付入口](../backend-delivery/README.md)、[浏览器 JSON 接入指南](../backend-delivery/openapi-v70.zh-CN.md)、[OpenAPI 规范](../backend-delivery/openapi-v70.json)及[当前全量路由索引](../backend-delivery/controller-routes-v70.json)。下方各里程碑仅保留当时的证据范围。
+**当前后端源码契约——V71：**参见[交付入口](../backend-delivery/README.md)、[浏览器 API 指南](../backend-delivery/openapi-v70.zh-CN.md)、[OpenAPI 规范](../backend-delivery/openapi-v71.json)与[全量路由索引](../backend-delivery/controller-routes-v71.json)。本次增量见[资料契约](w05-profile-contract.md)；旧证据保持历史范围。
 
 ## T10/T11合同变更记录——2026-11-08
 

@@ -12,7 +12,7 @@ async function identity(page: Page, admin: boolean) {
 }
 test('scoped invitation displays all immutable grant metadata and never redeems on inspection', async ({ page }) => {
   await identity(page, false); let commands = 0
-  await page.route('**/api/v1/invitations/inspect', route => route.fulfill({ json: { data: { invitationId: id, kind: 'SCOPED_VISITOR', state: 'ACTIVE', expiresAt: '2026-12-31T00:00:00Z', remaining: 2, alreadyRedeemed: false, alreadyMember: false, grants: [{ capability: 'poll.read', scopeType: 'POLL', scopeId: resource, expiresAt: '2027-01-31T00:00:00Z' }] } } }))
+  await page.route('**/api/v1/invitations/inspect', route => route.fulfill({ json: { data: { invitationId: id, kind: 'SCOPED_VISITOR', state: 'ACTIVE', expiresAt: '2026-12-31T00:00:00Z', remaining: 2, alreadyRedeemed: false, alreadyMember: false, qqRequired: false, grants: [{ capability: 'poll.read', scopeType: 'POLL', scopeId: resource, expiresAt: '2027-01-31T00:00:00Z' }] } } }))
   await page.route('**/api/v1/invitations/redeem', route => { commands++; expect(route.request().postDataJSON()).toEqual({ token, confirmed: true }); return route.fulfill({ json: { data: { invitationId: id, relationship: 'VISITOR', redeemedAt: '2026-10-13T00:00:00Z', repeated: true } } }) })
   await page.goto('/onboarding'); await page.getByLabel('邀请凭据', { exact: true }).fill(token); await page.getByRole('button', { name: '检查邀请', exact: true }).click()
   await expect(page.getByText('附带资源授权的访客链接', { exact: false })).toBeVisible(); await expect(page.getByText(`POLL / ${resource}`, { exact: false })).toBeVisible(); await expect(page.getByText('2027-01-31T00:00:00Z', { exact: false })).toBeVisible()

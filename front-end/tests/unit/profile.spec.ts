@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeOwnProfile, normalizeProfileText, profileEtag } from '../../app/utils/profile'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
-const base = { principalId: id, displayName: null, bio: null, enteredAt: '2026-10-13T00:00:00Z', updatedAt: null, revision: '0' }
+const base = { principalId: id, displayName: null, bio: null, enteredAt: '2026-10-13T00:00:00Z', updatedAt: null, revision: '0', hasAvatar: false, qq: null, qqRequired: true }
 const response = () => new Response(null, { headers: { ETag: '"v0"' } })
 describe('own profile fields are local plain text and exact versions', () => {
   it('decodes the stable versioned response and rejects identity-shaped data', () => {

@@ -8,7 +8,7 @@
 
 显式invite兑换建principal/profile/visitor-member，login/callback/state/inspect/UUID不建authority。[W05-F](w05-profile-contract.md)现提供本人displayName/bio，SSOusername仍独立session展示。
 
-- MEMBER_INVITATION：容量1/单人，本人确认建立或将同profile visitor升级member；已有member不占名额。
+- MEMBER_INVITATION：容量 1/单人，本人确认以有效 QQ 建立成员关系或将现有访客升级；已有成员不占名额且不被要求重新填 QQ。
 - BASIC_VISITOR：有限访客link，**无附加资源权限**，首次visitor、既有visitor/member不变。基础preset snapshot，不是新role/任意permission。
 
 仅当前SSO允许/无平台暂停/active member+active Platform Administrator可签发、查看管理metadata、撤销，沿platform.invitation.manage；恢复/scopedadmin/Tokenclaim不授。兑换不建admin，无runtime seed/default credential/手改role tool/fixturegrant。
@@ -32,8 +32,8 @@ onboarding启用后初始/reauth callback成功前pin service_access_epoch，ses
 | 路由 | 输入/结果 |
 | --- | --- |
 | GET /api/v1/entry-state | own `{relationship:UNENTERED|VISITOR|MEMBER,principalId,administrator,revision}`，未入站nullID/revision/falseadmin |
-| POST invitations/inspect | `{token}`→安全reference/kind/state/deadline/remaining/alreadyRedeemed/alreadyMember，无其他target/redeemer身份 |
-| POST invitations/redeem | `{token,confirmed:true}`→invitationId/relationship/redeemedAt/repeated；原receipt回放，已有member no-op nulltime |
+| POST invitations/inspect | `{token}`→安全引用/类型/状态/期限/余量/alreadyRedeemed/alreadyMember 和 `qqRequired`（是否需要输入新号码），不返回目标身份或 QQ。 |
+| POST invitations/redeem | `{token,confirmed:true,qq?}`（适用时另带服务器规则确认）；仅成员邀请可传 5–12 位、首位非 0 的 ASCII 数字字符串。返回原回执或本次 invitationId/relationship/redeemedAt/repeated 及适用的权益引用；已有成员 no-op 时间为 null。 |
 | POST admin/invitations | kind/targetPrincipalId?/maxRedemptions?/lifetimeDays?+Idempotency-Key，admin only；id/expiry/token/repeated，默认1/7d |
 | GET admin/invitations/{id} | admin safemetadata/effectivestate，无rawsecret |
 | POST admin/invitations/{id}/revoke | admin204、已revoke重复可成功，已生成关系保留 |
@@ -53,6 +53,8 @@ bearer为invitationUUID＋256bit base64url随机，DB keyId+独立域HMACSHA256�
 issue按当前admin+operationkey串行，24h fingerprint kind/target/capacity/lifetime；先重授权，再repeat safe metadata **token:null**，秘密只首次、不存receipt。冲突/expiredkey拒绝、保留键不误新建。首次response丢失查reference/revoke再显式新request。UI同key手动retry/明确新签发，无自动mutation。
 
 redeem锁invitation→principal、target/account/platform/expiry/capacity，missingprofile或promote、unique receipt/counter/audit/outbox同commit，失败全回滚；sameactor一次/finalplace只有一人。revoke与兑换串行，不撤已有关系。
+
+实际成为成员时，新填或复用已保存的有效 QQ 在同一兑换事务检查。必需号码缺失或无效，不更改关系、权益或名额。界面仅按检查返回的 `qqRequired` 提示；号码不进入检查、回执、审计、邀请凭据或通知。旧成员提示与私人联系方式自助编辑见[资料契约](w05-profile-contract.md)。
 
 成功/management保留两日历年，service denial/failure/unavailable90d；audit DB update/delete trigger append-only，stable actor/action/target/requestid/time/reason/before-after，无bearer/credential/body。受控purge/incidenthold/admin auditview/bootstrap OS双证据未交付，trigger不代表永久保留。
 

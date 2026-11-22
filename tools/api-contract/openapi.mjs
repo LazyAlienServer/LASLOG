@@ -7,6 +7,12 @@ const docs = new URL('../../docs/backend-delivery/', import.meta.url);
 const methods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
 const placeholders = /\{([^{}]+)\}/g;
 const normalize = path => path.replaceAll(placeholders, '{}');
+// No other non-JSON transports are included in this typed contract.
+const avatarTransfers = new Map([
+  ['GET /api/v1/me/profile/avatar', 'binary-download'],
+  ['PUT /api/v1/me/profile/avatar', 'binary-upload'],
+  ['GET /api/v1/profiles/{principalId}/avatar', 'binary-download'],
+]);
 
 function concretePaths(path) {
   // The only constrained Spring templates are the two project assignment families.
@@ -34,7 +40,7 @@ function checkCoverage(spec, index) {
   const eligible = new Map();
   const uncovered = new Set();
   for (const route of [...index.routes, ...index.protocolRoutes]) {
-    if (!route.typedEligible) continue;
+    if (!route.typedEligible && avatarTransfers.get(`${route.method} ${route.path}`) !== route.transport) continue;
     for (const path of concretePaths(route.path)) {
       const label = `${route.method} ${path}`;
       const key = `${route.method} ${normalize(path)}`;
@@ -54,7 +60,7 @@ function checkCoverage(spec, index) {
       if (!methods.has(method)) continue;
       const label = `${method.toUpperCase()} ${path}`;
       const route = eligible.get(`${method.toUpperCase()} ${normalize(path)}`);
-      if (!route) throw new Error(`Operation is not an eligible browser JSON route: ${label}`);
+      if (!route) throw new Error(`Operation is not an eligible browser JSON or private avatar route: ${label}`);
       if (!uncovered.delete(route)) throw new Error(`Duplicate normalized operation: ${label}`);
       if (typeof op.operationId !== 'string' || !op.operationId || operationIds.has(op.operationId)) {
         throw new Error(`Missing or duplicate operationId: ${label}`);
@@ -93,10 +99,10 @@ async function main() {
   if (process.argv.length > 3 || (process.argv[2] && !process.argv[2].endsWith('.d.ts'))) {
     throw new Error('Usage: node openapi.mjs [output.d.ts]');
   }
-  const spec = JSON.parse(await readFile(new URL('openapi-v70.json', docs), 'utf8'));
-  const index = JSON.parse(await readFile(new URL('controller-routes-v70.json', docs), 'utf8'));
-  if (spec.openapi !== '3.1.0' || index.version !== 'V70' || spec.webhooks) {
-    throw new Error('Expected the V70 browser OpenAPI 3.1.0 contract without webhooks');
+  const spec = JSON.parse(await readFile(new URL('openapi-v71.json', docs), 'utf8'));
+  const index = JSON.parse(await readFile(new URL('controller-routes-v71.json', docs), 'utf8'));
+  if (spec.openapi !== '3.1.0' || index.version !== 'V71' || spec.info.version !== index.version || spec.webhooks) {
+    throw new Error('Expected the V71 browser OpenAPI 3.1.0 contract without webhooks');
   }
   checkReferenceScope(spec);
   const parsed = await SwaggerParser.validate(structuredClone(spec), { resolve: { external: false } });

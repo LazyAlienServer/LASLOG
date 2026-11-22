@@ -134,7 +134,7 @@ W09-B（2026-10-27）：[真实attempt-connection持久](w09-login-attempt-conne
 
 [W05-G](w05-visitor-assignment-contract.md)逐人`platform.visitor_access.manage`仅固定7key/exactownerscope，ordinaryadmin-pwd/reason-confirm-revision；contentadmission独立/poll.vote另read，time-owner-authority收缩先于后续use，SYSTEM expiry无人类subject。actualdomain仍absent、catalog不可用/mutationblocked非任意UUID。fullresourceenforcement待，record非member-admin-whitelist-game。
 
-[W05-F](w05-profile-contract.md)`profile.self.read/update`限当前已入站visitor/member；LASLOG可选displayName/bio纯text/strongETag-IfMatch/SSOlogin-epoch-platformgate。无otherprincipal/identity-role/public-avatar-contact，unentered-suspended-terminal-oldlogin拒。ADR0027用户定64/500codepoint。
+[资料](w05-profile-contract.md)：`profile.self.read/update` 仍是当前已入站访客和成员的本人基线。本人的展示文本、头像和联系方式写入共享强 ETag，不代改他人、不更改权限。已知主体展示另有受众：合资格成员可读显示名、纯文本简介、头像，访客看他人仅可读头像有无及字节。匿名、未入站、暂停、终态、旧登录均无资料读权。QQ 不进入展示或普通成员元数据；仅本人或具有当前 `platform.membership.manage` 且在发起登录内有近期密码的管理员可通过专门接口查阅，必须确认、给理由并提交审计。
 
 [W05-E](w05-access-governance-contract.md)成员移除`platform.membership.manage`及暂停恢复`platform.access_suspension.manage`，普通usableadmin/原loginpwd/reason-confirm/revision-impact。暂停保stored关系拒protecteduse，恢复只restriction，降级保profile撤admin+registeredcleanup同tx，lastusable保护/missing-changed残留拒绝。visitorgrant/futuregame所属，无newkey/directpromotion。
 
@@ -204,7 +204,7 @@ W02-F已知Token task绑定原issuer/client/registration、按hint/HMAC去重，
 | `project.create` | MEMBERSHIP | 否 | 是 | 是 | 需有效成员且未被禁止创建项目 |
 | `platform.invitation.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 创建、查看、撤销访客链接和成员邀请 |
 | `platform.visitor_access.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 建立、延长、缩短、移除访客分配 |
-| `platform.membership.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 成员准入/移除；升级仍要本人接受邀请 |
+| `platform.membership.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 成员准入/移除（升级仍由本人接受邀请）；可明确查阅当前合资格成员 QQ，须发起登录内近期密码、理由、确认及审计。 |
 | `platform.access_suspension.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 带理由、通知、审计地暂停/恢复平台访问 |
 | `platform.administrator.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 管理平台管理员且至少保留一名可用管理员 |
 | `platform.audit.read/export` | SYSTEM_ROLE | 否 | 否 | 是 | 查看/导出平台审计；导出需二次认证 |

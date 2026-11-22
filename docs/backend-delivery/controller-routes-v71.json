@@ -1,16 +1,16 @@
 {
-  "version": "V70",
+  "version": "V71",
   "scope": "Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 347,
+    "annotated": 354,
     "protocol": 10,
-    "total": 357,
+    "total": 364,
     "byChannel": {
-      "browser": 334,
+      "browser": 341,
       "internal": 3,
       "machine": 20
     },
-    "typedEligible": 313
+    "typedEligible": 317
   },
   "routes": [
     {
@@ -173,7 +173,7 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
-      "line": 45
+      "line": 48
     },
     {
       "method": "GET",
@@ -182,7 +182,7 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
-      "line": 71
+      "line": 74
     },
     {
       "method": "POST",
@@ -191,7 +191,21 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
-      "line": 75
+      "line": 78
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/members/{principalId}/contact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 79,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
     },
     {
       "method": "GET",
@@ -725,7 +739,12 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
-      "line": 39
+      "line": 39,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
     },
     {
       "method": "GET",
@@ -995,7 +1014,7 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
-      "line": 23
+      "line": 27
     },
     {
       "method": "PUT",
@@ -1004,7 +1023,58 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
-      "line": 25
+      "line": 29
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/me/profile/avatar",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 64,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/profile/avatar",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 46
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/profile/avatar",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 50,
+      "methodConditions": {
+        "consumes": [
+          "application/octet-stream"
+        ]
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/profile/contact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 38,
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
     },
     {
       "method": "GET",
@@ -1998,6 +2068,24 @@
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
       "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/{principalId}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 69
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/{principalId}/avatar",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "line": 75
     },
     {
       "method": "GET",

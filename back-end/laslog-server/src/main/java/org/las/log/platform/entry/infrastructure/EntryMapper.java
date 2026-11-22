@@ -29,6 +29,9 @@ public interface EntryMapper {
     boolean activeAdministrator(@Param("id") UUID id);
     int insertProfile(@Param("id") UUID id,@Param("time") Instant time,@Param("member") boolean member);
     int promote(@Param("id") UUID id);
+    boolean profileSuppressed(@Param("id") UUID id);
+    boolean hasContact(@Param("id") UUID id);
+    int saveContact(@Param("id") UUID id,@Param("qq") String qq);
     Invitation invitation(@Param("id") UUID id);
     Invitation lockInvitation(@Param("id") UUID id);
     int insertInvitation(Invitation invitation);

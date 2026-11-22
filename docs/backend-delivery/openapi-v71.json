@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "LAS LOG V70 browser JSON API",
-    "version": "V70",
-    "description": "Static, source-derived frontend wire contract. See the V70 backend delivery guide and full controller/protocol index for coverage, feature gates and non-JSON protocols. This document does not enable runtime endpoints or grant authority."
+    "title": "LAS LOG V71 browser API",
+    "version": "V71",
+    "description": "Static frontend wire contract covering browser JSON and the explicitly modeled private avatar transfers. The controller/protocol index gives declared route coverage. This document does not enable runtime endpoints or grant authority."
   },
   "security": [
     {
@@ -1846,6 +1846,27 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/admin/members/{principalId}/contact": {
+      "post": {
+        "operationId": "readMemberContact",
+        "summary": "Explicitly inspect one eligible member’s QQ",
+        "description": "Current platform.membership.manage, same-login recent password and successful minimal audit are required. The number is not included in audit, notifications or ordinary profile projections.",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "parameters": [{ "name": "principalId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Uuid" } }, { "$ref": "#/components/parameters/Origin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberContactCommand" } } } },
+        "responses": {
+          "200": { "description": "Audited no-store result", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["data"], "additionalProperties": false, "properties": { "data": { "$ref": "#/components/schemas/MemberContactView" } }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/ProfileBodyTooLarge" }, "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L79"
       }
     },
     "/api/v1/admin/notifications/status": {
@@ -5238,7 +5259,7 @@
         ],
         "operationId": "redeemPlatformInvitation",
         "summary": "Redeem an invitation token",
-        "description": "Confirm redemption explicitly. For an invitation with attached servers, supply exactly one current rules and server-revision consent per attached server. Existing successful redemptions return their original disposition. Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true.",
+        "description": "Confirm redemption explicitly. For a member transition supply QQ unless the actor already stored a valid contact; visitor invitations do not take QQ. Any attached servers require current consent. Existing successful redemptions return their original disposition without changing contact. Enabled with BFF and onboarding.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5316,6 +5337,8 @@
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
           },
+          "413": { "$ref": "#/components/responses/ProfileBodyTooLarge" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity", "description": "A member transition requires a valid existing or supplied QQ." },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -8057,7 +8080,7 @@
         ],
         "operationId": "getOwnPlatformProfile",
         "summary": "Read my platform profile",
-        "description": "Only the caller’s LASLOG presentation fields; identity and authority are not editable. Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true.",
+        "description": "The caller’s LASLOG profile, own contact and avatar presence. Identity and authority are not editable. Enabled with BFF and onboarding.",
         "parameters": [
           {
             "name": "If-None-Match",
@@ -8145,7 +8168,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L23"
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L27"
       },
       "put": {
         "tags": [
@@ -8245,13 +8268,79 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L25",
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L29",
         "security": [
           {
             "SessionCookie": [],
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/me/profile/avatar": {
+      "get": {
+        "operationId": "getOwnProfileAvatar",
+        "summary": "Read my current re-encoded avatar",
+        "responses": { "200": { "$ref": "#/components/responses/ProfileAvatarPng" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" } },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L46"
+      },
+      "put": {
+        "operationId": "replaceOwnProfileAvatar",
+        "summary": "Replace my current avatar with a bounded static PNG or JPEG input",
+        "description": "Raw octet stream, not multipart; max 2 MiB, exact declared and received length. Static PNG/JPEG, both dimensions <=2048. Stored as a clean 256x256 PNG. Exact strong own profile ETag shared with text and contact.",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }, { "$ref": "#/components/parameters/Origin" },
+          { "name": "size", "in": "query", "required": true, "schema": { "type": "integer", "minimum": 1, "maximum": 2097152 } },
+          { "name": "confirmed", "in": "query", "required": true, "schema": { "const": "true" } }],
+        "requestBody": { "required": true, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/OwnProfileChanged" }, "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" }, "413": { "$ref": "#/components/responses/ProfileBodyTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" }, "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L50"
+      },
+      "delete": {
+        "operationId": "clearOwnProfileAvatar",
+        "summary": "Explicitly clear my current avatar",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }, { "$ref": "#/components/parameters/Origin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "required": ["confirmed"], "properties": { "confirmed": { "const": true } }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/OwnProfileChanged" }, "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" }, "413": { "$ref": "#/components/responses/ProfileBodyTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" }, "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L64"
+      }
+    },
+    "/api/v1/me/profile/contact": {
+      "put": {
+        "operationId": "updateOwnProfileContact",
+        "summary": "Set, replace, or when eligible clear my QQ contact",
+        "description": "A filled current member cannot clear the required number. Unchanged values do not advance the shared profile ETag.",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }, { "$ref": "#/components/parameters/Origin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnProfileContactCommand" } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/OwnProfileChanged" }, "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" }, "413": { "$ref": "#/components/responses/ProfileBodyTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" }, "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L38"
       }
     },
     "/api/v1/me/project-creation": {
@@ -20946,6 +21035,35 @@
           "laslog.onboarding.enabled"
         ],
         "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java#L24"
+      }
+    },
+    "/api/v1/profiles/{principalId}": {
+      "get": {
+        "operationId": "getProfilePresentation",
+        "summary": "Read visible fields of one known LASLOG profile",
+        "description": "Current entered members see eligible target displayName and plain bio; an entered visitor viewing anyone else gets only hasAvatar. Never includes a target identifier or contact. Missing and unavailable targets are indistinguishable.",
+        "parameters": [{ "name": "principalId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Uuid" } }],
+        "responses": {
+          "200": { "description": "Role-limited, no-store current representation", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["data"], "additionalProperties": false, "properties": { "data": { "$ref": "#/components/schemas/ProfilePresentation" } }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L69"
+      }
+    },
+    "/api/v1/profiles/{principalId}/avatar": {
+      "get": {
+        "operationId": "getProfileAvatar",
+        "summary": "Read one eligible profile’s current avatar",
+        "description": "Requires an entered current member or visitor and an eligible known target. No public links or direct storage access.",
+        "parameters": [{ "name": "principalId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Uuid" } }],
+        "responses": { "200": { "$ref": "#/components/responses/ProfileAvatarPng" }, "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" } },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java#L75"
       }
     },
     "/api/v1/projects": {
@@ -40318,6 +40436,26 @@
       }
     },
     "responses": {
+      "OwnProfileChanged": {
+        "description": "Current versioned own profile", "headers": { "Cache-Control": { "schema": { "const": "no-store" } },
+          "ETag": { "required": true, "schema": { "type": "string", "pattern": "^\"v(0|[1-9][0-9]{0,18})\"$" } },
+          "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } } },
+        "content": { "application/json": { "schema": { "type": "object", "required": ["data"], "additionalProperties": false,
+          "properties": { "data": { "$ref": "#/components/schemas/PlatformOwnProfile" } } } } }
+      },
+      "ProfileAvatarPng": {
+        "description": "Same-origin private 256x256 PNG; no source metadata", "headers": {
+          "Content-Length": { "schema": { "type": "integer", "minimum": 1, "maximum": 327680 } },
+          "Cache-Control": { "schema": { "const": "private, no-store" } },
+          "X-Content-Type-Options": { "schema": { "const": "nosniff" } }, "Cross-Origin-Resource-Policy": { "schema": { "const": "same-origin" } }
+        }, "content": { "image/png": { "schema": { "type": "string", "format": "binary" } } }
+      },
+      "ProfileBodyTooLarge": {
+        "description": "FILE_LIMIT_EXCEEDED: profile command exceeded its bounded request length.",
+        "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["requestId", "error"],
+          "properties": { "requestId": { "$ref": "#/components/schemas/RequestId" }, "error": { "type": "object", "additionalProperties": false,
+            "required": ["code", "message"], "properties": { "code": { "const": "FILE_LIMIT_EXCEEDED" }, "message": { "type": "string" } } } } } } }
+      },
       "BadRequest": {
         "description": "Malformed request, missing or invalid required input, or a rejected query shape.",
         "content": {
@@ -46985,7 +47123,8 @@
             },
             "maxItems": 10,
             "uniqueItems": true
-          }
+          },
+          "qq": { "$ref": "#/components/schemas/ProfileQq", "writeOnly": true, "description": "Required for a new member transition only when no valid own contact exists; disallowed on visitor invitations." }
         },
         "required": [
           "token",
@@ -47140,7 +47279,8 @@
               "$ref": "#/components/schemas/PlatformInvitationMemberServerOffer"
             },
             "maxItems": 10
-          }
+          },
+          "qqRequired": { "type": "boolean", "description": "This redemption would establish membership and needs a QQ value because no valid own contact exists." }
         },
         "required": [
           "invitationId",
@@ -47151,7 +47291,8 @@
           "alreadyRedeemed",
           "alreadyMember",
           "grants",
-          "memberServers"
+          "memberServers",
+          "qqRequired"
         ],
         "allOf": [
           {
@@ -47780,7 +47921,10 @@
           },
           "revision": {
             "$ref": "#/components/schemas/DecimalVersion"
-          }
+          },
+          "hasAvatar": { "type": "boolean" },
+          "qq": { "$ref": "#/components/schemas/ProfileNullableQq" },
+          "qqRequired": { "type": "boolean", "description": "Current member policy requires a number. Legacy members without a number can still enter, use the site and edit presentation." }
         },
         "required": [
           "principalId",
@@ -47788,8 +47932,30 @@
           "bio",
           "enteredAt",
           "updatedAt",
-          "revision"
+          "revision", "hasAvatar", "qq", "qqRequired"
         ]
+      },
+      "ProfileQq": { "type": "string", "pattern": "^[1-9][0-9]{4,11}$", "description": "Self-reported ASCII QQ contact number, not verification or an account identifier. Keep private." },
+      "ProfileNullableQq": { "anyOf": [{ "$ref": "#/components/schemas/ProfileQq" }, { "type": "null" }] },
+      "OwnProfileContactCommand": {
+        "type": "object", "additionalProperties": false, "required": ["qq", "confirmed"],
+        "properties": { "qq": { "$ref": "#/components/schemas/ProfileNullableQq" }, "confirmed": { "const": true } }
+      },
+      "MemberContactCommand": {
+        "type": "object", "additionalProperties": false, "required": ["reason", "confirmed"],
+        "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 512 }, "confirmed": { "const": true } }
+      },
+      "ProfilePresentation": {
+        "oneOf": [
+          { "type": "object", "additionalProperties": false, "required": ["hasAvatar"], "properties": { "hasAvatar": { "type": "boolean" } } },
+          { "type": "object", "additionalProperties": false, "required": ["hasAvatar", "displayName", "bio"], "properties": {
+            "hasAvatar": { "type": "boolean" }, "displayName": { "type": ["string", "null"], "maxLength": 64 }, "bio": { "type": ["string", "null"], "maxLength": 500 }
+          } }
+        ]
+      },
+      "MemberContactView": {
+        "type": "object", "additionalProperties": false, "required": ["qq"],
+        "properties": { "qq": { "$ref": "#/components/schemas/ProfileNullableQq" } }
       },
       "PlatformOwnProfileCommand": {
         "type": "object",

@@ -28,7 +28,7 @@ function localApiPath(path: string) {
 export async function requestJson<T>(
   path: string,
   decode: Decoder<T>,
-  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown, csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string } } = {},
+  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string } } = {},
   fetcher: Fetcher = globalThis.fetch,
 ): Promise<T> {
   localApiPath(path)
@@ -56,14 +56,15 @@ export async function requestJson<T>(
     }
     headers.set(proof.headerName, proof.token)
   }
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+  if (options.octetStream !== undefined) headers.set('Content-Type', 'application/octet-stream')
+  else if (options.body !== undefined) headers.set('Content-Type', 'application/json')
   const signal = AbortSignal.timeout(8000)
   let response: Response
   let body: unknown
   try {
     response = await fetcher(path, {
       method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.octetStream ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
     })
     const contentType = response.headers.get('Content-Type')?.split(';')[0]?.trim()
     if (contentType === 'application/json' || contentType === 'application/problem+json') {

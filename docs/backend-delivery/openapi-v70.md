@@ -1,12 +1,12 @@
-# V70 browser JSON API
+# V71 browser API consumer guide
 
-[简体中文](openapi-v70.zh-CN.md) · [Backend delivery index](README.md) · [OpenAPI 3.1 JSON](openapi-v70.json) · [Full V70 route index](controller-routes-v70.json)
+[简体中文](openapi-v70.zh-CN.md) · [Backend delivery index](README.md) · [OpenAPI 3.1 JSON](openapi-v71.json) · [Full V71 route index](controller-routes-v71.json)
 
-Use the static OpenAPI document for browser JSON request and response types, and the current source and owning domain contract for behavior. It documents **all 321 concrete browser JSON operations**: 313 eligible route templates, including the reviewed SDK's session read, with eight additional concrete paths from the two constrained project assignment families. There are no intentionally omitted browser JSON operations. The full index records 347 annotated routes and 10 SDK/filter/health entries, including 44 entries outside this contract. `x-source` on each operation names its owning source and, for controller routes, its annotation line. `x-required-properties` lists feature gates, not grants. The V62 [`existing-controller-routes.json`](existing-controller-routes.json), its [route table](existing-controller-routes.md), and the [D03 consumer guide](existing-api-consumer-guide.md) are historical; their omissions and version statements describe that baseline, not V70. V63–V69 delta documents record the changes and evidence as issued. The V70 release archives are unchanged.
+Use static OpenAPI for browser JSON and the profile image addendum; use the source and domain contracts for behavior. `x-source` identifies the implementation and `x-required-properties` feature gates, not grants. V62's index and V63–V70 artifacts and evidence retain their historical scope.
 
 ## Frontend consumption
 
-The API boundary for the current `front-end/app` snapshot is the following set of `utils/*.ts` callers. The contract includes all of their JSON requests, including dynamic method/path branches and header-only receipt lookups. These are callsites, not a claim that every operation has a shipped UI or that current screens were exercised against V70.
+The table lists frontend callers; it does not establish a shipped UI or V71 verification for every operation.
 
 | Current JSON consumer | Utilities (under `front-end/app/utils/`, `.ts` omitted) |
 | --- | --- |
@@ -16,7 +16,7 @@ The API boundary for the current `front-end/app` snapshot is the following set o
 | Project membership and governance | `projects`, `project-history`, `project-invitations`, `project-owners`, `project-roles`, `project-settings` |
 | Minecraft and gateway | `minecraft-confirmation`, `minecraft-connections`, `offline-identity-release`, `gateways`, `game-execution` (all scope branches) |
 
-`api.ts` is the JSON transport, not a route caller. `navigation.ts` starts the login redirect; `csrf.ts` and `recent-password.ts` also submit browser forms; `audit-retention.ts` also downloads CSV. Those non-JSON calls are index-only. There are no direct API calls in the Vue files for these paths. Additional implemented JSON contract coverage includes announcement, poll and work operations (including attachment metadata and JSON investigation), project/profile/lifecycle operations, platform and scoped END, masked/restricted connection source, PREMIUM/OFFLINE release, legacy name-route governance, and gateway scopes/credential governance. Do not substitute older client fixtures for the wire contract: the existing `authorization.ts` decoder pins `t10-t11-a1`; V70 serves `t03-scoped-source-a1`. That decoder must be updated to consume V70; this documentation does not change it.
+`api.ts` handles same-origin JSON and raw avatar upload with a JSON receipt; `profile.ts` reads private PNGs. Only the profile binary addendum is represented in OpenAPI; login/password forms and audit CSV remain index-only. The authorization explanation catalog did not change in V71 and does not grant browser authority. An older decoder or fixture is not the wire contract.
 
 ## Wire rules that affect clients
 
@@ -27,10 +27,11 @@ The API boundary for the current `front-end/app` snapshot is the following set o
 - Own and platform END and identity releases can return `202` with `X-Game-Execution: ENFORCEMENT_PENDING`; some operations, notably conditional server scoped END, return **200** even when pending. Read the exact operation state/physical evidence. Logical `ENDED`, accepted/queued, `APPLIED`, `NO_ACTION`, `UNCERTAIN` and `PHYSICAL_CLOSED` are not interchangeable. A missed deadline or unavailable owner is not a promise of eventual physical closure by a fixed time. See [own END](../t03-own-minecraft-connection-end-contract.md), [platform END](../t03-platform-connection-end-contract.md), [scoped END](../t03-scoped-connection-end-contract.md), and [network source](../minecraft-network-source-contract.md).
 - V70 extends the verified SERVER suppression transaction: pending scoped actions settle as no action, claimed actions as uncertain, and existing terminal facts remain unchanged. Only that root's private links and operation/receipt bodies are erased; actor/key nonreuse and minimal immutable operation facts survive. No scoped native action is issued; existing global command and audit lifecycles are unchanged.
 - A scoped source response contains only IPv4 `/24` or IPv6 `/48`, provenance and original age/expiry (up to 90 days). Only the explicitly audited, recent-password platform investigation can disclose a full address, for up to 30 days from original age. Do not store, log, export or put it in a URL. Source does not authorize admission or prove identity, device, or current player location. Source reporting is optional; the isolated DIRECT evidence does not certify production forwarded trust.
+- V71 [profiles](../w05-profile-contract.md) use a shared strong ETag for own text, contact and avatar edits. The visitor's other-principal view omits both text keys; presentation never includes QQ. QQ appears only in own profile or explicit audited member-authority contact lookup with originating-login recent password. Never put it in URLs, logs or browser storage. Avatar uploads are raw octet-stream; successful image reads are private PNG.
 
 ## Index-only operations and why
 
-The non-typed boundary is exact: in [`controller-routes-v70.json`](controller-routes-v70.json), select `typedEligible: false` across `routes` and `protocolRoutes`; each record gives method, path, `channel` and `transport`. The categories below account for all 44 entries. They are not generic unknown JSON response types:
+Use the [V71 index](controller-routes-v71.json) to distinguish method, path, `channel` and `transport`. The avatar upload and PNG reads are a binary addendum, not JSON. The following existing categories remain outside OpenAPI rather than generic unknown JSON responses:
 
 | Count | Boundary | Owning protocol |
 | ---: | --- | --- |
@@ -47,7 +48,7 @@ From the integration worktree root, with Node 22.12+ and Python available:
 ```sh
 npm --prefix tools/api-contract ci --ignore-scripts --no-audit --no-fund
 npm --prefix tools/api-contract run check
-npm --prefix tools/api-contract run types -- /path/to/new/laslog-v70.d.ts
+npm --prefix tools/api-contract run types -- /path/to/new/laslog-v71.d.ts
 ```
 
 The type command expects a new `.d.ts` path rather than overwriting an existing file. The `check` command verifies source index freshness, OpenAPI 3.1 validity, exact positive browser JSON route coverage and TypeScript declaration generation. The [docs-only CI workflow](../../.github/workflows/api-contract.yml) runs that check on relevant changes. This repository does not ship generated declarations, Swagger UI, embedded servers, or public OpenAPI/Swagger endpoints. Type checking does not configure browser transport, validate arbitrary runtime responses, grant authority, or certify runtime deployment.

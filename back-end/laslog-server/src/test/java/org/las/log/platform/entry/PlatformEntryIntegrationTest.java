@@ -52,6 +52,7 @@ class PlatformEntryIntegrationTest {
     @BeforeEach void reset() {
         jdbc.sql("TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
                 "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_notifications,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,"
+                +"laslog.profile_avatars,laslog.profile_contacts,"
                 +"laslog.invitation_redemptions,laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,"
                 +"laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,"
                 +"laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,"
@@ -75,7 +76,7 @@ class PlatformEntryIntegrationTest {
         var invite=issue("MEMBER_INVITATION",1,null);var user=actor();
         assertThat(service.inspect(user,invite.token(),"inspect").kind()).isEqualTo("MEMBER_INVITATION");
         assertThat(service.entry(user,"entry").relationship()).isEqualTo("UNENTERED");
-        var result=service.redeem(user,invite.token(),true,"redeem");assertThat(result.relationship()).isEqualTo("MEMBER");
+        var result=service.redeem(user,invite.token(),true,java.util.List.of(),"54321","redeem");assertThat(result.relationship()).isEqualTo("MEMBER");
         assertThat(invite.invitationId().version()).isEqualTo(7);assertThat(invite.invitationId().variant()).isEqualTo(2);
         assertThat(service.entry(user,"entry").principalId().version()).isEqualTo(7);
         assertThat(service.entry(user,"entry")).extracting(PlatformEntryService.EntryState::administrator).isEqualTo(false);
@@ -86,7 +87,7 @@ class PlatformEntryIntegrationTest {
     @Test void basicVisitorHasNoExtraCapabilitiesAndMemberInvitationPromotesExistingProfile() {
         var user=actor();var basic=issue("BASIC_VISITOR",2,null);
         service.redeem(user,basic.token(),true,"visit");UUID principal=service.entry(user,"read").principalId();
-        var member=issue("MEMBER_INVITATION",1,principal);service.redeem(user,member.token(),true,"promote");
+        var member=issue("MEMBER_INVITATION",1,principal);service.redeem(user,member.token(),true,java.util.List.of(),"54321","promote");
         assertThat(service.entry(user,"read").relationship()).isEqualTo("MEMBER");
         assertThat(service.entry(user,"read").principalId()).isEqualTo(principal);assertThat(count("platform_profiles")).isEqualTo(2);
         assertThat(count("platform_administrators")).isOne();
@@ -158,11 +159,11 @@ class PlatformEntryIntegrationTest {
     @Test void auditOrOutboxFailureRollsBackProfileCapacityAndRelation() {
         var invite=issue("MEMBER_INVITATION",1,null);var user=actor();
         jdbc.sql("ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT fixture_no_notify CHECK(kind<>'INVITATION_REDEEMED')").update();
-        try{assertCode(()->service.redeem(user,invite.token(),true,"rollback"),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
+        try{assertCode(()->service.redeem(user,invite.token(),true,java.util.List.of(),"54321","rollback"),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
         finally{jdbc.sql("ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT fixture_no_notify").update();}
         assertThat(mapper.findPrincipal(user.issuer(),user.subject())).isNull();assertThat(count("invitation_redemptions")).isZero();
         assertThat(mapper.invitation(invite.invitationId()).redeemed()).isZero();
-        assertThat(service.redeem(user,invite.token(),true,"retry").relationship()).isEqualTo("MEMBER");
+        assertThat(service.redeem(user,invite.token(),true,java.util.List.of(),"54321","retry").relationship()).isEqualTo("MEMBER");
     }
     @Test void exactInvitationAndObservationExpiryAfterLockWaitCannotGrant() throws Exception {
         var invite=issue("BASIC_VISITOR",1,null);var user=actor();access.current(user.subject());
