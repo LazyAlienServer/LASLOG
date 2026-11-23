@@ -9,7 +9,11 @@ const checked = shallowRef<GatewaySummary | null>(null)
 const busy = ref(false)
 const error = ref('')
 const execution = shallowRef<ExecutionReference | null>(null)
-watch(checked, () => { execution.value = checked.value ? { kind: 'GATEWAY', reference: checked.value.gatewayId } : null })
+const endpointInspection = ref(true)
+watch(() => checked.value?.gatewayId, () => {
+  endpointInspection.value = true
+  execution.value = checked.value ? { kind: 'GATEWAY', reference: checked.value.gatewayId } : null
+})
 let live = true
 async function load() {
   if (busy.value) return
@@ -32,11 +36,13 @@ onBeforeUnmount(() => { live = false })
         <p v-if="error" role="alert">{{ error }}</p>
       </WorkspaceCard>
       <WorkspaceCard v-if="checked" title="端点绑定与执行状态" icon="activity">
-        <p>{{ checked.name }} · 已读版本 {{ checked.revision }}</p><p class="mono-value">{{ checked.serverIds.join('、') || '没有服务器范围' }}</p>
-        <GatewayEndpointPanel v-if="checked.state === 'ACTIVE'" :key="checked.gatewayId" :gateway-id="checked.gatewayId" @execution="execution = $event" />
+        <p>{{ checked.name }} · 已读版本 {{ checked.revision }}（凭据操作须另读当前详情）</p><p class="mono-value">{{ checked.serverIds.join('、') || '没有服务器范围' }}</p>
+        <GatewayCredentialPanel :key="checked.gatewayId" :gateway-id="checked.gatewayId" @inspected="checked = $event; endpointInspection = true" @invalidated="endpointInspection = false" @execution="execution = $event" />
+        <GatewayEndpointPanel v-if="checked.state === 'ACTIVE' && endpointInspection" :key="checked.gatewayId" :gateway-id="checked.gatewayId" @execution="execution = $event" />
+        <p v-else-if="!endpointInspection">凭据操作后的端点状态需重新确认。请先读取当前网关详情。</p>
         <GameExecutionState v-if="execution" :key="`${execution.reference}:${execution.initialState ?? 'unknown'}`" :checked="execution" />
       </WorkspaceCard>
-      <WorkspaceCard title="凭据管理" icon="key"><p>服务凭据仅在登记时交付一次。轮换／撤销的完整表单尚未接入本页面，历史凭据不可恢复。</p></WorkspaceCard>
+      <WorkspaceCard v-else title="凭据管理" icon="key"><p>请先选择网关并读取当前详情。新凭据仅在首次交付时显示，历史秘密不可恢复。</p></WorkspaceCard>
     </div>
   </ManagementArea>
 </template>

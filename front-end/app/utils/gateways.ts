@@ -1,6 +1,8 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
 import { withExecution } from './game-execution'
+import { profileEtag } from './profile'
+import { normalizeServerText } from './servers'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export interface GatewaySummary { gatewayId: string, name: string, state: 'ACTIVE' | 'REVOKED', revision: string, serverIds: string[] }
 export function fetchGateways() {
@@ -38,3 +40,38 @@ export async function createGateway(name: string, reason: string, key: string) {
     return { gatewayId: value.gatewayId, credential: value.credential as string | null, repeated: value.repeated }
   }), { method: 'POST', csrf: await fetchProof(), headers: { 'Idempotency-Key': key }, body: { name, reason, confirmed: true } })
 }
+
+export interface GatewayDetail extends GatewaySummary { credentialGeneration: string }
+export interface GatewayIssued { gatewayId: string, revision: string, credentialGeneration: string, credential: string | null, repeated: boolean }
+const decimal = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
+
+function gatewayPath(id: string) {
+  if (!uuid.test(id)) throw new Error('Invalid gateway')
+  return `/api/v1/admin/gateways/${id}`
+}
+
+export function fetchGatewayDetail(id: string) {
+  return requestJson(gatewayPath(id), (value, response): GatewayDetail => {
+    if (!isRecord(value) || value.gatewayId !== id || typeof value.name !== 'string' || normalizeServerText(value.name, 64, true, false) !== value.name || (value.state !== 'ACTIVE' && value.state !== 'REVOKED') || !decimal(value.revision) || !decimal(value.credentialGeneration) || value.credentialGeneration === '0' || !Array.isArray(value.serverIds) || value.serverIds.length > 100 || value.serverIds.some(server => typeof server !== 'string' || !uuid.test(server)) || new Set(value.serverIds).size !== value.serverIds.length || (value.state === 'REVOKED' && value.serverIds.length) || response?.headers.get('ETag') !== profileEtag(value.revision)) throw new Error('Invalid current gateway detail')
+    return { gatewayId: id, name: value.name, state: value.state, revision: value.revision, credentialGeneration: value.credentialGeneration, serverIds: value.serverIds as string[] }
+  })
+}
+
+async function changeGatewayCredential(checked: GatewayDetail, action: 'ROTATE' | 'REVOKE', reason: string, key: string) {
+  const path = gatewayPath(checked.gatewayId)
+  if (checked.state !== 'ACTIVE' || !decimal(checked.credentialGeneration) || checked.credentialGeneration === '0') throw new Error('Invalid gateway inspection')
+  const expected = profileEtag(checked.revision)
+  const rotate = action === 'ROTATE'
+  const body = { reason: normalizeServerText(reason, 512, true, false)!, confirmed: true }
+  return requestJson(`${path}/${rotate ? 'credentials/rotate' : 'revoke'}`, decodeEnvelope(withExecution((value): GatewayIssued => {
+    if (!isRecord(value) || value.gatewayId !== checked.gatewayId || !decimal(value.revision) || BigInt(value.revision) !== BigInt(checked.revision) + 1n || !decimal(value.credentialGeneration) || BigInt(value.credentialGeneration) !== BigInt(checked.credentialGeneration) + (rotate ? 1n : 0n) || typeof value.repeated !== 'boolean') throw new Error('Invalid gateway mutation receipt')
+    if (!rotate || value.repeated) {
+      if (value.credential !== null) throw new Error('Unexpected replay or revoke secret')
+    }
+    else if (typeof value.credential !== 'string' || !new RegExp(`^${checked.gatewayId}\\.[A-Za-z0-9_-]{43}$`).test(value.credential)) throw new Error('Invalid replacement credential')
+    return { gatewayId: checked.gatewayId, revision: value.revision, credentialGeneration: value.credentialGeneration, credential: value.credential as string | null, repeated: value.repeated }
+  })), { method: 'POST', csrf: await fetchProof(), headers: { 'If-Match': expected, 'Idempotency-Key': key }, body })
+}
+
+export function rotateGatewayCredential(checked: GatewayDetail, reason: string, key: string) { return changeGatewayCredential(checked, 'ROTATE', reason, key) }
+export function revokeGateway(checked: GatewayDetail, reason: string, key: string) { return changeGatewayCredential(checked, 'REVOKE', reason, key) }
