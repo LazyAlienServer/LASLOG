@@ -11,7 +11,7 @@
 |  | [保护会话并确认 Minecraft 身份](account/security-and-minecraft.md) |
 | 服务器 | [玩家查看规则、申请、续期与申诉](servers/player-access.md) |
 |  | [管理服务器并审核准入](servers/manage-servers.md) |
-| 协作 | [选择协作流程（仅 API）](collaboration/use-collaboration.md) |
+| 协作 | [选择协作流程](collaboration/use-collaboration.md) |
 |  | [管理项目](collaboration/manage-projects.md) |
 |  | [发布作品并管理私有附件](collaboration/publish-works.md) |
 |  | [发布公告](collaboration/publish-announcements.md) |

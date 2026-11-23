@@ -11,7 +11,7 @@ Choose a guide by task. Guides distinguish visible pages in the V71 source check
 |  | [Secure your browser login and confirm Minecraft](account/security-and-minecraft.md) |
 | Servers | [Read rules, apply, renew and appeal as a player](servers/player-access.md) |
 |  | [Manage servers and moderate access](servers/manage-servers.md) |
-| Collaboration | [Choose a collaboration workflow (API-only)](collaboration/use-collaboration.md) |
+| Collaboration | [Choose a collaboration workflow](collaboration/use-collaboration.md) |
 |  | [Manage a project](collaboration/manage-projects.md) |
 |  | [Publish works and manage private files](collaboration/publish-works.md) |
 |  | [Publish announcements](collaboration/publish-announcements.md) |

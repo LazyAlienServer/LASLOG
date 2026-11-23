@@ -2,7 +2,17 @@
 
 [English](../../collaboration/manage-projects.md) · [协作概览](use-collaboration.md)
 
-当前 Web 应用的项目操作仅通过 API 提供。使用获准的客户端和本人当前 LAS LOG 会话。除受创建限制者外，活跃平台成员可创建项目；访客不能创建或加入项目。
+使用本人当前 LAS LOG 会话。除受限制者外，活跃平台成员可创建项目；访客不能创建或加入项目，只能在准入和授权均支持时读取对应内容。
+
+## 在网页操作
+
+1. 打开 `/projects` 的项目页，选择关系筛选及读取第一页；按需明确读取下一页。当前清单仅给出标识和状态；打开确切项目查看当前允许的资料。
+2. 选择建立新协作项目，先检查本人创建资格，再填写名称和可选简介并确认。收到成功回执后保留项目标识；冲突、拒绝或未知时先重读，不反复提交。
+3. `/me/projects` 用于本人的定向邀请；明确查看并接受或拒绝。`/manage/projects` 中先选项目并明确读取治理与当前权限，再进入有权访问的成员、角色、负责人或生命周期面板。可见不等于可写；查看目前状态和版本，按面板要求明确确认。不允许时不能用平台干预替代普通权限。
+
+若需登录或近期密码验证，认证后返回工作台（`/workspace`）。请重新打开项目页，明确选择项目并重新核对当前版本与权限；页面不会保存或自动重放待处理操作。
+
+## 通过 API 接入
 
 1. 先读 `GET /api/v1/me/project-creation`，符合条件时通过 `POST /api/v1/projects` 创建，并保存返回的项目 ID。已有项目可按权限读取 `GET /api/v1/projects/{project}` 及其 `/authority`、`/governance` 视图。
 2. 有权管理者通过 `POST /api/v1/projects/{project}/member-invitations` 邀请成员。受邀者通过 `GET /api/v1/me/project-invitations` 查看，再通过 `POST /api/v1/me/project-invitations/{invitation}/response` 明确回复。通过项目成员视图确认结果；待处理邀请不是成员关系。

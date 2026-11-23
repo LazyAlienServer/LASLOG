@@ -1,8 +1,8 @@
-# Use collaboration features through the API
+# Use collaboration features
 
 [简体中文](../zh-CN/collaboration/use-collaboration.md)
 
-Projects, works, announcements and polls have backend APIs but **no collaboration workflow pages in the current web app**. A notification, visitor assignment or permission diagnostic is not a project browser, editor or ballot form. This guide is for participants and authorized resource managers working through an approved API client or with the operator of an instance that exposes the relevant backend.
+Projects have browser pages for discovery, explicit creation, invitations and current-authority governance. Works, announcements and polls remain API-only. A notification, visitor assignment or permission diagnostic is not a content editor, attachment uploader or ballot form. Use an approved client for API-only tasks.
 
 ## Before you begin
 
