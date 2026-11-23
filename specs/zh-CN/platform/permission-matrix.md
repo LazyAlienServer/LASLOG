@@ -1,0 +1,231 @@
+# LAS LOG V1 权限矩阵
+
+| 已实现能力 | 来源／作用域 | 可授访客／委派 | 执行条件 |
+| --- | --- | --- | --- |
+| `platform.gateway.manage` | SYSTEM_ROLE／PLATFORM_ADMIN／PLATFORM | 否／否 | 当前平台管理员；mutation原登录近期密码、理由确认、版本与幂等；service身份不能治理自己 |
+
+## 判定模型
+
+下表定义业务权限，不代表接口已开放。[授权目录契约](authorization-catalog-contract.md)说明判定解释，[V71 后端 API 入口](../../api/README.md)列出接口及运行门槛。解释只给候选来源、已验证版本和复查期限，不是可复用的 ALLOW。查看他人解释须当前 `platform.authorization.explain`，并保留最小 90 天访问审计，不披露私文、会话或密码证据。
+
+- **登录与二次认证。** 身份、会话、SSO／管理员令牌、CSRF 证明、导航、ID、版本、游标和回执均不能替代当前业务授权。[BFF](../web-security/bff-runtime-contract.md)、[SSO 屏障](../web-security/sso-security-fence-contract.md)和[安全状态保管](../web-security/security-state-contract.md)须独立检查。二次认证使用[发起登录内的近期 SSO 密码证据](../web-security/password-evidence-contract.md)，从认证时起最多 15 分钟，刷新令牌不重计时；V1 不要求 MFA（[ADR-0023](../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)）。初期业务进程重启终止旧本地登录及近期密码证据（[ADR-0024](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)）。未知 epoch 阻断签发者，直到显式新鲜对账；相同事实替换也不能复用旧 ALLOW。sid 退出不等于账号资格或游戏连接结束。[SSO 对账](../web-security/sso-reconciliation-contract.md)是内部操作，仅普通平台管理员可查汇总状态，不披露主体或凭据。本地拒绝不以远端令牌撤销回执或已延期的历史刷新令牌补偿为条件。
+- **准入、资料与通知。** [邀请兑换](entry-invitation-contract.md)只建立本人接受的关系。[作用域邀请](scoped-invitation-contract.md)经明确接受应用封存分配，不授访客管理权；重放不续期，链接终止不撤已提交分配。[附权益成员邀请](../servers/member-invitation-entitlements-contract.md)只允许用途限定的当前规则预览；签发须发起登录内近期密码、理由、确认及已检查的服务器版本，兑换以独立来源保留签发和本人同意归因。[管理员治理](administrator-governance-contract.md)和[访问治理](access-governance-contract.md)保护最后一名可用管理员；降级原子撤销角色并清理依赖，暂停保留关系，恢复只解除限制。[本人资料](profile-contract.md)文本、头像及联系方式共享强 ETag，不可代改。合资格成员可看他人显示名、简介及头像，访客看他人仅有头像状态或字节；匿名、未入站、暂停、终态或旧登录无资料读权。QQ 不进入展示或普通成员元数据。[通知](notification-contract.md)限收件人，GET 不确认，其他收件人的 ID 返回 404；管理汇总不授收件箱权，[普通提醒](../servers/whitelist-reminders-contract.md)开关不影响安全或生命周期通知。
+- **Minecraft 人员操作。** [连接历史](../minecraft-gateway/human-connections-contract.md)按存储的已确认归属或精确本服关联读取，包括合资格的归档保留历史；已知主体查找仅限活动服务器既有 GRANT 用途，不是全站目录。[本人 END](../minecraft-gateway/own-minecraft-connection-end-contract.md)用 `session.self.manage` 结束存储归本人的一条已确认连接，核当前登录、SSO、epoch、资料、Origin／CSRF、已检查版本、确认、幂等键、必需审计及精确操作与指令映射，无额外密码。[平台 END](../minecraft-gateway/platform-connection-end-contract.md)用不可委派的 `platform.minecraft_connection.manage`（`SYSTEM_ROLE`／`PLATFORM`／`PLATFORM_ADMIN`）有界检查选定网关的已确认历史或执行单条全局 END，写入与重放须发起登录内近期密码、理由、确认、版本、幂等键及当前角色；GET 不加密码。可用性取决于实际准入、网关与执行服务。[作用域 END](../minecraft-gateway/scoped-connection-end-contract.md)用不可委派的 `server.session.end`，只对执行时仍在管理服的同一次原生到达生效，须理由、确认、当前版本、幂等键及近期密码；未知、别处或已换代均不动作，不回退全局 END。`server.session.read` 只见关联掩码来源；[完整未到期来源](../minecraft-gateway/minecraft-network-source-contract.md)另用不可委派的 `platform.minecraft_source.investigate`（`SYSTEM_ROLE`／`PLATFORM`／`PLATFORM_ADMIN`），须发起登录内近期密码、理由、确认及必需审计。均不授批量 END、管理员绑定或 SSO 治理权。
+- **网关归属。** 每台网关仅一个当前[凭据](../minecraft-gateway/gateway-service-credentials-contract.md)，替换立即停用旧键。[端点发现](../minecraft-gateway/gateway-endpoints-contract.md)仅见网关自身 Velocity 目标，不等于业务绑定；私有元数据和端点绑定用 `platform.gateway.manage`，变更须发起登录内近期密码、理由、确认及端点版本，服务器管理员不能绑定。[尝试与连接](../minecraft-gateway/login-attempt-connection-contract.md)、[浏览器确认](../minecraft-gateway/minecraft-browser-confirmation-contract.md)和[直接准入](../minecraft-gateway/direct-minecraft-admission-contract.md)是独立检查：原生结果不等于绑定，确认不等于资格或目标准入；ALLOW／重放仍核当前 SSO、绑定、分支、作用域、服务器、封禁和支持。[旧式重试窗口](../minecraft-gateway/legacy-retry-window-contract.md)仅复用已认证的精确原生结果，另核当前时间、进程、尝试及名称头；未知、关闭、陈旧、UUID_HINT 或已有路由不打开窗口。原事实／绝对期限不重放成新权。安全 END、界面导航、配置映射或[插件请求](../minecraft-gateway/configured-plugin-entry-contract.md)不授予权限。
+- **缩权不等于物理回执。** [执行](../minecraft-gateway/gateway-execution-command-contract.md)和[原生关闭](../minecraft-gateway/native-closure-recovery-contract.md)核当前服务主体及精确归属，无须已撤目标作用域；日志重放只恢复已观察的历史关闭。[人工执行检查](../minecraft-gateway/game-reduction-reporting-contract.md)重新检查当前调用方权限，不授准入或披露原始连接。内部绑定／SSO 失效可汇入主体状态，不授 SSO 写权限。[自然到期](../minecraft-gateway/natural-expiry-contract.md)属于系统操作，剩余独立来源仍可支持游戏。到达、permit、数据库检查及待执行指令不证明物理实施；[ADR-0006](../adr/0006-apply-authorization-reductions-before-success.md)要求相应屏障和物理证据。失联时已建立游戏与新准入分别处理，不承诺有限物理执行时限（[ADR-0037](../adr/0037-preserve-established-gameplay-during-laslog-outages.md)）。
+- **服务器与白名单。** 见[服务器管理](../servers/server-management-contract.md)、[规则](../servers/rules-acceptance-contract.md)、[白名单](../servers/whitelist-management.md)及[访客资格](../servers/visitor-qualification-contract.md)。创建及角色变更须发起登录内近期密码，普通配置及本人确认规则不加密码；规则换版不取消既有白名单。初次申请须无有效权益，说明最多 2,000 码点；普通审核不加密码，拒绝及自审通过必填理由，首个终态有效。[独立来源](../servers/multiple-entitlements-contract.md)保各自期限依赖，续期到期前延长原记录，自然到期后新建；移除／放弃同时关闭所附续期，不新增续期冷却。最后访客支持丧失时结束依赖权益并关闭待审访客申请，不新增冷却；成员变化不改来源或独立访客支持及封禁。当前[封禁](../servers/ban-appeal-contract.md)阻提交、批准、直接授予和延长，冷却豁免不能绕过；设封禁拒绝确切待审初次申请及续期。[归档与恢复](../servers/server-archive-contract.md)关闭待审申请无新冷却，恢复为 PAUSED，不复活原有权益。
+- **保留与恢复。** [服务器删除](../servers/server-deletion-contract.md)依赖独立抑制服务，hold 不改原 30 天截止。[审计导出](retention-audit-export-contract.md)仅普通平台管理员读普通元数据 CSV，最多 31 天／1,000 行／4 MiB，不含自由理由、凭据或受保护正文，先提交不可变生成证据再返回文件。[业务文字到期](business-text-retention-contract.md)只保最小元数据；只有固定系统流程可清除到期文字。[主机恢复](host-recovery-contract.md)绑定发起登录、密码及主机确认，最多一小时，不继承普通权限。安全时钟故障拒绝依赖证据的授权直至受控重启；就绪、恢复和对账回执不授权。
+- **其他所属边界。** 本人浏览器安全操作只允许当前代次的本人清单及精确本地 END，不授 SSO 结束或冒用权；清单使用用途绑定的五分钟保护游标（见[浏览器 API](../../../docs/zh-CN/integration/browser-api.md)）。[访客分配](visitor-assignment-contract.md)变更须当前普通平台管理员、发起登录内近期密码、理由、确认及版本，并由实际服务验证精确作用域。[服务器资格](../servers/visitor-qualification-contract.md)支持 `server.access.qualify`，不是独立的 `server.content.read` 路径。[项目资料](../collaboration/project-management.md)仅含必填名称（1–64 Unicode 码点）及选填摘要（最多 500），不授项目到服务器或游戏权。
+
+每次受保护操作都根据“授权主体、动作、权威目标资源、权威作用域、当前限制”重新判定。角色、成员关系、负责人关系或访客分配只提供候选权限，不能绕过 SSO/平台状态、暂停、封禁、生命周期、到期或删除等待期。默认拒绝；作用域必须由资源所属服务从权威数据推导，不能信任客户端传入。
+
+权限键只代表一个稳定业务能力，不代表某个资源实例。
+
+## 权限来源
+
+- `BASELINE`：所有可使用 LAS LOG 的已准入主体都有的自助能力，不能逐项授予/撤销；完全阻止使用应使用平台访问暂停。
+- `MEMBERSHIP`：由有效平台成员关系产生，不是可分配角色。
+- `SYSTEM_ROLE`：发布受控的系统角色。V1 只有平台管理员和按服务器固定的服务器管理员。
+- `SCOPED_ASSIGNMENT`：限定在一台服务器或一个项目的角色分配。
+- `VISITOR_ASSIGNMENT`：明确允许授予访客、带资源作用域和可选到期时间的分配。
+- `SERVICE_ASSIGNMENT`：给指定非人类服务主体的集成权限。
+
+## 平台与自助
+
+| 权限键 | 来源 | 访客 | 成员 | 平台管理员 | 边界 |
+| --- | --- | ---: | ---: | ---: | --- |
+| `profile.self.read/update` | BASELINE | 是 | 是 | 是 | 只读/改自己的 LAS LOG 资料 |
+| `notification.self.read` | BASELINE | 是 | 是 | 是 | 查看、确认自己的通知 |
+| `notification.self.preferences.update` | BASELINE | 是 | 是 | 是 | 仅修改本人全局普通白名单提醒；精确版本／确认／审计，无额外密码，不静音安全生命周期、不代改他人。 |
+| `session.self.manage` | BASELINE | 是 | 是 | 是 | 管理自己的 LAS LOG 会话和 Minecraft 连接，不管理 SSO 会话 |
+| `authorization.self.explain` | BASELINE | 是 | 是 | 是 | 解释自己的有效判定，不泄露受限证据 |
+| `platform.content.read` | MEMBERSHIP | 否 | 是 | 是 | 普通已发布平台/服务器成员受众内容；永不授予访客 |
+| `project.create` | MEMBERSHIP | 否 | 是 | 是 | 需有效成员且未被禁止创建项目 |
+| `platform.invitation.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 创建、查看、撤销访客链接和成员邀请 |
+| `platform.visitor_access.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 建立、延长、缩短、移除访客分配 |
+| `platform.membership.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 成员准入/移除（升级仍由本人接受邀请）；可明确查阅当前合资格成员 QQ，须发起登录内近期密码、理由、确认及审计。 |
+| `platform.access_suspension.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 带理由、通知、审计地暂停/恢复平台访问 |
+| `platform.administrator.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 管理平台管理员且至少保留一名可用管理员 |
+| `platform.audit.read/export` | SYSTEM_ROLE | 否 | 否 | 是 | 查看/导出平台审计；导出需二次认证 |
+| `platform.authorization.explain` | SYSTEM_ROLE | 否 | 否 | 是 | 解释他人的 LAS LOG 判定，不冒用其会话 |
+
+V1 不设置独立的邀请管理员、成员管理员或审计管理员。平台管理员继承服务器和项目业务权限，但日常介入仍须遵守理由、通知、二次认证和审计要求。Recovery Administrator 是短期主机授权，不属于本矩阵，也不能继承平台业务权力。
+
+[旧式路由治理](../minecraft-gateway/legacy-route-governance-contract.md)已实现 `minecraft.authentication_route.change`（`SYSTEM_ROLE`／`PLATFORM`／`PLATFORM_ADMIN`），只限当前平台管理员，不可委派或授予访客。浏览器接口依赖已配置 BFF、准入及网关登录，且须有实际 `OfficialNameProfiles` 服务。GET 检查当前权限，不加近期密码；CLEAR、明确 SWITCH 及原键命令重放须发起登录内 15 分钟密码证据。新变更须具体理由、确认、明确影响确认、已检查版本、幂等键及必需审计。CLEAR 清除现有路由或残留重试窗口，不等于切换到 OFFLINE；SWITCH 须已有路由并明确选择模式，两者均清残留窗口。仅影响所有大小写变体的未来旧式名称选路，UUID_HINT 独立。当前归属冲突或官方查询结果不明时拒绝。按契约保留已确认的精确连接，不踢人、不授管理员绑定 CRUD 或 SSO 权限、不转移身份、权限及存档，也没有用户申请流程。
+
+## 服务器生命周期（仅平台管理员）
+
+| 权限键 | 作用 |
+| --- | --- |
+| `server.create` | 创建受管服务器及初始配置 |
+| `server.lifecycle.archive/restore` | 均须原login近期密码／理由确认／server版本；归档关闭待审无新冷却，恢复仍PAUSED／不复活 |
+| `server.deletion.request/cancel/hold` | 仅平台管理员：归档后等待绝对30天；REQUEST／UNHOLD近期密码，CANCEL／HOLD无额外密码；全需理由确认和双版本，hold保原截止，EXECUTING不可取消，无人工执行绕过。 |
+| `server.administrator.manage` | 任命、到期或撤销指定服务器的固定服务器管理员 |
+| `platform.gateway.manage` | W09-A已实现gateway级凭据轮换／server范围管理，取代早期建议名`server.credential.rotate`，不另发布逐server credential key |
+
+删除等待期结束由受控保留流程执行，不设置人工“立即执行删除”权限。
+
+## 服务器管理员（每台服务器固定作用域）
+
+服务器管理员可管理本服务器的普通资料、规则、资源、申请入口、白名单申请/授予/延长/移除、服务器封禁/申诉、连接、公告和投票。W07-K直接授予可新增独立来源，延长／移除仅精确一条；移除后的7d新申请冷却不取消其他有效来源，主体级禁入使用封禁。成员及合资格访客来源保持独立：
+
+`server.profile.update`、`server.rules.manage`、`server.resources.manage`、`server.application_intake.manage`、`server.whitelist_application.review`、`server.whitelist_entitlement.grant/extend/remove`、`server.ban.manage`、`server.ban_appeal.review`、`server.session.read/end`、`server.audit.read`、`server.announcement.manage`、`server.poll.manage`。
+
+`server.session.read` 仅查询由本服实际 ALLOW 关联的保留连接历史（含允许查看的归档历史），不表示当前在线；关联来源只有掩码。
+
+他们不能创建/归档/删除服务器、任命管理员、轮换网关凭据或管理项目。可自审/自授予自己的白名单，但必须标记自审并审计；不能对自己施加/解除封禁或审核自己的封禁申诉，需另一名服务器管理员或平台管理员。服务器归档后普通配置、角色及白名单建立／延长停止，但封禁／解封／申诉治理与本人申诉按原限制继续，解封不覆盖归档；独立自动到期及历史读取继续，恢复不会自动开放申请入口。
+
+直接授予面向已知且当前合资格的成员或具独立有效资格的访客，须理由、确认、服务器 If-Match、幂等键，且无待审申请，不加近期密码。授予新增独立来源，不因已有有效支持而拒绝，也不改变既有来源。行政移除须发起登录内近期密码、理由、确认及精确权益版本；新增 7 天重新申请冷却，保留原审批及来源历史，并执行必需的通知及审计。
+
+直接延长 `server.whitelist_entitlement.extend` 沿用实际本服作用域或平台继承，只能操作一条精确、当前有效的定期来源，并须保持原来源资格（含访客所依赖的有效支持）。须设置更晚到期或明确无限期，并核理由、确认、权益 If-Match、当前目标资格及必需通知、审计；不加近期密码。独立的 `server.whitelist_cooldown.end` 仅限 SYSTEM_ROLE／SERVER_PLATFORM_ADMIN，**不在服务器管理员固定角色内**：须发起登录内近期密码、理由、确认、服务器 If-Match 及精确来源摘要，仅豁免已检查的来源 ID，不授白名单或绕过封禁。
+
+## 服务器参与者自助
+
+| 权限键 | 成员 | 访客 | 备注 |
+| --- | ---: | ---: | --- |
+| `minecraft.identity_link.self.manage` | 是 | 是 | 查看本人有效 PREMIUM／OFFLINE 绑定并按模式完成挑战；[OFFLINE 释放](../minecraft-gateway/offline-identity-release-contract.md)与 [PREMIUM 解绑](../minecraft-gateway/premium-identity-release-contract.md)为独立的现任归属人自助操作。变更和重放须发起登录内近期密码、已检查版本及确认，读取不加密码；OFFLINE 另须存档交接确认，PREMIUM 不接受此确认。不会仅凭相同 UUID 归属待确认连接，也不能覆盖未释放的他人绑定。 |
+| `server.relationship.self.read` | 是 | 是 | 查看自己的申请、资格、冷却、封禁、申诉及公开结果 |
+| `server.rules.self.accept` | 是 | 需独立有效`server.access.qualify` | 本人明确接受当前不可变规则，不授qualification/白名单/game；参与者展示同受众 |
+| `server.whitelist.apply` | 是 | 需 `server.access.qualify` | 还需入口开放、本人接受当前规则、无封禁/冷却或已有有效权益 |
+| `server.whitelist.renew` | 是 | 需 `server.access.qualify` | 明确本人精确来源ID版本／原资格／有效定期／30d窗口／本人currentruleack／OPEN／无待审或冷却／server版本／说明确认，无额外pwd |
+| `server.whitelist.withdraw` | 本人SUBMITTED | 本人SUBMITTED | 明确本人撤回＋checkedapplicationversion，同服24h重新申请冷却，无管理员替人撤回 |
+| `server.whitelist.surrender` | 是 | 是 | 本人精确来源版本／warning-confirm，无额外pwd或新cooldown；其他来源及旧cooldown／ban／visitorassignment仍独立 |
+| `server.ban_appeal.submit` | 是 | 是 | 本人有效ban/version/statement≤2000/confirm-key/onepending，同ban reject-withdraw7d，无额外pwd或虚构member/visitor资格 |
+
+访客白名单资格只有在至少一个匹配的 `server.access.qualify` 有效时才有效；服务器管理员只能处理已合资格的白名单业务，不能扩大访客外层范围。
+
+## Minecraft 网关服务权限
+
+ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_join_pass.issue`。浏览器owner确认及目标准入资格继续要求，不新增独立签票权限或接口；`minecraft.access.evaluate`从已存确认连接推导身份／owner，不接受请求自报人类／UUID。
+
+每台网关是仅限自己服务器的 `SERVICE_ASSIGNMENT`：
+
+`minecraft.binding_challenge.create`（创建身份绑定或离线连接确认挑战；模式和身份来自网关，创建挑战不占用或覆盖绑定）、`minecraft.access.evaluate`（请求服务器+UUID+连接的权威判定）、`minecraft.connection.report`（报告连接生命周期和最小来源信号）、`minecraft.disconnect.execute`（执行属于自己的断开指令）。服务凭据不与人类账号共享。
+
+## 项目成员与治理
+
+| 权限键 | 负责人 | 项目管理员 | 普通成员/角色 | 平台管理员 |
+| --- | --- | --- | --- | --- |
+| `project.member.manage` | 是 | 仅被委派时 | 否 | 介入 |
+| `project.member_invitation.respond` | 否 | 否 | 受邀者本人 | 否 |
+| `project.membership.leave` | 是（先退出负责人） | 是 | 是 | 否，仅本人退出 |
+| `project.profile.update` | 是 | 仅被委派时 | 否 | 介入 |
+| `project.role_assignment.manage` | 是 | 仅被委派时 | 否 | 介入 |
+| `project.role_definition.manage` | 是 | 否 | 否 | 介入 |
+| `project.administrator.manage` | 是 | 否 | 否 | 介入 |
+| `project.owner.manage` | 所有负责人一致同意 | 否 | 否 | 仅强制介入 |
+| `project.visibility.manage` | 是 | 否 | 否 | 介入 |
+| `project.visitor_admission.manage` | 是 | 否 | 否 | 介入 |
+| `project.lifecycle.archive/restore` | 是 | 否 | 否 | 介入 |
+| `project.deletion.request/cancel` | 是 | 否 | 否 | 代表负责人介入 |
+| `project.deletion.hold`、`project.suspension.manage` | 否 | 否 | 否 | 是 |
+| `project.audit.read` | 是 | 无通用审计；仅所管理资源历史 | 否 | 有界继承审阅 |
+
+项目负责人自动拥有项目内全部权限；管理员角色只能从发布时允许委派的能力中选择。普通角色可被标记为管理员可分配，但项目管理员不能给自己加角色、任命同级、创建新管理员层级、转移负责人或越出项目作用域。所有角色分配可选到期，负责人不会自动到期。V1 无项目-服务器关联权限。
+
+普通成员准入仍须邀请并由当前有效平台成员接受，不能由管理者直接添加；受邀者失败不消耗或转让邀请，邀请原始有效期七天。唯一直接建立成员关系的窄例外是下述以特定唯一负责人丧失原因归档的零负责人恢复。普通成员退出结束依赖角色/管理员分配；负责人先走仅结束负责人关系的独立 owner-exit，再显式退出成员关系。普通成员移除不能悄悄改变负责人。
+
+### T09 已实现源码路径与审阅边界
+
+上表资料／创建政策现有真实已批准源码路径，未来内容所属仍不可用；当前 t09-a2 项目治理定义为：
+
+| 精确权限键 | 来源／PROJECT 路径 | 可委派 |
+|---|---|---|
+| `project.member.manage`、`project.role_assignment.manage`、`project.profile.update` | `SCOPED_ASSIGNMENT`／`PROJECT_ADMIN` | 是，仅配置后的有效管理员，不授普通角色 |
+| `project.member_invitation.respond`、`project.membership.leave` | `BASELINE`／`PROJECT_SELF` | 否，仅本人精确目标/关系 |
+| `project.role_definition.manage`、`project.administrator.manage`、`project.owner.manage`、`project.visibility.manage`、`project.visitor_admission.manage`、`project.lifecycle.archive`、`project.lifecycle.restore`、`project.deletion.request`、`project.deletion.cancel` | `SCOPED_ASSIGNMENT`／`PROJECT_OWNER` | 否 |
+| `project.deletion.hold`、`project.suspension.manage` | `SYSTEM_ROLE`／`PROJECT_PLATFORM_ADMIN` | 否 |
+| `project.audit.read` | `SCOPED_ASSIGNMENT`／`PROJECT_READ`；合法平台审阅继承 `SYSTEM_ROLE` | 否 |
+
+六来源仍 BASELINE、MEMBERSHIP、SYSTEM_ROLE、SCOPED_ASSIGNMENT、VISITOR_ASSIGNMENT、SERVICE_ASSIGNMENT，保有限精确派发，不重构 enum／来源。project.content.read 保 VISITOR_ASSIGNMENT／VISITOR＋准入／生命周期。原 project.create 现 implemented=true、MEMBERSHIP／PLATFORM scope／PROJECT_CREATE path、不可委派，核有效平台成员／无有效创建限制；新增 project.profile.update implemented=true、SCOPED_ASSIGNMENT／PROJECT／PROJECT_ADMIN，仅管理员配置可委派。普通资料写另核可变／版本／If-Match／key；平台只审阅须显式 PUT /platform/projects/{p}/interventions/profile 加 context／reason，不冒充负责人，无额外近期密码。profileUpdate 来源独立 mutable；PROFILE 精确 history 须 resourceId=projectId／当前资料权限，member.manage／role_assignment.manage 不替代，不保旧／新资料文本。未来内容键不可授，解释非复用 permit。
+
+当前合资格平台管理员可无干预理由、近期密码地读取治理、成员/负责人名册、管理者邀请详情、角色定义/配置/分配、负责人提案/响应和合法业务审计/历史。读取仍核当前 SSO/登录/平台、精确项目/资源及保留期限，只披露业务 DTO，不授普通负责人/委派写权限，也不披露受保护选票、Minecraft 来源或平台安全材料。
+
+实际平台写类别走显式干预接口：成员邀请/移除、角色/管理员治理、强制负责人移除/窄恢复、可见性/准入、归档/恢复，以及代表负责人的删除请求/取消。每次要求适用 context/理由、已检查版本/确认、必需审计及负责人通知意图；目标准入/状态限制继续有效。普通退出和邀请响应仍限本人，平台不能冒充。每次负责人新增批准、强制移除、恢复任命和删除发起使用发起登录 900 秒近期密码证据，不给普通治理或读取增加统一密码门槛。
+
+普通新增负责人要求候选人是已有合资格项目成员，在项目锁及 `ownerSetVersion` 下获所有当前负责人一致同意；提案无人工到期，集合变化使旧待决同意失效。主动退出/强制移除拒绝移走最后一人。只有 `SOLE_OWNER_DELETED` 或 `SOLE_OWNER_DEMOTED` 归档且零负责人时可显式原子创建新成员记录及 `PLATFORM_INTERVENTION_REPLACEMENT` 负责人，不复活记录、不自动恢复/解除暂停/重置删除/授其他角色。
+
+项目根删除仍按原两年期限保留必需最小不可变业务审计、可见性尝试和负责人同意证据，读取逻辑到期、由既有 BUSINESS 通道清理。已删除项目审计/历史及最小墓碑仅当前平台审阅可见，不是前负责人 ACL。本源码映射不声称最终测试、浏览器、部署或整个 T09 验收通过。
+
+
+## 作品能力
+
+已批准T10/T11 catalog `t10-t11-a1`干净切换，实现/证据另见[作品合同](../collaboration/work-management.md)。六个Source保持不变，精确闭合定义不按prefix推权。
+
+| 精确键 | 来源/作用域/路径 | 委派 |
+|---|---|---|
+| work.create | MEMBERSHIP/PLATFORM/WORK_CREATE | 否，当前Member创建本人PERSONAL |
+| work.edit/publish/archive/visibility.manage/visitor_admission.manage/attribution.manage/draft.delete/deletion.request/deletion.cancel | BASELINE/WORK/WORK_OWNER | 否，个人owner；SYSTEM_ROLE只能显式干预候选 |
+| work.attribution.respond/withdraw | BASELINE/WORK/WORK_SELF | 否，精确本人请求/关系，不授一般read/manage |
+| work.deletion.hold | SYSTEM_ROLE/WORK/WORK_PLATFORM_ADMIN | 否 |
+| project.work.create/edit/publish/archive/attribution.manage/draft.delete六个精确键 | SCOPED_ASSIGNMENT/PROJECT/PROJECT_WORK | 是，ORDINARY、assignable；管理员配置亦允许 |
+| project.work.deletion.request/cancel | SCOPED_ASSIGNMENT/PROJECT/PROJECT_OWNER | 否，OWNER_RESERVED |
+| work.read | 既有VISITOR_ASSIGNMENT/WORK/VISITOR | 个人作品双门槛，不增第八访客键 |
+
+ordinary只允许六个work业务键；admin配置原member.manage/role_assignment.manage/profile.update三键加六个。未知/治理不能混入ordinary。platform.content.read仍未实现为整个内容域能力，不能以作品Member受众读取冒充全域安装。
+
+WORK解释绑定精确WORK resourceId；project.work.*绑定PROJECT resourceId=projectId，child执行另查work.projectId；PLATFORM创建无resourceId。WORK_SELF仅BASELINE；WORK_OWNER及project work owner/business路径可显式SYSTEM_ROLE干预候选，不授普通admin写旁路。所有写保CURRENT_STATE_ON_EXECUTION/OPERATION_VALIDATION/CONFIRMATION_VERSION_AUDIT，删除request另OPERATION_SPECIFIC_PASSWORD。
+
+manager-read仅edit/publish/archive/attribution.manage/draft.delete五键当前支持并集，不含create。PROJECT DRAFT精确creator仍有同项目create支持仅授read（含unpublish），不增mutable/edit/publish或UNUSED/summary/MANAGEMENT/audit/无关pending；失成员/角色/expiry及父read/暂停/删除屏障照常。署名不授read/manage。
+
+READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻结摘要，不代表每项可写；MINE为当前可读且personal owner=caller或project immutable creator=caller，加入/拥有/管理项目或署名不纳入他人作品。退出后本人创建的published仅在仍有正常受众read时留MINE；筛选只收窄，cursor绑定relationship。有用途文件随当前work read，UNUSED/summary需manager-read。读取不授权写。
+
+## 公告能力
+
+- `platform.announcement.manage`：平台管理员管理平台公告。
+- `server.announcement.manage`：该服务器服务器管理员或平台管理员管理服务器公告。
+- `project.announcement.manage`：项目负责人，或被配置委派的项目管理员管理项目公告；普通角色不能获得。
+- 成员通过 `platform.content.read` 读取普通平台/服务器公告；访客必须同时有 `announcement.read`（单条公告）或 `project.content.read`（项目公告）和对应公告/项目的访客受众准入。
+
+公告管理不授予服务器资格、投票或其他作用域权限；失去管理角色立即失权，创建者没有永久覆盖权。草稿、撤回版本和历史修订需相应审计/安全调查权限才能查看。
+
+## 投票能力
+
+- `platform.poll.manage`：平台管理员。
+- `server.poll.manage`：目标服务器服务器管理员或平台管理员。
+- `project.poll.manage`：项目负责人，或配置委派的项目管理员。
+- 成员投票资格分别来自平台成员、服务器有效资格或项目成员；管理员身份本身不产生投票资格。
+- 访客读取需要 `poll.read` + 投票访客准入；访客投票还需 `poll.vote` 且仍满足投票契约，`poll.vote` 不包含读取权。
+- 管理员遵守与普通参与者相同的结果显示时间，不能预览隐藏结果；受保护选票详情只能通过平台安全调查、二次认证、理由和不可变审计访问。
+- 决策投票通过只记录治理结论，不自动授予角色、白名单、封禁、归档、删除或结束会话。
+
+## 访客能力目录与双重门槛
+
+| 权限键 | 作用域 | 内容/资格侧门槛 |
+| --- | --- | --- |
+| `server.content.read` | 一台服务器 | 该条公告/投票受众包含访客 |
+| `project.content.read` | 一个项目 | 负责人打开项目访客准入；公告/投票还需自身受众包含访客 |
+| `work.read` | 一件个人作品 | 作品所有者打开访客准入 |
+| `announcement.read` | 一条公告 | 公告管理者把访客加入受众 |
+| `poll.read` | 一项投票 | 已发布投票的冻结受众包含访客 |
+| `poll.vote` | 一项投票 | 冻结投票契约允许访客投票，且另有读取权 |
+| `server.access.qualify` | 一台服务器 | 这是访问资格门槛，不是内容准入 |
+
+`platform.content.read` 永远不在访客链接/分配中。访客读取每次都同时检查“匹配有效分配”和“内容所有者/管理者开启准入”；任一缺失、到期、缩短、移除或关闭都立即拒绝。`poll.vote` 不包含 `poll.read`，`server.content.read` 不包含 `server.access.qualify`，资格也不包含白名单。
+
+## 审计、删除与恢复
+
+- `audit.self.read`：只能看已向自己披露且脱敏的记录。
+- `server.audit.read`：服务器管理员限本服务器；平台管理员可跨服务器。
+- `project.audit.read`：项目负责人和平台管理员；项目管理员无通用审计，只看自己管理资源历史和操作回执。
+- `platform.audit.read/export`：仅平台管理员；导出需二次认证并审计查询、理由、范围和结果。
+- `platform.security_investigation.read`：平台管理员临时读取明确授权的完整 IP、他人受保护选票关联或受限撤回内容。
+- `server/project/work.deletion.hold`：平台管理员对相应删除根设置/解除理由化 hold。
+- Recovery Administrator 只能执行受限主机恢复动作，不能读取普通业务或导出审计。
+
+### 内容受限调查实现边界——2026-11-17
+
+`platform.security_investigation.read`每次核当前有效平台Member/Administrator，不是普通内容管理或`platform.audit.read/export`。真实owner仅读取指定公告仍保留修订，或指定受保护投票principal的有界签名分页选票。每次须具体理由、明确确认、本次发起login内15分钟密码证据。正常无/过期密码证据返回`403 RECENT_AUTHENTICATION_REQUIRED`；custody/DB/session不可获取仍按原认证不可用契约处理。旧调查成功、回执或文件descriptor不产生未来披露权。
+
+历史附件使用独立JSON POST携带精确revision/理由/确认，再核同一当前权限及revision/file引用后私有流式响应；不以普通下载旁路历史权限。成功和拒绝尝试均须精确证据private不可变访问审计及配套平台审计，必需审计写失败绝不披露。过期逻辑在worker清理前已拒绝。
+
+有效CLOSED受保护投票关闭后两个UTC日历年，系统原子将最终selection迁入新随机UUID记录，不保actor、原接受时间/UUIDv7顺序或旧→新map，并毁全部可重连回执/key/fingerprint/投票audit/通知链。近期调查event不提前删：原event ID、调查actor、时间、outcome保到自身原两年期限；只在精确内部hard-cutoff context清poll/subject/自由reason及中央target/before/after关联。这是受管关联到期，不是管理员改审计；安全事件不得延长该最终关联硬期限。
+
+UTC日历年按各自锚点计算；闰日附近，较早vote审计/回执可能比final关联硬期限稍晚到期。此时不提前删原事件：只在精确受管hard-cutoff清poll/target/关系/自由reason；原actor最小receipt返回`pollId:null`且无选择/披露权，key fingerprint销毁。原actor/time/outcome及原期限保留，到自身期限才正常清，不延长protected关联，也不允许回执重建选择。
+
+**V1范围决定，2026-11-18：**任何角色均不获得事件确认/保留WRITE、手动延期或独立证据保管权限。`platform.security_investigation.read`只在既有保留和删除边界内受审计读取，不续期限、不暗留业务副本。既有server/project/work删除hold独立保留，不暂停按年龄保留到期或protected去关联。这是明确排除出V1，不是尚未实现的发布门槛；见[ADR-0031](../adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md)。
+
+
+## 跨域强制规则
+
+审计对人类管理员只追加不可改；任何主体不得冒用用户会话。平台管理员继承不绕过 SSO 拒绝、主体永久删除、平台暂停、服务器封禁、访客双门槛、投票隐私或删除等待期。权限减少必须在成功响应前生效；依赖服务故障不产生新权限，缓存过期且无法确认时受保护操作 fail closed；已建立 Minecraft 连接遵循其独立可用性规则。每个服务主体独立、限作用域、可撤销，不得获得人类管理员角色。

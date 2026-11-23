@@ -1,0 +1,43 @@
+# 会话安全与 Minecraft 身份
+
+[English](../../account/security-and-minecraft.md)
+
+## 检查当前浏览器或验证密码
+
+打开「会话与安全」（`/me/security`），检查显示的 SSO 账号。只想结束当前浏览器的 LASLOG 会话时，选择本地退出；退出 SSO 会话是另一项操作，会前往 SSO。两种操作都不是结束某条指定游戏连接的方式。
+
+1. LASLOG 敏感操作需要近期认证时，在此页或相应管理页面选择「前往 SSO 验证密码」。使用同一账号，只在 SSO 输入密码。
+2. 返回后重新检查密码状态。凭证最长有效 15 分钟，归属于发起验证的 LASLOG 登录；另一个浏览器的验证不算。这是验证而不是修改密码；要改密码请使用 SSO 服务自己的账号功能。
+3. 回到原任务，重新读取当前记录，再明确确认并提交。验证成功不会继续或自动提交原任务。凭证缺失或过期时，在同一次登录中重新验证；浏览器会话失效或服务重启后，先重新登录。
+
+## 确认从 Minecraft 发起的连接
+
+你需要当前有效且[已入站](../getting-started/join-laslog.md)的 LASLOG 账号，以及为本次游戏连接签发的有效确认链接。部分已绑定连接可能无需浏览器确认；游戏给出链接时按游戏提示操作。
+
+1. 保持游戏连接在线，在浏览器打开游戏提供的专属链接（`/minecraft-confirm`）。如有必要先登录；若页面上已没有凭据，请重新打开游戏提供的当前链接。打开页面或检查凭据都不会绑定身份。
+2. 选择「检查连接信息」，核对名称、模式、有效期和当前 LASLOG 账号，再勾选确认。
+3. 选择「明确确认这条连接」并查看结果。成功只表示该连接的身份已确认，不是目标服务器准入。返回游戏；目标服务器仍会单独检查当前策略和[服务器访问资格](../servers/player-access.md)。
+
+尚未入站时，先取得并接受独立的平台邀请。若身份归属另一个账号，请使用当前绑定者的账号；确认不会转移归属。链接已过期、已用、不可用或连接已结束时，请在游戏里为当前连接获取新链接。服务报错时先检查会话和当前链接，不要假定成功或反复提交确认。
+
+## 本人连接与解绑：仅 API
+
+当前检出的网页不提供连接清单、精确结束连接或 OFFLINE／PREMIUM 解绑控件。下列任务面向启用了 SSO 支撑的 Minecraft API 的部署及有权限的 API 调用方，不是安全页面上的步骤。写操作使用有效登录，并遵守 API 的同源和 CSRF 保护。
+
+| 任务 | 先检查，再执行 |
+| --- | --- |
+| 检查本人连接 | 读取 `/api/v1/me/minecraft/connections`，再读取精确的 `/{connectionId}` 详情并保留检查到的版本。这不是其他玩家的连接列表。 |
+| 结束一条已确认连接 | 向 `/api/v1/me/minecraft/connections/{connectionId}/end` 提交已检查版本、明确确认和幂等键，无需额外验证密码。此操作不会解绑身份或结束其他会话。 |
+| 解除 OFFLINE 绑定 | 读取 `/api/v1/me/minecraft/offline-identities/{identityUuid}`，再向 `/api/v1/me/minecraft/offline-identities/{linkRef}/release` 提交已检查版本、幂等键、明确确认和存档交接确认。现有按 UUID 保存的数据不会删除或迁移；以后合法取得该离线身份的人可能访问这些存档。提交前须在发起操作的登录中验证 SSO 密码。 |
+| 解除 PREMIUM 绑定 | 读取 `/api/v1/me/minecraft/premium-identities/{identityUuid}`，再向 `/api/v1/me/minecraft/premium-identities/{linkRef}/release` 提交已检查版本、幂等键及一次明确确认。需要近期密码凭证，无需 OFFLINE 存档交接确认；不会转移 Mojang 凭据或游戏数据。 |
+
+通过返回的操作引用查询原操作状态。`ENDED` 或 `RELEASED` 是已记录的结果，执行仍可能待处理；`APPLIED` 不证明物理关闭。只有 `PHYSICAL_CLOSED` 确认该操作所涉精确连接已物理关闭；`NOT_REQUIRED` 表示无需关闭，`UNKNOWN` 表示尚未确认。若首个响应丢失，在支持时按原键查询（结束连接和 PREMIUM 解绑），或按契约显式重放完全相同的键和输入。不得用原键操作后续连接或绑定，也不能把查不到状态当作未提交的证明。版本过期时重新检查对象，再决定是否发起新命令。
+
+## 相关契约
+
+- [近期密码凭证](../../../specs/zh-CN/web-security/password-evidence-contract.md)
+- [Minecraft 浏览器确认](../../../specs/zh-CN/minecraft-gateway/minecraft-browser-confirmation-contract.md)
+- [人工连接查询](../../../specs/zh-CN/minecraft-gateway/human-connections-contract.md)
+- [结束本人连接](../../../specs/zh-CN/minecraft-gateway/own-minecraft-connection-end-contract.md)
+- [解除 OFFLINE 绑定](../../../specs/zh-CN/minecraft-gateway/offline-identity-release-contract.md)
+- [解除 PREMIUM 绑定](../../../specs/zh-CN/minecraft-gateway/premium-identity-release-contract.md)

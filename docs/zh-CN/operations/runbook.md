@@ -1,0 +1,46 @@
+# 配置和运行 LASLOG 后端
+
+[English](../../operations/runbook.md) · [后端模块](../../../back-end/laslog-server/README.md) · [备份和恢复](recovery.md)
+
+**适用人员：** 已授权的运维或接入维护者。**开始前：** 明确确切源检出、固定依赖与制品、获准目标、独立台账／WAL 证据、密钥保管和各方负责人。不要使用他人运行服务或既有私有配置。按真实环境制定部署拓扑、TLS、阈值、容量和值班办法。
+
+## 配置应用
+
+1. 选用可执行应用 JAR，而非 core 库或独立非 Web 宿主工具。BFF 在同一进程内；旧的构建开关与 `-bff.jar` 已停用。通过后端模块说明选用已审 SDK 仓库和对应启动方式。
+2. 配置业务数据库和[独立删除台账](recovery.md#配置独立台账)。在源码、静态文件和构建产物之外提供数据库及所选功能的必要配置。保留私有存储 UUID、标记及单写入者边界，使用实际的绝对私有存储根，不用共享构建目录。
+3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
+4. 检查 `/actuator/health/liveness` 和 `/actuator/health/readiness`，仅这两个健康探针公开。就绪包含数据库、时钟和私有存储，不证明备份最新性、适用提供者、容量或放行。在获准身份验证前先检查匿名会话传输及保护路径拒绝。
+
+**失败时：** 配置、身份有误或无法分清信任边界时停住。不要替换成旧环境、关闭就绪检查或扩大应用台账权限。
+
+## 隔离浏览器和 SSO 设置
+
+1. 从 SSO 所属方取得批准的专用 FIRST_PARTY 注册。使用 code/PKCE S256、`openid profile`、LASLOG 资源受众和服务端 `client_secret_basic`；源码外保管密钥、会话托管密钥及证书。真实 issuer、用户、服务器和可测试操作另行授权。
+2. 登记实际 HTTPS 来源的 `/login/oauth2/code/las-sso` 与 `/logged-out`。将签名的 `/internal/oidc/backchannel-logout` 路由到已批准可达地址。在同一浏览器来源下操作，保留 OIDC 和 `/api/v1` 路径，不能走 SPA 兜底。裸前端开发来源不是安全 OIDC 入口。
+3. 隔离环境如适用，可用仓内[本地 HTTPS 工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[SSO](../../../tools/gateway/check-local-sso.mjs)与[工作台](../../../tools/gateway/check-local-workspace.mjs)检查仅对已准备且获准的实例运行。初始业务管理员应走[宿主确认治理](../administration/platform-governance.md)，不能从 SSO 声明直接获得或靠植入用户。
+
+**成功：** 确切来源的匿名／保护／表单传输检查通过；另行获准的用户实际验证登录和同次登录的密码流程。**失败时：** 分开调查 OIDC 注册／issuer／转发、身份认证与业务拒绝，仅保留安全关联信息。匿名流程不证明真人登录、密码证据或 Minecraft 准入。
+
+## 显式在开发会话启用限定范围 END
+
+生产及未配置时仍默认关闭。仅为选定的开发会话，在工作区根的 PowerShell 中执行：
+
+~~~powershell
+& .\LASLOG\back-end\laslog-server\config\gateway-development.ps1
+~~~
+
+[开发脚本](../../../back-end/laslog-server/config/gateway-development.ps1)不会启动进程。它仅在变量未设置时给后端 `LASLOG_GATEWAY_SCOPED_END_ENABLED` 和插件 `LASLOG_SCOPED_END_ENABLED` 设置默认值；可在调用前分别将任一设置为 `false`。把两个已配置的开发进程都作为同一 Shell 的子进程启动。后端还需参照[网关执行样例](../../../back-end/laslog-server/config/gateway-execution.yml.example)审查外置 YAML，由正常 Spring 配置导入或 `--spring.config.additional-location` 加载。插件仍需要自身已审配置、网关凭据和匹配提供者。它不设置来源上报、代理或全局执行默认值，也不启用生产环境。
+
+批准的开发会话之外，未验证确切原生所有者支持独立领取和回执前保持关闭，不得转至全局 END。未证明来源和监听信任前，[来源上报](../../../back-end/laslog-server/config/minecraft-source.yml.example)独立保持关闭。设置这些开关不会验证物理断开。首次设置见[网关登记](../gateway/register-and-bind.md)。历史固定 P/Limbo/protocol 758 演练只是实验；实际进入游戏 Paper 不等于 Paper 等待／AUTO 或现代提供者已认证。
+
+## 排查就绪、状态和时钟故障
+
+1. 按当前操作者权限读 `/api/v1/admin/sso-reconciliation/status`、`/api/v1/admin/notifications/status`、`/api/v1/admin/retention/status`；执行状态按各领域特定权限。401／403／503 分别是未登录／拒绝／不可用，不是空队列，也不准冒用。仅记安全的请求 ID、错误码和时刻，不记录地址、QQ、令牌、Cookie 或私密请求响应。
+2. 区分确切操作和累计状态。202、数据库 END、FENCED、已排队或无响应时保留待执行／未知，不作物理成功报告。参见[连接管理](../gateway/manage-game-connections.md)。LASLOG 失联时保已有健康游戏会话，拒新的依赖性入服及转服；失联不承诺物理处置时限。
+3. 共享时钟故障会锁存进程就绪状态，没有热重置或自动恢复。独立确认可信 UTC，保留数据库、台账、密钥及命令，用已审配置仅重启已授权的受影响进程。检查新代次就绪，按需要重新取得登录、密码证据及挑战。不要清除高水位、放宽时差或延长旧期限。无法建立可信时间则继续隔离。
+
+## 相关契约
+
+- [BFF 运行时](../../../specs/zh-CN/web-security/bff-runtime-contract.md)、[前端边界](../../../specs/zh-CN/web-security/frontend-foundation-contract.md)、[宿主恢复](../../../specs/zh-CN/platform/host-recovery-contract.md)
+- [限定范围执行](../../../specs/zh-CN/minecraft-gateway/scoped-connection-end-contract.md)、[来源上报](../../../specs/zh-CN/minecraft-gateway/minecraft-network-source-contract.md)、[提供者边界](../../../specs/zh-CN/minecraft-gateway/configured-plugin-entry-contract.md)、[失联策略](../../../specs/zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)
+- [V71 HTTP 契约](../../../specs/zh-CN/api/README.md)、[数据生命周期](../../../specs/zh-CN/engineering/operations-and-data-lifecycle.md)

@@ -2,7 +2,7 @@
 
 Isolated, non-production comparison of jOOQ **OSS 3.21.7** and MyBatis starter **4.1.0** on Java21/Spring Boot4.1.1/Framework7.0.9/PostgreSQL18.4. This separate build uses no LASLOG application sources, production migrations, controllers, credentials or sibling SSO build. The representative schema is a disposable fixture, not a frozen domain schema.
 
-The user subsequently selected plain MyBatis under [ADR-0025](../../docs/adr/0025-use-plain-mybatis-for-domain-persistence.md). Its baseline wiring and six PostgreSQL fixture tests are now in the actual backend. This comparison remains historical selection evidence; new domain work follows the [persistence contract](../../docs/persistence-contract.md).
+The user subsequently selected plain MyBatis under [ADR-0025](../../specs/adr/0025-use-plain-mybatis-for-domain-persistence.md). Its baseline wiring and six PostgreSQL fixture tests are now in the actual backend. This comparison remains historical selection evidence; new domain work follows the [persistence contract](../../specs/engineering/persistence-contract.md).
 
 ## Run
 
@@ -40,4 +40,3 @@ No commercial Policy, audit/computed/hidden/redacted/readonly column automation,
 
 The fixture does not implement complete policy, OIDC, secure gateway registration, signed cursors, persistent idempotency receipts, retention, independent deletion suppression or physical transfer enforcement. The outbox check proves local transaction/claim behavior, not reliable external execution. There is no performance ranking, production capacity test, complete query plan study or live SSO/game acceptance.
 
-Full bilingual result: [English](../../docs/research/persistence-candidate-validation-2026-10-09.md) / [中文](../../docs/zh-CN/research/persistence-candidate-validation-2026-10-09.md).

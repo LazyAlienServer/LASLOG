@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path('back-end/laslog-server')
 JAVA = APP / 'src'
-INDEX = ROOT / 'docs/backend-delivery/controller-routes-v71.json'
+INDEX = ROOT / 'specs/api/controller-routes-v71.json'
 MAPPINGS = {'RequestMapping': None, **{
     verb.title() + 'Mapping': verb for verb in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH')
 }}
@@ -21,7 +21,7 @@ TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\
 DELIMITERS = {'(': ')', '{': '}', '[': ']'}
 BFF = (JAVA / 'ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java').as_posix()
 CONFIG = (JAVA / 'main/resources/application.yml').as_posix()
-PROTOCOL = 'docs/w04-bff-runtime-contract.md#3-routes-and-csrf'
+PROTOCOL = 'specs/web-security/bff-runtime-contract.md#3-routes-and-csrf'
 
 # Entries with application annotations are indexed by the scanner, not repeated here.
 # The fixed SDK's SecurityConfigurer installs logoutUrl("/api/auth/logout"); BFF only changes the success handler.

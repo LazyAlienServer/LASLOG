@@ -2,7 +2,7 @@
 
 Explicit one-time schema for a separate database on the existing PostgreSQL instance. It is not part of business Flyway and is never automatically initialized by the app.
 
-See [operator/recovery procedure](../../docs/server-deletion-operations.md) / [中文规程](../../docs/zh-CN/server-deletion-operations.md) and [W07-N](../../docs/w07-server-deletion-contract.md) for roles, external configuration, independent backups, replay and verification boundaries. `schema.sql` expects psql variables `ledger_id` and `ledger_role`; the runtime login must not own the schema.
+See [operator/recovery procedure](../../docs/operations/recovery.md) / [中文规程](../../docs/zh-CN/operations/recovery.md) and [W07-N](../../specs/servers/server-deletion-contract.md) for roles, external configuration, independent backups, replay and verification boundaries. `schema.sql` expects psql variables `ledger_id` and `ledger_role`; the runtime login must not own the schema.
 
 Fresh databases use **format 3** typed `roots` (`SERVER`/`PROJECT`/`WORK`/`PRINCIPAL_WORKS`) and the seven-argument `append_root`; all kinds share one existing ledger UUID and global sequence/head. Only WORK carries `owner_type` (`PERSONAL`/`PROJECT`); it is null for the other kinds. Announcement/poll descendants are reconciled through their actual parent roots, not invented independent root kinds.
 

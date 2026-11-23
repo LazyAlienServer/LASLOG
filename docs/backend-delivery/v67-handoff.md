@@ -1,7 +1,0 @@
-# V67 platform-only candidate documentation entry
-
-This doc-only increment follows the issued V66 documentation overlay; historical V63–66 evidence remains there, not rewritten. Current approved scope is platform-admin cross-server inspection and exact single selected gateway connection END, not server-manager removal/global-close or plugin authority.
-
-Start with [English owning contract](../t03-platform-connection-end-contract.md) / [中文](../zh-CN/t03-platform-connection-end-contract.md), [API/evidence delta](platform-connection-end-api-delta.md), [operations English](operations-runbook.md) / [中文运维](operations-runbook.zh-CN.md). Runtime owner requires onboarding+gateway.enabled+gateway.execution.enabled; inspect/status current platform authority, mutations/replay same initiating-login15m proof+reason+Origin/CSRF/version. Pending/accepted synthetic fact is not actual client closure. D07 authenticated player payload/trusted-proxy provenance and server-manager retain-connection seam remain open.
-
-The external canonical issuance pointer is `AI-WORKSPACES/backend-delivery-execution/V66-CANDIDATE-HANDOFF.md`; exact V67 source replay and separately issued actual evidence are linked there. This overlay supplies current consumer docs only, no raw logs/private configuration or final JAR/build/readiness; D17 remains unrun. Older increment contract hash pointers describe their issue revision; doc-only later revisions are recorded by the new documentation manifest, not substituted into historical receipts.

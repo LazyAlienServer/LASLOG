@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 
-const docs = new URL('../../docs/backend-delivery/', import.meta.url);
+const api = new URL('../../specs/api/', import.meta.url);
 const methods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
 const placeholders = /\{([^{}]+)\}/g;
 const normalize = path => path.replaceAll(placeholders, '{}');
@@ -99,8 +99,8 @@ async function main() {
   if (process.argv.length > 3 || (process.argv[2] && !process.argv[2].endsWith('.d.ts'))) {
     throw new Error('Usage: node openapi.mjs [output.d.ts]');
   }
-  const spec = JSON.parse(await readFile(new URL('openapi-v71.json', docs), 'utf8'));
-  const index = JSON.parse(await readFile(new URL('controller-routes-v71.json', docs), 'utf8'));
+  const spec = JSON.parse(await readFile(new URL('openapi-v71.json', api), 'utf8'));
+  const index = JSON.parse(await readFile(new URL('controller-routes-v71.json', api), 'utf8'));
   if (spec.openapi !== '3.1.0' || index.version !== 'V71' || spec.info.version !== index.version || spec.webhooks) {
     throw new Error('Expected the V71 browser OpenAPI 3.1.0 contract without webhooks');
   }

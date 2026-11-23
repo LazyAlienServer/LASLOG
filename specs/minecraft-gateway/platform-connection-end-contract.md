@@ -1,0 +1,45 @@
+# T03 — Platform exact gateway connection inspection and END
+
+2026-11-20. User approved platform administrators inspecting across servers/gateways and explicitly ending one exact gateway connection, with reason and initiating-login15-minute recent SSO password. V67 implements that platform subset only. Latest scoped-manager correction: “服管也是直接踢出网关，和平台管理员一样，只是只能管理本服的人”. It supersedes the earlier preserve-VC/holding recommendation; scoped effect is now conditionally ending the exact gateway connection, **not implemented**. It grants no plugin-edit authority or broader operations. [中文](../zh-CN/minecraft-gateway/platform-connection-end-contract.md).
+
+## Actual mechanism and distinct authority
+
+V67/catalog `t03-platform-a1` adds nondelegable SYSTEM_ROLE/PLATFORM_ADMIN `platform.minecraft_connection.manage`. It is not `platform.gateway.manage`, gateway Bearer authority, inherited server history or administrator impersonation of the target. Current caller SSO/epoch/local login/member/profile/active administrator is checked before/after every operation. POST and original-key replay require same initiating LASLOG login's900s password evidence; reads/status do not. Existing exact Origin/CSRF applies. V63 own END/password exemption remains unchanged.
+
+Feature is exposed only with onboarding, gateway and gateway-execution enabled; catalog ownerAvailable derives from the actual service bean, so absent prerequisites give unavailable rather than an inert advertised control route. Normal BFF configurations without this opt-in do not acquire a new bean dependency.
+
+The existing durable machine lane is reused unchanged: domain transaction ends exact stored confirmed connection and V41 CONNECTION trigger creates global END_CONNECTION for its recorded gateway/native handle. Owner long polling/monotonic floor prevents stale native work; exact native owner performs close and backend only accepts PHYSICAL_CLOSED with independently accepted closure. This **does** end the player's proxy/VC connection, not merely leave one Paper backend. No shell `/kick`, name/UUID resolution, plugin wire or target-authority change.
+
+## Bounded public API
+
+- `GET /api/v1/platform/gateways/{gateway}/minecraft/connections?limit=20&cursor=...` returns `{items,nextCursor}`. Limit1–100, keyset createdAt DESC/connectionId DESC; existing protected cursor binds purpose PLATFORM_GATEWAY_CONNECTIONS, caller/login/process/time generation, selected gateway, limit/order and original300s deadline. Unknown/duplicate query fields reject. No global fetch-all or total count.
+- `GET .../{connection}` returns one exact selected-gateway row. Row allowlist `{gatewayId,connectionId,mode,minecraftUuid,exactName,state,stateVersion,createdAt,confirmedAt,expiresAt,endedAt,physicalState,physicalClosedAt}`. Stored confirmed-attributed IDENTITY_CONFIRMED/ENDED records only, native-ended+90d logical privacy before paging; no raw source/IP, native handle, principal/SSO ID, bearer, challenge or secret. A retained record is **not** an online/current-target promise. expiresAt remains pending-confirmation deadline, not gameplay lifetime.
+- `POST .../{connection}/end`, one Idempotency-Key8–128, body exactly `{expectedRevision:"stateVersion",confirmed:true,reason:"single-line≤512codepoints"}`. Current target must be confirmed in that exact gateway and its stored native owner not already ended. Wrong gateway/missing/unreadable404; stale409 VERSION_CONFLICT; new command against ended/nonconfirmed409 STATE_CONFLICT. Malformed body/query/key/ref400. No bulk or arbitrary target UUID/name.
+- Success data `{operationRef,gatewayId,connectionId,state:"ENDED",revision,endedAt,repeated}`, X-Game-Execution202 ENFORCEMENT_PENDING or200 APPLIED. Revision exactly+1; no fake ETag. Required operation/maps/audit/receipt and END all atomic.
+- `GET /api/v1/me/minecraft/platform-connection-end-operations/{operationRef}` and `.../by-key` (one key header/no query) return original-actor/current-admin `{operationRef,gatewayId,connectionId,state,revision,endedAt,execution:{state,pendingCommands,appliedCommands},physical:{state}}`. Reads need no password; loss of admin/SSO/profile denies old receipt as well. Another current admin cannot read the original actor's operation by guessing it.
+
+Original POST key binds gateway/connection/expectedRevision/reason digest. Explicit identical replay rechecks current admin/password and returns original operation only, no new command/retargeting. Different input or expired/erased receipt409 IDEMPOTENCY_CONFLICT; unknown by-key404 is not proof no commit. No automatic POST retry. Missing required command/mapping is503, never falsely NOT_REQUIRED. One immutable mapping yields decimal0/1 counts; physical UNKNOWN until accepted exact closure, never inferred from HTTP200, DB END or APPLIED.
+
+## Atomicity, privacy and lifecycle
+
+Current SSO/login/password → exclusive platform gate → actor/key lock → exact selected stored native lock → current confirmed connection/version. Terminate this connection, its attempt/challenges only, not other same-gateway users/other gateways/new reconnects. Capture exactly one same-transaction CONNECTION source/global END with exact gateway/connection; no cumulative counters. Required audit `PLATFORM_MINECRAFT_CONNECTION_ENDED` records real admin actor/request and private free reason, retained two UTC calendar years via existing protected audit lane. Reason is **not** in gateway command/client response/operation payload/log. Machine reason remains fixed SERVER_CONNECTION_ENDED. No new notification policy is invented.
+
+V67 appends independent platform operation/key/mapping namespace and selected-gateway index, leaving V1–66 and own flow unchanged. Operation result is minimum gateway/connection/revision/time, original90d/2160h, safety-pinned while command missing/pending; APPLIED original expiry logically denies before cleanup. Key payload24h then existing BUSINESS erasure keeps actor/key nonreuse tombstone. Exact mappings survive private game-detail/root cleanup without FK to purgeable target. SHARE command lock stabilizes retention/projection against ACK. Current authority is never reconstructed from receipt or restored DB; known-old recovery cannot prove independent latestness.
+
+Owner loss/no ACK remains pending/UNKNOWN without false physical guarantee. Current network-source investigation, scoped-manager holding, global bulk controls, gateway credential/session changes, SSO/frontend/provider/real-user actions are outside this slice.
+
+## Verification boundary
+
+Fast owns approved temporary real BFF/PG/custody/machine HTTP fixture and fixed source/runtime window; no persistent feature tests or full build/D17. Actual first errors/hashes/results are separately recorded. New V67 schema warrants only a narrow meaningful66→67/known-old restore delta after public validation, not broad old suites or full-platform recovery certification.
+
+## Actual local evidence — 2026-11-20
+
+See the [stage implementation record](../implementation/minecraft-gateway/history-through-v70.md) for the executed verification and its limits. This heading is retained for historical references.
+
+## Separate scoped-manager policy and implementation
+
+Manager END has the same explicit reason/confirmation/current initiating-login≤15m password and single exact connection effect as platform END, plus current managed-server authority and an **execution-time** proof that this exact connection is still on that exact server. Already elsewhere, unknown current server, superseded transfer/command or substituted/reconnected owner means no action; late work must never kick a newer transfer or reconnect. Pending delivery, verified no-action and accepted physical closure are distinct facts. No bulk/ban/identity/qualification/save/SSO change or holding/automatic-return policy is implied.
+
+The missing protocol is a conditional scope-checked exact END, not global END_CONNECTION or current FENCE_TARGET. V67 terminalizes the selected connection before global command delivery, appropriate only for its approved platform scope. A manager path must not unconditionally END the backend connection/attempt/challenges or queue unrestricted global close before its owner-time server check can refuse. Current `GatewayExecutionService.Command/Ack` and `LoginCoordinator.execute:370–389` lack an honest conditional-no-action outcome; FENCE_TARGET can close on unknown/empty affected mapping, and history ALLOW is not current target. Owner must bind the condition to exact native/connection/current target/transfer generation and reject late/superseded actions, then distinguish executed-close from no-action/unknown receipt without fabricated physical ACK. Actual closure still requires accepted exact evidence.
+
+V68 now implements this separate [scoped-manager contract](scoped-connection-end-contract.md) with distinct authorization, one-shot native claim and honest no-action/uncertain receipts. The paragraph above describes why the original V67 protocol could not be reused; the issued V67 archive stays unchanged. The pinned experimental native witness does not permit deployment.

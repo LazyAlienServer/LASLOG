@@ -6,4 +6,4 @@ Whole directories are preserved, including local ignored files and any nested me
 
 These are **local, untracked snapshots**, excluded from the new source baseline because they can include old credentials and workstation state. Only this README is versioned under `backup/`. The former tracked implementation remains available in Git history, including commit `df6e4de`; a fresh checkout does not reproduce the local archive. Repository cleanup preserves the local snapshots rather than deleting or republishing their contents. Git history is not rewritten by this cleanup.
 
-Current requirements remain under `../docs/`. The active backend is `../back-end/laslog-server/` and the active Nuxt frontend is `../front-end/`. Archiving source does not authorize deleting or moving Minecraft game saves or changing SSO/Velocity deployments.
+Current requirements are under [specifications](../specs/README.md); task procedures are under [guides](../docs/README.md). The active backend is `../back-end/laslog-server/` and the active Nuxt frontend is `../front-end/`. Archiving source does not authorize deleting or moving Minecraft game saves or changing SSO/Velocity deployments.
