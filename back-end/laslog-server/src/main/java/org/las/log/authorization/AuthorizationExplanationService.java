@@ -18,10 +18,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class AuthorizationExplanationService {
     public record CapabilityView(String key,String source,String scopeType,boolean visitorGrantable,boolean delegable,String path,
                                  boolean implemented,boolean ownerAvailable,List<String> requiredCapabilities,List<String> remainingChecks) { }
-    public record Catalog(String catalogVersion,List<CapabilityView> capabilities) { }
+    public record Catalog(int protocolVersion,String catalogRevision,List<CapabilityView> capabilities) { }
     public record Request(String capability,String resourceType,UUID resourceId) { }
     public record Dependency(String kind,String revision) { }
-    public record Explanation(String catalogVersion,String capability,String evaluatedPath,String decision,String reason,List<String> sources,
+    public record Explanation(int protocolVersion,String catalogRevision,String capability,String evaluatedPath,String decision,String reason,List<String> sources,
                               String scopeType,UUID scopeId,List<Dependency> dependencies,Instant recheckAt,List<String> remainingChecks) { }
     private final AuthorizationFactsMapper facts;private final EntryMapper entry;private final VisitorResourceRegistry resources;
     private final VisitorAssignmentService visitors;private final SsoAccessObservationService access;private final SessionTokenCustody sessions;
@@ -43,7 +43,7 @@ public final class AuthorizationExplanationService {
         auditTx=new TransactionTemplate(transactions);auditTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.domains=domains;
     }
-    public Catalog catalog(EntryActor actor){return safe(()->browser(actor,List.of(),false,context->new Catalog(CapabilityCatalog.VERSION,CapabilityCatalog.definitions().stream().map(definition->
+    public Catalog catalog(EntryActor actor){return safe(()->browser(actor,List.of(),false,context->new Catalog(CapabilityCatalog.PROTOCOL_VERSION,CapabilityCatalog.REVISION,CapabilityCatalog.definitions().stream().map(definition->
         new CapabilityView(definition.key(),definition.source().name(),definition.scopeType().name(),definition.visitorGrantable(),definition.delegable(),definition.path().name(),
             definition.implemented(),available(definition),definition.requiredCapabilities(),definition.remainingChecks())).toList())));}
     public Explanation own(EntryActor actor,Request request,String requestId){validate(request);return safe(()->browser(actor,List.of(),false,context->evaluate(context,context.caller(),request,null,requestId)));}
@@ -117,7 +117,7 @@ public final class AuthorizationExplanationService {
         if(decision.equals("CANDIDATE") && proof!=null)visitors.recheckAuthorityProof(subject.id(),VisitorCapability.ScopeType.valueOf(request.resourceType()),request.resourceId(),definition.key(),proof);
         if(decision.equals("CANDIDATE") && domainProof!=null)domains.owner(definition.key()).recheck(subject,request,domainProof);
         if(!now().isBefore(deadline))throw new SsoStateUnavailableException();
-        return new Explanation(CapabilityCatalog.VERSION,definition.key(),definition.path().name(),decision,reason,List.copyOf(sources),scopeType,scopeId,List.copyOf(dependencies),deadline,definition.remainingChecks());
+        return new Explanation(CapabilityCatalog.PROTOCOL_VERSION,CapabilityCatalog.REVISION,definition.key(),definition.path().name(),decision,reason,List.copyOf(sources),scopeType,scopeId,List.copyOf(dependencies),deadline,definition.remainingChecks());
     }
     private boolean available(CapabilityCatalog.Definition definition){return definition.implemented() && (!definition.key().equals("minecraft.authentication_route.change") || legacyRoutesAvailable) && (!definition.key().equals("platform.minecraft_connection.manage") || platformConnectionsAvailable) && (!definition.key().equals("platform.minecraft_source.investigate") || networkSourceAvailable) && (DomainAuthorityRegistry.owned(definition.path())?domains.available(definition.key()):definition.path()!=CapabilityCatalog.Path.VISITOR || resources.available(VisitorCapability.from(definition.key())));}
     private static void validate(Request request){if(request==null || request.resourceType()==null)invalid();var definition=CapabilityCatalog.require(request.capability());

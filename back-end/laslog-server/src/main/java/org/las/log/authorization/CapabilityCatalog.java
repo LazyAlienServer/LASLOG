@@ -1,11 +1,15 @@
 package org.las.log.authorization;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import org.las.log.api.*;
 
 /** Release definitions only. Runtime facts, operations and owning-domain restrictions are separate. */
 public final class CapabilityCatalog {
-    public static final String VERSION="t03-scoped-source-a1";
+    public static final int PROTOCOL_VERSION=1;
+    public static final String REVISION;
     public enum Source { BASELINE,MEMBERSHIP,SYSTEM_ROLE,SCOPED_ASSIGNMENT,VISITOR_ASSIGNMENT,SERVICE_ASSIGNMENT }
     public enum Scope { SELF,PLATFORM,SERVER,PROJECT,WORK,ANNOUNCEMENT,POLL }
     public enum Path { SELF,PLATFORM_ADMIN,VISITOR,MEMBERSHIP_PENDING,SERVER_CREATE,SERVER_PLATFORM_ADMIN,SERVER_ADMIN,SERVER_PARTICIPANT,SERVER_APPLICATION,SERVER_SELF,PROJECT_ADMIN,PROJECT_SELF,PROJECT_OWNER,PROJECT_PLATFORM_ADMIN,PROJECT_READ,PROJECT_CREATE,WORK_CREATE,WORK_OWNER,WORK_SELF,WORK_PLATFORM_ADMIN,PROJECT_WORK }
@@ -61,6 +65,42 @@ public final class CapabilityCatalog {
         add(rows,new Definition("platform.security_investigation.read",Source.SYSTEM_ROLE,Scope.PLATFORM,false,false,Path.PLATFORM_ADMIN,true,List.of(),List.of("CURRENT_STATE_ON_EXECUTION","OPERATION_SPECIFIC_PASSWORD","SPECIFIC_REASON","EXPLICIT_CONFIRMATION","REQUIRED_SUCCESS_AND_DENIAL_AUDIT","EXACT_RETAINED_EVIDENCE")));
         for(var definition:rows.values())for(String dependency:definition.requiredCapabilities())if(!rows.containsKey(dependency) || dependency.equals(definition.key()))throw new IllegalStateException("Invalid capability dependency");
         DEFINITIONS=Collections.unmodifiableMap(rows);
+        REVISION=revision(DEFINITIONS.values());
+    }
+
+    private static String revision(Collection<Definition> definitions){
+        try{
+            var digest=MessageDigest.getInstance("SHA-256");
+            field(digest,"laslog-authorization-catalog-v1");
+            definitions.stream().sorted(Comparator.comparing(Definition::key)).forEach(definition->{
+                field(digest,definition.key());
+                field(digest,definition.source().name());
+                field(digest,definition.scopeType().name());
+                field(digest,Boolean.toString(definition.visitorGrantable()));
+                field(digest,Boolean.toString(definition.delegable()));
+                field(digest,definition.path().name());
+                field(digest,Boolean.toString(definition.implemented()));
+                fields(digest,definition.requiredCapabilities());
+                fields(digest,definition.remainingChecks());
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        }catch(NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 unavailable",e);}
+    }
+
+    private static void fields(MessageDigest digest,List<String> values){
+        field(digest,Integer.toString(values.size()));
+        values.stream().sorted().forEach(value->field(digest,value));
+    }
+
+    private static void field(MessageDigest digest,String value){
+        // Length-prefix each UTF-8 value; array counts separate lists and preserve unambiguous boundaries.
+        byte[] bytes=value.getBytes(StandardCharsets.UTF_8);
+        int length=bytes.length;
+        digest.update((byte)(length>>>24));
+        digest.update((byte)(length>>>16));
+        digest.update((byte)(length>>>8));
+        digest.update((byte)length);
+        digest.update(bytes);
     }
     private static List<String> workChecks(String key){return key.endsWith("deletion.request")?List.of("CURRENT_STATE_ON_EXECUTION","OPERATION_VALIDATION","CONFIRMATION_VERSION_AUDIT","OPERATION_SPECIFIC_PASSWORD"):List.of("CURRENT_STATE_ON_EXECUTION","OPERATION_VALIDATION","CONFIRMATION_VERSION_AUDIT");}
     private static void visitor(Map<String,Definition> rows,String key,Scope scope){add(rows,new Definition(key,Source.VISITOR_ASSIGNMENT,scope,true,false,Path.VISITOR,true,

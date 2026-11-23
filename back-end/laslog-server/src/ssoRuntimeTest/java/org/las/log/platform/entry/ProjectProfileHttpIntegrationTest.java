@@ -241,6 +241,13 @@ class ProjectProfileHttpIntegrationTest {
         assertThat(createExplanation.path("decision").stringValue()).isEqualTo("CANDIDATE");assertThat(createExplanation.path("evaluatedPath").stringValue()).isEqualTo("PROJECT_CREATE");
         assertThat(createExplanation.path("sources").get(0).stringValue()).isEqualTo("MEMBERSHIP");assertThat(explain(visitor,"project.create","PLATFORM",null).path("decision").stringValue()).isEqualTo("DENIED");
         var catalog=ok(get(actor,"/api/v1/authorization/capabilities"));boolean createFound=false,profileFound=false;
+        String catalogRevision=catalog.path("catalogRevision").stringValue();
+        assertThat(catalog.path("protocolVersion").intValue()).isEqualTo(1);
+        assertThat(catalogRevision).matches("[0-9a-f]{64}");
+        assertThat(createExplanation.path("protocolVersion").intValue()).isEqualTo(1);
+        assertThat(createExplanation.path("catalogRevision").stringValue()).isEqualTo(catalogRevision);
+        assertThat(catalog.has("catalogVersion")).isFalse();
+        assertThat(createExplanation.has("catalogVersion")).isFalse();
         for(var capability:catalog.path("capabilities")){
             if(capability.path("key").stringValue().equals("project.create")){createFound=true;assertThat(capability.path("implemented").booleanValue()).isTrue();assertThat(capability.path("scopeType").stringValue()).isEqualTo("PLATFORM");assertThat(capability.path("path").stringValue()).isEqualTo("PROJECT_CREATE");assertThat(capability.path("source").stringValue()).isEqualTo("MEMBERSHIP");}
             if(capability.path("key").stringValue().equals("project.profile.update")){profileFound=true;assertThat(capability.path("implemented").booleanValue()).isTrue();assertThat(capability.path("delegable").booleanValue()).isTrue();assertThat(capability.path("path").stringValue()).isEqualTo("PROJECT_ADMIN");}

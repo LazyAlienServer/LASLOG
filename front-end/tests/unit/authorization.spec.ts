@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { decodeAuthorizationCatalog, decodeAuthorizationExplanation } from '../../app/utils/authorization'
-import { candidateFixture, catalogFixture } from '../fixtures/authorization'
+import { candidateFixture, catalogFixture, id } from '../fixtures/authorization'
+function decodeChecked(value: unknown, capability = 'profile.self.read', resourceType = 'SELF', resourceId: string | null = null) {
+  return decodeAuthorizationExplanation(value, decodeAuthorizationCatalog(catalogFixture()), { capability, resourceType, resourceId, principalId: id })
+}
 describe('shared definitions and explanation are not permission tokens', () => {
   it('keeps gateway credential governance platform-only and separate from service identity', () => {
     const value = catalogFixture(); const row = decodeAuthorizationCatalog(value).capabilities.find(item => item.key === 'platform.gateway.manage')!
@@ -11,8 +14,11 @@ describe('shared definitions and explanation are not permission tokens', () => {
   })
   it('accepts exact immutable definitions and strips arbitrary role or allow metadata', () => {
     const value = catalogFixture(); Object.assign(value, { allowed: true, businessPermissions: { '*': true } })
-    const decoded = decodeAuthorizationCatalog(value); expect(decoded.capabilities).toHaveLength(47); expect(decoded).not.toHaveProperty('allowed')
-    expect(decodeAuthorizationExplanation({ ...candidateFixture(), targetSubject: 'private', token: 'private' })).not.toHaveProperty('token')
+    const future = { ...value.capabilities[0]!, key: 'future.special.read', source: 'FUTURE_SOURCE', path: 'FUTURE_PATH', scopeType: 'FUTURE_SCOPE' }
+    value.capabilities.push(future)
+    const decoded = decodeAuthorizationCatalog(value); expect(decoded.capabilities.some(row => row.key === future.key)).toBe(false); expect(decoded).not.toHaveProperty('allowed')
+    expect(() => decodeAuthorizationCatalog({ ...value, protocolVersion: 2 })).toThrow()
+    expect(decodeChecked({ ...candidateFixture(), targetSubject: 'private', token: 'private' })).not.toHaveProperty('token')
   })
   it('rejects unknown duplicate wrongly scoped visitor delegation and missing supporting definitions', () => {
     const original = catalogFixture()
@@ -23,32 +29,34 @@ describe('shared definitions and explanation are not permission tokens', () => {
     const assurance = catalogFixture(); assurance.capabilities.find(row => row.key === 'platform.invitation.manage')!.remainingChecks = ['CURRENT_STATE_ON_EXECUTION']; expect(() => decodeAuthorizationCatalog(assurance)).toThrow()
   })
   it('refuses reusable ALLOW fabricated sources unsafe versions and private resource facts on refusal', () => {
-    const original = candidateFixture(); expect(decodeAuthorizationExplanation(original).dependencies[0]!.revision).toBe('9007199254740993')
-    expect(() => decodeAuthorizationExplanation({ ...original, decision: 'ALLOWED' })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...original, allowed: true })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...original, sources: ['SYSTEM_ROLE'] })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...original, dependencies: [{ kind: 'PLATFORM', revision: 1 }, { kind: 'PROFILE', revision: '0' }] })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...original, decision: 'DENIED', reason: 'RESOURCE_ACCESS_NOT_ESTABLISHED', sources: [], scopeType: null, scopeId: null, dependencies: [...original.dependencies, { kind: 'RESOURCE', revision: '0' }] })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...original, remainingChecks: [] })).toThrow()
+    const original = candidateFixture(); expect(decodeChecked(original).dependencies[0]!.revision).toBe('9007199254740993')
+    expect(() => decodeChecked({ ...original, catalogRevision: 'b'.repeat(64) })).toThrow()
+    expect(() => decodeChecked({ ...original, scopeId: '08961f23-9276-4ba7-88c0-9fab37c14f87' })).toThrow()
+    expect(() => decodeChecked({ ...original, decision: 'ALLOWED' })).toThrow()
+    expect(() => decodeChecked({ ...original, allowed: true })).toThrow()
+    expect(() => decodeChecked({ ...original, sources: ['SYSTEM_ROLE'] })).toThrow()
+    expect(() => decodeChecked({ ...original, dependencies: [{ kind: 'PLATFORM', revision: 1 }, { kind: 'PROFILE', revision: '0' }] })).toThrow()
+    expect(() => decodeChecked({ ...original, decision: 'DENIED', reason: 'RESOURCE_ACCESS_NOT_ESTABLISHED', sources: [], scopeType: null, scopeId: null, dependencies: [...original.dependencies, { kind: 'RESOURCE', revision: '0' }] })).toThrow()
+    expect(() => decodeChecked({ ...original, remainingChecks: [] })).toThrow()
   })
   it('accepts only scoped or platform inherited server sources with a resource revision', () => {
     const base = candidateFixture(); const server = { ...base, capability: 'server.rules.manage', evaluatedPath: 'SERVER_ADMIN', scopeType: 'SERVER', dependencies: [...base.dependencies, { kind: 'RESOURCE', revision: '3' }], remainingChecks: ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CONFIRMATION_VERSION_AUDIT'] }
-    expect(decodeAuthorizationExplanation({ ...server, sources: ['SCOPED_ASSIGNMENT'] }).sources).toEqual(['SCOPED_ASSIGNMENT'])
-    expect(decodeAuthorizationExplanation({ ...server, sources: ['SYSTEM_ROLE'] }).sources).toEqual(['SYSTEM_ROLE'])
-    expect(() => decodeAuthorizationExplanation({ ...server, sources: ['VISITOR_ASSIGNMENT'] })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...server, sources: ['SYSTEM_ROLE'], dependencies: base.dependencies })).toThrow()
+    expect(decodeChecked({ ...server, sources: ['SCOPED_ASSIGNMENT'] }, 'server.rules.manage', 'SERVER', id).sources).toEqual(['SCOPED_ASSIGNMENT'])
+    expect(decodeChecked({ ...server, sources: ['SYSTEM_ROLE'] }, 'server.rules.manage', 'SERVER', id).sources).toEqual(['SYSTEM_ROLE'])
+    expect(() => decodeChecked({ ...server, sources: ['VISITOR_ASSIGNMENT'] }, 'server.rules.manage', 'SERVER', id)).toThrow()
+    expect(() => decodeChecked({ ...server, sources: ['SYSTEM_ROLE'], dependencies: base.dependencies }, 'server.rules.manage', 'SERVER', id)).toThrow()
   })
   it('self rule acknowledgement remains baseline and retains current-rule validation without admin inheritance', () => {
     const base = candidateFixture(); const answer = { ...base, capability: 'server.rules.self.accept', evaluatedPath: 'SERVER_PARTICIPANT', scopeType: 'SERVER', dependencies: [...base.dependencies, { kind: 'RESOURCE', revision: '3' }], remainingChecks: ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CURRENT_RULES_VERSION', 'CONFIRMATION_VERSION_AUDIT'] }
-    expect(decodeAuthorizationExplanation(answer).sources).toEqual(['BASELINE'])
-    expect(() => decodeAuthorizationExplanation({ ...answer, sources: ['SYSTEM_ROLE'] })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...answer, remainingChecks: ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CONFIRMATION_VERSION_AUDIT'] })).toThrow()
+    expect(decodeChecked(answer, 'server.rules.self.accept', 'SERVER', id).sources).toEqual(['BASELINE'])
+    expect(() => decodeChecked({ ...answer, sources: ['SYSTEM_ROLE'] }, 'server.rules.self.accept', 'SERVER', id)).toThrow()
+    expect(() => decodeChecked({ ...answer, remainingChecks: ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CONFIRMATION_VERSION_AUDIT'] }, 'server.rules.self.accept', 'SERVER', id)).toThrow()
   })
   it('initial application requires membership source without pretending candidate completes application gates', () => {
     const base = candidateFixture(); const answer = { ...base, capability: 'server.whitelist.apply', evaluatedPath: 'SERVER_APPLICATION', scopeType: 'SERVER', sources: ['MEMBERSHIP'], dependencies: [...base.dependencies, { kind: 'RESOURCE', revision: '3' }], remainingChecks: ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CURRENT_RULES_VERSION', 'CONFIRMATION_VERSION_AUDIT'] }
-    expect(decodeAuthorizationExplanation(answer).sources).toEqual(['MEMBERSHIP'])
-    expect(decodeAuthorizationExplanation({ ...answer, sources: ['VISITOR_ASSIGNMENT'] }).sources).toEqual(['VISITOR_ASSIGNMENT'])
-    expect(() => decodeAuthorizationExplanation({ ...answer, sources: ['SYSTEM_ROLE'] })).toThrow()
-    expect(() => decodeAuthorizationExplanation({ ...answer, dependencies: base.dependencies })).toThrow()
+    expect(decodeChecked(answer, 'server.whitelist.apply', 'SERVER', id).sources).toEqual(['MEMBERSHIP'])
+    expect(decodeChecked({ ...answer, sources: ['VISITOR_ASSIGNMENT'] }, 'server.whitelist.apply', 'SERVER', id).sources).toEqual(['VISITOR_ASSIGNMENT'])
+    expect(() => decodeChecked({ ...answer, sources: ['SYSTEM_ROLE'] }, 'server.whitelist.apply', 'SERVER', id)).toThrow()
+    expect(() => decodeChecked({ ...answer, dependencies: base.dependencies }, 'server.whitelist.apply', 'SERVER', id)).toThrow()
   })
 })

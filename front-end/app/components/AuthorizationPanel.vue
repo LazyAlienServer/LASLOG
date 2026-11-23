@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { capabilityLabel, executionCheckLabel, explainAuthorization, fetchAuthorizationCatalog } from '~/utils/authorization'
+import { capabilityLabel, executionCheckLabel, explainAuthorization, fetchAuthorizationCatalog, visitorResourceTypes } from '~/utils/authorization'
 import type { AuthorizationCatalog, AuthorizationExplanation } from '~/utils/authorization'
-const props = defineProps<{ administrator: boolean }>()
+const props = defineProps<{ administrator: boolean, ownPrincipalId: string }>()
 const session = useSession()
 const catalog = shallowRef<AuthorizationCatalog | null>(null)
 const result = shallowRef<AuthorizationExplanation | null>(null)
@@ -19,29 +19,37 @@ let timer: ReturnType<typeof setInterval> | null = null
 const selected = computed(() => catalog.value?.capabilities.find(row => row.key === capability.value))
 const stale = computed(() => !!result.value && Date.parse(result.value.recheckAt) <= now.value)
 const answer = computed(() => stale.value ? '检查结果已到重查时间' : result.value?.decision === 'CANDIDATE' ? '当前候选权限存在' : result.value?.decision === 'DENIED' ? '当前所查路径未满足' : '所需条件暂不可用')
-const requiresResource = computed(() => selected.value?.path === 'VISITOR' || selected.value?.scopeType === 'SERVER')
+const requiresResource = computed(() => !!selected.value && (selected.value.path === 'VISITOR' || ['SERVER', 'PROJECT'].includes(selected.value.scopeType)))
+const resourceTypes = computed(() => selected.value?.path === 'VISITOR' ? visitorResourceTypes : selected.value ? [selected.value.scopeType] : [])
 function invalidate() { generation++; result.value = null; error.value = '' }
 async function load() {
   if (busy.value) return
   invalidate(); catalog.value = null; busy.value = true; const check = generation
-  try { const checked = await fetchAuthorizationCatalog(); if (live && check === generation) catalog.value = checked }
+  try {
+    const checked = await fetchAuthorizationCatalog()
+    if (live && check === generation) {
+      catalog.value = checked
+      if (!checked.capabilities.some(row => row.key === capability.value)) capability.value = checked.capabilities[0]?.key ?? ''
+    }
+  }
   catch { if (live && check === generation) error.value = '能力目录暂时无法确认，请检查当前入站权限与服务后重新查询。' }
   finally { busy.value = false }
 }
 async function explain() {
-  if (busy.value || !selected.value || (other.value && (!props.administrator || !principalId.value.trim()))) return
+  const checkedCatalog = catalog.value
+  if (busy.value || !checkedCatalog || !selected.value || (other.value && (!props.administrator || !principalId.value.trim()))) return
   invalidate(); busy.value = true; const check = generation
   try {
-    const checked = await explainAuthorization(capability.value, resourceType.value, requiresResource.value ? resourceId.value.trim() : null, other.value ? principalId.value.trim() : null)
+    const checked = await explainAuthorization(checkedCatalog, capability.value, resourceType.value, requiresResource.value ? resourceId.value.trim() : null, other.value ? principalId.value.trim() : null, props.ownPrincipalId)
     if (live && check === generation && checked.capability === capability.value) result.value = checked
   }
   catch { if (live && check === generation) error.value = '本次权限解释尚未确认。请检查目标、资源、当前权限与服务后重新查询；不会自动重试。' }
   finally { busy.value = false; now.value = Date.now() }
 }
-watch(capability, () => { invalidate(); resourceType.value = selected.value?.scopeType ?? 'SELF'; resourceId.value = '' })
+watch(selected, (value) => { if (value) { invalidate(); resourceType.value = value.scopeType; resourceId.value = '' } })
 watch([other, principalId, resourceType, resourceId], invalidate)
 watch(() => props.administrator, (value) => { invalidate(); if (!value) { other.value = false; principalId.value = '' } })
-watch(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null, () => { invalidate(); catalog.value = null; principalId.value = ''; live = false })
+watch([() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null, () => props.ownPrincipalId], () => { invalidate(); catalog.value = null; principalId.value = '' })
 onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
 onBeforeUnmount(() => { live = false; invalidate(); if (timer) clearInterval(timer) })
 </script>
@@ -62,9 +70,9 @@ onBeforeUnmount(() => { live = false; invalidate(); if (timer) clearInterval(tim
       <p v-else-if="selected?.path === 'SERVER_PARTICIPANT'">本项只检查本人确认规则的参与者路径。接受记录不授予白名单或游戏资格。</p>
       <p v-else-if="selected?.path === 'SERVER_APPLICATION'">本项只检查当前成员申请来源；实际提交仍须开放入口、本人接受当前规则、无待处理申请和冷却。候选结果不是白名单。</p>
       <p v-else-if="selected?.path === 'SERVER_SELF'">本项只检查本人服务器关系的自助路径。实际读取或撤回仍逐条检查归属与状态，不授予查看他人申请或游戏许可。</p>
-      <p v-else-if="requiresResource">按实际服务器检查平台管理员继承或固定服务器管理员作用域；配置权限不授予游戏资格。</p>
+      <p v-else-if="requiresResource">请提供所属领域的确切资源引用。已核对的来源仍不能代替当前业务权限或提交条件。</p>
       <template v-if="requiresResource">
-        <label for="authorization-resource-type">实际资源类型</label><select id="authorization-resource-type" v-model="resourceType" :disabled="busy"><option v-for="type in selected?.path === 'VISITOR' ? ['SERVER', 'PROJECT', 'WORK', 'ANNOUNCEMENT', 'POLL'] : ['SERVER']" :key="type" :value="type">{{ type }}</option></select>
+        <label for="authorization-resource-type">实际资源类型</label><select id="authorization-resource-type" v-model="resourceType" :disabled="busy"><option v-for="type in resourceTypes" :key="type" :value="type">{{ type }}</option></select>
         <label for="authorization-resource-id">实际资源引用</label><input id="authorization-resource-id" v-model="resourceId" autocomplete="off" :disabled="busy" required />
       </template>
       <template v-if="administrator">

@@ -24,17 +24,17 @@ test('other principal explanation uses the checked target and draft change disca
   await expect(page.getByRole('button', { name: '明确查询目标权限解释' })).toBeDisabled(); await page.getByLabel('解释目标的 LAS LOG 主体引用').fill(id); await page.getByRole('button', { name: '明确查询目标权限解释' }).click(); await expect(page.getByText('当前候选权限存在', { exact: true })).toBeVisible(); expect(inspections).toBe(1)
   await page.getByLabel('解释目标的 LAS LOG 主体引用').fill('dd254809-8807-48df-b3be-8b849d233bc2'); await expect(page.getByText('当前候选权限存在', { exact: true })).toHaveCount(0); expect(inspections).toBe(1)
 })
-test('dependency failure or a reusable allow response cannot appear as confirmed permission or retry', async ({ page }) => {
+test('dependency failure or an explanation from a different catalog cannot appear as confirmed permission or retry', async ({ page }) => {
   await identity(page); let inspections = 0
-  await page.route('**/api/v1/me/authorization/explain', route => { inspections++; return inspections === 1 ? route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }) : route.fulfill({ json: { data: { ...candidateFixture(), decision: 'ALLOWED', allowed: true } } }) })
+  await page.route('**/api/v1/me/authorization/explain', route => { inspections++; return inspections === 1 ? route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }) : route.fulfill({ json: { data: { ...candidateFixture(), catalogRevision: 'b'.repeat(64) } } }) })
   await page.goto('/me/access'); await page.getByRole('button', { name: '检查共享能力目录' }).click(); await page.getByRole('button', { name: '检查我的权限解释' }).click(); await expect(page.getByText('本次权限解释尚未确认', { exact: false })).toBeVisible(); expect(inspections).toBe(1)
   await page.getByRole('button', { name: '检查我的权限解释' }).click(); await expect(page.getByText('本次权限解释尚未确认', { exact: false })).toBeVisible(); await expect(page.getByText('当前候选权限存在', { exact: true })).toHaveCount(0); expect(inspections).toBe(2)
 })
 test('planned domain is unavailable and catalog remains keyboard-readable on mobile large text', async ({ page }) => {
-  await identity(page); await page.route('**/api/v1/me/authorization/explain', route => route.fulfill({ json: { data: { ...candidateFixture(), capability: 'project.create', evaluatedPath: 'MEMBERSHIP_PENDING', decision: 'UNAVAILABLE', reason: 'IMPLEMENTATION_UNAVAILABLE', sources: [], scopeType: null, scopeId: null, remainingChecks: ['DOMAIN_IMPLEMENTATION', 'OPERATION_VALIDATION'] } } }))
+  await identity(page); await page.route('**/api/v1/me/authorization/explain', route => route.fulfill({ json: { data: { ...candidateFixture(), capability: 'platform.content.read', evaluatedPath: 'MEMBERSHIP_PENDING', decision: 'UNAVAILABLE', reason: 'IMPLEMENTATION_UNAVAILABLE', sources: [], scopeType: null, scopeId: null, remainingChecks: ['DOMAIN_IMPLEMENTATION', 'OPERATION_VALIDATION'] } } }))
   await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/me/access'); await page.addStyleTag({ content: ':root { font-size: 24px; }' })
-  await page.getByRole('button', { name: '检查共享能力目录' }).click(); await page.getByLabel('要解释的能力').selectOption('project.create'); await page.getByRole('button', { name: '检查我的权限解释' }).click(); await expect(page.getByText('所需条件暂不可用', { exact: true })).toBeVisible()
-  await page.getByText('发布能力定义与接入状态（47 项）').focus(); await page.keyboard.press('Enter'); await expect(page.getByText('project.content.read · VISITOR_ASSIGNMENT · PROJECT', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: '检查共享能力目录' }).click(); await expect(page.getByRole('option', { name: '创建项目 · project.create', exact: true })).toHaveCount(1); await page.getByLabel('要解释的能力').selectOption('platform.content.read'); await page.getByRole('button', { name: '检查我的权限解释' }).click(); await expect(page.getByText('所需条件暂不可用', { exact: true })).toBeVisible()
+  await page.getByText(/发布能力定义与接入状态/).focus(); await page.keyboard.press('Enter'); await expect(page.getByText('project.content.read · VISITOR_ASSIGNMENT · PROJECT', { exact: false })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 test('server management explanation requires an actual server reference and decodes inherited platform source', async ({ page }) => {

@@ -10,15 +10,15 @@
 
 公开解释用CANDIDATE/DENIED/UNAVAILABLE：CANDIDATE仅说明evaluatedPath当前候选权限存在，不是完整command准入或可复用ALLOW。remainingchecks保留owning operation validation/currentfacts/confirmation-version-audit/具体动作近期密码。不检查其他browser密码证据、不创建窗口。poll.vote需独立同poll poll.read；server.access.qualify仅资格非whitelist/game。
 
-V71 报告 `catalogVersion: t03-scoped-source-a1`。来源类别为 BASELINE、MEMBERSHIP、SYSTEM_ROLE、SCOPED_ASSIGNMENT、VISITOR_ASSIGNMENT 和 SERVICE_ASSIGNMENT。解释只覆盖所评估路径；一条路径的拒绝不决定其他路径。完整当前路径以源码元数据为准，不使用历史 W06／W07 数量。
+目录及解释均报告数值 `protocolVersion: 1` 和小写十六进制 SHA-256 `catalogRevision`。服务启动时按键排序定义，将 UTF-8 字段作长度前缀编码，并对依赖／检查集合排序；涵盖键、来源、作用域、访客可授予与委派、路径、实现标志及两个集合。运行时 `ownerAvailable`、使用者、时间及资源决策不参与摘要。摘要是关联标记，不是权限或对非可信响应的签名。
 
 ## API与隐私
 
-- GET `/api/v1/authorization/capabilities`：currenteligible已入站browser，`{catalogVersion,capabilities:[{key,source,scopeType,visitorGrantable,delegable,path,implemented,ownerAvailable,requiredCapabilities,remainingChecks}]}`；固定定义无peruserALLOW。
+- GET `/api/v1/authorization/capabilities`：currenteligible已入站browser，`{protocolVersion,catalogRevision,capabilities:[{key,source,scopeType,visitorGrantable,delegable,path,implemented,ownerAvailable,requiredCapabilities,remainingChecks}]}`；固定定义无peruserALLOW。
 - POST `/api/v1/me/authorization/explain`：精确`{capability,resourceType,resourceId:null|UUID}`，SELF null为本人profile，PLATFORM必须null；resource传实际ID/type，非client assertion scope。
 - POST `/api/v1/admin/authorization/explain`：另known LASLOG principalId；currentordinaryadmin/platform.authorization.explain，无SSO adminsearch/冒用目标login。unknown/crossissuer/unentered404，targetaccount锁外query。成功90d固定audit，无body/resourcecontent/credential。
 
-POST沿Origin/freshCSRF，无mutation/autoretry。结果`{catalogVersion,capability,evaluatedPath,decision,reason,sources,scopeType,scopeId,dependencies:[{kind,revision}],recheckAt,remainingChecks}`。revision精确decimalstring，recheckAt不晚于锁定SSO/调用者login/supportdeadline，不延长grant。source仅类别，不给assignmentID/role-auditreason/SSOepoch-version/别人private text-session-password。
+POST沿Origin/freshCSRF，无mutation/autoretry。结果`{protocolVersion,catalogRevision,capability,evaluatedPath,decision,reason,sources,scopeType,scopeId,dependencies:[{kind,revision}],recheckAt,remainingChecks}`。revision精确decimalstring，recheckAt不晚于锁定SSO/调用者login/supportdeadline，不延长grant。source仅类别，不给assignmentID/role-auditreason/SSOepoch-version/别人private text-session-password。
 
 resource拒绝将missing/inaccessible/closed/unmatched统一RESOURCE_ACCESS_NOT_ESTABLISHED，不给私有scope/resourceversion。owner缺失UNAVAILABLE非假DENIED/CANDIDATE。candidate时actualowner导scope/lifecycle/admission并pinversion，broad由childstorage/direct精确resource。overlap是union、保indefinite/later support。解释仅时点display，执行须owningtx重授权。
 
@@ -32,7 +32,7 @@ resource拒绝将missing/inaccessible/closed/unmatched统一RESOURCE_ACCESS_NOT_
 
 ## 页面与验收
 
-工作区与管理员解释控件存在，但 V71 前端解码仍固定 `w09-a1`，会拒绝当前目录／解释版本。不得绕过解码或用夹具冒充可用页面。直接请求按声明的浏览器接口且须真实当前权限。控件可用时应清除过时草稿与结果，区分候选和完成，过期后须明确重新查询。
+解释只接受已核对目录的同一协议及摘要、选定定义与请求对象。客户端检查全部目录行结构，但不展示或查询不识别的新增能力；已支持的键不得改变来源／路径／作用域和所需检查。候选须匹配所有者可用性、请求范围以及各路径确切版本证据；拒绝不披露私有作用域。版本失配、已知行矛盾或解释不匹配时安全拒绝，用户可明确重新读目录；不会自动查询或执行。旧 `catalogVersion` 不是兼容契约。
 
 验收需核对作用域与来源、不产生令牌／夹具／恢复权限、非所属者隐私、访客准入与投票依赖、期限／重叠／缩权及迟到响应、审计回滚、确切 Origin／CSRF 和默认拒绝、可用且安全拒绝的 UI。具体写操作及目标环境验收独立。
 

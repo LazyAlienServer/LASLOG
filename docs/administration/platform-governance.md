@@ -17,9 +17,9 @@ Use these pages as a current platform administrator signed in through SSO and ad
 
 ## Understand permission diagnostics
 
-The administrator panel under **Execution and operations** and the self panel under **My access** (`/me/access`) expose permission diagnostics, not permission editors. The current frontend only accepts catalog `w09-a1` with its fixed capability list and metadata. The current backend returns `t03-scoped-source-a1`; the UI rejects that response and does not proceed to the explanation form. The explanation decoder also validates version, capability, path, decision and dependency shape. An HTTP success that the UI rejects is a frontend/backend contract mismatch, not a denial or proof the resource API is unavailable. Do not bypass the decoder or ask for wider roles; report the mismatched versions to the operator.
+The administrator panel under **Execution and operations** and the self panel under **My access** (`/me/access`) provide diagnostics, not permission editing. Explicitly load the shared catalog, then select a supported capability and the exact resource or principal when required. Unknown additive capabilities do not appear in the selector. The response must match the checked catalog. A rejected response is not a denial or authority; do not widen roles. Explicitly reload the catalog and share a safe request ID with the operator if needed.
 
-On a compatible deployment the catalog describes paths; an explanation is for one capability, principal and scope. `CANDIDATE` means a possible authority path, not approval to execute. `DENIED` and `UNAVAILABLE` are different from a response that could not be decoded. The owning action rechecks current authority and business conditions, including applicable password, confirmation and version requirements.
+An explanation applies to one capability, principal and scope. `CANDIDATE` means a possible authority path, not execution approval. `DENIED`, `UNAVAILABLE` and an unverifiable response are distinct. The owning action rechecks current authority and business conditions, including applicable password, confirmation and version requirements.
 
 ## If a change is refused or uncertain
 

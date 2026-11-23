@@ -45718,30 +45718,16 @@
         "additionalProperties": false,
         "properties": {
           "key": {
-            "$ref": "#/components/schemas/PlatformAuthorizationCapabilityKey"
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$"
           },
           "source": {
             "type": "string",
-            "enum": [
-              "BASELINE",
-              "MEMBERSHIP",
-              "SYSTEM_ROLE",
-              "SCOPED_ASSIGNMENT",
-              "VISITOR_ASSIGNMENT",
-              "SERVICE_ASSIGNMENT"
-            ]
+            "pattern": "^[A-Z][A-Z0-9_]*$"
           },
           "scopeType": {
             "type": "string",
-            "enum": [
-              "SELF",
-              "PLATFORM",
-              "SERVER",
-              "PROJECT",
-              "WORK",
-              "ANNOUNCEMENT",
-              "POLL"
-            ]
+            "pattern": "^[A-Z][A-Z0-9_]*$"
           },
           "visitorGrantable": {
             "type": "boolean"
@@ -45751,29 +45737,7 @@
           },
           "path": {
             "type": "string",
-            "enum": [
-              "SELF",
-              "PLATFORM_ADMIN",
-              "VISITOR",
-              "MEMBERSHIP_PENDING",
-              "SERVER_CREATE",
-              "SERVER_PLATFORM_ADMIN",
-              "SERVER_ADMIN",
-              "SERVER_PARTICIPANT",
-              "SERVER_APPLICATION",
-              "SERVER_SELF",
-              "PROJECT_ADMIN",
-              "PROJECT_SELF",
-              "PROJECT_OWNER",
-              "PROJECT_PLATFORM_ADMIN",
-              "PROJECT_READ",
-              "PROJECT_CREATE",
-              "WORK_CREATE",
-              "WORK_OWNER",
-              "WORK_SELF",
-              "WORK_PLATFORM_ADMIN",
-              "PROJECT_WORK"
-            ]
+            "pattern": "^[A-Z][A-Z0-9_]*$"
           },
           "implemented": {
             "type": "boolean"
@@ -45784,18 +45748,18 @@
           "requiredCapabilities": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PlatformAuthorizationCapabilityKey"
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$"
             },
-            "maxItems": 1,
             "uniqueItems": true
           },
           "remainingChecks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PlatformAuthorizationExecutionCheck"
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
             },
-            "maxItems": 7,
-            "minItems": 2,
+            "minItems": 1,
             "uniqueItems": true
           }
         },
@@ -45920,21 +45884,27 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "catalogVersion": {
-            "const": "t03-scoped-source-a1"
+          "protocolVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "catalogRevision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Digest of immutable catalog semantics; runtime owner availability is excluded."
           },
           "capabilities": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlatformAuthorizationCapability"
             },
-            "maxItems": 99,
-            "minItems": 99,
+            "minItems": 1,
             "uniqueItems": true
           }
         },
         "required": [
-          "catalogVersion",
+          "protocolVersion",
+          "catalogRevision",
           "capabilities"
         ]
       },
@@ -45985,8 +45955,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "catalogVersion": {
-            "const": "t03-scoped-source-a1"
+          "protocolVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "catalogRevision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Digest of immutable catalog semantics; runtime owner availability is excluded."
           },
           "capability": {
             "$ref": "#/components/schemas/PlatformAuthorizationCapabilityKey"
@@ -46104,7 +46080,8 @@
           }
         },
         "required": [
-          "catalogVersion",
+          "protocolVersion",
+          "catalogRevision",
           "capability",
           "evaluatedPath",
           "decision",
