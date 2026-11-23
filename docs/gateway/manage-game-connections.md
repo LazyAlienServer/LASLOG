@@ -12,7 +12,7 @@ Read the business result and game execution separately. An accepted mutation, du
 
 ## Read or end an exact connection through the API
 
-These workflows are **API-only** in the current web app. Use the owning route, not a service credential or another role's lane.
+Read your own retained records at `/me/access`. An authorized manager can inspect an exact server in `/manage/servers`, then open **Connection records**. The paged list and details are read-only; a retained allow does not establish physical arrival or an online player. Manual END, platform-wide connection listing and source investigation remain API-only. Use the owning route rather than a service credential or another role’s lane.
 
 | Who | Where to start | Boundary |
 | --- | --- | --- |

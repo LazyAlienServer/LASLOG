@@ -30,9 +30,13 @@ You need an active [onboarded LASLOG account](../getting-started/join-laslog.md)
 
 If you are not onboarded, obtain and accept a separate platform invitation. If the identity belongs to another account, use the current owner’s account; confirmation does not transfer ownership. If the link is expired, used, unavailable or the connection ended, get a fresh link for the current game connection. On a service error, recheck the session and current link instead of assuming success or sending repeated confirmations.
 
-## Own connection and unlink actions: API only
+## Read your Minecraft connections in the browser
 
-The checked-out browser pages do not expose connection inventory, exact connection ending or OFFLINE/PREMIUM unlink controls. The following are for authorized API consumers on a deployment that exposes the SSO-backed Minecraft APIs, not additional steps in the security page. Use current login authority and the API’s same-origin and CSRF protections for writes.
+Open **My access** at `/me/access` and in **Minecraft connection records** choose **Read my Minecraft connection records**. Select the exact record to inspect its status version and any accepted physical close, or explicitly request the next page. This is retained history for the signed-in owner, not a live list or another player’s records. Creation, identity confirmation and the last allowed admission do not prove actual arrival or current gameplay. Missing physical evidence is unknown. If the read fails or a continuation expired, explicitly start from the first page; do not treat the failure as an empty inventory.
+
+## Exact connection ending and PREMIUM unlink: API only
+
+This read UI does not provide own or server-scoped END or PREMIUM unlink. OFFLINE release is available through the separate [own identity workflow](release-offline-identity.md). The other actions are for authorized API consumers using the current session and same-origin and CSRF protection.
 
 | Task | Inspect, then act |
 | --- | --- |

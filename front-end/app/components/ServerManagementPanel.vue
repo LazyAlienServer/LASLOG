@@ -16,8 +16,8 @@ const principal = ref(''); const expires = ref(''); const reason = ref(''); cons
 const createName = ref(''); const createSummary = ref(''); const createConfirmed = ref(false)
 const confirmed = ref(false); const busy = ref(false); const error = ref(''); const message = ref('')
 const execution = shallowRef<ExecutionReference | null>(null)
-const section = ref<'settings' | 'review' | 'entitlements' | 'bans' | 'lifecycle'>('settings')
-const sections = [{ key: 'settings', label: '配置与管理员' }, { key: 'review', label: '申请审核' }, { key: 'entitlements', label: '权益与冷却' }, { key: 'bans', label: '封禁与申诉' }, { key: 'lifecycle', label: '生命周期' }] as const
+const section = ref<'settings' | 'review' | 'entitlements' | 'bans' | 'lifecycle' | 'connections'>('settings')
+const sections = [{ key: 'settings', label: '配置与管理员' }, { key: 'review', label: '申请审核' }, { key: 'entitlements', label: '权益与冷却' }, { key: 'bans', label: '封禁与申诉' }, { key: 'connections', label: '连接记录' }, { key: 'lifecycle', label: '生命周期' }] as const
 const executionReference = computed<ExecutionReference | null>(() => execution.value ?? (checked.value ? { kind: 'SERVER', reference: checked.value.serverId } : null))
 let createKey: string | null = null
 let live = true
@@ -160,6 +160,7 @@ onBeforeUnmount(() => { live = false; invalidate(); managed.value = null; clearD
     <EntitlementGovernancePanel v-if="checked?.state === 'ACTIVE' && section === 'entitlements'" :key="`${checked.serverId}:${checked.revision}`" :server-ref="checked.serverId" @changed="entitlementChanged" />
     <WhitelistCooldownPanel v-if="checked?.state === 'ACTIVE' && platform && section === 'entitlements'" :key="`cooldown:${checked.serverId}:${checked.revision}`" :server-ref="checked.serverId" @changed="cooldownChanged" />
     <BanManagementPanel v-if="checked && section === 'bans'" :key="`ban:${checked.serverId}:${checked.revision}`" :server-ref="checked.serverId" @execution="execution = $event" @changed="banChanged" />
+    <MinecraftConnectionPanel v-if="checked && section === 'connections'" :key="`connections:${checked.serverId}`" :server-id="checked.serverId" />
     <p class="caption">上述提交确认领域记录；游戏执行通过单独状态检查确认，pending 不表示玩家已断开。永久删除另由受控执行者与独立台账完成。</p>
   </section>
 </template>
