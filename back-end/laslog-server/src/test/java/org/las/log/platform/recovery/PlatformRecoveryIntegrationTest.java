@@ -76,7 +76,7 @@ class PlatformRecoveryIntegrationTest {
         service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
         governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts))));
         notifications=new org.las.log.platform.notification.PlatformNotificationService(notificationMapper,entry,access,sessions,clock,"https://auth.example",transactions);
-        profiles=new org.las.log.platform.profile.PlatformProfileService(profileMapper,entry,access,sessions,clock,"https://auth.example",transactions);
+        profiles=new org.las.log.platform.profile.PlatformProfileService(profileMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions);
     }
     @Test void firstAdministratorRequiresBrowserPasswordHostConfirmationAndDualEvidence() {
         var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);

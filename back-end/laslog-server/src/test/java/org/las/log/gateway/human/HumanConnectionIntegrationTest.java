@@ -54,6 +54,13 @@ class HumanConnectionIntegrationTest {
         servers.end(role,"REVOKED",time.instant());servers.insertAssignment(new ServerMapper.Assignment(UUID.randomUUID(),server,principal,now.minusSeconds(20),now.minusSeconds(1),"ACTIVE",null));connection(principal,700,server,false,false);assertThatThrownBy(()->service.list(actor,server,20,null)).isInstanceOf(ApiException.class);assertThatThrownBy(()->service.principals(actor,server,20,null)).isInstanceOf(ApiException.class);
     }
     @Test void purposePickerIncludesKnownTerminalIdWithoutDisclosingItsErasedName(){
-        UUID id=UUID.randomUUID(),subject=UUID.randomUUID();jdbc.sql("INSERT INTO laslog.platform_principals VALUES(:id,'https://auth.example',:subject,true)").param("id",id).param("subject",subject).update();entry.insertProfile(id,now,true);jdbc.sql("UPDATE laslog.platform_profiles SET display_name='do not disclose',profile_updated_at=:time WHERE principal_id=:id").param("time",now.atOffset(ZoneOffset.UTC)).param("id",id).update();var row=service.principals(actor,server,100,null).items().stream().filter(p->p.principalId().equals(id)).findFirst().orElseThrow();assertThat(row.displayName()).isNull();
+        UUID id=UUID.randomUUID(),subject=UUID.randomUUID();
+        entry.ensurePrincipal(new EntryMapper.Principal(id,"https://auth.example",subject,false));
+        entry.insertProfile(id,now,true);
+        jdbc.sql("UPDATE laslog.platform_profiles SET display_name='do not disclose',profile_updated_at=:time WHERE principal_id=:id")
+                .param("time",now.atOffset(ZoneOffset.UTC)).param("id",id).update();
+        jdbc.sql("UPDATE laslog.platform_principals SET terminal=true WHERE principal_id=:id").param("id",id).update();
+        var row=service.principals(actor,server,100,null).items().stream().filter(p->p.principalId().equals(id)).findFirst().orElseThrow();
+        assertThat(row.displayName()).isNull();
     }
 }
