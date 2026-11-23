@@ -3,11 +3,10 @@
 - 日期：2026-10-02
 - 状态：实现契约草案；本文不启用实际登录/入站
 - 依据：[架构](../engineering/v1-technical-implementation.md)、[公共 API](../api/common-api-contract.md)、[入站](../platform/platform-onboarding.md)、[身份](../minecraft-gateway/identity-and-minecraft-access.md)
-- 英文源文档：[D1 Contract](../../web-security/identity-onboarding-contract.md)
 
 ## 1. 三道独立检查
 
-1. OIDC 验证 issuer/subject/audience/签名/时间/state/nonce/PKCE，用户名不承担身份。
+1. OIDC 依赖方验证 issuer／subject／audience／签名／时间／state／nonce／PKCE；用户名是可变的显示输入，不用于标识主体。
 2. SSO 权威账号准入 ALLOWED/DENIED，ID Token 或 AT 不替代一分钟观测。
 3. LASLOG 邀请建立资料/成员或访客，再按资源策略判操作。
 
@@ -30,16 +29,16 @@ LAS SSO 由独立所有者维护；LASLOG 使用后端指南指定的固定 SDK�
 
 | 路径类别 | 门槛 | 处理 |
 | --- | --- | --- |
-| 活性/readiness | 最小公共探针 | 不代表业务资格 |
+| 活性／就绪 | 最小公共探针 | 不暴露业务状态；就绪检查包含数据库 |
 | OIDC 登录/回调/已退出 | 协议处理 | 精确登记、跳转、state/nonce/PKCE、受控返回地址 |
-| 自己 session | 匿名安全快照 | no-store，无 Token，authenticated 不等于已入站 |
-| logout/global | 适用的当前会话 | POST/CSRF，普通退出仅本浏览器，全局经 SSO |
-| back-channel | 签名 Logout Token | 窄 CSRF 例外，issuer/aud/typ/events/时间/重放验证，不是匿名可信授予 |
+| `/api/auth/session` | 匿名可安全读取自身快照 | no-store、无 OAuth Token；已认证不等于已入站 |
+| `/api/auth/logout*` | 适用时要求当前浏览器会话 | POST／CSRF；普通退出只结束当前 BFF 浏览器会话，全局退出遵循已验证的 SSO 退出语义 |
+| `/internal/oidc/backchannel-logout` | 经验证的签名 Logout Token | 窄 CSRF 例外；校验签名、issuer、audience、typ、events、时间、重放及身份，不是匿名可信授予 |
 | 邀请/自己的 entry-state | 受限已认证身份 | 新鲜 SSO，明确兑换，不获其他业务权 |
 | 业务 | 准入/入站/资源权限 | 写操作 CSRF、资源授权；既有二次认证动作要求近期 SSO 密码，不要求 V1 MFA |
 | 网关 | 服务认证 | D3 范围，不能由人类 Cookie 授权 |
 
-使用独立 V1 客户端，不复用 8088 样例。公共源/回调精确、保路径、不换 hostname；返回地址只允许本地受控路径，不信任指纹或客户端 subject。
+使用独立 V1 客户端，不复用 8088 样例。公开源、代理后的回调和退出地址须精确配置，保留路径且 hostname 一致；只允许白名单中的本地返回路径，不以浏览器指纹或请求携带的 subject 作为安全身份。
 
 ## 4. 本地会话所有权与重启——初期行为已确定
 
@@ -91,7 +90,7 @@ V3 清除无代次 V2 缓存，但按 issuer/subject 保存 ACCOUNT_DELETED 最�
 
 时间建议：从权威查询**开始**起最多一分钟，不从迟到响应完成起算。进程内单调时钟、存储 UTC 期限；时钟不确定或过期不能沿用。同主体请求合并，低版本不覆盖高版本，同版本矛盾属于集成错误，迟到允许不覆盖已观测新拒绝。
 
-无/过期观测则为保护请求刷新；网络、凭据、格式问题用 503 SSO_STATE_UNAVAILABLE，既不允许，也不伪装成已验证拒绝。观察到有效拒绝后，阻止操作并按规则失效浏览器/游戏安全会话。
+观测缺失或过期时，为当前受保护请求同步刷新；网络、凭据或响应格式故障返回 `503 SSO_STATE_UNAVAILABLE`，既不放行，也不伪装成已验证拒绝。有效拒绝应用后阻止本地受保护操作，并按所属领域规则使受影响的浏览器／游戏安全会话失效。
 
 仅网页请求刷新不能覆盖空闲 Minecraft。由于可靠状态事件延期，初始游戏接入须为有活动连接的主体定义并验证周期权威查询，限制调度/查询延迟，以满足不变的一分钟拒绝要求。后续事件可减少轮询；不能宣称已有查询端点或 BFF freshness 单独满足要求。生命周期处理完成前，还须定义已知无活动主体的查询对账，避免永久删除只能等下次登录才发现；频率、分批、故障补偿与数据库清理验收仍待完成。
 
@@ -99,11 +98,17 @@ V3 清除无代次 V2 缓存，但按 issuer/subject 保存 ACCOUNT_DELETED 最�
 
 A–[H](../platform/scoped-invitation-contract.md)V10–V17 basic-member/host-admin-access/inbox/ownprofile/individualscope/sealed邀请快照-原子兑换本地396零skip、340PG+6Linux/front52+50，callback-authpinserviceepoch。actualownerabsent不可用，下方非全域已交事务；成员附服务器规则/issuer恢复/periodiclifecycle-game/真实SSO-TLS待。
 
-不可变 issuer/subject 主体锚点、仅兑换/初始化创建的资料、独立成员关系、摘要化邀请 Token/配置版本/到期/目标/容量、唯一主体兑换、独立授权、审计/outbox。
+逻辑记录：不可变的 `(issuer,subject)` 主体锚点；仅通过显式入站／初始化创建的资料；独立于角色的平台成员关系；含受保护 Token 摘要、配置版本、到期、容量／目标和终态的邀请；按主体及链接唯一的兑换；独立到期的访客授权；以及在所属事务内记录的审计和 outbox。
 
-兑换：验证会话/CSRF/当前状态→锁邀请与主体→重查到期/目标/容量→创建资料/关系或追加访客授权→必要时按 D2 规则接受服务器规则→容量/兑换/关系/审计/通知同事务。失败不占位，同主体重复不延长；已有成员不能消耗成员邀请。绑定/网页 GET 不代替邀请。
+兑换顺序：
 
-API 候选 entry-state、邀请 inspect/redeem、管理员签发/撤销；正文/字段/秘密交付/Schema 尚未冻结，不通过共享链接任意授角色。
+1. 认证浏览器，验证 CSRF 和当前 SSO／LASLOG 限制；检查指定邀请及其目标，不披露其他账号。
+2. 按一致顺序锁定邀请／容量及主体锚点，再检查到期、目标、终态与现有关系；同一主体不能二次消耗同一链接。
+3. 创建缺失资料及所需关系，或追加允许的访客授权。成员邀请须显式接受；已是成员不消耗成员邀请。
+4. 如附带服务器权益，须有当前规则接受记录且满足经评审的 D2 前置条件；不得另授服务器权限绕过设计。
+5. 同事务提交容量／兑换记录、关系／授权、审计与通知作业；失败不占位，重复请求返回安全的原结果且不延长访问。
+
+API 候选：本人 `/api/v1/entry-state`、邀请检查／兑换、管理员签发／撤销。精确载荷、单次秘密交付、定向字段、模式及键尚未冻结；共享链接不能任意授予角色。登录前的 GET、回调或 Minecraft challenge 均不能取代邀请。
 
 ## 7. 密码重新认证与初始化——因素选择已确定
 

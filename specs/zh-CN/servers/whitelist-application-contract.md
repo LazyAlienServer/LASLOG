@@ -4,7 +4,6 @@
 
 - 日期：2026-10-14
 - 状态：成员初始提交／入口／撤回本地切片已实现验证；审核／权益仍所属后续
-- [English](../../servers/whitelist-application-contract.md)
 - 用户确认：必填纯文本申请说明最多2000 Unicode码点，可换行，无UUID/contact/附件或server自定义题目。
 
 ## 本切片边界

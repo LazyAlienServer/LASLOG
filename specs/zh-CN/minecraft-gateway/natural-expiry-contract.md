@@ -3,7 +3,6 @@
 - 日期：2026-10-30。本地scheduler／native验证，仍V43及`w09-a1`／47能力。
 - 前置：[W09-F执行](gateway-execution-command-contract.md)、[W09-G全来源报告](game-reduction-reporting-contract.md)、[W09-H物理证据](native-closure-recovery-contract.md)。
 - 治理决定：[ADR-0036](../adr/0036-deliver-game-reductions-through-durable-gateway-commands.md)、[ADR-0037](../adr/0037-preserve-established-gameplay-during-laslog-outages.md)。
-- [English](../../minecraft-gateway/natural-expiry-contract.md)。
 
 ## 1. 运行时调度与权限边界
 

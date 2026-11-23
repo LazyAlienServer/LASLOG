@@ -1,6 +1,6 @@
 # LASLOG 实现与验证记录
 
-[English](../../implementation/README.md) · [领域规范](../README.md)
+[领域规范](../README.md)
 
 以下按模块与版本记录已执行的证据和验证边界。这不是现行契约、运行状态或部署许可。历史原文可由产品 Git 基线按原路径取回；仓外的本地 SPEC/ 归档并非产品依赖。
 

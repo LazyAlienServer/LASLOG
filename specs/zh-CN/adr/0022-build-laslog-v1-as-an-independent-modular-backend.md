@@ -2,7 +2,6 @@
 
 - 日期：2026-10-01
 - 状态：新建/归档和新数据方向已接受；基础已实现，其他 D0 契约仍待完成
-- 英文源文档：[ADR-0022](../../adr/0022-build-laslog-v1-as-an-independent-modular-backend.md)
 - 详情：[架构](../engineering/v1-technical-implementation.md)
 
 ## 背景
@@ -11,7 +10,7 @@
 
 ## 决定与实现边界
 
-用户选新建/backup/无旧数据迁移，后端Gradle/Java21/Boot4.1.1/PG18/Flyway显式持久边界，对齐固定SDK；BFF/领域/网关仍单分模块。ADR-0026现选新Nuxt静态前端，W03本地已验，归档参考/真实认证待完。
+用户选择新建实现、备份归档、不迁移旧业务数据。后端为独立 Gradle／Java 21／Boot 4.1.1／PostgreSQL 18／Flyway 工程，持久化边界明确，当时固定对齐 SDK `.20261007.1`。BFF、业务领域和网关仍在一个分模块应用内。ADR-0026 选择新的 Nuxt 静态前端，W03 已有本地验证；归档仅供参考，真实认证当时尚未验收。
 
 本地显式 composite 替换 starter，CI/发布用可复现制品。新版代理保留路径，不继承旧 `/api` 剥前缀。候选首版不依赖 MongoDB/Redis；有限附件通过受控存储接口，生产落地另行设计。
 

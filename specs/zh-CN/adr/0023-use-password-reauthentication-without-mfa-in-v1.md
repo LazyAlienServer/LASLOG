@@ -4,7 +4,6 @@
 
 - 日期：2026-10-02
 - 状态：产品决定已接受；依赖方重新认证接入待完成
-- 英文源文档：[ADR-0023](../../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)
 - 修订：ADR-0003、0010、0014 的原 MFA 要求
 
 ## 决定

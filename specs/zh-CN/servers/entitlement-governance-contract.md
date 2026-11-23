@@ -6,7 +6,6 @@
 
 - 日期：2026-10-15
 - 状态：本地实现及验收已通过；外部SSO/TLS/game及余W07领域仍待
-- [English](../../servers/entitlement-governance-contract.md)
 - 用户确认：仅行政移除须发起login近期密码（15min）；directgrant/本人surrender无额外pwd。
 
 ## 范围政策

@@ -1,9 +1,9 @@
-# Archived LASLOG implementation
+# LASLOG 旧版实现归档
 
-The previous `front-end/` and `back-end/` implementations were moved here on 2026-10-01 at the user's request. They are reference code, not the active V1 applications. The user confirmed that there is no old LASLOG business data to migrate; V1 starts with new data.
+此前的 `front-end/` 和 `back-end/` 实现已于 2026-10-01 应用户要求移至此处。它们仅供参考，不是当前的 V1 应用。用户已确认没有旧版 LASLOG 业务数据需要迁移；V1 从新数据开始。
 
-Whole directories are preserved, including local ignored files and any nested metadata. Do not run these archived apps against their remote default services. Their existing configuration, credentials, local password model and UUID/permission arrays are not V1 authority.
+归档保留完整目录，包括本地忽略文件和任何嵌套元数据。不要将这些归档应用连接到其默认远程服务运行。旧配置、凭据、本地密码模型以及 UUID／权限数组均不是 V1 的授权依据。
 
-These are **local, untracked snapshots**, excluded from the new source baseline because they can include old credentials and workstation state. Only this README is versioned under `backup/`. The former tracked implementation remains available in Git history, including commit `df6e4de`; a fresh checkout does not reproduce the local archive. Repository cleanup preserves the local snapshots rather than deleting or republishing their contents. Git history is not rewritten by this cleanup.
+这些是**本地未跟踪的快照**，可能包含旧凭据和工作站状态，因此不纳入新的源码基线。`backup/` 下只有本 README 受版本控制。此前受跟踪的实现仍可在 Git 历史中找到，包括提交 `df6e4de`；全新检出无法还原这些本地归档。仓库清理保留本地快照，不删除或重新发布其内容，也不改写 Git 历史。
 
-Current requirements are under [specifications](../specs/README.md); task procedures are under [guides](../docs/README.md). The active backend is `../back-end/laslog-server/` and the active Nuxt frontend is `../front-end/`. Archiving source does not authorize deleting or moving Minecraft game saves or changing SSO/Velocity deployments.
+当前需求见[规范](../specs/zh-CN/README.md)，操作步骤见[任务指南](../docs/zh-CN/README.md)。当前后端位于 `../back-end/laslog-server/`，当前 Nuxt 前端位于 `../front-end/`。归档源码不代表可以删除或移动 Minecraft 游戏存档，也不授权更改 SSO／Velocity 部署。

@@ -1,6 +1,6 @@
 # T03——平台精确网关连接查询与END
 
-2026-11-20。用户批准平台管理员跨服/网关inspect并明确结束一条exact网关连接，理由及发起login15分钟近期SSO密码；V67仅实现平台子片。最新用户明确：“服管也是直接踢出网关，和平台管理员一样，只是只能管理本服的人”。这取代此前保VC/holding推荐；服管效果现为条件满足才结束exact网关连接，**未实现**，不授plugin编辑或其他操作。[English](../../minecraft-gateway/platform-connection-end-contract.md)。
+2026-11-20。用户批准平台管理员跨服／网关 inspect 并明确结束一条确切网关连接，须提供理由及发起登录的 15 分钟近期 SSO 密码；V67 仅实现平台子片。用户随后明确：“服管也是直接踢出网关，和平台管理员一样，只是只能管理本服的人”。这取代此前保 VC／holding 建议：服管仅在条件满足时结束确切网关连接，V67 未实现此路径，V68 的独立实现见末节；不授权修改插件或执行其他操作。
 
 ## 机制与独立权限
 
@@ -16,7 +16,7 @@ V67/catalog t03-platform-a1新增不可委派SYSTEM_ROLE/PLATFORM_ADMIN platform
 - `GET .../{connection}`仅exact selectedgateway一行。allowlist为gatewayId/connectionId/mode/minecraftUuid/exactName/state/stateVersion/createdAt/confirmedAt/expiresAt/endedAt/physicalState/physicalClosedAt；stored confirmed IDENTITY_CONFIRMED/ENDED且native ended+90天逻辑隐私先filter。不泄IP/source/native/principal/SSO/bearer/challenge/secret。保留记录不代表online或currenttarget，expiresAt仅pending确认期限非gameplay寿命。
 - `POST .../{connection}/end` 一个8–128字符Idempotency-Key，body仅`{expectedRevision:"stateVersion",confirmed:true,reason:"单行≤512码点"}`。须exactgateway confirmed、stored native未结束。wronggateway/missing404；旧版409 VERSION_CONFLICT；新key操作已终态/非confirmed409 STATE_CONFLICT；错body/query/key/ref400，无bulk/任意nameUUID。
 - 成功`{operationRef,gatewayId,connectionId,state:"ENDED",revision,endedAt,repeated}`，X-Game-Execution202 ENFORCEMENT_PENDING或200 APPLIED；revision精确+1，不伪ETag；operation/map/audit/receipt/END必需写原子。
-- `GET /api/v1/me/minecraft/platform-connection-end-operations/{operationRef}`及`.../by-key`（一个keyheader/noquery）仅原actor且当前仍admin，返回原fact加execution(state/pendingCommands/appliedCommands)、physical(state)。GET不要密码；role/SSO/profile失权旧receipt同拒，另一admin猜op也不授读。
+- `GET /api/v1/me/minecraft/platform-connection-end-operations/{operationRef}` 及 `.../by-key`（一个 key 请求头、无查询参数）仅向仍有管理员权限的原 actor 返回 `{operationRef,gatewayId,connectionId,state,revision,endedAt,execution:{state,pendingCommands,appliedCommands},physical:{state}}`。读取不加密码；角色、SSO 或资料失权时旧回执也拒绝，其他管理员猜中 operation 仍不可读。
 
 原POST key绑定gateway/connection/expected/reason摘要，同原命令显式重放仍核admin/password，只回原operation、不排新command或改指向。异body或receipt过期擦除409 IDEMPOTENCY_CONFLICT；未知by-key404不证明没commit，不自动重POST。缺必需map/command503，不假NOT_REQUIRED。恰一不可变映射计数0/1，accepted exact closure前physical UNKNOWN，不从200/DB END/APPLIED推物理。
 
@@ -42,6 +42,6 @@ Fast独占临时真BFF/PG/custody/machine HTTP及fixedsource/runtime窗口，首
 
 同平台单exact连接END、明确理由/确认/当前发起login≤15m密码，另须当前managed-server权限及**owner执行时**exact连接仍在exact本服的证明。已在别处、当前位置未知、transfer/命令过时或native/connection已替换重连均不动作；迟到不得踢新transfer/重连。pending/已证no-action/acceptedphysical分开，不推bulk/ban/绑定/资格/save/SSO或holding/自动return政策。
 
-缺的是条件scope-checked exact END协议，不是global END_CONNECTION或现FENCE_TARGET。V67先终态DB连接再发global command只适合已批平台scope；服管不能在owner当前server检查可能拒绝前无条件END connection/attempt/challenge或排无scope全局close。现GatewayExecutionService.Command/Ack与LoginCoordinator.execute:370–389无诚实条件no-action结果，FENCE_TARGET对未知/空映射可close，历史ALLOW不是当前位置。owner须绑定exact native/connection/currenttarget/transfer代次、拒迟到过时，再分别回执行close/noaction/unknown，不伪physicalACK；关闭仍accepted exact evidence。
+V67 当期缺少条件式 scope-checked exact END 协议；全局 `END_CONNECTION` 或当期 `FENCE_TARGET` 不能替代。V67 先终结数据库连接再发全局命令，只适用于已批准的平台范围；服管不能在 owner 当前服检查仍可能拒绝前无条件 END 连接、attempt、challenge 或排不受范围限制的关闭。V67 当期的 `GatewayExecutionService.Command/Ack` 与 `LoginCoordinator.execute:370–389` 没有如实表示条件不动作的结果，`FENCE_TARGET` 对未知或空映射可关闭，历史 ALLOW 也不是当前位置。owner 须绑定确切 native、连接、当前目标及转移代次，拒绝迟到或已过时工作，再分别报告执行关闭、不动作或未知；物理关闭仍须已接受的确切证据。
 
 V68 已实现独立[服管合同](scoped-connection-end-contract.md)：单独授权、一次性 native claim 以及诚实的不动作／不确定回执。上一段说明原 V67 通道不能复用；既发 V67 归档不改。固定实验 native 实证不授部署权。

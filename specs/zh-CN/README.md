@@ -1,6 +1,6 @@
 # LASLOG 契约规范
 
-[English](../README.md) · [通用文档](../../docs/zh-CN/README.md)
+[使用指南](../../docs/zh-CN/README.md)
 
 阅读各领域的业务、授权和工程契约。需要操作步骤时从上方使用指南进入；路由与规范均不代表部署或生产验收。
 

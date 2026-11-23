@@ -1,12 +1,12 @@
-# LAS LOG Web — Workspace UI
+# LAS LOG 网页端：工作区界面
 
-Nuxt 4 / Vue 3 / TypeScript static SPA (`ssr: false`). Spring is the confidential BFF; OAuth tokens, passwords and client secrets are never stored in the browser. See the [workspace contract](../specs/web-security/workspace-ui-contract.md), [V71 browser API guide](../docs/integration/browser-api.md) and [中文文档](../docs/zh-CN/README.md).
+基于 Nuxt 4／Vue 3／TypeScript 的静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF；OAuth 令牌、密码和客户端密钥均不存入浏览器。参见[工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md)、[V71 浏览器 API 指南](../docs/zh-CN/integration/browser-api.md)和[中文文档](../docs/zh-CN/README.md)。
 
-## Run and verify
+## 运行与验证
 
-Use **Node 24.15.0** (verified and recorded in `.node-version`), or another version satisfying `package.json` engines; workstation Node 22.19.0 is too old. Yarn 4.12.0 is pinned through `packageManager`. Ensure Yarn's own process and its children use the selected Node; a launcher tied to an older installation can defeat a temporary PATH switch.
+使用 **Node 24.15.0**（已验证并记录在 `.node-version`），或使用其他符合 `package.json` 中 `engines` 要求的版本；工作站上的 Node 22.19.0 版本过低。`packageManager` 已固定 Yarn 4.12.0。确保 Yarn 及其子进程都使用选定的 Node；如果启动器绑定了较旧的安装，临时调整 `PATH` 也可能无效。
 
-From `front-end/`:
+在 `front-end/` 中执行：
 
 ```powershell
 corepack yarn install --immutable
@@ -19,38 +19,38 @@ corepack yarn test:browser
 corepack yarn playwright test --config playwright.minecraft.config.ts --workers=1
 ```
 
-`dev` binds `127.0.0.1:3000`, proxying to `http://127.0.0.1:8090`. External `LASLOG_DEV_BFF_TARGET` accepts an HTTPS origin or loopback HTTP origin without credentials/path/query. It is development upstream configuration, not the public OIDC origin. Build outputs `.output/public`, with no production Nuxt BFF/proxy. Browser tests need a built artifact and isolated ports13000/18090/18091. Optional `PLAYWRIGHT_CHROMIUM_EXECUTABLE` selects an externally supplied browser; no machine path is committed.
+`dev` 监听 `127.0.0.1:3000`，并将请求代理到 `http://127.0.0.1:8090`。外部变量 `LASLOG_DEV_BFF_TARGET` 接受 HTTPS 源或本机回环 HTTP 源，不允许凭据、路径或查询字符串。它仅配置开发上游，不是公开 OIDC 源。构建将静态产物输出到 `.output/public`；生产环境没有 Nuxt BFF 或代理。浏览器测试需要已构建的产物和隔离端口 13000／18090／18091。可选的 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 用来指定外部浏览器；不要提交本机路径。
 
-The focused `playwright.minecraft.config.ts` serves the actual generated artifact on18091 using the selected Node process;its five UI contracts intercept API responses explicitly. The separate backend `verifyGatewayBrowserNativeFlow` task uses the same generated page against actual business HTTP/PG and Chromium through its own isolated HTTPS edge;it does not intercept business responses. Build the static artifact before either test.
+专用配置 `playwright.minecraft.config.ts` 使用选定的 Node 进程在 18091 提供实际生成的产物；其五项界面契约测试显式拦截 API 响应。独立的后端任务 `verifyGatewayBrowserNativeFlow` 使用相同的生成页面，经由专用的隔离 HTTPS 边缘和 Chromium 访问真实业务 HTTP 服务与 PostgreSQL，不拦截业务响应。两类测试均需先构建静态产物。
 
-## Routes and browser state
+## 路由与浏览器状态
 
-- `/`: public overview and current session.
-- `/login`: session check and top-level `/api/auth/login?returnTo=...`, only after explicit anonymous.
-- `/workspace`: own summary and task links; anonymous navigates to login, failures show blocking retry. Identity is separate from membership/permission.
-- `/me/profile`, `/me/access`, `/me/security`: personal profile, own access explanation and session/password/logout.
-- `/profiles/<UUID>`: known-target, session-private profile presentation; link possession is not authority.
-- `/onboarding`, `/notifications`, `/setup`: invitation acceptance, own inbox/preferences and host-confirmed setup/recovery.
-- `/servers`, `/servers/<UUID>`: participant list and selected rules/own access workflows.
-- `/manage/servers`: scoped configuration, review, entitlements/cooldown, bans/appeals and lifecycle/deletion sections.
-- `/admin/*`: platform governance, audit, operations, gateway registration and endpoint binding; actual controls depend on current authority.
-- `/server-rules`: participant rules/own initial-renewal applications/entitlements/bans/appeals with explicit submission/withdrawal and immutable outcomes; records never supply gameplay ALLOW.
-- `/signed-out`: server recheck; URL arrival alone proves no logout.
-- `/logged-out`: BFF global-logout state callback, routed to Spring before SPA fallback.
-- `/minecraft-confirm`: reads the challenge into page memory, clears the fragment from browser history, and requires inspection and explicit confirmation in the current browser session.
+- `/`：公开概览和当前会话。
+- `/login`：检查会话；仅在明确判定为匿名后，才顶层导航至 `/api/auth/login?returnTo=...`。
+- `/workspace`：本人的摘要和任务链接；匿名用户转到登录页，检查失败时阻止继续并显示重试入口。身份不等同于成员资格或权限。
+- `/me/profile`、`/me/access`、`/me/security`：个人资料、本人访问权限说明，以及会话、密码和退出操作。
+- `/profiles/<UUID>`：在会话内私下展示已知目标的资料；持有链接不代表拥有权限。
+- `/onboarding`、`/notifications`、`/setup`：接受邀请、查看本人收件箱及偏好，以及经主机确认的设置和恢复。
+- `/servers`、`/servers/<UUID>`：参与者可见的服务器列表，以及所选服务器的规则和本人访问流程。
+- `/manage/servers`：权限范围内的配置、审核、资格及冷却期、封禁及申诉、生命周期及删除板块。
+- `/admin/*`：平台治理、审计、运维、网关注册和端点绑定；实际可用的控件由当前权限决定。
+- `/server-rules`：面向参与者提供规则、本人初次申请及续期申请、资格、封禁和申诉；提交及撤回均须显式操作，结果不可变。记录本身从不授予游戏准入 `ALLOW`。
+- `/signed-out`：重新向服务端核查；仅到达该 URL 不证明已退出。
+- `/logged-out`：BFF 全局退出的状态回调；在 SPA 回退之前路由到 Spring。
+- `/minecraft-confirm`：将质询读入页面内存，从浏览器历史中清除片段，并要求在当前浏览器会话中核对后显式确认。
 
-Pinned SDK unwrapped `{authenticated,user}` has UUID `sub` and mutable `username`; `businessPermissions` is discarded. HTTP401/403/503, HTML, malformed identity/network failure never become synthetic anonymous/login. Concurrent checks merge, reset rejects stale responses; protected navigation/browser return/visibility recheck.
+固定版本 SDK 解包后的 `{authenticated,user}` 中，`sub` 是 UUID，`username` 可变；丢弃 `businessPermissions`。HTTP 401／403／503、HTML 响应、身份数据畸形或网络故障均不得伪装成匿名状态或触发登录。合并并发检查；重置后丢弃过期响应。导航到受保护页面、返回浏览器或页面重新可见时重新检查。
 
-Typed JSON transport uses same-origin/no-store/eight-second/no-redirect/runtime decoding; business envelopes differ from auth. W04-A adds LASLOG-owned GET `/api/auth/csrf` (masked session-bound X-CSRF-TOKEN/_csrf proof), fetched afresh before logout. Local/global logout use top-level POST forms; global requires confirmation, failures send no command, proofs/tokens are not persisted and writes never auto-retry. Fixed SDK has no bootstrap endpoint; this is the application-owned contract, not a guessed SDK feature.
+带类型的 JSON 传输使用同源、禁止缓存、八秒超时、禁止重定向以及运行时解码；业务响应封装与认证不同。W04-A 新增由 LASLOG 自己提供的 GET `/api/auth/csrf`，返回经掩码处理且绑定会话的 `X-CSRF-TOKEN`／`_csrf` 凭证；退出前重新获取。本地和全局退出均通过顶层 POST 表单提交；全局退出需确认，失败时不发送命令，不持久保存凭证或令牌，也绝不自动重试写入。固定版本 SDK 不提供初始化端点；这是应用自己的契约，不是推测的 SDK 功能。
 
-## Proxy and static deployment
+## 代理与静态部署
 
-Nitro mounted `devProxy` removes the prefix. `config/proxy.ts` restores it in target bases `/api/`, `/oauth2/authorization/`, `/login/oauth2/`, `/internal/oidc/`. Tests verify API/auth/callback/back-channel paths/query/body/cookies/status/Location/request-ID/no-store. Intermediate `/oauth2/authorization/las-sso` must reach BFF too. Dev proxy keeps Host and adds no forwarded trust; W04 defines public origin/trusted edge.
+Nitro 挂载的 `devProxy` 会去掉前缀。`config/proxy.ts` 在上游基址 `/api/`、`/oauth2/authorization/`、`/login/oauth2/`、`/internal/oidc/` 中恢复前缀。测试覆盖 API、认证、回调和后通道的路径、查询、请求体、Cookie、状态码、`Location`、请求 ID 及 `no-store`。中间路由 `/oauth2/authorization/las-sso` 也必须转发给 BFF。开发代理保留 `Host`，不额外信任转发头；W04 定义公开源与受信任的边缘代理。
 
-Static deployment sends BFF prefixes and exact `/logged-out` to Spring before SPA fallback; `/signed-out` stays SPA. A dev-only middleware preserves the exact root callback because a mounted Nitro proxy adds an unwanted trailing slash. API/protocol failures never become `200.html`. Review HTTPS/Secure host Cookie/callback/logout/reachable back-channel at the edge; local HTTP UI/transport is not browser authentication acceptance.
+静态部署在 SPA 回退之前，将 BFF 路径前缀和精确路径 `/logged-out` 交给 Spring；`/signed-out` 仍由 SPA 处理。仅开发环境使用的中间件保留精确的根级回调路径，因为挂载式 Nitro 代理会额外加上尾部斜杠。API 或协议失败绝不能回退到 `200.html`。在边缘核查 HTTPS、安全的仅主机 Cookie、回调、退出和后通道可达性；本机 HTTP 界面或传输不构成浏览器认证验收。
 
-Normal pages and the edge use `strict-origin-when-cross-origin` to preserve same-origin top-level form Origin. `/minecraft-confirm` uses `no-referrer` and clears fragment credentials. Extensionless dynamic routes need SPA fallback; missing assets remain404. Login/password destinations follow explicit frontend/backend allowlists, never query/fragment/command continuation. See the current workspace contract for V44 and executed live-edge checks.
+普通页面及边缘采用 `strict-origin-when-cross-origin`，以保留同源顶层表单的 `Origin`。`/minecraft-confirm` 使用 `no-referrer` 并清除片段中的凭据。无扩展名的动态路由需回退至 SPA；缺失的静态资源仍返回 404。登录和密码流程的目标地址必须符合前后端的显式允许列表，绝不携带查询字符串或片段，也不续跑原命令。V44 和已执行的真实边缘验证见当前工作区界面契约。
 
-The [profile contract](../specs/platform/profile-contract.md) keeps text, image and QQ edits separate in component memory under one strong tag. Another principal's profile never discloses QQ; a visitor's view also omits text. Explicit contact lookup needs the declared member authority, reason, confirmation and initiating-login recent password. Never store contact data or challenges in browser storage. Password return or a version conflict does not replay a command; re-read and explicitly confirm before submitting again.
+[个人资料契约](../specs/zh-CN/platform/profile-contract.md)要求文字、图片与 QQ 分开编辑，编辑状态留在组件内存中并共用同一强 ETag。查看其他主体的资料时始终不披露 QQ；访客视图还隐藏文字。显式查询联系方式需要契约规定的成员权限、理由、确认，以及发起操作的登录会话近期完成的密码验证。不要将联系方式或质询写入浏览器存储。从密码流程返回或发生版本冲突时，不重放命令；必须重新读取并显式确认后再提交。
 
-On Windows, static generation can emit an upstream Nitro file-URL cache driver warning; verify generated pages rather than treating the warning as proof of success or failure. Do not deploy a Nitro runtime as a substitute for the reviewed static edge configuration.
+在 Windows 上，静态生成可能出现来自上游 Nitro 的文件 URL 缓存驱动警告；应检查实际生成的页面，不能把警告本身视为成功或失败的依据。不得改用 Nitro 运行时来替代已审查的静态边缘配置。

@@ -6,7 +6,6 @@ W09-E 固定组合的正向到达实验复现持有旧 ALLOW 的 R11 缺口；W0
 - 实现状态：真实main HTTP／MyBatis／PostgreSQL当前策略决定及插件直接HTTP／协调器适配已验；正向物理转服／生产执行仍待完成。
 - 持久化：V40；V1–V39不变；已实现能力目录仍`w09-a1`／47。
 - 前置：[W09-C](minecraft-browser-confirmation-contract.md)。
-- [English](../../minecraft-gateway/direct-minecraft-admission-contract.md)。
 
 ## 权威与接口
 

@@ -3,7 +3,6 @@
 - 日期：2026-10-21
 - 状态：本地实现与验收通过，其他所属保留／生产恢复仍开放
 - 基线：V34后追加V35，`w07-o1`、46定义；保留V1–V34
-- [English](../../platform/retention-audit-export-contract.md)
 
 当前范围更新，2026-11-18：[ADR-0031](../adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md)明确将事件手动延期保留和独立事件证据保管排除出V1。下文“后置/仍开”保留W07当时决定，不再作为V1待实现门槛；既有固定期限、依赖安全清理、有界普通导出和后续已实现内容调查READ不变。
 

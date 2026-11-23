@@ -1,6 +1,6 @@
 # exact Minecraft网络来源证据 — D07/V69候选
 
-[English](../../minecraft-gateway/minecraft-network-source-contract.md)。下文记录隔离 DIRECT 实证，不认证生产转发信任；仅 ADR0012／0013／0031 既有范围，IP 不授身份或权限。
+下文记录隔离 DIRECT 实证，不认证生产转发信任；仅 ADR0012／0013／0031 既有范围，IP 不授身份或权限。
 
 ## 来源与机器鉴权接线
 
@@ -29,3 +29,5 @@ D06/shared单writer、V68先V69后、V1–67不改；固定P仍experimental不�
 ## 实际窄验
 
 自有回环上的一个固定实验 P/Limbo/Paper 客户端在原 PreLogin 记录 DIRECT，实际到达 Paper 并关联原连接。首次测试专用证据读取失败；不另起客户端，直接核对同一自有数据库：加密行匹配同一 gateway/native handle/attempt 和原签发时间，重新建立合成 scoped login 后，生产接口只返回预期掩码及来源类型。见实测结果（本地证据，不随仓库分发）。原龄迟到上报及有界 30/90 天 SQL 擦除另验；已知备份实证（本地证据，不随仓库分发）只证明恢复后的直接 owning cleanup。本轮不宣生产转发信任、恢复后到期公众读取或实际密钥轮换。
+
+另见[阶段实现记录](../implementation/minecraft-gateway/history-through-v70.md)中的已执行验证与局限；本节标题保留供历史引用。

@@ -1,634 +1,636 @@
-# LAS LOG Authorization
+# LAS LOG 授权
 
-LAS LOG authorization defines who may perform business actions within the platform and its managed scopes. Identity authentication belongs to the SSO system; authorization decisions belong to LAS LOG.
+LAS LOG 授权规定谁可以在平台及其管理范围内执行业务操作。身份认证由 SSO 系统负责，授权决定由 LAS LOG 作出。
 
-## Language
+## 术语
 
-**Business Text Erasure（业务文字擦除）**:
-System-governed expiry of a historical statement, human note or free reason while preserving the business decision, source, actor and minimum provenance. “Expired text” is distinct from an originally absent optional note and from a fixed SYSTEM decision code; it does not mean the original permission or restriction was removed.
-_Avoid_: Decision deletion, silent blank input, permission revocation, manual audit editing
+中文定义为准；括号保留原有术语名，便于与代码和跨组件资料对照。
 
-**SSO Identity Token（SSO 身份令牌）**:
-An SSO-issued assertion that identifies an authenticated person and the token's intended audience and lifetime. It does not contain or grant LAS LOG platform, server, project, role, ownership, or whitelist authority.
-_Avoid_: Permission token, LAS LOG role token
+**业务文字擦除（Business Text Erasure）**:
+按系统规则使历史陈述、人工备注或自由填写的理由到期失效，同时保留业务决定、来源、操作者和最少的溯源信息。文字到期不同于原本就未填写可选备注，也不同于固定的 `SYSTEM` 决定代码；它不意味着原有权限或限制被移除。
+_避免混用_: 删除决定、无提示地留空、撤销权限、手工编辑审计记录
 
-**Authorization Principal（授权主体）**:
-The immutable SSO subject identifier to which a person's LAS LOG memberships, roles, ownership, and administrative assignments belong. Username, QQ ID, email address, and Minecraft UUID are attributes or linked identities and never replace the authorization principal.
-_Avoid_: Username principal, Minecraft principal, QQ account
+**SSO 身份令牌（SSO Identity Token）**:
+由 SSO 签发的身份断言，标识已通过认证的人员及令牌的预期受众和有效期。它既不包含也不授予 LAS LOG 平台、服务器、项目、角色、所有权或白名单方面的权限。
+_避免混用_: 权限令牌、LAS LOG 角色令牌
 
-**LAS LOG Onboarding Invitation（LAS LOG 入站邀请）**:
-A LAS LOG authorization that permits a successfully authenticated SSO principal to establish their first LAS LOG profile and initial platform relationship. A member invitation is single-recipient and single-use, while a bounded visitor access link may admit multiple principals as visitors. It controls access to LAS LOG only and never creates or restricts the independently owned SSO account.
-_Avoid_: SSO registration invitation, login link, unlimited public access code
+**授权主体（Authorization Principal）**:
+不可变的 SSO 主体标识符，人员在 LAS LOG 中的成员关系、角色、所有权和管理授权均归属于该标识符。用户名、QQ ID、电子邮箱地址和 Minecraft UUID 都是属性或关联身份，不能取代授权主体。
+_避免混用_: 用户名主体、Minecraft 主体、QQ 账号
 
-**Visitor Access Link（访客访问链接）**:
-A platform-administrator-issued, bounded link that combines visitor onboarding with additive visitor-grantable access. Redemption creates a platform-visitor profile when none exists, or adds or extends an independent visitor access assignment for an existing LAS LOG principal without changing that principal's visitor or member relationship. It may allow one or multiple distinct redeemers, but each principal redeems it at most once and it never removes or reduces existing authority.
-_Avoid_: Member invitation, reusable administrator link, permission-revocation link
+**LAS LOG 入站邀请（LAS LOG Onboarding Invitation）**:
+允许已通过 SSO 认证的主体首次建立 LAS LOG 资料及初始平台关系的一项 LAS LOG 授权。成员邀请仅面向一名接收者且只能使用一次；受限的访客访问链接可以允许多个主体以访客身份进入。它仅控制 LAS LOG 的访问，不创建或限制独立管理的 SSO 账号。
+_避免混用_: SSO 注册邀请、登录链接、无限制公开访问码
 
-**Platform Visitor（平台访客）**:
-An invited LAS LOG participant with a persistent SSO-backed profile but no platform-member relationship. A visitor may use baseline visitor capabilities and explicitly assigned visitor-grantable capabilities; those assignments may expire or be removed without deleting the profile. The relationship is not a role and grants no administrative authority by itself.
-_Avoid_: Anonymous user, temporary SSO account, ordinary role
+**访客访问链接（Visitor Access Link）**:
+由平台管理员签发的受限链接，兼具访客入站与追加访客可授权能力的作用。兑换时，尚无资料的主体会建立平台访客资料；已有 LAS LOG 主体则会新增或延长独立的访客访问授权，其访客或成员关系不变。链接可允许一个或多个不同主体兑换，但每个主体最多兑换一次，且不会移除或缩减现有权限。
+_避免混用_: 成员邀请、可重复使用的管理员链接、权限撤销链接
 
-**Visitor Access Assignment（访客访问授权）**:
-A removable, optionally expiring assignment of explicitly visitor-grantable capabilities to one authorization principal. It may be prepared on a visitor access link and becomes bound independently to each redeeming principal, or be changed later by a platform administrator; it never changes a visitor into a platform member or administrator. A visitor whitelist entitlement dependent on `server.access.qualify` cannot remain effective after the last supporting assignment ends.
-_Avoid_: Platform membership, unrestricted custom role, temporary SSO account
+**平台访客（Platform Visitor）**:
+受邀参与 LAS LOG、拥有基于 SSO 的持久资料但没有平台正式成员关系的人员。访客可使用基线访客能力以及明确授予的访客可授权能力；这些授权可以到期或移除，而不删除资料。访客关系不是角色，本身不授予管理权。
+_避免混用_: 匿名用户、临时 SSO 账号、普通角色
 
-**Visitor-Grantable Capability（访客可授权能力）**:
-A platform-defined safe business capability that a platform administrator may include in a visitor access link or visitor access assignment. The release-controlled catalog may cover scoped content viewing, explicitly visitor-eligible polling, temporary server participation, and personal self-service, but excludes project creation, publishing and management, administrative or invitation authority, moderation, role or ownership governance, audit access, and lifecycle deletion.
-_Avoid_: Arbitrary permission key, visitor role, delegated administration
+**访客访问授权（Visitor Access Assignment）**:
+向单个授权主体明确授予访客可授权能力的授权，可移除，也可设定到期时间。授权可以预先配置在访客访问链接上，再分别绑定到兑换该链接的各个主体，也可由平台管理员事后变更；它不会将访客变为平台正式成员或管理员。依赖 `server.access.qualify` 的访客白名单资格在最后一项支持授权失效后不能继续生效。
+_避免混用_: 平台成员关系、不受限制的自定义角色、临时 SSO 账号
 
-**Visitor Content Admission（访客内容准入）**:
-The content-owner-controlled decision that one published resource or governing content scope may be read by explicitly authorized platform visitors. It grants no visitor access by itself: reading requires both effective visitor admission and a matching visitor access assignment, while either side defaults to denial when absent.
-_Avoid_: Public visibility, visitor permission grant, member visibility
+**访客可授权能力（Visitor-Grantable Capability）**:
+由平台定义、可由平台管理员纳入访客访问链接或访客访问授权的安全业务能力。目录由发布流程控制，可涵盖指定范围的内容查看、明确允许访客参与的投票、临时服务器参与和个人自助服务，不包括项目创建、发布和管理、管理权或邀请权、内容或行为治理、角色或所有权治理、审计访问以及生命周期删除。
+_避免混用_: 任意权限键、访客角色、委派管理
 
-**Platform Member（平台正式成员）**:
-An invited LAS LOG participant with an active platform-member relationship. Membership is owned by LAS LOG rather than SSO, is distinct from every administrative role and scoped server or project relationship, and directly permits viewing ordinary published platform and server content intended for members. Minecraft server qualification, voting eligibility, project-private content, drafts, audit evidence, and administrative actions remain separate decisions.
-_Avoid_: SSO user, platform administrator, default role
+**访客内容准入（Visitor Content Admission）**:
+由内容所有者控制的决定，用来允许得到明确授权的平台访客阅读某项已发布资源或某个管辖内容范围。它本身不授予访客访问权：阅读既要求有效的访客准入，也要求匹配的访客访问授权；缺少任意一项均默认拒绝。
+_避免混用_: 公开可见、访客权限授予、成员可见性
 
-**Platform Member Content Baseline（平台成员内容基线）**:
-The read access every active platform member has to ordinary published platform and server announcements, works, and visible polls without per-server whitelist qualification or an additional content grant. It grants no Minecraft entry, vote submission, project-private visibility, draft access, audit access, or management authority.
-_Avoid_: Server whitelist, global content administration, unrestricted visibility
+**平台正式成员（Platform Member）**:
+受邀参与 LAS LOG 且具有有效平台成员关系的人员。成员关系由 LAS LOG 而非 SSO 管理，不等同于任何管理角色或特定服务器、项目的关系，并直接允许查看面向成员的普通已发布平台和服务器内容。Minecraft 服务器资格、投票资格、项目私有内容、草稿、审计证据及管理操作仍需分别判定。
+_避免混用_: SSO 用户、平台管理员、默认角色
 
-**Restricted Rich Content（受限富文本内容）**:
-Audience-controlled Markdown content with safe formatting, external links, and approved attachment references, rendered without raw HTML, executable script, embedded frames, or server-fetched external previews. Attachments inherit the owning resource's audience and revision or publication lifecycle rather than becoming public files.
-_Avoid_: Raw HTML, unrestricted embed, public attachment URL, trusted user markup
+**平台成员内容基线（Platform Member Content Baseline）**:
+每位有效平台成员均可阅读普通已发布的平台和服务器公告、作品和可见投票，无须满足各服务器的白名单资格，也无须额外的内容授权。它不授予 Minecraft 入服、提交选票、查看项目私有内容、访问草稿或审计记录以及执行管理操作的权限。
+_避免混用_: 服务器白名单、全局内容管理、不受限制的可见性
 
-**Announcement（公告）**:
-A managed, scope-owned publication used to communicate information to an audience without itself granting authority, changing server qualification, or creating a governance decision. An announcement belongs to exactly one platform, managed-server, or project scope.
-_Avoid_: Notification, poll, permission grant, chat message
+**受限富文本内容（Restricted Rich Content）**:
+受众受控的 Markdown 内容，支持安全格式、外部链接及获准的附件引用；渲染不支持原始 HTML、可执行脚本、嵌入框架或由服务器抓取的外部预览。附件继承所属资源的受众以及版本或发布生命周期，不会成为公开文件。
+_避免混用_: 原始 HTML、不受限制的嵌入、公开附件 URL、受信任的用户标记内容
 
-**Announcement Audience（公告受众）**:
-The people permitted to discover and read one published announcement. Active platform members belong to the audience of ordinary platform and server announcements without server qualification, project announcements follow their project's effective content visibility, and visitor access requires both visitor admission by the content authority and a matching effective visitor access assignment.
-_Avoid_: Server whitelist, notification recipient list, management role
+**公告（Announcement）**:
+由特定范围拥有和管理、用于向受众传递信息的发布内容。公告本身不授予权限、不改变服务器资格，也不形成治理决定。一条公告只属于一个平台、托管服务器或项目范围。
+_避免混用_: 通知、投票、权限授予、聊天消息
 
-**Announcement Management Authority（公告管理权）**:
-The current scoped authority to create, edit, publish, and govern announcements: platform administrators govern platform announcements, server administrators govern announcements for their assigned servers, and project owners govern project announcements and may delegate that authority to a project administrator. Authorship grants no authority that survives loss of the governing role or assignment.
-_Avoid_: Announcement author ownership, global content editor, read access
+**公告受众（Announcement Audience）**:
+可以发现并阅读某条已发布公告的人员。有效平台成员无须具备服务器资格即属于普通平台和服务器公告的受众；项目公告遵循项目当前生效的内容可见性；访客须同时获得内容管理方的访客准入并持有匹配的有效访客访问授权。
+_避免混用_: 服务器白名单、通知接收人名单、管理角色
 
-**Announcement Revision（公告版本）**:
-An immutable snapshot of an announcement's published content created whenever that content is first published or later corrected. The audience reads the current revision and sees its update time, while prior revisions remain governed history rather than additional announcements.
-_Avoid_: Draft autosave, separate announcement, mutable history
+**公告管理权（Announcement Management Authority）**:
+在相应范围内创建、编辑、发布和治理公告的现有权限。平台管理员治理平台公告；服务器管理员治理其获授权管理的服务器公告；项目负责人治理项目公告，并可将该权限委派给项目管理员。作者身份不赋予任何能在相关管理角色或授权失效后继续保有的权限。
+_避免混用_: 公告作者所有权、全局内容编辑者、读取权限
 
-**Archived Announcement（已归档公告）**:
-A published announcement removed from default listings while remaining read-only and available to its audience. It may return to published listing without changing identity or revision history.
-_Avoid_: Withdrawn announcement, deleted announcement, draft
+**公告版本（Announcement Revision）**:
+公告内容首次发布或此后更正时创建的不可变快照。受众阅读当前版本并看到其更新时间；早期版本保留为受管理的历史记录，而非额外的公告。
+_避免混用_: 草稿自动保存、独立公告、可变历史
 
-**Withdrawn Announcement（已撤回公告）**:
-A formerly published announcement whose content is no longer available to its ordinary audience because it was erroneous, non-compliant, or sensitive. Its audience receives only a withdrawal explanation; governed history remains restricted for audit, and the announcement cannot return to published or archived state.
-_Avoid_: Archived announcement, corrected announcement, silent deletion
+**已归档公告（Archived Announcement）**:
+已从默认列表移除、但仍可由受众以只读方式访问的已发布公告。它可以恢复到发布列表，且不改变标识或版本历史。
+_避免混用_: 已撤回公告、已删除公告、草稿
 
-**Announcement Withdrawal Record（公告撤回记录）**:
-The minimal durable representation left after a withdrawn announcement's retained content expires, containing only its non-reusable identifier, authoritative scope, withdrawal time, audience-safe explanation, and audit reference. It contains no former title, body, attachment, or audience-member data.
-_Avoid_: Withdrawn content archive, announcement revision, deletion tombstone
+**已撤回公告（Withdrawn Announcement）**:
+曾发布但因错误、不合规或涉及敏感信息而不再向普通受众提供内容的公告。受众只能看到撤回说明；受管理的历史记录仍受限制，仅供审计。该公告不能恢复为已发布或已归档状态。
+_避免混用_: 已归档公告、已更正公告、无提示删除
 
-**Announcement Priority（公告优先级）**:
-The publication importance classified as normal, important, or urgent for presentation, delivery, and optional acknowledgement behavior. Priority does not widen audience, grant authority, or override notification and content-access boundaries.
-_Avoid_: Permission level, server severity, automatic pin
+**公告撤回记录（Announcement Withdrawal Record）**:
+已撤回公告所保留的内容到期后留下的最小持久记录，只包含不可复用的标识符、权威范围、撤回时间、可安全向受众展示的说明及审计引用，不含此前的标题、正文、附件或受众成员数据。
+_避免混用_: 已撤回内容归档、公告版本、删除墓碑
 
-**Announcement Read Acknowledgement（公告已读确认）**:
-An audience member's explicit record that they viewed one specific published revision of an important or urgent announcement. A later revision requires a new acknowledgement, and acknowledgement never means agreement, acceptance, consent, or completion of a separate required action.
-_Avoid_: Notification delivery, policy consent, vote, read receipt
+**公告优先级（Announcement Priority）**:
+将发布内容的重要程度划分为普通、重要或紧急，用于展示、送达和可选的已读确认。优先级不会扩大受众、授予权限或突破通知与内容访问边界。
+_避免混用_: 权限级别、服务器严重程度、自动置顶
 
-**Poll Audience（投票可见范围）**:
-The people permitted to discover and read one published poll and its audience-visible information. Every active platform member belongs to the audience of ordinary published platform and server polls, but being in the audience does not by itself permit vote submission.
-_Avoid_: Voter list, voting permission, server whitelist
+**公告已读确认（Announcement Read Acknowledgement）**:
+受众成员明确记录自己已查看重要或紧急公告的某个已发布版本。后续版本须重新确认。确认不代表认同、接受、同意或完成另一项必需操作。
+_避免混用_: 通知送达、政策同意、投票、已读回执
 
-**Voting Eligibility（投票资格）**:
-The independently evaluated right of one authorization principal to submit a vote in one poll. Platform polls derive ordinary eligibility from active platform membership, server polls from effective qualification for that server, and project polls from active membership in that project; a poll may define a narrower eligible group but visibility never widens eligibility.
-_Avoid_: Poll visibility, content read access, administrator role
+**投票可见范围（Poll Audience）**:
+可以发现并阅读某项已发布投票及其面向受众的信息的人员。所有有效平台成员都属于普通已发布平台投票和服务器投票的受众，但属于受众本身不代表可以提交选票。
+_避免混用_: 投票人名单、投票权限、服务器白名单
 
-**Live Poll Electorate（实时投票人范围）**:
-The non-snapshotted set of principals who satisfy a poll's frozen eligibility rule at the time they act before effective closure. A person who gains the qualifying relationship during an open poll may participate, while later loss prevents new ballot actions without retroactively removing an already accepted ballot.
-_Avoid_: Opening-time voter list, invitation list, permanent electorate
-
-**Accepted Ballot（已接受选票）**:
-A ballot successfully submitted while its voter held voting eligibility. Later loss or expiration of the qualifying platform, server, project, or visitor relationship prevents later submission or modification but does not retroactively remove the accepted ballot from the result.
-_Avoid_: Current voter eligibility, provisional vote, revocable membership vote
-
-**Current Ballot（当前有效选票）**:
-The sole accepted ballot version that currently represents one voter in one open poll and contributes to participation and results. An eligible voter may atomically replace it or withdraw it while voting remains open; superseded and withdrawn versions become audit history and never contribute to the current or final result.
-_Avoid_: Ballot revision history, multiple votes, permanent first choice
-
-**Published Poll Contract（已发布投票契约）**:
-The title, restricted rich description, supporting attachments, choices, authoritative scope, audience, voting-eligibility rule, and voting mode that become fixed when a poll opens. Closing the poll early or extending its deadline changes timing only and requires a recorded reason; a closed poll cannot be reopened, and later substantive changes require a new poll.
-_Avoid_: Editable announcement, mutable survey, reopened poll
-
-**Cancelled Poll（已作废投票）**:
-A formerly open or closed poll declared invalid because its configuration, conduct, compliance, or result cannot be trusted. It produces no valid result, visibly retains its cancellation reason, preserves its ballots only as governed audit evidence, cannot return to an active or closed-valid state, and may only be replaced by a new poll.
-_Avoid_: Normally closed poll, deleted poll, corrected poll
-
-**Archived Poll（已归档投票）**:
-A published poll in closed or cancelled state that is removed from default listings while remaining read-only and available to its audience with its valid result or cancellation explanation. Archiving does not erase its ballots, evidence, identity, or underlying lifecycle outcome.
-_Avoid_: Draft deletion, permanent deletion, reopened poll
-
-**Poll Management Authority（投票管理权）**:
-The current scoped authority to create, edit, publish, close, extend, or cancel polls: platform administrators govern platform polls, server administrators govern polls for their assigned servers, and project owners govern project polls and may delegate that authority to a project administrator. Creating a poll grants no authority that survives loss of the governing role or assignment.
-_Avoid_: Poll creator ownership, global poll administrator, voter permission
-
-**Named Ballot（公开实名选票）**:
-An accepted ballot whose voter and selections remain intentionally associated as ordinary poll information. While the poll is open, result visibility releases aggregate information only; after valid closure, the final voter-to-selection association is disclosed to the poll audience.
-_Avoid_: Protected ballot, cryptographic secret ballot, public poll audience
-
-**Protected Ballot（受保护选票）**:
-An accepted ballot whose voter and selections remain associated inside LAS LOG for duplicate prevention and exceptional investigation, while ordinary participants and poll managers receive only aggregate results and a voter may inspect only their own ballot. Access to another person's ballot detail is a platform-level security investigation requiring step-up authentication, a recorded reason, and immutable audit evidence; it is not a cryptographically untraceable secret ballot.
-_Avoid_: Anonymous ballot, publicly named ballot, cryptographic secret ballot
-
-**De-identified Protected Ballot（已去标识受保护选票）**:
-A protected ballot whose voter-to-selection association has been irreversibly removed after its retention period while the selection remains available for the preserved aggregate result. It can no longer be attributed through ordinary operation or exceptional investigation and is not restored to an identifiable form from historical backup.
-_Avoid_: Active protected ballot, encrypted identity link, deleted result
-
-**Poll Abstention（投票弃权）**:
-An optional explicit ballot choice that records participation without supporting any candidate option. It is mutually exclusive with every ordinary selection, contributes to participation and quorum when those measures apply, and never contributes to an option's approval count.
-_Avoid_: Missing ballot, blank submission, rejected ballot
-
-**Poll Result Visibility（投票结果可见时机）**:
-The immutable rule that determines when aggregate poll results become visible to the poll audience: only after closure, after a person has submitted an accepted ballot, or live while the poll is open. Poll-management authority does not bypass this timing rule, and a cancelled poll has no valid result to disclose.
-_Avoid_: Poll audience, ballot privacy mode, administrator preview
-
-**Survey Poll（意见调查）**:
-A poll that gathers and reports participant preferences without quorum, passage, failure, or a governance conclusion. Its result informs later judgment but creates no authorization or mandatory action.
-_Avoid_: Decision poll, binding command, approval workflow
-
-**Decision Poll（决策投票）**:
-A poll whose frozen contract defines a passage rule and may define a quorum, and whose valid closure records a passed, failed, or no-quorum governance conclusion. That conclusion is evidence for authorized governance and never itself grants permission or automatically performs a ban, assignment, deletion, or other protected operation.
-_Avoid_: Survey poll, automatic administrative command, permission grant
-
-**Poll Quorum（投票法定人数）**:
-An optional fixed minimum number of current ballots required for a decision poll to reach a passed or failed conclusion. Abstentions count toward it, withdrawn ballots do not, and failure to reach it produces a distinct no-quorum outcome rather than rejection of the proposal.
-_Avoid_: Approval threshold, eligible-population percentage, survey participation
-
-**Decision Approval Rule（决策通过规则）**:
-The frozen binary rule that compares approve and reject ballots after quorum evaluation. It uses strict simple majority by default or a configured higher approval ratio, excludes abstentions from the approval denominator, and treats a tie or absence of any non-abstention ballot as failure.
-_Avoid_: Poll quorum, plurality winner, survey result
-
-**Platform Membership Removal（平台成员资格移除）**:
-A platform-administrator action that ends a person's platform-member relationship and returns the persistent LAS LOG profile to platform-visitor status. It removes member-only eligibility without deleting the SSO account, LAS LOG profile, or independently effective visitor access assignments; any simultaneous access reduction is a separate explicit and audited action.
-_Avoid_: SSO account deletion, platform access suspension, profile deletion
-
-**LAS LOG Platform Access Suspension（LAS LOG 平台访问限制）**:
-A LAS LOG-owned safety restriction that prevents one authorization principal from performing protected LAS LOG operations regardless of platform membership or visitor access assignments, without disabling or deleting the independently owned SSO account. It is distinct from membership removal and preserves the profile and business history for review.
-_Avoid_: SSO account deactivation, visitor demotion, role revocation
-
-**Deleted Authorization Principal（已删除授权主体）**:
-The terminal LAS LOG representation of an authorization principal whose SSO account has been permanently deleted. It permanently retains only issuer, subject, deletion time, and audit reference for identity and deleted-user attribution; its former assignments and ownership cease to be effective, and personal profile fields are removed.
-_Avoid_: Archived user, disabled account, reusable account record
-
-**Minecraft Login Server（Minecraft 登录服）**:
-A restricted waiting environment for players completing Minecraft identity binding or LAS LOG authentication before entering a gameplay server. Presence in this environment grants neither LAS LOG platform admission nor gameplay access.
-_Avoid_: Whitelisted gameplay server, platform invitation, SSO server
-
-**Minecraft Identity（Minecraft 游戏身份）**:
-A premium or offline game identity distinguished by its authentication mode and UUID rather than its display name. Premium and offline identities sharing a name remain separate, regardless of whether they belong to the same LAS LOG principal.
-_Avoid_: Minecraft username, SSO account, merged premium/offline identity
-
-**Minecraft Identity Link（Minecraft 身份绑定）**:
-The LAS LOG-owned exclusive association of a Minecraft identity, including its premium or offline mode and UUID, with one SSO authorization principal. Premium links require official connection authentication, while offline links reserve a name-derived identity through first browser-confirmed binding and still require owner authentication on every new connection.
-_Avoid_: SSO Minecraft account, username binding
-
-**Offline Minecraft Identity Link（离线 Minecraft 身份绑定）**:
-A persistent Minecraft Identity Link reserving a standard name-derived offline UUID for one LAS LOG principal until the link ends; different UUIDs are independent identities even when their names differ only in case. It records local ownership, not official Minecraft authentication, and alone grants no connection or server access.
-_Avoid_: Offline access session, join pass, premium identity proof
-
-**Offline Minecraft Access Session（离线 Minecraft 访问会话）**:
-A server-managed authentication state of one active offline-mode gateway connection confirmed in the browser by its current Offline Minecraft Identity Link owner. It survives backend-server changes within that gateway connection while each target server receives a fresh access decision; the same principal may authorize multiple independently audited connections.
-_Avoid_: Offline identity link, shared join pass, permanent login
-
-**Minecraft Binding Challenge（Minecraft 绑定凭证）**:
-A five-minute, single-use, opaque credential delivered by the login gateway to one active Minecraft identity session as a LAS LOG link. Browser confirmation establishes a mode-specific identity link only when the identity is available and the applicable premium or offline binding rules pass; use, expiry, or termination of the gateway session invalidates it.
-_Avoid_: UUID query parameter, permanent activation link, SSO binding
-
-**Offline Join Pass（离线临时通行证，历史术语）**:
-A former proposal for a single-use offline entry credential, superseded by direct per-target admission from a confirmed connection. V1 has no independent Join Pass credential.
-_Avoid_: Offline binding, reusable session token, shared whitelist token
-
-**Minecraft Access Record（Minecraft 访问记录）**:
-The 90-day evidence of one Minecraft access attempt and resulting connection, including principal, server, gateway connection, login mode, observed UUID and username, decision and reason, non-secret operation reference, and connection times. Records promoted to a security incident follow the two-year security-event retention policy.
-_Avoid_: Permanent player profile, authorization assignment, raw token log
-
-**Connection Source Signal（连接来源信号）**:
-A gateway-observed game IP, LAS LOG-observed browser IP, or random browser-session marker used only to correlate access and identify anomalies. It is not proof of a physical device, IP mismatch alone never denies access, full IP addresses are restricted and retained for at most 30 days, and hardware fingerprinting is excluded.
-_Avoid_: Device identity, player identity, hardware fingerprint
-
-**Minecraft Session Control（Minecraft 会话控制）**:
-The ability of a person to view and end their own active Minecraft connections, or of a server administrator to end a connection within their server with a recorded reason. Platform administrators may act across servers, and every administrative termination is audited.
-_Avoid_: Server ban, account deactivation, silent disconnect
-
-**Security Session Revocation（安全会话撤销）**:
-An SSO-originated or user-requested security action, such as global sign-out, security password reset, or account deactivation, that terminates every LAS LOG and Minecraft session for the affected principal once LAS LOG observes the action. Ordinary browser sign-out ends only that browser session, and dependency unavailability alone terminates no established Minecraft connection.
-_Avoid_: Browser logout, service outage, server switch
-
-**Minecraft Access Anomaly（Minecraft 访问异常）**:
-A pattern such as unusually frequent confirmation or admission requests, a new connection source, or unexpected concurrency that triggers rate limiting, notification, or administrator attention without itself becoming an automatic ban or a fixed account concurrency limit.
-_Avoid_: Confirmed compromise, automatic ban, shared-IP violation
-
-**Minecraft Identity Unlink（Minecraft 身份解绑）**:
-A step-up-authenticated removal of a Minecraft identity link that immediately ends the UUID's access inherited from the former principal and disconnects its affected active game sessions. It imposes no rebinding cooldown and transfers no authority.
-_Avoid_: Account transfer, whitelist transfer, delayed unlink
-
-**SSO Service Access Decision（SSO 服务访问决定）**:
-The SSO-owned decision that explicitly allows or denies one authorization principal access to first-party business services after considering the complete SSO account lifecycle. It communicates no LAS LOG role, scope, whitelist, ban, or other business authority.
-_Avoid_: SSO role decision, raw account status, LAS LOG permission
-
-**Observed SSO Account State（已确认 SSO 账号状态）**:
-The latest SSO service access decision known to LAS LOG, obtained from a state-change notification or direct status query and usable for at most one minute without refresh. A restarted service must not extend an expired observation, and an unconfirmed state grants no protected access.
-_Avoid_: LAS LOG account status, indefinite account cache
-
-**Step-Up Authentication（二次认证）**:
-Fresh evidence of SSO password authentication demanded before LAS LOG accepts a high-risk governance or security operation. V1 requires no second factor or MFA assurance. It proves the actor again but does not itself grant LAS LOG business authority.
-_Avoid_: Permission recheck, confirmation dialog
-
-**Service Principal（服务主体）**:
-A non-human identity dedicated to one Velocity plugin, scheduled job, or backend service and limited to explicitly assigned service capabilities. It cannot hold human roles, sign in to management pages, or impersonate a person.
-_Avoid_: Shared administrator account, technical user, user impersonation
-
-**LAS LOG Authorization State（LAS LOG 授权状态）**:
-The LAS LOG-owned assignments, scopes, ownership relationships, bans, and other business facts from which LAS LOG determines whether an identified person may perform an action.
-_Avoid_: SSO claims, JWT permissions
-
-**Protected Operation（受保护操作）**:
-A LAS LOG business action that requires a current authorization decision. It is denied when current authorization state cannot be resolved after any still-valid authorization cache has expired.
-_Avoid_: Public operation, authenticated-only operation
-
-**Authorization Enforcement Boundary（授权执行边界）**:
-The resource-owning business service that makes the final authorization decision for a protected operation after identity validation. An upstream gateway check does not replace this decision.
-_Avoid_: Gateway-only authorization, trusted internal request
-
-**Authoritative Scope（权威范围）**:
-The server or project scope derived by the owning service from the requested resource and its stored relationships. A client-supplied scope identifier is input for locating a resource, not proof of the scope in which authorization should be evaluated.
-_Avoid_: Client-declared scope, token scope
-
-**Limited Delegation（有限委派）**:
-A governance model in which platform administrators exclusively grant and revoke platform and server administrative roles, while those scoped administrators cannot delegate authority to others. Project-local roles are governed separately by project autonomy and can never grant authority outside their project.
-_Avoid_: Full delegation, administrator self-appointment
-
-**Platform Administrator（平台管理员）**:
-An individually authenticated administrator whose authority covers LAS LOG as a whole, automatically includes every business permission in every scope, and includes governing administrative assignments. LAS LOG maintains at least one platform administrator and never permits ordinary administration to remove the last one; multiple administrators use independent accounts, and high-risk actions require recent SSO password authentication without MFA in V1.
-_Avoid_: Super administrator, root user
-
-**Platform Administrator Change（平台管理员变更）**:
-A step-up-authenticated grant or revocation performed by an existing platform administrator with a recorded reason and notification to every platform administrator. It takes effect immediately, can never remove the final platform administrator through ordinary administration, and retains permanent minimal audit evidence.
-_Avoid_: Shared administrator access, unrecorded role edit
-
-**Platform Recovery Claim（平台恢复认领）**:
-A ten-minute, single-use recovery link generated on the LAS LOG host and completed through recent SSO password authentication by the intended existing user. It identifies the user by verified issuer and subject but grants nothing until the host operator confirms the displayed identity.
-_Avoid_: Username recovery, emailed administrator link, password handoff
-
-**Platform Bootstrap（平台初始化）**:
-The one-time host-confirmed claim with recent SSO password authentication that creates the first formal platform administrator only while LAS LOG has never been initialized and has no platform administrator. Successful bootstrap closes this path permanently; later loss of administration uses platform recovery instead.
-_Avoid_: Recovery mode, default administrator, reusable setup link
-
-**Recovery Host Operator（恢复主机操作员）**:
-An individually identified operating-system administrator or member of the dedicated `laslog-recovery` host group who may run the local bootstrap and recovery tools. Shared host, SSH, remote-desktop, and cloud-console identities are excluded.
-_Avoid_: Platform administrator, shared server account, remote recovery caller
-
-**Recovery Audit（恢复审计）**:
-The security evidence written both to LAS LOG and to the protected operating-system log before bootstrap or recovery authority becomes active. It identifies the host operator, verified SSO subject, reason, actions, timing, and outcome.
-_Avoid_: Application debug log, single-destination recovery record
-
-**Recovery Administrator（恢复管理员）**:
-A host-authorized, maximum-one-hour emergency assignment limited to inspecting platform-administrator state, suspending an inaccessible administrator, creating one formal platform administrator, closing recovery mode, and viewing the recovery audit. It has no ordinary platform, server, project, deletion, user-data, or audit-export authority and ends immediately after successful repair.
-_Avoid_: Temporary platform administrator, break-glass superuser, permanent recovery account
-
-**Scoped Administrator（范围管理员）**:
-An administrator whose authority is limited to an assigned business scope and excludes granting or revoking administrative roles.
-_Avoid_: Sub-administrator, local super administrator
-
-**Administrative Assignment（管理授权）**:
-The association that gives a person an administrative role within a defined business scope. A person may hold multiple independent assignments, each of which can be revoked separately.
-_Avoid_: Permission string, admin flag
-
-**Assignment Expiration（授权到期）**:
-An optional end time after which an administrative assignment no longer grants authority. Long-term assignments may have no expiration, while temporary assignments end automatically.
-_Avoid_: Reminder date, manual review date
-
-**Authorization Change Effect（授权变更效力）**:
-The asymmetric visibility rule for LAS LOG-owned authorization changes: newly granted authority must become usable within one minute, while revocation, scope reduction, and bans must prevent every new request from exercising the former authority before the change is reported as successful. An assignment expiration becomes ineffective at its recorded end time; SSO-owned account-state changes follow the separate SSO propagation window.
-_Avoid_: Eventual revocation, immediate grant guarantee
-
-**SSO Account State Propagation（SSO 账号状态传播）**:
-The bounded interval between an SSO service access decision taking effect at SSO and a running LAS LOG service enforcing it, which may last at most one minute. A recovering LAS LOG service reconfirms expired observations before protected use, while an unavailable dependency never turns an unknown state into permission.
-_Avoid_: Immediate distributed revocation, indefinite account-state synchronization
-
-**Permission（权限点）**:
-A stable, named business capability that may be included in one or more roles. Its key describes a scoped business action, such as `server.whitelist.review` or `project.content.edit`, and remains independent of route, API, page, and component names.
-_Avoid_: Role, permission group, API route permission, page permission
-
-**Effective Permission Set（有效权限集）**:
-The union of permissions provided by all of a person's currently effective role assignments in the authoritative scope. LAS LOG roles grant capabilities and do not contain negative permissions; mandatory restrictions such as bans, account deactivation, expiration, and lifecycle state are evaluated separately and may still prevent an action.
-_Avoid_: Highest role, role priority, negative role permission
-
-**Authorization Explanation（授权解释）**:
-A read-only account view that groups the person's own effective roles, permission sources, scopes, expirations, applicable restrictions, and allow-or-deny reasons. It reveals no other person's authorization details.
-_Avoid_: Permission editor, administrator impersonation, public role list
-
-**Authorization Change Notification（授权变更通知）**:
-A notice of a role, ownership, ban, or other authorization change. Every event uses in-app notification, while high-risk administrative, ownership, ban, and permanent-deletion events also use a verified external contact channel when that capability is available. An unavailable channel and an actual delivery failure are recorded distinctly and never presented as successful delivery; neither reverses a successful reduction of authority or safety restriction.
-_Avoid_: Authorization transaction, audit evidence, approval
-
-**Project Role Definition Change（项目角色定义变更）**:
-An owner-governed change to the permissions included in a project role that applies automatically to every current assignment of that role. The change and its affected membership are visible through notification and authorization-change audit.
-_Avoid_: Individual reassignment, new project role
-
-**Project Role Retirement（项目角色停用）**:
-An owner-confirmed end to a project role that immediately makes every assignment of that role ineffective while preserving the role's non-reusable identifier and final definition in audit evidence.
-_Avoid_: Role rename, silent role deletion
-
-**Retired Permission Key（已退役权限键）**:
-A formerly recognized permission key that no longer grants any capability. It grants no replacement authority unless a coordinated, explicit migration maps it to a reviewed successor.
-_Avoid_: Unknown permission fallback, automatic privilege mapping
-
-**Authorization Change Audit（授权变更审计）**:
-Tamper-resistant evidence of a permission or role assignment being granted, revoked, changed, or allowed to expire, including its actor, target, scope, time, and before-and-after state. It is retained for two years under the authorization governance policy.
-_Avoid_: Application log, permission record
-
-**Authorization Denial Log（授权拒绝日志）**:
-Evidence that a requested business action was denied by authorization rules. Ordinary denial records are retained for 90 days, while a denial escalated as a security incident follows the security-event retention policy.
-_Avoid_: Authentication failure, authorization change audit
-
-**Audit Visibility（审计可见范围）**:
-The maximum audit scope visible to an authorized viewer: a person may inspect their own records, a project owner may inspect project business audit, a server administrator may inspect redacted records for their server, and a platform administrator may inspect platform-wide records and temporarily reveal restricted evidence for a security investigation. Project administrators have no general audit permission, and no project authority exposes Minecraft connection-source data or another person's protected ballot.
-_Avoid_: Global administrator log access, public audit history
-
-**Audit Immutability（审计不可变性）**:
-The rule that no human administrator may edit an audit event or delete it before its governing retention period expires. Authorized export is permitted and is itself audited, while expiry is performed only by the retention process.
-_Avoid_: Administrator log edit, manual early deletion
-
-**User Impersonation（用户模拟）**:
-The ability for an administrator or service to obtain or act through another person's session. LAS LOG does not provide this capability; support uses authorization explanations and audit evidence without becoming the user.
-_Avoid_: Support login, administrator login-as, session takeover
-
-**Account Deactivation（账号停用）**:
-A reversible global identity state that prevents the person from performing every LAS LOG protected operation regardless of assigned authority once propagated from SSO. LAS LOG retains the person's business relationships so they may become effective again after the same SSO principal is reactivated.
-_Avoid_: Minecraft server ban, role revocation
-
-**SSO Account Deletion Pending（SSO 账号待删除）**:
-A reversible SSO lifecycle restriction that denies LAS LOG protected operations and ends current sessions during the account-deletion waiting period without ending roles, ownership, Minecraft identity links, whitelist entitlements, or server bans. Cancellation permits those unchanged relationships to become effective again through a new login but never restores an old session.
-_Avoid_: Permanent account deletion, early business-data deletion, account deactivation
-
-**SSO Account Permanent Deletion（SSO 账号永久删除）**:
-A terminal SSO lifecycle outcome that cannot be vetoed by LAS LOG roles or ownership and makes the corresponding authorization principal permanently unusable. Only when deletion executes does LAS LOG end its active relationships, remove its personal profile data, Minecraft identity links, whitelist entitlements, and server bans, and treat every later SSO subject as a new principal without deleting shared business content.
-_Avoid_: Account deactivation, project deletion, ban transfer
-
-**Account Deletion Impact Notice（账号删除影响提示）**:
-A non-blocking, business-system-owned notice that identifies the principal's current platform, server, and project responsibilities before and during the SSO deletion waiting period. SSO provides only a general warning and links to each service; an unavailable service or incomplete notice neither transfers authority nor delays or vetoes permanent SSO account deletion.
-_Avoid_: Deletion approval, automatic responsibility transfer, SSO deletion veto
-
-**Minecraft Server Ban（Minecraft 服务器封禁）**:
-A restriction on one authorization principal within one Minecraft server that prevents every currently or subsequently linked Minecraft UUID from joining that server or receiving its gameplay whitelist. It is indefinite by default but may have an explicit expiration. It neither deletes a whitelist entitlement nor pauses that entitlement's expiration; when the ban ends, an independently still-effective entitlement grants access again. It does not affect other servers or remove independently held platform, project, or administrative authority.
-_Avoid_: Account deactivation, platform ban
-
-**Minecraft Server Ban Appeal（Minecraft 服务器封禁申诉）**:
-A request by the banned authorization principal for review of one still-effective server ban. It is separate from a whitelist application, changes no entitlement by itself, and records whether the ban was lifted, upheld, withdrawn from review, or ended independently before review completed.
-_Avoid_: Whitelist application, automatic unban, punishment deletion
-
-**Server Whitelist Entitlement（服务器白名单资格）**:
-One independently approved or granted source supporting an SSO authorization principal's qualification for one Minecraft server through currently linked premium identities or an owner-authenticated offline gateway session. Multiple sources may coexist, each preserving its provenance, eligibility and independently governed lifetime. A MEMBER source ends on membership removal; a VISITOR source also depends on effective `server.access.qualify` support. Ending one source does not end another or imply principal-wide exclusion while other support remains. UUID entries synchronized to Minecraft are derived access data, not authoritative grants.
-_Avoid_: UUID whitelist approval, Minecraft whitelist entry
-
-**Server Whitelist Support（服务器白名单支持汇总）**:
-The union of one principal's currently effective, independently eligible entitlement sources for one server. A longer or indefinite source may dominate the current result without replacing shorter sources, and loss of that source may fall back to remaining support. This is not itself permission to enter: account and platform restrictions, server lifecycle, bans, identity links and connection authentication remain separate current conditions.
-_Avoid_: Permanent allow cache, merged entitlement, principal-wide ban
-
-**Server Whitelist Application（服务器白名单申请）**:
-A person's recorded request for a server whitelist entitlement for their own authorization principal on one Minecraft server. It preserves the submitted request and its review outcome as history; approval creates a separate whitelist entitlement, while later removal of that entitlement never rewrites the earlier application outcome and a later attempt creates a new application.
-_Avoid_: UUID application, whitelist entitlement, mutable approval record
-
-**Minecraft Access Decision（Minecraft 访问决定）**:
-The LAS LOG decision for one server and Minecraft UUID, derived from the UUID's current identity link, the linked principal's server whitelist entitlement, applicable server ban, and account state.
-_Avoid_: SSO whitelist decision, UUID-only authorization
-
-**Minecraft Whitelist Projection（Minecraft 白名单投影）**:
-The replaceable set of Minecraft UUID entries synchronized from current account whitelist entitlements, identity links, bans, and account state for enforcement by a Minecraft server. It can be rebuilt and never grants authority independently.
-_Avoid_: Authoritative whitelist, account approval
-
-**Enforced Minecraft Disconnect（强制游戏断开）**:
-The immediate termination of affected active Minecraft connections after LAS LOG observes an account deactivation or applies a Minecraft server ban. Authorization-storage unavailability alone does not trigger this termination.
-_Avoid_: Maintenance disconnect, authorization outage
-
-**System Role（系统角色）**:
-A platform-defined bundle of permissions that platform administrators may assign but may not redefine at runtime. New system roles may be introduced as the platform evolves.
-_Avoid_: Custom role, hard-coded administrator check
-
-**Role Definition Authority（角色定义权）**:
-The exclusive authority of the platform release process to create or change system role definitions; it is distinct from a platform administrator's authority to assign those roles.
-_Avoid_: Role assignment, administrator role editing
-
-**Management Scope（管理范围）**:
-The business boundary within which an administrative assignment is effective. The recognized management scopes are global, server, and project.
-_Avoid_: Module scope, unrestricted role
-
-**Global Scope（全局范围）**:
-The scope covering LAS LOG as a whole and its platform-wide governance.
-_Avoid_: All servers scope, super scope
-
-**Server Scope（服务器范围）**:
-The scope covering one managed Minecraft server.
-_Avoid_: Minecraft-wide scope, server group
-
-**Server Administrator（服务器管理员）**:
-A holder of the single fixed administrative role for one server, assignable to multiple people and responsible for every routine server-scoped business content and management operation. It cannot delegate server administration, alter audit evidence, decide its holder's own punishment or appeal, grant authority outside that server, or grant `server.access.qualify` to a platform visitor; it may explicitly grant its own account a whitelist entitlement with a recorded reason and audit evidence.
-_Avoid_: Server reviewer, whitelist operator
-
-**Server Administrator Self-Conflict（服务器管理员自身利益冲突）**:
-A ban, punishment, or appeal whose subject is the acting server administrator. The administrator cannot decide that matter; another administrator for the same server or a platform administrator must act. Whitelist access is an explicit exception: a server administrator may grant its own account a whitelist entitlement with a recorded reason and audit evidence.
-_Avoid_: Ordinary server administration, self-approval
-
-**Server Lifecycle Authority（服务器生命周期权力）**:
-The platform-only authority to create, archive, or permanently delete a managed server, rotate its service credentials, or appoint its server administrators. Routine server content, rules, announcements, and player operations are not lifecycle authority.
-_Avoid_: Server content management, server administration
-
-**Managed Server Archive（托管服务器归档）**:
-A reversible platform-controlled lifecycle state that stops LAS LOG from granting new Minecraft access to one managed server and closes its pending whitelist work while preserving its independently expiring entitlements, bans, history, and configuration. Restoration never reopens closed applications and leaves new-application intake paused until server administration explicitly opens it.
-_Avoid_: Server ban, permanent server deletion, maintenance mode
-
-**Permanent Managed Server Deletion（托管服务器永久删除）**:
-An irreversible platform-controlled lifecycle outcome available only after server archive and a 30-day deletion request. It removes the server and its dependent business information and credentials without deleting independently governed projects, users, or global Minecraft identity links, while retaining only a non-reusable server identifier, deletion time, deletion-audit reference, and required audit evidence.
-_Avoid_: Server archive, project deletion, server reset
-
-**Managed Server Deletion Tombstone（托管服务器删除墓碑）**:
-The permanent minimal record of a deleted managed server, containing only its non-reusable identifier, permanent-deletion time, and deletion-audit reference. Reuse of the former display name does not reuse the deleted server's identity, whitelist, bans, or relationships.
-_Avoid_: Archived server, deleted server snapshot, reusable server record
-
-**Project Scope（项目范围）**:
-The scope covering one LAS LOG project.
-_Avoid_: Content scope, ownership
-
-**Project Creation Eligibility（项目创建资格）**:
-The baseline ability of every active platform member to create a project and become its first owner without prior role assignment or administrator approval. A platform visitor is ineligible, and a Minecraft server ban does not affect an otherwise eligible member.
-_Avoid_: Project role, platform approval, server privilege
-
-**Project Creation Suspension（项目创建限制）**:
-A reasoned, audited platform-administrator restriction that prevents one principal from creating additional projects without deactivating the account or changing authority in existing projects. It notifies the person, may expire automatically or remain indefinite, and restores creation eligibility immediately when lifted.
-_Avoid_: Account deactivation, server ban, project-role revocation
-
-**Project Content Visibility（项目内容可见性）**:
-The project-level rule that selects either member-visible or project-private access for the project profile and its published works, announcements, and polls. It changes who may read project content but never grants membership, voting eligibility, administrative authority, or server qualification.
-_Avoid_: Project membership, project role, poll eligibility
-
-**Project Content Read Grant（项目内容查看授权）**:
-An optionally expiring visitor access assignment of the visitor-grantable capability `project.content.read` for one identified project. Together with effective project visitor admission, it permits reading that project's profile and eligible published content regardless of the member-facing visibility mode, but grants no membership, voting, publishing, management, audit, or server authority.
-_Avoid_: Project invitation, project membership, project role, broad visitor access
-
-**Member-Visible Project（成员可见项目）**:
-The default project visibility under which every active platform member may read the project profile and its published works, announcements, and polls without project membership or server qualification. A platform visitor still requires both project visitor admission and an explicit project-content grant.
-_Avoid_: Public project, project membership
-
-**Project-Private Project（项目私有项目）**:
-A project visibility under which project content is readable only by project members, platform visitors satisfying both visitor-admission gates, and platform administrators. A platform administrator's direct read follows inherited authority and is not Platform Project Intervention; changing content or exercising project governance on the project's behalf remains an intervention.
-_Avoid_: Archived project, anonymous public access, platform intervention for read-only access
-
-**Work Ownership Scope（作品所有范围）**:
-The single authoritative owner of a work: either one LAS LOG principal as a Personal Work or one project as a Project Work. Contributors and authorship attribution do not create shared ownership or silently change that scope.
-_Avoid_: Author list, permission scope, server ownership
-
-**Personal Work（个人作品）**:
-A work owned directly by one LAS LOG principal rather than by a project. It is preserved through reversible SSO restrictions but is permanently removed with its attachments when that owner's SSO account is permanently deleted.
-_Avoid_: Unassigned work, project work, profile attachment
-
-**Personal Work Visibility（个人作品可见性）**:
-The member-facing reading boundary of a personal work: a draft is owner-private, while a published work is either member-visible or private. Visitor admission is a separate owner-controlled gate and changes no authorship, ownership, visitor assignment, or management authority.
-_Avoid_: Publication state, project visibility, anonymous-public work
-
-**Personal Work Read Grant（个人作品查看授权）**:
-An optionally expiring visitor access assignment of `work.read` for one identified personal work. Together with that work's effective visitor admission, it permits reading the published work without covering drafts, other works by the same owner, future works, or any management authority.
-_Avoid_: Author-wide access, project content grant, work collaboration
-
-**Project Work（项目作品）**:
-A work owned by exactly one project and governed through that project's authority, visibility, and lifecycle. Contributor departure or account deletion does not transfer or delete the project-owned work.
-_Avoid_: Personal work, contributor-owned work
-
-**Work Attribution（作品署名）**:
-The authorship or contribution relationship displayed on a work without conveying ownership or authority. Permanent deletion of an attributed principal preserves that relationship but replaces removed personal presentation with the Deleted Authorization Principal representation.
-_Avoid_: Work ownership, contributor permission, retained personal profile
-
-**Pending Work Attribution（待确认作品署名）**:
-A 30-day proposed authorship or contribution relationship awaiting the identified LAS LOG principal's acceptance. At most one may be open for the same work, principal, and attribution type; it is visible only to that principal and authorized work managers and grants neither public attribution nor work-management authority.
-_Avoid_: Published attribution, project invitation, editor assignment
-
-**Work Management Authority（作品管理权）**:
-The current authority to change a work's content, publication, archive state, or attribution. A personal owner holds it directly, while project-work authority comes only from project ownership or explicit project-role capabilities; attribution and project membership alone grant none.
-_Avoid_: Authorship, read visibility, permanent-deletion authority
-
-**Work Revision（作品版本）**:
-An immutable snapshot created whenever a work is first published or its published content later changes. The audience reads only the current revision, while a revision that ceases to be current remains restricted governed history for two years rather than becoming a separate work.
-_Avoid_: Draft autosave, copied work, editable history
-
-**Work Management Audit（作品管理审计）**:
-Immutable two-year evidence of attempted and completed work creation, revision, lifecycle, visibility, attribution, and deletion-governance actions, including actor, work, time, source, outcome, and relevant before-and-after state.
-_Avoid_: Work revision, reader analytics, application debug log
-
-**Archived Work（已归档作品）**:
-A formerly published work removed from default listings while remaining read-only and available to its existing audience through its detail view. It may return to published state without changing identity or revision history.
-_Avoid_: Unpublished draft, deleted work, hidden private work
-
-**Work Deletion Request（作品删除请求）**:
-A seven-day request required before independently deleting a work that has ever been published. It temporarily hides and freezes the work, may be cancelled by its personal owner or any owner of its project scope, and may be held by platform administration before automatic execution.
-_Avoid_: Draft deletion, project deletion request, archive
-
-**Work Deletion Tombstone（作品删除墓碑）**:
-The permanent minimal record of an independently deleted work, containing only its non-reusable identifier, ownership-scope type, permanent-deletion time, and deletion-audit reference. It contains no title, content, attachment, revision, visitor assignment, or contributor list.
-_Avoid_: Archived work, deleted-work snapshot, revision history
-
-**Project Autonomy（项目自治）**:
-The bounded authority of a project to define and assign its own project-local roles without granting any platform, server, or other-project authority.
-_Avoid_: Platform delegation, unrestricted project administration
-
-**Project Role（项目角色）**:
-A project-defined bundle of project-local permissions that is valid only within one project.
-_Avoid_: System role, platform role
-
-**Project Membership（项目成员关系）**:
-A relationship established only after an active platform member accepts a valid project membership invitation, permitting that person to receive ordinary or administrative roles within one project. Ending membership immediately ends every dependent project-role assignment, but cannot be used by a project administrator to remove an owner or another project administrator.
-_Avoid_: Role assignment, project ownership
-
-**Project Membership Invitation（项目成员邀请）**:
-A time-bounded request for an active platform member to join one project, issued by a project owner or a project administrator holding delegated member-management authority and requiring the invited person to accept before membership exists. It never adds an owner, assigns a role, or admits a platform visitor.
-_Avoid_: Direct member addition, project-owner invitation, role assignment
-
-**Administrator-Assignable Project Role（管理员可分配项目角色）**:
-An ordinary project role that project owners have explicitly allowed project administrators to grant and revoke. Roles not so marked remain owner-assigned, and no project administrator may assign a role to themselves or assign administrative or owner authority.
-_Avoid_: Project administrator role, unrestricted role assignment
-
-**Project Administrator Role（项目管理员角色）**:
-The single owner-configured administrative role within a project, assignable to multiple project members and limited to delegable project-administration permissions. A project may define multiple ordinary roles but not multiple administrative tiers.
-_Avoid_: Project owner, ordinary project role, administrator level
-
-**Delegable Project Administration Permission（可委派项目管理权限）**:
-A system-classified project-local management capability that project owners may include when defining a project-administrator role. It never includes owner membership, project-role definition, project-administrator appointment, project archive, or permanent-deletion authority.
-_Avoid_: Owner authority, unrestricted project permission
-
-**Owner-Reserved Project Authority（负责人保留权力）**:
-A project-governance capability that cannot be included in any project role, including owner membership changes, project-role definition, project-administrator appointment or removal, project archive, and permanent-deletion decisions.
-_Avoid_: Delegable administration permission, platform authority
-
-**Project Owner（项目负责人）**:
-A project member who shares equal ownership authority with the project's other owners, including defining project roles and appointing or removing project administrators. The creator becomes the first owner automatically; a project may later have multiple owners, ownership does not expire automatically, and owner membership changes follow owner consensus.
-_Avoid_: Platform administrator, project editor
-
-**Owner Consensus（负责人一致同意）**:
-The agreement of every current project owner required to add another owner. An owner may leave voluntarily, while involuntary removal belongs exclusively to platform administration, and ordinary ownership changes must retain at least one owner; terminal loss of the sole owner's SSO account archives the project for platform intervention.
-_Avoid_: Majority vote, unilateral owner removal
-
-**Owner Governance Action（负责人治理操作）**:
-A project-local governance change that any project owner may perform independently, including changing project roles or appointing project administrators. It takes effect immediately and is visible to every other owner through notification and audit history.
-_Avoid_: Ownership change, owner vote
-
-**Project Archive（项目归档）**:
-A reversible, read-only project-lifecycle state in which project information retains its existing visibility but no project operation may change it. Any project owner may restore the project; archiving is distinct from requesting permanent deletion and does not itself imply a deletion deadline.
-_Avoid_: Permanent deletion, deletion countdown
-
-**Project Platform Suspension（项目平台管制）**:
-A reasoned, audited platform-administrator restriction that stops project modification and ordinary visibility while preserving the project for owner and platform review. Owners cannot lift it; it may expire or remain indefinite, and lifting restores the project's preceding lifecycle state and visibility rather than deleting information.
-_Avoid_: Project archive, permanent deletion
-
-**Permanent Deletion Request（永久删除请求）**:
-A 30-day request, initiated by any project owner, that precedes permanent project deletion. Every owner is notified, any owner may cancel it, platform administration may place it on hold, and deletion proceeds automatically only after the waiting period expires without cancellation or hold.
-_Avoid_: Archive, immediate deletion
-
-**Permanent Project Deletion（项目永久删除）**:
-An irreversible project-lifecycle outcome that removes all project business information while retaining only the minimum tombstone and audit evidence needed to prove and explain the deletion.
-_Avoid_: Archive, soft delete
-
-**Project Deletion Tombstone（项目删除墓碑）**:
-The permanent minimal record of a deleted project, containing only its non-reusable identifier, permanent-deletion time, and deletion-audit reference. It contains no project name, description, content, attachments, or membership list.
-_Avoid_: Archived project, deleted project snapshot
-
-**Deletion Root（删除根对象）**:
-A business object whose permanent deletion defines the complete set of dependent information that must not be revived by a historical restore. One deletion-root record covers its descendants rather than recording every deleted database row separately.
-_Avoid_: Deleted row, deletion item
-
-**Deletion Suppression Ledger（删除抑制台账）**:
-An independent, append-only collection of minimal deletion-root records used after historical recovery to prevent permanently deleted business objects and their descendants from being revived. It contains only the object type, non-reusable identifier, deletion time, deletion-scope version, and audit reference.
-Independence means that restoring an ordinary business backup cannot overwrite later deletion evidence; a separate database process alone does not establish that property.
-_Avoid_: Business backup, deleted-content archive, row deletion log
-
-**Ordinary Audit Export（普通操作日志导出）**:
-An explicitly authorized snapshot of retained ordinary event metadata for an administrator's stated purpose. Generation is audited; it neither changes the original events nor extends their retention, reveals protected business bodies or credentials, or proves the browser received the file.
-_Avoid_: Evidence-preservation hold, unrestricted investigation, permanent application archive
-
-**Managed Server Deletion Request（受管服务器永久删除请求）**:
-A platform-administrator-governed request made after archive with a30-day waiting period. A hold stops execution without stopping that clock; cancellation protects the server before irreversible execution, while unholding may make an overdue request immediately due. It is separate from archive/restoration and never grants a human execute-now permission.
-_Avoid_: Archive countdown, immediate deletion, restored cancelled request
-
-**Project Deletion Audit（项目删除审计）**:
-The detailed evidence of a permanent-deletion request and its outcome, including actors, reasons, holds, cancellations, times, and results. It is retained for two years after permanent deletion.
-_Avoid_: Project content, permanent tombstone
-
-**Project Administrator（项目管理员）**:
-A project member assigned an owner-defined administrative role whose permissions are selected only from the system-classified delegable project-administration set. Project owners define and manage that role; a project administrator cannot exercise owner-reserved authority or elevate their own authority.
-_Avoid_: Project owner, platform administrator
-
-**Platform Project Intervention（平台项目介入）**:
-An exceptional, reasoned exercise of a platform administrator's inherited project authority in response to a violation, security event, owner unavailability, dispute, or owner request. It notifies every project owner and remains fully auditable; routine project governance belongs to project owners.
-_Avoid_: Routine project administration, silent platform override
-
-**Project Role Assignment（项目角色授权）**:
-A record that gives an active project member a project role within one project. It may have an optional expiration and becomes ineffective automatically when that time is reached; an unexpired assignment may be extended with audit, while a post-expiration grant creates a new record rather than reviving the old one.
-_Avoid_: Administrative assignment, ownership
-
-**Coordinated Release（协调发布）**:
-A release in which every component affected by an incompatible contract change is upgraded and verified as one supported combination. Components unaffected by the contract change do not participate.
-_Avoid_: Permanent mixed-version support, mandatory whole-platform upgrade
-
-**Partial Maintenance（部分维护）**:
-A release state in which existing game sessions continue while new logins and contract-sensitive management operations are temporarily unavailable.
-_Avoid_: Zero-downtime compatibility, full platform shutdown
+**投票资格（Voting Eligibility）**:
+独立判定某一授权主体能否在某项投票中提交选票。平台投票通常依据有效的平台成员关系，服务器投票依据该服务器的有效资格，项目投票依据该项目的有效成员关系。一项投票可以定义更窄的合资格群体，但可见范围不能扩大投票资格。
+_避免混用_: 投票可见性、内容读取权限、管理员角色
+
+**实时投票人范围（Live Poll Electorate）**:
+投票实际关闭前，在执行操作时符合该投票已冻结资格规则的主体集合，不使用预先生成的快照。投票开放期间获得资格关系的人可以参与；之后失去资格会阻止新的选票操作，但不会追溯移除已经接受的选票。
+_避免混用_: 开放时的投票人名单、邀请名单、永久投票人范围
+
+**已接受选票（Accepted Ballot）**:
+投票人具备投票资格时成功提交的选票。此后获得资格所依赖的平台、服务器、项目或访客关系失效或到期，会阻止后续提交或修改，但不会追溯地从结果中移除该选票。
+_避免混用_: 当前投票资格、临时选票、可撤销的成员选票
+
+**当前有效选票（Current Ballot）**:
+在一项开放的投票中，当前唯一代表某投票人并计入参与情况和结果的已接受选票版本。投票尚未关闭时，合资格投票人可原子替换或撤回该选票；被替换或撤回的版本成为审计历史，不计入当前或最终结果。
+_避免混用_: 选票版本历史、重复投票、永久保留的首次选择
+
+**已发布投票契约（Published Poll Contract）**:
+在投票开放时固定的标题、受限富文本说明、辅助附件、选项、权威范围、受众、投票资格规则和投票模式。提前关闭或延长截止时间只改变时间安排，且必须记录理由；投票关闭后不能重开，后续实质性变更需要新建投票。
+_避免混用_: 可编辑公告、可变调查、重新开放的投票
+
+**已作废投票（Cancelled Poll）**:
+因配置、实施过程、合规性或结果不可信而被宣布无效的曾开放或已关闭投票。它不产生有效结果，保留可见的作废理由，选票仅作为受管理的审计证据保留。它不能恢复为开放或有效关闭状态，只能由新投票替代。
+_避免混用_: 正常关闭的投票、已删除投票、已更正投票
+
+**已归档投票（Archived Poll）**:
+已发布且处于关闭或作废状态、从默认列表中移除的投票。其受众仍可只读访问，查看有效结果或作废说明。归档不抹去选票、证据、标识或原有的生命周期结论。
+_避免混用_: 草稿删除、永久删除、重新开放的投票
+
+**投票管理权（Poll Management Authority）**:
+在相应范围内创建、编辑、发布、关闭、延期或作废投票的现有权限。平台管理员治理平台投票；服务器管理员治理其获授权管理的服务器投票；项目负责人治理项目投票，并可将该权限委派给项目管理员。创建投票不赋予任何能在相关管理角色或授权失效后继续保有的权限。
+_避免混用_: 投票创建者所有权、全局投票管理员、投票人权限
+
+**公开实名选票（Named Ballot）**:
+将投票人与所选选项的关联有意保留为普通投票信息的已接受选票。投票开放期间，结果只披露汇总信息；有效关闭后，向投票受众披露投票人与最终所选选项的对应关系。
+_避免混用_: 受保护选票、密码学秘密选票、公开投票受众
+
+**受保护选票（Protected Ballot）**:
+在 LAS LOG 内保留投票人与所选选项的关联，用于防止重复投票和处理例外调查的已接受选票。普通参与者及投票管理者只能看到汇总结果，投票人只能查看自己的选票。查看他人选票详情属于平台级安全调查，须进行二次认证、记录理由并留存不可变审计证据；这种选票并非密码学上不可追溯的秘密选票。
+_避免混用_: 匿名选票、公开实名选票、密码学秘密选票
+
+**已去标识受保护选票（De-identified Protected Ballot）**:
+保留期结束后，投票人与所选选项的关联已不可逆移除的受保护选票；选项仍用于保留的汇总结果。它不再能通过常规操作或例外调查归属到个人，也不会从历史备份恢复为可识别形式。
+_避免混用_: 仍可识别的受保护选票、加密身份关联、已删除结果
+
+**投票弃权（Poll Abstention）**:
+一种可选且须明确选定的选票选项，用于记录参与但不支持任何候选选项。它与所有普通选择互斥，在适用时计入参与情况和投票法定人数，但不计入任何选项的赞成票数。
+_避免混用_: 缺失选票、空白提交、被拒绝的选票
+
+**投票结果可见时机（Poll Result Visibility）**:
+确定汇总结果何时对投票受众可见的不可变规则：仅关闭后可见、个人提交已接受选票后可见，或开放期间实时可见。投票管理权不能绕过该时机规则，已作废的投票没有可披露的有效结果。
+_避免混用_: 投票受众、选票隐私模式、管理员预览
+
+**意见调查（Survey Poll）**:
+收集并报告参与者偏好的投票，没有法定人数、通过或未通过等判定，也不形成治理结论。结果供后续判断参考，不产生授权或强制操作。
+_避免混用_: 决策投票、约束性指令、审批流程
+
+**决策投票（Decision Poll）**:
+冻结的投票契约规定通过规则，并可规定法定人数。有效关闭时记录通过、未通过或未达法定人数的治理结论。结论为有权开展的治理提供证据，本身不授予权限，也不会自动执行封禁、授权、删除或其他受保护操作。
+_避免混用_: 意见调查、自动管理指令、权限授予
+
+**投票法定人数（Poll Quorum）**:
+一项可选的固定门槛，即决策投票要得出通过或未通过结论所需的最少当前有效选票数。弃权计入，撤回的选票不计入。未达到门槛时得出单独的未达法定人数结论，而非否决提案。
+_避免混用_: 赞成票门槛、合资格人数的比例、调查参与情况
+
+**决策通过规则（Decision Approval Rule）**:
+判定法定人数后对比赞成票和反对票的冻结二元规则。默认要求严格过半，也可配置更高的赞成比例；弃权票不计入赞成比例的分母，平票或没有任何非弃权选票均判为未通过。
+_避免混用_: 投票法定人数、得票最多者胜出、调查结果
+
+**平台成员资格移除（Platform Membership Removal）**:
+由平台管理员执行的操作，终止某人的平台正式成员关系，将持久的 LAS LOG 资料恢复为平台访客状态。它移除仅正式成员享有的资格，但不会删除 SSO 账号、LAS LOG 资料或独立生效的访客访问授权；与之同时进行的任何访问缩减都是单独、明确且受审计的操作。
+_避免混用_: SSO 账号删除、平台访问限制、资料删除
+
+**LAS LOG 平台访问限制（LAS LOG Platform Access Suspension）**:
+由 LAS LOG 管理的安全限制，不论某授权主体具有什么平台成员关系或访客访问授权，都会阻止其执行受保护的 LAS LOG 操作，不会停用或删除独立管理的 SSO 账号。它不同于移除成员资格，并保留资料和业务历史供审查。
+_避免混用_: SSO 账号停用、降级为访客、角色撤销
+
+**已删除授权主体（Deleted Authorization Principal）**:
+SSO 账号已永久删除的授权主体在 LAS LOG 中的最终形态。它仅永久保留签发者、主体、删除时间及审计引用，用于识别身份和归属已删除用户；原有授权和所有权不再有效，个人资料字段被移除。
+_避免混用_: 已归档用户、已停用账号、可复用账号记录
+
+**Minecraft 登录服（Minecraft Login Server）**:
+受限的等候环境，供玩家在进入游戏服务器前完成 Minecraft 身份绑定或 LAS LOG 认证。进入该环境既不代表获准进入 LAS LOG 平台，也不授予游戏访问权。
+_避免混用_: 已加入白名单的游戏服务器、平台邀请、SSO 服务器
+
+**Minecraft 游戏身份（Minecraft Identity）**:
+根据认证模式和 UUID 而非显示名称区分的正版或离线游戏身份。同名的正版和离线身份仍是不同身份，不论是否属于同一个 LAS LOG 主体。
+_避免混用_: Minecraft 用户名、SSO 账号、合并后的正版与离线身份
+
+**Minecraft 身份绑定（Minecraft Identity Link）**:
+由 LAS LOG 管理，将一个 Minecraft 游戏身份（包括正版或离线模式及 UUID）排他地关联到一个 SSO 授权主体。正版绑定要求官方连接认证；离线绑定通过首次经浏览器确认的绑定保留由名称派生的身份，且每次新建连接仍要求所有者认证。
+_避免混用_: SSO Minecraft 账号、用户名绑定
+
+**离线 Minecraft 身份绑定（Offline Minecraft Identity Link）**:
+一种持久的 Minecraft 身份绑定，在绑定终止前为一个 LAS LOG 主体保留由名称按标准方式生成的离线 UUID。不同 UUID 是独立身份，即便名称仅有大小写差异。它记录的是本地所有权，而非官方 Minecraft 认证，本身不授予连接或服务器访问权。
+_避免混用_: 离线访问会话、入服通行证、正版身份凭证
+
+**离线 Minecraft 访问会话（Offline Minecraft Access Session）**:
+由服务器管理的一条活跃离线模式网关连接的认证状态，由当前离线 Minecraft 身份绑定的所有者在浏览器中确认。该状态在同一网关连接内切换后端服务器时继续有效，但每台目标服务器都需重新作出访问决定；同一主体可授权多条各自接受审计的连接。
+_避免混用_: 离线身份绑定、共享入服通行证、永久登录
+
+**Minecraft 绑定凭证（Minecraft Binding Challenge）**:
+由登录网关以 LAS LOG 链接形式交给一个活跃 Minecraft 身份会话的不透明凭证，有效期五分钟且仅可使用一次。仅当该身份可绑定且符合对应的正版或离线绑定规则时，浏览器确认才会建立该模式下的身份绑定。凭证在使用、到期或网关会话终止后失效。
+_避免混用_: UUID 查询参数、永久激活链接、SSO 绑定
+
+**离线临时通行证（Offline Join Pass，历史术语）**:
+曾提出的单次使用离线入服凭证，已由基于已确认连接、按目标服务器直接判定准入的方式取代。V1 不提供独立的离线临时通行证。
+_避免混用_: 离线绑定、可重复使用的会话令牌、共享白名单令牌
+
+**Minecraft 访问记录（Minecraft Access Record）**:
+保留 90 天的单次 Minecraft 访问尝试及由此建立的连接的证据，包括主体、服务器、网关连接、登录模式、观测到的 UUID 和用户名、决定及理由、非机密的操作引用和连接时间。升级为安全事件的记录遵循两年安全事件保留策略。
+_避免混用_: 永久玩家资料、授权记录、原始令牌日志
+
+**连接来源信号（Connection Source Signal）**:
+网关观测到的游戏连接 IP、LAS LOG 观测到的浏览器 IP，或随机浏览器会话标记，仅用于关联访问和识别异常。它不能证明具体物理设备；IP 不匹配本身不会导致拒绝访问。完整 IP 地址受限且最多保留 30 天，不采集硬件指纹。
+_避免混用_: 设备身份、玩家身份、硬件指纹
+
+**Minecraft 会话控制（Minecraft Session Control）**:
+个人查看和结束自身活跃 Minecraft 连接的能力，或服务器管理员在记录理由后结束其管理服务器内连接的能力。平台管理员可以跨服务器操作，所有管理性终止均受审计。
+_避免混用_: 服务器封禁、账号停用、无提示断开连接
+
+**安全会话撤销（Security Session Revocation）**:
+由 SSO 发起或由用户请求的安全操作，例如全局退出、出于安全原因重置密码或停用账号。LAS LOG 一旦观测到该操作，就会终止受影响主体的全部 LAS LOG 和 Minecraft 会话。普通浏览器退出只结束该浏览器会话，依赖服务不可用本身不终止已有 Minecraft 连接。
+_避免混用_: 浏览器退出、服务中断、切换服务器
+
+**Minecraft 访问异常（Minecraft Access Anomaly）**:
+异常频繁的确认或准入请求、新的连接来源、意外的并发连接等模式，会触发限流、通知或管理员关注，但本身不会触发自动封禁，也不会形成固定的账号并发上限。
+_避免混用_: 已确认账号失陷、自动封禁、共享 IP 违规
+
+**Minecraft 身份解绑（Minecraft Identity Unlink）**:
+经过二次认证后移除 Minecraft 身份绑定，立即终止该 UUID 从原主体继承的访问权，并断开受影响的活跃游戏会话。不设重新绑定的冷却期，也不转移任何权限。
+_避免混用_: 账号转移、白名单转移、延迟解绑
+
+**SSO 服务访问决定（SSO Service Access Decision）**:
+由 SSO 管理的决定，综合 SSO 账号的完整生命周期，明确允许或拒绝某个授权主体访问第一方业务服务。它不传递任何 LAS LOG 角色、范围、白名单、封禁或其他业务权限信息。
+_避免混用_: SSO 角色决定、原始账号状态、LAS LOG 权限
+
+**已确认 SSO 账号状态（Observed SSO Account State）**:
+LAS LOG 通过状态变更通知或直接查询获知的最新 SSO 服务访问决定，未经刷新最多可使用一分钟。服务重启不能延长过期观测的有效期；未经确认的状态不授予受保护访问权。
+_避免混用_: LAS LOG 账号状态、无限期账号缓存
+
+**二次认证（Step-Up Authentication）**:
+LAS LOG 接受高风险治理或安全操作前，要求提供新近完成 SSO 密码认证的证据。V1 不要求第二因素或 MFA 保证。它再次验证操作者身份，但本身不授予 LAS LOG 业务权限。
+_避免混用_: 重新检查权限、确认对话框
+
+**服务主体（Service Principal）**:
+专供一个 Velocity 插件、计划任务或后端服务使用的非人员身份，仅拥有明确授予的服务能力。它不能拥有人员角色、登录管理页面或模拟个人身份。
+_避免混用_: 共享管理员账号、技术用户、用户模拟
+
+**LAS LOG 授权状态（LAS LOG Authorization State）**:
+由 LAS LOG 管理的授权、范围、所有权关系、封禁等业务事实。LAS LOG 据此决定已识别的人员能否执行某项操作。
+_避免混用_: SSO 声明、JWT 权限
+
+**受保护操作（Protected Operation）**:
+需要依据当前状态作出授权决定的 LAS LOG 业务操作。如果仍有效的授权缓存已经到期，且无法确认当前授权状态，则拒绝该操作。
+_避免混用_: 公开操作、只需认证的操作
+
+**授权执行边界（Authorization Enforcement Boundary）**:
+拥有资源的业务服务在验证身份后，对受保护操作作出最终授权决定。上游网关检查不能取代这一决定。
+_避免混用_: 仅由网关授权、受信任的内部请求
+
+**权威范围（Authoritative Scope）**:
+由资源所属服务根据请求的资源及其存储的关系推导出的服务器或项目范围。客户端提供的范围标识符是定位资源的输入，不能证明应在哪个范围内判定授权。
+_避免混用_: 客户端声明的范围、令牌范围
+
+**有限委派（Limited Delegation）**:
+一种治理模式：平台和服务器管理角色只能由平台管理员授予或撤销，范围管理员不能向他人委派权限。项目本地角色由项目自治另行治理，不能授予所属项目以外的权限。
+_避免混用_: 完全委派、管理员自行任命
+
+**平台管理员（Platform Administrator）**:
+独立通过身份认证、管理范围覆盖整个 LAS LOG 的管理员，自动拥有所有范围的各项业务权限，包括治理管理授权。LAS LOG 始终至少保留一名平台管理员，不能通过常规管理移除最后一名。多名管理员各自使用独立账号；V1 中高风险操作要求近期 SSO 密码认证，不要求 MFA。
+_避免混用_: 超级管理员、root 用户
+
+**平台管理员变更（Platform Administrator Change）**:
+由现任平台管理员在完成二次认证后执行的授予或撤销操作，须记录理由并通知每一位平台管理员。变更立即生效，但常规管理不能移除最后一名平台管理员，并永久保留最小审计证据。
+_避免混用_: 共享管理访问权、未记录的角色编辑
+
+**平台恢复认领（Platform Recovery Claim）**:
+在 LAS LOG 主机生成、有效期十分钟的单次恢复链接，由指定的现有用户凭近期 SSO 密码认证完成认领。链接通过已验证的签发者及主体识别用户；在主机操作员确认所显示的身份前不授予任何权限。
+_避免混用_: 按用户名恢复、通过电子邮件发送的管理员链接、移交密码
+
+**平台初始化（Platform Bootstrap）**:
+由主机确认且要求近期 SSO 密码认证的一次性认领。仅在 LAS LOG 从未初始化且没有平台管理员时，方可借此创建第一名正式平台管理员。成功后该渠道永久关闭；此后丧失管理能力应使用平台恢复。
+_避免混用_: 恢复模式、默认管理员、可重复使用的设置链接
+
+**恢复主机操作员（Recovery Host Operator）**:
+经过个人身份识别、可运行本地初始化和恢复工具的操作系统管理员，或专用主机组 `laslog-recovery` 的成员。不允许使用共享的主机、SSH、远程桌面或云控制台身份。
+_避免混用_: 平台管理员、共享服务器账号、远程恢复调用者
+
+**恢复审计（Recovery Audit）**:
+在初始化或恢复权限生效前，同时写入 LAS LOG 与受保护操作系统日志的安全证据，包括主机操作员、已验证的 SSO 主体、理由、操作、时间和结果。
+_避免混用_: 应用调试日志、仅写入一处的恢复记录
+
+**恢复管理员（Recovery Administrator）**:
+由主机授权、最长一小时的紧急授权，仅可检查平台管理员状态、暂停无法访问的管理员、创建一名正式平台管理员、关闭恢复模式以及查看恢复审计。它不包含常规平台、服务器、项目、删除、用户数据或审计导出权限；修复成功后立即终止。
+_避免混用_: 临时平台管理员、应急超级用户、永久恢复账号
+
+**范围管理员（Scoped Administrator）**:
+权限仅限获分配业务范围的管理员，不得授予或撤销管理角色。
+_避免混用_: 下级管理员、本地超级管理员
+
+**管理授权（Administrative Assignment）**:
+使某人在指定业务范围内具有管理角色的关联。个人可同时拥有多项独立授权，每项均可单独撤销。
+_避免混用_: 权限字符串、管理员标志
+
+**授权到期（Assignment Expiration）**:
+可选的截止时间，超过该时间后管理授权不再授予权限。长期授权可以没有到期时间，临时授权会自动终止。
+_避免混用_: 提醒日期、人工复核日期
+
+**授权变更效力（Authorization Change Effect）**:
+LAS LOG 管理的授权变更采用不对称的生效规则：新授予的权限必须在一分钟内可用；撤销、范围缩减和封禁必须在报告变更成功之前，阻止所有新请求使用原有权限。授权在记录的截止时间失效；由 SSO 管理的账号状态变更遵循独立的 SSO 传播时限。
+_避免混用_: 最终撤销、保证立即授予
+
+**SSO 账号状态传播（SSO Account State Propagation）**:
+从 SSO 服务访问决定在 SSO 生效到运行中的 LAS LOG 服务执行该决定之间的有限时间，最长一分钟。恢复运行的 LAS LOG 服务在执行受保护操作前会重新确认已过期的观测状态；依赖服务不可用时，未知状态绝不能视为许可。
+_避免混用_: 分布式立即撤销、无限期账号状态同步
+
+**权限点（Permission）**:
+可以纳入一个或多个角色的稳定、具名业务能力。其键描述某个范围内的业务操作，例如 `server.whitelist.review` 或 `project.content.edit`，不依赖路由、API、页面或组件名称。
+_避免混用_: 角色、权限组、API 路由权限、页面权限
+
+**有效权限集（Effective Permission Set）**:
+某人在权威范围内所有当前有效角色授权所提供权限的并集。LAS LOG 角色只授予能力，不包含否定权限；封禁、账号停用、到期和生命周期状态等强制限制须单独判定，仍可能阻止操作。
+_避免混用_: 最高角色、角色优先级、否定性角色权限
+
+**授权解释（Authorization Explanation）**:
+只读账号视图，按类展示个人当前有效的角色、权限来源、范围、到期时间、适用限制及允许或拒绝的理由。不公开他人的授权详情。
+_避免混用_: 权限编辑器、管理员模拟用户、公开角色名单
+
+**授权变更通知（Authorization Change Notification）**:
+角色、所有权、封禁或其他授权变更的通知。每个事件均使用站内通知；高风险管理、所有权变更、封禁和永久删除事件还会在功能可用时通过经验证的外部联系渠道通知。渠道不可用与实际投递失败分别记录，均不得展示为送达成功，也不会撤销已成功实施的权限缩减或安全限制。
+_避免混用_: 授权事务、审计证据、审批
+
+**项目角色定义变更（Project Role Definition Change）**:
+由项目负责人治理的项目角色权限组成变更，自动适用于该角色的所有当前授权。变更及受影响的成员可通过通知和授权变更审计查看。
+_避免混用_: 个别重新授权、新项目角色
+
+**项目角色停用（Project Role Retirement）**:
+由项目负责人确认终止项目角色，使该角色的全部授权立即失效，同时在审计证据中保留角色的不可复用标识符和最终定义。
+_避免混用_: 角色重命名、无提示删除角色
+
+**已退役权限键（Retired Permission Key）**:
+以前受认可但已不授予任何能力的权限键。除非在协调一致的显式迁移中映射到经审查的后继权限键，否则不授予替代权限。
+_避免混用_: 未知权限的回退规则、自动权限映射
+
+**授权变更审计（Authorization Change Audit）**:
+权限或角色授权被授予、撤销、变更或到期失效的防篡改证据，包含操作者、目标、范围、时间及变更前后状态。按授权治理策略保留两年。
+_避免混用_: 应用日志、权限记录
+
+**授权拒绝日志（Authorization Denial Log）**:
+所请求的业务操作被授权规则拒绝的证据。普通拒绝记录保留 90 天；升级为安全事件的拒绝记录遵循安全事件保留策略。
+_避免混用_: 认证失败、授权变更审计
+
+**审计可见范围（Audit Visibility）**:
+获准查看者能看到的最大审计范围：个人可查阅自己的记录，项目负责人可查阅项目业务审计，服务器管理员可查阅其管理服务器的脱敏记录，平台管理员可查阅全平台记录，并可为安全调查临时查看受限制的证据。项目管理员没有通用审计权限，任何项目权限都不能用于查看 Minecraft 连接来源数据或他人的受保护选票。
+_避免混用_: 全局管理员日志访问、公开审计历史
+
+**审计不可变性（Audit Immutability）**:
+任何人工管理员都不得编辑审计事件，也不得在适用的保留期结束前删除它。经授权可导出，导出本身也受审计；到期清理由保留流程独立执行。
+_避免混用_: 管理员编辑日志、人工提前删除
+
+**用户模拟（User Impersonation）**:
+管理员或服务取得他人会话或通过该会话执行操作的能力。LAS LOG 不提供该能力；支持工作使用授权解释和审计证据，不以用户身份操作。
+_避免混用_: 支持人员登录、管理员以他人身份登录、接管会话
+
+**账号停用（Account Deactivation）**:
+可逆的全局身份状态，从 SSO 传播后，无论个人具有什么授权，都无法执行任何 LAS LOG 受保护操作。LAS LOG 保留其业务关系，以便重新启用同一 SSO 主体后恢复生效。
+_避免混用_: Minecraft 服务器封禁、角色撤销
+
+**SSO 账号待删除（SSO Account Deletion Pending）**:
+可逆的 SSO 生命周期限制。账号删除等待期内拒绝 LAS LOG 受保护操作并终止当前会话，但不终止角色、所有权、Minecraft 身份绑定、白名单资格或服务器封禁。取消删除后，未改变的关系可通过重新登录恢复生效，但旧会话绝不恢复。
+_避免混用_: 账号永久删除、提前删除业务数据、账号停用
+
+**SSO 账号永久删除（SSO Account Permanent Deletion）**:
+SSO 生命周期的最终结果，LAS LOG 的角色或所有权不得否决；对应的授权主体永久不可用。只有在删除实际执行时，LAS LOG 才终止其有效关系，移除其个人资料数据、Minecraft 身份绑定、白名单资格和服务器封禁，并将此后出现的每个 SSO 主体视为新主体，不删除共享业务内容。
+_避免混用_: 账号停用、项目删除、封禁转移
+
+**账号删除影响提示（Account Deletion Impact Notice）**:
+由业务系统负责的非阻断式提示，在 SSO 删除等待期之前和期间指出该主体当前承担的平台、服务器和项目职责。SSO 仅提供一般警告和各服务链接；服务不可用或提示不完整均不会转移权限，也不会延迟或否决 SSO 账号永久删除。
+_避免混用_: 删除审批、自动转移职责、否决 SSO 删除
+
+**Minecraft 服务器封禁（Minecraft Server Ban）**:
+针对单个授权主体在一台 Minecraft 服务器内的限制，阻止所有当前或之后绑定的 Minecraft UUID 加入该服务器或获得其游戏白名单。封禁默认无限期，但可明确设置到期时间。它不删除白名单资格，也不暂停资格的到期计时；封禁结束后，独立且仍有效的资格可再次授予访问。封禁不影响其他服务器，也不移除独立持有的平台、项目或管理权限。
+_避免混用_: 账号停用、平台封禁
+
+**Minecraft 服务器封禁申诉（Minecraft Server Ban Appeal）**:
+被封禁的授权主体针对一项仍有效的服务器封禁提出的复核请求。它独立于白名单申请，本身不改变任何资格，并记录封禁是解除、维持，还是申诉已撤回，或封禁在复核完成前独立结束。
+_避免混用_: 白名单申请、自动解封、删除处罚
+
+**服务器白名单资格（Server Whitelist Entitlement）**:
+一个独立审批或授予的来源，使某个 SSO 授权主体可通过当前绑定的正版身份或经所有者认证的离线网关会话获得一台 Minecraft 服务器的资格。多个来源可以并存，各自保留来源依据、适用资格和独立管理的有效期。`MEMBER` 来源在移除平台成员资格时结束；`VISITOR` 来源还依赖有效的 `server.access.qualify` 支持。终止一个来源不会终止其他来源；若仍有其他支持，也不意味着排除整个主体。同步到 Minecraft 的 UUID 条目是派生访问数据，并非权威授权。
+_避免混用_: UUID 白名单审批、Minecraft 白名单条目
+
+**服务器白名单支持汇总（Server Whitelist Support）**:
+某一主体在一台服务器上当前有效且独立符合资格的所有来源的并集。有效期更长或无限期的来源可能决定当前汇总结果，但不会取代较短的来源；失去该来源后，可以改由剩余来源提供支持。汇总本身不授予入服权限：账号及平台限制、服务器生命周期、封禁、身份绑定和连接认证仍是需要分别检查的当前条件。
+_避免混用_: 永久许可缓存、合并后的资格、覆盖整个主体的封禁
+
+**服务器白名单申请（Server Whitelist Application）**:
+个人为自己的授权主体请求获得一台 Minecraft 服务器白名单资格的记录。它将提交的请求和审核结果保留为历史；批准会创建独立的白名单资格，后来移除该资格不会改写此前的申请结果，再次尝试会创建新申请。
+_避免混用_: UUID 申请、白名单资格、可变的审批记录
+
+**Minecraft 访问决定（Minecraft Access Decision）**:
+LAS LOG 针对一台服务器和一个 Minecraft UUID 作出的决定，依据该 UUID 当前的身份绑定、关联主体的服务器白名单资格、适用的服务器封禁及账号状态。
+_避免混用_: SSO 白名单决定、仅凭 UUID 授权
+
+**Minecraft 白名单投影（Minecraft Whitelist Projection）**:
+从当前账号白名单资格、身份绑定、封禁及账号状态同步而来的可替换 Minecraft UUID 条目集合，供 Minecraft 服务器执行。它可重建，不能独立授予权限。
+_避免混用_: 权威白名单、账号审批
+
+**强制游戏断开（Enforced Minecraft Disconnect）**:
+LAS LOG 观测到账号停用或实施 Minecraft 服务器封禁后，立即终止受影响的活跃 Minecraft 连接。授权存储不可用本身不会触发终止。
+_避免混用_: 维护断开连接、授权服务中断
+
+**系统角色（System Role）**:
+由平台定义的一组权限。平台管理员可以分配系统角色，但不能在运行时重新定义。平台可在演进过程中引入新的系统角色。
+_避免混用_: 自定义角色、硬编码的管理员检查
+
+**角色定义权（Role Definition Authority）**:
+由平台发布流程独占的创建或更改系统角色定义的权力，不同于平台管理员分配这些角色的权限。
+_避免混用_: 角色分配、管理员编辑角色
+
+**管理范围（Management Scope）**:
+管理授权有效的业务边界。认可的管理范围为全局、服务器和项目。
+_避免混用_: 模块范围、不受限制的角色
+
+**全局范围（Global Scope）**:
+覆盖整个 LAS LOG 及平台级治理的范围。
+_避免混用_: 全部服务器范围、超级范围
+
+**服务器范围（Server Scope）**:
+覆盖一台托管 Minecraft 服务器的范围。
+_避免混用_: 整个 Minecraft 范围、服务器组
+
+**服务器管理员（Server Administrator）**:
+一台服务器的唯一固定管理角色的持有人。该角色可分配给多人，负责服务器范围内所有常规业务内容与管理操作。持有人不能委派服务器管理、修改审计证据、决定涉及自己的处罚或申诉、授予服务器范围之外的权限，或向平台访客授予 `server.access.qualify`；但可以明确地向自己的账号授予白名单资格，并记录理由和审计证据。
+_避免混用_: 服务器审核员、白名单操作员
+
+**服务器管理员自身利益冲突（Server Administrator Self-Conflict）**:
+正在处理的封禁、处罚或申诉以该服务器管理员本人为对象。该管理员不得作出决定，必须由同一服务器的其他管理员或平台管理员处理。白名单资格是明确例外：服务器管理员可以向自己的账号授予白名单资格，但须记录理由并保留审计证据。
+_避免混用_: 常规服务器管理、自行审批
+
+**服务器生命周期权力（Server Lifecycle Authority）**:
+平台独有的创建、归档或永久删除托管服务器、轮换服务凭据或任命服务器管理员的权力。常规服务器内容、规则、公告和玩家操作不属于生命周期权力。
+_避免混用_: 服务器内容管理、服务器管理
+
+**托管服务器归档（Managed Server Archive）**:
+由平台控制的可逆生命周期状态。它阻止 LAS LOG 为该托管服务器授予新的 Minecraft 访问权限，关闭待处理的白名单事项，并保留各自独立到期的资格、封禁、历史和配置。恢复不会重开已经关闭的申请；新申请仍暂停受理，直到服务器管理方明确开放受理。
+_避免混用_: 服务器封禁、服务器永久删除、维护模式
+
+**托管服务器永久删除（Permanent Managed Server Deletion）**:
+由平台控制的不可逆生命周期结果，仅可在服务器归档并经过 30 天删除请求等待期后执行。删除服务器及其依赖业务信息和凭据，不删除独立治理的项目、用户或全局 Minecraft 身份绑定，仅保留不可复用的服务器标识符、删除时间、删除审计引用和必需的审计证据。
+_避免混用_: 服务器归档、项目删除、服务器重置
+
+**托管服务器删除墓碑（Managed Server Deletion Tombstone）**:
+已删除托管服务器的永久最小记录，仅包含不可复用的标识符、永久删除时间及删除审计引用。重用原显示名称不会重用已删除服务器的身份、白名单、封禁或关系。
+_避免混用_: 已归档服务器、已删除服务器快照、可复用的服务器记录
+
+**项目范围（Project Scope）**:
+覆盖一个 LAS LOG 项目的范围。
+_避免混用_: 内容范围、所有权
+
+**项目创建资格（Project Creation Eligibility）**:
+每位有效平台成员均可创建项目并成为首位负责人，无须预先分配角色或取得管理员审批。平台访客不具备此资格；Minecraft 服务器封禁不影响原本具备资格的成员。
+_避免混用_: 项目角色、平台审批、服务器特权
+
+**项目创建限制（Project Creation Suspension）**:
+由平台管理员实施、记录理由且受审计的限制，阻止某主体创建更多项目，但不停用账号，也不改变现有项目中的权限。它会通知当事人，可自动到期或无限期保持，解除时立即恢复创建资格。
+_避免混用_: 账号停用、服务器封禁、撤销项目角色
+
+**项目内容可见性（Project Content Visibility）**:
+项目级规则，为项目资料及其已发布作品、公告和投票选定成员可见或项目私有的访问方式。它改变可阅读项目内容的人员范围，但不授予成员关系、投票资格、管理权或服务器资格。
+_避免混用_: 项目成员关系、项目角色、投票资格
+
+**项目内容查看授权（Project Content Read Grant）**:
+针对某个指定项目授予访客可授权能力 `project.content.read` 的访客访问授权，可以设定到期时间。与有效的项目访客准入同时满足时，不论项目采用哪种面向成员的可见模式，均允许阅读该项目资料及符合条件的已发布内容，但不授予成员关系或投票、发布、管理、审计及服务器权限。
+_避免混用_: 项目邀请、项目成员关系、项目角色、广泛的访客访问权
+
+**成员可见项目（Member-Visible Project）**:
+默认项目可见模式，所有有效平台成员都可阅读项目资料及其已发布作品、公告和投票，无须具备项目成员关系或服务器资格。平台访客仍须同时获得项目访客准入及明确的项目内容查看授权。
+_避免混用_: 公开项目、项目成员关系
+
+**项目私有项目（Project-Private Project）**:
+仅项目成员、同时满足两项访客准入条件的平台访客和平台管理员可阅读项目内容的可见模式。平台管理员凭继承权限直接读取，不属于平台项目介入；代项目修改内容或执行项目治理仍属于介入。
+_避免混用_: 已归档项目、匿名公开访问、只读访问属于平台介入
+
+**作品所有范围（Work Ownership Scope）**:
+作品唯一的权威所有者：个人作品由一个 LAS LOG 主体所有，项目作品由一个项目所有。贡献和署名不会产生共同所有权，也不会在无提示的情况下改变该范围。
+_避免混用_: 作者名单、权限范围、服务器所有权
+
+**个人作品（Personal Work）**:
+由一个 LAS LOG 主体而非项目直接拥有的作品。在 SSO 实施可逆限制时保留，但其所有者的 SSO 账号永久删除时，作品及附件一并永久移除。
+_避免混用_: 未分配作品、项目作品、资料附件
+
+**个人作品可见性（Personal Work Visibility）**:
+面向成员的个人作品阅读边界：草稿仅所有者可见；作品发布后可以是成员可见或私有。访客准入是由所有者控制的独立门槛，不改变署名、所有权、访客访问授权或管理权。
+_避免混用_: 发布状态、项目可见性、匿名公开作品
+
+**个人作品查看授权（Personal Work Read Grant）**:
+针对某个指定个人作品授予 `work.read` 的访客访问授权，可以设定到期时间。与作品的有效访客准入同时满足时，允许阅读已发布作品，不涵盖草稿、同一所有者的其他作品、未来作品或任何管理权。
+_避免混用_: 对作者全部作品的访问权、项目内容查看授权、作品协作
+
+**项目作品（Project Work）**:
+由且仅由一个项目拥有，并按该项目的权限、可见性和生命周期治理的作品。贡献者离开或其账号删除，不会转移或删除项目拥有的作品。
+_避免混用_: 个人作品、贡献者拥有的作品
+
+**作品署名（Work Attribution）**:
+在作品上展示的作者或贡献关系，不授予所有权或权限。署名主体永久删除后，该关系仍保留，但不再展示已删除的个人信息，改为显示已删除授权主体。
+_避免混用_: 作品所有权、贡献者权限、保留的个人资料
+
+**待确认作品署名（Pending Work Attribution）**:
+等待指定 LAS LOG 主体接受的作者或贡献关系提议，有效期 30 天。同一作品、主体和署名类型最多有一项尚待处理；它只对该主体和获授权的作品管理者可见，不产生公开署名或作品管理权。
+_避免混用_: 已发布署名、项目邀请、编辑者授权
+
+**作品管理权（Work Management Authority）**:
+改变作品内容、发布状态、归档状态或署名的现有权限。个人作品所有者直接拥有该权力；项目作品的管理权只来自项目所有权或明确的项目角色能力。署名和项目成员关系本身均不授予管理权。
+_避免混用_: 创作署名、阅读可见性、永久删除权
+
+**作品版本（Work Revision）**:
+作品首次发布或已发布内容后来变更时创建的不可变快照。受众只阅读当前版本；不再是当前版本的快照作为受限制、受管理的历史记录保留两年，不会成为独立作品。
+_避免混用_: 草稿自动保存、作品副本、可编辑历史
+
+**作品管理审计（Work Management Audit）**:
+尝试及完成作品创建、修订、生命周期、可见性、署名和删除治理操作的不可变证据，保留两年，包含操作者、作品、时间、来源、结果和相关的操作前后状态。
+_避免混用_: 作品版本、读者分析、应用调试日志
+
+**已归档作品（Archived Work）**:
+曾发布但已从默认列表移除的作品，现有受众仍可通过详情页只读访问。作品可恢复为已发布状态，无须改变标识或版本历史。
+_避免混用_: 未发布草稿、已删除作品、隐藏的私有作品
+
+**作品删除请求（Work Deletion Request）**:
+独立删除任何曾发布作品前必须提出的七天请求。等待期间暂时隐藏并冻结作品；个人作品所有者或所属项目的任一负责人可以取消，平台管理方可在自动执行前暂缓。
+_避免混用_: 草稿删除、项目删除请求、归档
+
+**作品删除墓碑（Work Deletion Tombstone）**:
+独立删除作品后留下的永久最小记录，仅包含不可复用的标识符、所有范围类型、永久删除时间及删除审计引用。不包含标题、内容、附件、版本、访客访问授权或贡献者名单。
+_避免混用_: 已归档作品、已删除作品快照、版本历史
+
+**项目自治（Project Autonomy）**:
+项目定义和分配自身项目本地角色的有限权力，不授予平台、服务器或其他项目的权限。
+_避免混用_: 平台委派、不受限制的项目管理
+
+**项目角色（Project Role）**:
+由项目定义的一组项目本地权限，仅在一个项目内有效。
+_避免混用_: 系统角色、平台角色
+
+**项目成员关系（Project Membership）**:
+只有有效平台成员接受有效的项目成员邀请后，才会建立此关系，使其可以在该项目内获得普通或管理角色。终止成员关系会立即终止所有依赖它的项目角色授权；项目管理员不得以此移除负责人或其他项目管理员。
+_避免混用_: 角色分配、项目所有权
+
+**项目成员邀请（Project Membership Invitation）**:
+邀请有效平台成员加入一个项目的限时请求，由项目负责人或获委派成员管理权的项目管理员发出。被邀请人接受后才建立成员关系。邀请不会添加负责人、分配角色或接纳平台访客。
+_避免混用_: 直接添加成员、项目负责人邀请、角色分配
+
+**管理员可分配项目角色（Administrator-Assignable Project Role）**:
+项目负责人明确允许项目管理员授予和撤销的普通项目角色。未标记的角色仍由负责人分配；项目管理员不得给自己分配角色，也不得分配管理权限或负责人权限。
+_避免混用_: 项目管理员角色、不受限制的角色分配
+
+**项目管理员角色（Project Administrator Role）**:
+项目内唯一由项目负责人配置的管理角色，可分配给多个项目成员，仅包含可委派的项目管理权限。项目可定义多个普通角色，但不能设立多个管理层级。
+_避免混用_: 项目负责人、普通项目角色、管理员等级
+
+**可委派项目管理权限（Delegable Project Administration Permission）**:
+由系统分类、项目负责人可在定义项目管理员角色时纳入的项目本地管理能力。不包括负责人身份变更、项目角色定义、项目管理员任命、项目归档或永久删除权力。
+_避免混用_: 负责人权力、不受限制的项目权限
+
+**负责人保留权力（Owner-Reserved Project Authority）**:
+不能纳入任何项目角色的项目治理能力，包括变更负责人身份、定义项目角色、任命或移除项目管理员、归档项目，以及作出永久删除决定。
+_避免混用_: 可委派的管理权限、平台权力
+
+**项目负责人（Project Owner）**:
+与同一项目的其他负责人享有平等所有权的项目成员，权力包括定义项目角色和任命或移除项目管理员。创建者自动成为首位负责人；此后项目可有多位负责人，所有权不会自动到期，负责人身份变更遵循负责人一致同意规则。
+_避免混用_: 平台管理员、项目编辑者
+
+**负责人一致同意（Owner Consensus）**:
+新增负责人须经当前所有项目负责人同意。负责人可以自愿退出，非自愿移除仅可由平台管理方执行；常规所有权变更必须至少保留一名负责人。唯一负责人的 SSO 账号永久失效时，将归档项目以供平台介入。
+_避免混用_: 多数票、单方面移除负责人
+
+**负责人治理操作（Owner Governance Action）**:
+任一项目负责人均可独立执行的项目本地治理变更，包括更改项目角色或任命项目管理员。操作立即生效，其他负责人均可通过通知和审计历史查看。
+_避免混用_: 所有权变更、负责人投票
+
+**项目归档（Project Archive）**:
+可逆的只读项目生命周期状态。项目信息保持原有可见性，但不能通过项目操作改变。任一项目负责人均可恢复项目；归档不同于请求永久删除，本身不意味着存在删除期限。
+_避免混用_: 永久删除、删除倒计时
+
+**项目平台管制（Project Platform Suspension）**:
+由平台管理员实施、记录理由且受审计的限制，停止项目修改和普通可见性，但保留项目以供负责人和平台审查。负责人不能解除；限制可到期或无限期保持，解除时恢复项目先前的生命周期状态与可见性，而非删除信息。
+_避免混用_: 项目归档、永久删除
+
+**永久删除请求（Permanent Deletion Request）**:
+由任一项目负责人发起、在永久删除项目前等待 30 天的请求。所有负责人均会收到通知，任一负责人可取消，平台管理方可暂缓；只有等待期届满且请求未被取消或暂缓时，才自动执行删除。
+_避免混用_: 归档、立即删除
+
+**项目永久删除（Permanent Project Deletion）**:
+不可逆的项目生命周期结果。所有项目业务信息均被移除，只保留证明和解释删除所需的最小墓碑及审计证据。
+_避免混用_: 归档、软删除
+
+**项目删除墓碑（Project Deletion Tombstone）**:
+已删除项目的永久最小记录，仅包含不可复用的标识符、永久删除时间及删除审计引用。不包含项目名称、描述、内容、附件或成员名单。
+_避免混用_: 已归档项目、已删除项目快照
+
+**删除根对象（Deletion Root）**:
+一种业务对象，其永久删除决定了通过历史恢复不得复活的全部依赖信息。一条删除根对象记录覆盖其所有后代对象，不必逐条记录被删除的数据库行。
+_避免混用_: 已删除行、删除项
+
+**删除抑制台账（Deletion Suppression Ledger）**:
+独立且只追加的最小删除根对象记录集合，用于在历史恢复后阻止已永久删除的业务对象及其后代被恢复。它只包含对象类型、不可复用的标识符、删除时间、删除范围版本及审计引用。
+独立性意味着恢复普通业务备份无法覆盖此后形成的删除证据；仅使用独立的数据库进程并不能保证这一点。
+_避免混用_: 业务备份、已删除内容归档、逐行删除日志
+
+**普通操作日志导出（Ordinary Audit Export）**:
+为管理员明确说明的用途，经显式授权生成的已保留普通事件元数据快照。生成操作受审计；导出不改变原始事件、不延长其保留期、不披露受保护的业务正文或凭据，也不能证明浏览器已收到文件。
+_避免混用_: 为保全证据而暂停清理、不受限制的调查、永久应用档案
+
+**受管服务器永久删除请求（Managed Server Deletion Request）**:
+归档后提出、由平台管理员治理且设有 30 天等待期的请求。暂缓只阻止执行，不停止计时；在不可逆执行前取消可保护服务器，解除暂缓可能使逾期请求立即到期。它独立于归档和恢复，且从不授予人工立即执行的权限。
+_避免混用_: 归档倒计时、立即删除、恢复已取消的请求
+
+**项目删除审计（Project Deletion Audit）**:
+永久删除请求及其结果的详细证据，包括操作者、理由、暂缓、取消、时间和结果。自永久删除起保留两年。
+_避免混用_: 项目内容、永久墓碑
+
+**项目管理员（Project Administrator）**:
+被分配由项目负责人定义的管理角色的项目成员。该角色的权限只能从系统分类的可委派项目管理权限中选择，并由项目负责人定义和管理。项目管理员不得行使负责人保留权力，也不得提升自身权限。
+_避免混用_: 项目负责人、平台管理员
+
+**平台项目介入（Platform Project Intervention）**:
+平台管理员为应对违规、安全事件、负责人无法履职、争议或负责人请求，有理由地例外行使其继承的项目权限。介入通知所有项目负责人，且全程可审计；常规项目治理仍由项目负责人负责。
+_避免混用_: 常规项目管理、无提示的平台越权干预
+
+**项目角色授权（Project Role Assignment）**:
+在一个项目中向有效项目成员授予项目角色的记录。它可设定到期时间，到期自动失效；尚未到期的授权可以延长并保留审计记录，到期后再次授予须新建记录，而非恢复旧记录。
+_避免混用_: 管理授权、所有权
+
+**协调发布（Coordinated Release）**:
+把受不兼容契约变更影响的所有组件作为一个受支持的组合升级并验证的发布方式。不受该契约变更影响的组件不参与。
+_避免混用_: 永久支持混合版本、强制升级整个平台
+
+**部分维护（Partial Maintenance）**:
+一种发布状态，现有游戏会话可继续，但新登录以及对契约变更敏感的管理操作暂时不可用。
+_避免混用_: 零停机兼容、整个平台停机

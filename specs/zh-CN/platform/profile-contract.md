@@ -1,7 +1,7 @@
 # LASLOG 资料、头像与成员联系方式
 
 - 显示名、简介、可选头像与私人 QQ 联系方式由 LASLOG 管理；展示只向合资格的会话开放。
-- 依据：[英文](../../platform/profile-contract.md)、[ADR-0027](../adr/0027-own-profile-fields-are-laslog-owned.md)、[平台入站](platform-onboarding.md)、[权限矩阵](permission-matrix.md)及当前 SSO、登录和平台门槛。
+- 依据：[ADR-0027](../adr/0027-own-profile-fields-are-laslog-owned.md)、[平台入站](platform-onboarding.md)、[权限矩阵](permission-matrix.md)及当前 SSO、登录和平台门槛。
 
 ## 所有权、字段与 API
 

@@ -1,7 +1,5 @@
 # 会话安全与 Minecraft 身份
 
-[English](../../account/security-and-minecraft.md)
-
 ## 检查当前浏览器或验证密码
 
 打开「会话与安全」（`/me/security`），检查显示的 SSO 账号。只想结束当前浏览器的 LASLOG 会话时，选择本地退出；退出 SSO 会话是另一项操作，会前往 SSO。两种操作都不是结束某条指定游戏连接的方式。

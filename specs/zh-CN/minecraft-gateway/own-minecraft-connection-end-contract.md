@@ -1,6 +1,6 @@
 # T03——明确结束本人一条Minecraft连接
 
-日期：2026-11-19。用户明确批准：“本人不需要，尽量减少需要输入近期密码的情况，只有真正高危操作才需要”。本人精确连接结束**无额外近期密码门槛**，不得随手加二次认证；不取消独立已定解绑、调查及高危治理政策。[English](../../minecraft-gateway/own-minecraft-connection-end-contract.md)。
+日期：2026-11-19。用户明确批准：“本人不需要，尽量减少需要输入近期密码的情况，只有真正高危操作才需要”。本人精确连接结束**无额外近期密码门槛**，不得随手加二次认证；不取消独立已定解绑、调查及高危治理政策。
 
 ## 当前权威及范围
 
@@ -8,7 +8,7 @@ V63复用既有BASELINE/SELF `session.self.manage`，不增权限键/catalog发�
 
 新命令要求IDENTITY_CONFIRMED、确切native owner未结束、已检查stateVersion和明确确认。expiresAt仍是原pending确认截止，不是gameplay寿命，不以其过去为由拒绝结束已确认连接。只结束所选一条，其他本人/他人连接不变；不改身份绑定、白名单、ban、route、浏览器/SSO会话、save或provider。
 
-**不提供服管end路由。** 历史ALLOW仅授可读关联，不能据此关闭健康其他服；服管current-target保护和诚实无动作结果缺口仍独立待决，不传染到本人global END。
+**V63 本人 END 不提供服管路由。** 服务器历史 ALLOW 只授可读关联，不能据此关闭健康的其他服连接。服管当前目标保护与如实报告不动作不属于本人全局 END；后续 V68 的独立实现见[服管条件网关 END](scoped-connection-end-contract.md)。
 
 ## 精确wire
 

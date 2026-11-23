@@ -4,7 +4,6 @@
 
 - 日期：2026-10-14
 - 状态：成员审核／独立权益本地切片已实现验证；完整W07继续所属后续
-- [English](../../servers/whitelist-review-contract.md)
 - 依据：whitelist-management、W07-A/B/C、权限矩阵、ADR0003/0006/0011/0023
 
 ## 切片

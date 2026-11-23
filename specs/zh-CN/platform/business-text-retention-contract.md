@@ -3,7 +3,6 @@
 - 日期：2026-10-21
 - 状态：已实现并完成本地验收；完整W07／M2及生产／真实联调仍开放
 - 基线：V35后追加V36，`w07-p1`／46定义，保留V1–V35
-- [English](../../platform/business-text-retention-contract.md)
 
 ## 已确认政策
 

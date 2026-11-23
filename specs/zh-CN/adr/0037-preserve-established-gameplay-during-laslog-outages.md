@@ -15,4 +15,4 @@ status: accepted
 - 此策略不承诺LASLOG失联期间有限的物理撤权时限。这是明确可用性选择，不允许把pending收紧标已执行。
 - 不因此放过本地journal损坏／容量失败时的新native工作，也不重定义provider物理关闭、SSO密码证据或其他领域授权。
 
-关联：[ADR-0006](0006-apply-authorization-reductions-before-success.md)、[ADR-0036](0036-deliver-game-reductions-through-durable-gateway-commands.md)、[W09-H](../minecraft-gateway/native-closure-recovery-contract.md)。[English](../../adr/0037-preserve-established-gameplay-during-laslog-outages.md)。
+关联：[ADR-0006](0006-apply-authorization-reductions-before-success.md)、[ADR-0036](0036-deliver-game-reductions-through-durable-gateway-commands.md)、[W09-H](../minecraft-gateway/native-closure-recovery-contract.md)。

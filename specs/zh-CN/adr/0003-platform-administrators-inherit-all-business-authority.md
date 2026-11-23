@@ -2,17 +2,18 @@
 
 W07-F澄清（2026-10-16）：[直接延长权益](../servers/extension-cooldown-contract.md)在平台继承或scope管理下同样检查currenttarget-scope/version/reason-confirm/audit，无额外pwd。提前结束申请冷却独立保留平台权限`server.whitelist_cooldown.end`，须原login近期pwd与exact已查来源digest，服务器管理员不持有。两项均不替人接受规则、不创建成员、不绕ban。
 
-> 对应英文 ADR：[`0003-platform-administrators-inherit-all-business-authority.md`](../../adr/0003-platform-administrators-inherit-all-business-authority.md)
 
 ## 决策
 
 平台管理员自动拥有所有 LAS LOG 业务权限和所有管理作用域，不必再逐项获得服务器/项目分配。小团队接受该角色的高影响面，以换取跨域支持和事故处置的简单性。
 
+不将平台治理与各范围的业务权限拆开：否则平台管理员处理日常跨范围支持和事件前还要单独获得分配。平台管理员账号一旦失陷，影响所有服务器、项目和全局操作；其他管理员仍通常从其范围内的分配获得权限。
+
 ## 关键后果
 
 - 授予或使用平台管理员是最高风险操作，需要二次认证、强确认、理由和完整审计。
 - 至少保留一名可用平台管理员；不能通过普通管理移除最后一名。
-- 多名管理员使用独立账号，V1 不要求 MFA，禁止共享凭据；授予/撤销仍需近期 SSO 密码认证、理由、通知和审计，见 ADR-0023。
+- 管理员使用独立账号，V1 不要求 MFA，禁止共享凭据。任一现任平台管理员可按 ADR-0023 凭近期 SSO 密码、记录理由，独立任免其他管理员；变更立即生效，通知所有管理员，并永久保留最小审计证据。
 - SSO 删除不受平台角色否决；若失去最后可用管理员，走受主机授权的恢复流程，不自动把权限转给他人。
 
 ## 本地实现证据——2026-10-12

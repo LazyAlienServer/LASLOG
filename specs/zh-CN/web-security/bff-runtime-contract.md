@@ -15,9 +15,13 @@ T06 清洁切换后，默认 `bootJar`／`bootRun` 组合现有 core、`src/ssoA
 
 不再支持 `lasSsoBffRuntime` 构建属性、`-bff` classifier、`gradle-bff.lockfile` 或兄弟 SSO source-build／composite 模式；统一使用 `gradle.lockfile`。固定 SDK 仍为 `0.1.0-dev.20261007.1`，SHA-256 `7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32`，既有依赖版本对齐不变；外部已评审仓库通过 `lasSsoArtifactRepository` 提供，`lasSsoPomOnly=true` 仅选择元数据解析方式，不选择另一运行包。
 
+`bootJar`／`bootRun` 均依赖 `verifySsoStarterDependency`，该任务核验公开 API 编译、固定制品字节，以及实际应用分发与独立 core 两个依赖图上经评审的 Boot／Security／Framework／Tomcat／Jackson／Log4j 版本对齐。使用已评审的外部 `sdk/maven` 制品，不使用重建的兄弟项目或变动中的 HEAD。
+
 打包完整不等于已配置的完整网站。`laslog.bff.enabled=false` 及 onboarding／SSO query 等功能的显式 opt-in 配置保持不变：应用排除 SDK 自动配置，仅在 enabled 的自有组合中 deferred import 公开配置；关闭时不创建 SDK controller／worker，保留 foundation 拒绝边界。缺必需数据库配置，或显式启用功能却缺完整审定配置／具体持久适配时启动失败（fail closed），不回退样例秘密、假身份或放行业务。
 
 T06 只调整构建／运行分发接口，不改变认证、会话、密码证据、重启失效或业务授权规则。下文 W04-A 当期 enabled 只开放精确协议／本会话／CSRF／探针，不从 ID Token 推导资料、成员、角色或资格；后续领域切片见各自契约。旧的双重“构建开关＋配置开关”模式仅作为历史证据保留。
+
+主机工具入口是 `PlatformHostApplication`，使用 `WebApplicationType.NONE`，不执行应用组件扫描，也不启动安全 worker。它要求数据库已完成迁移；构建制品或启动网站应用都不会执行主机操作。
 
 ### T06 实际验收——2026-11-05
 
@@ -44,6 +48,8 @@ T06 只调整构建／运行分发接口，不改变认证、会话、密码证�
 W02 keys及enabled session/refresh/back-channel/revocation政策仍须外部提供，test key/期限/重试/保留不作默认。Cookie必须`__Host-laslog_session`、Secure/HttpOnly/Lax/Path=/、无Domain/root context，普通local的`laslog_local`/不Secure会拒BFF，需显式替换为安全设置。forward header默认none；callback/logout从配置固定，不依赖Host/X-Forwarded。TLS edge/直连边界/实际origin待部署验收。
 
 Code公开SPI/Basic/PKCE/有限body/无redirect重试/128KiB/strictJSON；识别出的已收凭据在ID/语义校验前加密同进程保管，missing ID/wrong nonce/结束browser/登记失败均提交W02已知撤销，SDK成功登记后返回导航前标accepted。sink失败加密保留、有界tick重试，持久接收前崩溃仍远端不确定，不声称OP清理。初始AT扣延迟、refresh请求前锚点，Spring/Nimbus验RS256/time/iss/aud/nonce，无UserInfo/业务授予；JWKS有限128KiB无redirect，logout type/issuer/raw fields再SDK sid/replay。
+
+<a name="3-routes-and-csrf"></a>
 
 ## 3. 路由与 CSRF
 
@@ -79,7 +85,7 @@ T21 same-complete-facts protected-query修复不改上述公开route／shape；�
 
 前端lint/type/static build、**24单元＋13浏览器/HTTP**零失败/跳过；actual proxy含logged-out、静态signed-out，proof/form/失败不发/global确认已验。fixture身份不表真实SSO/后端授权。
 
-以下为 T06 当前复现接口，不宣称已在本次文档更新中执行。标准 `build`／`check` 已包含 `verifySsoSessionAdapters`、`verifySsoBffRuntime`、`verifyHostTool`、`verifyApplicationDistribution`；后者检查应用／host 制品内容、入口和测试夹具隔离。具备 Java21、Docker 及已评审外部 SDK 仓库后，在 `back-end/laslog-server/` 执行：
+以下为 T06 当前复现接口，不宣称已在本次文档更新中执行。标准 `build`／`check` 已包含 `verifySsoSessionAdapters`、`verifySsoBffRuntime`、`verifyHostTool`、`verifyApplicationDistribution`，这些任务也可单独运行以聚焦验证，并非标准构建之外的额外选项。分发检查针对实际应用与主机工具 JAR 的入口，核验应用包含 SDK／OAuth2／BFF、主机工具与其隔离，且不打入测试夹具或探针。具备 Java 21、Docker 及已评审外部 SDK 仓库后，在 `back-end/laslog-server/` 执行：
 
 ```powershell
 .\gradlew.bat build --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
@@ -93,4 +99,4 @@ T21 same-complete-facts protected-query修复不改上述公开route／shape；�
 
 W04-B现按[契约](password-evidence-contract.md)本地已验forced password/发起issuer-sub-sid-login事务/900秒一次证据/无普通login-refresh快捷/重启end-mismatch拒绝/显式重提，真实SSO/TLS另验，W05入站/主机恢复复用internal gate。
 
-SSO-05仍需独立登记/public HTTPS/可达receiver/部署contract/profile/query及真实双browser/reauth/refresh/logout/JWKS/重启/到期；未修改/启动/登录真实SSO或撤真实Token。历史/运维/资格/入站按所属批次，W04-A本地证据不是M1或上线批准。
+SSO-05 仍需独立登记、公开 HTTPS、可达的接收端，以及已部署契约、资料和查询资格。真实双浏览器、重认证、刷新、退出、JWKS、重启及到期验收见运行手册的[隔离浏览器和 SSO 设置](../../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)。本切片未修改、启动或登录真实 SSO，也未用它撤销 Token。历史／运维／资格／入站按所属批次处理，W04-A 本地证据不是 M1 完成或上线批准。

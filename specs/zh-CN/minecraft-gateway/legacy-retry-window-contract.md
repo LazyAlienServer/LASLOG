@@ -1,8 +1,8 @@
 # T19/T20——权威LEGACY离线重试窗口
 
-2026-11-20。用户对窄建议回复“好”，批准R02/R03。[English](../../minecraft-gateway/legacy-retry-window-contract.md)。不扩大native provider支持或一般fallback。
+2026-11-20。用户对窄建议回复“好”，批准R02/R03。不扩大native provider支持或一般fallback。
 
-仅production当前authenticated gateway的原始RESULT/sequence1/SESSION_JOIN_NOT_CONFIRMED，按存储gateway/native handle关联真实服务端已决定LEGACY_NAME/PREMIUM attempt，原expiry/current time+process/V65 present/absence revision仍有效，且无既定route，才从首次合格收件起开绝对300秒窗口。窗口仅临时OFFLINE选路，不授身份/官方认证/网页同意/入服。
+只有当前已通过鉴权的网关发来的原始 `RESULT`（`sequence=1`，`SESSION_JOIN_NOT_CONFIRMED`）才可触发窗口。必须按已存储的网关和原生句柄匹配服务端实际决定为 `LEGACY_NAME`／`PREMIUM` 的尝试，且原尝试期限、当前时间与进程代次、V65 路由存在／缺失版本均仍有效，没有已建立的路由。窗口从首次符合条件的收件时刻起固定为 300 秒，只允许临时选择 `OFFLINE` 路径，不授身份归属、官方认证、网页同意或入服资格。
 
 CLOSED即使携同结果也非原RESULT；取消/断线/PENDING/未知/timeout/profile错/429/5xx/transport/localpolicy/crypto/invalidresponse、无真实attempt、UUID_HINT、过期/旧证明/已有route均不开。原terminal fact/END/closure安全回执仍按原clockfault安全路径，开窗拒绝不阻无关安全捕获、不伪physical。
 

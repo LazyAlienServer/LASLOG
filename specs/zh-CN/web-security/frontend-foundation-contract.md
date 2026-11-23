@@ -4,7 +4,7 @@
 - 状态：本地Nuxt基础已验，独立登记/公开origin/真实认证待完
 - 决策：[ADR-0026](../adr/0026-use-nuxt-static-spa-with-spring-bff.md)
 
-W04-A更新：自有CSRF/退出/runtime/有限worker本地已验，前端24单元＋13浏览器。**logged-out是SDK BFF state回调，不是SPA；signed-out为SPA**，见[W04-A](bff-runtime-contract.md)。下文W03数字为历史基础，client/origin及W04-B证据/真实验收待完。
+W04-A 更新：应用自有 CSRF／退出／runtime／有限 worker 本地已验，前端 24 项单元及 13 项浏览器／HTTP 验证。**`/logged-out` 是固定 SDK 的 BFF state 回调，不是 SPA；`/signed-out` 才是 SPA**，见 [W04-A](bff-runtime-contract.md)。下文 W03 数字为历史证据；客户端／公开源、W04-B 证据及真实验收在当时仍待完成。
 
 ## 1. 已执行基础
 
@@ -24,7 +24,7 @@ W04-A更新：自有CSRF/退出/runtime/有限worker本地已验，前端24单�
 
 默认`127.0.0.1:3000`→`127.0.0.1:8090`，外部`LASLOG_DEV_BFF_TARGET`仅HTTPS origin/loopback HTTP。Nitro剥挂载前缀，target补回`/api/`/`/oauth2/authorization/`/`/login/oauth2/`/`/internal/oidc/`，真实HTTP验完整path/query/body/Cookie/status/Location/no-store/requestID，包括中间`/oauth2/authorization/las-sso`。
 
-保留Host/无forwarded信任，静态无生产proxy，edge须**先**送API/协议和精确logged-out至Spring再SPA，signed-out为SPA；核对SDK state后修正初始W03假设。API失败保留HTTP不变200.html，实际HTTPS/edge验收待完。
+保留 Host，不新增转发头信任；这不能确定公开源。静态产物不提供生产代理或服务器；边缘层须将 API／协议及精确的 `/logged-out` **先**送往 Spring，再应用 SPA 回退；`/signed-out` 由 SPA 提供。核对 SDK state 处理方式后修正了 W03 初始假设。API 失败保留 HTTP 状态，不替换为 `200.html`；实际 HTTPS 和边缘层仍待验收。
 
 ## 4. 证据与范围
 

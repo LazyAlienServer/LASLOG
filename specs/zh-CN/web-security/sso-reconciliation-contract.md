@@ -3,7 +3,7 @@
 - 日期：2026-10-13
 - 状态：V20持久queue/sharedbudget/worker/status API及本地100/1000验收已通过；部署SSO/game验收仍待
 - 用户确认验收目标：100个去重活动主体 /1000个已知主体；正常可达情况下非活动状态变化24小时内发现。活动拒绝保留既定60秒要求。
-- 英文：[W06-B](../../web-security/sso-reconciliation-contract.md)，依据D1-A/W06-A/ADR0015/固定SSO-04/W06预算门槛
+- 依据：D1-A/W06-A/ADR0015/固定SSO-04/W06预算门槛
 
 ## 范围与来源
 

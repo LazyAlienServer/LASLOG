@@ -40,7 +40,6 @@ B2026-10-12 V9/PasswordEvidenceMapper XML沿REQUIRES_NEW marker→sid→login→
 
 - 日期：2026-10-09
 - 状态：按用户已选普通MyBatis及[ADR-0025](../adr/0025-use-plain-mybatis-for-domain-persistence.md)实施；各领域schema/API独立冻结。
-- 英文：[Persistence Contract](../../engineering/persistence-contract.md)
 
 ## 1. 结构和所有权
 

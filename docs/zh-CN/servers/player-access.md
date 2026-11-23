@@ -1,7 +1,5 @@
 # 获取和管理 Minecraft 服务器访问资格
 
-[English](../../servers/player-access.md)
-
 本指南面向 LASLOG 成员，以及持有指定服务器有效授权的访客。请先[完成平台入站](../getting-started/join-laslog.md)并登录。成员关系、访客授权、规则确认、白名单支持及已确认的 Minecraft 连接是不同的事实；目标服务器仍会独立判断是否准入。
 
 ## 找到服务器并接受规则

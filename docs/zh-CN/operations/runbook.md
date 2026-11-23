@@ -1,6 +1,6 @@
 # 配置和运行 LASLOG 后端
 
-[English](../../operations/runbook.md) · [后端模块](../../../back-end/laslog-server/README.md) · [备份和恢复](recovery.md)
+[后端模块](../../../back-end/laslog-server/README.md) · [备份和恢复](recovery.md)
 
 **适用人员：** 已授权的运维或接入维护者。**开始前：** 明确确切源检出、固定依赖与制品、获准目标、独立台账／WAL 证据、密钥保管和各方负责人。不要使用他人运行服务或既有私有配置。按真实环境制定部署拓扑、TLS、阈值、容量和值班办法。
 

@@ -6,7 +6,6 @@
 
 - 日期：2026-10-12
 - 状态：V13本地inbox/outbox投递、opt-in BFF scheduler/API/工作台已验；各域rich通知/retention/生产待验
-- 英文：[W05-D](../../platform/notification-contract.md)
 - 依据：运维/权限矩阵/W05-A–C所属事件
 
 ## 范围

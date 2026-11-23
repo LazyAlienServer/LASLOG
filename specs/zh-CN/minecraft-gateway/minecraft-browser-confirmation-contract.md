@@ -6,7 +6,6 @@ C当期范围：[W09-D](direct-minecraft-admission-contract.md)／ADR-0035现取
 - 状态：后端及隔离 native／Limbo／静态浏览器确认已验证；真实 SSO／正版账号、offline session／pass及目标准入仍待完成
 - 持久化：既有 V39 身份绑定、挑战及连接确认；本次加固不新增迁移或能力定义（`w09-a1`／47）
 - 政策：[ADR-0034](../adr/0034-isolate-minecraft-binding-route-writes-by-login-branch.md)；前置：[W09-B](login-attempt-connection-contract.md)
-- [English](../../minecraft-gateway/minecraft-browser-confirmation-contract.md)
 
 ## 1. 登记与身份权威
 

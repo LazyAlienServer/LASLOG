@@ -1,6 +1,6 @@
 # V1 公共 API 指南
 
-[English](../../api/common-api-contract.md) · [V71 浏览器指南](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi-v71.json) · [完整路由索引](../../api/controller-routes-v71.json)
+[V71 浏览器指南](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi-v71.json) · [完整路由索引](../../api/controller-routes-v71.json)
 
 浏览器接口声明的传输结构见 OpenAPI，其他传输见路由索引。实际行为、当前权限及运行门槛以实现和所属领域契约为准；索引列出接口不等于授予权限或保证部署可用。
 
@@ -8,7 +8,7 @@
 
 - 同源代理保留 `/api/v1/...`。普通业务 JSON 成功响应为 `{requestId, data}`；带强 ETag 的版本化包装为 `{data}`，保持表示字节稳定。网关详情及 `/api/auth/*` 引导响应等不包装。按各接口声明检查实际状态码、响应头、媒体类型及正文；`204` 无正文。
 - 使用服务端生成的 `X-Request-Id` 关联追踪；调用方提供的值不是权威 ID。JSON 错误工具返回 `{requestId, error: {code, message}}`，可含 `error.fields: [{field, code, message}]`。按 HTTP 状态及公开 `error.code` 分支，不解析提示文案。不得回显秘密输入或披露不可访问资源；所属接口可明确用 `404` 隐藏不可访问的对象。
-- 协议跳转／回调、浏览器认证表单、私有 PNG、附件流及审计 CSV 不自动包装为 JSON。见[浏览器传输例外](../../../docs/zh-CN/integration/browser-api.md)及[网关 API](../../../docs/zh-CN/integration/gateway-api.md)。机器接口使用当前独立 Bearer 凭据，不用浏览器 cookie 或 CSRF 证明；指令长轮询为有界 HTTP，不是 SSE，异步重新分派按 [W09-F](../minecraft-gateway/gateway-execution-command-contract.md)重新认证。正常策略拒绝可返回 `200` 和 `decision: DENY`；认证、输入及依赖故障不是正常策略判定。
+- 协议跳转／回调、浏览器认证表单、私有 PNG、附件流及审计 CSV 不自动包装为 JSON。见[浏览器传输例外](../../../docs/zh-CN/integration/browser-api.md#处理非-json-操作)及[网关 API](../../../docs/zh-CN/integration/gateway-api.md)。机器接口使用当前独立 Bearer 凭据，不用浏览器 cookie 或 CSRF 证明；网关指令长轮询为有界 HTTP，不是 SSE，异步重新分派按 [W09-F](../minecraft-gateway/gateway-execution-command-contract.md)重新认证。正常游戏策略拒绝可返回 HTTP `200` 和 `decision: DENY`；认证、输入及依赖故障与正常策略判定不同。
 
 ## 浏览器权限与二次认证
 

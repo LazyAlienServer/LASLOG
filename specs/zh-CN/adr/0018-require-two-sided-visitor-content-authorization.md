@@ -1,10 +1,11 @@
 # 要求访客内容双侧授权
 
-> 对应英文 ADR：[`0018-require-two-sided-visitor-content-authorization.md`](../../adr/0018-require-two-sided-visitor-content-authorization.md)
 
 ## 决策
 
 访客读取受保护内容必须同时满足：内容所有者/管理者开启访客准入，以及平台管理员签发且仍有效的匹配 Visitor Access Assignment。缺少任一侧默认拒绝。
+
+只凭分配会绕过内容管理方的受众决定；只凭内容准入则会向所有访客开放资源，无法按人限期或撤销。
 
 ## 关键后果
 

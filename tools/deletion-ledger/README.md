@@ -1,17 +1,11 @@
-# Independent deletion ledger
+# 独立删除账本
 
-Explicit one-time schema for a separate database on the existing PostgreSQL instance. It is not part of business Flyway and is never automatically initialized by the app.
+本目录提供一次性架构初始化脚本，须显式对现有 PostgreSQL 实例上的独立数据库执行。它不属于业务 Flyway 迁移，应用也不会自动初始化它。
 
-See [operator/recovery procedure](../../docs/operations/recovery.md) / [中文规程](../../docs/zh-CN/operations/recovery.md) and [W07-N](../../specs/servers/server-deletion-contract.md) for roles, external configuration, independent backups, replay and verification boundaries. `schema.sql` expects psql variables `ledger_id` and `ledger_role`; the runtime login must not own the schema.
+角色、外部配置、独立备份、重放和验证边界见[恢复操作规程](../../docs/zh-CN/operations/recovery.md)及 [W07-N](../../specs/zh-CN/servers/server-deletion-contract.md)。`schema.sql` 需要 psql 变量 `ledger_id` 和 `ledger_role`；运行时登录角色不得拥有该架构。
 
-Fresh databases use **format 3** typed `roots` (`SERVER`/`PROJECT`/`WORK`/`PRINCIPAL_WORKS`) and the seven-argument `append_root`; all kinds share one existing ledger UUID and global sequence/head. Only WORK carries `owner_type` (`PERSONAL`/`PROJECT`); it is null for the other kinds. Announcement/poll descendants are reconciled through their actual parent roots, not invented independent root kinds.
+新建账本使用**格式 3**，采用带类型的 `roots`（`SERVER`／`PROJECT`／`WORK`／`PRINCIPAL_WORKS`）和七参数的 `append_root`；所有类型共用同一账本 UUID、全局序列和头部位置。仅 `WORK` 的 `owner_type` 为 `PERSONAL` 或 `PROJECT`，其余类型均为 `null`。公告和投票的后代记录通过其实际父根核对，不另设根类型。
 
-For an existing ledger, stop every writer and independently back up the ledger before explicit owner execution. **Format 1 → `upgrade-server-roots.sql` → format 2 → `upgrade-content-roots.sql` → format 3**. A format 2 ledger runs only the content-roots upgrade; a current format 3 ledger is not freshly provisioned or re-upgraded. Supply the existing `ledger_id` and preprovisioned `ledger_role` to the applicable script. Preserve every original root/sequence, UUID, head and complete prefix; the scripts refuse wrong identity or incomplete prefix. Missing/incompatible upgrade fails runtime startup closed, even for an empty old ledger. Never run fresh provisioning over an existing ledger or create a new identity to bypass a mismatch.
+升级已有账本前，先停止所有写入方并单独备份账本，再由所有者显式执行：**格式 1 → `upgrade-server-roots.sql` → 格式 2 → `upgrade-content-roots.sql` → 格式 3**。格式 2 仅执行后一步；格式 3 不重新初始化或升级。向适用的脚本提供现有 `ledger_id` 和预先创建的 `ledger_role`。保留所有原有根记录及其序号、UUID、头部位置和完整前缀；脚本会拒绝标识错误或前缀不完整的账本。缺少升级或升级不兼容时，运行时拒绝启动，即使旧账本为空。不得对已有账本执行新库初始化，也不得新建标识来绕过不匹配。
 
-`business-checkpoint-upgrade.sql` is a source fragment for the parent-owned T09 business migration, not an additional migration or operator execution step. Startup dispatches the complete global prefix to actual installed `SuppressionReplay.Owner` implementations before eligible retention/readiness; missing kind owners fail closed. No per-kind database/client/head, fake purge or future kind registration is provided. Existing format-upgrade evidence is historical, not a new execution or production latestness claim. No operator database has been changed by this documentation update.
-
-## 中文：格式与升级边界
-
-新建独立 ledger 使用 **format3**，root 类型仅 SERVER／PROJECT／WORK／PRINCIPAL_WORKS，共享同一 ledger UUID、全局 sequence/head 和完整 prefix。只有 WORK 的 owner_type 为 PERSONAL／PROJECT，其他类型为 null；公告／投票是实际父 root 的后代，不新增虚构 root 类型。
-
-既有库先停所有 writer、独立备份，再由 owner 明确执行：**format1 → upgrade-server-roots.sql → format2 → upgrade-content-roots.sql → format3**。format2 只执行后一步；format3 不重复初始化或升级。使用原 ledger_id／预置运行角色，保留原 root、sequence、identity/head/prefix。identity 错或 prefix 不完整必须拒绝，不能换新 UUID 或对旧库跑 schema.sql 绕过；缺升级时即使旧库为空也 fail closed。业务 Flyway 不创建此独立 schema。完整 replay 由真实 owner 分派，随后才可 retention/readiness。本次只修文档，未执行迁移／数据库操作或证明生产最新性。
+`business-checkpoint-upgrade.sql` 是由上层负责的 T09 业务迁移所用的源码片段，不是额外迁移，也不是运维执行步骤。启动时，完整的全局前缀会分派给实际安装的 `SuppressionReplay.Owner` 实现，之后才允许执行保留期处理并进入就绪状态；任何类型缺少负责方都会拒绝启动。不提供按类型拆分的数据库、客户端或头部位置，不提供虚假的清除操作，也不预注册未来类型。已有格式升级证据仅供历史参考，不表示本次运行了升级，也不证明生产环境已处于最新状态。本次文档更新未改动任何运维数据库。

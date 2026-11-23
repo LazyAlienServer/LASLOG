@@ -164,7 +164,7 @@
             "SessionCookie": []
           }
         ],
-        "x-source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf"
+        "x-source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf"
       }
     },
     "/api/v1/admin/administrators": {

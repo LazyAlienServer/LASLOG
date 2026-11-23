@@ -2,7 +2,6 @@
 
 - 日期：2026-10-09
 - 状态：用户“那就MyBatis吧”已确认；后端基础接入已验证，领域实现仍待完成。
-- 英文：[ADR-0025](../../adr/0025-use-plain-mybatis-for-domain-persistence.md)
 - 实施规范：[持久化契约](../engineering/persistence-contract.md)
 
 ## 决策

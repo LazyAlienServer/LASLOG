@@ -1,42 +1,42 @@
-# LASLOG Persistence Candidate Probe
+# LASLOG 持久化候选方案验证
 
-Isolated, non-production comparison of jOOQ **OSS 3.21.7** and MyBatis starter **4.1.0** on Java21/Spring Boot4.1.1/Framework7.0.9/PostgreSQL18.4. This separate build uses no LASLOG application sources, production migrations, controllers, credentials or sibling SSO build. The representative schema is a disposable fixture, not a frozen domain schema.
+在 Java 21、Spring Boot 4.1.1、Framework 7.0.9 和 PostgreSQL 18.4 上独立对比 jOOQ **开源版 3.21.7** 和 MyBatis starter **4.1.0**，不用于生产。此独立构建不使用 LASLOG 应用源码、生产迁移、控制器、凭据或同级 SSO 构建。代表性架构只是一次性测试夹具，不是定版的领域架构。
 
-The user subsequently selected plain MyBatis under [ADR-0025](../../specs/adr/0025-use-plain-mybatis-for-domain-persistence.md). Its baseline wiring and six PostgreSQL fixture tests are now in the actual backend. This comparison remains historical selection evidence; new domain work follows the [persistence contract](../../specs/engineering/persistence-contract.md).
+用户随后通过 [ADR-0025](../../specs/zh-CN/adr/0025-use-plain-mybatis-for-domain-persistence.md) 选用原生 MyBatis。基础接线和六项 PostgreSQL 夹具测试已纳入实际后端。此次对比仅作为历史选型依据；新增领域功能遵循[持久化契约](../../specs/zh-CN/engineering/persistence-contract.md)。
 
-## Run
+## 运行
 
-From this directory with JDK21/Docker:
+使用 JDK 21 和 Docker，在本目录下执行：
 
 ```powershell
 & "../../back-end/laslog-server/gradlew.bat" build --no-daemon --console=plain
 ```
 
-After dependency resolution, the verified command is:
+依赖解析完成后，已验证的命令为：
 
 ```powershell
 & "../../back-end/laslog-server/gradlew.bat" build --offline --no-daemon --console=plain
 ```
 
-The existing LASLOG wrapper is only the Gradle launcher; it runs this directory's settings/build/locks. Missing Docker fails code generation/tests rather than skipping database acceptance. Workstation proxy/cache/JDK locations are external inputs.
+现有 LASLOG wrapper 仅用来启动 Gradle；Gradle 使用本目录的设置、构建配置和锁文件。缺少 Docker 时，代码生成和测试会失败，不会跳过数据库验收。工作站代理、缓存和 JDK 路径均由外部提供。
 
-## What It Proves
+## 验证内容
 
-- Flyway migrates a disposable PostgreSQL container for jOOQ codegen; tests migrate a separate container from the same SQL. Two codegen executions produce identical hashes for 28 files with this input.
-- Only `org.jooq:jooq/jooq-meta/jooq-codegen:3.21.7` are permitted by `verifyOssDependencies`; commercial/trial groups fail verification.
-- Both auto-configured libraries use the same Spring transaction manager/DataSource, fixtures and Candidate interface.
-- Explicit visibility predicates for members/visitors/admins, overlapping grants, exact deadlines, stable keyset pagination and authorized counts.
-- Literal bound filter values and one query per tested list/projection, excluding a restricted column.
-- UUID/native enum/JSONB/nullable microsecond UTC timestamp/large revision mapping.
-- Real repeated lock queries after a JDBC write, final-place and active-owner races, conditional versions, SKIP LOCKED claims, audit/outbox rollback and mixed JDBC rollback.
-- Deadline recheck after confirmed PostgreSQL lock waiting.
-- Generated jOOQ schema rejects missing columns and wrong value types at javac; MyBatis's deliberate bad SQL compiles as a mapper but fails at database execution.
+- Flyway 迁移一次性 PostgreSQL 容器供 jOOQ 生成代码；测试用同一 SQL 迁移另一个容器。在该输入下执行两次代码生成，28 个文件的哈希完全一致。
+- `verifyOssDependencies` 只允许 `org.jooq:jooq/jooq-meta/jooq-codegen:3.21.7`，发现商业版或试用版依赖组即验证失败。
+- 两个自动配置的库使用相同的 Spring 事务管理器、数据源、测试夹具和 `Candidate` 接口。
+- 成员、访客、管理员的显式可见性谓词；重叠授权、精确截止时间、稳定的键集分页及授权范围内的计数。
+- 筛选值按字面含义绑定；受测列表和投影分别仅执行一次查询，且不选取受限列。
+- UUID、原生枚举、JSONB、可空的微秒精度 UTC 时间戳和大版本号的映射。
+- JDBC 写入后实际再次执行加锁查询；最后一个名额和活跃所有者的竞争场景；条件版本控制、`SKIP LOCKED` 领取、审计／发件箱回滚和混用 JDBC 时的回滚。
+- 确认发生 PostgreSQL 锁等待后重新检查截止时间。
+- jOOQ 生成的架构代码会让 `javac` 拒绝不存在的列和错误的值类型；MyBatis 中故意写错的 SQL 可随映射器编译，但会在数据库执行时报错。
 
-On **2026-10-09**, build passed **33 tests**, zero failures/errors/skips: 30 database/configuration cases plus 3 generated-schema compilation cases. Generated output and reports are under ignored `build/`.
+**2026-10-09** 的构建通过了 **33 项测试**，失败、错误和跳过数均为零：其中 30 项为数据库／配置用例，3 项为生成架构的编译用例。生成产物和报告位于被忽略的 `build/` 下。
 
-## Edition Boundaries
+## 版本与验证边界
 
-No commercial Policy, audit/computed/hidden/redacted/readonly column automation, procedural DDL builder or paid query transformations are used. `JooqCandidate.readable` and the MyBatis `readable` fragment explicitly implement fixture access conditions. Typed fields do not prevent an omitted authorization predicate, and the generated record still contains restricted columns. Only selected DTO fields may leave repositories.
+未使用商业版 Policy、审计／计算／隐藏／遮蔽／只读列自动化、过程式 DDL 构建器或付费查询转换。`JooqCandidate.readable` 和 MyBatis 的 `readable` 片段均显式实现测试数据的访问条件。带类型的字段无法防止遗漏授权谓词，生成的记录仍含受限列。只有明确选取的 DTO 字段可以离开仓储层。
 
-The fixture does not implement complete policy, OIDC, secure gateway registration, signed cursors, persistent idempotency receipts, retention, independent deletion suppression or physical transfer enforcement. The outbox check proves local transaction/claim behavior, not reliable external execution. There is no performance ranking, production capacity test, complete query plan study or live SSO/game acceptance.
+测试夹具未实现完整策略、OIDC、安全网关注册、签名游标、持久化幂等回执、保留期处理、独立删除抑制或实际转服约束。发件箱检查只证明本地事务和领取行为，不证明外部执行可靠。没有性能排名、生产容量测试、完整的查询计划研究，也没有真实 SSO 或游戏验收。
 

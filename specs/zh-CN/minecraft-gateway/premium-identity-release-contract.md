@@ -1,6 +1,6 @@
 # T17 PREMIUM——当前owner精确解绑
 
-日期：2026-11-19。用户批准“PREMIUM 按建议”：当前owner确认解除已检查PREMIUM UUID/link代次；保同发起login15分钟近期SSO密码。只有一个confirmed，不套OFFLINE存档交接ack、不加额外确认项或MFA。[English](../../minecraft-gateway/premium-identity-release-contract.md)。
+日期：2026-11-19。用户批准“PREMIUM 按建议”：当前owner确认解除已检查PREMIUM UUID/link代次；保同发起login15分钟近期SSO密码。只有一个confirmed，不套OFFLINE存档交接ack、不加额外确认项或MFA。
 
 ## 当前权威与wire
 
@@ -43,3 +43,5 @@ D13使用批准的临时真实BFF/HTTP/PG、fixed snapshot、发起login真实pa
 ## 本地实际证据——2026-11-19
 
 当期 D13 运行记录及冻结快照和迁移摘要、计数与首轮失败见本地归档。物理回执检查使用精确的合成 native 事实，不是真实客户端关闭。V64 升级和已知旧库恢复只验证所属持久化和保留，不认证完整启动、全 owner 或 blob 恢复、独立最新性、恢复后 APPLIED、公开接口多 owner 或竞态。
+
+另见[阶段实现记录](../implementation/minecraft-gateway/history-through-v70.md)中的已执行验证与局限；本节标题保留供历史引用。

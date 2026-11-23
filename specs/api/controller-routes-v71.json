@@ -3518,7 +3518,7 @@
       "transport": "redirect",
       "typedEligible": false,
       "owner": "LAS SSO SDK LasSsoSessionController.login",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3528,7 +3528,7 @@
       "transport": "form-redirect",
       "typedEligible": false,
       "owner": "LAS SSO SDK LasSsoSecurityConfigurer → Spring Security LogoutFilter",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3538,7 +3538,7 @@
       "transport": "form-redirect",
       "typedEligible": false,
       "owner": "LAS SSO SDK LasSsoGlobalLogoutController",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3548,7 +3548,7 @@
       "transport": "json",
       "typedEligible": true,
       "owner": "LAS SSO SDK LasSsoSessionController.session",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3558,7 +3558,7 @@
       "transport": "signed-oidc-form",
       "typedEligible": false,
       "owner": "LAS SSO SDK",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3568,7 +3568,7 @@
       "transport": "oidc-redirect",
       "typedEligible": false,
       "owner": "LAS SSO SDK logout callback",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3578,7 +3578,7 @@
       "transport": "oidc-redirect",
       "typedEligible": false,
       "owner": "Spring Security OAuth2 callback",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
@@ -3588,7 +3588,7 @@
       "transport": "oidc-redirect",
       "typedEligible": false,
       "owner": "Spring Security OAuth2 client / LAS SSO SDK",
-      "source": "specs/web-security/bff-runtime-contract.md#3-routes-and-csrf",
+      "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
       "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     }
   ]

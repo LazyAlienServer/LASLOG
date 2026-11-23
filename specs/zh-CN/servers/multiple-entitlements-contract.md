@@ -3,7 +3,6 @@
 - 日期：2026-10-20
 - 状态：本地实现与验收通过；成员邀请附加／游戏执行／完整W07仍开放
 - 基线：V31／`w07-k1`／41定义；V1–V30不变
-- [English](../../servers/multiple-entitlements-contract.md)
 
 ## 已确认模型
 

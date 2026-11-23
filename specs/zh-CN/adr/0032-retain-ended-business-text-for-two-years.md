@@ -1,6 +1,5 @@
 # 已结束业务文字保留两年，不删除决定事实
 
-> 对应英文ADR：[`0032-retain-ended-business-text-for-two-years.md`](../../adr/0032-retain-ended-business-text-for-two-years.md)
 
 用户于2026-10-21选择业务完全结束且关联待办解决后再保留两日历年，覆盖申请续期说明、人工意见、权益理由、共享邀请归因及封禁申诉文字。[W07-P](../platform/business-text-retention-contract.md)实现V36／w07-p1／46定义，不新增人工删除权限。
 

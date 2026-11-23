@@ -21,7 +21,7 @@ TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\
 DELIMITERS = {'(': ')', '{': '}', '[': ']'}
 BFF = (JAVA / 'ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java').as_posix()
 CONFIG = (JAVA / 'main/resources/application.yml').as_posix()
-PROTOCOL = 'specs/web-security/bff-runtime-contract.md#3-routes-and-csrf'
+PROTOCOL = 'specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf'
 
 # Entries with application annotations are indexed by the scanner, not repeated here.
 # The fixed SDK's SecurityConfigurer installs logoutUrl("/api/auth/logout"); BFF only changes the success handler.

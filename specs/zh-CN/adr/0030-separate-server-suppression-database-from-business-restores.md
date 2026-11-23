@@ -1,6 +1,5 @@
 # 将服务器抑制台账数据库与业务恢复分开
 
-> 对应英文ADR：[`0030-separate-server-suppression-database-from-business-restores.md`](../../adr/0030-separate-server-suppression-database-from-business-restores.md)
 
 用户于2026-10-20选择复用现有PostgreSQL实例、独立凭据／备份的台账数据库，避免再运维一个数据库服务。独立的是备份恢复生命周期，不强制独立进程。同时确认：hold保留原30天截止，REQUEST／UNHOLD须原login近期密码，CANCEL／HOLD不额外要求。
 

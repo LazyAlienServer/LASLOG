@@ -4,7 +4,7 @@
 
 - 日期：2026-10-30。正常插件入口已在固定实验P／Limbo组合本地接线验证。
 - 后端仍V43、能力`w09-a1`／47，不改业务API或SSO实现。
-- [English](../../minecraft-gateway/configured-plugin-entry-contract.md)。前置[F](gateway-execution-command-contract.md)、[H](native-closure-recovery-contract.md)、[I](natural-expiry-contract.md)。
+- 前置[F](gateway-execution-command-contract.md)、[H](native-closure-recovery-contract.md)、[I](natural-expiry-contract.md)。
 
 ## 1. 入口与制品
 

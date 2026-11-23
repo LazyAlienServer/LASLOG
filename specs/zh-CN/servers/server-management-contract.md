@@ -2,7 +2,7 @@
 
 - 日期：2026-10-14
 - 状态：本地切片已实现并验证；完整W07继续推进
-- 英文：[W07-A](../../servers/server-management-contract.md)，依据白名单/权限矩阵/platformcleanup/W06目录/ADR0001-0003-0006-0023
+- 依据：白名单/权限矩阵/platformcleanup/W06目录/ADR0001-0003-0006-0023
 - 用户确认：名称1–64码点/可选简介500/版本化纯文本规则10000/最多20条label64+HTTPS2048链接；create/admin任免须原login近期密码，普通profile-rules-link编辑不额外要求。
 
 ## 范围

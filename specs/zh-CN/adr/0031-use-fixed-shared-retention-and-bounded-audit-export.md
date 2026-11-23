@@ -1,6 +1,5 @@
 # 固定共享保留期限与有界普通日志导出
 
-> 对应英文ADR：[`0031-use-fixed-shared-retention-and-bounded-audit-export.md`](../../adr/0031-use-fixed-shared-retention-and-bounded-audit-export.md)
 
 用户于2026-10-21选择通知投递后90天（已读未读一致）、登录／刷新终态后90天且安全依赖允许才清；解释后用户提出日志导出替代手动延长审计。[W07-O](../platform/retention-audit-export-contract.md)实现V35／`w07-o1`，手动保全仍后置，不用无限导出冒充。
 

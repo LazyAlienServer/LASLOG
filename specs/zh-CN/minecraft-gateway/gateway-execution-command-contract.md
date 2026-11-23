@@ -5,7 +5,6 @@
 - 决定：[ADR-0036](../adr/0036-deliver-game-reductions-through-durable-gateway-commands.md)。
 - 状态：2026-10-29本地实现／验证完成；生产provider／重启／latestness验收仍分开。
 - 前置：[直接准入](direct-minecraft-admission-contract.md)；[原生验证](../../../back-end/laslog-server/README.md#native-integration-verification)。
-- [English](../../minecraft-gateway/gateway-execution-command-contract.md)。
 
 ## 归属与协议
 

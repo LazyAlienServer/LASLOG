@@ -6,7 +6,6 @@
 
 - 日期：2026-10-17
 - 状态：本地实现与验收已通过；完整W07/M2及真实SSO/game仍开
-- [English](../../servers/ban-appeal-contract.md)
 - 用户确认：创建封禁无额外pwd；手动解封／接受申诉须原login近期密码15min；申诉必填多行纯文本≤2000 Unicode码点。
 
 ## 规则

@@ -1,7 +1,5 @@
 # LASLOG 使用指南
 
-[English](../README.md)
-
 按任务选择指南。指南区分当前 V71 源码树中可见页面、仅有接口以及可选配置。路由不是权限，历史验证不代表生产部署。
 
 | 主题 | 任务 |
@@ -9,6 +7,7 @@
 | 入门 | [加入 LASLOG](getting-started/join-laslog.md) |
 | 账号 | [管理资料和通知](account/profile-and-notifications.md) |
 |  | [保护会话并确认 Minecraft 身份](account/security-and-minecraft.md) |
+|  | [释放自己的离线 Minecraft 身份](account/release-offline-identity.md) |
 | 服务器 | [玩家查看规则、申请、续期与申诉](servers/player-access.md) |
 |  | [管理服务器并审核准入](servers/manage-servers.md) |
 | 协作 | [选择协作流程](collaboration/use-collaboration.md) |

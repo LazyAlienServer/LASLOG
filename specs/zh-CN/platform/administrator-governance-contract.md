@@ -2,7 +2,6 @@
 
 - 日期：2026-10-12
 - 状态：V12持久化/opt-in BFF/Nuxt任免本地已验，真实SSO-TLS与W05余治理待完
-- 英文：[W05-C](../../platform/administrator-governance-contract.md)
 - 依据：ADR-0003/权限矩阵/W04发起login近期密码
 
 ## 范围与权限

@@ -15,7 +15,7 @@ status: accepted
 - 经UUID_HINT已绑定的身份以后无UUID登录，须当前owner确认才建立缺失route，不需解绑重绑、不从旧link自动造route。
 - legacy route建立后失效共享临时retry window；不选择R02-R03开重开信号或管理员reset-switch／live-session政策。
 
-身份归属仍为(mode,UUID)及browser principal，新offline physical连接仍每次owner确认，case-sensitive offline UUID及存档独立，绑定不授target admission。见[W09-C](../minecraft-gateway/minecraft-browser-confirmation-contract.md)，[English](../../adr/0034-isolate-minecraft-binding-route-writes-by-login-branch.md)。
+身份归属仍为(mode,UUID)及browser principal，新offline physical连接仍每次owner确认，case-sensitive offline UUID及存档独立，绑定不授target admission。见[W09-C](../minecraft-gateway/minecraft-browser-confirmation-contract.md)。
 
 本地验证补充：已确认登记／读取／重放重核当前 SSO／绑定／legacy 代次，最终 SQL 到期失败整笔回滚登记。完整普通636及选定 BFF93零失败／错误／跳过；完整 native／浏览器／准入验收另行推进。
 

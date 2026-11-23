@@ -2,7 +2,6 @@
 
 - 日期：2026-10-12
 - 状态：本地持久化、BFF/网页、隔离主机上下文与Linux原生日志已验；Windows保护日志及目标部署/真实SSO待验
-- 英文对应：[W05-B](../../platform/host-recovery-contract.md)
 - 依据：[ADR-0014](../adr/0014-use-a-constrained-recovery-administrator.md)、[ADR-0023](../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)、[权限矩阵](permission-matrix.md)、[W05-A](entry-invitation-contract.md)、[W04-B](../web-security/password-evidence-contract.md)
 
 ### 主机控制台到期提示——2026-11-01

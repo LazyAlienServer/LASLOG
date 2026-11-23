@@ -3,7 +3,6 @@
 - 日期：2026-10-29。状态：本地实现与验证完成。
 - 前置：[W09-F](gateway-execution-command-contract.md)、[ADR-0036](../adr/0036-deliver-game-reductions-through-durable-gateway-commands.md)。
 - 数据库V42，V1–V41不改；能力目录仍`w09-a1`／47。
-- [English](../../minecraft-gateway/game-reduction-reporting-contract.md)。
 
 ## 报告归属
 

@@ -2,7 +2,6 @@
 
 - 日期：2026-11-05
 - 范围：已接受OFFLINE-only exact-owner释放，backend／UI本地实现，已验真PG／HTTP／generated static及固定实验P／Limbo／protocol758 native。**整体T17仍partial**：PREMIUM解绑、legacy reset／mode／冲突政策及受支持provider／真人／SSO验收仍独立未完。下方带日期前端切片保历史范围。
-- [English](../../minecraft-gateway/offline-identity-release-contract.md)
 
 当前后续（2026-11-19）：[PREMIUM精确解绑](premium-identity-release-contract.md)独立已批准/实现，一个确认及既有近期密码。本OFFLINE历史切片、save交接双确认、wire/key历史均不变；legacy route管理仍独立。新源码/实证只归PREMIUM合同，不倒贴历史OFFLINE证据。
 
@@ -96,5 +95,7 @@ V49／catalog`t02-t14-a1`／50下actual T17_OFFLINE人类driver：1JUnit／31run
 保留三次harness红：正常plugin PRE无fixture-only name致IndexError（改用实际顺序handle集合差）；game／game2误指同Paper致duplicate-login（独立Paper2，不改产品）；已END旧ALLOW实际CONNECTION_ENDED却错期待ADMISSION_NO_LONGER_VALID（改consumer断言）。后来绿不倒改旧红。真PG fresh-challenge／claim-release并发另证；synthetic OIDC／profile／password不是liveSSO／正版账号／save文件／production验收。整体T17仍partial，T04 cold keepalive、T05 supported provider、T21same-state current-auth仍开放。
 
 最终标准backend `build`保留原中断后完成：exit0／1242.86秒，22actionable（7executed／15UP-TO-DATE），普通728＋SDK105＋BFF176＋host12＋真实startup1＝1022JUnit，failure／error／skip均0；不传native属性也正常。重启后须解析同locked公开坐标metadata，无SDK／version／lock变化。package evidence verifier exit0，验1021非startup测试、app／host同111gateway-core classes且仅app有SDK；startup另1不是漏测。原`^C`／offline metadata红／native旧红全保，Hikari／Testcontainers shutdown closed／refused connection／CDS warning不屏蔽。report／command／cleanup见阶段隔离验证记录（历史档案，不随仓分发）；最终自有验证process matches空，仅两原受保护PG container仍在。无SSO／operator／commit／部署操作。
+
+另见[阶段实现记录](../implementation/minecraft-gateway/history-through-v70.md)中的已执行验证与局限；本节标题保留供历史引用。
 
 

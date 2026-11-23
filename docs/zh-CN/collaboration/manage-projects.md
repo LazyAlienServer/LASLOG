@@ -1,6 +1,6 @@
 # 管理项目
 
-[English](../../collaboration/manage-projects.md) · [协作概览](use-collaboration.md)
+[协作概览](use-collaboration.md)
 
 使用本人当前 LAS LOG 会话。除受限制者外，活跃平台成员可创建项目；访客不能创建或加入项目，只能在准入和授权均支持时读取对应内容。
 

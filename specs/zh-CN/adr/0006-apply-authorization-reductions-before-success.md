@@ -14,11 +14,12 @@ W09-G2026-10-29：[全来源执行报告](../minecraft-gateway/game-reduction-re
 
 [W07-F](../servers/extension-cooldown-contract.md)将同一exclusiveplatformgate串行用于直接延长及exactcooldownsource结束；即使改无限期，也须在原expiry前commit，finalSQL跨role/SSO/oldexpiry全部回滚。cooldownend pin精确sourceID/digest/serverversion/原loginpwd及来源deadline，后续同time来源不继承waiver。既有expiry/demotionowner读取延长后的currentfact，保原approval/grant历史；localresult非physicalgameACK。
 
-> 对应英文 ADR：[`0006-apply-authorization-reductions-before-success.md`](../../adr/0006-apply-authorization-reductions-before-success.md)
 
 ## 决策
 
 新授予的权限最多可延迟一分钟生效；但成功返回的撤销、缩小作用域、降级或封禁必须立即阻止后续请求使用旧权限。
+
+这是 LAS LOG 自身的权限收紧规则；SSO 所拥有的账号状态变化遵循 [ADR-0015](0015-bound-sso-lifecycle-propagation-and-terminalize-deleted-principals.md) 的跨服务传播上限。每次授权都读权威存储会带来延迟、负载和集中可用性依赖；仅依靠一分钟缓存则会让已被撤权的人在窗口内继续进行敏感操作。
 
 ## 关键后果
 

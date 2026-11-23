@@ -1,6 +1,5 @@
 # 在 LAS LOG 持有 Minecraft 身份链接和白名单
 
-> 对应英文 ADR：[`0011-own-minecraft-identity-links-and-whitelists-in-las-log.md`](../../adr/0011-own-minecraft-identity-links-and-whitelists-in-las-log.md)
 
 离线绑定部分已由 [ADR-0019](0019-bind-offline-identities-and-authenticate-every-connection.md) 修订；SSO/LAS LOG 职责和按账号管理白名单的决定继续适用。
 
@@ -8,12 +7,17 @@
 
 SSO 证明账号身份；LAS LOG 持有 Minecraft UUID 链接、按服务器白名单资格、封禁和访问判定。白名单申请绑定 SSO 账号，不绑定 UUID。
 
+SSO 不保存或解析 Minecraft UUID，只在创建或修改绑定时证明稳定主体。把 UUID 绑定和白名单放入 SSO 会耦合认证发布与 Minecraft 审核治理；把 UUID 当成权益主体则无法让同一账号的有效身份共享批准结果。
+
 ## 关键后果
 
-- 正版 UUID 通过网关短期挑战、浏览器 SSO 登录和确认来绑定；一个 UUID 同时最多一个有效链接，换绑需解除后重新挑战。
+- Velocity 等组件以专用服务主体认证。原决定以服务器标识和 UUID 请求最终准入，由 LAS LOG 解析稳定主体并执行检查；现行准入使用 [ADR-0035](0035-use-confirmed-connections-for-direct-minecraft-admission.md) 的已确认连接。每条独立权益归属稳定主体与服务器；[ADR-0028](0028-preserve-independent-whitelist-entitlement-sources.md) 允许多来源提供当前支持。实体 UUID 白名单只是可重建投影，不是独立授予。
+- 原决定的网关绑定链接为五分钟、单次使用、不透明，绑定到观察到的 UUID 与活动网关会话；使用、过期或会话结束即失效，不信任未签名的 UUID 查询参数。一个 UUID 同时最多一条有效绑定；解绑须以近期 SSO 密码重新认证并立即撤销从原主体继承的访问权限。重新绑定无冷却，但必须以新主体登录并重新完成挑战，不转移原主体白名单、封禁、角色或其他权限。
 - 原先仅使用临时通行证的离线模型已被 ADR-0019 替代：离线身份建立独占、持久的 LAS LOG 绑定，当前绑定者仍须对每次新网关连接进行网页确认。ADR-0035 取消后续独立 Join Pass，使用已确认连接直接申请当前逐目标准入。
 - 一个主体可有多个并发离线连接，每条连接独立挑战、确认、判定和审计，不能把连接认证共享给重连。
-- 账号删除后移除其 UUID 链接、白名单和封禁；后来的新主体可重新绑定 UUID，不能继承旧权限或处罚。
+- 已认证的离线身份会话随网关连接而非单台后端服务器存在。每次转服都对新目标取得新的 LAS LOG 准入决定，无须再登录浏览器。
+- SSO 状态通知在收到时立即使账号状态缓存失效；缓存中的有效状态最多使用一分钟，缺失或过期即查询 SSO，不可用时拒绝新入服。SSO 生命周期传播和游戏执行分别见 [ADR-0015](0015-bound-sso-lifecycle-propagation-and-terminalize-deleted-principals.md) 与 [ADR-0036](0036-deliver-game-reductions-through-durable-gateway-commands.md)。
+- 账号永久删除后移除其有效 UUID 链接、白名单权益和封禁；新主体可走普通挑战重新绑定 UUID，不能继承旧权限或处罚。保留的审计证据本身不执行访问控制。
 
 ## 规则接受澄清——2026-10-14
 

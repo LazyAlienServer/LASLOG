@@ -1,6 +1,6 @@
 # T07 共享时钟权威：实现记录
 
-[English](../../../implementation/platform/v62-time-authority.md) · [实现记录](../README.md)
+[实现记录](../README.md)
 
 BFF 和密码契约 2026-11-05 的交付通知引用 `session-e-time-authority-contract.md` 和 ADR-0039。可用 V71 源码基线无这些跟踪文件。本页保留原日期与可核验行为，不是新 ADR，也不补造来源。
 

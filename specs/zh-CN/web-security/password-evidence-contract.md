@@ -9,9 +9,9 @@ T07（2026-11-05）取代本消费者旧独立clock guard／重启假设：统�
 
 ## 1. 单浏览器登录、单当前事务
 
-POST `/api/auth/reauthenticate`要求当前BFF身份、精确Origin和新鲜masked CSRF，只接受固定local returnTo `/`/`/workspace`/`/servers`（后者由[W07-A](../servers/server-management-contract.md)/V21追加），不收密码/subject/账号选择/命令body、不自动续命令。创建绑定稳定loginId/process generation的五分钟事务，替换本登录旧事务/证据，303中间授权。
+POST `/api/auth/reauthenticate` 要求当前 BFF 身份、精确配置的 Origin 和新取的 HttpSession 掩码 CSRF 证明，只接受固定本地 `returnTo`：`/`、`/workspace` 或 `/servers`（后者由 [W07-A](../servers/server-management-contract.md)／V21 追加）。不接收密码、subject、账号选择或命令正文，也不自动续执行命令。服务端创建绑定稳定 loginId 和进程代次的五分钟事务，替换该登录的旧事务与证据，并以 303 跳转到 `/oauth2/authorization/las-sso`。
 
-SDK公开configurer授权customizer加入本地事务ID与**prompt=login/max_age=0**。SDK/Spring仍拥有新state/nonce/PKCE、期限/一次处理，不复制或访问package-private filter/attribute。DB只存state digest，服务端捕获原HttpSession/Authentication。另一HttpSession复制slot、旧/替代/过期/飞行callback、已结束login、认证状态下非预期普通callback在交换前拒绝。
+SDK 公开配置器的授权定制器加入本地事务 ID 及 **`prompt=login,max_age=0`**。SDK／Spring 保留自己的请求存储库、新 state／nonce／PKCE、到期和单次消费逻辑；LASLOG 不复制或访问包私有过滤器或属性。LASLOG 在持久槽位内增加 state 绑定，只持久化其摘要；服务端捕获原 HttpSession 和 `OAuth2AuthenticationToken`。另一 HttpSession 复制槽位、旧／已替换／到期／正在处理的回调、已结束的登录，或已认证状态下非预期的普通回调，均在凭据交换前拒绝。
 
 一个HttpSession一个当前请求，ID轮换保留稳定login，重启结束旧generation登录/未完OAuth/证据。初期单实例，不代表分布式或跨重启保登录。
 
@@ -37,17 +37,17 @@ finish与结束/已知jobs/client删除同事务删除slot，普通global退出/
 
 | 路由 | 行为 |
 | --- | --- |
-| POST auth/reauthenticate | auth/Origin/CSRF/safe return、prepare→303 |
-| GET auth/recent-password | 当前auth login、no-store无envelope `{recent,authTime,expiresAt}`，false为null |
+| POST `/api/auth/reauthenticate` | 当前认证、Origin、CSRF 和返回地址白名单；准备事务后以 303 跳转到中间授权端点 |
+| GET `/api/auth/recent-password` | 仅限当前已认证的本人登录；no-store、不套响应包装，返回 `{recent,authTime,expiresAt}`；`recent` 为 `false` 时两项时间均为 `null` |
 | 原授权/callback | 同固定登记、新SDK协议事务、本地forced-password关联 |
 
-默认完整应用已包含这些 BFF 端点的实现，但仍只在显式 `laslog.bff.enabled=true` 且完整审定配置／持久适配可用时提供；开关默认 false，关闭保留拒绝边界，显式启用缺参则启动失败。无需 BFF 构建属性或另一个 BFF 进程，见[当前分发接口](bff-runtime-contract.md#1-t06-当前分发与显式配置门槛)。状态只是本browser assurance，非资格/成员/admin。internal requireRecent拒缺失/到期/不可用；高风险命令仍须在执行前重查权限/资源。此历史切片本身不开放领域command/bootstrap/recovery/lifecycle政策。
+默认完整应用已包含这些 BFF 端点，但仅在显式 `laslog.bff.enabled=true` 且审定配置和持久适配完整时提供；开关默认 `false`，关闭保留拒绝边界，显式启用缺参则启动失败。无需 BFF 构建属性或另一个 BFF 进程，见[当前分发接口](bff-runtime-contract.md#1-t06-当前分发与显式配置门槛)。状态只代表本浏览器的密码证据，不代表 SSO 资格、成员身份或管理员权限。内部 `requireRecent` 拒绝缺失、到期或不可用的证据；各高风险命令必须在执行前重新核验近期密码证据、当前授权及资源状态。W04-B 本身不开放领域命令、管理员初始化／恢复或生命周期策略。
 
 Nuxt工作台checking/not-recent/recent/unavailable，每次begin取新CSRF顶层同源POST，密码只SSO，返回重查、提示用户显式重提操作。客户端到期不延server权限，无密码页/token证据持久化/fixture授予/自动执行/MFA门槛。故障为不可用非recent。
 
 ## 5. 已执行证据——2026-10-12
 
-已执行验证与局限见[阶段实现记录](../implementation/web-security/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
+W04-B 本地验收共 243 项后端／SDK／BFF 测试（102＋105＋36），零跳过，其中 211 项使用真实 PostgreSQL；前端为 27 项单元测试和 17 项浏览器测试。测试覆盖发起登录内的密码证据隔离、精确到期及退出／重启失效，不代表真实独立 SSO／TLS 或业务授权验收。另见 [W04-A 的阶段摘要](bff-runtime-contract.md)及[阶段实现记录](../implementation/web-security/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
 
 ## 6. 真验与下一步
 

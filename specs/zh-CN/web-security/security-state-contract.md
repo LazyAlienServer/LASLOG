@@ -6,7 +6,6 @@
 B2026-10-12 V9/login900秒/end-sid-startup删slot243/211PG前端27+17，[契约](password-evidence-contract.md)，W02/A历史。actualclient/TLS/SSO/资格入站epoch待完，V1–V8不改。
 
 最新[W04-A](bff-runtime-contract.md) BFF默认关/chain/CSRF/logout/有限调度/失败已收code保管214/182PG零跳过。W02历史数字保留，普通无SDK，origin/client/SSO/password待完，无migration/RT补偿。
-- 英文：[W02 Security State](../../web-security/security-state-contract.md)
 - 所属规则：[D1](identity-onboarding-contract.md)、[ADR-0024](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)、[持久化](../engineering/persistence-contract.md)。
 
 ## 1. 切片与职责
@@ -106,7 +105,7 @@ W02-C完成时下一项是公开refresh适配，下文W02-D已提供暂存切片
 
 ## 12. W02-E持久back-channel sid屏障与replay——2026-10-11
 
-V7为`local_login_sessions`追加`sso_registration_id`及活动sid查询索引，新建`oidc_session_logout_guards`和`oidc_logout_replay`。V6既有client/密文升级保留，旧无registration记录保持null并由正常启动失效，不从归档/默认身份补造。旧迁移/锁/依赖不变；暂存公开`LasSsoBackChannelSessionStore`及`LasSsoLogoutReplayStore`替换现接持久化，普通runtime仍不含暂存适配/starter，也不新增协议放行。
+V7 为 `local_login_sessions` 追加 `sso_registration_id` 及用于 sid 查询的部分索引，新建 `oidc_session_logout_guards` 和 `oidc_logout_replay`。升级保留 V6 既有 client 和密文；旧记录缺少 registration 时保留 `null`，由正常启动流程使其失效，不从归档或默认身份补造。旧迁移、锁和依赖不变；暂存的公开 `LasSsoBackChannelSessionStore` 及 `LasSsoLogoutReplayStore` 替代实现接入该持久化。该阶段普通运行时仍不包含暂存适配和 starter，也不新增协议放行规则。
 
 **所有权与原子失效。**稳定本地login元数据作为`(issuer, registrationId, sid)`持久索引，在初始client接受时写入，不只等SDK成功回调。initial接受/load/touch/轮换/refresh-begin/完成先锁sid guard再检查会话。已验证sid失效在DB前设置进程内拒绝latch，同事务提交持久guard、结束匹配ACTIVE行、接受已知加密撤销作业并移除可用client。固定第一方SDK controller要求sid，可空subject不把sid信号扩大为主体/全局退出；其他sid/client/issuer隔离。SDK unregister仍只是索引操作，不能在成功/轮换reindex时删除稳定保管。
 

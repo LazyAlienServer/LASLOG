@@ -4,7 +4,6 @@
 - 前置：[W09-F](gateway-execution-command-contract.md)、[W09-G](game-reduction-reporting-contract.md)。
 - V43，V1–V42不改，能力目录仍`w09-a1`／47。
 - 失联策略：[ADR-0037](../adr/0037-preserve-established-gameplay-during-laslog-outages.md)，用户2026-10-29接受。
-- [English](../../minecraft-gateway/native-closure-recovery-contract.md)。
 
 2026-10-30补充：[W09-I](natural-expiry-contract.md)复用同一物理证据契约验证调度在线权益／访客到期、重叠、失联及有界积压。其6／89及当前18／184转服运行与下文H当期证据分开，本地延迟不等生产SLA。
 

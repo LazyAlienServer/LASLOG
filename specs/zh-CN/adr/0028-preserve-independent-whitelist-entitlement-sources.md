@@ -1,6 +1,5 @@
 # 保留独立白名单权益来源
 
-> 对应英文 ADR：[`0028-preserve-independent-whitelist-entitlement-sources.md`](../../adr/0028-preserve-independent-whitelist-entitlement-sources.md)
 
 ## 决策
 

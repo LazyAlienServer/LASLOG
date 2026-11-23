@@ -4,7 +4,6 @@ B2026-10-12 V9/realPG restart同事务删pending-consumed、oldgeneration/callba
 
 - 日期：2026-10-02
 - 状态：产品决定已接受；W02-A/B内部代次/Token存储已验，浏览器/SDK验收待完成
-- 英文对应：[ADR-0024](../../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)
 - 修订：D1 初期跨重启保留业务浏览器会话的建议
 
 ## 决定

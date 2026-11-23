@@ -1,6 +1,6 @@
 # 网关连接端点
 
-日期：2026-11-03。[English](../../minecraft-gateway/gateway-endpoints-contract.md)。[ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)记录已接受模型。替代W09-J手填目标UUID配置，不改变固定P／Limbo／protocol758 provider边界。
+日期：2026-11-03。[ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)记录已接受模型。替代W09-J手填目标UUID配置，不改变固定P／Limbo／protocol758 provider边界。
 
 ## 操作流程
 

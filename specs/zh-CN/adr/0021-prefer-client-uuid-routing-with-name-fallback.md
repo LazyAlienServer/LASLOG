@@ -2,7 +2,6 @@
 
 - 状态：分流方向已接受；状态写入策略已由 ADR-0034 接受；完整运行验收待完成
 - 日期：2026-09-29
-- 英文源文档：[ADR-0021](../../adr/0021-prefer-client-uuid-routing-with-name-fallback.md)
 - 部分替代：[ADR-0020](0020-use-one-authentication-route-per-name.md) 的路由优先级和名字路由限制范围
 
 ## 背景
@@ -50,4 +49,9 @@ W08 的直接客户端验证区分 758 无 UUID、760 可选省略及 764 必填
 
 固定实际协议/转换器/插件组合，覆盖：无 UUID；正确正版 UUID 遇到 OFFLINE 路由或窗口；不匹配 UUID 遇到 PREMIUM 路由；伪造正版 UUID 但会话验证失败；任意离线 UUID；官方查询故障；可选省略与必填错误；存在相反旧路由时的网页绑定和准入。验证 UUID 分支不改变兼容状态，且不绕过官方验证、网页归属确认和目标服授权。
 
-此前核对的 Velocity 4.1.0 参考源码不等于实际部署 build、转换器或插件行为已获验收。上游入口见[英文原文](../../adr/0021-prefer-client-uuid-routing-with-name-fallback.md#sources)，按实际审定版本复查。
+## 源码参考
+
+此前核对的 Velocity 4.1.0 参考源码不等于实际部署构建、协议转换器或插件已经通过验收。以下链接指向持续变动的上游分支；实施验证前须固定实际部署版本及被审查的源码修订。
+
+- [Velocity 登录包解码](https://github.com/PaperMC/Velocity/blob/dev/3.0.0/proxy/src/main/java/com/velocitypowered/proxy/protocol/packet/ServerLoginPacket.java)
+- [Velocity 登录前事件与握手执行](https://github.com/PaperMC/Velocity/blob/dev/3.0.0/proxy/src/main/java/com/velocitypowered/proxy/connection/client/InitialLoginSessionHandler.java)

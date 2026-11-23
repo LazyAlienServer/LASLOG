@@ -1,6 +1,6 @@
 # 管理投票并提交选票
 
-[English](../../collaboration/run-polls.md) · [协作概览](use-collaboration.md)
+[协作概览](use-collaboration.md)
 
 当前 Web 应用的投票操作仅通过 API 提供。使用获准的客户端和本人当前 LAS LOG 会话。阅读权限与投票资格相互独立：平台、服务器和项目投票默认分别检查活跃平台成员、有效的服务器 Minecraft 资格和活跃项目成员。访客投票还需要符合受众条件及适用的阅读和投票授权。
 

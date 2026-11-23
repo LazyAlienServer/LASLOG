@@ -1,43 +1,37 @@
-# ADR 中文索引
+# LASLOG 架构决策记录
 
-最新：[0038自动发现网关端点并绑定业务服务器](0038-discover-gateway-endpoints-and-bind-business-servers.md)，用户2026-11-03要求VC清单自动上报，业务服明确绑定连接端点，移除插件UUID映射；凭据及逐玩家当前准入不变。
+架构决策沿用原编号。协议和当前业务行为见[所属领域规范](../README.md)，验证范围见[实现与验证记录](../implementation/README.md)。各 ADR 中的阶段证据不代表生产放行；后续已确认决定可修订原决定。
 
-最新：[0037失联保既有游戏连接](0037-preserve-established-gameplay-during-laslog-outages.md)，用户2026-10-29选择“仅阻止新入服和转服”；无失联期间有限物理撤权时限，pending不是成功。关闭恢复实现及四场景见[W09-H](../minecraft-gateway/native-closure-recovery-contract.md)。
+## 平台治理、访问与恢复
 
-最新接受决定：[0036持久网关执行指令](0036-deliver-game-reductions-through-durable-gateway-commands.md)／[英文](../../adr/0036-deliver-game-reductions-through-durable-gateway-commands.md)。2026-10-29 W09-F本地验证见[执行契约](../minecraft-gateway/gateway-execution-command-contract.md)；送达不是物理ACK，未执行仍pending，不放宽ADR-0006。
-
-根目录 [`docs/adr/`](../../adr/) 保存完整 ADR 原文。本页给出中文摘要；实现或评审时仍应打开对应英文 ADR，并以最新已确认决策为准。
-
-| 编号 | 中文主题 | 摘要 |
-| --- | --- | --- |
-| 0001 | 项目与服务器边界 | V1 不建立项目-受管服务器关系；未来接入也不能让一方越权治理另一方。 |
-| 0002 | 账号生命周期 | SSO 权威负责全局状态；LAS LOG 保留业务关系，按停用、删除待定和永久删除分别处理。 |
-| 0003 | 作品生命周期 | 个人/项目作品分开归属；发布后修订不可变，归档与永久删除分离。 |
-| 0004 | 跨域集成边界 | 只通过 OIDC、受控服务 API 和专用服务主体集成，不读写 SSO 数据库；V1 不做游戏服务器项目集成。 |
-| 0005 | 受控委派 | 采用受发布分类限制的单一项目管理员角色；负责人权限不随意委派，角色可选到期。 |
-| 0006 | 项目负责人共识 | 多名平等负责人；新增负责人须全体同意；唯一负责人丢失则归档等待平台处理。 |
-| 0007 | 归档与删除 | 归档只读可恢复；独立已发布作品删除等待 7 天，项目/服务器等待 30 天。 |
-| 0008 | 备份恢复与删除抑制 | 删除台账独立于备份；恢复先重放删除抑制和保留规则，避免旧备份复活数据。 |
-| 0009 | 审计与敏感证据 | 审计追加不可改；普通、网络、受保护选票和安全事件采用分层可见性/保留。 |
-| 0010 | 版本与维护 | 采用协调 SemVer；不兼容变更进入受控部分维护，不可逆迁移后向前修复。 |
-| 0011 | 平台邀请与成员关系 | 首次进入必须平台管理员签发邀请；访客和成员关系独立，成员升级需要本人接受。 |
-| 0012 | Minecraft 身份 | SSO 负责身份，LAS LOG 负责 UUID 绑定、白名单和访问判定；离线已按 ADR-0019 改为持久绑定并逐次网页确认。 |
-| 0013 | 服务器管理员 | 每台服务器一个固定作用域管理员角色，不可委派；可管理日常服务器业务但不能管生命周期/凭据。 |
-| 0014 | 白名单主体 | 白名单申请绑定 SSO 账号而不是 UUID；正版与离线身份分别按其验证和绑定规则关联，访客资格是独立前置门槛。 |
-| 0015 | 投票契约 | 投票打开后问题、选项、受众和资格规则冻结；读取、投票、隐私和结果显示分开设计。 |
-| 0016 | 删除级联 | 删除根统一控制后代清理；共享项目内容保留已删除主体的最小署名，个人作品随主体删除。 |
-| 0017 | 访客内容访问 | 访客能力只能来自明确目录和资源作用域，不能由宽泛角色或内容可见性自动推导。 |
-| 0018 | 访客双重授权 | 访客受保护内容读取必须同时通过“内容所有者/管理者准入”和“平台管理员匹配分配”两侧门槛，任一缺失默认拒绝。 |
-| 0019 | [离线绑定与逐次认证](0019-bind-offline-identities-and-authenticate-every-connection.md) | 沿用标准离线 UUID，首次网页确认独占绑定；每次连接由当前绑定者确认，主动解绑或 SSO 永久删除后均保留存档并允许他人重新绑定后接手角色，不转移 LAS LOG 账号权限。 |
+- [ADR-0001：使用有限委派管理权限](0001-use-limited-delegation-for-administrative-authority.md)
+- [ADR-0002：协调不兼容组件升级](0002-coordinate-incompatible-component-upgrades.md)
+- [ADR-0003：平台管理员继承全部业务权限](0003-platform-administrators-inherit-all-business-authority.md)
+- [ADR-0004：项目先归档再永久删除](0004-archive-projects-before-permanent-deletion.md)
+- [ADR-0005：通过恢复演练验证备份](0005-verify-backups-through-recovery-exercises.md)
+- [ADR-0006：报告成功前先应用权限收紧](0006-apply-authorization-reductions-before-success.md)
+- [ADR-0007：不把业务授权放入 SSO 令牌](0007-keep-business-authorization-out-of-sso-tokens.md)
+- [ADR-0008：由资源所属服务最终授权](0008-enforce-authorization-at-resource-owning-services.md)
+- [ADR-0009：合并角色授予，独立评估业务限制](0009-combine-role-grants-and-evaluate-business-restrictions-separately.md)
+- [ADR-0010：使用稳定的人类主体和专用服务主体](0010-use-stable-human-and-dedicated-service-principals.md)
+- [ADR-0011：由 LASLOG 持有 Minecraft 绑定和白名单](0011-own-minecraft-identity-links-and-whitelists-in-las-log.md)
+- [ADR-0012：使用最小来源信号审计 Minecraft 访问](0012-audit-minecraft-access-with-minimal-source-signals.md)
+- [ADR-0013：限制审计可见性并禁止用户冒用](0013-limit-audit-visibility-and-prohibit-user-impersonation.md)
+- [ADR-0014：使用受约束的恢复管理员](0014-use-a-constrained-recovery-administrator.md)
+- [ADR-0015：约束 SSO 生命周期传播并终结已删除主体](0015-bound-sso-lifecycle-propagation-and-terminalize-deleted-principals.md)
+- [ADR-0016：受管服务器先归档再永久删除](0016-archive-managed-servers-before-permanent-deletion.md)
+- [ADR-0017：要求 LASLOG 邀请但不限制 SSO 注册](0017-require-las-log-invitations-without-restricting-sso-registration.md)
+- [ADR-0018：访客内容读取要求双侧授权](0018-require-two-sided-visitor-content-authorization.md)
+- [ADR-0019：绑定离线身份并对每次连接重新认证](0019-bind-offline-identities-and-authenticate-every-connection.md)
 
 ## 新增路由决策
 
 - [ADR-0020：按名字的兼容路径](0020-use-one-authentication-route-per-name.md)：无客户端 UUID 时使用持久名字路由、5 分钟窗口和大小写共享键；受 ADR-0021 范围修订。
-- [ADR-0021：客户端 UUID 优先](0021-prefer-client-uuid-routing-with-name-fallback.md)：有 UUID 时先与官方资料比较，再执行对应认证；仅缺失时按名字兼容。状态写入隔离为建议，实际版本待验证。
+- [ADR-0021：客户端 UUID 优先](0021-prefer-client-uuid-routing-with-name-fallback.md)：有 UUID 时先与官方资料比较，再执行对应认证；仅缺失时按名字兼容。状态写入隔离已由 ADR-0034 接受，实际版本仍须验证。
 
 ## D0 工程提案
 
-- [ADR-0022：独立分模块后端](0022-build-laslog-v1-as-an-independent-modular-backend.md)：新建/backup 归档/无旧数据迁移已确认，Java 21/Boot 4.1/Gradle/PostgreSQL/Flyway 基础已有；公共规范、starter 交付和业务接入仍未完成。
+- [ADR-0022：独立分模块后端](0022-build-laslog-v1-as-an-independent-modular-backend.md)：新建、备份归档、不迁移旧业务数据；本地基础和启动器交付已有验证，生产依赖供应与完整接入另行验收。
 
 ## 认证因素决策
 
@@ -49,7 +43,11 @@
 
 - [ADR-0025：普通 MyBatis](0025-use-plain-mybatis-for-domain-persistence.md)：用户已选新领域默认；显式SQL/ResultMap/TypeHandler、Spring事务、无二级cache、STATEMENT本地cache，真实PG验证，D1-A JDBC可保留；不采用Plus/jOOQ生产依赖。
 
-## 同步规则
+## 浏览器架构、业务留存与网关
+
+- [ADR-0038：发现网关端点并绑定业务服务器](0038-discover-gateway-endpoints-and-bind-business-servers.md)：自动上报 Velocity 端点并显式绑定业务服务器，替代插件端手工业务 UUID 映射。
+- [ADR-0037：LASLOG 失联时保留既有游戏连接](0037-preserve-established-gameplay-during-laslog-outages.md)：拒绝依赖当前权限的新入服和转服；待执行不等于成功，失联期间不承诺有限的物理撤权时限。
+- [ADR-0036：通过持久网关指令执行游戏权限收紧](0036-deliver-game-reductions-through-durable-gateway-commands.md)：网关长轮询领取并执行确切归属的命令，送达本身不是执行回执，不放宽 ADR-0006。
 
 - [ADR-0035：已确认连接直接准入](0035-use-confirmed-connections-for-direct-minecraft-admission.md)：用户取消独立Join Pass，确认连接为后端离线会话，保逐新连接owner确认及逐目标当前授权；V40／W09-D本地已验，正向物理commit／撤权仍门槛。
 - [ADR-0034：按分支隔离绑定路由写入](0034-isolate-minecraft-binding-route-writes-by-login-branch.md)：UUID_HINT不写兼容route-window，legacy缺路由须当前owner明确确认，不选择窗口开重开政策。
@@ -60,7 +58,7 @@
 
 - [ADR-0031：固定共享保留与普通日志导出](0031-use-fixed-shared-retention-and-bounded-audit-export.md)：用户选已投递通知／终态历史90天、安全依赖保护，改做普通CSV导出而非手动延长；V35／W07-O本地已验。
 
-- [ADR-0030：台账库与业务恢复分离](0030-separate-server-suppression-database-from-business-restores.md)：复用PG实例但独立库／权限／备份恢复，业务入站启动重放；hold保原截止，保护操作免额外密码，V34／W07-N本地已验。
+- [ADR-0030：台账库与业务恢复分离](0030-separate-server-suppression-database-from-business-restores.md)：复用 PostgreSQL 实例但分离数据库、权限和备份恢复；启动时重放删除根。暂缓不改原期限；仅 REQUEST／UNHOLD 需要近期密码。
 
 - [ADR-0029：按当前支持并集提醒](0029-remind-current-whitelist-support-union.md)：用户选择汇总30／7／1天、全局普通静音、只补当前最近阶段，安全生命周期不可静音；V33／W07-M本地已验。
 
@@ -71,5 +69,4 @@
 - [ADR-0026：Nuxt静态SPA与Spring BFF](0026-use-nuxt-static-spa-with-spring-bff.md)：用户选文件路由/会话中间件，本地已验，BFF保管Token/CSRF/授权；client/origin和W04认证待完。
 
 - 本索引是阅读辅助，不复制 ADR 的完整正文。
-- 任何权限键、状态、等待期或边界变化，必须同时更新对应英文 ADR、英文领域文档和本目录中文对应文档。
-- 未写入英文源文档或未获确认的提议，不应被视为 V1 已定案。
+- 权限键、状态、等待期或边界发生变化时，同步更新相应架构决策和所属领域规范。未获确认的提议不是 V1 已定行为。

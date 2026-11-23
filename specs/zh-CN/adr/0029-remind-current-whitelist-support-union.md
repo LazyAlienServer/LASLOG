@@ -1,6 +1,5 @@
 # 按当前白名单支持并集提醒，采用全局普通提醒偏好
 
-> 对应英文ADR：[`0029-remind-current-whitelist-support-union.md`](../../adr/0029-remind-current-whitelist-support-union.md)
 
 用户于2026-10-20确认，30／7／1天提前提醒针对ADR-0028同主体／服务器当前有效支持并集；有更长期或无限期支持时不逐条提醒短来源。这是展示通知政策，不是权限来源，也不替代精确来源续期。
 

@@ -7,7 +7,7 @@ on:
       - 'tools/api-contract/**'
       - 'specs/api/controller-routes-v71.json'
       - 'specs/api/openapi-v71.json'
-      - 'specs/web-security/bff-runtime-contract.md'
+      - 'specs/zh-CN/web-security/bff-runtime-contract.md'
       - 'back-end/laslog-server/**'
   push:
     paths: *contract_paths

@@ -1,6 +1,6 @@
 # 发布并确认公告
 
-[English](../../collaboration/publish-announcements.md) · [协作概览](use-collaboration.md)
+[协作概览](use-collaboration.md)
 
 当前 Web 应用的公告操作仅通过 API 提供。用获准的客户端登录 LAS LOG，并核对确切的平台、服务器或项目范围；能看到公告不代表能管理公告。
 

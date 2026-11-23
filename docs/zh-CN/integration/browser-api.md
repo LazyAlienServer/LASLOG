@@ -1,6 +1,6 @@
 # 将浏览器客户端接入 LASLOG
 
-[English](../../integration/browser-api.md) · [后端运行手册](../operations/runbook.md)
+[后端运行手册](../operations/runbook.md)
 
 **适用人员：** Nuxt SPA 或经批准的第一方客户端维护者。**开始前：** 准备获准的 HTTPS 来源以及已配置的隔离 BFF。前端调用模块、源码路由或匿名请求成功，均不代表页面已经交付，也不代表已登录用户有权操作。
 
@@ -20,7 +20,7 @@
 | --- | --- |
 | 七条身份路由（登录、OAuth 跳转／回调、登出后、本站／全局退出、近期密码） | 按声明使用浏览器导航或表单，不按普通 JSON fetch 处理。 |
 | 十三条附件路由 | 上传原始 `application/octet-stream`，不走 multipart/base64 JSON；仅有权客户端可下载。见[作品](../collaboration/publish-works.md)、[公告](../collaboration/publish-announcements.md)、[投票](../collaboration/run-polls.md)。只在路由索引中。 |
-| 私有资料 PNG | 三条头像路由是 OpenAPI 二进制附录；上传原始字节、读取私有 PNG，编辑使用资料通用版本。见[个人资料任务](../account/profile-and-notifications.md)。 |
+| 私有资料 PNG | 三条头像路由是 OpenAPI 二进制附录；上传原始字节、读取私有 PNG，编辑使用资料的通用强 ETag。见[个人资料任务](../account/profile-and-notifications.md)。 |
 | 审计 CSV | 使用明确授权的导出操作，错误可为 JSON。不要缓存或当调查导出。 |
 | 机器 API 与内部入口 | 二十条网关机器路由使用独立凭据和 HTTP 长轮询而非 SSE，签名登出和两个健康探针属于内部／探针传输。见[网关接入](gateway-api.md)和[运行手册](../operations/runbook.md)。 |
 
@@ -40,4 +40,4 @@ npm --prefix tools/api-contract run types -- /path/to/new/laslog-v71.d.ts
 
 - [V71 HTTP 契约](../../../specs/zh-CN/api/README.md)、[OpenAPI](../../../specs/api/openapi-v71.json)、[完整路由索引](../../../specs/api/controller-routes-v71.json)
 - [通用 API 约定](../../../specs/zh-CN/api/common-api-contract.md)
-- [BFF 路由与 CSRF](../../../specs/zh-CN/web-security/bff-runtime-contract.md)、[近期密码](../../../specs/zh-CN/web-security/password-evidence-contract.md)、[资料隐私](../../../specs/zh-CN/platform/profile-contract.md)、[审计](../../../specs/zh-CN/platform/retention-audit-export-contract.md)
+- [BFF 路由与 CSRF](../../../specs/zh-CN/web-security/bff-runtime-contract.md#3-路由与-csrf)、[近期密码](../../../specs/zh-CN/web-security/password-evidence-contract.md)、[资料隐私](../../../specs/zh-CN/platform/profile-contract.md)、[审计](../../../specs/zh-CN/platform/retention-audit-export-contract.md)

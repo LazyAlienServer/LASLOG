@@ -2,7 +2,6 @@
 
 - 日期：2026-10-14
 - 状态：成员预览／本人接受本地切片已实现验证；完整qualification／白名单仍所属后续
-- 中英对应：[English](../../servers/rules-acceptance-contract.md)
 - 依据：[W07-A](server-management-contract.md)、[白名单](whitelist-management.md)、[权限矩阵](../platform/permission-matrix.md)、[访客授权 hook](../platform/visitor-assignment-contract.md)
 
 ## 已交本地切片
@@ -28,7 +27,7 @@ resource detail仅稳定resourcefacts/strongETag，requestId放header。本人cu
 1. 预览受众为currentmember＋独立合资格visitor，仅展示而非申请资格。管理员不能绕过member/visitor参与者受众。
 2. 新版规则仅后续申请／续期／成员邀请附加权益确认使用；发布文案本身不删除、暂停或改变已有白名单访问。immutable接受／申请历史保原版本。规则是server编辑文案，非可执行game行为或自动违规检测。
 
-本地仅交currentack事实，无申请准入检查／白名单数据。后续workflow须按确认版本语义叠加所属authority/lifecycle，中英领域／权限／ADR同记录。
+当期本地实现仅交付当前规则的确认事实，不含申请准入检查或白名单数据。后续流程须按确认版本语义叠加所属权限和生命周期，并同步记录在所属领域契约、权限矩阵和 ADR。
 
 ## API与页面契约
 

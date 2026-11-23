@@ -2,7 +2,7 @@
 
 - 日期：2026-10-13
 - 状态：V17 快照/原子兑换、opt-in BFF 和 Nuxt 流程已本地验证；真实资源领域与外部验收仍待完成
-- 英文：[W05-H](../../platform/scoped-invitation-contract.md)，依据A邀请/Gassignment/ADR0017-18
+- 依据：A邀请/Gassignment/ADR0017-18
 
 ## 范围
 

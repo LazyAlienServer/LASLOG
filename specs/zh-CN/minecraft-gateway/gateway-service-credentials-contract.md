@@ -5,9 +5,10 @@
 - 日期：2026-10-27
 - 决定：[ADR-0033](../adr/0033-use-laslog-managed-single-gateway-credentials.md)，用户选择LASLOG签发独立单密钥，更换立即停旧
 - 实现：真实PostgreSQL／MyBatis服务身份、凭据管理与HTTP认证已本地交付；V37／`w09-a1`／47定义。登录attempt／游戏connection／玩家browser绑定／admission仍后续批次。
-- [English](../../minecraft-gateway/gateway-service-credentials-contract.md)
 
 W09-B补充：[真实attempt-native结果-pending连接契约](login-attempt-connection-contract.md)已新增V38 actual HTTP-PG及插件main HTTPadapter-native集成（883 backend-native JUnit／plugin74），下文A计数制品保当期证据；identity binding-browser-pass-admission／生产验收仍后续。
+
+下文的非空范围、创建请求体及打包状态是 W09-A／V37 当期契约。[V45 端点发现与绑定](gateway-endpoints-contract.md)后，注册可从空范围开始，发现后由管理员明确绑定；[W09-J 配置入口](configured-plugin-entry-contract.md)记录正常插件加载方式。
 
 ## 归属与凭据生命周期
 

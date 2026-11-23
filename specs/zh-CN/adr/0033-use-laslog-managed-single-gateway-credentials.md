@@ -21,4 +21,4 @@ status: accepted
 
 更新插件密钥期间可短暂中断service调用，轮换不等自动踢全部在线玩家。不引入自动重叠／续期／人工冒充。摘要密钥备份轮换及生产TLS配置仍属运维，其他route／lifetime／nativecommit决定不变。
 
-见[实现契约](../minecraft-gateway/gateway-service-credentials-contract.md)，[English](../../adr/0033-use-laslog-managed-single-gateway-credentials.md)。
+见[实现契约](../minecraft-gateway/gateway-service-credentials-contract.md)。

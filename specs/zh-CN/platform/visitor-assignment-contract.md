@@ -4,7 +4,7 @@
 
 - 日期：2026-10-13
 - 状态：V16授权治理/owneradapter-gate/expiryworker/BFF-UI本地已验；W05-H已交邀请快照，actualdomains待完
-- 英文：[W05-G](../../platform/visitor-assignment-contract.md)，依据权限矩阵目录/ADR0018/入站
+- 依据：权限矩阵目录/ADR0018/入站
 
 ## 范围
 

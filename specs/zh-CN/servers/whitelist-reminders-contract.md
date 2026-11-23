@@ -3,7 +3,6 @@
 - 日期：2026-10-20
 - 状态：本地实现与验收已通过；生产容量／保留／真实环境验收仍开放
 - 基线：V32 后追加 V33；`w07-m1`、42项定义
-- [English](../../servers/whitelist-reminders-contract.md)
 
 ## 已确认政策
 

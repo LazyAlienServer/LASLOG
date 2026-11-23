@@ -1,8 +1,8 @@
 # LASLOG 架构
 
-[English](../../engineering/v1-technical-implementation.md) · [产品文档](../../../docs/zh-CN/README.md) · [架构决策](../adr/README.md)
+[产品文档](../../../docs/zh-CN/README.md) · [架构决策](../adr/README.md)
 
-LASLOG V1 是独立的模块化 Java 应用及一个 Nuxt 静态 SPA；不替代 LAS SSO，也不在 Velocity 内处理业务授权。本页说明源码边界，并非部署或迁移计划。
+LASLOG V1 是独立的模块化 Java 应用及一个 Nuxt 静态 SPA；既不替代 LAS SSO，也不是 Velocity 的认证插件，业务授权不在 Velocity 内判定。本页说明源码边界，并非部署或迁移计划。
 
 ```mermaid
 flowchart LR
@@ -29,4 +29,4 @@ flowchart LR
 | LASVCPlugin 和[网关](../../../docs/zh-CN/integration/gateway-api.md) | 单一 Velocity 入口负责原生生命周期和确切目标执行。客户端 UUID 提示只分流，不证明身份。连接确认后逐目标重新判断，无独立 Join Pass。LASLOG 失联保留既有健康游戏连接，拒绝依赖当前权限的新入服及转服。 |
 | [运维及恢复](../../../docs/zh-CN/operations/recovery.md) | 私有存储单写入者、配对业务库和完整私有卷、独立管理的抑制台账。旧备份不能证明最新性。主机初始化／恢复工具独立且非 Web，并非第二个网站。 |
 
-制品与配置见[后端指南](../../../back-end/laslog-server/README.md)和[前端指南](../../../front-end/README.md)；业务及接口见 [V1 范围](v1-scope.md)、[权限矩阵](../platform/permission-matrix.md)和 [V71 API](../../api/README.md)。
+制品与配置见[后端指南](../../../back-end/laslog-server/README.md)和[前端指南](../../../front-end/README.md)；业务及接口见 [V1 范围](v1-scope.md)、[权限矩阵](../platform/permission-matrix.md)和 [V71 API](../api/README.md)。

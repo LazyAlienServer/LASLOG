@@ -1,6 +1,6 @@
 # 发布作品与管理文件
 
-[English](../../collaboration/publish-works.md) · [协作概览](use-collaboration.md)
+[协作概览](use-collaboration.md)
 
 当前 Web 应用中，作品和文件操作仅通过 API 提供。以有权的个人所有者或项目作品管理者身份使用本人 LAS LOG 会话。项目作品依项目策略决定阅读和管理权限；个人作品有独立可见性和访客准入。
 

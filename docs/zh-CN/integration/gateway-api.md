@@ -1,6 +1,6 @@
 # 接入 Minecraft 网关
 
-[English](../../integration/gateway-api.md) · [登记并绑定网关](../gateway/register-and-bind.md) · [管理游戏连接](../gateway/manage-game-connections.md)
+[登记并绑定网关](../gateway/register-and-bind.md) · [管理游戏连接](../gateway/manage-game-connections.md)
 
 **适用人员：** LASVCPlugin 和原生提供者维护者。**开始前：** 取得隔离网关、唯一专用凭据、明确目标绑定及已审匹配提供者的授权。机器 Bearer 不是浏览器登录，SSO 不授机器权限。不要使用旧草案路径或独立通行令牌。
 
@@ -17,5 +17,5 @@
 ## 相关契约
 
 - [确切机器路由](../../../specs/api/controller-routes-v71.json)、[服务凭据](../../../specs/zh-CN/minecraft-gateway/gateway-service-credentials-contract.md)、[端点库存及绑定](../../../specs/zh-CN/minecraft-gateway/gateway-endpoints-contract.md)
-- [尝试及连接协议](../../../specs/zh-CN/minecraft-gateway/login-attempt-connection-contract.md)、[重试窗口](../../../specs/zh-CN/minecraft-gateway/legacy-retry-window-contract.md)、[浏览器确认](../../../specs/zh-CN/minecraft-gateway/minecraft-browser-confirmation-contract.md)、[直接准入](../../../specs/zh-CN/minecraft-gateway/direct-minecraft-admission-contract.md)
+- [尝试及连接协议](../../../specs/zh-CN/minecraft-gateway/login-attempt-connection-contract.md#3-真实service-wire)、[重试窗口](../../../specs/zh-CN/minecraft-gateway/legacy-retry-window-contract.md)、[浏览器确认](../../../specs/zh-CN/minecraft-gateway/minecraft-browser-confirmation-contract.md)、[直接准入](../../../specs/zh-CN/minecraft-gateway/direct-minecraft-admission-contract.md)
 - [执行命令](../../../specs/zh-CN/minecraft-gateway/gateway-execution-command-contract.md)、[限定范围 END](../../../specs/zh-CN/minecraft-gateway/scoped-connection-end-contract.md)、[原生关闭](../../../specs/zh-CN/minecraft-gateway/native-closure-recovery-contract.md)、[来源上报](../../../specs/zh-CN/minecraft-gateway/minecraft-network-source-contract.md)、[入口及提供者](../../../specs/zh-CN/minecraft-gateway/configured-plugin-entry-contract.md)、[失联政策](../../../specs/zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)

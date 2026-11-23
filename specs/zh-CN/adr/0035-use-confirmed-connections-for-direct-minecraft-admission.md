@@ -13,4 +13,4 @@ status: accepted
 - 准入结果绑定 connection／target／transfer／sequence。原请求重放不能续期或返回过时 ALLOW，新转移重新判定。丢回复须核对当前状态／重新准入，不能视为已物理到达。
 - 启用实现时必须显式配置准入决定有效期，本决定不选择生产时长；申请准入不延长既有有限登记连接期限。游戏 liveness／arrival／物理 commit 及撤权协调另行验收。
 
-仅替代 ADR-0011／ADR-0019 及此前网关草案的 Join Pass 要求。离线独占归属、新连接逐次网页确认、标准 offline UUID／存档及逐目标服当前授权保持不变。见 [W09-D](../minecraft-gateway/direct-minecraft-admission-contract.md)，[English](../../adr/0035-use-confirmed-connections-for-direct-minecraft-admission.md)。
+仅替代 ADR-0011／ADR-0019 及此前网关草案的 Join Pass 要求。离线独占归属、新连接逐次网页确认、标准 offline UUID／存档及逐目标服当前授权保持不变。见 [W09-D](../minecraft-gateway/direct-minecraft-admission-contract.md)。

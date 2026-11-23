@@ -1,7 +1,5 @@
 # 加入 LASLOG
 
-[English](../../getting-started/join-laslog.md)
-
 本指南适用于收到 LASLOG 邀请的人。你需要部署所使用的 SSO 账号、当前使用 LASLOG 的 SSO 权限，以及适用于你的有效邀请。注册 SSO 和加入 LASLOG 是两件事：仅登录不会建立访客或成员关系。如果你负责初始化首位管理员，而不是加入已有部署，请参阅[运维恢复与设置指南](../operations/recovery.md)。
 
 ## 登录并检查邀请

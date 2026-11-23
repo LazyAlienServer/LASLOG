@@ -7,7 +7,6 @@ W09-B 历史范围：[W09-C](minecraft-browser-confirmation-contract.md)记录�
 - Schema：V38；能力目录仍`w09-a1`／47，不增人工权
 - 前置：[W09-A service身份](gateway-service-credentials-contract.md)
 - 范围：routing attempt→native evidence→pending connection登记→read-end-expiry；玩家identity link／browser确认／offline pass-session／target admission／受支持生产provider仍后续
-- [English](../../minecraft-gateway/login-attempt-connection-contract.md)
 
 ## 1. 已实现流程与权威
 

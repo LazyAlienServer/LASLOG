@@ -10,10 +10,9 @@ Native `transferTimeout` 与服务期限分开；失败或超时撤销旧 sequen
 
 - 日期：2026-10-26
 - W09-D更新：main协调器现直接调用`TargetAdmission`，无`prepareAdmission`／JoinPass／preparation期限／发票不确定状态。main `HttpLoginBackend`严格适配实际直接准入；插件80／真实browser-native6／68直接DENY／B10／105通过，正向物理commit／provider仍下一步。
-- 状态：主源码及 W09-C 隔离真实 native／Limbo／browser／BFF 确认已验；生产入口、offline session／pass和完整 target／provider验收仍后续
+- W09-C 当期状态：主源码及隔离真实 native／Limbo／browser／BFF 确认已验；当时的生产入口、offline session／pass 及完整 target／provider 验收尚待后续。W09-D 移除 pass，按上列更新及第 5 节执行。
 - 依据：[身份规则](identity-and-minecraft-access.md)、[ADR-0020](../adr/0020-use-one-authentication-route-per-name.md)、[ADR-0021](../adr/0021-prefer-client-uuid-routing-with-name-fallback.md)
 - Wire边界：已交 W09-A／B／C 字段遵从各自[网关API](../../../docs/zh-CN/integration/gateway-api.md)契约；其余内部 admission port **不是**新接受endpoint／schema
-- 英文源文档：[Coordinator Contract](../../minecraft-gateway/minecraft-login-coordinator-contract.md)
 
 W09-C 集成更新（2026-10-28）：[§4](minecraft-browser-confirmation-contract.md)新增实际挑战映射／严格链接校验及 main 有界 `ConfirmationPoller`，owner线程单次报告、有限等待到期。6个真实 native／Limbo／静态browser／BFF／PG 场景／64条具名检查通过；插件78、前端157unit／5项 browser通过。Admission preparation仍明确不可用；下文B／O／P范围保留当期历史。
 
@@ -44,7 +43,7 @@ native／waiting effect及state transition都在确切channel owner executor；s
 - unknown／synthesized／malformed来源在routing I/O前拒，不变ABSENT。
 - route／window locale-independent小写，offline UUID保精确case。
 
-caller须提供当前名字合法且新鲜的lookup／cache事实；纯函数不query、不建开重开window／route、不决定R02／R03／R06写政策。`begin`从backend取得服务端attempt决定，核引用、branch、expected premium UUID及deadline，local选择不授身份目标。
+调用方须提供与实际名字匹配且已核验的当前 lookup／cache 事实；纯函数不查官方资料、不打开或重开窗口、不建立路由，也不决定 R02／R03／R06 写策略。`LoginCoordinator.begin` 通过 `LoginBackend` 消费服务端已建立的 attempt 决定，校验引用、分支、预期正版 UUID 及截止时间；本地选择不授身份或目标准入。
 
 ## 3. 主生命周期与native事件时序
 

@@ -1,6 +1,6 @@
 # 阶段实现与验证记录 — minecraft-gateway
 
-[English](../../../implementation/minecraft-gateway/history-through-v70.md) · [实现记录](../README.md)
+[实现记录](../README.md)
 
 阶段性验收摘要，非现行契约。来源为这些契约拆分前的已跟踪 Git 原文（V71 基线 `17f0e19`，原 `docs/` 路径及其 `zh-CN/` 对照）。本页不分发日志、私有夹具、配置或产物。
 

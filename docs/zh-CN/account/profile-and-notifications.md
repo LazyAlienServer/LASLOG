@@ -1,7 +1,5 @@
 # 个人资料与通知
 
-[English](../../account/profile-and-notifications.md)
-
 请使用当前有效且[已入站](../getting-started/join-laslog.md)的访客或成员账号登录。这些设置由 LASLOG 管理，不会修改 SSO 登录身份或 Minecraft 绑定。
 
 ## 修改展示资料或头像

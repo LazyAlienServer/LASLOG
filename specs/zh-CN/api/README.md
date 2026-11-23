@@ -1,6 +1,6 @@
 # V71 HTTP 契约
 
-[English](../../api/README.md) · [领域规范](../README.md) · [浏览器接入指南](../../../docs/zh-CN/integration/browser-api.md) · [网关接入指南](../../../docs/zh-CN/integration/gateway-api.md)
+[领域规范](../README.md) · [浏览器接入指南](../../../docs/zh-CN/integration/browser-api.md) · [网关接入指南](../../../docs/zh-CN/integration/gateway-api.md)
 
 | 契约 | 覆盖范围 |
 | --- | --- |

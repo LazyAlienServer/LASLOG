@@ -1,10 +1,9 @@
 # 绑定离线身份，并对每次连接重新认证
 
-> 对应英文 ADR：[`0019-bind-offline-identities-and-authenticate-every-connection.md`](../../adr/0019-bind-offline-identities-and-authenticate-every-connection.md)
 
 ## 决策
 
-V1 沿用 Minecraft 按名字生成的标准离线 UUID。首次通过活动网关挑战和网页确认时，将该身份独占绑定到一个 LAS LOG 用户；以后每次新的网关连接仍由当前绑定者网页确认，再申请当前逐目标服准入。本决定修订 ADR-0011 的离线绑定部分。[ADR-0035](0035-use-confirmed-connections-for-direct-minecraft-admission.md)替代此前独立 Join Pass 步骤，已确认连接就是后端管理的离线会话。
+V1 沿用 Minecraft 按名字生成的标准离线 UUID。首次通过活动网关挑战和网页确认时，将该身份独占绑定到一个 LAS LOG 用户；以后每次新的网关连接仍由当前绑定者网页确认，再申请当前逐目标服准入。本决定修订 [ADR-0011](0011-own-minecraft-identity-links-and-whitelists-in-las-log.md) 的离线绑定部分。[ADR-0035](0035-use-confirmed-connections-for-direct-minecraft-admission.md)替代此前独立 Join Pass 步骤，已确认连接就是后端管理的离线会话。
 
 ## 原因与后果
 

@@ -1,6 +1,6 @@
 # 共享能力目录与权限解释
 
-[English](../../platform/authorization-catalog-contract.md) · [权限矩阵](permission-matrix.md) · [阶段历史](../implementation/platform/history-through-v70.md)
+[权限矩阵](permission-matrix.md) · [阶段历史](../implementation/platform/history-through-v70.md)
 
 ## 范围与含义
 

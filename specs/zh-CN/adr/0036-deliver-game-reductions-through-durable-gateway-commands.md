@@ -29,6 +29,6 @@ W09-E复现及时旧ALLOW在缩权提交后仍到达，用户于2026-10-28接受
 - 丢回执回复时按同一无secret命令幂等重交，client／HTTP／队列有界。崩溃后无持久本地证据可保留ENFORCEMENT_PENDING，不造ACK。最小不可变命令／来源引用及执行墓碑在详情／root删除后保留。
 - 区分领域变更与游戏执行，首轮为权益结束提供pending／applied查询，不改变稳定详情ETag；不据此宣称未实现资源／provider／恢复边界已全部物理执行。
 
-实现契约：[W09-F](../minecraft-gateway/gateway-execution-command-contract.md)，[English](../../adr/0036-deliver-game-reductions-through-durable-gateway-commands.md)。不放宽ADR-0006，长轮询送达本身不等于执行ACK。
+实现契约：[W09-F](../minecraft-gateway/gateway-execution-command-contract.md)。不放宽ADR-0006，长轮询送达本身不等于执行ACK。
 
 2026-10-29本地验证：V41及有界main HTTP／poller／owner-floor／物理关闭回执已实现。后端672、选定BFF95、插件91、前端160unit／16受影响browser及三个隔离native任务零失败／错误／跳过。转服10／96阻止E迟到旧ALLOW，验active物理终止和丢ACK重投。送达／执行前仍pending；生产provider／重启／latestness／全来源响应集成仍分开。

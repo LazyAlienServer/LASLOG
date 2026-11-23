@@ -2,7 +2,7 @@
 
 - 日期：2026-10-13
 - 状态：V18–V19持久失效、新鲜度与版本上界分离、发起checkpoint、签名BFF回调及独立浏览器清理已本地验证；W06轮询、全域删除与游戏执行仍独立
-- 英文：[W06-A](../../web-security/sso-security-fence-contract.md)，依据D1-A/W02/W04/W05恢复与ADR0015/0023/0024
+- 依据：D1-A/W02/W04/W05恢复与ADR0015/0023/0024
 
 后续[W06-B](sso-reconciliation-contract.md)已按用户定100/1000/24h目标实现本地browser/knownsubject周期执行。下文A总数与local调度未完表述保留历史切片边界；当前449/384PG+6Linux及live/game门槛见B。
 

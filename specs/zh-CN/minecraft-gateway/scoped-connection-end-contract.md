@@ -1,6 +1,6 @@
 # T03——服管条件网关END
 
-2026-11-20已批：同平台单exact网关断开，仅owner执行时玩家仍在exact本服才可动作；理由/明确确认/发起login15分钟密码。别处/未知/过时/替换owner不动作，不bulk/ban/绑定/save/SSO。现已授权隔离backend-delivery-plugin源码修改测试，不是部署权限。[English](../../minecraft-gateway/scoped-connection-end-contract.md)。
+2026-11-20已批：同平台单exact网关断开，仅owner执行时玩家仍在exact本服才可动作；理由/明确确认/发起login15分钟密码。别处/未知/过时/替换owner不动作，不bulk/ban/绑定/save/SSO。现已授权隔离backend-delivery-plugin源码修改测试，不是部署权限。
 
 ## 独立协议与人类证明
 
@@ -36,7 +36,7 @@ V70 扩展经验证的 SERVER 抑制事务：待领取操作结为不动作，�
 
 ## 当前验证边界
 
-necessarybackendcompile首lambda多括号红已保修复，后Java21compile过；pluginJava25Kotlin/fixedPprovidercompile过，不改原runtime。首TempBFFlaunchcwd红app/HTTP未到，改后真BFF/PG/Flyway69/machine14checks过：opaqueinspect/currentrole/password、queue不先END、oneshotclaim/noaction保target。D07后来独立sourceclass修有新snapshot，不倒贴旧证据。
+Java 21 后端首次必要编译发现 scoped lambda 括号语法错误，保留失败后修复；插件 Java 25 Kotlin／固定 P provider 编译通过，核验确切固定 P／OriginalLimbo 输入，未复制原运行环境。临时 BFF／PG 首次启动因工作目录错误失败，保留 app／HTTP `NOT_REACHED`。修正后，真实 BFF／Flyway 69／PG／machine 通过 14 项检查，包括 opaque inspect、当前授权及密码、入队不先 END、一次性 claim 与不动作时保留目标。随后 D07 的独立来源修复使用自己的快照，不倒算作本轮证据。
 
 TempactualCoordinator owner使用明确channel/backend doubles，非真实nativeclient。samearrivalclose/lostreply过；初始ABA/alias因fixture过早shutdownservice撤为不充分，修后显式A→B→A均CONNECTED，再证旧claim不伤新arrival、OTHER/UNKNOWN不claim、inflightinvalidate及天然close不报managerperformed。首失败保，未放timeout/guard。下节另记真实physical正例；combined retention/restore另owner，无fullsuite/D17/部署。
 

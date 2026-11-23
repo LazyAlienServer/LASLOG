@@ -1,6 +1,5 @@
 # 可编辑展示字段由 LASLOG 持有
 
-> 对应英文 ADR：[`0027-own-profile-fields-are-laslog-owned.md`](../../adr/0027-own-profile-fields-are-laslog-owned.md)
 
 LASLOG 独立持有可选显示名（64 个 Unicode 码点）、纯文本简介（500 个）、可选上传头像，以及分开保存的私人 QQ。它们不改变不可变 `(issuer,subject)`、可变 SSO 登录名、Minecraft 身份或权限。
 
@@ -14,4 +13,4 @@ LASLOG 独立持有可选显示名（64 个 Unicode 码点）、纯文本简介�
 
 ## 历史 V15 本地证据
 
-[W05-F](../platform/profile-contract.md)V15可选text/time、versionedAPI/currentowner/Nuxteditor。PG/BFF/browser无autoentry/Unicodebounds/sameversion/治理conflict/expiry-auditrollback/strictinput/escapedrender/clear/memorydraft已验；真实SSO-TLS及全domain删除待完，local非部署。
+[W05-F](../platform/profile-contract.md) 在 V15 交付可选文本和时间字段、版本化的本人资料 BFF API 与 Nuxt 编辑器。历史 PostgreSQL、BFF 和浏览器验证涵盖不自动入站、Unicode 边界、同版本写入、治理冲突、到期和审计回滚、严格输入类型、转义展示、清空以及仅在内存保存草稿；不能证明 V71 已验收、真实 SSO／TLS 或生产部署。全领域账号删除未在这一阶段验收。

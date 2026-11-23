@@ -1,6 +1,6 @@
 # T17 LEGACY——平台CLEAR与明确SWITCH
 
-2026-11-20。已批准的是legacy路由治理，**不是管理员管理用户身份绑定CRUD**。现交OFFLINE/PREMIUM绑定变更仍只当前owner自助；mode+UUID独立身份不合并。[English](../../minecraft-gateway/legacy-route-governance-contract.md)。
+2026-11-20。已批准的是legacy路由治理，**不是管理员管理用户身份绑定CRUD**。现交OFFLINE/PREMIUM绑定变更仍只当前owner自助；mode+UUID独立身份不合并。
 
 ## 权限、配置、wire
 
@@ -8,12 +8,12 @@ V65/catalog `t17-legacy-a1`实现既定minecraft.authentication_route.change，�
 
 runtime同时要求onboarding和gateway-login启用及真实OfficialNameProfiles；关闭login不使合法BFF因缺bean启动失败，也不启绕过路由。目录ownerAvailable按真实service，缺owner说明UNAVAILABLE。
 
-- `GET /api/v1/platform/minecraft/legacy-routes/{name}` → `{nameKey,state:"PRESENT"|"ABSENT",mode:"PREMIUM"|"OFFLINE"|null,revision:"head"}`。ASCII1–16/Locale.ROOT规范键，无owner UUID/名字/计数或全局绑定清单。
+- `GET /api/v1/platform/minecraft/legacy-routes/{name}` → `{nameKey,state:"PRESENT"|"ABSENT",mode:"PREMIUM"|"OFFLINE"|null,revision:"<持久 head 的十进制字符串>"}`。ASCII 1–16 字符，按 `Locale.ROOT` 规范化；不披露 owner UUID／名字／计数或全局绑定清单。
 - `POST .../{name}/commands`，一个8–128字符Idempotency-Key，body精确为`{action:"CLEAR"|"SWITCH",mode:null|"PREMIUM"|"OFFLINE",expectedRevision:"n",confirmed:true,reason:"...",impactAcknowledged:true,impact:"ALL_CASE_VARIANTS_FUTURE_LEGACY_LOGINS"}`。reason非空单行≤512码点。CLEAR mode必须null，要求已有route或残留window；SWITCH mode必须明确且仅已有PRESENT route；空无动作拒绝。两者均清残留retry window。
 - 成功200 `{operationRef,nameKey,action,state,mode,revision,changedAt,repeated}`，requestId/data/no-store，无伪ETag/If-Match。CLEAR令后续legacy重新权威查询，不等于切OFFLINE；SWITCH明确未来legacy模式。
 - `GET /api/v1/me/minecraft/legacy-route-operations/{id}`及`.../by-key`（原Idempotency-Key header）仅原actor且当前仍有平台管理权，返回原fact/repeated:false，不要密码。POST同key/body显式重放repeated:true，不因后来修改再执行。不建用户申请、不自动危险POST重放。
 
-错input400 INVALID_REQUEST，旧head409 VERSION_CONFLICT，异key body/过期receipt409 IDEMPOTENCY_CONFLICT，不同当前owner冲突409 IDENTITY_UNAVAILABLE且不泄owner，missing/expired op404，state不符409 STATE_CONFLICT。官方lookup未知/格式错/过期明确拒绝，不当pending或猜模式；认证/SSO/password沿原错误。
+错input400 INVALID_REQUEST，旧head409 VERSION_CONFLICT，异key body/过期receipt409 IDEMPOTENCY_CONFLICT，不同当前owner冲突409 IDENTITY_UNAVAILABLE且不泄owner，missing/expired op404，state不符409 STATE_CONFLICT。官方 lookup 未知、格式错误或过期时按既有 `PROFILE_LOOKUP_UNAVAILABLE`／状态不可用规则拒绝，不当 pending 或猜模式；认证／SSO／密码沿用原错误。
 
 ## 当前owner有界权威核验
 
@@ -46,3 +46,5 @@ head/route/window/preservation、不可变operation、原actor/key receipt及必
 ## 本地实际证据——2026-11-20
 
 当期 D13 运行记录及冻结快照和迁移摘要、fixture 修正、计数与各项结果见本地归档，不作为生产验收。
+
+另见[阶段实现记录](../implementation/minecraft-gateway/history-through-v70.md)中的已执行验证与局限；本节标题保留供历史引用。
