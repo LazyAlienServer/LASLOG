@@ -1,0 +1,79 @@
+name: Backend verification and artifacts
+
+on:
+  pull_request:
+    paths: &backend_paths
+      - '.github/workflows/backend.yml'
+      - 'tools/ci/prepare_sso_sdk.py'
+      - 'tools/ci/verify_backend_reports.py'
+      - 'tools/deletion-ledger/**/*.sql'
+      - 'back-end/laslog-server/**'
+      - '!back-end/laslog-server/**/*.md'
+  push:
+    paths: *backend_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Verify and extract the reviewed SDK
+        env:
+          SDK_URL: ${{ vars.LASLOG_SSO_SDK_URL }}
+        run: |
+          if [[ -z "$SDK_URL" ]]; then
+            echo '::error::Missing reviewed SDK input: repository variable LASLOG_SSO_SDK_URL must point to the approved exact LASSSO development archive.'
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          url = os.environ['SDK_URL']
+          parts = urlsplit(url)
+          if (parts.scheme != 'https' or not parts.hostname or parts.username is not None
+                  or parts.password is not None or parts.fragment or any(c.isspace() for c in url)):
+              raise SystemExit('LASLOG_SSO_SDK_URL must be a nonsecret HTTPS archive URL without user information or a fragment')
+          PY
+          curl --disable --fail --silent --show-error --globoff --location --max-redirs 5 \
+            --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
+            --max-filesize 80962989 --output "$RUNNER_TEMP/las-sso.zip" -- "$SDK_URL"
+          python tools/ci/prepare_sso_sdk.py "$RUNNER_TEMP/las-sso.zip" "$RUNNER_TEMP/las-sso-maven"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Require a working Docker engine for PostgreSQL tests
+        run: docker info --format '{{.ServerVersion}}'
+      - name: Build once with reviewed SDK and standard tests
+        working-directory: back-end/laslog-server
+        run: ./gradlew clean build --no-daemon --no-build-cache --console=plain "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven"
+      - name: Require executed PostgreSQL tests even if Gradle skipped them
+        if: ${{ always() && !cancelled() }}
+        shell: bash
+        run: python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results | tee "$RUNNER_TEMP/backend-test-summary.txt"
+      - name: Package verified outputs and SHA-256 checksums
+        working-directory: back-end/laslog-server/build/libs
+        run: |
+          mkdir "$RUNNER_TEMP/laslog-backend"
+          for artifact in laslog-server-0.1.0-SNAPSHOT{,-core,-host-tool}.jar; do
+            cp -- "$artifact" "$RUNNER_TEMP/laslog-backend/"
+          done
+          cp -- "$RUNNER_TEMP/backend-test-summary.txt" "$RUNNER_TEMP/laslog-backend/TEST-SUMMARY.txt"
+          cd "$RUNNER_TEMP/laslog-backend"
+          sha256sum -- *.jar > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: laslog-backend-${{ github.sha }}
+          path: ${{ runner.temp }}/laslog-backend/
+          if-no-files-found: error
+          retention-days: 14
