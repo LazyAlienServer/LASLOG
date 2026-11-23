@@ -10,6 +10,16 @@ Open **Session and security** (`/me/security`) and check the displayed SSO accou
 2. On return, recheck password status. The evidence is valid for up to 15 minutes and belongs to the initiating LASLOG login; another browser’s verification does not count. This is verification, not a password change. Use the SSO provider’s own account service to change a password.
 3. Return to the intended task, read its current record again, confirm and submit explicitly. Successful password verification never resumes or submits a pending task. If the evidence is missing or expired, repeat verification in the same login. If the browser session expired or the service restarted, establish a new login first.
 
+## Read or end one of your LASLOG browser logins
+
+1. On `/me/security`, choose **Read my browser logins**. Your current browser appears separately from other usable LASLOG logins. The other list is paged and shows known deadlines, not devices, online presence or ended history.
+2. To end a login, select the exact current or other row, check its reference and version, then explicitly confirm. You do not need a reason or extra password for this action. Ending another login leaves this browser available; reread the inventory to check the updated list.
+3. If the current login ends or its result is uncertain, the page only rechecks this browser’s session; it never retries the end. If another login’s result is uncertain, reread the inventory before deciding whether to explicitly retry the retained original command. A rejected retry need not resolve the original result. Ending one LASLOG login does not end SSO or an established game connection and does not prove remote-token cleanup.
+
+## Read your Minecraft identities
+
+Choose **Read my Minecraft links and account status** to inspect active PREMIUM and OFFLINE identities and this read’s account status. Use **Next page** when offered. A bound identity does not prove current server access or that the player is online; unavailable does not mean no links. This panel does not unlink identities.
+
 ## Confirm a connection started in Minecraft
 
 You need an active [onboarded LASLOG account](../getting-started/join-laslog.md) and a current confirmation link issued for your game connection. Some already-linked connections may be confirmed without a browser step; follow the game’s prompt if it issues a link.
