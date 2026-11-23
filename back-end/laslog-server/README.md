@@ -68,13 +68,17 @@ java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional
 
 ### 原生集成验证
 
-显式运行的原生测试套件需要经审查的插件检出及固定的提供方输入、已生成的静态前端、游戏流程所需的固定 observer／Via／Paper 输入、原生进程所需的 JDK 25、兼容的 Node／Chromium，以及隔离的 Docker 资源。它们不属于标准 `build` 或 `check`。使用 JDK 21，在本目录中执行：
+原生测试不属于标准 `build` 或 `check`。需各自已审的插件检出与固定制品、已生成的静态前端、固定 observer／Via／Paper 输入、JDK 25、兼容 Node／Chromium 及隔离的 Docker 资源。用 JDK 21 从本目录单独指向候选检出，它必须已按插件说明生成固定代理和 `LASVCPlugin-1.0-SNAPSHOT-native-cutover-all.jar`：
 
 ```powershell
-.\gradlew.bat verifyGatewayTransferNativeFlow --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<reviewed-plugin-checkout> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<node-executable> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+.\gradlew.bat verifyGatewayConfiguredEntry --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<native-cutover-checkout> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<node-executable> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
 ```
 
-`-PlaslogTransferNativeMode=positive` 仅运行成功路径诊断。应将客户端实际到达与 Paper 的加入事件分开核查；用完整测试套件验证暂缓下发 `ALLOW` 的保护机制。参见[直接准入契约](../../specs/zh-CN/minecraft-gateway/direct-minecraft-admission-contract.md)和[执行命令契约](../../specs/zh-CN/minecraft-gateway/gateway-execution-command-contract.md)。此夹具不为生产提供方、Paper 等待行为、真实账号或生产转发背书。
+默认请求插件 `tools/w09-login/run_real_transfer.py --matrix configured --mode all` 的七场景；`-PlaslogConfiguredEntryMode=positive` 仅做外部等候后原生选服的诊断。完整采集另需候选插件 JUnit 报告、同一构建的制品及清单；从 LASLOG 根调用 `python tools/gateway/verify_configured_entry.py --plugin-root <native-cutover-checkout>`。到达需要实际客户端和原生证据，不能只看 Paper JOIN；健康的原连接、迟到 ALLOW 和物理执行另有明确条件。
+
+这是验证入口，不是通过记录：一次确切候选的正向场景观察到当前 ALLOW 和服务端到达报告后，Paper 因 unmatched keepalive 断开，客户端未到可用状态。不要将该记录当成 `verifyGatewayConfiguredEntry` 成功，或将旧制品的结果转用于后续候选。
+
+历史重现需分开传 `-PlaslogNativePluginRoot`，不得将所有测试指向候选：`verifyGatewayTransferNativeFlow`／`verifyGatewayNaturalExpiry` 用保留的 `6d575d8b45564e294627aeefefb7bab493aafab0` 插件基线及对应固定产物（原模式 `-PlaslogTransferNativeMode=positive` 仅是历史正向诊断）；`verifyGatewayClosureRecovery` 使用其已审的固定 P／Limbo 恢复夹具；`verifyOfflineReleaseNativeFlow` 使用 T17 已审的 `plugin-offline-native` 检出及输入。候选 runner 仅接受 `configured`，不接受旧 `expiry`／`offline` 或 18 场景 transfer 矩阵；缺固定输入显式报告，不跳过或补造结果。参见[直接准入](../../specs/zh-CN/minecraft-gateway/direct-minecraft-admission-contract.md)和[执行命令](../../specs/zh-CN/minecraft-gateway/gateway-execution-command-contract.md)。固定候选或历史夹具的 758 结果不证明现代客户端、真实账号、生产转发或 keepalive 修复。
 
 ## 私有数据
 

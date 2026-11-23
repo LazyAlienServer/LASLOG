@@ -101,7 +101,11 @@ class GatewayBrowserNativeFlowIntegrationTest {
                     assertThat(jdbc.sql("SELECT count(*) FROM laslog.gateway_execution_commands WHERE gateway_id=:g AND native_handle=:h AND action='FENCE_TARGET' AND outcome IN('PHYSICAL_CLOSED','NATIVE_CLOSED')").param("g",gateway).param("h",handle).query(Long.class).single()).isPositive();
                 }
                 if(Set.of("revoked-after-allow","revoked-active","lost-execution-ack").contains(scenario)){
-                    assertThat(evidence.get("remoteRevocationEnforcedBeforeNativeCommit").booleanValue()).isTrue();
+                    if(configured){
+                        assertThat(result.get("checks").get("activeGameplayPhysicallyClosedBeforeExecutionAck").booleanValue()).isTrue();
+                    }else{
+                        assertThat(evidence.get("remoteRevocationEnforcedBeforeNativeCommit").booleanValue()).isTrue();
+                    }
                     // Later modes deliberately regrant independent sources for the same human.
                     // Assert the exact source that caused this command,not today's whole union.
                     assertThat(jdbc.sql("SELECT count(*) FROM laslog.gateway_execution_commands x JOIN laslog.whitelist_entitlements e ON x.source_type='ENTITLEMENT' AND x.source_id=e.entitlement_id WHERE x.gateway_id=:g AND x.native_handle=:h AND e.state='ACTIVE'").param("g",gateway).param("h",handle).query(Long.class).single()).isZero();

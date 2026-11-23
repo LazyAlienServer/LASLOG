@@ -220,7 +220,7 @@ tasks.register<Test>("verifyGatewayNaturalExpiry") {
 }
 tasks.register<Test>("verifyGatewayConfiguredEntry") {
     group = "verification"
-    description = "Verify the normal configured LASVCPlugin entry on the exact separately packaged P provider"
+    description = "Verify the configured LASVCPlugin entry with the pinned native routing candidate"
     dependsOn(compileGatewayBrowserTests, tasks.named("verifySsoStarterDependency"))
     outputs.upToDateWhen { false }
     inputs.file("src/gatewayBrowserTest/resources/browser-native.properties")

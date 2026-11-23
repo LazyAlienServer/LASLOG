@@ -1,13 +1,13 @@
 # 网关连接端点
 
-日期：2026-11-03。[ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)记录已接受模型。替代W09-J手填目标UUID配置，不改变固定P／Limbo／protocol758 provider边界。
+日期：2026-11-03。[ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)记录已接受的发现与绑定模型。原生选服候选沿用此模型；见[配置入口](configured-plugin-entry-contract.md)。
 
 ## 操作流程
 
 1. 在`/manage/servers`建立业务服务器，规则、管理员、白名单及封禁继续独立归属。
 2. 在`/admin/gateways`完成近期密码，填写名称／理由／明确确认登记空网关，把仅首次响应交付的凭据保存到代理启动进程的指定环境变量；登记无需服务器UUID。
-3. 填完整`LASVCPlugin/config/gateway.properties.example`，显式设置`endpoint-interval`，移除全部旧`target.*`。`initial-target`保留为真实VC目标名。安装native-P插件制品并按原契约预配journal。
-4. 启动代理。插件读取`ProxyServer.allServers`，上报名称／地址／端口并周期对账，不虚构或自动绑定业务服务器。
+3. 填写[候选配置入口](configured-plugin-entry-contract.md)要求的设置，包括 `endpoint-interval`、预建保护 journal，移除全部旧 `target.*`、`initial-target` 及 `auto-enter`。Velocity 原生路由负责选择初始目标；安装与固定代理匹配的候选插件。
+4. 启动获准的代理。插件读取 `ProxyServer.allServers`，排除配置的专用等待服，上报游戏端点名称／地址／端口并周期对账，不虚构或自动绑定业务服务器。
 5. 读取网关列表、选择网关、加载端点及可绑定业务服，明确把端点绑定到所需业务服。未绑定／absent端点不准入。刷新／重新登录不重放绑定。
 6. 验浏览器连接确认及逐目标白名单准入，平台管理员不等白名单。绑定变更可能202／pending，须明确检查网关执行状态和真实玩家连接。
 
@@ -42,6 +42,8 @@ V45新增端点清单、身份、不可变最小绑定归因及准入端点key�
 
 插件准入前读／对账端点，另有轮询使已知旧permit失效；实际native claim前核精确name／address／port、当前清单／端点快照、native owner、transfer sequence、expiry及execution floor。发准入前在native owner记录解析业务target，使持有B决定时可fence B并保独立已知A连接；不在native owner线程阻塞网络／DB。远端绑定commit可能先于指令送达，仍诚实202／pending，不是分布式事务或未送达已执行证明。ADR-0037保失联既有gameplay、拒新当前授权工作；成功GET／poll不等身份或可复用game授权。
 
+游戏准入针对 `ServerPreConnectEvent` 结束后的最终注册端点；原生改写 A→B 后不得以 A 的决定连接 B。未绑定或拒绝的 B 不应打开该后端连接，也不影响已建立且健康的 A。
+
 ## 验证与运行边界
 
 最终本地证据：普通后端完整build686项、选定EntryBff107项、插件完整build109项、正常入口native1个JUnit（7场景／104条具名检查），均零error／失败／跳过。前端lint／Stylelint／typecheck／静态生成、166单测及完整171浏览器／HTTP通过，最后登记幂等修改后4项网关浏览器再次通过；已看375px／24px／reduced-motion／键盘截图。普通／native插件及固定SDK的opt-in BFF已重建。source／artifact／XML／secret扫描capture为`back-end/laslog-server/build/gateway-evidence/endpoint-discovery-1793721488687649300/evidence.json`；当前native报告阶段隔离验证记录（历史档案，不随仓分发），native-P插件SHA256为`8b6029b575030ffe32df82112f2e0d6786cc1aa5165a1a0b0d65c7d565303786`。
@@ -50,6 +52,6 @@ V45新增端点清单、身份、不可变最小绑定归因及准入端点key�
 
 真实PG覆盖仅发现／未绑定拒绝、inventory CAS／同清单幂等、坏名／重名、同名重现、端点版本准入／重放、旧UUID绕过拒绝、多端点派生scope、改绑不移动白名单、必需history回滚及V44→V45保凭据／业务scope不造端点。HTTP／BFF保Origin／CSRF／当前admin／password／version；浏览器覆盖明确绑定、pending独立检查、密码拒绝无重放、secret首次交付不storage及375px／24px文本。
 
-正常入口native矩阵现七场景：手动正向、自动正向、无白名单、在线权益撤销、游戏后端不可达、在线端点解绑、持有ALLOW时解绑。实际正常plugin／配置无`target.*`、真实HTTP／PG／生成浏览器／P native／Limbo／Paper及protocol758客户端；SSO身份／绑定设置明确test-only fixture，不冒充真人验收。在线解绑须物理关闭＋ACK；held解绑须重放拒绝且无native permit／Paper到达。固定provider／生产ready边界不变。
+历史正常入口 native 七场景：手动正向、自动正向、无白名单、在线权益撤销、游戏后端不可达、在线端点解绑、持有 ALLOW 时解绑；这是 P／Limbo／Paper／758 与 test-only 身份的固定记录，不是候选结果。候选以外部等候后原生选服及 Limbo 原生初始恢复替换旧的手动／自动入口场景，保留在线解绑物理关闭＋ACK 及 held 解绑拒重放、无 native permit／Paper 到达的要求。
 
 目标本地BFF／proxy加载迁移和制品后UI才可使用；构建和fixture测试未对操作员数据库应用V45。最终检查时旧本地BFF／edge／SSO均未监听，本轮未重启操作员服务。SSO由所属操作员启动后，再以保留外部配置启动新BFF应用V45及HTTPS edge。保留`build/local-sso`私有配置／key，勿clean。本轮不修改／构建／启动SSO，不部署生产、不seed凭据、不Git commit。
