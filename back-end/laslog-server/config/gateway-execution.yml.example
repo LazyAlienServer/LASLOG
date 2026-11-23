@@ -10,6 +10,8 @@ laslog:
       maximum-batch: ${LASLOG_GATEWAY_EXECUTION_MAXIMUM_BATCH}
     # Separate conditional command lane; does not change the old execution-command API.
     # Requires onboarding, gateway service identity, gateway login and the exact native owner.
-    # The provider independently opts in with LASLOG_SCOPED_END_ENABLED=true.
+    # The plugin independently opts in with LASLOG_SCOPED_END_ENABLED=true.
+    # For a configured development pair, run config/gateway-development.ps1
+    # before launching both processes from that PowerShell session.
     scoped-end:
       enabled: ${LASLOG_GATEWAY_SCOPED_END_ENABLED:false}
