@@ -6,10 +6,10 @@ import re
 import shutil
 import time
 import zipfile
-from verify_execution_commands import ROOT, PLUGIN, BACKEND, SECRET, digest, reports
+from verify_execution_commands import ROOT, BACKEND, SECRET, digest, reports
 
 
-def main(path):
+def main(plugin, path):
     value = json.loads(path.read_text())
     assert value['passed'] and value['supportedProductionCommitReady'] is False
     assert not value['browser']['unsafe']
@@ -26,14 +26,14 @@ def main(path):
             assert row['checks']['existingGameplayContinuesDuringLaslogOutage']
             assert row['checks']['newLoginRefusedWhileExistingContinues']
             assert row['checks']['restoredCommunicationExecutesPendingRestriction']
-    assert digest(PLUGIN / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar') == value['coreSha256']
+    assert digest(plugin / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar') == value['coreSha256']
     assert digest(path.parent / 'w09-real-login.jar') == value['isolatedPluginSha256']
     assert '23f613dbb4264197763d3c06590f4bee2a966eddaa72f3d6ed6841f884ac45c0' in json.dumps(value['provenance'])
     for evidence in [path, *path.parent.glob('*/evidence.json'), *path.parent.glob('*/proxy-*.log'), *path.parent.glob('*/closure-journal/*.bin')]:
         assert not SECRET.search(evidence.read_bytes()), 'Secret in evidence: ' + str(evidence)
     suites = {}
     collected = []
-    for label, folder, expected in [('ordinary', BACKEND / 'build/test-results/test', 678), ('selectedBff', BACKEND / 'build/test-results/verifySsoBffRuntime', 104), ('plugin', PLUGIN / 'build/test-results/test', 100), ('recovery', BACKEND / 'build/test-results/verifyGatewayClosureRecovery', 1), ('transfer', BACKEND / 'build/test-results/verifyGatewayTransferNativeFlow', 1), ('confirmation', BACKEND / 'build/test-results/verifyGatewayBrowserNativeFlow', 1), ('nativeLogin', BACKEND / 'build/test-results/verifyGatewayNativeFlow', 1)]:
+    for label, folder, expected in [('ordinary', BACKEND / 'build/test-results/test', 678), ('selectedBff', BACKEND / 'build/test-results/verifySsoBffRuntime', 104), ('plugin', plugin / 'build/test-results/test', 100), ('recovery', BACKEND / 'build/test-results/verifyGatewayClosureRecovery', 1), ('transfer', BACKEND / 'build/test-results/verifyGatewayTransferNativeFlow', 1), ('confirmation', BACKEND / 'build/test-results/verifyGatewayBrowserNativeFlow', 1), ('nativeLogin', BACKEND / 'build/test-results/verifyGatewayNativeFlow', 1)]:
         files, counts = reports(folder)
         assert counts['tests'] == expected, (label, counts)
         suites[label] = counts
@@ -50,20 +50,21 @@ def main(path):
             assert details and all(json.loads(item.read_text())['coreSha256'] == value['coreSha256'] for item in details)
         regressions[task] = dict(report=str(report), sha256=digest(report))
     for suffix in ('', '-all'):
-        with zipfile.ZipFile(PLUGIN / f'build/libs/LASVCPlugin-1.0-SNAPSHOT{suffix}.jar') as jar:
+        with zipfile.ZipFile(plugin / f'build/libs/LASVCPlugin-1.0-SNAPSHOT{suffix}.jar') as jar:
             assert 'com/LZAlien/lASVCPlugin/gateway/login/NativeClosureJournal.class' in jar.namelist()
             assert not any(name.startswith(('com/las/w09', 'com/LZAlien/lASVCPlugin/w08login/', 'net/elytrium/')) for name in jar.namelist())
     sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'build.gradle.kts', BACKEND / 'src/main/resources/db/migration/V43__durable_native_physical_closure.sql', BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java', BACKEND / 'src/test/java/org/las/log/gateway/login/GatewayLoginIntegrationTest.java', BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java', BACKEND / 'src/main/java/org/las/log/config/GatewaySecurityConfiguration.java', BACKEND / 'src/main/resources/mybatis/gateway/GatewayLoginMapper.xml', BACKEND / 'src/main/resources/mybatis/gateway/GatewayExecutionMapper.xml']
     sources.extend(BACKEND.glob('src/main/java/org/las/log/gateway/login/**/*.java'))
-    sources.extend(PLUGIN.glob('src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
-    sources.extend(PLUGIN.glob('src/test/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
-    sources.extend(PLUGIN.glob('src/w08LoginAdapter/**/*.java'))
-    sources.extend(PLUGIN.glob('tools/w09-login/*.*'))
+    sources.extend(plugin.glob('src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
+    sources.extend(plugin.glob('src/test/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
+    sources.extend(plugin.glob('src/w08LoginAdapter/**/*.java'))
+    sources.extend(plugin.glob('tools/w09-login/*.*'))
     output = BACKEND / 'build/gateway-evidence' / ('w09-h-closure-' + str(time.time_ns()))
     output.mkdir(parents=True)
     hashes = {}
     for source in sorted(set(sources)):
-        name = source.relative_to(ROOT.parent).as_posix(); hashes[name] = digest(source)
+        name = (pathlib.Path('LASVCPlugin') / source.relative_to(plugin) if source.is_relative_to(plugin)
+                else source.relative_to(ROOT.parent)).as_posix(); hashes[name] = digest(source)
         destination = output / 'sources' / name; destination.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(source, destination)
     for label, source in collected:
         destination = output / 'reports' / label / source.name; destination.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(source, destination)
@@ -73,4 +74,8 @@ def main(path):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__); parser.add_argument('--native-evidence', type=pathlib.Path, required=True); main(parser.parse_args().native_evidence)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plugin-root', type=pathlib.Path, required=True)
+    parser.add_argument('--native-evidence', type=pathlib.Path, required=True)
+    args = parser.parse_args()
+    main(args.plugin_root.resolve(strict=True), args.native_evidence)

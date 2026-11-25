@@ -1,12 +1,12 @@
 # 网关连接端点
 
-日期：2026-11-03。[ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)记录已接受的发现与绑定模型。原生选服候选沿用此模型；见[配置入口](configured-plugin-entry-contract.md)。
+日期：2026-11-03。[ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md)记录已接受的发现与绑定模型；原版 Velocity 与历史原生候选共用此模型。
 
 ## 操作流程
 
 1. 在`/manage/servers`建立业务服务器，规则、管理员、白名单及封禁继续独立归属。
 2. 在`/admin/gateways`完成近期密码，填写名称／理由／明确确认登记空网关，把仅首次响应交付的凭据保存到代理启动进程的指定环境变量；登记无需服务器UUID。
-3. 填写[候选配置入口](configured-plugin-entry-contract.md)要求的设置，包括 `endpoint-interval`、预建保护 journal，移除全部旧 `target.*`、`initial-target` 及 `auto-enter`。Velocity 原生路由负责选择初始目标；安装与固定代理匹配的候选插件。
+3. 按[当前插件配置](../../../docs/zh-CN/gateway/register-and-bind.md)填写设置，包括 `endpoint-interval`、预建保护 journal，移除全部旧 `target.*`、`initial-target` 及 `auto-enter`。Velocity 原生路由负责选择初始目标。
 4. 启动获准的代理。插件读取 `ProxyServer.allServers`，排除配置的专用等待服，上报游戏端点名称／地址／端口并周期对账，不虚构或自动绑定业务服务器。
 5. 读取网关列表、选择网关、加载端点及可绑定业务服，明确把端点绑定到所需业务服。未绑定／absent端点不准入。刷新／重新登录不重放绑定。
 6. 验浏览器连接确认及逐目标白名单准入，平台管理员不等白名单。绑定变更可能202／pending，须明确检查网关执行状态和真实玩家连接。

@@ -7,14 +7,14 @@ LAS LOG 内的变更需要当前平台管理员；插件、秘密及存储由代
 1. 在 `/manage/servers` 创建或找到目标启用业务服务器，另行核对规则、白名单与封禁策略。开启白名单申请入口需要已发布的规则，也是独立操作；暂停入口会阻止新申请，本身不会结束正在进行的游戏。见[服务器管理](../servers/manage-servers.md)。
 2. 在**网关管理**（`/admin/gateways`）到 SSO 完成近期密码验证，再填写网关名称、原因并明确确认提交。此时登记的是空网关，无需服务器 UUID 或手工目标映射。
 3. 立即安全保存一次性交付的服务凭据。通过运维管理的秘密存储将其放入代理进程的指定环境变量；不要写入配置文件、聊天或日志。刷新或重放不能恢复秘密。登记响应不确定时先读取列表，不要直接再登记一个网关。
-4. 按候选插件的配置示例准备 `plugins/lasvcplugin/gateway.properties`：若获准使用固定候选，设置 `provider=velocity-native-cutover-snapshot16`、`login-ingress=direct`，并填写网关 HTTPS API 根路径、第一方确认来源、凭据环境变量名、明确的 `endpoint-interval` 及所需容量和时限。候选不读取 `target.*`、`initial-target` 或 `auto-enter`；初始选服由 `velocity.toml` 和 Velocity 原生事件决定。启动前准备受保护的日志目录；不要为了启动而重置损坏的日志。
+4. 安装官方 Velocity 4.1.0 build 22、固定 LimboAPI 和 `LASVCPlugin-1.0-SNAPSHOT-stock-all.jar`，不安装其他代理插件。按 LASVCPlugin 配置样例填写 `plugins/lasvcplugin/gateway.properties`：`provider=velocity-stock-4.1.0`、`login-ingress=direct`、网关 HTTPS API 根路径、第一方确认来源、凭据环境变量名、`endpoint-interval` 及明确时限和容量。预建受保护的 journal；不因启动失败重置。LimboAPI 的 `main.pre-limbo-profile-request-plugins` 包含 `lasvcplugin`，不设置外部 `waiting-server`、`target.*`、`initial-target` 或 `auto-enter`。
 5. 启动已配置的代理。插件会上报实际 Velocity 目标名称及连接地址。回到 `/admin/gateways` 读取列表，检查指定网关，再读取端点和可绑定服务器。发现过程不会自动创建业务服务器或建立绑定。
 
 ## 绑定并验证
 
 选择已发现的端点和目标启用服务器，填写原因并明确确认绑定。回读绑定，检查目标及上报的存在状态。每个端点至多绑定一个业务服务器，同一业务服务器可绑定多个端点。Velocity 名称变更会产生新的未绑定端点。缺席端点可保留旧绑定，但不能用于准入；已上报存在不表示实际可达。需要解绑时明确操作；如变更仍待处理，分别检查执行状态和玩家实际结果。
 
-验证可用访问时，分别观察当前连接的浏览器确认、对最终目的端点的准入，以及客户端实际到达。配置专用 `waiting-server` 时，确认后仍留在等候服，再用原生 `/server <服务器>`（按 Velocity 权限）或原生菜单／插件路径选服；不配置时，Limbo 确认后恢复已选定的原生首次路由。已配置却无效或不可达的等候服不会换到 Limbo 或游戏服。确认、发现及绑定都不授准入；平台管理员角色不等于白名单。另见[账号安全与 Minecraft](../account/security-and-minecraft.md)。
+验证时分别观察浏览器确认、对所选端点的准入和客户端实际可交互。玩家在 Limbo 明确确认后，同一连接恢复 Velocity 原先选中的游戏路由；后续 `/server <服务器>` 仍受代理命令权限和当前目标白名单约束。确认、发现及绑定都不授准入；平台管理员角色不等于白名单。另见[账号安全与 Minecraft](../account/security-and-minecraft.md)。
 
 ## 轮换凭据或终态撤销网关
 
@@ -29,9 +29,7 @@ LAS LOG 内的变更需要当前平台管理员；插件、秘密及存储由代
 - **拒绝绑定或版本过期：** 重新读取端点和服务器，核对端点存在、服务器启用、当前权限及密码证据；再次明确确认后才提交。
 - **已绑定却无法进入：** 分别检查浏览器确认、目标映射、当前准入与实际转服。检查指定连接，不要只看网关列表。见[管理游戏连接](manage-game-connections.md)。
 
-**候选边界：** 只安装与补丁代理匹配的 `LASVCPlugin-1.0-SNAPSHOT-native-cutover-all.jar`。普通制品没有原生提供方。`direct` 要求 Velocity 是原始握手及 Login Start 的入口；不支持前置 Minecraft 代理／翻译或 HAProxy PROXY 协议。Paper 端 Via 处于入口之后，不证明其他版本能完成等候及转服。历史固定 1.18.2／758 结果和候选的隔离结果均不认证标准 Velocity、生产转发、真人账号或真实 SSO。
-
-**验证未完成：** 已观察到的候选外部等候正向演练在当前 ALLOW 和服务端到达报告之后因 Paper unmatched keepalive 断开，客户端可用性未通过；不能据此推广到其他版本或投入运行。
+**原版边界：** `direct` 要求 Velocity 是原始握手及 Login Start 的入口；不用前置 Minecraft 代理、入站翻译或 HAProxy PROXY 协议。准入在受控插件组合的 `ServerPreConnectEvent` 上检查所选端点，没有补丁版的 socket 前内部检查。不要在此拓扑启用服管限定范围 END 或来源上报。可重复的 [隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)覆盖固定 1.18.2 客户端与指定 Paper/Via；不证明真人 SSO、正版会话、所有客户端版本或生产部署。
 
 ## 相关契约
 

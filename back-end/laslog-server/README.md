@@ -64,11 +64,21 @@ java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional
 
 [ADR-0025](../../specs/zh-CN/adr/0025-use-plain-mybatis-for-domain-persistence.md) 选择原生 MyBatis，不采用 MyBatis-Plus 或 jOOQ。既有的专项 JDBC、显式 PostgreSQL 原生类型，以及由 Spring 管理的单一事务仍然受支持。映射器、缓存和授权规则见[持久化契约](../../specs/zh-CN/engineering/persistence-contract.md)。
 
+### 官方 Velocity 隔离联调
+
+从隔离 LASVCPlugin 检出按 `docs/zh-CN/verification/laslog-integration.md` 构建 `stockProviderJar` 和 `paperObserverJar`、安装锁定的协议客户端并准备固定 Paper／Velocity／Via／LimboAPI 输入。在本仓隔离检出生成静态前端并安装兼容 Chromium；使用 JDK 21、Docker、已审 SDK 与 JDK 25 代理：
+
+```powershell
+.\gradlew.bat verifyGatewayStockFlow --offline --no-daemon --console=plain -PlaslogStockPluginRoot=<stock-plugin-checkout> -PlaslogStockJavaHome=<jdk25> -PlaslogBrowserNode=<node-executable> -PlaslogStockPluginSha256=<stock-all-sha256> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+```
+
+任务使用一次性 PostgreSQL 和回环服务，验证真实 Chromium 明确确认、同一游戏连接进 A、未授权时拒 B 且 A 仍可交互、授权后转 B、退出后记录精确物理关闭。结果位于 `build/gateway-stock-*/stock-flow-result.json`。测试身份及白名单由夹具提供；不启动真实 SSO、不验证正版会话或生产环境，也不会替换旧运维目录。
+
 <a name="native-integration-verification"></a>
 
 ### 原生集成验证
 
-原生测试不属于标准 `build` 或 `check`。需各自已审的插件检出与固定制品、已生成的静态前端、固定 observer／Via／Paper 输入、JDK 25、兼容 Node／Chromium 及隔离的 Docker 资源。用 JDK 21 从本目录单独指向候选检出，它必须已按插件说明生成固定代理和 `LASVCPlugin-1.0-SNAPSHOT-native-cutover-all.jar`：
+历史原生测试不属于标准 `build` 或 `check`。需各自已审的插件检出与固定制品、已生成的静态前端、固定 observer／Via／Paper 输入、JDK 25、兼容 Node／Chromium 及隔离的 Docker 资源。重现补丁 Velocity 的原生选服候选时，`<native-cutover-checkout>` 指向保留的 LASVCPlugin `9ec1b5d8716f2c4108304cdca16d3bb913cebe99` 检出，不使用当前官方 Velocity 插件检出。该检出必须已按当时的插件说明生成固定代理和 `LASVCPlugin-1.0-SNAPSHOT-native-cutover-all.jar`；用 JDK 21 从本目录运行：
 
 ```powershell
 .\gradlew.bat verifyGatewayConfiguredEntry --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<native-cutover-checkout> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<node-executable> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
@@ -79,6 +89,8 @@ java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional
 这是验证入口，不是通过记录：一次确切候选的正向场景观察到当前 ALLOW 和服务端到达报告后，Paper 因 unmatched keepalive 断开，客户端未到可用状态。不要将该记录当成 `verifyGatewayConfiguredEntry` 成功，或将旧制品的结果转用于后续候选。
 
 历史重现需分开传 `-PlaslogNativePluginRoot`，不得将所有测试指向候选：`verifyGatewayTransferNativeFlow`／`verifyGatewayNaturalExpiry` 用保留的 `6d575d8b45564e294627aeefefb7bab493aafab0` 插件基线及对应固定产物（原模式 `-PlaslogTransferNativeMode=positive` 仅是历史正向诊断）；`verifyGatewayClosureRecovery` 使用其已审的固定 P／Limbo 恢复夹具；`verifyOfflineReleaseNativeFlow` 使用 T17 已审的 `plugin-offline-native` 检出及输入。候选 runner 仅接受 `configured`，不接受旧 `expiry`／`offline` 或 18 场景 transfer 矩阵；缺固定输入显式报告，不跳过或补造结果。参见[直接准入](../../specs/zh-CN/minecraft-gateway/direct-minecraft-admission-contract.md)和[执行命令](../../specs/zh-CN/minecraft-gateway/gateway-execution-command-contract.md)。固定候选或历史夹具的 758 结果不证明现代客户端、真实账号、生产转发或 keepalive 修复。
+
+历史证据采集器从 LASLOG 根运行，必须用 `--plugin-root` 指定对应阶段已审的插件检出，不会查找相邻仓库。`verify_natural_expiry.py` 使用上述 `6d575d8` 检出；`verify_endpoint_discovery.py` 使用端点发现阶段的旧 P／Limbo 检出及 `auto-positive`／`-native-p-all.jar` 证据，不使用 `9ec1b5d` 候选。`verify_browser_native_confirmation.py`、`verify_paper_transfer.py`、`verify_execution_commands.py`、`verify_game_reduction_sources.py`、`verify_native_closure_recovery.py` 还需 `--native-evidence` 指向对应阶段的报告；各阶段仅使用与报告匹配的源码、JUnit 记录及制品，不用后来的构建替换。
 
 ## 私有数据
 

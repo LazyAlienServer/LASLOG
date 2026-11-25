@@ -31,7 +31,7 @@
 
 [开发脚本](../../../back-end/laslog-server/config/gateway-development.ps1)不会启动进程。它仅在变量未设置时给后端 `LASLOG_GATEWAY_SCOPED_END_ENABLED` 和插件 `LASLOG_SCOPED_END_ENABLED` 设置默认值；可在调用前分别将任一设置为 `false`。把两个已配置的开发进程都作为同一 Shell 的子进程启动。后端还需参照[网关执行样例](../../../back-end/laslog-server/config/gateway-execution.yml.example)审查外置 YAML，由正常 Spring 配置导入或 `--spring.config.additional-location` 加载。插件仍需要自身已审配置、网关凭据和匹配提供者。它不设置来源上报、代理或全局执行默认值，也不启用生产环境。
 
-批准的开发会话之外，未验证确切原生所有者支持独立领取和回执前保持关闭，不得转至全局 END。未证明来源和监听信任前，[来源上报](../../../back-end/laslog-server/config/minecraft-source.yml.example)独立保持关闭。设置这些开关不会验证物理断开。首次设置见[网关登记](../gateway/register-and-bind.md)。固定直连候选不接受 HAProxy PROXY 协议或前置 Minecraft 翻译；进入游戏 Paper 不等于外部等候、现代协议或生产部署已验收。
+以上开关只适用于获批的历史原生开发会话；**不要为官方 Velocity 拓扑运行此脚本**。原版不启用限定范围 END 或来源上报，也不能降级为全局 END。新隔离原版环境见[网关登记](../gateway/register-and-bind.md)，不接受 HAProxy PROXY 协议或入站 Minecraft 翻译；进入游戏 Paper 不证明外部等候、现代协议或生产部署已验收。
 
 ## 排查就绪、状态和时钟故障
 

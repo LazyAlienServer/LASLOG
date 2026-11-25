@@ -10,7 +10,6 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PLUGIN = ROOT.parent / 'LASVCPlugin'
 BACKEND = ROOT / 'back-end/laslog-server'
 MODES = {'positive', 'denied', 'revoked-before-request', 'backend-unavailable', 'close-allow', 'expired-allow', 'superseded-allow', 'revoked-after-allow', 'revoked-active', 'lost-execution-ack'}
 SECRET = re.compile(rb'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}')
@@ -28,7 +27,7 @@ def reports(folder):
     return rows, counts
 
 
-def main(path):
+def main(plugin, path):
     value = json.loads(path.read_text())
     assert value['passed'] is True and value['supportedProductionCommitReady'] is False
     assert value['remoteRevocationEnforcedBeforeNativeCommit'] is True
@@ -46,7 +45,7 @@ def main(path):
             assert row['checks']['activeGameplayPhysicallyClosedBeforeExecutionAck'] is True
         if row['mode'] == 'lost-execution-ack':
             assert row['checks']['lostAckReplayedSameImmutableReceipt'] is True
-    assert digest(PLUGIN / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar') == value['coreSha256']
+    assert digest(plugin / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar') == value['coreSha256']
     assert digest(path.parent / 'w09-real-login.jar') == value['isolatedPluginSha256']
     assert '23f613dbb4264197763d3c06590f4bee2a966eddaa72f3d6ed6841f884ac45c0' in json.dumps(value['provenance'])
     for evidence in [path, *path.parent.glob('*/evidence.json'), *path.parent.glob('*/proxy-output.log'), path.parent / 'paper/paper-output.log']:
@@ -56,7 +55,7 @@ def main(path):
     for label, folder, minimum in [
         ('backendOrdinary', BACKEND / 'build/test-results/test', 672),
         ('selectedEntryBff', BACKEND / 'build/test-results/verifySsoBffRuntime', 95),
-        ('plugin', PLUGIN / 'build/test-results/test', 91),
+        ('plugin', plugin / 'build/test-results/test', 91),
         ('transfer', BACKEND / 'build/test-results/verifyGatewayTransferNativeFlow', 1),
         ('confirmation', BACKEND / 'build/test-results/verifyGatewayBrowserNativeFlow', 1),
         ('nativeLogin', BACKEND / 'build/test-results/verifyGatewayNativeFlow', 1),
@@ -66,7 +65,7 @@ def main(path):
         suites[label] = counts
         all_reports.extend((label, row) for row in rows)
     for suffix in ('', '-all'):
-        with zipfile.ZipFile(PLUGIN / f'build/libs/LASVCPlugin-1.0-SNAPSHOT{suffix}.jar') as jar:
+        with zipfile.ZipFile(plugin / f'build/libs/LASVCPlugin-1.0-SNAPSHOT{suffix}.jar') as jar:
             assert 'com/LZAlien/lASVCPlugin/gateway/login/GatewayExecutionPoller.class' in jar.namelist()
             assert not any(name.startswith(('com/las/w09', 'com/LZAlien/lASVCPlugin/w08login/', 'net/elytrium/', 'com/LZAlien/lASVCPlugin/gateway/login/JoinPass')) for name in jar.namelist())
     output = BACKEND / 'build/gateway-evidence' / ('w09-f-execution-' + str(time.time_ns()))
@@ -74,14 +73,15 @@ def main(path):
     sources = [pathlib.Path(__file__), BACKEND / 'src/main/resources/db/migration/V41__gateway_execution_commands.sql', BACKEND / 'src/main/java/org/las/log/gateway/GatewayCredentialFilter.java', BACKEND / 'src/main/java/org/las/log/config/GatewayExecutionConfiguration.java', BACKEND / 'src/main/java/org/las/log/config/GatewaySecurityConfiguration.java', BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java', BACKEND / 'src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', BACKEND / 'src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java', BACKEND / 'src/main/java/org/las/log/server/EntitlementGovernanceService.java', BACKEND / 'src/main/java/org/las/log/server/infrastructure/EntitlementGovernanceMapper.java', BACKEND / 'src/main/resources/mybatis/server/EntitlementGovernanceMapper.xml', BACKEND / 'src/gatewayBrowserTest/resources/browser-native.properties', BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java']
     for pattern in ('src/main/java/org/las/log/gateway/execution/**/*.java', 'src/main/java/org/las/log/gateway/admission/**/*.java', 'src/main/resources/mybatis/gateway/GatewayExecutionMapper.xml', 'src/main/resources/mybatis/gateway/GatewayAdmissionMapper.xml'):
         sources.extend(BACKEND.glob(pattern))
-    sources.extend(PLUGIN.glob('src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
-    sources.extend(PLUGIN.glob('src/test/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
-    sources.extend(PLUGIN.glob('tools/w09-login/*.*'))
-    sources.extend([PLUGIN / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/AdmissionResult.kt', PLUGIN / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/LasLogAdmissionClient.kt', BACKEND / 'src/main/java/org/las/log/server/WhitelistEntitlementLifecycle.java', BACKEND / 'src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java', BACKEND / 'config/gateway-execution.yml.example'])
-    sources.extend([PLUGIN / 'src/w08LoginAdapter/java/com/LZAlien/lASVCPlugin/w08login/NativeLoginAdapter.java', ROOT / 'front-end/app/utils/entitlement-governance.ts', ROOT / 'front-end/app/components/EntitlementExecutionState.vue', ROOT / 'front-end/app/components/EntitlementGovernancePanel.vue', ROOT / 'front-end/app/components/OwnEntitlementPanel.vue', ROOT / 'front-end/tests/unit/entitlement-governance.spec.ts', ROOT / 'front-end/tests/browser/entitlement-governance.spec.ts'])
+    sources.extend(plugin.glob('src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
+    sources.extend(plugin.glob('src/test/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'))
+    sources.extend(plugin.glob('tools/w09-login/*.*'))
+    sources.extend([plugin / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/AdmissionResult.kt', plugin / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/LasLogAdmissionClient.kt', BACKEND / 'src/main/java/org/las/log/server/WhitelistEntitlementLifecycle.java', BACKEND / 'src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java', BACKEND / 'config/gateway-execution.yml.example'])
+    sources.extend([plugin / 'src/w08LoginAdapter/java/com/LZAlien/lASVCPlugin/w08login/NativeLoginAdapter.java', ROOT / 'front-end/app/utils/entitlement-governance.ts', ROOT / 'front-end/app/components/EntitlementExecutionState.vue', ROOT / 'front-end/app/components/EntitlementGovernancePanel.vue', ROOT / 'front-end/app/components/OwnEntitlementPanel.vue', ROOT / 'front-end/tests/unit/entitlement-governance.spec.ts', ROOT / 'front-end/tests/browser/entitlement-governance.spec.ts'])
     hashes = {}
     for source in sorted(set(sources)):
-        name = source.relative_to(ROOT.parent).as_posix()
+        name = (pathlib.Path('LASVCPlugin') / source.relative_to(plugin) if source.is_relative_to(plugin)
+                else source.relative_to(ROOT.parent)).as_posix()
         hashes[name] = digest(source)
         destination = output / 'sources' / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -98,5 +98,7 @@ def main(path):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plugin-root', type=pathlib.Path, required=True)
     parser.add_argument('--native-evidence', type=pathlib.Path, required=True)
-    main(parser.parse_args().native_evidence)
+    args = parser.parse_args()
+    main(args.plugin_root.resolve(strict=True), args.native_evidence)

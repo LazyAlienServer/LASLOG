@@ -1,6 +1,6 @@
-# LASVCPlugin 配置入口与原生选服候选
+# LASVCPlugin 历史原生选服候选
 
-本页记录固定补丁 Velocity 的原生选服候选，不是部署批准。此前 W09-J 的 P／Limbo 758 及后续 P1 实验见[历史记录](../implementation/minecraft-gateway/history-through-v70.md)。端点仍按 [ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md) 自动发现、明确绑定；不改后端业务 API 或 SSO。
+本页是固定补丁 Velocity 的历史实现及回放说明，不是当前部署指引。当前源码和原版 Velocity 配置见[登记网关并绑定端点](../../../docs/zh-CN/gateway/register-and-bind.md)。此前 W09-J 的 P／Limbo 758 及后续 P1 实验见[历史记录](../implementation/minecraft-gateway/history-through-v70.md)。两条路线均沿用 [ADR-0038](../adr/0038-discover-gateway-endpoints-and-bind-business-servers.md) 的自动发现和明确绑定，不改后端业务 API 或 SSO。
 - 前置[F](gateway-execution-command-contract.md)、[H](native-closure-recovery-contract.md)、[I](natural-expiry-contract.md)。
 
 ## 1. 入口与制品
@@ -46,6 +46,8 @@ retry 显式复用原 challenge operation；replace 按既有 core 契约用新 
 正常日志仅固定操作kind、opaque handle及固定非secret状态白名单，不带name／click URL／凭据／response body／配置value。启动失败用固定诊断，不输出可能携带输入的异常payload。
 
 ## 4. 隔离验证入口与历史边界
+
+重现此历史候选使用保留的 LASVCPlugin `9ec1b5d8716f2c4108304cdca16d3bb913cebe99` 检出及本页的固定制品对，不使用当前官方 Velocity 插件检出。
 
 候选正常入口使用 `verifyGatewayConfiguredEntry`，向插件 `tools/w09-login/run_real_transfer.py` 传 `--matrix configured`。完整矩阵包括外部等候后原生选服、Limbo 恢复原生初始路由、无白名单、在线权益撤销、游戏服不可达、在线端点解绑、持有 ALLOW 时解绑。`-PlaslogConfiguredEntryMode=positive` 只检查外部等候的正向情形，不替代七场景；客户端当前固定 1.18.2／758。参见[后端验证说明](../../../back-end/laslog-server/README.md#native-integration-verification)。
 

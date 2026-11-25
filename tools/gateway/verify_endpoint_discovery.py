@@ -1,19 +1,20 @@
 """Capture endpoint discovery/binding tests and exact configured-native artifact provenance."""
+import argparse
 import json
 import pathlib
 import re
 import shutil
 import time
 import zipfile
-from verify_execution_commands import ROOT, PLUGIN, BACKEND, SECRET, digest, reports
+from verify_execution_commands import ROOT, BACKEND, SECRET, digest, reports
 
 
-def main():
+def main(plugin):
     suites = {}
     source_reports = []
     for label, folder in [('backend', BACKEND / 'build/test-results/test'),
                           ('entry-bff', BACKEND / 'build/test-results/verifySsoBffRuntime'),
-                          ('plugin', PLUGIN / 'build/test-results/test'),
+                          ('plugin', plugin / 'build/test-results/test'),
                           ('configured-native', BACKEND / 'build/test-results/verifyGatewayConfiguredEntry')]:
         xmls, counts = reports(folder)
         suites[label] = counts
@@ -35,7 +36,7 @@ def main():
         assert not SECRET.search(config.read_bytes())
     artifacts = {}
     for classifier in ('', '-all', '-native-p-all'):
-        path = PLUGIN / f'build/libs/LASVCPlugin-1.0-SNAPSHOT{classifier}.jar'
+        path = plugin / f'build/libs/LASVCPlugin-1.0-SNAPSHOT{classifier}.jar'
         with zipfile.ZipFile(path) as jar:
             assert json.loads(jar.read('velocity-plugin.json'))['id'] == 'lasvcplugin'
             assert 'com/LZAlien/lASVCPlugin/gateway/runtime/GatewayEndpointDiscovery.class' in jar.namelist()
@@ -55,17 +56,18 @@ def main():
                BACKEND / 'src/main/java/org/las/log/gateway/admission/GatewayAdmissionService.java',
                BACKEND / 'src/ssoRuntime/java/org/las/log/gateway/GatewayEndpointManagement.java',
                BACKEND / 'src/main/resources/mybatis/gateway/GatewayEndpointMapper.xml',
-               PLUGIN / 'config/gateway.properties.example', PLUGIN / 'tools/w09-login/run_real_transfer.py',
+               plugin / 'config/gateway.properties.example', plugin / 'tools/w09-login/run_real_transfer.py',
                ROOT / 'front-end/app/components/GatewayEndpointPanel.vue', ROOT / 'front-end/app/components/GatewayRegistrationPanel.vue',
                ROOT / 'front-end/app/pages/admin/gateways.vue', ROOT / 'front-end/app/utils/gateways.ts',
                ROOT / 'front-end/tests/browser/gateway-endpoints.spec.ts', pathlib.Path(__file__)]
-    sources += list((PLUGIN / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/runtime').glob('*.kt'))
-    sources += list((PLUGIN / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login').glob('*.kt'))
+    sources += list((plugin / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/runtime').glob('*.kt'))
+    sources += list((plugin / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login').glob('*.kt'))
     output = BACKEND / 'build/gateway-evidence' / ('endpoint-discovery-' + str(time.time_ns()))
     output.mkdir(parents=True)
     hashes = {}
     for path in sorted(set(sources)):
-        name = path.relative_to(ROOT.parent).as_posix()
+        name = (pathlib.Path('LASVCPlugin') / path.relative_to(plugin) if path.is_relative_to(plugin)
+                else path.relative_to(ROOT.parent)).as_posix()
         hashes[name] = digest(path)
         destination = output / 'sources' / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -86,4 +88,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plugin-root', type=pathlib.Path, required=True)
+    main(parser.parse_args().plugin_root.resolve(strict=True))

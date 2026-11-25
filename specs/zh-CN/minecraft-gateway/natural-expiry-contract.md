@@ -54,12 +54,12 @@ fixture为每个owner使用100ms interval、batch1。来源创建时保存不可
 - source／XML／artifact／secret检查捕获：`back-end/laslog-server/build/gateway-evidence/w09-i-natural-expiry-1793365909320462900/evidence.json`，由`tools/gateway/verify_natural_expiry.py`生成。
 - 既有Testcontainers／Hikari shutdown警告仍记录；最终JUnit通过。固定P SHA23f613db...及原始Limbo013034d未改。
 
-在后端Java21／Docker及已准备当前插件／生成前端／Paper输入、外部Java25／Node／已评审SDK条件下：
+历史重现使用保留的 LASVCPlugin `6d575d8b45564e294627aeefefb7bab493aafab0` 检出及匹配的固定制品，而不是当前插件检出。另需后端 Java 21／Docker、生成前端、固定 Paper 输入、外部 Java 25／Node 及已评审 SDK：
 
 ```powershell
-.\gradlew.bat verifyGatewayNaturalExpiry verifyGatewayTransferNativeFlow --offline --no-daemon --console=plain -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<compatible-node.exe> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+.\gradlew.bat verifyGatewayNaturalExpiry verifyGatewayTransferNativeFlow --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<reviewed-6d575d8-checkout> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<compatible-node.exe> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
 # 两任务成功后，从LASLOG/运行：
-python tools/gateway/verify_natural_expiry.py
+python tools/gateway/verify_natural_expiry.py --plugin-root <reviewed-6d575d8-checkout>
 ```
 
 `-PlaslogNaturalExpiryMode=entitlement-expiry`选窄化复现，最终验收用全部六模式。本地结果完成已测试的调度在线到期边界；生产bootstrap／provider支持、更广真实账号／client兼容性、完整active SSO freshness、独立验证restore latestness继续分开。`supportedProductionCommitReady`仍false。

@@ -233,6 +233,27 @@ tasks.register<Test>("verifyGatewayConfiguredEntry") {
     providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
 }
 
+tasks.register<Test>("verifyGatewayStockFlow") {
+    group = "verification"
+    description = "Verify official Velocity, LimboAPI, LASLOG browser confirmation and Paper A/B in isolation"
+    dependsOn(compileGatewayBrowserTests, tasks.named("verifySsoStarterDependency"))
+    outputs.upToDateWhen { false }
+    inputs.file("src/gatewayBrowserTest/resources/browser-native.properties")
+    testClassesDirs = files(gatewayBrowserTestsOutput)
+    classpath = files(gatewayBrowserTestsOutput, ssoRuntimeOutput, ssoAdaptersOutput, sourceSets.main.get().output,
+        configurations.testRuntimeClasspath, ssoStarterProbe)
+    doFirst {
+        for ((name, property) in mapOf(
+            "laslog.stock.pluginRoot" to "laslogStockPluginRoot",
+            "laslog.stock.javaHome" to "laslogStockJavaHome",
+            "laslog.stock.pluginSha256" to "laslogStockPluginSha256",
+            "laslog.browser.node" to "laslogBrowserNode",
+        )) {
+            systemProperty(name, providers.gradleProperty(property).get())
+        }
+    }
+}
+
 tasks.register<Test>("verifyOfflineReleaseNativeFlow") {
     group = "verification"
     description = "Verify exact OFFLINE owner release, physical native closure and held old-generation rejection"

@@ -6,7 +6,7 @@ import re
 import shutil
 import time
 import xml.etree.ElementTree as ET
-from verify_execution_commands import ROOT, PLUGIN, BACKEND, SECRET, digest, reports
+from verify_execution_commands import ROOT, BACKEND, SECRET, digest, reports
 
 
 MODES = {'entitlement-expiry', 'entitlement-overlap', 'visitor-expiry',
@@ -22,7 +22,7 @@ def native_report(task, prefix):
     return path, json.loads(path.read_text()), files, counts
 
 
-def main():
+def main(plugin):
     path, value, expiry_xml, expiry_counts = native_report('verifyGatewayNaturalExpiry', 'W09_NATURAL_EXPIRY_EVIDENCE ')
     assert value['passed'] and value['supportedProductionCommitReady'] is False
     assert value['paperCleanShutdown'] and value['paperKeepaliveMismatch'] is False
@@ -50,12 +50,12 @@ def main():
         delay = row['expiry']['physicalCloseObservedSecondsAfterLastDeadline']
         assert delay >= 0
         delays[row['mode']] = delay
-    core = digest(PLUGIN / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar')
+    core = digest(plugin / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar')
     assert core == value['coreSha256']
     assert digest(path.parent / 'w09-real-login.jar') == value['isolatedPluginSha256']
     assert '23f613dbb4264197763d3c06590f4bee2a966eddaa72f3d6ed6841f884ac45c0' in json.dumps(value['provenance'])
     for name in ('run_real_transfer.py', 'transfer-client.cjs'):
-        assert digest(path.parent / 'sources/tools/w09-login' / name) == digest(PLUGIN / 'tools/w09-login' / name)
+        assert digest(path.parent / 'sources/tools/w09-login' / name) == digest(plugin / 'tools/w09-login' / name)
     for evidence in [path, *path.parent.glob('*/evidence.json'), *path.parent.glob('*/proxy-output.log'), path.parent / 'paper/paper-output.log']:
         assert not SECRET.search(evidence.read_bytes()), 'Secret in evidence: ' + str(evidence)
     transfer_path, transfer, transfer_xml, transfer_counts = native_report('verifyGatewayTransferNativeFlow', 'W09_TRANSFER_NATIVE_EVIDENCE ')
@@ -80,7 +80,7 @@ def main():
                BACKEND / 'src/ssoRuntime/java/org/las/log/server/WhitelistReviewRuntimeConfiguration.java',
                BACKEND / 'src/ssoRuntime/java/org/las/log/platform/visitor/VisitorRuntimeConfiguration.java',
                BACKEND / 'src/main/resources/db/migration/V41__gateway_execution_commands.sql',
-               PLUGIN / 'tools/w09-login/run_real_transfer.py', PLUGIN / 'tools/w09-login/transfer-client.cjs']
+               plugin / 'tools/w09-login/run_real_transfer.py', plugin / 'tools/w09-login/transfer-client.cjs']
     for pattern in ('src/ssoRuntime/java/org/las/log/server/*Expir*.java',
                     'src/ssoRuntime/java/org/las/log/platform/visitor/VisitorExpiryScheduler.java',
                     'src/ssoRuntimeTest/java/org/las/log/server/*Expir*.java',
@@ -88,7 +88,8 @@ def main():
         sources.extend(BACKEND.glob(pattern))
     hashes = {}
     for source in sorted(set(sources)):
-        name = source.relative_to(ROOT.parent).as_posix()
+        name = (pathlib.Path('LASVCPlugin') / source.relative_to(plugin) if source.is_relative_to(plugin)
+                else source.relative_to(ROOT.parent)).as_posix()
         hashes[name] = digest(source)
         destination = output / 'sources' / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -113,5 +114,6 @@ def main():
 
 
 if __name__ == '__main__':
-    argparse.ArgumentParser(description=__doc__).parse_args()
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plugin-root', type=pathlib.Path, required=True)
+    main(parser.parse_args().plugin_root.resolve(strict=True))

@@ -4,13 +4,13 @@ import json
 import pathlib
 import shutil
 import time
-from verify_execution_commands import ROOT, PLUGIN, BACKEND, SECRET, digest, reports
+from verify_execution_commands import ROOT, BACKEND, SECRET, digest, reports
 
 BASE_MODES = {'positive', 'denied', 'revoked-before-request', 'backend-unavailable', 'close-allow', 'expired-allow', 'superseded-allow', 'revoked-after-allow', 'revoked-active', 'lost-execution-ack'}
 SOURCE_MODES = {'ban-active', 'archive-active', 'demote-active', 'suspend-active', 'scope-active', 'link-active', 'visitor-active', 'sso-active'}
 
 
-def main(path):
+def main(plugin, path):
     value = json.loads(path.read_text())
     assert value['passed'] and value['supportedProductionCommitReady'] is False
     assert value['paperCleanShutdown'] and not value['paperKeepaliveMismatch'] and not value['browser']['unsafe']
@@ -25,7 +25,7 @@ def main(path):
             assert any(event['kind'] == 'EXECUTION_ACKNOWLEDGED' and event['outcome'] == 'PHYSICAL_CLOSED' for event in row['observations'])
         if row['mode'] in {'revoked-after-allow', 'lost-execution-ack'}:
             assert row['checks']['lateOldAllowCannotClaimOrReachPaper']
-    assert digest(PLUGIN / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar') == value['coreSha256']
+    assert digest(plugin / 'build/libs/LASVCPlugin-1.0-SNAPSHOT-all.jar') == value['coreSha256']
     assert digest(path.parent / 'w09-real-login.jar') == value['isolatedPluginSha256']
     assert '23f613dbb4264197763d3c06590f4bee2a966eddaa72f3d6ed6841f884ac45c0' in json.dumps(value['provenance'])
     for evidence in [path, *path.parent.glob('*/evidence.json'), *path.parent.glob('*/proxy-output.log'), path.parent / 'paper/paper-output.log']:
@@ -37,7 +37,7 @@ def main(path):
         assert counts['tests'] == expected, (label, counts)
         suites[label] = counts
         collected.extend((label, item) for item in files)
-    sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'src/main/resources/db/migration/V42__gateway_execution_subject_ownership.sql', BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java', BACKEND / 'src/test/java/org/las/log/gateway/GatewayCredentialsIntegrationTest.java', BACKEND / 'src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java', PLUGIN / 'tools/w09-login/run_real_transfer.py']
+    sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'src/main/resources/db/migration/V42__gateway_execution_subject_ownership.sql', BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java', BACKEND / 'src/test/java/org/las/log/gateway/GatewayCredentialsIntegrationTest.java', BACKEND / 'src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java', plugin / 'tools/w09-login/run_real_transfer.py']
     for pattern in ['src/main/java/org/las/log/gateway/execution/**/*.java', 'src/main/java/org/las/log/gateway/GatewayManagementService.java', 'src/main/java/org/las/log/gateway/infrastructure/GatewayMapper.java', 'src/main/resources/mybatis/gateway/*.xml', 'src/main/java/org/las/log/server/BanService.java', 'src/main/java/org/las/log/server/ServerLifecycleService.java', 'src/main/java/org/las/log/server/infrastructure/*Mapper.java', 'src/main/java/org/las/log/platform/governance/**/*.java', 'src/main/java/org/las/log/platform/visitor/**/*.java', 'src/ssoRuntime/java/org/las/log/gateway/**/*.java', 'src/ssoRuntime/java/org/las/log/server/*Controller.java', 'src/ssoRuntime/java/org/las/log/platform/governance/*Controller.java', 'src/ssoRuntime/java/org/las/log/platform/visitor/*Controller.java', 'src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java']:
         sources.extend(BACKEND.glob(pattern))
     for pattern in ['app/utils/game-execution.ts', 'app/utils/bans.ts', 'app/utils/server-lifecycle.ts', 'app/utils/platform-access.ts', 'app/utils/visitor-assignments.ts', 'app/components/GameExecution*.vue', 'app/components/*Governance.vue', 'app/components/Server*Panel.vue', 'app/components/BanManagementPanel.vue', 'app/components/OwnBanPanel.vue', 'app/components/VisitorAssignmentPanel.vue', 'app/pages/workspace.vue', 'tests/unit/game-execution.spec.ts', 'tests/browser/platform-access.spec.ts', 'tests/browser/server-lifecycle.spec.ts', 'tests/browser/bans.spec.ts', 'tests/browser/visitor-assignments.spec.ts']:
@@ -46,7 +46,8 @@ def main(path):
     output.mkdir(parents=True)
     hashes = {}
     for source in sorted(set(sources)):
-        name = source.relative_to(ROOT.parent).as_posix()
+        name = (pathlib.Path('LASVCPlugin') / source.relative_to(plugin) if source.is_relative_to(plugin)
+                else source.relative_to(ROOT.parent)).as_posix()
         hashes[name] = digest(source)
         destination = output / 'sources' / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -64,5 +65,7 @@ def main(path):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plugin-root', type=pathlib.Path, required=True)
     parser.add_argument('--native-evidence', type=pathlib.Path, required=True)
-    main(parser.parse_args().native_evidence)
+    args = parser.parse_args()
+    main(args.plugin_root.resolve(strict=True), args.native_evidence)
