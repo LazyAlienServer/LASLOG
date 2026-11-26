@@ -95,7 +95,6 @@ laslog.gateway.login.maximum-open-connections=128
 laslog.gateway.login.maintenance-interval=PT5S
 laslog.gateway.login.maintenance-batch=100
 laslog.gateway.binding.enabled=true
-laslog.gateway.binding.confirmation-origin=https://127.0.0.1:3443
 laslog.gateway.binding.active-digest-key-id=local
 laslog.gateway.binding.digest-keys.local={keys['binding']}
 laslog.gateway.binding.minimum-replacement-interval=PT2S

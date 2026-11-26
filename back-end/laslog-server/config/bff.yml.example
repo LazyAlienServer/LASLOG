@@ -33,6 +33,7 @@ laslog:
     max-backoff: ${LASLOG_SSO_RECONCILIATION_MAX_BACKOFF}
   bff:
     enabled: true
+    # Browser-facing HTTPS origin (without a trailing slash); also used to issue Minecraft confirmation links.
     public-origin: ${LASLOG_BFF_PUBLIC_ORIGIN}
     issuer: ${LASLOG_SSO_ISSUER}
     client-id: ${LASLOG_BFF_CLIENT_ID}

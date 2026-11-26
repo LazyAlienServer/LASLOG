@@ -10,6 +10,8 @@ LAS LOG 内的变更需要当前平台管理员；插件、秘密及存储由代
 4. 安装官方 Velocity 4.1.0 build 22、固定 LimboAPI 和 `LASVCPlugin-1.0-SNAPSHOT-stock-all.jar`，不安装其他代理插件。按 LASVCPlugin 配置样例填写 `plugins/lasvcplugin/gateway.properties`：`provider=velocity-stock-4.1.0`、`login-ingress=direct`、网关 HTTPS API 根路径、第一方确认来源、凭据环境变量名、`endpoint-interval` 及明确时限和容量。预建受保护的 journal；不因启动失败重置。LimboAPI 的 `main.pre-limbo-profile-request-plugins` 包含 `lasvcplugin`，不设置外部 `waiting-server`、`target.*`、`initial-target` 或 `auto-enter`。
 5. 启动已配置的代理。插件会上报实际 Velocity 目标名称及连接地址。回到 `/admin/gateways` 读取列表，检查指定网关，再读取端点和可绑定服务器。发现过程不会自动创建业务服务器或建立绑定。
 
+LASLOG 后端只配置一个浏览器入口 `laslog.bff.public-origin`；SSO 回调和 Minecraft 确认链接都使用它。升级后删除后端旧的 `laslog.gateway.binding.confirmation-origin`。Velocity 插件的 `confirmation-origin` 仍需独立配置为同一 HTTPS 来源，用于校验收到的链接。
+
 ## 绑定并验证
 
 选择已发现的端点和目标启用服务器，填写原因并明确确认绑定。回读绑定，检查目标及上报的存在状态。每个端点至多绑定一个业务服务器，同一业务服务器可绑定多个端点。Velocity 名称变更会产生新的未绑定端点。缺席端点可保留旧绑定，但不能用于准入；已上报存在不表示实际可达。需要解绑时明确操作；如变更仍待处理，分别检查执行状态和玩家实际结果。

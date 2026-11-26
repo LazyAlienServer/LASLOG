@@ -89,7 +89,7 @@ class HumanBrowserFlowIntegrationTest {
         properties.add("laslog.server-deletion.enabled",()->true);properties.add("laslog.server-deletion.ledger.id",LEDGER::toString);
         properties.add("laslog.server-deletion.ledger.url",()->base+"independent_suppression");properties.add("laslog.server-deletion.ledger.username",()->"suppression_client");
         properties.add("laslog.server-deletion.ledger.password",()->"isolated-runtime-only");properties.add("laslog.server-deletion.ledger.timeout-seconds",()->2);
-        properties.add("laslog.bff.public-origin",()->ORIGIN);properties.add("laslog.gateway.binding.confirmation-origin",()->ORIGIN);
+        properties.add("laslog.bff.public-origin",()->ORIGIN);
         properties.add("laslog.gateway.login.profile-base-uri",()->"https://profile.invalid/");
         if(Set.of("T22_OPERATIONS","T21_SCHEDULER_AUTH","T21_SAME_STATE_CONTROL","T21_SAME_FACTS_ACCEPTANCE","T21_DIFFERENT_STATE_AFTERFIX").contains(System.getProperty("laslog.human.mode","T01")))properties.add("laslog.sso-reconciliation.enabled",()->true);
         if(controlMode())properties.add("laslog.human.same-state-control",()->true);

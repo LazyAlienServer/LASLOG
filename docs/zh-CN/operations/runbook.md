@@ -19,6 +19,8 @@
 2. 登记实际 HTTPS 来源的 `/login/oauth2/code/las-sso` 与 `/logged-out`。将签名的 `/internal/oidc/backchannel-logout` 路由到已批准可达地址。在同一浏览器来源下操作，保留 OIDC 和 `/api/v1` 路径，不能走 SPA 兜底。裸前端开发来源不是安全 OIDC 入口。
 3. 隔离环境如适用，可用仓内[本地 HTTPS 工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[SSO](../../../tools/gateway/check-local-sso.mjs)与[工作台](../../../tools/gateway/check-local-workspace.mjs)检查仅对已准备且获准的实例运行。初始业务管理员应走[宿主确认治理](../administration/platform-governance.md)，不能从 SSO 声明直接获得或靠植入用户。
 
+LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecraft 确认链接沿用此值，不需另设绑定来源。Velocity 仍在自己的 `gateway.properties` 设置 `confirmation-origin`，以独立校验链接。
+
 **成功：** 确切来源的匿名／保护／表单传输检查通过；另行获准的用户实际验证登录和同次登录的密码流程。**失败时：** 分开调查 OIDC 注册／issuer／转发、身份认证与业务拒绝，仅保留安全关联信息。匿名流程不证明真人登录、密码证据或 Minecraft 准入。
 
 ## 显式在开发会话启用限定范围 END

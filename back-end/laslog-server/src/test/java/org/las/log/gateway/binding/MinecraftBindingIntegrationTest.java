@@ -53,7 +53,7 @@ class MinecraftBindingIntegrationTest {
         gateway=UUID.randomUUID();var secret=credentials.issue(gateway);gateways.insert(new GatewayMapper.Row(gateway,"binding fixture","ACTIVE",0,1,secret.keyId(),secret.digest(),time,time,null));proof=identities.authenticate(secret.token());
         var proofs=new org.las.log.time.GatewayTimeProofs(new org.las.log.time.TimeAuthority(clock,()->Duration.between(time,clock.instant()).toNanos()),proofMapper,tx);proofs.start();
         lifecycle=new GatewayLoginService(login,identities,new OfficialNameProfiles(policy,clock),policy,clock,entry,tx,mapper,proofs);lifecycle.accountAccess(access);
-        binding=new MinecraftBindingService(mapper,login,gateways,identities,lifecycle,new MinecraftBindingProperties(true,java.net.URI.create("https://log.example"),"fixture",keys.tokenKeys(),Duration.ofMillis(1),10));
+        binding=new MinecraftBindingService(mapper,login,gateways,identities,lifecycle,new MinecraftBindingProperties(true,"fixture",keys.tokenKeys(),Duration.ofMillis(1),10),java.net.URI.create("https://log.example"));
         browser=new MinecraftBrowserConfirmation(binding,mapper,lifecycle,entry,access,sessions);
     }
     @Autowired org.las.log.server.infrastructure.ServerMapper servers;

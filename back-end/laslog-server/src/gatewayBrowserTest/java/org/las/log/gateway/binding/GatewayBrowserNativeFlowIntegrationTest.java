@@ -67,7 +67,7 @@ class GatewayBrowserNativeFlowIntegrationTest {
         String schema=Files.readString(Path.of("../../tools/deletion-ledger/schema.sql")).replace(":'ledger_id'","'"+LEDGER+"'").replace(":\"ledger_role\"","\"suppression_client\"");
         try(var c=java.sql.DriverManager.getConnection(base+"independent_suppression",PG.getUsername(),PG.getPassword())){c.createStatement().execute(schema);}
         p.add("laslog.server-deletion.enabled",()->true);p.add("laslog.server-deletion.ledger.id",LEDGER::toString);p.add("laslog.server-deletion.ledger.url",()->base+"independent_suppression");p.add("laslog.server-deletion.ledger.username",()->"suppression_client");p.add("laslog.server-deletion.ledger.password",()->"isolated-runtime-only");p.add("laslog.server-deletion.ledger.timeout-seconds",()->2);
-        p.add("laslog.bff.public-origin",()->ORIGIN);p.add("laslog.gateway.binding.confirmation-origin",()->ORIGIN);p.add("laslog.gateway.login.profile-base-uri",()->"http://127.0.0.1:"+PROFILES.getAddress().getPort()+"/profiles/");
+        p.add("laslog.bff.public-origin",()->ORIGIN);p.add("laslog.gateway.login.profile-base-uri",()->"http://127.0.0.1:"+PROFILES.getAddress().getPort()+"/profiles/");
     }
     @AfterAll static void stop(){PROFILES.stop(0);}
     @LocalServerPort int port;@Autowired GatewayCredentials credentials;@Autowired GatewayMapper gateways;@Autowired JdbcClient jdbc;@Autowired org.las.log.server.infrastructure.ServerMapper servers;

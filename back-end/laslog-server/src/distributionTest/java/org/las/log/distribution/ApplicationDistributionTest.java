@@ -38,7 +38,6 @@ class ApplicationDistributionTest {
         config.setProperty("server.port", "0");
         config.setProperty("server.forward-headers-strategy", "none");
         config.setProperty("laslog.bff.public-origin", "https://distribution.example");
-        config.setProperty("laslog.gateway.binding.confirmation-origin", "https://distribution.example");
         config.setProperty("laslog.gateway.login.profile-base-uri", "https://profile.invalid/");
         config.setProperty("laslog.sso-access.enabled", "true");
         config.setProperty("laslog.sso-access.issuer", "https://auth.example");

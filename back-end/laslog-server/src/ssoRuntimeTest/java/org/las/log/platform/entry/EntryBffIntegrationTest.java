@@ -49,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(classes={LasLogApplication.class,EntryBffIntegrationTest.QueryFixture.class},properties={
         "laslog.gateway.enabled=true","laslog.gateway.active-digest-key-id=gateway-fixture",
         "laslog.gateway.digest-keys.gateway-fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-        "laslog.gateway.binding.enabled=true","laslog.gateway.binding.confirmation-origin=https://log.example",
+        "laslog.gateway.binding.enabled=true",
         "laslog.gateway.binding.active-digest-key-id=binding-fixture","laslog.gateway.binding.digest-keys.binding-fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "laslog.gateway.binding.minimum-replacement-interval=PT0.001S","laslog.gateway.binding.maximum-challenges-per-connection=10",
         "laslog.gateway.login.enabled=true","laslog.gateway.login.profile-base-uri=https://profile.invalid/","laslog.gateway.login.profile-timeout=PT1S",

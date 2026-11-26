@@ -12,9 +12,7 @@ import org.springframework.context.annotation.*;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name={"laslog.gateway.binding.enabled","laslog.onboarding.enabled"},havingValue="true")
 public class MinecraftBrowserConfiguration {
-    @Bean MinecraftBrowserConfirmation minecraftBrowserConfirmation(MinecraftBindingService bindings,MinecraftBindingMapper mapper,GatewayLoginService lifecycle,EntryMapper entry,SsoAccessObservationService access,SessionTokenCustody sessions,
-            org.las.log.identity.bff.BffProperties bff,MinecraftBindingProperties policy){
-        if(!bff.publicOrigin().equals(policy.confirmationOrigin()))throw new IllegalStateException("Minecraft confirmation must use the current BFF origin");
+    @Bean MinecraftBrowserConfirmation minecraftBrowserConfirmation(MinecraftBindingService bindings,MinecraftBindingMapper mapper,GatewayLoginService lifecycle,EntryMapper entry,SsoAccessObservationService access,SessionTokenCustody sessions){
         return new MinecraftBrowserConfirmation(bindings,mapper,lifecycle,entry,access,sessions);
     }
 }

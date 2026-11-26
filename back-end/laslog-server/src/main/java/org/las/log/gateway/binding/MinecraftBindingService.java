@@ -1,5 +1,6 @@
 package org.las.log.gateway.binding;
 
+import java.net.URI;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
@@ -19,9 +20,14 @@ public final class MinecraftBindingService {
     private final MinecraftBindingMapper mapper;private final GatewayLoginMapper login;private final GatewayMapper gateways;
     private final GatewayServiceIdentity identities;private final GatewayLoginService lifecycle;private final MinecraftBindingProperties policy;
     private final InvitationSecrets secrets;
+    private final String confirmationLinkPrefix;
     public MinecraftBindingService(MinecraftBindingMapper mapper,GatewayLoginMapper login,GatewayMapper gateways,GatewayServiceIdentity identities,
-            GatewayLoginService lifecycle,MinecraftBindingProperties policy){
+            GatewayLoginService lifecycle,MinecraftBindingProperties policy,URI publicOrigin){
         policy.validate();this.mapper=mapper;this.login=login;this.gateways=gateways;this.identities=identities;this.lifecycle=lifecycle;this.policy=policy;
+        if(publicOrigin==null || !"https".equals(publicOrigin.getScheme()) || publicOrigin.getHost()==null
+                || publicOrigin.getRawUserInfo()!=null || publicOrigin.getRawQuery()!=null || publicOrigin.getRawFragment()!=null
+                || !"".equals(publicOrigin.getRawPath()))throw new IllegalArgumentException("laslog.bff.public-origin must be an HTTPS origin without a path");
+        confirmationLinkPrefix=publicOrigin+"/minecraft-confirm#token=";
         secrets=new InvitationSecrets(new SecurityStateProperties(true,policy.activeDigestKeyId(),policy.digestKeys()),"LASLOG Minecraft binding challenge v1");
     }
     public Offer issue(GatewayServiceIdentity.Proof proof,UUID id,IssueRequest request){
@@ -47,7 +53,7 @@ public final class MinecraftBindingService {
             Instant until=min(time.plusSeconds(300),connection.expiresAt());
             var challenge=new Challenge(challengeId,connection.gateway(),connection.handle(),id,request.operationId(),request.replaceChallengeId(),connection.requirement(),connection.mode(),connection.name(),time,until,secret.keyId(),secret.digest(),"PENDING",null,null,null,null);
             require(mapper.insertChallenge(challenge));require(mapper.saveOperation(proof.gatewayId(),request.operationId(),id,challengeId));live(challenge,connection);
-            String origin=policy.confirmationOrigin().toString().replaceAll("/$","");return offer(challenge,origin+"/minecraft-confirm#token="+secret.token());
+            return offer(challenge,confirmationLinkPrefix+secret.token());
         }));
     }
     public UUID reference(String token){try{return secrets.reference(token);}catch(ApiException invalid){throw new ApiException(ApiErrorCode.CHALLENGE_UNAVAILABLE);}}

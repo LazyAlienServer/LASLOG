@@ -55,7 +55,6 @@ class ProjectProfileHttpIntegrationTest {
     @DynamicPropertySource static void properties(DynamicPropertyRegistry properties){
         IndependentLedgerFixture.configure(PG,properties);
         properties.add("laslog.bff.public-origin",()->ORIGIN);
-        properties.add("laslog.gateway.binding.confirmation-origin",()->ORIGIN);
         properties.add("laslog.gateway.login.profile-base-uri",()->"https://profile.invalid/");
     }
     static String randomKey(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
