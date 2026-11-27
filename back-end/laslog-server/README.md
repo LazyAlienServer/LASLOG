@@ -16,7 +16,7 @@
 
 **打包不等于完成配置，也不代表通过部署验收。** 显式启用项（包括 `laslog.bff.enabled` 及入驻／网关策略）默认仍为 `false`。禁用时路由仍默认拒绝访问；未配置的 JAR 并不是可用的完整网站。缺少必填数据库参数，或显式启用的策略、托管、客户端、账本配置不完整时，系统将拒绝启动。使用相关路由前，须提供经审查的 HTTPS 源、专用 SSO 客户端和端点、持久保存的密钥，以及所有已启用功能的外部配置。本次切换不改变授权、会话、刷新、退出、CSRF、`Origin`、密码凭证、恢复、审计或迁移行为。静态前端与边缘、真实 SSO 和目标主机仍须通过各自的验收。
 
-外部 SDK 仍为 `org.las:las-sso-spring-boot-starter:0.1.0-dev.20261007.1`，SHA-256 为 `7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32`。`verifySsoStarterDependency` 编译 SDK 公开 API、校验产物字节，并在**实际完整应用发行包的依赖图**和独立核心依赖图上检查 Boot 4.1.1／Security 7.1.1／Framework 7.0.9／Tomcat 11.0.26／Jackson 3.1.7／Log4j 2.25.5 的版本一致性，而非检查未被使用的探测依赖图。`bootJar`／`bootRun` 依赖该检查。须显式选择经审查且已解包的 `sdk/maven` 仓库；源码构建、同级仓库不断变化的 `HEAD`、隐式 Maven Local 或任意缓存 JAR 均不可替代。对于同一固定产物，仍支持以 `-PlasSsoPomOnly=true` 仅使用 POM 元数据。
+外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-rc.2`，SHA-256 为 `8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0`。`verifySsoStarterDependency` 编译 SDK 公开 API、校验产物字节，并在**实际完整应用发行包的依赖图**和独立核心依赖图上检查 Boot 4.1.1／Security 7.1.1／Framework 7.0.9／Tomcat 11.0.26／Jackson 3.1.7／Log4j 2.25.5 的版本一致性，而非检查未被使用的探测依赖图。`bootJar`／`bootRun` 依赖该检查。须显式选择经审查且已解包的 RC2 `sdk/maven` 仓库；源码构建、同级仓库不断变化的 `HEAD`、隐式 Maven Local 或任意缓存 JAR 均不可替代。对于同一固定产物，仍支持以 `-PlasSsoPomOnly=true` 仅使用 POM 元数据。CI 的 `LASLOG_SSO_SDK_URL` 必须指向审核过的同一份 `las-sso-0.1.0-rc.2.zip`，旧开发包 URL 不再接受。
 
 ## 本地设置
 

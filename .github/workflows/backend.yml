@@ -32,7 +32,7 @@ jobs:
           SDK_URL: ${{ vars.LASLOG_SSO_SDK_URL }}
         run: |
           if [[ -z "$SDK_URL" ]]; then
-            echo '::error::Missing reviewed SDK input: repository variable LASLOG_SSO_SDK_URL must point to the approved exact LASSSO development archive.'
+            echo '::error::Missing reviewed SDK input: repository variable LASLOG_SSO_SDK_URL must point to the approved exact las-sso-0.1.0-rc.2.zip release archive.'
             exit 1
           fi
           python - <<'PY'
@@ -46,7 +46,7 @@ jobs:
           PY
           curl --disable --fail --silent --show-error --globoff --location --max-redirs 5 \
             --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
-            --max-filesize 80962989 --output "$RUNNER_TEMP/las-sso.zip" -- "$SDK_URL"
+            --max-filesize 71186939 --output "$RUNNER_TEMP/las-sso.zip" -- "$SDK_URL"
           python tools/ci/prepare_sso_sdk.py "$RUNNER_TEMP/las-sso.zip" "$RUNNER_TEMP/las-sso-maven"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:

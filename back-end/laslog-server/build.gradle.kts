@@ -10,7 +10,7 @@ plugins {
 group = "org.las.log"
 version = "0.1.0-SNAPSHOT"
 
-// Match the reviewed development delivery, including fixes newer than Boot's managed baseline.
+// Match the reviewed SSO release, including fixes newer than Boot's managed baseline.
 extra["tomcat.version"] = libs.versions.tomcat.get()
 dependencyManagement {
     imports {
@@ -280,8 +280,9 @@ tasks.register("verifySsoStarterDependency") {
         check(starter != null && starter.file.isFile) { "Expected exactly one starter JAR" }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(starter.file.readBytes()).joinToString("") { "%02x".format(it) }
-        check(starter.moduleVersion.id.version == "0.1.0-dev.20261007.1" && digest == "7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32") {
-            "Starter version/bytes do not match the reviewed development delivery"
+        check(starter.moduleVersion.id.version == libs.versions.las.sso.starter.get() &&
+            digest == "8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0") {
+            "Starter version/bytes do not match the reviewed SSO release"
         }
         val expected = mapOf("org.springframework.boot" to "4.1.1",
             "org.springframework.security" to "7.1.1", "org.springframework" to "7.0.9",

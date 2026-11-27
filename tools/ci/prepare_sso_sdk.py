@@ -7,12 +7,12 @@ import shutil
 import stat
 from zipfile import ZipFile
 
-VERSION = '0.1.0-dev.20261007.1'
-ARCHIVE_SHA256 = '9f41ee29b14efae8534ca052678af48d01a27d115cfc9949a9c63669cbe88d1b'
+VERSION = '0.1.0-rc.2'
+ARCHIVE_SHA256 = 'b3704e182c914eed3ec5d996494f26927ba8a35b6c0164955dd9aa2c46400403'
 ARTIFACT = 'las-sso-spring-boot-starter'
 REPOSITORY = f'{VERSION}/sdk/maven/'
 MODULE = Path('org', 'las', ARTIFACT, VERSION)
-ARTIFACT_SHA256 = '7f4caa2dfff814499bc628e0654371cfadda6df4474b0b8eb0af1e09409fbe32'
+ARTIFACT_SHA256 = '8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0'
 
 
 def digest(stream):
@@ -22,7 +22,7 @@ def digest(stream):
 def prepare(archive_path, destination):
     with archive_path.open('rb') as source:
         if digest(source) != ARCHIVE_SHA256:
-            raise ValueError('LASSSO delivery SHA-256 does not match the reviewed development archive')
+            raise ValueError('LASSSO delivery SHA-256 does not match the reviewed release archive')
         source.seek(0)
         with ZipFile(source) as archive:
             names = {f'{ARTIFACT}-{VERSION}.{extension}{suffix}'
