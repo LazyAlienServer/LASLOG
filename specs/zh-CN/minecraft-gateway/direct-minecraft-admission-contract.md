@@ -21,7 +21,7 @@ SSO 查询在owning锁外按已存确认主体进行；进程当前观察／epoc
 
 transfer ID 不可换连接／目标／sequence重用。每连接高sequence拒绝旧请求；相同当前操作仅在有效期内返回原结果／原期限。ALLOW重放另须当前授权快照相同，不在到期／撤权后刷新旧结果；真正新转移使用新ID／sequence重新判定。DENY为不可变拒绝，不因重放变成ALLOW。
 
-`laslog.gateway.admission.enabled` 默认关闭；启用必须显式配置 `decision-validity`（正值且不超过一分钟SSO证据边界）及 `maximum-operations-per-connection`。结果期限再受SSO观察、连接及下一支持期限约束。最终SQL／期限／当前策略检查须回滚未完成或到期决定；不延长登记连接期限。
+`laslog.gateway.admission.enabled` 默认关闭；启用必须显式配置 `decision-validity`（正值且不超过一分钟 SSO 证据边界）及 `maximum-operations-per-connection`。已确认连接的准入结果期限还受当前 SSO 观察和下一支持期限约束；原 `expiresAt` 只限制待确认阶段，不限制已确认连接的游戏时间或后续转服。最终 SQL、时限和当前策略检查须回滚未完成或到期决定，且不会延长原待确认期限。
 
 最小不可变operation键／引用保留防重用；准入详情无自由文字／身份secret／token，沿连接终止后90天受控清理。目标root删除明确清理其决定详情，保留最小key墓碑。必需写删缺失则失败，不全局禁trigger，也不改历史迁移。
 

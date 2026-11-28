@@ -62,7 +62,7 @@ public final class MinecraftBindingService {
         var initial=login.connection(id);if(initial==null || (expectedGateway!=null && !initial.gateway().equals(expectedGateway)))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
         var gateway=gateways.share(initial.gateway());if(gateway==null || !gateway.state().equals("ACTIVE"))throw new ApiException(ApiErrorCode.CONNECTION_ENDED);
         var physical=login.lockNative(initial.gateway(),initial.handle());var current=login.connection(id);
-        if(physical==null || physical.endedAt()!=null || current==null || current.state().equals("ENDED") || !now().isBefore(current.expiresAt()))throw new ApiException(ApiErrorCode.CONNECTION_ENDED);
+        if(physical==null || physical.endedAt()!=null || current==null || current.state().equals("ENDED") || current.pendingConfirmationExpired(now()))throw new ApiException(ApiErrorCode.CONNECTION_ENDED);
         if(current.state().equals("AWAITING_CONFIRMATION"))lifecycle.currentAttempt(current.attempt());
         return current;
     }

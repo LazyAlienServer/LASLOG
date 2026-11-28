@@ -148,7 +148,7 @@ public final class GatewayLoginService {
             if(original==null || !same(original,request.original()) || !found.handle().equals(request.original().nativeHandle())
                 || !Objects.equals(original.uuid(),request.effective().uuid()) || !Objects.equals(original.name(),request.effective().exactName()) || !Objects.equals(original.mode(),request.effective().mode()))mismatch();
             var previous=mapper.connectionByNative(row.gateway(),row.handle());
-            if(previous!=null) {if(!previous.operation().equals(request.operationId()) || !previous.fingerprint().equals(fingerprint))conflict();if(previous.state().equals("ENDED") || !now().isBefore(previous.expiresAt()))ended();
+            if(previous!=null) {if(!previous.operation().equals(request.operationId()) || !previous.fingerprint().equals(fingerprint))conflict();if(previous.state().equals("ENDED") || previous.pendingConfirmationExpired(now()))ended();
                 if(previous.state().equals("IDENTITY_CONFIRMED"))confirmedCurrent(previous,observed);else routeCurrent(row);
                 until(row.expiresAt());return registered(previous);}
             routeCurrent(row);
@@ -178,7 +178,7 @@ public final class GatewayLoginService {
             Connection found=ownedConnection(proof,connectionId);var observed=confirmedObservation(found);
             java.util.function.Supplier<State> command=()->gateways.withCurrent(proof,null,()-> {
                 Native nativeRow=mapper.lockNative(proof.gatewayId(),found.handle());Connection current=ownedConnection(proof,connectionId);
-                if(nativeRow.endedAt()!=null || !now().isBefore(current.expiresAt()))end(proof.gatewayId(),found.handle(),nativeRow.endedAt()==null?"PENDING_CONNECTION_EXPIRED":nativeRow.reason());
+                if(nativeRow.endedAt()!=null || current.pendingConfirmationExpired(now()))end(proof.gatewayId(),found.handle(),nativeRow.endedAt()==null?"PENDING_CONNECTION_EXPIRED":nativeRow.reason());
                 current=ownedConnection(proof,connectionId);
                 if(current.state().equals("IDENTITY_CONFIRMED"))confirmedCurrent(current,observed);
                 return new State(operation,current.id(),current.handle(),Long.toString(current.version()),current.state(),current.mode().equals("OFFLINE") && current.state().equals("IDENTITY_CONFIRMED"),current.expiresAt());
@@ -187,7 +187,7 @@ public final class GatewayLoginService {
         });
     }
     private SsoAccessObservation confirmedObservation(Connection connection) {
-        if(connection==null || !connection.state().equals("IDENTITY_CONFIRMED") || !now().isBefore(connection.expiresAt()))return null;
+        if(connection==null || !connection.state().equals("IDENTITY_CONFIRMED"))return null;
         var binding=bindings.connectionBinding(connection.id());
         if(binding==null || binding.principal()==null)throw new ApiException(ApiErrorCode.SSO_STATE_UNAVAILABLE);
         return accountObservation(binding.principal());
@@ -208,7 +208,6 @@ public final class GatewayLoginService {
         if(attempt==null)ended();
         if(attempt.method().equals("LEGACY_NAME")){nameLock(attempt.nameKey());mapper.route(attempt.nameKey());}
         if(!bindings.confirmedRouteCurrent(connection.id()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-        if(!now().isBefore(connection.expiresAt()))ended();
     }
     public EndReceipt endConnection(GatewayServiceIdentity.Proof proof,UUID connectionId,EndRequest request) {
         if(request==null || request.operationId()==null || request.nativeHandle()==null)invalid();reason(request.reason());String fingerprint=hash(request.toString());Instant captured=safetyTime();
@@ -265,8 +264,13 @@ public final class GatewayLoginService {
     private int maintainRows(int limit) {
         int count=0;
         for(Native candidate:mapper.expired(now(),limit))count+=transactions.execute(status->{gate();var current=mapper.lockNative(candidate.gateway(),candidate.handle());if(current.endedAt()!=null)return 0;
-            var connection=mapper.connectionByNative(current.gateway(),current.handle());var attempt=mapper.byNative(current.gateway(),current.handle());
-            if(connection!=null?now().isBefore(connection.expiresAt()):attempt==null || now().isBefore(attempt.expiresAt()))return 0;
+            var connection=mapper.connectionByNative(current.gateway(),current.handle());
+            if(connection!=null) {
+                if(!connection.pendingConfirmationExpired(now()))return 0;
+            } else {
+                var attempt=mapper.byNative(current.gateway(),current.handle());
+                if(attempt==null || now().isBefore(attempt.expiresAt()))return 0;
+            }
             end(current.gateway(),current.handle(),"REGISTRATION_EXPIRED");return 1;});
         for(Native candidate:mapper.privateExpired(now().minusSeconds(90L*86400),limit))count+=transactions.execute(status->{gate();var current=mapper.lockNative(candidate.gateway(),candidate.handle());
             if(current.endedAt()==null || now().isBefore(current.endedAt().plusSeconds(90L*86400)))return 0;

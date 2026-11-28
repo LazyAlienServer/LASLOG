@@ -16,7 +16,11 @@ public interface GatewayLoginMapper {
                    Instant profileUntil,Instant issuedAt,Instant expiresAt) { }
     record Observation(UUID id,UUID gateway,UUID handle,long sequence,String kind,String outcome,String mode,UUID uuid,String name,String cause,Instant time) { }
     record Connection(UUID id,UUID gateway,UUID handle,UUID attempt,UUID operation,String fingerprint,String mode,UUID uuid,String name,
-                      String requirement,String state,long version,Instant createdAt,Instant expiresAt,Instant endedAt) { }
+                      String requirement,String state,long version,Instant createdAt,Instant expiresAt,Instant endedAt) {
+        public boolean pendingConfirmationExpired(Instant time) {
+            return state.equals("AWAITING_CONFIRMATION") && !time.isBefore(expiresAt);
+        }
+    }
     record Receipt(String fingerprint,UUID handle,UUID resource,Long sequence,Instant expiresAt) { }
     record Route(String mode,long generation) { }
     record Window(UUID id,Instant expiresAt) { }

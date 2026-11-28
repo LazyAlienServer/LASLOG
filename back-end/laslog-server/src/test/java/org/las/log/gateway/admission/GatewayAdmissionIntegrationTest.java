@@ -100,6 +100,22 @@ class GatewayAdmissionIntegrationTest {
         var denied=data(post(connection,request(2,other)));assertThat(denied.get("reasonCode").stringValue()).isEqualTo("WHITELIST_REQUIRED");assertThat(login.connection(connection).state()).isEqualTo("IDENTITY_CONFIRMED");
         assertThat(entitlements.entitlement(grant).state()).isEqualTo("ACTIVE");assertThat(jdbc.sql("SELECT count(*) FROM information_schema.tables WHERE table_schema='laslog' AND table_name LIKE '%join_pass%'").query(Long.class).single()).isZero();
     }
+    @Test void confirmedConnectionCanTransferAfterPendingDeadlineButUnconfirmedConnectionExpires()throws Exception{
+        UUID confirmed=connection(true,"UUID_HINT"),pending=connection(false,"UUID_HINT");
+        grant(target,null,"MEMBER");grant(other,null,"MEMBER");
+        assertThat(data(post(confirmed,request(1,target))).get("decision").stringValue()).isEqualTo("ALLOW");
+
+        clock.advance(Duration.ofMinutes(10));
+        lifecycle.maintain(100);
+        assertThat(lifecycle.read(proof,pending,UUID.randomUUID()).state()).isEqualTo("ENDED");
+        var retained=lifecycle.read(proof,confirmed,UUID.randomUUID());
+        assertThat(retained.state()).isEqualTo("IDENTITY_CONFIRMED");
+        assertThat(retained.expiresAt()).isEqualTo(time.plus(Duration.ofMinutes(10)));
+        assertThat(data(poll(0)).get("commands").size()).isZero();
+        var transfer=post(confirmed,request(2,other));
+        assertThat(transfer.statusCode()).as(transfer.body()).isEqualTo(200);
+        assertThat(data(transfer).get("decision").stringValue()).isEqualTo("ALLOW");
+    }
     @Test void unconfirmedConnectionCannotUseEntitlementAsIdentityConfirmation()throws Exception{
         UUID connection=connection(false,"UUID_HINT");grant(target,null,"MEMBER");assertThat(data(post(connection,request(1,target))).get("reasonCode").stringValue()).isEqualTo("IDENTITY_CONFIRMATION_REQUIRED");assertThat(lifecycle.read(proof,connection,UUID.randomUUID()).offlineSessionReady()).isFalse();
     }

@@ -40,7 +40,8 @@
     <select id="lockNative" resultMap="native" useCache="false" flushCache="true">SELECT gateway_id,native_handle,created_at,ended_at,end_reason FROM laslog.gateway_native_connections WHERE gateway_id=#{gateway} AND native_handle=#{handle} FOR UPDATE</select>
     <update id="endNative">UPDATE laslog.gateway_native_connections SET ended_at=#{time},end_reason=#{reason} WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND ended_at IS NULL</update>
     <select id="openCount" resultType="_int" useCache="false">SELECT count(*) FROM laslog.gateway_native_connections n WHERE n.gateway_id=#{gateway} AND n.ended_at IS NULL AND (
-        EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle AND c.state&lt;&gt;'ENDED' AND c.expires_at&gt;#{time})
+        EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle
+            AND (c.state='IDENTITY_CONFIRMED' OR (c.state='AWAITING_CONFIRMATION' AND c.expires_at&gt;#{time})))
         OR EXISTS(SELECT 1 FROM laslog.gateway_login_attempts a WHERE a.gateway_id=n.gateway_id AND a.native_handle=n.native_handle AND a.state NOT IN('REGISTERED','ENDED') AND a.expires_at&gt;#{time}))</select>
     <select id="attempt" resultMap="attempt" useCache="false">SELECT <include refid="attemptColumns"/> FROM laslog.gateway_login_attempts WHERE attempt_id=#{id}</select>
     <select id="byNative" resultMap="attempt" useCache="false">SELECT <include refid="attemptColumns"/> FROM laslog.gateway_login_attempts WHERE gateway_id=#{gateway} AND native_handle=#{handle}</select>
@@ -67,7 +68,8 @@
     <select id="route" resultMap="route" useCache="false">SELECT selected_mode,generation FROM laslog.minecraft_name_routes WHERE name_key=#{key} FOR SHARE</select>
     <select id="window" resultMap="window" useCache="false">SELECT window_id,expires_at FROM laslog.minecraft_retry_windows WHERE name_key=#{key} FOR SHARE</select>
     <select id="expired" resultMap="native" useCache="false">SELECT n.gateway_id,n.native_handle,n.created_at,n.ended_at,n.end_reason FROM laslog.gateway_native_connections n
-        WHERE n.ended_at IS NULL AND (EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle AND c.expires_at&lt;=#{time})
+        WHERE n.ended_at IS NULL AND (EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle
+            AND c.state='AWAITING_CONFIRMATION' AND c.expires_at&lt;=#{time})
             OR (NOT EXISTS(SELECT 1 FROM laslog.gateway_game_connections c WHERE c.gateway_id=n.gateway_id AND c.native_handle=n.native_handle)
                 AND EXISTS(SELECT 1 FROM laslog.gateway_login_attempts a WHERE a.gateway_id=n.gateway_id AND a.native_handle=n.native_handle AND a.expires_at&lt;=#{time}))) ORDER BY n.gateway_id,n.native_handle LIMIT #{limit}</select>
     <select id="privateExpired" resultMap="native" useCache="false">SELECT n.gateway_id,n.native_handle,n.created_at,n.ended_at,n.end_reason FROM laslog.gateway_native_connections n WHERE n.ended_at&lt;=#{cutoff}

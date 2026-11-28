@@ -93,9 +93,9 @@ public final class GatewayAdmissionService {
         return decision(receipt,endpoint);
     }
     private Authority authority(GatewayServiceIdentity.Proof proof,Connection connection,ServerMapper.Row server,UUID target,SsoAccessObservation observation){
-        Instant time=now(),until=connection.expiresAt();String reason=null;
+        Instant time=now();String reason=null;
         var facts=new ArrayList<String>();facts.add(proof.toString());facts.add(Long.toString(mapper.authorityRevision()));facts.add(connection.id()+":"+connection.version());
-        if(!connection.state().equals("IDENTITY_CONFIRMED"))return new Authority("IDENTITY_CONFIRMATION_REQUIRED",hash(facts.toString()),until);
+        if(!connection.state().equals("IDENTITY_CONFIRMED"))return new Authority("IDENTITY_CONFIRMATION_REQUIRED",hash(facts.toString()),connection.expiresAt());
         var confirmed=links.connectionBinding(connection.id());
         if(observation==null || confirmed==null || observation.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_STATE_UNAVAILABLE);
         var owner=links.active(connection.mode(),connection.uuid());
@@ -104,7 +104,7 @@ public final class GatewayAdmissionService {
         if(!links.confirmedRouteCurrent(connection.id()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         var profile=entry.profile(owner.principal());if(profile==null || time.isBefore(profile.enteredAt()))unavailable();
         facts.add(owner.id()+":"+owner.principal()+":"+confirmed.routeGeneration());facts.add(observation.state().stateEpoch()+":"+observation.state().version());facts.add(profile.revision()+":"+profile.member());
-        until=min(until,observation.validUntil());
+        Instant until=observation.validUntil();
         if(server==null || !server.state().equals("ACTIVE"))reason="SERVER_INACTIVE";
         else {if(time.isBefore(server.createdAt()))unavailable();facts.add(server.id()+":"+server.revision());}
         var ban=bans.storedActive(owner.principal(),target);
