@@ -1,8 +1,12 @@
 package org.las.log.identity.bff;
 
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiErrorWriter;
+import org.las.log.api.ApiException;
+import org.las.log.api.RequestIdFilter;
+import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.sdk.BoundedRefreshTokenResponseClient;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRefresher;
@@ -17,6 +21,8 @@ import org.las.sso.client.LasSsoClientErrorHandler;
 import org.las.sso.client.LasSsoClientProperties;
 import org.las.sso.client.LasSsoReturnToSuccessHandler;
 import org.las.sso.client.LasSsoSecurityConfigurer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.server.Cookie;
 import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,11 +30,15 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -39,6 +49,7 @@ import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 /** Explicit artifact + explicit enabled configuration. No default SDK chain or domain grants. */
 @Configuration(proxyBeanMethods = false)
@@ -47,6 +58,8 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 @ConditionalOnProperty(prefix = "laslog.bff", name = "enabled", havingValue = "true")
 @Import({CsrfController.class, PasswordReauthenticationController.class, FixedSdkConfigurationImport.class})
 public class BffRuntimeConfiguration {
+    private static final Logger LOGGER = LoggerFactory.getLogger(BffRuntimeConfiguration.class);
+
     private final org.las.log.time.TimeAuthority time;
     public BffRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean org.las.log.identity.session.PasswordEvidenceCustody bffPasswordEvidence(SessionTokenCustody sessions,
@@ -296,6 +309,31 @@ public class BffRuntimeConfiguration {
         }));
         http.oauth2Login(login -> {
             login.authorizedClientRepository(new ReauthenticationClientRepository(clients, reauth));
+            login.addObjectPostProcessor(new ObjectPostProcessor<OAuth2AuthorizationRequestRedirectFilter>() {
+                @Override public <O extends OAuth2AuthorizationRequestRedirectFilter> O postProcess(O filter) {
+                    filter.setAuthenticationFailureHandler((request, response, exception) -> {
+                        if (!request.getRequestURI().equals(request.getContextPath() + "/oauth2/authorization/las-sso")) {
+                            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                            return;
+                        }
+                        // Write the status directly; a servlet ERROR dispatch would hit denyAll.
+                        Throwable cause = exception.getCause();
+                        boolean unavailable = cause instanceof SecurityStateException
+                                || cause instanceof DataAccessResourceFailureException
+                                || cause instanceof TransientDataAccessException
+                                || cause instanceof CannotCreateTransactionException
+                                || cause instanceof ApiException api && (api.code() == ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE
+                                        || api.code() == ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);
+                        if (!unavailable) {
+                            LOGGER.error("OAuth authorization initiation failed: requestId={}, failureType={}",
+                                    RequestIdFilter.requestId(request), cause.getClass().getName());
+                        }
+                        errors.write(request, response, unavailable
+                                ? ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE : ApiErrorCode.INTERNAL_ERROR);
+                    });
+                    return filter;
+                }
+            });
             login.addObjectPostProcessor(new org.springframework.security.config.ObjectPostProcessor<org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter>() {
                     @Override public <O extends org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter> O postProcess(O filter) {
                         filter.setAuthenticationResultConverter(verified->{initialFence.verified(verified);return reauth.convert(verified);}); return filter;

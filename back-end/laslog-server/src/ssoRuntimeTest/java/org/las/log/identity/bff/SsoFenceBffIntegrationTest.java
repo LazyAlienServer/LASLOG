@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.net.*;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
@@ -19,6 +22,7 @@ import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,9 +31,11 @@ import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Actual signed Code callback + SDK + PG, still a local protocol/identity fixture. */
-@SpringBootTest(classes={LasLogApplication.class,SsoFenceBffIntegrationTest.QueryFixture.class},properties={
+@SpringBootTest(classes={LasLogApplication.class,SsoFenceBffIntegrationTest.QueryFixture.class},
+        webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
         "laslog.onboarding.enabled=true","laslog.bff.enabled=true","laslog.bff.public-origin=https://log.example",
         "laslog.bff.client-id=fence-fixture","laslog.bff.client-secret=fixture-only-secret","laslog.bff.scopes=openid","laslog.bff.allow-loopback-http=true",
         "laslog.bff.http-timeout=PT2S","laslog.bff.refresh-before-expiry=PT30S","laslog.bff.logout-state-ttl=PT60S","laslog.bff.worker-interval=PT5M","laslog.bff.worker-batch=2",
@@ -64,11 +70,40 @@ class SsoFenceBffIntegrationTest {
     @DynamicPropertySource static void policy(DynamicPropertyRegistry values){values.add("laslog.bff.issuer",()->ISSUER);values.add("laslog.bff.authorization-uri",()->ISSUER+"/authorize");values.add("laslog.bff.token-uri",()->ISSUER+"/token");values.add("laslog.bff.jwk-set-uri",()->ISSUER+"/jwks");values.add("laslog.bff.end-session-uri",()->ISSUER+"/logout");values.add("laslog.bff.revocation-uri",()->ISSUER+"/revoke");}
     @Autowired MockMvc mvc;@Autowired JdbcClient jdbc;@Autowired QueryFixture query;@Autowired SsoAccessObservationService access;
     @Autowired JdbcSsoAccessObservationRepository observations;@Autowired CustodyAuthorizedClientRepository clients;@Autowired org.springframework.context.ApplicationContext context;
+    @LocalServerPort int port;
     @BeforeEach void reset(){clients.invalidateEndedBindings(100);
         jdbc.sql("TRUNCATE laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_logout_replay,laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions,laslog.observed_sso_access,laslog.sso_retired_access_epochs,laslog.sso_access_epoch_barrier,laslog.sso_deleted_principals,laslog.sso_login_subject_fences,laslog.sso_login_security_revisions,laslog.platform_audit_events,laslog.platform_notification_outbox,laslog.platform_notifications").update();
         query.state.set(new SsoAccessState("epoch-a",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,1,Instant.parse("2026-10-13T00:00:00Z")));NONCES.clear();tokenEntered=null;tokenRelease=null;
     }
     @AfterAll static void stop(){OP.stop(0);}
+    @Test void loginInitiationReportsUnavailableBeforeRedirectingToSso() throws Exception {
+        access.refresh(SUBJECT);
+        query.state.set(state("epoch-b",SsoAccessState.Reason.ACTIVE,1));
+        assertThatThrownBy(() -> access.refresh(SUBJECT)).isInstanceOf(SsoStateUnavailableException.class);
+
+        String base = "http://127.0.0.1:" + port;
+        var authorization = HttpRequest.newBuilder(URI.create(base + "/oauth2/authorization/las-sso?returnTo=%2Fworkspace"))
+                .timeout(Duration.ofSeconds(5)).GET().build();
+        var json = JsonMapper.builder().build();
+        try (var http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()) {
+            var unavailable = http.send(authorization, HttpResponse.BodyHandlers.ofString());
+            assertThat(unavailable.statusCode()).isEqualTo(503);
+            assertThat(unavailable.headers().firstValue("Location")).isEmpty();
+            assertThat(unavailable.headers().firstValue("Cache-Control")).contains("no-store");
+            assertThat(json.readTree(unavailable.body()).path("error").path("code").stringValue())
+                    .isEqualTo("AUTHENTICATION_STATE_UNAVAILABLE");
+
+            var anonymous = http.send(HttpRequest.newBuilder(URI.create(base + "/api/v1/entry-state"))
+                    .timeout(Duration.ofSeconds(5)).GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(anonymous.statusCode()).isEqualTo(401);
+            assertThat(json.readTree(anonymous.body()).path("error").path("code").stringValue()).isEqualTo("AUTHENTICATION_REQUIRED");
+
+            access.reconcileEpoch(SUBJECT,observations.generation(ISSUER).generation(),"epoch-b");
+            var available = http.send(authorization, HttpResponse.BodyHandlers.ofString());
+            assertThat(available.statusCode()).isEqualTo(302);
+            assertThat(available.headers().firstValue("Location").orElseThrow()).startsWith(ISSUER + "/authorize?");
+        }
+    }
     @Test void verifiedSubjectDenialEndsTwoBrowsersAndFiniteCleanupInvalidatesContainers() throws Exception {
         var one=login();var two=login();query.state.set(state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2));access.refresh(SUBJECT);
         assertThat(count("session_authorized_clients")).isZero();assertThat(count("token_revocation_jobs")).isEqualTo(2);
