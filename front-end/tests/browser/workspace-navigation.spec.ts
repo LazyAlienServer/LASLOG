@@ -72,7 +72,11 @@ test('gateway and reconciliation pages show actual read-only results and outage 
   let reads = 0; let commands = 0
   page.on('request', request => { if (request.method() === 'POST') commands++ })
   await page.route('**/api/v1/admin/gateways', route => { reads++; return route.fulfill({ json: { data: [{ gatewayId: serverId, name: '<script>gateway</script>', state: 'ACTIVE', revision: '3', serverIds: [serverId] }] } }) })
-  await page.route('**/api/v1/admin/sso-reconciliation/status', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
+  await page.route('**/api/v1/admin/sso-reconciliation/status', route => route.fulfill({ json: { data: {
+    active: '7', inactive: '2', dueActive: '1', dueInactive: '0', leased: '0', terminal: '0', stopped: '0',
+    overdueActive: '0', overdueInactive: '0', unavailable: '0', budgetDeferred: '0', lastDiscoveredAt: null,
+    capacityExceeded: false, epochBlocked: false, rateLimited: true, discoveryUnavailable: false,
+  } } }))
   await page.goto('/admin/gateways')
   await page.getByRole('button', { name: '读取网关列表' }).click()
   await page.getByRole('button', { name: '检查 <script>gateway</script>', exact: true }).click()
@@ -81,8 +85,13 @@ test('gateway and reconciliation pages show actual read-only results and outage 
   expect(reads).toBe(1)
   await page.goto('/admin/operations')
   await page.getByRole('button', { name: '检查 SSO 对账状态' }).click()
+  await expect(page.getByText('最近发现时间：尚未确认')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '存在容量、epoch、限流或发现异常' })).toBeVisible()
+  await page.route('**/api/v1/admin/sso-reconciliation/status', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
+  await page.getByRole('button', { name: '检查 SSO 对账状态' }).click()
   await expect(page.getByText('SSO 对账状态暂不可用', { exact: false })).toBeVisible()
   await expect(page.getByText('本次读取未报告上述异常', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '存在容量、epoch、限流或发现异常' })).toHaveCount(0)
   expect(commands).toBe(0)
 })
 test('split workspace remains readable on mobile and desktop with keyboard and reduced motion', async ({ page }, testInfo) => {

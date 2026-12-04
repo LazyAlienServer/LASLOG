@@ -79,4 +79,4 @@ management:
       show-details: never
       group:
         readiness:
-          include: readinessState,db,clock,workStorage
+          include: readinessState,db,workStorage

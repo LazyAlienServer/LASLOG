@@ -1,6 +1,6 @@
 # W04-B 发起会话近期密码证据——本地验收
 
-T07（2026-11-05）取代本消费者旧独立clock guard／重启假设：统一authority、保阈值、readiness故障、原proof期限／最终commit屏障、仅受控重启恢复；保已知安全work／高水位。2026-11-05 的交付记录引用独立草案和 ADR-0039；保留的基线中不存在，见[共享时钟实现记录](../implementation/platform/v62-time-authority.md)。不含T08自动恢复／权限或session时长变更。
+本契约采用 [V1 宿主机 UTC 边界](bff-runtime-contract.md#v1-host-utc)；[T07 时钟锁存](../implementation/platform/v62-time-authority.md)属于历史。撤销、一次性回调消费及真实进程重启失效规则不变。
 
 
 - 日期：2026-10-12
@@ -19,7 +19,7 @@ SDK 公开配置器的授权定制器加入本地事务 ID 及 **`prompt=login,m
 
 既有有界Code/公开Spring provider验RS256/signature/iss/aud/time/nonce/PKCE；公开OAuth2LoginAuthenticationFilter转换器取得**已验证**user，精确比较发起issuer/sub/sid。原始签名claim须integer非负auth_time、string sub/sid、acr urn:las:loa:1、string数组amr含pwd，拒缺失/字符串/小数/未来/旧/factor。factor本身非近期证据，必须关联forced-password事务及精确时间。
 
-auth_time不得早于事务发起秒（NumericDate秒精度）、不得未来，仅**auth_time <= now < auth_time+900秒**，事务同时未到精确五分钟。marker/sid/login锁后、持久工作后复查，无JWT skew/iat/响应延迟/idle/refresh延期。UTC/monotonic取更晚者判到期，wall后退或>1s偏离锁存证据拒绝直到重启；未来时间按wall零容差。
+auth_time 不得早于事务发起秒（NumericDate 秒精度），不得在未来；仅 **auth_time <= now < auth_time+900 秒**，同时事务须未到精确五分钟。取得 marker／sid／login 锁后和持久工作后复查；`now` 直接取宿主机 UTC，无 JWT skew、iat、响应延迟、idle 或 refresh 延期。若仅因截止不再满足、证明行仍存在且登录仍有效，UTC 回拨可能让窗口再次满足；这不重开已消费的重认证事务、不恢复已撤销证明，也不改变存储的原截止。
 
 Spring成功ID/CSRF轮换及SDK reindex后，原子CONSUMED并保存auth_time/精确期限，并发/重放不能两次成功。converter保留原Authentication，公开client repository包装保留原加密client，新重认证Token走W04-A结果保管/已知撤销，不替换或给browser。证据成功不等OP ACK，但收到凭据仍持久重试。
 

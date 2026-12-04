@@ -177,12 +177,12 @@ class ProjectProfileIntegrationTest {
         UUID project=create();delegate(project,at.plusSeconds(10));var g=guard(project);service.profile(other,project);
         String key=key();wall.advanceAtNextCommit=at.plusSeconds(10);
         code(()->service.update(other,project,"late",null,g,match(g),key,"commit-expiry"),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        assertThat(wall.commitAdvanced).isTrue();assertThat(time.ready()).isTrue();assertThat(service.profile(owner,project).name()).isEqualTo("真实项目");assertThat(service.profile(owner,project).revision()).isEqualTo("0");code(()->membership.status(other,null,key),ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(wall.commitAdvanced).isTrue();assertThat(service.profile(owner,project).name()).isEqualTo("真实项目");assertThat(service.profile(owner,project).revision()).isEqualTo("0");code(()->membership.status(other,null,key),ApiErrorCode.RESOURCE_NOT_FOUND);
     }
     @Test void replayCannotCommitAcrossItsOriginal24HourBoundary(){
         String key=key();var first=service.create(owner,"项目",null,true,key,"first");wall.current=at.plusSeconds(86399);service.profile(owner,first.projectId());
         wall.advanceAtNextCommit=at.plusSeconds(86400);code(()->service.create(owner,"项目",null,true,key,"deadline-replay"),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        assertThat(wall.commitAdvanced).isTrue();assertThat(time.ready()).isTrue();code(()->service.create(owner,"项目",null,true,key,"expired-replay"),ApiErrorCode.IDEMPOTENCY_CONFLICT);
+        assertThat(wall.commitAdvanced).isTrue();code(()->service.create(owner,"项目",null,true,key,"expired-replay"),ApiErrorCode.IDEMPOTENCY_CONFLICT);
     }
     @Test void creationRestrictionExpiresAtItsOriginalDeadlineWithoutAWorker(){
         jdbc.sql("INSERT INTO laslog.project_creation_restrictions(principal_id,imposed,restriction_until,revision,reason,updated_at) VALUES(:u,true,:until,1,'fixture',:at)").param("u",id(owner)).param("until",at.plusSeconds(10).atOffset(ZoneOffset.UTC)).param("at",at.atOffset(ZoneOffset.UTC)).update();

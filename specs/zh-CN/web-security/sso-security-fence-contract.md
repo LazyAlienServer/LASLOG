@@ -18,6 +18,8 @@
 
 V19区分排序证据与可执行安全效果。query-start60秒墙钟/单调新鲜度在应用前、issuer锁后及全部SQL（含失效/audit）后检查；过期回滚该事务。独立事务可保留已认证、同epoch版本/永久删除上界并标`security_effects_eligible=false`，但不能建立新denyfence、清旧fence、失效session或返回可复用资格。旧generation/retired/不匹配epoch不能更新此watermark；随后fresh匹配响应可应用效果。保留D1-A过期响应排序保证，不由过期证据执行新安全效果；追加V19未改V18。
 
+V1 在发出受保护查询前分配持久顺序号。同一 epoch、同一 SSO 状态版本内比较其发起顺序，而非查询起始 UTC、响应时刻或 `validUntil`；顺序号允许跳号，不是新鲜度证明。保留版本优先级、epoch 屏障、同版事实矛盾拒绝与永久删除保护。原查询起始 UTC、截止及对应进程内单调耗时预算独立检查，过期响应不能因此取得可用资格。
+
 锁序issuerbarrier/observation/securityrevision→BFFmarker→有序sidguard→有序login→platformgate→恢复claim/operation→audit。callback acceptance先shared issuerbarrier与securityrevision再processmarker；subject/deletion fence在该barrier下读取，并发观测应用不能越过。subject失效不扩大sid backchannel语义；job仅接受作业，非remote revocation成功或unknownfamily清理。物理browsercontainer清理在durablecommit后，container失败时DB拒绝仍权威；无game断开宣称。
 
 ## 回调不复活

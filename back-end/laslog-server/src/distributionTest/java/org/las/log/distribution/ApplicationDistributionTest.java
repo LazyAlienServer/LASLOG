@@ -60,7 +60,7 @@ class ApplicationDistributionTest {
         bootRun.addAll(List.of("bootRun", "--offline", "--no-daemon", "--console=plain",
                 "-PlasSsoArtifactRepository=" + System.getProperty("laslog.distribution.repository"), "--args=" + location));
         runReady("boot-run", bootRun);
-        clockFaultAndRestart(location);
+        clockAdjustmentsAndRestart(location);
         runRefused("missing-database", List.of(java(), "-jar", System.getProperty("laslog.distribution.jar"), "--server.port=0"));
         config.remove("laslog.bff.client-secret");
         try (var writer = Files.newBufferedWriter(file)) { config.store(writer, "Deliberately incomplete fixture"); }
@@ -111,7 +111,7 @@ class ApplicationDistributionTest {
             assertThat(get(port, "/__fixture/login").statusCode()).isEqualTo(401);
         } finally { stop(process); }
     }
-    void clockFaultAndRestart(String location) throws Exception {
+    void clockAdjustmentsAndRestart(String location) throws Exception {
         var offset=output.resolve("clock-offset.txt");Files.writeString(offset,"0");
         var command=List.of(java(),"-Dlaslog.fixture.offset="+offset,"-cp",System.getProperty("laslog.distribution.fixture-classpath"),"org.las.log.distribution.ClockSmokeApplication",location);
         var process=start("clock-healthy",command);
@@ -121,11 +121,11 @@ class ApplicationDistributionTest {
             try(var connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword())){
                 var row=connection.createStatement().executeQuery("SELECT generation::text FROM laslog.gateway_time_generation");row.next();previous=row.getString(1);
             }
-            Files.writeString(offset,"1003");
-            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);int status=200;
-            while(status==200 && System.nanoTime()<deadline){status=get(port,"/actuator/health/readiness").statusCode();if(status==200)Thread.sleep(50);}
-            assertThat(status).isEqualTo(503);assertThat(get(port,"/actuator/health/liveness").statusCode()).isEqualTo(200);
-            Files.writeString(offset,"0");assertThat(get(port,"/actuator/health/readiness").statusCode()).isEqualTo(503);
+            for (String adjustment : List.of("1003", "2254", "-1003", "0")) {
+                Files.writeString(offset,adjustment);
+                assertThat(get(port,"/actuator/health/readiness").statusCode()).isEqualTo(200);
+                assertThat(get(port,"/oauth2/authorization/las-sso").statusCode()).isEqualTo(302);
+            }
         }finally{stop(process);}
         var restarted=start("clock-restarted",command);
         try {

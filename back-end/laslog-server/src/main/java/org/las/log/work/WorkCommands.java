@@ -24,7 +24,7 @@ public final class WorkCommands {
   catch(org.springframework.dao.DataAccessException failure){failed(actor,target,action,request,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);throw failure;}
   catch(RuntimeException failure){failed(actor,target,action,request,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
  }
- private void failed(org.las.log.platform.entry.EntryActor actor,UUID target,String action,String request,ApiErrorCode code){failureTx.executeWithoutResult(status->{Instant at=time.safetyClock().instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);required(entry.audit(new EntryMapper.Audit(BusinessIds.at(at),actor.issuer(),actor.subject(),action,target,code.status().is5xxServerError()?"UNAVAILABLE":"DENIED",code.publicCode(),null,null,request,at,retain(at))));});}
+ private void failed(org.las.log.platform.entry.EntryActor actor,UUID target,String action,String request,ApiErrorCode code){failureTx.executeWithoutResult(status->{Instant at=time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);required(entry.audit(new EntryMapper.Audit(BusinessIds.at(at),actor.issuer(),actor.subject(),action,target,code.status().is5xxServerError()?"UNAVAILABLE":"DENIED",code.publicCode(),null,null,request,at,retain(at))));});}
  public Receipt replay(WorkAccess.Context c,String key,String fingerprint){
   validKey(key);if(!operations.keyLock(c.caller().id(),key))unavailable();var saved=operations.key(c.caller().id(),hash(key));if(saved==null)return null;
   if(saved.fingerprint()==null||!now().isBefore(saved.replayUntil())||!saved.fingerprint().equals(fingerprint))throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);

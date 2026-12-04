@@ -55,7 +55,7 @@ client内存／队列有界但非durable outbox；end提交失败／proxy crash�
 
 启用须显式profile timeout-validity／attempt validity／pending validity／concurrency-open bound／maintenance interval-batch，不把test值选为生产期限。`config/gateway-login.yml.example`给配置名及official URI，不给生产TTL默认。独立单线程fixed-delay lane有限expiry-retention，不阻token-query worker；read先逻辑expiry。
 
-生产clock核wall／monotonic并在rewind-drift锁拒；DB high-water在工作前及owning锁释放后短事务提交，含domain因expiry rollback，已观察deadline不会因恢复较低时间延长。该local ledger不证明整DB backup latestness或协调时钟恢复。
+V1 使用[宿主机 UTC](../web-security/bff-runtime-contract.md#v1-host-utc)核原绝对截止及最终提交期限；HTTP 等待仍按进程内耗时，网关证明仍绑定其启动代次、所属状态及原截止。历史网关时钟水位留存但不作为授权门槛。单纯因 UTC 被判过期的记录可能在回拨后重新满足时间条件，但已关闭的连接、终态和一次性消费不会恢复。
 
 详细attempt／name-profile／native observation／pending connection在registration terminal后90天由私有transaction-native context及最终计数／deadline清理。最小native-operation不复用墓碑及receipt outcome引用保留，24h receipt fingerprint经既有BUSINESS机制／owning维护不可逆擦除。超过90天迟到fact可回terminal disposition但不能重插过期private evidence。不存raw IP／credential／官方session URL-hash-key／人工身份。
 

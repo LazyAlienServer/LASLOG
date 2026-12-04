@@ -52,6 +52,10 @@ class PasswordEvidenceCustodyIntegrationTest {
         assertThat(evidence.status(handle).recent()).isTrue(); assertThat(evidence.status(other).recent()).isFalse();
         clock.advanceTo(authenticated.plusSeconds(900).minusNanos(1000)); assertThat(evidence.status(handle).recent()).isTrue();
         clock.advanceTo(authenticated.plusSeconds(900)); assertThat(evidence.status(handle)).isEqualTo(new PasswordEvidenceCustody.Status(false,null,null));
+        clock.advanceTo(authenticated.plusSeconds(900).plusNanos(1000));assertThat(evidence.status(handle).recent()).isFalse();
+        // Reading an expired reusable proof did not end it. UTC may move back into its original window.
+        clock.time=authenticated.plusSeconds(900).minusNanos(1000);assertThat(evidence.status(handle).recent()).isTrue();
+        assertThatThrownBy(()->evidence.requireCallback(handle,attempt.id(),"state-A")).isInstanceOf(SecurityStateException.class);
     }
     @Test void storedBindingDoesNotExposeStateNoncePkceOrTokensAndHasFixedDeadlines() {
         var attempt=bound(handle,"high-entropy-state-not-stored");
@@ -122,14 +126,17 @@ class PasswordEvidenceCustodyIntegrationTest {
         sessions.revokeSsoSessions("https://auth.example","las-sso","sid",clock.time.plusSeconds(3600));
         assertThat(mapper.find(handle.loginId())).isNull();
     }
-    @Test void storageRollbackCannotGrantAndClockDivergenceLatchesRefusal() {
+    @Test void storageRollbackDoesNotGrantAndClockCorrectionsDoNotFreezePasswordEvidence() {
         var attempt=bound(handle,"rollback"); jdbc.sql("ALTER TABLE laslog.local_password_reauthentication ADD CONSTRAINT fixture_no_evidence CHECK(state<>'CONSUMED')").update();
         try { assertThatThrownBy(()->evidence.complete(handle,attempt.id(),"rollback","https://auth.example",subject,"sid",clock.time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)))
                     .isInstanceOf(SecurityStateException.class); }
         finally {jdbc.sql("ALTER TABLE laslog.local_password_reauthentication DROP CONSTRAINT fixture_no_evidence").update();}
         assertThat(mapper.find(handle.loginId()).state()).isEqualTo("BOUND");
-        clock.time=clock.time.plusSeconds(2); assertThatThrownBy(()->evidence.status(handle)).isInstanceOf(SecurityStateException.class);
-        clock.time=clock.time.minusSeconds(2); assertThatThrownBy(()->evidence.status(handle)).isInstanceOf(SecurityStateException.class);
+        Instant original=clock.time;
+        clock.time=original.plusSeconds(2);assertThat(evidence.status(handle).recent()).isFalse();
+        clock.time=original;assertThat(evidence.status(handle).recent()).isFalse();
+        evidence.complete(handle,attempt.id(),"rollback","https://auth.example",subject,"sid",original.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        assertThat(evidence.status(handle).recent()).isTrue();
     }
     @Test void restartEndsOldEvidenceAndPendingCallbackWhileKeepingNoFreshnessShortcut() {
         var attempt=bound(handle,"restart"); evidence.complete(handle,attempt.id(),"restart","https://auth.example",subject,"sid",clock.time.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));

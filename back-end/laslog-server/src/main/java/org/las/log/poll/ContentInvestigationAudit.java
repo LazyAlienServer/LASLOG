@@ -24,7 +24,7 @@ public final class ContentInvestigationAudit {
         try{return operation.get();}
         catch(RuntimeException failure){
             ApiErrorCode code=failure instanceof ApiException api?api.code():failure instanceof SsoStateUnavailableException?ApiErrorCode.SSO_STATE_UNAVAILABLE:failure instanceof SecurityStateException?ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE:ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE;
-            denied.executeWithoutResult(status->{var principal=entry.findPrincipal(actor.issuer(),actor.subject());record(actor,principal==null?null:principal.id(),kind,resource,subject,file,reason,code.status().is5xxServerError()?"UNAVAILABLE":"DENIED",code.publicCode(),request,time.safetyClock().instant().truncatedTo(ChronoUnit.MICROS));});
+            denied.executeWithoutResult(status->{var principal=entry.findPrincipal(actor.issuer(),actor.subject());record(actor,principal==null?null:principal.id(),kind,resource,subject,file,reason,code.status().is5xxServerError()?"UNAVAILABLE":"DENIED",code.publicCode(),request,time.instant().truncatedTo(ChronoUnit.MICROS));});
             if(failure instanceof ApiException||failure instanceof SsoStateUnavailableException||failure instanceof SecurityStateException||failure instanceof DataAccessException)throw failure;
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         }

@@ -26,6 +26,7 @@ W09-E复现及时旧ALLOW在缩权提交后仍到达，用户于2026-10-28接受
 - 长轮询使用当前service凭据和独立短事务读取；有界独立executor在数据库事务外等待，至少一次投递直到ACK，不额外开放代理HTTP端口。
 - ALLOW除当前策略fingerprint外带数字执行版本。网关在确切native owner先安装target／global floor，再允许迟到callback claim。低于floor的在途已claim或active目标须结束确切物理连接；保留无关健康目标，恢复授予不复活旧版本。
 - ACK须在屏障及旧native工作处理完成，或实际物理关闭后提交。后端仅有独立接受的native关闭信号／fact才接受物理回执；既有CLOSED可对账丢ACK，DB／session过期或本地context缺失不算物理证据。
+- V1 使用确切归属、执行版本及已接受的关闭证据证明状态先后；[执行时间戳](../minecraft-gateway/gateway-execution-command-contract.md#归属与协议)只记录 UTC，不因时钟回拨否定合法回执，也不用于推断物理执行。
 - 丢回执回复时按同一无secret命令幂等重交，client／HTTP／队列有界。崩溃后无持久本地证据可保留ENFORCEMENT_PENDING，不造ACK。最小不可变命令／来源引用及执行墓碑在详情／root删除后保留。
 - 区分领域变更与游戏执行，首轮为权益结束提供pending／applied查询，不改变稳定详情ETag；不据此宣称未实现资源／provider／恢复边界已全部物理执行。
 

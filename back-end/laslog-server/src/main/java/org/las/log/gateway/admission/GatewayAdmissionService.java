@@ -39,17 +39,15 @@ public final class GatewayAdmissionService {
     public Decision evaluate(GatewayServiceIdentity.Proof proof,UUID id,Request request){
         if(proof==null)throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
         if(id==null || request==null || request.transferId()==null || (request.targetServerId()==null && (!GatewayEndpointService.validName(request.targetServerName()) || request.endpointRevision()==null || request.endpointRevision()<0)) || request.transferSequence()<1 || request.transferSequence()>9007199254740991L)throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        return lifecycle.withObservedTime(()->{
-            Connection initial=login.connection(id);if(initial==null || !initial.gateway().equals(proof.gatewayId()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-            SsoAccessObservation observation=null;
-            if(initial.state().equals("IDENTITY_CONFIRMED")){
-                var confirmed=links.connectionBinding(id);var principal=confirmed==null || confirmed.principal()==null?null:links.principal(confirmed.principal());
-                if(principal==null)unavailable();observation=access.current(principal.subject());if(!observation.issuer().equals(principal.issuer()))unavailable();
-            }
-            final var observed=observation;
-            java.util.function.Supplier<Decision> command=()->identities.withCurrent(proof,null,()->execute(proof,id,request,observed));
-            return observed==null?command.get():access.withCurrent(observed,command);
-        });
+        Connection initial=login.connection(id);if(initial==null || !initial.gateway().equals(proof.gatewayId()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+        SsoAccessObservation observation=null;
+        if(initial.state().equals("IDENTITY_CONFIRMED")){
+            var confirmed=links.connectionBinding(id);var principal=confirmed==null || confirmed.principal()==null?null:links.principal(confirmed.principal());
+            if(principal==null)unavailable();observation=access.current(principal.subject());if(!observation.issuer().equals(principal.issuer()))unavailable();
+        }
+        final var observed=observation;
+        java.util.function.Supplier<Decision> command=()->identities.withCurrent(proof,null,()->execute(proof,id,request,observed));
+        return observed==null?command.get():access.withCurrent(observed,command);
     }
     private Decision execute(GatewayServiceIdentity.Proof proof,UUID id,Request request,SsoAccessObservation observation){
         lifecycle.currentTimeProofs();
@@ -117,7 +115,7 @@ public final class GatewayAdmissionService {
         for(var source:rows)if(source.supportedUntil()!=null)until=min(until,source.supportedUntil());
         return new Authority(reason,hash(facts.toString()),until);
     }
-    private Instant now(){return lifecycle.observedNow();}
+    private Instant now(){return lifecycle.now();}
     private static Decision decision(Receipt row,org.las.log.gateway.infrastructure.GatewayEndpointMapper.Endpoint endpoint){return new Decision(row.connection(),row.transfer(),row.sequence(),row.target(),row.decision(),row.outcome(),row.reason(),row.revision(),row.issuedAt(),row.expiresAt(),Long.toString(row.executionVersion()),endpoint==null?null:endpoint.name(),endpoint==null?null:Long.toString(endpoint.revision()));}
     private static Instant min(Instant one,Instant two){return one.isBefore(two)?one:two;}
     private static String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}

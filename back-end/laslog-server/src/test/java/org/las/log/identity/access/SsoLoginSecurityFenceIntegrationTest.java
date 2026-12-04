@@ -149,14 +149,20 @@ class SsoLoginSecurityFenceIntegrationTest {
         assertThat(sessions.isActive(current)).isTrue();assertThat(count("token_revocation_jobs")).isZero();
     }
     @Test void expiredAllowRetainsOrderingButCannotClearExistingSubjectFence(){
-        UUID subject=UUID.randomUUID();access.refresh(subject);login(subject,"original");response.set(state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2));access.refresh(subject);
+        UUID subject=UUID.randomUUID();access.refresh(subject);var original=login(subject,"original");response.set(state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2));access.refresh(subject);
         var restored=state("epoch-a",SsoAccessState.Reason.ACTIVE,3);
+        var queryStart=clock.instant();
         var delayed=new SsoAccessObservationService(s->{clock.advance(61);return restored;},observations,ISSUER,new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         assertThatThrownBy(()->delayed.refresh(subject)).isInstanceOf(SsoStateUnavailableException.class);
-        assertThat(observations.find(ISSUER,subject).orElseThrow().state().version()).isEqualTo(3);
+        clock.time=queryStart.plusSeconds(1); // UTC is back inside the expired response's original window.
+        var watermark=observations.find(ISSUER,subject).orElseThrow();
+        assertThat(watermark.state().version()).isEqualTo(3);
+        assertThat(watermark.validUntil()).isEqualTo(queryStart.plusSeconds(60));
+        assertThat(observations.isCurrent(watermark)).isFalse();
         assertThat(jdbc.sql("SELECT blocked FROM laslog.sso_login_subject_fences WHERE issuer=:issuer AND subject=:subject").param("issuer",ISSUER).param("subject",subject).query(Boolean.class).single()).isTrue();
         assertThatThrownBy(()->login(subject,"expired-restore")).isInstanceOf(SecurityStateException.class);
         response.set(restored);access.refresh(subject);assertThat(sessions.isActive(login(subject,"fresh-restore"))).isTrue();
+        assertThat(sessions.isActive(original)).isFalse();
     }
     @Test void deadlineCrossedDuringSecurityAuditRollsBackEffectsThenRetainsOnlyWatermark() throws Exception {
         UUID subject=UUID.randomUUID();access.refresh(subject);var original=login(subject,"original");response.set(state("epoch-a",SsoAccessState.Reason.ACCOUNT_FROZEN,2));
@@ -192,6 +198,8 @@ class SsoLoginSecurityFenceIntegrationTest {
             fixture.sql("INSERT INTO laslog.sso_access_epoch_barrier VALUES(:issuer,'epoch-a',:generation,false)").param("issuer",ISSUER).param("generation",UUID.randomUUID()).update();
             fixture.sql("INSERT INTO laslog.observed_sso_access(issuer,subject,state_version,decision,reason,changed_at,query_id,query_started_at,valid_until,conflicted,state_epoch) VALUES(:issuer,:subject,2,'DENIED','ACCOUNT_FROZEN',now(),:query,now(),now()+interval '1 minute',false,'epoch-a')")
                     .param("issuer",ISSUER).param("subject",subject).param("query",UUID.randomUUID()).update();
+            var originalObservation=fixture.sql("SELECT query_id,query_started_at,valid_until FROM laslog.observed_sso_access WHERE subject=:subject")
+                    .param("subject",subject).query().singleRow();
             for(var row:List.of(Map.entry(deniedLogin,subject),Map.entry(allowedLogin,allowed))){
                 fixture.sql("INSERT INTO laslog.local_login_sessions(login_id,process_generation,issuer,subject,http_session_digest,created_at,idle_expires_at,absolute_expires_at,state) VALUES(:login,:generation,:issuer,:subject,:digest,now(),now()+interval '1 hour',now()+interval '2 hours','ACTIVE')")
                         .param("login",row.getKey()).param("generation",generation).param("issuer",ISSUER).param("subject",row.getValue()).param("digest",row.getKey().equals(deniedLogin)?"a".repeat(64):"b".repeat(64)).update();
@@ -206,6 +214,13 @@ class SsoLoginSecurityFenceIntegrationTest {
             assertThat(fixture.sql("SELECT count(*) FROM laslog.token_revocation_jobs").query(Long.class).single()).isOne();
             assertThat(fixture.sql("SELECT member FROM laslog.platform_profiles WHERE principal_id=:id").param("id",principal).query(Boolean.class).single()).isTrue();
             assertThat(fixture.sql("SELECT event_id FROM laslog.platform_audit_events WHERE action='SSO_SECURITY_INVALIDATED'").query(UUID.class).single().version()).isEqualTo(7);
+            assertThat(fixture.sql("SELECT query_id,query_started_at,valid_until FROM laslog.observed_sso_access WHERE subject=:subject")
+                    .param("subject",subject).query().singleRow()).isEqualTo(originalObservation);
+            long baseline=fixture.sql("SELECT issuance_order FROM laslog.observed_sso_access WHERE subject=:subject")
+                    .param("subject",subject).query(Long.class).single();
+            assertThat(fixture.sql("SELECT nextval('laslog.sso_access_issuance_order')").query(Long.class).single()).isGreaterThan(baseline);
+            assertThat(fixture.sql("SELECT blocked FROM laslog.sso_login_subject_fences WHERE issuer=:issuer AND subject=:subject")
+                    .param("issuer",ISSUER).param("subject",subject).query(Boolean.class).single()).isTrue();
         }finally{try(var connection=POSTGRES.createConnection("")){connection.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
     private LocalLoginHandle login(UUID subject,String sid){return accept(subject,sid,fence.capture(ISSUER));}

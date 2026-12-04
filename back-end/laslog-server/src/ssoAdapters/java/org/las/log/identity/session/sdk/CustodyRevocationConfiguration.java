@@ -21,7 +21,7 @@ public class CustodyRevocationConfiguration{
     @Bean TokenRevocationCustody tokenRevocationCustody(RevocationTaskMapper mapper,SecurityStateProperties keys,
             PlatformTransactionManager transactions,CustodyRevocationProperties policy,
             org.las.log.time.TimeAuthority time){
-        return new TokenRevocationCustody(mapper,keys.cipher(),transactions,time.safetyClock(),policy.policy());
+        return new TokenRevocationCustody(mapper,keys.cipher(),transactions,time,policy.policy());
     }
     @Bean CustodyRevocationTaskSink custodyRevocationTaskSink(TokenRevocationCustody custody,ClientRegistrationRepository registrations){
         return new CustodyRevocationTaskSink(custody,registrations);

@@ -15,7 +15,7 @@ public interface MinecraftBindingMapper {
     record ConnectionBinding(UUID link,UUID principal,Long routeGeneration,String epoch) { }
     Link active(@Param("mode")String mode,@Param("uuid")UUID uuid);
     Link link(@Param("id")UUID id);
-    @Select("SELECT max(ended_at) FROM laslog.minecraft_identity_links WHERE mode='PREMIUM' AND identity_uuid=#{uuid} AND state='RELEASED'") Instant latestPremiumRelease(UUID uuid);
+    @Select("SELECT EXISTS(SELECT 1 FROM laslog.gateway_login_attempts a WHERE a.attempt_id=#{attempt} AND NOT EXISTS(SELECT 1 FROM laslog.minecraft_identity_links l WHERE l.mode='PREMIUM' AND l.identity_uuid=#{uuid} AND l.state='RELEASED' AND coalesce(l.release_order,0)>=coalesce(a.evidence_order,0)))") boolean premiumAttemptCurrent(@Param("uuid") UUID uuid,@Param("attempt") UUID attempt);
     @Select("SELECT coalesce(laslog.legacy_attempt_current(#{id}),false)") boolean legacyAttemptCurrent(UUID id);
     @Select("SELECT EXISTS(SELECT 1 FROM laslog.minecraft_preserved_route_connections p JOIN laslog.gateway_game_connections c USING(connection_id) WHERE c.connection_id=#{id} AND c.state='IDENTITY_CONFIRMED' AND p.route_generation=c.confirmed_route_generation)") boolean preservedRoute(UUID id);
     @Select("SELECT laslog.establish_legacy_route(#{key},#{mode})") Long establishLegacyRoute(@Param("key")String key,@Param("mode")String mode);

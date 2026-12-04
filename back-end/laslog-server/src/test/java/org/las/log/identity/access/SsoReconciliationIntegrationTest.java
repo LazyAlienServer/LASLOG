@@ -81,8 +81,8 @@ class SsoReconciliationIntegrationTest {
         clock.advance(Duration.ofSeconds(1));service.runOne(true);assertThat(count("token_revocation_jobs")).isOne();}
     @Test void activityAndSourceOverflowAreReportedWithoutSyntheticDenial(){for(int i=0;i<101;i++)login(UUID.randomUUID());service.discover();assertThat(service.status().capacityExceeded()).isTrue();assertThat(service.status().active()).isEqualTo("101");assertThat(count("token_revocation_jobs")).isZero();
         for(int i=0;i<1000;i++)known(UUID.randomUUID());clock.advance(Duration.ofSeconds(1));service.discover();assertThat(service.status().capacityExceeded()).isTrue();assertThat(count("sso_reconciliation_tasks")).isEqualTo(101);}
-    @Test void clockDiscontinuityStopsDispatchWithoutEndingSessionsAndOverdueCountsRemainHonest(){UUID subject=UUID.randomUUID();var handle=login(subject);service.discover();clock.advance(Duration.ofSeconds(60));assertThat(service.status().overdueActive()).isEqualTo("1");
-        clock.time=clock.time.plusSeconds(10);assertThatThrownBy(()->service.claim(true)).isInstanceOf(SsoStateUnavailableException.class);assertThat(service.status().clockUnavailable()).isTrue();assertThat(sessions.isActive(handle)).isTrue();}
+    @Test void wallCorrectionKeepsDueReconciliationDispatchableWithoutEndingSessions(){UUID subject=UUID.randomUUID();var handle=login(subject);service.discover();clock.advance(Duration.ofSeconds(60));assertThat(service.status().overdueActive()).isEqualTo("1");
+        clock.time=clock.time.plusSeconds(10);assertThat(service.claim(true).orElseThrow().subject()).isEqualTo(subject);assertThat(sessions.isActive(handle)).isTrue();}
     @Test void durable429CooldownSurvivesAdmissionRestartAndCannotBeBypassedByForeground(){var store=new SsoQueryCooldownStore(jdbc,ISSUER,clock);var first=new SsoQueryAdmission(policy,()->clock.nanos,store);first.rateLimited(Duration.ofSeconds(10));
         var next=new SsoQueryAdmission(policy,()->clock.nanos,store);for(var lane:SsoQueryAdmission.Lane.values())assertThatThrownBy(()->next.acquire(lane)).isInstanceOfSatisfying(SsoStateUnavailableException.class,failure->assertThat(failure.kind()).isEqualTo(SsoStateUnavailableException.Kind.RATE_LIMITED));
         clock.advance(Duration.ofSeconds(10));try(var permit=next.acquire(SsoQueryAdmission.Lane.FOREGROUND)){}assertThat(count("observed_sso_access")).isZero();}
@@ -102,6 +102,12 @@ class SsoReconciliationIntegrationTest {
             fixture.sql("INSERT INTO laslog.observed_sso_access(issuer,subject,state_epoch,state_version,decision,reason,changed_at,query_id,query_started_at,valid_until) VALUES(:issuer,:subject,'poll-epoch',1,'ALLOWED','ACTIVE',now(),:id,now(),now()+interval '1 minute')").param("issuer",ISSUER).param("subject",subject).param("id",UUID.randomUUID()).update();
             org.flywaydb.core.Flyway.configure().dataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()).load().migrate();
             assertThat(fixture.sql("SELECT count(*) FROM laslog.sso_reconciliation_tasks").query(Long.class).single()).isZero();assertThat(fixture.sql("SELECT count(*) FROM laslog.sso_reconciliation_workers").query(Long.class).single()).isZero();
+            assertThat(fixture.sql("SELECT issuance_order FROM laslog.observed_sso_access").query(Long.class).single()).isZero();
+            // The old writer omits issuance_order; it must not silently publish an unordered observation.
+            assertThatThrownBy(()->fixture.sql("INSERT INTO laslog.observed_sso_access(issuer,subject,state_epoch,state_version,decision,reason,changed_at,query_id,query_started_at,valid_until) VALUES(:issuer,:subject,'poll-epoch',1,'ALLOWED','ACTIVE',now(),:id,now(),now()+interval '1 minute')")
+                    .param("issuer",ISSUER).param("subject",UUID.randomUUID()).param("id",UUID.randomUUID()).update())
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+                    .hasMessageContaining("issuance_order");
             assertThat(fixture.sql("SELECT subject FROM laslog.platform_principals").query(UUID.class).single()).isEqualTo(subject);assertThat(fixture.sql("SELECT state_version FROM laslog.observed_sso_access").query(Long.class).single()).isOne();
         }finally{try(var c=POSTGRES.createConnection("")){c.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }

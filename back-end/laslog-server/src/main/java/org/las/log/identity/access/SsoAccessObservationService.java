@@ -1,14 +1,14 @@
 package org.las.log.identity.access;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.LongSupplier;
 
 import org.springframework.dao.DataAccessException;
+import org.las.log.api.ApiException;
+import org.las.log.time.TimeAuthority;
 
 /** Internal consumer for a verified subject; no request-supplied identity or production route. */
 public final class SsoAccessObservationService {
@@ -17,19 +17,17 @@ public final class SsoAccessObservationService {
     private final SsoServiceAccessClient client;
     private final JdbcSsoAccessObservationRepository repository;
     private final String issuer;
-    private final org.las.log.time.TimeAuthority clock;
-    private final LongSupplier nanoTime;
+    private final TimeAuthority clock;
     private final SsoQueryAdmission admission;
     private final ConcurrentHashMap<UUID, CompletableFuture<SsoAccessObservation>> inFlight = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Timing> timings = new ConcurrentHashMap<>();
 
     public SsoAccessObservationService(SsoServiceAccessClient client,JdbcSsoAccessObservationRepository repository,
-            String issuer,org.las.log.time.TimeAuthority clock,SsoQueryAdmission admission) {
+            String issuer,TimeAuthority clock,SsoQueryAdmission admission) {
         this.client = client;
         this.repository = repository;
         this.issuer = issuer;
         this.clock = clock;
-        this.nanoTime = clock::nanoTime;
         this.admission=admission;
     }
 
@@ -45,16 +43,18 @@ public final class SsoAccessObservationService {
 
     /** Execute only while this process's timing and locked DB evidence are current. */
     public <T> T withCurrent(SsoAccessObservation observation, java.util.function.Supplier<T> operation) {
-        Timing timing=timings.get(observation.queryId());
-        if (!issuer.equals(observation.issuer()) || timing==null) throw new SsoStateUnavailableException();
+        Timing timing=capturedTiming(observation);
         return repository.withCurrent(observation,()->fresh(observation,timing),this::currentFresh,operation);
+    }
+
+    private Timing capturedTiming(SsoAccessObservation observation) {
+        var timing=timings.get(observation.queryId());
+        if (timing==null || !timing.observation().equals(observation)) throw new SsoStateUnavailableException();
+        return timing;
     }
     public <T>T withCurrentAll(java.util.List<SsoAccessObservation> observations,java.util.function.Supplier<T> operation) {
         var captured=new java.util.HashMap<UUID,Timing>();
-        for(var observation:observations) {
-            var timing=timings.get(observation.queryId());
-            if(!issuer.equals(observation.issuer()) || timing==null)throw new SsoStateUnavailableException();captured.put(observation.queryId(),timing);
-        }
+        for(var observation:observations) captured.put(observation.queryId(),capturedTiming(observation));
         return repository.withCurrentAll(observations,()->observations.stream().allMatch(row->fresh(row,captured.get(row.queryId()))),this::currentFresh,operation);
     }
 
@@ -78,21 +78,14 @@ public final class SsoAccessObservationService {
             SsoAccessGeneration initiated = repository.generation(issuer);
             if (initiated.blocked() && initiated.stateEpoch() != null) throw new SsoStateUnavailableException();
             Instant startedAt = clock.instant();
-            long startedNanos = nanoTime.getAsLong();
+            long startedNanos = clock.nanoTime();
             var proof=clock.proof();
-            UUID queryId = UUID.randomUUID();
-            SsoAccessState state = query(verifiedSubject,lane);
-            SsoAccessObservation candidate = new SsoAccessObservation(issuer, verifiedSubject, state, queryId,
-                    startedAt, startedAt.plus(MAX_AGE), false);
-            Timing timing=new Timing(startedAt,startedNanos,proof);
+            SsoAccessObservation candidate = query(verifiedSubject,lane,startedAt);
+            UUID queryId = candidate.queryId();
+            Timing timing=new Timing(candidate,startedNanos,proof);
             SsoAccessObservation applied;
             try{applied=repository.record(candidate,initiated,()->fresh(candidate,timing));}
             catch(ExpiredSsoObservationException expired){
-                repository.recordExpiredWatermark(candidate,initiated);
-                throw new SsoStateUnavailableException();
-            }
-            catch(org.las.log.api.ApiException clockFailure){
-                if(clock.ready())throw clockFailure;
                 repository.recordExpiredWatermark(candidate,initiated);
                 throw new SsoStateUnavailableException();
             }
@@ -120,13 +113,11 @@ public final class SsoAccessObservationService {
                 throw new SsoStateUnavailableException();
             }
             Instant startedAt = clock.instant();
-            long startedNanos = nanoTime.getAsLong();
+            long startedNanos = clock.nanoTime();
             var proof=clock.proof();
-            UUID queryId = UUID.randomUUID();
-            SsoAccessState state = query(verifiedSubject,SsoQueryAdmission.Lane.FOREGROUND);
-            var candidate = new SsoAccessObservation(issuer, verifiedSubject, state, queryId,
-                    startedAt, startedAt.plus(MAX_AGE), false);
-            Timing timing = new Timing(startedAt,startedNanos,proof);
+            var candidate = query(verifiedSubject,SsoQueryAdmission.Lane.FOREGROUND,startedAt);
+            UUID queryId = candidate.queryId();
+            Timing timing = new Timing(candidate,startedNanos,proof);
             if (!fresh(candidate, timing)) throw new SsoStateUnavailableException();
             SsoAccessObservation applied = repository.reconcileEpoch(candidate, initiated, expectedEpoch,
                     () -> fresh(candidate, timing));
@@ -139,36 +130,41 @@ public final class SsoAccessObservationService {
         }
     }
 
-    private SsoAccessState query(UUID subject,SsoQueryAdmission.Lane lane) {
-        if(admission==null)return client.query(subject);
-        var acquired=admission.acquire(lane);
-        try(var permit=acquired){return client.query(subject);}
+    private SsoAccessObservation query(UUID subject,SsoQueryAdmission.Lane lane,Instant startedAt) {
+        if(admission==null)return issueQuery(subject,startedAt);
+        try(var permit=admission.acquire(lane)){return issueQuery(subject,startedAt);}
         catch(SsoStateUnavailableException unavailable){if(unavailable.kind()==SsoStateUnavailableException.Kind.RATE_LIMITED)admission.rateLimited(unavailable.retryAfter());throw unavailable;}
+    }
+
+    private SsoAccessObservation issueQuery(UUID subject,Instant startedAt) {
+        UUID queryId = UUID.randomUUID();
+        long issuanceOrder = repository.issueQueryOrder();
+        return new SsoAccessObservation(issuer, subject, client.query(subject), queryId,
+                issuanceOrder, startedAt, startedAt.plus(MAX_AGE), false);
     }
 
     private boolean usable(SsoAccessObservation observation) {
         Timing timing = timings.get(observation.queryId());
-        return timing != null && fresh(observation, timing) && repository.isCurrent(observation);
+        return timing != null && timing.observation().equals(observation) && fresh(observation, timing)
+                && repository.isCurrent(observation);
     }
 
     private boolean fresh(SsoAccessObservation observation, Timing timing) {
         Instant now;long elapsed;
-        try {clock.require(timing.proof());now=clock.instant();elapsed=elapsed(timing);clock.before(observation.validUntil());}
-        catch(org.las.log.api.ApiException unavailable){timings.remove(observation.queryId(),timing);return false;}
-        if(elapsed<0)return false;
-        return !observation.conflicted()
-                && elapsed < MAX_AGE.toNanos()
+        try {clock.require(timing.proof());now=clock.instant();elapsed=elapsed(timing);}
+        catch(ApiException unavailable){return false;}
+        boolean valid = !observation.conflicted() && elapsed >= 0 && elapsed < MAX_AGE.toNanos()
                 && !now.isBefore(observation.queryStartedAt()) && now.isBefore(observation.validUntil());
+        if (!valid) timings.remove(observation.queryId(), timing);
+        return valid;
     }
 
     /** Validate only locked replacement-row eligibility; never adopt its query Timing. */
     private boolean currentFresh(SsoAccessObservation current) {
-        try {
-            Instant now=clock.instant();clock.before(current.validUntil());
-            return !now.isBefore(current.queryStartedAt()) && now.isBefore(current.validUntil());
-        } catch(org.las.log.api.ApiException unavailable) { return false; }
+        Instant now=clock.instant();
+        return !now.isBefore(current.queryStartedAt()) && now.isBefore(current.validUntil());
     }
 
-    private long elapsed(Timing timing) { return nanoTime.getAsLong() - timing.startedNanos(); }
-    private record Timing(Instant startedAt,long startedNanos,org.las.log.time.TimeAuthority.Proof proof) { }
+    private long elapsed(Timing timing) { return clock.nanoTime() - timing.startedNanos(); }
+    private record Timing(SsoAccessObservation observation,long startedNanos,TimeAuthority.Proof proof) { }
 }

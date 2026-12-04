@@ -48488,9 +48488,6 @@
           "rateLimited": {
             "type": "boolean"
           },
-          "clockUnavailable": {
-            "type": "boolean"
-          },
           "discoveryUnavailable": {
             "type": "boolean"
           }
@@ -48511,7 +48508,6 @@
           "capacityExceeded",
           "epochBlocked",
           "rateLimited",
-          "clockUnavailable",
           "discoveryUnavailable"
         ]
       },

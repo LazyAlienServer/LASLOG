@@ -1,5 +1,7 @@
 # LASLOG 持久化实施契约
 
+V1 当前规则见[宿主机 UTC 边界](../web-security/bff-runtime-contract.md#v1-host-utc)。下文 V38 时钟水位描述为历史：保留旧数据，不再作为登录门槛。SSO 同版本观测以查询发起顺序裁定，网关执行以所属版本与真实关闭证据裁定；均不以可回拨的 UTC 时间戳证明因果顺序。
+
 V45／[端点契约](../minecraft-gateway/gateway-endpoints-contract.md)持久gateway／name发现身份、单调inventory／endpoint版本、可空业务绑定、不可变最小绑定归因及准入端点归属。真实V44升级保凭据／scope不猜名称。业务根删除清当前绑定／推进清单；端点身份和最小归因继续保留，不造执行ACK。发现不写玩家授权，必需binding／scope／history／audit一并回滚；V1–V44不改。
 
 [W09-H](../minecraft-gateway/native-closure-recovery-contract.md) V43追加不可变exact gateway-native物理关闭证据，独立business END／24h receipt／90d private详情；只回填仍保留真实CLOSED，不把legacy reason-only END变证据。ledger INSERT结算确切pending，支持详情清理后授权历史查。main插件journal网络前force owner-bound最小snapshot，拒损坏／错配／竞争存储；仅process-crash恢复，不证明断电／合法旧备份latestness。V1–V42不改，普通678／选定BFF104／插件100／四native任务通过。

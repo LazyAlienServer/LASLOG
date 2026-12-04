@@ -181,7 +181,7 @@ class GatewayAdmissionIntegrationTest {
             try{org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).until(()->jdbc.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%INSERT INTO laslog.gateway_admission_decisions%')").query(Boolean.class).single());clock.advance(Duration.ofSeconds(2));}finally{c.commit();}
             assertThat(pending.get(8,TimeUnit.SECONDS)).isEqualTo(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         }}finally{jdbc.sql("DROP TRIGGER fixture_admission_wait ON laslog.gateway_admission_decisions").update();jdbc.sql("DROP FUNCTION laslog.fixture_admission_wait()").update();}
-        assertThat(count("gateway_admission_decisions")).isZero();assertThat(count("gateway_admission_operation_keys")).isZero();clock.advance(Duration.ofMillis(-1));assertThat(post(connection,request).statusCode()).isEqualTo(503);
+        assertThat(count("gateway_admission_decisions")).isZero();assertThat(count("gateway_admission_operation_keys")).isZero();clock.advance(Duration.ofMillis(-1));assertThat(data(post(connection,request)).get("decision").stringValue()).isEqualTo("ALLOW");
     }
     @Test void silentlySkippedDecisionInsertCannotReturnAllow()throws Exception{
         UUID connection=connection(true,"UUID_HINT");grant(target,null,"MEMBER");jdbc.sql("CREATE FUNCTION laslog.fixture_skip_admission() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$").update();jdbc.sql("CREATE TRIGGER fixture_skip_admission BEFORE INSERT ON laslog.gateway_admission_decisions FOR EACH ROW EXECUTE FUNCTION laslog.fixture_skip_admission()").update();
@@ -338,8 +338,16 @@ class GatewayAdmissionIntegrationTest {
     }
     @Test void exactPhysicalCloseAfterBusinessEndReconcilesAndSurvivesReceiptExpiryAndDetailPurge()throws Exception{
         UUID c=connection(true,"UUID_HINT");var handle=login.connection(c).handle();assertThat(lifecycle.physicalClosure(proof,handle).state()).isEqualTo("UNKNOWN");
-        lifecycle.endConnection(proof,c,new org.las.log.gateway.login.LoginProtocol.EndRequest(UUID.randomUUID(),handle,"NATIVE_CHANNEL_CLOSED"));assertThat(lifecycle.physicalClosure(proof,handle).state()).isEqualTo("UNKNOWN");
-        lifecycle.endNative(proof,handle,new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(UUID.randomUUID(),"NATIVE_CHANNEL_CLOSED",null,null,null,null));assertThat(lifecycle.physicalClosure(proof,handle).state()).isEqualTo("PHYSICAL_CLOSED");assertThat(data(poll(0)).get("commands").size()).isZero();
+        jdbc.sql("CREATE FUNCTION laslog.fixture_execution_future_utc() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.created_at=clock_timestamp()+interval '1 day';RETURN NEW;END $$").update();
+        jdbc.sql("CREATE TRIGGER fixture_execution_future_utc BEFORE INSERT ON laslog.gateway_execution_commands FOR EACH ROW EXECUTE FUNCTION laslog.fixture_execution_future_utc()").update();
+        try{lifecycle.endConnection(proof,c,new org.las.log.gateway.login.LoginProtocol.EndRequest(UUID.randomUUID(),handle,"NATIVE_CHANNEL_CLOSED"));}
+        finally{jdbc.sql("DROP TRIGGER fixture_execution_future_utc ON laslog.gateway_execution_commands").update();jdbc.sql("DROP FUNCTION laslog.fixture_execution_future_utc()").update();}
+        assertThat(lifecycle.physicalClosure(proof,handle).state()).isEqualTo("UNKNOWN");assertThat(data(poll(0)).get("commands").size()).isOne();
+        clock.advance(Duration.ofMillis(-1));
+        lifecycle.endNative(proof,handle,new org.las.log.gateway.login.LoginProtocol.NativeEndRequest(UUID.randomUUID(),"NATIVE_CHANNEL_CLOSED",null,null,null,null));
+        var closure=lifecycle.physicalClosure(proof,handle);assertThat(closure.state()).isEqualTo("PHYSICAL_CLOSED");assertThat(closure.acceptedAt()).isEqualTo(clock.instant());
+        assertThat(jdbc.sql("SELECT state='APPLIED' AND outcome='NATIVE_CLOSED' AND applied_at<created_at FROM laslog.gateway_execution_commands WHERE connection_id=:id").param("id",c).query(Boolean.class).single()).isTrue();
+        assertThat(data(poll(0)).get("commands").size()).isZero();
         clock.advance(Duration.ofDays(91));lifecycle.maintain(100);assertThat(login.connection(c)).isNull();assertThat(lifecycle.physicalClosure(proof,handle).state()).isEqualTo("PHYSICAL_CLOSED");
         UUID second=UUID.randomUUID();var key=credentials.issue(second);gateways.insert(new GatewayMapper.Row(second,"Other", "ACTIVE",0,1,key.keyId(),key.digest(),clock.instant(),clock.instant(),null));assertThat(lifecycle.physicalClosure(identities.authenticate(key.token()),handle).state()).isEqualTo("UNKNOWN");
     }
@@ -377,7 +385,7 @@ class GatewayAdmissionIntegrationTest {
             assertThatThrownBy(()->evaluator.evaluate(proof,c,request)).isInstanceOf(ApiException.class).satisfies(failure->assertThat(((ApiException)failure).code()).isEqualTo(ApiErrorCode.ADMISSION_NO_LONGER_VALID));
             assertThat(evaluator.evaluate(proof,c,request(2,target)).decision()).isEqualTo("ALLOW");
         }
-        assertThat(login.connection(c)).isEqualTo(before);assertThat(count("gateway_execution_commands")).isEqualTo(commands);assertThat(jdbc.sql("SELECT high_water_at FROM laslog.gateway_login_clock").query(Instant.class).single()).isAfterOrEqualTo(high);
+        assertThat(login.connection(c)).isEqualTo(before);assertThat(count("gateway_execution_commands")).isEqualTo(commands);assertThat(jdbc.sql("SELECT high_water_at FROM laslog.gateway_login_clock").query(Instant.class).single()).isEqualTo(high);
     }
     @Autowired org.las.log.gateway.admission.infrastructure.GatewayAdmissionMapper admissionMapper;
     @Autowired org.las.log.server.infrastructure.WhitelistSupportMapper supports;

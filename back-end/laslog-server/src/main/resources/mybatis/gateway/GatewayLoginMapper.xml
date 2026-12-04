@@ -32,8 +32,6 @@
     <select id="operation" resultMap="operation" useCache="false">SELECT native_handle,resource_id FROM laslog.gateway_login_operations WHERE gateway_id=#{gateway} AND operation=#{kind} AND operation_id=#{id}</select>
     <insert id="insertOperation">INSERT INTO laslog.gateway_login_operations VALUES(#{gateway},#{kind},#{id},#{handle},#{resource})</insert>
     <sql id="attemptColumns">attempt_id,gateway_id,native_handle,operation_id,fingerprint,exact_name,name_key,client_protocol,effective_protocol,uuid_source,declared_uuid,state,routing_method,selected_mode,expected_uuid,decision_reason,route_generation,retry_window_id,profile_evidence_id,profile_uuid,profile_status,profile_expires_at,issued_at,expires_at</sql>
-    <select id="lockClock" resultType="java.time.Instant" useCache="false" flushCache="true">SELECT high_water_at FROM laslog.gateway_login_clock WHERE singleton FOR UPDATE</select>
-    <update id="advanceClock">UPDATE laslog.gateway_login_clock SET high_water_at=#{time} WHERE singleton AND high_water_at&lt;=#{time}</update>
     <sql id="observationColumns">observation_id,gateway_id,native_handle,sequence,kind,outcome,mode,profile_uuid,exact_name,close_cause,received_at</sql>
     <sql id="connectionColumns">connection_id,gateway_id,native_handle,attempt_id,operation_id,fingerprint,mode,effective_uuid,exact_name,confirmation_requirement,state,state_version,created_at,expires_at,ended_at</sql>
     <insert id="ensureNative">INSERT INTO laslog.gateway_native_connections(gateway_id,native_handle,created_at) VALUES(#{gateway},#{handle},#{time}) ON CONFLICT(gateway_id,native_handle) DO NOTHING</insert>

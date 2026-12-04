@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.Date;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.*;
@@ -22,11 +24,15 @@ import com.nimbusds.jwt.*;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.*;
 import org.las.log.LasLogApplication;
+import org.las.log.time.TimeAuthority;
 import org.las.sso.client.LasSsoClientProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -39,7 +45,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Consumer protocol/security fixture with real RS256 + HTTP + PG; not deployed SSO acceptance. */
-@SpringBootTest(classes = LasLogApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+@SpringBootTest(classes = {LasLogApplication.class, BffRuntimeIntegrationTest.TestClock.class}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "laslog.bff.enabled=true", "laslog.bff.public-origin=https://log.example", "laslog.bff.client-id=laslog-fixture",
         "laslog.bff.client-secret=fixture-only-secret", "laslog.bff.scopes=openid,profile", "laslog.bff.allow-loopback-http=true",
         "laslog.bff.http-timeout=PT2S", "laslog.bff.refresh-before-expiry=PT30S", "laslog.bff.logout-state-ttl=PT60S",
@@ -64,6 +70,18 @@ class BffRuntimeIntegrationTest {
     static final Map<String,String> NONCES = new ConcurrentHashMap<>();
     static final AtomicInteger TOKEN_CALLS = new AtomicInteger();
     static final AtomicInteger REVOKE_CALLS = new AtomicInteger();
+    private static final AtomicLong UTC_ADJUSTMENT_MILLIS = new AtomicLong();
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestClock {
+        @Bean @Primary TimeAuthority adjustedTimeAuthority() {
+            return new TimeAuthority(new Clock() {
+                @Override public Instant instant() { return Instant.now().plusMillis(UTC_ADJUSTMENT_MILLIS.get()); }
+                @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+                @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            }, System::nanoTime);
+        }
+    }
     static final UUID SUBJECT = UUID.randomUUID();
     static volatile boolean wrongNonce;
     static volatile String tokenBody;
@@ -146,8 +164,9 @@ class BffRuntimeIntegrationTest {
         mvc.perform(get("/api/auth/session")).andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(false))
                 .andExpect(header().string("Cache-Control", "no-store"));
     }
-    @Test void actualTomcatCallbackRotatesSecureCookieAndUsesContainerLifecycle() throws Exception {
+    @Test void actualTomcatCallbackRotatesSecureCookieAcrossWallClockCorrections() throws Exception {
         try (var http = java.net.http.HttpClient.newBuilder().followRedirects(java.net.http.HttpClient.Redirect.NEVER).build()) {
+            UTC_ADJUSTMENT_MILLIS.set(2254);
             var start = http.send(java.net.http.HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/oauth2/authorization/las-sso?returnTo=%2Fworkspace"))
                     .GET().build(), java.net.http.HttpResponse.BodyHandlers.ofString());
             assertThat(start.statusCode()).isEqualTo(302);
@@ -155,6 +174,7 @@ class BffRuntimeIntegrationTest {
             assertThat(cookie).contains("__Host-laslog_session=", "Path=/", "Secure", "HttpOnly", "SameSite=Lax").doesNotContain("Domain=");
             var params = query(URI.create(start.headers().firstValue("Location").orElseThrow()).getRawQuery());
             String code = UUID.randomUUID().toString(); NONCES.put(code, params.get("nonce"));
+            UTC_ADJUSTMENT_MILLIS.set(-1003);
             var callback = http.send(java.net.http.HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/login/oauth2/code/las-sso?code=" + code
                     + "&state=" + java.net.URLEncoder.encode(params.get("state"), StandardCharsets.UTF_8)))
                     .header("Cookie", cookie.split(";", 2)[0]).GET().build(), java.net.http.HttpResponse.BodyHandlers.ofString());
@@ -166,6 +186,8 @@ class BffRuntimeIntegrationTest {
             assertThat(session.statusCode()).isEqualTo(200);
             assertThat(json.readTree(session.body()).get("authenticated").booleanValue()).isTrue();
             assertThat(count("local_login_sessions")).isOne();
+        } finally {
+            UTC_ADJUSTMENT_MILLIS.set(0);
         }
     }
     @Test void independentBrowserAndPreLoginCsrfCannotOwnPostLoginCommand() throws Exception {

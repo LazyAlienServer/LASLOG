@@ -18,6 +18,8 @@ V41存每连接单调execution head及最小不可变指令，仅全局连接结
 
 `POST /api/v1/gateway/execution-commands/{id}/ack`精确字段`{connectionId,nativeHandle,executionVersion,outcome,activeTargetServerId,activeExecutionVersion,oldTransfersSettled}`，校验引用／类型／floor。FENCED要求旧工作已处理且无低于floor的active目标，全局END须PHYSICAL_CLOSED，物理回执另须后端已接受确切native关闭证据。原ACK幂等不改完成结果，错gateway／connection／native／version不接受；清理不要求已撤目标仍有scope。
 
+V1 的执行先后由持久指令顺序、确切归属、执行版本、当前状态与已接受的关闭证据证明，不通过比较记录的 UTC 时刻证明。回拨后合法 `applied_at` 可以早于 `created_at`；不修饰时间戳，也不放宽物理回执校验。长轮询等待使用单调耗时，绝对凭据期限仍用 UTC。
+
 `GET /api/v1/gateway/execution-commands/{id}`仅向当前所属gateway返回no-store `{requestId,data:{commandId,state,outcome,executionVersion}}`。冲突的已完成ACK返回409；独立对账NATIVE_CLOSED可确认原物理回执已完成但不改结果。stateless chain不持久security context，ASYNC redispatch重新认证原Bearer，不整体放行async。
 
 内容文件读取与 JSON 限制过滤器只在初始 REQUEST 运行，内容处理仍为同步。其 Servlet 注册必须兼容异步，避免无关的网关长轮询无法进入 ASYNC；重新派发时仍必须重验网关 Bearer 凭据。

@@ -54,7 +54,7 @@ class MinecraftBindingIntegrationTest {
         var proofs=new org.las.log.time.GatewayTimeProofs(new org.las.log.time.TimeAuthority(clock,()->Duration.between(time,clock.instant()).toNanos()),proofMapper,tx);proofs.start();
         lifecycle=new GatewayLoginService(login,identities,new OfficialNameProfiles(policy,clock),policy,clock,entry,tx,mapper,proofs);lifecycle.accountAccess(access);
         binding=new MinecraftBindingService(mapper,login,gateways,identities,lifecycle,new MinecraftBindingProperties(true,"fixture",keys.tokenKeys(),Duration.ofMillis(1),10),java.net.URI.create("https://log.example"));
-        browser=new MinecraftBrowserConfirmation(binding,mapper,lifecycle,entry,access,sessions);
+        browser=new MinecraftBrowserConfirmation(binding,mapper,entry,access,sessions);
     }
     @Autowired org.las.log.server.infrastructure.ServerMapper servers;
     private org.las.log.server.infrastructure.ServerMapper jdbcServer(){return servers;}
@@ -143,6 +143,18 @@ class MinecraftBindingIntegrationTest {
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.minecraft_binding_challenges").query(Long.class).single()).isOne();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.whitelist_entitlements").query(Long.class).single()).isZero();
     }
+    @Test void premiumReleaseRejectsOlderAttemptsEvenWhenItsUtcIsEarlier(){
+        bindPremium();((MutableClock)clock).advance(2);var pending=established("PendingPremium","LEGACY_NAME","PREMIUM",null);var registered=lifecycle.register(proof,pending);String challenge=token(issue(registered));
+        var outstanding=established("OlderPremium","UUID_HINT","PREMIUM",null);
+        ((MutableClock)clock).advance(-1);
+        jdbc.sql("UPDATE laslog.minecraft_identity_links SET state='RELEASED',ended_at=:time WHERE mode='PREMIUM' AND identity_uuid=:id AND state='ACTIVE'")
+            .param("time",clock.instant().atOffset(ZoneOffset.UTC)).param("id",PREMIUM).update();
+        ((MutableClock)clock).advance(1);
+        assertCode(()->lifecycle.register(proof,outstanding),ApiErrorCode.STATE_CONFLICT);
+        assertCode(()->browser.confirm(one,challenge,true,"old-premium"),ApiErrorCode.STATE_CONFLICT);
+        var fresh=established("FreshPremium","UUID_HINT","PREMIUM",null);
+        assertThat(lifecycle.register(proof,fresh).confirmationRequirement()).isEqualTo("BIND_IDENTITY");
+    }
     @Test void linkedPremiumLegacyMissingRouteStillNeedsOwnerAndRegistrationReplayUsesConfirmedRoute(){
         bindPremium();var request=established("LegacyPremium","LEGACY_NAME","PREMIUM",null);var registered=lifecycle.register(proof,request);
         assertThat(registered.confirmationRequirement()).isEqualTo("CONFIRM_LEGACY_ROUTE_OWNER");assertThat(login.connection(registered.connectionId()).state()).isEqualTo("AWAITING_CONFIRMATION");
@@ -181,7 +193,7 @@ class MinecraftBindingIntegrationTest {
         bindPremium();var request=established("MissingAccess","UUID_HINT","PREMIUM",null);lifecycle.accountAccess(null);
         assertCode(()->lifecycle.register(proof,request),ApiErrorCode.SSO_STATE_UNAVAILABLE);assertThat(login.connectionByNative(gateway,request.original().nativeHandle())).isNull();assertThat(login.attempt(request.attemptId()).state()).isEqualTo("ESTABLISHED");
     }
-    @Test void actualFinalConfirmationSqlCrossingAttemptExpiryRollsBackAndPersistsObservedClock()throws Exception{confirmationWait(300,ApiErrorCode.ATTEMPT_EXPIRED);}
+    @Test void actualFinalConfirmationSqlCrossingAttemptExpiryRollsBack()throws Exception{confirmationWait(300,ApiErrorCode.ATTEMPT_EXPIRED);}
     @Test void actualFinalConfirmationSqlCrossingSsoExpiryRollsBack()throws Exception{confirmationWait(60,ApiErrorCode.SSO_STATE_UNAVAILABLE);}
     @Test void silentlySkippedDirectConfirmationRollsBackRegistration(){
         bindPremium();var request=established("SkipPremium","UUID_HINT","PREMIUM",null);
@@ -205,7 +217,6 @@ class MinecraftBindingIntegrationTest {
             }
         }finally{jdbc.sql("DROP TRIGGER fixture_confirmation_wait ON laslog.gateway_game_connections").update();jdbc.sql("DROP FUNCTION laslog.fixture_confirmation_wait()").update();}
         assertThat(login.connectionByNative(gateway,request.original().nativeHandle())).isNull();assertThat(login.attempt(request.attemptId()).state()).isEqualTo("ESTABLISHED");
-        ((MutableClock)clock).advance(-1);assertCode(()->lifecycle.register(proof,request),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
     private SsoAccessObservationService accessService(){return new SsoAccessObservationService(subject->{ssoQueries.incrementAndGet();if(ssoUnavailable.get())throw new SsoStateUnavailableException();return ssoState.get();},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->Duration.between(time,clock.instant()).toNanos()),null);}
     private void bindPremium(){var registered=lifecycle.register(proof,established("SeedPremium","UUID_HINT","PREMIUM",null));browser.confirm(one,token(issue(registered)),true,"seed-premium");}

@@ -72,7 +72,7 @@ class ProjectAccountLifecycleIntegrationTest {
     UUID id(EntryActor actor){return entry.findPrincipal(ISSUER,actor.subject()).id();}
     UUID project(boolean shared){UUID project=UUID.randomUUID();jdbc.sql("INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,:name,'PROJECT_PRIVATE',:at,:at)").param("p",project).param("name",shared?"Lifecycle shared stewardship":"Lifecycle sole stewardship").param("at",now.atOffset(ZoneOffset.UTC)).update();owner(project,departingId);if(shared)owner(project,remainingId);return project;}
     void owner(UUID project,UUID principal){jdbc.sql("INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,:at)").param("m",UUID.randomUUID()).param("p",project).param("u",principal).param("at",now.atOffset(ZoneOffset.UTC)).update();jdbc.sql("INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,:at)").param("p",project).param("u",principal).param("at",now.atOffset(ZoneOffset.UTC)).update();}
-    SsoAccessObservation deletion(Instant started){var state=new SsoAccessState("project-lifecycle",SsoAccessState.Decision.DENIED,SsoAccessState.Reason.ACCOUNT_DELETED,2,now);return new SsoAccessObservation(ISSUER,departing.subject(),state,UUID.randomUUID(),started,started.plusSeconds(60),false);}
+    SsoAccessObservation deletion(Instant started){var state=new SsoAccessState("project-lifecycle",SsoAccessState.Decision.DENIED,SsoAccessState.Reason.ACCOUNT_DELETED,2,now);return new SsoAccessObservation(ISSUER,departing.subject(),state,UUID.randomUUID(),observations.issueQueryOrder(),started,started.plusSeconds(60),false);}
     void demote(PlatformAdministratorService.AccessImpact impact){platform.changeAccess(admin,departingId,"DEMOTE","project responsibility ending",true,impact.revision(),impact.impactDigest(),UUID.randomUUID().toString());}
     UUID assignments(UUID project){
         UUID role=UUID.randomUUID(),assignment=UUID.randomUUID();
@@ -141,7 +141,7 @@ class ProjectAccountLifecycleIntegrationTest {
     }
     @Test void reversibleDenialPreservesRelationships(){
         UUID project=project(true);var denied=new SsoAccessState("project-lifecycle",SsoAccessState.Decision.DENIED,SsoAccessState.Reason.DELETION_PENDING,2,now);
-        observations.record(new SsoAccessObservation(ISSUER,departing.subject(),denied,UUID.randomUUID(),now,now.plusSeconds(60),false),observations.generation(ISSUER));lifecycle.start();
+        observations.record(new SsoAccessObservation(ISSUER,departing.subject(),denied,UUID.randomUUID(),observations.issueQueryOrder(),now,now.plusSeconds(60),false),observations.generation(ISSUER));lifecycle.start();
         assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectQueryService.Member::principalId).contains(departingId,remainingId);
     }
     @Test void eligibleDeletionEndsRelationshipsAndTrustedStartupReplayEndsRestoredRows(){

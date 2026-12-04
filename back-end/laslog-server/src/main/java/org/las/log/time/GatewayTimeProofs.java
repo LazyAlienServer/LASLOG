@@ -15,11 +15,10 @@ public final class GatewayTimeProofs {
     public GatewayTimeProofs(TimeAuthority time,TimeProofMapper mapper,PlatformTransactionManager transactions){
         this.time=time;this.mapper=mapper;this.tx=new TransactionTemplate(transactions);
     }
-    public void start(){tx.execute(status->{time.instant();if(mapper.activate(time.generation())!=1)unavailable();return null;});}
+    public void start(){tx.execute(status->{if(mapper.activate(time.generation())!=1)unavailable();return null;});}
     public void before(Instant deadline){time.before(deadline);}
-    public Instant safetyTime(){return time.safetyClock().instant();}
     public UUID generation(){return time.generation();}
-    public void current(){time.instant();if(!time.generation().equals(mapper.current()))unavailable();}
+    public void current(){if(!time.generation().equals(mapper.current()))unavailable();}
     public void attempt(UUID id){current();if(!mapper.attempt(id,time.generation()))throw new ApiException(ApiErrorCode.ATTEMPT_EXPIRED);}
     public void challenge(UUID id){current();if(!mapper.challenge(id,time.generation()))throw new ApiException(ApiErrorCode.CHALLENGE_EXPIRED);}
     public void admission(UUID id){current();if(!mapper.admission(id,time.generation()))throw new ApiException(ApiErrorCode.ADMISSION_NO_LONGER_VALID);}

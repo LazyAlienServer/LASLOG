@@ -32,7 +32,7 @@ public final class MinecraftBindingService {
     }
     public Offer issue(GatewayServiceIdentity.Proof proof,UUID id,IssueRequest request){
         if(request==null || request.operationId()==null)invalid();
-        return lifecycle.withObservedTime(()->identities.withCurrent(proof,null,()->{
+        return identities.withCurrent(proof,null,()->{
             lock("minecraft-challenge-operation:"+proof.gatewayId()+":"+request.operationId());
             lifecycle.currentTimeProofs();
             Connection connection=connection(id,proof.gatewayId());branch(connection,false);
@@ -54,7 +54,7 @@ public final class MinecraftBindingService {
             var challenge=new Challenge(challengeId,connection.gateway(),connection.handle(),id,request.operationId(),request.replaceChallengeId(),connection.requirement(),connection.mode(),connection.name(),time,until,secret.keyId(),secret.digest(),"PENDING",null,null,null,null);
             require(mapper.insertChallenge(challenge));require(mapper.saveOperation(proof.gatewayId(),request.operationId(),id,challengeId));live(challenge,connection);
             return offer(challenge,confirmationLinkPrefix+secret.token());
-        }));
+        });
     }
     public UUID reference(String token){try{return secrets.reference(token);}catch(ApiException invalid){throw new ApiException(ApiErrorCode.CHALLENGE_UNAVAILABLE);}}
     public Challenge verified(String token){var row=mapper.challenge(reference(token));if(row==null || row.keyId()==null || row.digest()==null || !secrets.matches(token,row.keyId(),row.digest()))throw new ApiException(ApiErrorCode.CHALLENGE_UNAVAILABLE);return row;}
@@ -81,7 +81,7 @@ public final class MinecraftBindingService {
         if(establish){Long generation=mapper.establishLegacyRoute(attempt.nameKey(),connection.mode());if(generation==null)unavailable();mapper.clearWindow(attempt.nameKey());if(login.window(attempt.nameKey())!=null)unavailable();return generation;}
         return null;
     }
-    public Link identity(Connection connection){lock("minecraft-identity:"+connection.mode()+":"+connection.uuid());if(connection.mode().equals("PREMIUM")){var cutoff=mapper.latestPremiumRelease(connection.uuid());var attempt=login.attempt(connection.attempt());if(attempt==null || cutoff!=null && !attempt.issuedAt().isAfter(cutoff))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}return mapper.active(connection.mode(),connection.uuid());}
+    public Link identity(Connection connection){lock("minecraft-identity:"+connection.mode()+":"+connection.uuid());if(connection.mode().equals("PREMIUM") && !mapper.premiumAttemptCurrent(connection.uuid(),connection.attempt()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);return mapper.active(connection.mode(),connection.uuid());}
     public String routeEffect(Connection connection){var attempt=login.attempt(connection.attempt());return attempt.method().equals("UUID_HINT")?"NO_COMPATIBILITY_WRITE":attempt.routeGeneration()==null?"ESTABLISH_MISSING_ROUTE":"CHECK_EXISTING_ROUTE";}
     public void live(Challenge challenge,Connection connection){
         lifecycle.currentChallenge(challenge.id());
@@ -91,7 +91,7 @@ public final class MinecraftBindingService {
             || !challenge.mode().equals(connection.mode()) || !challenge.name().equals(connection.name()) || !challenge.purpose().equals(connection.requirement()))unavailable();
         connection(connection.id(),connection.gateway());
     }
-    public Instant now(){return lifecycle.observedNow();}
+    public Instant now(){return lifecycle.now();}
     private Offer offer(Challenge row,String url){return new Offer(row.operation(),row.connection(),row.id(),row.purpose(),row.mode(),row.name(),row.expiresAt(),url,url==null?"ALREADY_DELIVERED":"FIRST_DELIVERY");}
     private void lock(String key){if(!login.lockKey(key))unavailable();}
     private static Instant min(Instant a,Instant b){return a.isBefore(b)?a:b;}

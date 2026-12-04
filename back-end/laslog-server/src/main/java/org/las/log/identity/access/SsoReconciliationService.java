@@ -12,7 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class SsoReconciliationService {
     public record Status(String active,String inactive,String dueActive,String dueInactive,String leased,String terminal,String stopped,
                          String overdueActive,String overdueInactive,String unavailable,String budgetDeferred,Instant lastDiscoveredAt,boolean capacityExceeded,
-                         boolean epochBlocked,boolean rateLimited,boolean clockUnavailable,boolean discoveryUnavailable) { }
+                         boolean epochBlocked,boolean rateLimited,boolean discoveryUnavailable) { }
     private final ReconciliationMapper mapper;private final SsoAccessObservationService access;
     private final SsoReconciliationProperties policy;private final String issuer;private final org.las.log.time.TimeAuthority clock;
     private final TransactionTemplate tx;private final UUID generation=UUID.randomUUID();
@@ -58,9 +58,9 @@ public final class SsoReconciliationService {
         if(delay.compareTo(policy.maxBackoff())>0)delay=policy.maxBackoff();require(mapper.failed(issuer,claim.subject(),now().plus(delay),failures,reason.name()));
         if(!now().isBefore(current.leaseUntil()))throw new SsoStateUnavailableException();return true;
     });}
-    public Status status(){var time=clock.safetyClock().instant();var row=mapper.totals(issuer,time);if(row==null)throw new SsoStateUnavailableException();return new Status(Long.toString(row.active()),Long.toString(row.inactive()),Long.toString(row.dueActive()),Long.toString(row.dueInactive()),
+    public Status status(){var time=now();var row=mapper.totals(issuer,time);if(row==null)throw new SsoStateUnavailableException();return new Status(Long.toString(row.active()),Long.toString(row.inactive()),Long.toString(row.dueActive()),Long.toString(row.dueInactive()),
         Long.toString(row.leased()),Long.toString(row.terminal()),Long.toString(row.stopped()),Long.toString(row.overdueActive()),Long.toString(row.overdueInactive()),
-        Long.toString(row.unavailable()),Long.toString(row.budgetDeferred()),row.lastDiscoveredAt(),row.capacityExceeded(),row.epochBlocked(),row.rateLimited(),!clock.ready(),
+        Long.toString(row.unavailable()),Long.toString(row.budgetDeferred()),row.lastDiscoveredAt(),row.capacityExceeded(),row.epochBlocked(),row.rateLimited(),
         row.lastDiscoveredAt()==null || !time.isBefore(row.lastDiscoveredAt().plus(policy.tickInterval().multipliedBy(2))));}
     private boolean owned(Task claim,Task row,Instant time){return row!=null && row.state().equals("LEASED") && generation.equals(row.leaseGeneration())
         && Objects.equals(claim.leaseId(),row.leaseId()) && Objects.equals(claim.leaseGeneration(),row.leaseGeneration()) && time.isBefore(row.leaseUntil());}

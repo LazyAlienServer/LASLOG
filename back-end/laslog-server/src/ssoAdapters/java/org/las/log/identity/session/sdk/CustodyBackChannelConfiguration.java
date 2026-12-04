@@ -1,6 +1,5 @@
 package org.las.log.identity.session.sdk;
 
-import java.time.Clock;
 import java.time.Duration;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.LogoutReplayCustody;
@@ -27,7 +26,7 @@ public class CustodyBackChannelConfiguration {
                 || policy.sidRetention().compareTo(session.absoluteLifetime().plus(Duration.ofMinutes(3))) < 0) {
             throw new SecurityStateException();
         }
-        return new LogoutReplayCustody(mapper,transactions,time.safetyClock(),policy.lease(),policy.replayRetention());
+        return new LogoutReplayCustody(mapper,transactions,time,policy.lease(),policy.replayRetention());
     }
     @Bean CustodyLogoutReplayStore custodyLogoutReplayStore(LogoutReplayCustody replay,
             ClientRegistrationRepository registrations, LasSsoClientProperties sdk) {
@@ -38,6 +37,6 @@ public class CustodyBackChannelConfiguration {
             CustodyAuthorizedClientRepository clients, ClientRegistrationRepository registrations, LasSsoClientProperties sdk,
             CustodyBackChannelProperties policy,org.las.log.time.TimeAuthority time) {
         return new CustodyBackChannelSessionStore(custody,clients,registrations.findByRegistrationId(sdk.registrationId())
-                .getProviderDetails().getIssuerUri(),sdk.registrationId(),policy,time.safetyClock());
+                .getProviderDetails().getIssuerUri(),sdk.registrationId(),policy,time);
     }
 }

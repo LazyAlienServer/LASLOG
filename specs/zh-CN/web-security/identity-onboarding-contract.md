@@ -72,6 +72,8 @@ AT、浏览器绝对期限、账号观测是三套时钟，重启不延长。普
 
 [W06-A](sso-security-fence-contract.md)扩展历史D1-A原语：V18原子subject/issuer login-client-password-recovery失效、V19新鲜度/版本上界分离、server-owned authorization发起checkpoint。可信fresh deny结束所有匹配browsercustody；epoch阻断协调不复活旧login或pendinginitialcallback。过期响应保排序证据、不应用新安全效果；新签名callback可在custody锁外查询恢复资格，原始checkpoint仍拒旧flow。独立finite物理containercleanup不延迟token撤销。当前421项零skip、364PG+6Linux；liveSSO-TLS、活动/非活动预算、host协调恢复、完整deletion/suppression和game执行仍待。下文切片时点会话失效未实现的表述为历史。
 
+当前 V1 依据[SSO 安全屏障](sso-security-fence-contract.md#持久原子效果与锁序)的查询发起顺序与独立新鲜度判断。同版本的顺序不依赖查询起始 UTC。下文 D1-A 的旧时差保护为历史。
+
 ### D1-A 已实现消费端边界（2026-10-08）
 
 LASLOG 查询/观测原语已在 `identity.access` 实现，`laslog.sso-access` 默认关闭。V3 在 V2 基础上增加 epoch 空间、持久 issuer 屏障/随机本地代次、退役 epoch 及最小永久删除证据，没有 OIDC/资料/成员/角色/网关表或放行。后端 47 项通过、零失败/错误/跳过：8 项 HTTP、25 项真实 PostgreSQL D1-A、2 项基础数据库及 12 项 MVC/安全/版本测试，包含真实 V2→V3 升级、事务回滚和 HTTP→PostgreSQL 恢复。独立真实客户端 SSO-04/恢复验收仍待完成。
@@ -88,7 +90,7 @@ V3 清除无代次 V2 缓存，但按 issuer/subject 保存 ACCOUNT_DELETED 最�
 
 响应匹配配置 issuer 和验证 subject，未知决定/原因/版本 fail closed；版本 0 仅用于明确 PRINCIPAL_NOT_FOUND 拒绝。changedAt 不刷新缓存期限。
 
-时间建议：从权威查询**开始**起最多一分钟，不从迟到响应完成起算。进程内单调时钟、存储 UTC 期限；时钟不确定或过期不能沿用。同主体请求合并，低版本不覆盖高版本，同版本矛盾属于集成错误，迟到允许不覆盖已观测新拒绝。
+新鲜度从权威查询**开始**起最多一分钟，不从迟到响应完成起算。保留进程内单调耗时和存储 UTC 截止，任一实际期限已过不得沿用。同主体请求合并，低版本不覆盖高版本，同版本矛盾属于集成错误，迟到允许不覆盖已观测新拒绝。
 
 观测缺失或过期时，为当前受保护请求同步刷新；网络、凭据或响应格式故障返回 `503 SSO_STATE_UNAVAILABLE`，既不放行，也不伪装成已验证拒绝。有效拒绝应用后阻止本地受保护操作，并按所属领域规则使受影响的浏览器／游戏安全会话失效。
 

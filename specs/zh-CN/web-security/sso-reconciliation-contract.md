@@ -19,13 +19,13 @@
 
 fixed-delay source/dispatch线程、active/inactive专用有界workerpool，无无限executorqueue、source tick不重叠。claim提交uniquelease后才HTTP，HTTP无DB/session锁；result CAS拿rowlock后查processowner/leaseidentity/精确deadline。crash/restart/reclaim/expiredworker不能ack别人claim。成功nextdue按实际querystart、不按收响应时间；失败task保留cappedretry，localadmission不足不计upstreamfailure。inactive保留slot/rate，不被active饿死；worker不touch browseridle/password期限。
 
-queue锁序workergeneration→task，与query应用的issuer/session/platform锁图独立；HTTP和D1-A/W06-A应用时无task/worker锁。观测效果可能先于queue receipt失败提交；重试保nonrenewal/jobdedup，不回滚已commitdeny。clock uncertainty令本dispatcher不可用直到restart；task/cooldown无bearer，stopped/terminal operationalhistory retention仍归运维门槛。
+queue锁序workergeneration→task，与query应用的issuer/session/platform锁图独立；HTTP和D1-A/W06-A应用时无task/worker锁。观测效果可能先于queue receipt失败提交；重试保nonrenewal/jobdedup，不回滚已commitdeny。持久 lease、next due 和 cooldown 使用宿主机 UTC，原进程内耗时预算独立；无全局时钟锁存。task/cooldown无bearer，stopped/terminal operationalhistory retention仍归运维门槛。
 
 每query复用D1-A epoch/version/freshness与W06-A全会话原子失效。陌生epoch保持blocked至独立核验显式恢复，worker不自动协调。outage通过既有freshness拒新protecteduse，不因outage踢已建立game；known-token/container/notification worker独立。
 
 ## 运维与验收
 
-GET `/api/v1/admin/sso-reconciliation/status`须currentSSO/login/epoch及platformgate下usable普通admin。精确十进制string计数`active,inactive,dueActive,dueInactive,leased,terminal,stopped,overdueActive,overdueInactive,unavailable,budgetDeferred`，可空`lastDiscoveredAt`与boolean `capacityExceeded,epochBlocked,rateLimited,clockUnavailable,discoveryUnavailable`。无subjectlist/credential/可复用ALLOW，GET不运行对账。缺失/过期source对账及故障不变为成功空结果；只有启reconciliation才注册/放行route。attempt/fixed outcome是operationalmetadata非权限。production enable仍需支持的SSO吞吐/dedicatedregistration及可达domain-game执行，本地fixture负载不代表SSO吞吐承诺。
+GET `/api/v1/admin/sso-reconciliation/status`须currentSSO/login/epoch及platformgate下usable普通admin。精确十进制string计数`active,inactive,dueActive,dueInactive,leased,terminal,stopped,overdueActive,overdueInactive,unavailable,budgetDeferred`，可空`lastDiscoveredAt`与boolean `capacityExceeded,epochBlocked,rateLimited,discoveryUnavailable`。无subjectlist/credential/可复用ALLOW，GET不运行对账，也不报告宿主机 UTC 健康。缺失/过期source对账及故障不变为成功空结果；只有启reconciliation才注册/放行route。attempt/fixed outcome是operationalmetadata非权限。production enable仍需支持的SSO吞吐/dedicatedregistration及可达domain-game执行，本地fixture负载不代表SSO吞吐承诺。
 
 启用用`laslog.sso-reconciliation.enabled`（默认false），须approved BFF/onboarding/同queryissuer及完整显式policy。外部setting见`back-end/laslog-server/config/bff.yml.example`。测试输入：15秒active/20小时staggeredinactive/1秒source tick，12active+1inactive+3foregroundslot，qps8/1/3，2秒querytimeout、1秒applicationreserve、4秒margin、10秒lease、1秒→30秒backoff；保守预算active60秒、inactive21小时6分45秒。这些是已审定fixture运行输入，非runtime硬默认或已验deploymentconfig；actualsource/app latency及依赖不可达仍需测量/运维处理。
 

@@ -6,7 +6,6 @@ import java.util.function.BiFunction;
 import org.las.log.api.*;
 import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper;
 import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper.*;
-import org.las.log.gateway.login.GatewayLoginService;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
@@ -15,10 +14,10 @@ import static org.las.log.gateway.binding.BindingProtocol.*;
 
 /** Browser identity comes solely from the current SSO-backed local login; all checks/audit/claim are one transaction. */
 public final class MinecraftBrowserConfirmation {
-    private final MinecraftBindingService bindings;private final MinecraftBindingMapper mapper;private final GatewayLoginService lifecycle;
+    private final MinecraftBindingService bindings;private final MinecraftBindingMapper mapper;
     private final EntryMapper entry;private final SsoAccessObservationService access;private final SessionTokenCustody sessions;
-    public MinecraftBrowserConfirmation(MinecraftBindingService bindings,MinecraftBindingMapper mapper,GatewayLoginService lifecycle,EntryMapper entry,SsoAccessObservationService access,SessionTokenCustody sessions){
-        this.bindings=bindings;this.mapper=mapper;this.lifecycle=lifecycle;this.entry=entry;this.access=access;this.sessions=sessions;
+    public MinecraftBrowserConfirmation(MinecraftBindingService bindings,MinecraftBindingMapper mapper,EntryMapper entry,SsoAccessObservationService access,SessionTokenCustody sessions){
+        this.bindings=bindings;this.mapper=mapper;this.entry=entry;this.access=access;this.sessions=sessions;
     }
     public Inspect inspect(EntryActor actor,String token){return browser(actor,(principal,epoch)->{
         var initial=bindings.verified(token);var connection=bindings.connection(initial.connection(),initial.gateway());var challenge=bindings.verified(token);bindings.branch(connection,false);var link=bindings.identity(connection);
@@ -51,19 +50,17 @@ public final class MinecraftBrowserConfirmation {
         });
     }
     private <T>T browser(EntryActor actor,BiFunction<UUID,String,T> action){
-        return lifecycle.withObservedTime(()->{
-            var observation=access.current(actor.subject());if(!observation.issuer().equals(actor.issuer()))throw new SsoStateUnavailableException();
-            if(observation.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-            return access.withCurrent(observation,()->sessions.withCurrentLogin(actor.login(),login->{
-                if(!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-                if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observation.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
-                if(!entry.exclusiveGate())unavailable();var principal=entry.findPrincipal(actor.issuer(),actor.subject());
-                if(principal==null || entry.profile(principal.id())==null)throw new ApiException(ApiErrorCode.ONBOARDING_REQUIRED);
-                if(principal.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-                if(entry.profile(principal.id()).suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-                return action.apply(principal.id(),observation.state().stateEpoch());
-            }));
-        });
+        var observation=access.current(actor.subject());if(!observation.issuer().equals(actor.issuer()))throw new SsoStateUnavailableException();
+        if(observation.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+        return access.withCurrent(observation,()->sessions.withCurrentLogin(actor.login(),login->{
+            if(!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
+            if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observation.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+            if(!entry.exclusiveGate())unavailable();var principal=entry.findPrincipal(actor.issuer(),actor.subject());
+            if(principal==null || entry.profile(principal.id())==null)throw new ApiException(ApiErrorCode.ONBOARDING_REQUIRED);
+            if(principal.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+            if(entry.profile(principal.id()).suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
+            return action.apply(principal.id(),observation.state().stateEpoch());
+        }));
     }
     private static void owner(Link link,UUID principal){if(link!=null && !link.principal().equals(principal))throw new ApiException(ApiErrorCode.IDENTITY_UNAVAILABLE);}
     private static void require(int rows){if(rows!=1)unavailable();}private static void unavailable(){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}

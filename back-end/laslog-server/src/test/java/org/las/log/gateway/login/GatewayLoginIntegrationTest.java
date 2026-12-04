@@ -238,11 +238,15 @@ class GatewayLoginIntegrationTest {
         attempt("W09CapacityA","ABSENT",null);attempt("W09CapacityB","ABSENT",null);
         assertThat(post("/login-attempts",hello(UUID.randomUUID(),UUID.randomUUID(),"W09CapacityC","ABSENT",null)).statusCode()).isEqualTo(503);
     }
-    @Test void durableObservedTimePreventsAnExpiredAttemptFromRevivingAfterAClockRewind()throws Exception{
+    @Test void historicalClockDoesNotBlockFreshAttemptsOrReviveTerminalHandles()throws Exception{
+        Instant high=clock.instant().plusSeconds(60);
+        jdbc.sql("UPDATE laslog.gateway_login_clock SET high_water_at=:high").param("high",high.atOffset(ZoneOffset.UTC)).update();
         var command=hello(UUID.randomUUID(),UUID.randomUUID(),"W09Clock","ABSENT",null);assertThat(post("/login-attempts",command).statusCode()).isEqualTo(201);
         clock.advance(Duration.ofSeconds(10));assertThat(code(post("/login-attempts",command))).isEqualTo("ATTEMPT_EXPIRED");
-        clock.advance(Duration.ofSeconds(-1));var response=post("/login-attempts",command);assertThat(response.statusCode()).isEqualTo(503);assertThat(code(response)).isEqualTo("AUTHORIZATION_STATE_UNAVAILABLE");
-        assertThat(jdbc.sql("SELECT high_water_at>:time FROM laslog.gateway_login_clock").param("time",clock.instant().atOffset(ZoneOffset.UTC)).query(Boolean.class).single()).isTrue();
+        assertThat(service.maintain(100)).isOne();
+        clock.advance(Duration.ofSeconds(-1));assertThat(code(post("/login-attempts",command))).isEqualTo("CONNECTION_ENDED");
+        var fresh=attempt("W09ClockFresh","ABSENT",null);assertThat(Instant.parse(fresh.get("issuedAt").stringValue())).isEqualTo(clock.instant());
+        assertThat(jdbc.sql("SELECT high_water_at FROM laslog.gateway_login_clock").query(Instant.class).single()).isEqualTo(high);
     }
     @Test void actualV37UpgradePreservesGatewayCredentialAndAddsNoGameIdentityOrRouteSeed()throws Exception{
         String database="login_upgrade_"+UUID.randomUUID().toString().replace("-","");try(var connection=POSTGRES.createConnection("")){connection.createStatement().execute("CREATE DATABASE "+database);}

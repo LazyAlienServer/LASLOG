@@ -123,7 +123,6 @@ class ProjectReadIntegrationTest {
         assertThatThrownBy(()->service.list(reader,"READABLE",1,null)).isInstanceOf(ApiException.class)
                 .satisfies(failure->assertThat(((ApiException)failure).code()).isEqualTo(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE));
         assertThat(wall.commitAdvanced).isTrue();
-        assertThat(time.ready()).isTrue();
         var after=service.list(reader,"READABLE",1,null);
         assertThat(after.items()).extracting(ProjectQueryService.Summary::projectId).containsExactly(first);
         assertThat(after.nextCursor()).isNull();

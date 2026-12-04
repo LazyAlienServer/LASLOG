@@ -28,9 +28,9 @@ C当期范围：[W09-D](direct-minecraft-admission-contract.md)／ADR-0035现取
 
 受保护事务核对已确认 principal／link／SSO epoch 及当前 legacy 路由 generation／mode。UUID_HINT 不受兼容路由限制。浏览器确认已经建立路由的 legacy 连接，登记重放使用确认时记录的路由代次，不能因原 attempt 没有路由而误拒已完成确认。
 
-直接确认 SQL 后再次核对 attempt／connection 期限，外层 SSO guard 在整个操作后再核 freshness。SQL 等待跨过 attempt 或 SSO 期限时，登记、operation 记录、attempt 状态转换及确认整笔回滚；确认 UPDATE 被静默跳过也回滚。生命周期时钟在 owning 事务释放锁后持久化观察高水位，覆盖 SSO 观察失败及已回滚的到期检查。绑定统一使用该生命周期时钟，不再单独创建第二个时钟。
+直接确认 SQL 后再次核对 attempt／connection 期限，外层 SSO guard 在整个操作后再核 freshness。SQL 等待跨过 attempt 或 SSO 期限时，登记、operation 记录、attempt 状态转换及确认整笔回滚；确认 UPDATE 被静默跳过也回滚。绝对期限遵循 [V1 宿主机 UTC 边界](../web-security/bff-runtime-contract.md#v1-host-utc)，不以网关历史时钟水位锁存。
 
-可信 SSO 限制终止已确认连接记录；可逆限制保留有效身份绑定。结束／过期连接不能靠重放恢复确认。`IDENTITY_CONFIRMED` 与离线会话就绪、目标服准入分开，`offlineSessionReady` 仍为 false。
+可信 SSO 限制终止已确认连接记录；可逆限制保留有效身份绑定。原截止不因重放更新；已提交终态的连接不能恢复确认。`IDENTITY_CONFIRMED` 与离线会话就绪、目标服准入分开，`offlineSessionReady` 仍为 false。
 
 ## 3. 验证
 
