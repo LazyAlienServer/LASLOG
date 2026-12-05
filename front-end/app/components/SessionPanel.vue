@@ -20,6 +20,12 @@ const state = session.state
         <p>会话服务未就绪或请求失败。请稍后重试。</p>
         <p v-if="state.error.status" class="technical-note">HTTP {{ state.error.status }}<span v-if="state.error.code"> · {{ state.error.code }}</span></p>
       </template>
+      <template v-else-if="state.status === 'expired'">
+        <span class="status-tag warning">会话已过期</span>
+        <h2 id="session-title">当前登录已失效</h2>
+        <p>请使用 SSO 重新登录以建立新的本地会话。</p>
+        <p v-if="state.error.status" class="technical-note">HTTP {{ state.error.status }}<span v-if="state.error.code"> · {{ state.error.code }}</span></p>
+      </template>
       <template v-else-if="state.status === 'anonymous'">
         <span class="status-tag">未登录</span>
         <h2 id="session-title">从你的 SSO 账号开始</h2>
@@ -32,10 +38,10 @@ const state = session.state
       </template>
     </div>
     <div class="actions">
-      <a v-if="state.status === 'anonymous'" class="button primary" :href="loginHref(returnTo)">使用 SSO 登录 <span aria-hidden="true">↗</span></a>
+      <a v-if="state.status === 'anonymous' || state.status === 'expired'" class="button primary" :href="loginHref(returnTo)">使用 SSO 登录 <span aria-hidden="true">↗</span></a>
       <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" to="/workspace">进入工作台 <span aria-hidden="true">→</span></NuxtLink>
       <button v-else class="button primary" :disabled="state.status === 'checking'" @click="session.check()">重新检查</button>
-      <button v-if="state.status === 'anonymous' || state.status === 'authenticated'" class="button secondary" @click="session.check()">刷新会话</button>
+      <button v-if="state.status === 'anonymous' || state.status === 'expired' || state.status === 'authenticated'" class="button secondary" @click="session.check()">刷新会话</button>
     </div>
     <LogoutActions v-if="state.status === 'authenticated'" />
     <p class="caption">账号与密码由 SSO 管理。此页面不收集密码。</p>

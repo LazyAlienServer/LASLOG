@@ -5,6 +5,7 @@ export interface SessionUser { sub: string, username: string }
 export type SessionState =
   | { status: 'unknown' | 'checking' }
   | { status: 'anonymous' }
+  | { status: 'expired', error: ApiFailure }
   | { status: 'authenticated', user: SessionUser }
   | { status: 'unavailable', error: ApiFailure }
 
@@ -31,9 +32,15 @@ export function createSessionController(publish: (state: SessionState) => void, 
       const current = generation
       publish({ status: 'checking' })
       const pending = requestJson('/api/auth/session', decodeSession, {}, fetcher)
-        .catch((error: unknown): SessionState => ({
-          status: 'unavailable', error: error instanceof ApiFailure ? error : new ApiFailure('network'),
-        }))
+        .catch((error: unknown): SessionState => {
+          if (error instanceof ApiFailure) {
+            if (error.kind === 'http' && error.status === 401 && error.code === 'SESSION_EXPIRED') {
+              return { status: 'expired', error }
+            }
+            return { status: 'unavailable', error }
+          }
+          return { status: 'unavailable', error: new ApiFailure('network') }
+        })
         .then((state): SessionState => {
           if (current !== generation) return { status: 'unknown' }
           publish(state)

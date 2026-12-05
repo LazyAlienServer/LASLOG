@@ -78,7 +78,7 @@ Code公开SPI/Basic/PKCE/有限body/无redirect重试/128KiB/strictJSON；识别
 
 HttpSessionCsrfTokenRepository＋Spring masked handler，登录前proof不能用于登录后、另一session不能复用。浏览器不安全方法要求单一精确Origin，缺失/错误/重复/cross-site在副作用前拒绝；CSRF GET拒绝foreign/cross-site证据，不放宽CORS。前端每次退出新取proof，same-origin顶层POST form支持global OP跳转，不走fetch/CORS；global先确认，取proof失败不发送/不称成功，不自动重放。
 
-错误采用安全LASLOG JSON：SESSION_EXPIRED401、AUTHENTICATION_STATE_UNAVAILABLE503、AUTHENTICATION_FAILED401、CSRF_INVALID/ORIGIN_INVALID403。成功auth/protocol不强套envelope，requestID/no-store/no-referrer，无原始OP error/Token/password展示；依赖失败独立于非法身份，其余默认拒绝。
+错误采用安全LASLOG JSON：SESSION_EXPIRED401、AUTHENTICATION_STATE_UNAVAILABLE503、AUTHENTICATION_FAILED401、CSRF_INVALID/ORIGIN_INVALID403。成功auth/protocol不强套envelope，requestID/no-store/no-referrer，无原始OP error/Token/password展示；依赖失败（含JWKS不可用）独立于非法身份，其余默认拒绝。发起路径 `/oauth2/authorization/las-sso` 同样返回 `no-store`；可选配置 `laslog.bff.auth-failure-uri`（仅允许站内非协议路径）时，普通登录发起/回调的顶层浏览器导航失败以 `303` 跳转至 `<auth-failure-uri>?authError=failed|denied|unavailable&requestId=<id>`（不带原 `code`/`state`、`no-store`/`no-referrer`），非浏览器/JSON 请求、密码重认证失败或未配置该项时仍返回安全 JSON；后端日志仅记请求 ID、阶段与封闭失败类别。
 
 T21 same-complete-facts protected-query修复不改上述公开route／shape；仍fresh capture仅在完整locked state／epoch／effects eligibility及min(original,current)期限内可承受queryId-only提交替换；不同事实或proof未知仍safe SSO_STATE_UNAVAILABLE503，不伪logout／anonymous成功，不加authretry，见[SSO所属契约](sso-security-fence-contract.md)。
 

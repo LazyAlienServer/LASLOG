@@ -190,6 +190,10 @@ th { color: var(--color-muted); font-weight: 600; }
 .auth-content .session-panel { padding: 0; border: 0; box-shadow: none; }
 .auth-content .section-label { display: none; }
 .auth-content .page-intro .eyebrow { font-size: 10px; margin-bottom: 14px; }
+.auth-failure-banner { margin-bottom: 24px; padding: 18px 20px; border: 1px solid #f0d7a8; border-radius: 14px; background: var(--color-warning-soft); }
+.auth-failure-banner h2 { font-size: 17px; margin: 10px 0 8px; color: var(--color-warning); }
+.auth-failure-banner p { font-size: 13px; color: var(--color-foreground); }
+.auth-failure-banner .technical-note { margin-top: 10px; color: var(--color-muted); }
 .block-world { position: absolute; top: 150px; left: 50%; width: 180px; height: 160px; transform: translateX(-50%); }
 .block-world i { position: absolute; display: block; width: 100px; height: 100px; border: 1px solid #ffffff75; background: #ffffff14; transform: rotate(30deg) skewY(-15deg); }
 .block-world i:nth-child(1) { top: 0; left: 35px; background: #d5c6f755; }

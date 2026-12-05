@@ -19,7 +19,8 @@ final class BrowserBoundaryFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         response.setHeader("Referrer-Policy", "no-referrer");
-        if (path.startsWith("/api/auth/") || path.startsWith("/login/oauth2/") || path.equals("/logged-out")) {
+        if (path.startsWith("/api/auth/") || path.startsWith("/oauth2/authorization/")
+                || path.startsWith("/login/oauth2/") || path.equals("/logged-out")) {
             response.setHeader("Cache-Control", "no-store");
         }
         boolean browserWrite = !Set.of("GET", "HEAD", "OPTIONS", "TRACE").contains(request.getMethod())

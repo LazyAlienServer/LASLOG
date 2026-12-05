@@ -42,7 +42,10 @@ public final class BoundedJwksClient extends RestTemplate implements AutoCloseab
         } catch (Exception failure) { throw unavailable(); }
         finally { if (!pending.isDone()) pending.cancel(true); }
     }
-    private static RestClientException unavailable() { return new RestClientException("Signing keys unavailable"); }
+    private static JwksUnavailableException unavailable() { return new JwksUnavailableException(); }
+    static final class JwksUnavailableException extends RestClientException {
+        JwksUnavailableException() { super("Signing keys unavailable"); }
+    }
     @Override public void close() { http.shutdownNow(); }
     private static final class Body implements HttpResponse.BodySubscriber<byte[]> {
         private final HttpResponse.BodySubscriber<byte[]> delegate = HttpResponse.BodySubscribers.ofByteArray();

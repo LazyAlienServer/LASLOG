@@ -15,7 +15,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class PasswordCallbackFilter extends OncePerRequestFilter {
     private final PasswordReauthentication reauth;
     private final ApiErrorWriter errors;
-    PasswordCallbackFilter(PasswordReauthentication reauth, ApiErrorWriter errors) { this.reauth = reauth; this.errors = errors; }
+    private final BrowserAuthFailureHandler authFailures;
+    PasswordCallbackFilter(PasswordReauthentication reauth, ApiErrorWriter errors, BrowserAuthFailureHandler authFailures) {
+        this.reauth = reauth; this.errors = errors; this.authFailures = authFailures;
+    }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         var previous = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
@@ -26,15 +29,22 @@ final class PasswordCallbackFilter extends OncePerRequestFilter {
             if ("/login/oauth2/code/las-sso".equals(request.getRequestURI())) {
                 boolean callback = reauth.prepareCallback(request);
                 if (!callback && SecurityContextHolder.getContext().getAuthentication() instanceof OAuth2AuthenticationToken) {
-                    errors.write(request, response, ApiErrorCode.AUTHENTICATION_FAILED); return;
+                    authFailures.handleCallbackStageError(request, response, BrowserAuthFailureHandler.Stage.CALLBACK_PRECHECK,
+                            "ALREADY_AUTHENTICATED_CALLBACK", ApiErrorCode.AUTHENTICATION_FAILED, false);
+                    return;
                 }
             }
             chain.doFilter(request, response);
         } catch (SecurityStateException rejected) {
             boolean passwordCallback = reauth.isCallback(request);
             if (passwordCallback) reauth.failed(request, response);
-            errors.write(request, response, passwordCallback ? ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED
-                    : ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);
+            if (!passwordCallback && authFailures.isAuthNavigationPath(request)) {
+                authFailures.handleCallbackStageError(request, response, BrowserAuthFailureHandler.Stage.CALLBACK_PRECHECK,
+                        "SECURITY_STATE_UNAVAILABLE", ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE, false);
+            } else {
+                errors.write(request, response, passwordCallback ? ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED
+                        : ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);
+            }
         } finally { org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(previous); }
     }
 }

@@ -4,9 +4,6 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiErrorWriter;
-import org.las.log.api.ApiException;
-import org.las.log.api.RequestIdFilter;
-import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.sdk.BoundedRefreshTokenResponseClient;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRefresher;
@@ -21,8 +18,6 @@ import org.las.sso.client.LasSsoClientErrorHandler;
 import org.las.sso.client.LasSsoClientProperties;
 import org.las.sso.client.LasSsoReturnToSuccessHandler;
 import org.las.sso.client.LasSsoSecurityConfigurer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.server.Cookie;
 import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,8 +25,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.TransientDataAccessException;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -49,7 +42,6 @@ import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
-import org.springframework.transaction.CannotCreateTransactionException;
 
 /** Explicit artifact + explicit enabled configuration. No default SDK chain or domain grants. */
 @Configuration(proxyBeanMethods = false)
@@ -58,8 +50,6 @@ import org.springframework.transaction.CannotCreateTransactionException;
 @ConditionalOnProperty(prefix = "laslog.bff", name = "enabled", havingValue = "true")
 @Import({CsrfController.class, PasswordReauthenticationController.class, FixedSdkConfigurationImport.class})
 public class BffRuntimeConfiguration {
-    private static final Logger LOGGER = LoggerFactory.getLogger(BffRuntimeConfiguration.class);
-
     private final org.las.log.time.TimeAuthority time;
     public BffRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
     @Bean org.las.log.identity.session.PasswordEvidenceCustody bffPasswordEvidence(SessionTokenCustody sessions,
@@ -106,10 +96,23 @@ public class BffRuntimeConfiguration {
         return new LasSsoClientProperties("las-sso", policy.refreshBeforeExpiry(), policy.logoutCallback(),
                 "/signed-out", policy.logoutStateTtl(), "__Host-laslog_session", sessions.absoluteLifetime());
     }
-    @Bean LasSsoClientErrorHandler bffSdkErrors(ApiErrorWriter errors) {
-        return (request, response, failure) -> errors.write(request, response,
-                failure == LasSsoClientErrorHandler.Failure.SESSION_EXPIRED || CustodyAuthorizedClientRepository.confirmedEnded(request) ? ApiErrorCode.SESSION_EXPIRED
-                        : ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);
+    @Bean BrowserAuthFailureHandler bffAuthFailureHandler(BffProperties policy, ApiErrorWriter errors) {
+        return new BrowserAuthFailureHandler(policy, errors);
+    }
+    @Bean LasSsoClientErrorHandler bffSdkErrors(ApiErrorWriter errors, BrowserAuthFailureHandler authFailures,
+            PasswordReauthentication reauth) {
+        return (request, response, failure) -> {
+            ApiErrorCode code = failure == LasSsoClientErrorHandler.Failure.SESSION_EXPIRED
+                    || CustodyAuthorizedClientRepository.confirmedEnded(request)
+                    ? ApiErrorCode.SESSION_EXPIRED
+                    : ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE;
+            if (authFailures.isAuthNavigationPath(request)) {
+                authFailures.handleCallbackStageError(request, response, BrowserAuthFailureHandler.Stage.SESSION_REGISTER,
+                        failure.name(), code, reauth.isCallback(request));
+                return;
+            }
+            errors.write(request, response, code);
+        };
     }
     @Bean SecurityWorkScheduler bffSecurityWork(CustodyRevocationWorker worker, BffProperties policy,
             AuthorizationResultCustody code) {
@@ -119,6 +122,7 @@ public class BffRuntimeConfiguration {
         return new BrowserSecurityCleanupScheduler(()->clients.invalidateEndedBindings(policy.workerBatch()),policy.workerInterval());
     }
     @Bean SecurityFilterChain bffChain(HttpSecurity http, LasSsoSecurityConfigurer sdk, ApiErrorWriter errors,
+            BrowserAuthFailureHandler authFailures,
             BffProperties policy, SessionTokenCustody custody, CustodyAuthorizedClientRepository clients,
             CustodyAuthorizedClientRefresher refresh, CustodyBackChannelSessionStore sessions,
             CustodyLogoutReplayStore replay, CustodyRevocationTaskSink sink, BoundedAuthorizationCodeClient codeTokens,
@@ -282,7 +286,10 @@ public class BffRuntimeConfiguration {
                 catch(RuntimeException rejected) {
                     try{clients.removeAuthorizedClient("las-sso",authentication,request,response);}
                     finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
-                    errors.write(request,response,rejected instanceof org.las.log.api.ApiException denied?denied.code():ApiErrorCode.SSO_STATE_UNAVAILABLE);
+                    ApiErrorCode code = rejected instanceof org.las.log.api.ApiException denied
+                            ? denied.code() : ApiErrorCode.SSO_STATE_UNAVAILABLE;
+                    authFailures.handleCallbackStageError(request, response, BrowserAuthFailureHandler.Stage.ENTRY_GUARD,
+                            code.name(), code, reauth.isCallback(request));
                     return;
                 }
             }
@@ -298,7 +305,7 @@ public class BffRuntimeConfiguration {
         http.csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()));
         http.addFilterBefore(new BrowserBoundaryFilter(policy, errors), CsrfFilter.class);
         http.addFilterBefore(codeCustody, org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter.class);
-        http.addFilterBefore(new PasswordCallbackFilter(reauth, errors), org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
+        http.addFilterBefore(new PasswordCallbackFilter(reauth, errors, authFailures), org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
         var onboardingGate=entryGuard.getIfAvailable();
         if(onboardingGate!=null) {
             http.addFilterBefore(onboardingGate.browserFilter(errors),org.springframework.security.web.access.intercept.AuthorizationFilter.class);
@@ -316,20 +323,8 @@ public class BffRuntimeConfiguration {
                             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                             return;
                         }
-                        // Write the status directly; a servlet ERROR dispatch would hit denyAll.
-                        Throwable cause = exception.getCause();
-                        boolean unavailable = cause instanceof SecurityStateException
-                                || cause instanceof DataAccessResourceFailureException
-                                || cause instanceof TransientDataAccessException
-                                || cause instanceof CannotCreateTransactionException
-                                || cause instanceof ApiException api && (api.code() == ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE
-                                        || api.code() == ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);
-                        if (!unavailable) {
-                            LOGGER.error("OAuth authorization initiation failed: requestId={}, failureType={}",
-                                    RequestIdFilter.requestId(request), cause.getClass().getName());
-                        }
-                        errors.write(request, response, unavailable
-                                ? ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE : ApiErrorCode.INTERNAL_ERROR);
+                        // Handle directly; a servlet ERROR dispatch would hit denyAll.
+                        authFailures.handleInitiation(request, response, exception);
                     });
                     return filter;
                 }
@@ -341,10 +336,9 @@ public class BffRuntimeConfiguration {
                 });
             login.tokenEndpoint(token -> token.accessTokenResponseClient(codeTokens))
                 .failureHandler((request, response, exception) -> {
+                    boolean passwordCallback = reauth.isCallback(request);
                     reauth.failed(request, response);
-                    boolean unavailable = exception instanceof org.springframework.security.oauth2.core.OAuth2AuthenticationException oauth
-                            && java.util.Set.of("temporarily_unavailable", "server_error").contains(oauth.getError().getErrorCode());
-                    errors.write(request, response, unavailable ? ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE : ApiErrorCode.AUTHENTICATION_FAILED);
+                    authFailures.handleCallbackFailure(request, response, exception, passwordCallback);
                 });
         });
         return http.build();
