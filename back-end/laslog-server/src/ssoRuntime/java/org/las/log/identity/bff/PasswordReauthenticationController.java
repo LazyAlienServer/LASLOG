@@ -16,17 +16,20 @@ import org.springframework.web.bind.annotation.RestController;
 public final class PasswordReauthenticationController {
     private final PasswordReauthentication reauthentication;
     private final org.las.log.api.ApiErrorWriter errors;
-    public PasswordReauthenticationController(PasswordReauthentication reauthentication, org.las.log.api.ApiErrorWriter errors) {
-        this.reauthentication = reauthentication; this.errors = errors;
+    private final BffProperties policy;
+    public PasswordReauthenticationController(PasswordReauthentication reauthentication,
+            org.las.log.api.ApiErrorWriter errors, BffProperties policy) {
+        this.reauthentication = reauthentication; this.errors = errors; this.policy = policy;
     }
     @PostMapping("/api/auth/reauthenticate")
     public ResponseEntity<Void> begin(HttpServletRequest request, Authentication authentication,
-            @RequestParam(defaultValue="/workspace") String returnTo) {
+            @RequestParam(required=false) String returnTo) {
         String[] targets = request.getParameterValues("returnTo");
-        if ((targets != null && targets.length != 1) || !org.las.log.api.BrowserReturnPaths.PASSWORD.contains(returnTo)) {
+        String resolved = returnTo == null ? policy.defaultReturnUri() : returnTo;
+        if ((targets != null && targets.length != 1) || !org.las.log.api.BrowserReturnPaths.password(resolved)) {
             throw new org.las.log.api.ApiException(org.las.log.api.ApiErrorCode.INVALID_REQUEST);
         }
-        reauthentication.begin(request, authentication, returnTo);
+        reauthentication.begin(request, authentication, resolved);
         return ResponseEntity.status(303).cacheControl(CacheControl.noStore())
                 .location(java.net.URI.create("/oauth2/authorization/las-sso")).build();
     }

@@ -9,7 +9,7 @@
 
 ## 1. 单浏览器登录、单当前事务
 
-POST `/api/auth/reauthenticate` 要求当前 BFF 身份、精确配置的 Origin 和新取的 HttpSession 掩码 CSRF 证明，只接受固定本地 `returnTo`：`/`、`/workspace` 或 `/servers`（后者由 [W07-A](../servers/server-management-contract.md)／V21 追加）。不接收密码、subject、账号选择或命令正文，也不自动续执行命令。服务端创建绑定稳定 loginId 和进程代次的五分钟事务，替换该登录的旧事务与证据，并以 303 跳转到 `/oauth2/authorization/las-sso`。
+POST `/api/auth/reauthenticate` 要求当前 BFF 身份、精确配置的 Origin 和新取的 HttpSession 掩码 CSRF 证明，`returnTo` 校验为规范站内非协议 UI 路径（≤256 字符，禁止外站、查询/片段、`/api`、`/oauth2`、`/login`、`/logged-out`、`/internal`、`/actuator`、`/minecraft-confirm`，由 V77 同步放宽 DB 约束；未传时回退 `laslog.bff.default-return-uri`）。不接收密码、subject、账号选择或命令正文，也不自动续执行命令。服务端创建绑定稳定 loginId 和进程代次的五分钟事务，替换该登录的旧事务与证据，并以 303 跳转到 `/oauth2/authorization/las-sso`。
 
 SDK 公开配置器的授权定制器加入本地事务 ID 及 **`prompt=login,max_age=0`**。SDK／Spring 保留自己的请求存储库、新 state／nonce／PKCE、到期和单次消费逻辑；LASLOG 不复制或访问包私有过滤器或属性。LASLOG 在持久槽位内增加 state 绑定，只持久化其摘要；服务端捕获原 HttpSession 和 `OAuth2AuthenticationToken`。另一 HttpSession 复制槽位、旧／已替换／到期／正在处理的回调、已结束的登录，或已认证状态下非预期的普通回调，均在凭据交换前拒绝。
 

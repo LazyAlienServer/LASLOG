@@ -489,8 +489,8 @@ class BffRuntimeIntegrationTest {
                     .param("id", loginId).query(String.class).single()).isEqualTo(target);
         }
         UUID transaction = jdbc.sql("SELECT transaction_id FROM laslog.local_password_reauthentication").query(UUID.class).single();
-        for (String target : new String[]{"//evil.example", "https://evil.example", "/minecraft-confirm", "/server-rules",
-                "/servers/" + SUBJECT, "/me/security?execute=true", "/admin/audit#secret", "/api/auth/logout"}) {
+        for (String target : new String[]{"//evil.example", "https://evil.example", "/minecraft-confirm", "/login",
+                "/logged-out", "/oauth2/authorization/las-sso", "/me/security?execute=true", "/admin/audit#secret", "/api/auth/logout"}) {
             mvc.perform(post("/api/auth/reauthenticate").session(login.session).header("Origin", "https://log.example")
                             .param("_csrf", proof(login.session)).param("returnTo", target)).andExpect(status().isBadRequest());
         }

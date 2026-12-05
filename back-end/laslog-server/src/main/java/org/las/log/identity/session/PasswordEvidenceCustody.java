@@ -24,7 +24,7 @@ public final class PasswordEvidenceCustody {
         this.sessions = sessions; this.mapper = mapper; this.clock = clock;
     }
     public Attempt begin(LocalLoginHandle handle, String returnPath) {
-        if (!org.las.log.api.BrowserReturnPaths.PASSWORD.contains(returnPath)) throw new SecurityStateException();
+        if (!org.las.log.api.BrowserReturnPaths.password(returnPath)) throw new SecurityStateException();
         return sessions.withActiveLogin(handle, login -> {
             Instant now = now(); UUID id = UUID.randomUUID();
             require(mapper.prepare(new Row(login.loginId(), login.processGeneration(), id, "PREPARED", returnPath,

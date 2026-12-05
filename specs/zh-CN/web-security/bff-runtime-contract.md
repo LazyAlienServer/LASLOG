@@ -63,14 +63,14 @@ Code公开SPI/Basic/PKCE/有限body/无redirect重试/128KiB/strictJSON；识别
 
 | 路由 | 行为 |
 | --- | --- |
-| GET /api/auth/login | SDK重定向中间授权，return只`/`/`/workspace` |
+| GET /api/auth/login | SDK重定向中间授权，`returnTo` 校验为安全的站内非协议 UI 路径（不再硬编码页面白名单）；未传时回退可配置的 `laslog.bff.default-return-uri`（默认 `/workspace`） |
 | GET /oauth2/authorization/las-sso | SDK期限session/state/nonce/PKCE事务 |
 | GET /login/oauth2/code/las-sso | 自有transport/Spring验签/W02保管/SDK登记/安全关联返回 |
 | GET /api/auth/session | 无envelope本身份no-store，不表资格 |
 | GET /api/auth/csrf | LASLOG `{headerName:"X-CSRF-TOKEN",parameterName:"_csrf",token:masked}`，no-store |
-| POST /api/auth/logout | Origin/CSRF、本地保管与browser结束，303 /signed-out |
+| POST /api/auth/logout | Origin/CSRF、本地保管与browser结束，303 跳转至 `laslog.bff.logout-success-uri`（默认 `/signed-out`） |
 | POST /api/auth/logout/global | Origin/CSRF/current auth，SDK OP redirect/本地结束/新匿名state session |
-| GET /logged-out?state=... | **BFF协议回调**，43字符state/同session/精确到期/串行一次消费，303 /signed-out |
+| GET /logged-out?state=... | **BFF协议回调**，43字符state/同session/精确到期/串行一次消费，303 跳转至 `laslog.bff.logout-success-uri`（默认 `/signed-out`） |
 | POST /internal/oidc/backchannel-logout | 精确窄CSRF/Origin例外，签名form/持久sid/replay，204 |
 | SPA /signed-out | 重查session，不因URL宣称OP/browser退出成功 |
 

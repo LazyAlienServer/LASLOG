@@ -204,9 +204,11 @@ class PasswordEvidenceCustodyIntegrationTest {
             assertThat(fixture.sql("SELECT * FROM laslog.local_password_reauthentication").query().singleRow()).isEqualTo(before);
             for(String path:org.las.log.api.BrowserReturnPaths.PASSWORD)
                 assertThat(fixture.sql("UPDATE laslog.local_password_reauthentication SET return_path=:path WHERE login_id=:id").param("path",path).param("id",login).update()).isOne();
-            for(String path:new String[]{"//evil.example","/api/auth/logout","/server-rules","/me/security?execute=true"})
+            for(String path:new String[]{"/projects","/projects/d3254809-8807-48df-b3be-8b849d233bc1","/future-ui/detail"})
+                assertThat(fixture.sql("UPDATE laslog.local_password_reauthentication SET return_path=:path WHERE login_id=:id").param("path",path).param("id",login).update()).isOne();
+            for(String path:new String[]{"//evil.example","/api/auth/logout","/login","/minecraft-confirm","/me/security?execute=true","/servers/../admin/audit"})
                 assertThatThrownBy(()->fixture.sql("UPDATE laslog.local_password_reauthentication SET return_path=:path WHERE login_id=:id").param("path",path).param("id",login).update()).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-            assertThat(fixture.sql("SELECT count(*) FROM public.flyway_schema_history WHERE version='44' AND success").query(Long.class).single()).isOne();
+            assertThat(fixture.sql("SELECT count(*) FROM public.flyway_schema_history WHERE version='77' AND success").query(Long.class).single()).isOne();
         } finally {try(var connection=POSTGRES.createConnection("")){connection.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
     private PasswordEvidenceCustody.Attempt bound(LocalLoginHandle login,String state) {var result=evidence.begin(login,"/workspace");evidence.bind(login,result.id(),state);return result;}

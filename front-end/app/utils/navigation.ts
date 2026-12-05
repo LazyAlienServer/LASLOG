@@ -1,12 +1,17 @@
-const returnRoutes = new Set(['/', '/workspace', '/servers', '/server-rules', '/onboarding', '/notifications', '/setup', '/me/profile', '/me/access', '/me/security', '/manage/servers', '/admin/invitations', '/admin/members', '/admin/administrators', '/admin/visitor-access', '/admin/gateways', '/admin/operations', '/admin/audit'])
+const FORBIDDEN_RETURN_PREFIXES = ['/api', '/oauth2', '/login', '/logged-out', '/internal', '/actuator', '/minecraft-confirm']
+
+function isSafeLocalUiPath(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false
+  if (value !== '/' && !/^(\/[A-Za-z0-9_-]+)+$/.test(value)) return false
+  return !FORBIDDEN_RETURN_PREFIXES.some(prefix => value === prefix || value.startsWith(`${prefix}/`))
+}
 
 export function safeReturnTo(value: unknown): string {
-  return typeof value === 'string' && (returnRoutes.has(value) || /^\/servers\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) ? value : '/workspace'
+  return isSafeLocalUiPath(value) ? value : '/workspace'
 }
 
 export function safePasswordReturnTo(value: unknown): string {
-  const path = safeReturnTo(value)
-  return path === '/server-rules' ? '/servers' : path.startsWith('/servers/') ? '/servers' : path
+  return safeReturnTo(value)
 }
 
 export function loginHref(value: unknown): string {

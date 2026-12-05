@@ -49,8 +49,10 @@ laslog:
     logout-state-ttl: ${LASLOG_BFF_LOGOUT_STATE_TTL}
     worker-interval: ${LASLOG_BFF_WORKER_INTERVAL}
     worker-batch: ${LASLOG_BFF_WORKER_BATCH}
-    # Optional local UI path (for example /login) for top-level browser auth failure redirects.
-    # Leave empty to return JSON error responses directly. Must not point to /api, /oauth2, /login/oauth2, /logged-out, /internal, or /actuator.
+    # Optional local UI paths for BFF redirects. Must be canonical local non-protocol paths (no /api, /oauth2, /login/oauth2, /logged-out, /internal, or /actuator).
+    default-return-uri: ${LASLOG_BFF_DEFAULT_RETURN_URI:/workspace}
+    logout-success-uri: ${LASLOG_BFF_LOGOUT_SUCCESS_URI:/signed-out}
+    # Leave empty to return JSON error responses directly instead of redirecting browser auth failures.
     auth-failure-uri: ${LASLOG_BFF_AUTH_FAILURE_URI:}
   security-state:
     enabled: true

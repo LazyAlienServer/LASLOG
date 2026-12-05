@@ -6,23 +6,33 @@ import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
-/** All remote identity inputs are external. No sample client, issuer or key default. */
 @ConfigurationProperties("laslog.bff")
 public record BffProperties(boolean enabled, URI publicOrigin, URI issuer, String clientId, String clientSecret,
         URI authorizationUri, URI tokenUri, URI jwkSetUri, URI endSessionUri, URI revocationUri,
         Set<String> scopes, Duration httpTimeout, Duration refreshBeforeExpiry, Duration logoutStateTtl,
-        Duration workerInterval, int workerBatch, boolean allowLoopbackHttp, String authFailureUri) {
+        Duration workerInterval, int workerBatch, boolean allowLoopbackHttp, String authFailureUri,
+        String defaultReturnUri, String logoutSuccessUri) {
     public BffProperties(boolean enabled, URI publicOrigin, URI issuer, String clientId, String clientSecret,
             URI authorizationUri, URI tokenUri, URI jwkSetUri, URI endSessionUri, URI revocationUri,
             Set<String> scopes, Duration httpTimeout, Duration refreshBeforeExpiry, Duration logoutStateTtl,
             Duration workerInterval, int workerBatch, boolean allowLoopbackHttp) {
         this(enabled, publicOrigin, issuer, clientId, clientSecret, authorizationUri, tokenUri, jwkSetUri,
                 endSessionUri, revocationUri, scopes, httpTimeout, refreshBeforeExpiry, logoutStateTtl,
-                workerInterval, workerBatch, allowLoopbackHttp, null);
+                workerInterval, workerBatch, allowLoopbackHttp, null, null, null);
+    }
+    public BffProperties(boolean enabled, URI publicOrigin, URI issuer, String clientId, String clientSecret,
+            URI authorizationUri, URI tokenUri, URI jwkSetUri, URI endSessionUri, URI revocationUri,
+            Set<String> scopes, Duration httpTimeout, Duration refreshBeforeExpiry, Duration logoutStateTtl,
+            Duration workerInterval, int workerBatch, boolean allowLoopbackHttp, String authFailureUri) {
+        this(enabled, publicOrigin, issuer, clientId, clientSecret, authorizationUri, tokenUri, jwkSetUri,
+                endSessionUri, revocationUri, scopes, httpTimeout, refreshBeforeExpiry, logoutStateTtl,
+                workerInterval, workerBatch, allowLoopbackHttp, authFailureUri, null, null);
     }
     @ConstructorBinding
     public BffProperties {
-        authFailureUri = normalizeFailureUri(authFailureUri);
+        authFailureUri = normalizeOptionalPath(authFailureUri);
+        defaultReturnUri = defaultReturnUri == null || defaultReturnUri.isEmpty() ? "/workspace" : defaultReturnUri;
+        logoutSuccessUri = logoutSuccessUri == null || logoutSuccessUri.isEmpty() ? "/signed-out" : logoutSuccessUri;
         if (enabled) {
             origin(publicOrigin, false);
             endpoint(issuer, allowLoopbackHttp);
@@ -42,9 +52,9 @@ public record BffProperties(boolean enabled, URI publicOrigin, URI issuer, Strin
                     || logoutStateTtl.compareTo(Duration.ofMinutes(5)) > 0 || workerInterval == null
                     || workerInterval.compareTo(Duration.ofSeconds(1)) < 0 || workerInterval.compareTo(Duration.ofMinutes(5)) > 0
                     || workerBatch < 1 || workerBatch > 100) fail();
-            if (authFailureUri != null) {
-                validateFailureUri(authFailureUri);
-            }
+            if (authFailureUri != null && !org.las.log.api.BrowserReturnPaths.isSafeAuthLandingPath(authFailureUri)) fail();
+            if (!org.las.log.api.BrowserReturnPaths.login(defaultReturnUri)) fail();
+            if (!org.las.log.api.BrowserReturnPaths.isSafeAuthLandingPath(logoutSuccessUri)) fail();
         }
     }
     public String callback() { return publicOrigin + "/login/oauth2/code/las-sso"; }
@@ -58,27 +68,8 @@ public record BffProperties(boolean enabled, URI publicOrigin, URI issuer, Strin
                 || uri.getRawFragment() != null || !("https".equals(uri.getScheme())
                 || (http && "http".equals(uri.getScheme()) && Set.of("127.0.0.1", "localhost", "[::1]").contains(uri.getHost())))) fail();
     }
-    private static String normalizeFailureUri(String value) {
+    private static String normalizeOptionalPath(String value) {
         return value == null || value.isEmpty() ? null : value;
-    }
-    private static void validateFailureUri(String value) {
-        if (value.length() > 256 || !value.startsWith("/") || value.startsWith("//")
-                || value.indexOf('?') >= 0 || value.indexOf('#') >= 0 || value.indexOf(';') >= 0
-                || value.indexOf('%') >= 0 || value.indexOf('\\') >= 0
-                || value.chars().anyMatch(ch -> Character.isISOControl(ch) || Character.isWhitespace(ch))) {
-            fail();
-        }
-        for (String segment : value.split("/", -1)) {
-            if (segment.equals(".") || segment.equals("..")) fail();
-        }
-        if (value.equals("/api") || value.startsWith("/api/")
-                || value.equals("/oauth2") || value.startsWith("/oauth2/")
-                || value.equals("/login/oauth2") || value.startsWith("/login/oauth2/")
-                || value.equals("/logged-out") || value.startsWith("/logged-out/")
-                || value.equals("/internal") || value.startsWith("/internal/")
-                || value.equals("/actuator") || value.startsWith("/actuator/")) {
-            fail();
-        }
     }
     private static void fail() { throw new IllegalArgumentException("Invalid LASLOG BFF configuration"); }
     @Override public String toString() { return "BffProperties[REDACTED]"; }

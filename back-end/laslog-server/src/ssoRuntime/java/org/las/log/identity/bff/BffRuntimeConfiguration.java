@@ -94,7 +94,7 @@ public class BffRuntimeConfiguration {
     @Bean(name = "las.sso.client-org.las.sso.client.LasSsoClientProperties")
     LasSsoClientProperties bffSdkPolicy(BffProperties policy, CustodySessionAdapterProperties sessions) {
         return new LasSsoClientProperties("las-sso", policy.refreshBeforeExpiry(), policy.logoutCallback(),
-                "/signed-out", policy.logoutStateTtl(), "__Host-laslog_session", sessions.absoluteLifetime());
+                policy.logoutSuccessUri(), policy.logoutStateTtl(), "__Host-laslog_session", sessions.absoluteLifetime());
     }
     @Bean BrowserAuthFailureHandler bffAuthFailureHandler(BffProperties policy, ApiErrorWriter errors) {
         return new BrowserAuthFailureHandler(policy, errors);
@@ -276,7 +276,7 @@ public class BffRuntimeConfiguration {
                         exception instanceof CsrfException ? ApiErrorCode.CSRF_INVALID : ApiErrorCode.ACCESS_DENIED)));
         var returns = new LasSsoReturnToSuccessHandler((request, response, authentication) -> {
             response.setHeader("Cache-Control", "no-store");
-            response.sendRedirect("/workspace");
+            response.sendRedirect(policy.defaultReturnUri());
         });
         var initialFence=new InitialAuthorizationFence(clients,policy.issuer().toString(),initialAccess);
         sdk.configure(http, (request, response, authentication) -> {
@@ -312,7 +312,7 @@ public class BffRuntimeConfiguration {
         }
         http.logout(logout -> logout.logoutSuccessHandler((request, response, authentication) -> {
             response.setHeader("Cache-Control", "no-store");
-            response.setStatus(303); response.setHeader("Location", "/signed-out");
+            response.setStatus(303); response.setHeader("Location", policy.logoutSuccessUri());
         }));
         http.oauth2Login(login -> {
             login.authorizedClientRepository(new ReauthenticationClientRepository(clients, reauth));
