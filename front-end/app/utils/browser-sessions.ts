@@ -1,6 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
-export interface BrowserSession { sessionRef: string, current: boolean, revision: string, createdAt: string, idleExpiresAt: string, absoluteExpiresAt: string }
+export interface BrowserSession { sessionRef: string, current: boolean, persistent: boolean, revision: string, createdAt: string, idleExpiresAt: string, absoluteExpiresAt: string }
 export interface BrowserSessions { observedAt: string, currentSession: BrowserSession, items: BrowserSession[], nextCursor: string | null }
 export interface BrowserSessionEnded { sessionRef: string, current: boolean, revision: string, endedAt: string, repeated: boolean, localState: 'ENDED', remoteTokenCleanup: 'NOT_ASSERTED' }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -18,8 +18,8 @@ export function securityPageQuery(cursor: string | null, limit: number) {
   return `?limit=${limit}${checked === null ? '' : `&cursor=${encodeURIComponent(checked)}`}`
 }
 function decodeBrowserSession(value: unknown, current: boolean, observedAt: string): BrowserSession {
-  if (!isRecord(value) || typeof value.sessionRef !== 'string' || !uuid.test(value.sessionRef) || value.current !== current || !revision(value.revision) || !securityInstant(value.createdAt) || !securityInstant(value.idleExpiresAt) || !securityInstant(value.absoluteExpiresAt) || securityTimeKey(value.createdAt) > securityTimeKey(observedAt) || securityTimeKey(value.idleExpiresAt) <= securityTimeKey(observedAt) || securityTimeKey(value.idleExpiresAt) > securityTimeKey(value.absoluteExpiresAt)) throw new Error('Invalid usable browser login')
-  return { sessionRef: value.sessionRef, current, revision: value.revision, createdAt: value.createdAt, idleExpiresAt: value.idleExpiresAt, absoluteExpiresAt: value.absoluteExpiresAt }
+  if (!isRecord(value) || typeof value.sessionRef !== 'string' || !uuid.test(value.sessionRef) || value.current !== current || typeof value.persistent !== 'boolean' || !revision(value.revision) || !securityInstant(value.createdAt) || !securityInstant(value.idleExpiresAt) || !securityInstant(value.absoluteExpiresAt) || securityTimeKey(value.createdAt) > securityTimeKey(observedAt) || securityTimeKey(value.idleExpiresAt) <= securityTimeKey(observedAt) || securityTimeKey(value.idleExpiresAt) > securityTimeKey(value.absoluteExpiresAt)) throw new Error('Invalid usable browser login')
+  return { sessionRef: value.sessionRef, current, persistent: value.persistent, revision: value.revision, createdAt: value.createdAt, idleExpiresAt: value.idleExpiresAt, absoluteExpiresAt: value.absoluteExpiresAt }
 }
 export function decodeBrowserSessions(value: unknown): BrowserSessions {
   if (!isRecord(value) || !securityInstant(value.observedAt) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid browser inventory')

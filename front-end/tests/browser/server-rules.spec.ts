@@ -49,5 +49,5 @@ test('visitor-unavailable list and mismatched read versions are not confirmed pe
 test('server selection changes discard confirmation and anonymous navigation keeps fixed local return', async ({ page }) => {
   await identity(page); await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: acceptanceFixture() } }))
   await page.goto('/server-rules'); await inspect(page); await page.getByRole('checkbox', { name: /我已阅读并接受/ }).check(); await page.getByLabel('预览服务器', { exact: true }).selectOption(''); await expect(page.getByRole('button', { name: '明确接受当前规则' })).toHaveCount(0)
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: false, user: null } })); await page.reload(); await expect(page).toHaveURL(/\/login\?returnTo=\/server-rules$/); await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fserver-rules')
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: false, user: null } })); await page.reload(); await expect(page).toHaveURL(/\/login\?returnTo=\/server-rules$/); await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fserver-rules&persist=true')
 })

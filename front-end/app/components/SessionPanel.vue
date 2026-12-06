@@ -3,6 +3,7 @@ import { loginHref } from '~/utils/navigation'
 defineProps<{ returnTo?: string }>()
 const session = useSession()
 const state = session.state
+const persistLogin = ref(true)
 </script>
 
 <template>
@@ -37,8 +38,12 @@ const state = session.state
         <p>当前浏览器已登录。成员资格与具体操作权限由 LAS LOG 分别确认。</p>
       </template>
     </div>
+    <label v-if="state.status === 'anonymous' || state.status === 'expired'" class="checkbox-label persist-login-option">
+      <input v-model="persistLogin" type="checkbox" />
+      <span>在此浏览器保持登录（最多至当前会话期限；公用设备请取消勾选或及时退出）</span>
+    </label>
     <div class="actions">
-      <a v-if="state.status === 'anonymous' || state.status === 'expired'" class="button primary" :href="loginHref(returnTo)">使用 SSO 登录 <span aria-hidden="true">↗</span></a>
+      <a v-if="state.status === 'anonymous' || state.status === 'expired'" class="button primary" :href="loginHref(returnTo, persistLogin)">使用 SSO 登录 <span aria-hidden="true">↗</span></a>
       <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" to="/workspace">进入工作台 <span aria-hidden="true">→</span></NuxtLink>
       <button v-else class="button primary" :disabled="state.status === 'checking'" @click="session.check()">重新检查</button>
       <button v-if="state.status === 'anonymous' || state.status === 'expired' || state.status === 'authenticated'" class="button secondary" @click="session.check()">刷新会话</button>

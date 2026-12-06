@@ -102,6 +102,11 @@ public final class SessionTokenCustody {
     public LocalLoginHandle establishInitial(String httpSessionId,String issuer,UUID subject,String sid,
             Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
             InitialLoginFence.Checkpoint checkpoint) {
+        return establishInitial(httpSessionId,issuer,subject,sid,idleExpiresAt,absoluteExpiresAt,registrationId,clientId,snapshot,checkpoint,false);
+    }
+    public LocalLoginHandle establishInitial(String httpSessionId,String issuer,UUID subject,String sid,
+            Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
+            InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
         validateIdentity(issuer, subject, sid);
         validateRegistration(registrationId);
         if(clientId!=null && (clientId.isBlank() || clientId.length()>512)) throw new SecurityStateException();
@@ -111,7 +116,7 @@ public final class SessionTokenCustody {
         Instant absolute = precision(absoluteExpiresAt);
         if (!time.isBefore(idle) || idle.isAfter(absolute)) throw new SecurityStateException();
         var session = new SessionRow(UUID.randomUUID(), generation, issuer, subject, sid, digest(httpSessionId),
-                time, idle, absolute, "ACTIVE", null, registrationId, clientId);
+                time, idle, absolute, "ACTIVE", null, registrationId, clientId, persistent);
         var encrypted = cipher.encrypt(generation, session.loginId(), registrationId, snapshot);
         var recovery = new InitialRecovery(session.loginId(), registrationId, encrypted, session);
         UUID sourceId = UUID.randomUUID();
@@ -506,7 +511,8 @@ public final class SessionTokenCustody {
                     if (initial == null) throw new SecurityStateException();
                     requireOne(mapper.insertSession(new SessionRow(initial.loginId(), generation,
                             initial.issuer(), initial.subject(), initial.ssoSid(), initial.httpSessionDigest(),
-                            initial.createdAt(), initial.idleExpiresAt(), initial.absoluteExpiresAt(), "ENDED", now(), initial.ssoRegistrationId(), initial.ssoClientId())));
+                            initial.createdAt(), initial.idleExpiresAt(), initial.absoluteExpiresAt(), "ENDED", now(),
+                            initial.ssoRegistrationId(), initial.ssoClientId(), initial.persistent())));
                 } else if (!generation.equals(session.processGeneration()) || !"ENDED".equals(session.state())) {
                     throw new SecurityStateException();
                 }

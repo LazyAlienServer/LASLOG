@@ -63,7 +63,7 @@ Code公开SPI/Basic/PKCE/有限body/无redirect重试/128KiB/strictJSON；识别
 
 | 路由 | 行为 |
 | --- | --- |
-| GET /api/auth/login | SDK重定向中间授权，`returnTo` 校验为安全的站内非协议 UI 路径（不再硬编码页面白名单）；未传时回退可配置的 `laslog.bff.default-return-uri`（默认 `/workspace`） |
+| GET /api/auth/login | SDK重定向中间授权，`returnTo` 校验为安全的站内非协议 UI 路径（不再硬编码页面白名单）；可选 `persist=true|false` 控制本次登录是否签发带剩余 `Max-Age` 的持久 `__Host-laslog_session` Cookie（默认 `false`，非法/重复值 400）；未传 `returnTo` 回退可配置的 `laslog.bff.default-return-uri`（默认 `/workspace`） |
 | GET /oauth2/authorization/las-sso | SDK期限session/state/nonce/PKCE事务 |
 | GET /login/oauth2/code/las-sso | 自有transport/Spring验签/W02保管/SDK登记/安全关联返回 |
 | GET /api/auth/session | 无envelope本身份no-store，不表资格 |

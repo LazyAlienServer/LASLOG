@@ -14,7 +14,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class BrowserBoundaryFilter extends OncePerRequestFilter {
     private final BffProperties policy;
     private final ApiErrorWriter errors;
-    BrowserBoundaryFilter(BffProperties policy, ApiErrorWriter errors) { this.policy = policy; this.errors = errors; }
+    private final BrowserSessionPersistence persistence;
+    BrowserBoundaryFilter(BffProperties policy, ApiErrorWriter errors, BrowserSessionPersistence persistence) {
+        this.policy = policy; this.errors = errors; this.persistence = persistence;
+    }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
@@ -35,6 +38,15 @@ final class BrowserBoundaryFilter extends OncePerRequestFilter {
             String[] returns = request.getParameterValues("returnTo");
             if (returns != null && (returns.length != 1 || !org.las.log.api.BrowserReturnPaths.login(returns[0]))) {
                 errors.write(request, response, ApiErrorCode.INVALID_REQUEST); return;
+            }
+            String[] persists = request.getParameterValues("persist");
+            if (persists != null) {
+                if (persists.length != 1 || !Set.of("true", "false").contains(persists[0])) {
+                    errors.write(request, response, ApiErrorCode.INVALID_REQUEST); return;
+                }
+                persistence.captureIntent(request, "true".equals(persists[0]));
+            } else if (path.equals("/api/auth/login")) {
+                persistence.captureIntent(request, false);
             }
         }
         if (path.equals("/logged-out")) {

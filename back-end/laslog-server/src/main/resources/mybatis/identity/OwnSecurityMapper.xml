@@ -3,10 +3,10 @@
 <mapper namespace="org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper">
     <resultMap id="browser" type="org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper$Browser"><constructor>
         <arg column="login_id" javaType="java.util.UUID"/><arg column="session_ref" javaType="java.util.UUID"/><arg column="management_revision" javaType="_long"/>
-        <arg column="created_at" javaType="java.time.Instant"/><arg column="idle_expires_at" javaType="java.time.Instant"/><arg column="absolute_expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="ended_at" javaType="java.time.Instant"/>
+        <arg column="created_at" javaType="java.time.Instant"/><arg column="idle_expires_at" javaType="java.time.Instant"/><arg column="absolute_expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="persistent" javaType="_boolean"/>
     </constructor></resultMap>
-    <select id="browser" resultMap="browser" useCache="false">SELECT login_id,session_ref,management_revision,created_at,idle_expires_at,absolute_expires_at,state,ended_at FROM laslog.local_login_sessions WHERE login_id=#{login}</select>
-    <select id="browsers" resultMap="browser" useCache="false">SELECT login_id,session_ref,management_revision,created_at,idle_expires_at,absolute_expires_at,state,ended_at FROM laslog.local_login_sessions
+    <select id="browser" resultMap="browser" useCache="false">SELECT login_id,session_ref,management_revision,created_at,idle_expires_at,absolute_expires_at,state,ended_at,persistent FROM laslog.local_login_sessions WHERE login_id=#{login}</select>
+    <select id="browsers" resultMap="browser" useCache="false">SELECT login_id,session_ref,management_revision,created_at,idle_expires_at,absolute_expires_at,state,ended_at,persistent FROM laslog.local_login_sessions
         WHERE issuer=#{issuer} AND subject=#{subject} AND process_generation=#{generation} AND login_id&lt;&gt;#{current} AND state='ACTIVE' AND created_at&lt;=#{time} AND idle_expires_at&gt;#{time} AND absolute_expires_at&gt;#{time}
         <if test="lastTime != null">AND (created_at,session_ref)&lt;(#{lastTime},#{lastId})</if>
         ORDER BY created_at DESC,session_ref DESC LIMIT #{limit}

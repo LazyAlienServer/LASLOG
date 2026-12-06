@@ -14,6 +14,8 @@ B2026-10-12 V9/realPG restart同事务删pending-consumed、oldgeneration/callba
 
 采用 [V1 宿主机 UTC](../web-security/bff-runtime-contract.md#v1-host-utc) 不改变本决定。校时本身不切换启动代次；真实进程重启仍应用上述失效规则，不以重启延长旧截止或丢弃已接受的安全作业。
 
+允许用户按浏览器显式勾选持久化本地会话 Cookie（`persist=true`），使浏览器关闭重开后在服务端空闲/绝对期限（≤14 天）内继续复用原本地会话，并在 `/me/security` 设备清单中标注持久状态；但该选项仅作用于浏览器端 Cookie 保留，**不改变本决定关于真实后端进程重启废弃旧本地登录的规则**。
+
 ## 考虑过的选项
 
 - 持久会话、Token 及撤销索引以跨重启保留登录：用户接受初期重新走 SSO，因此后置，缩小首次接入的状态管理范围。

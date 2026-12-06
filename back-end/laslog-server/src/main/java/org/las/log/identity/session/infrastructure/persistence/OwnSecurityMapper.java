@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface OwnSecurityMapper {
-    record Browser(UUID loginId,UUID sessionRef,long revision,Instant createdAt,Instant idleExpiresAt,Instant absoluteExpiresAt,String state,Instant endedAt) { }
+    record Browser(UUID loginId,UUID sessionRef,long revision,Instant createdAt,Instant idleExpiresAt,Instant absoluteExpiresAt,String state,Instant endedAt,boolean persistent) { }
     record Link(UUID linkId,String mode,UUID identityUuid,Instant createdAt) { }
     record Receipt(UUID id,String payload,Instant expiresAt) { }
     @Select("SELECT login_id FROM laslog.local_login_sessions WHERE session_ref=#{reference} AND issuer=#{issuer} AND subject=#{subject} AND process_generation=#{generation}")

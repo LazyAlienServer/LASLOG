@@ -42,6 +42,8 @@ test('explicit anonymous snapshot redirects via Nuxt middleware to a safe login 
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: false, user: null } }))
   await page.goto('/workspace')
   await expect(page).toHaveURL(/\/login\?returnTo=\/workspace$/)
+  await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fworkspace&persist=true')
+  await page.getByRole('checkbox', { name: /在此浏览器保持登录/ }).uncheck()
   await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fworkspace')
 })
 

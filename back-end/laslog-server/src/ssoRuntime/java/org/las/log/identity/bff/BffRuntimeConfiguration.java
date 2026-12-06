@@ -99,6 +99,9 @@ public class BffRuntimeConfiguration {
     @Bean BrowserAuthFailureHandler bffAuthFailureHandler(BffProperties policy, ApiErrorWriter errors) {
         return new BrowserAuthFailureHandler(policy, errors);
     }
+    @Bean BrowserSessionPersistence bffSessionPersistence(CustodySessionAdapterProperties sessions) {
+        return new BrowserSessionPersistence(sessions, time);
+    }
     @Bean LasSsoClientErrorHandler bffSdkErrors(ApiErrorWriter errors, BrowserAuthFailureHandler authFailures,
             PasswordReauthentication reauth) {
         return (request, response, failure) -> {
@@ -122,7 +125,7 @@ public class BffRuntimeConfiguration {
         return new BrowserSecurityCleanupScheduler(()->clients.invalidateEndedBindings(policy.workerBatch()),policy.workerInterval());
     }
     @Bean SecurityFilterChain bffChain(HttpSecurity http, LasSsoSecurityConfigurer sdk, ApiErrorWriter errors,
-            BrowserAuthFailureHandler authFailures,
+            BrowserAuthFailureHandler authFailures, BrowserSessionPersistence persistence,
             BffProperties policy, SessionTokenCustody custody, CustodyAuthorizedClientRepository clients,
             CustodyAuthorizedClientRefresher refresh, CustodyBackChannelSessionStore sessions,
             CustodyLogoutReplayStore replay, CustodyRevocationTaskSink sink, BoundedAuthorizationCodeClient codeTokens,
@@ -299,11 +302,13 @@ public class BffRuntimeConfiguration {
                 response.sendRedirect(reauth.returnPath(request));
             } else {
                 codeCustody.accepted(request);
+                persistence.activateOnLogin(request);
                 returns.onAuthenticationSuccess(request, response, authentication);
             }
-        }, builder->{reauth.customize(builder);initialFence.customize(builder);});
+        }, builder->{reauth.customize(builder);initialFence.customize(builder);persistence.customize(builder);});
         http.csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()));
-        http.addFilterBefore(new BrowserBoundaryFilter(policy, errors), CsrfFilter.class);
+        http.addFilterBefore(persistence.responseFilter(), CsrfFilter.class);
+        http.addFilterBefore(new BrowserBoundaryFilter(policy, errors, persistence), CsrfFilter.class);
         http.addFilterBefore(codeCustody, org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter.class);
         http.addFilterBefore(new PasswordCallbackFilter(reauth, errors, authFailures), org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
         var onboardingGate=entryGuard.getIfAvailable();
@@ -331,7 +336,7 @@ public class BffRuntimeConfiguration {
             });
             login.addObjectPostProcessor(new org.springframework.security.config.ObjectPostProcessor<org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter>() {
                     @Override public <O extends org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter> O postProcess(O filter) {
-                        filter.setAuthenticationResultConverter(verified->{initialFence.verified(verified);return reauth.convert(verified);}); return filter;
+                        filter.setAuthenticationResultConverter(verified->{initialFence.verified(verified);persistence.verified(verified, clients);return reauth.convert(verified);}); return filter;
                     }
                 });
             login.tokenEndpoint(token -> token.accessTokenResponseClient(codeTokens))

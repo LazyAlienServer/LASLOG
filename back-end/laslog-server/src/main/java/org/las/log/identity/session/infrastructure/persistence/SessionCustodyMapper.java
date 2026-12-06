@@ -13,18 +13,25 @@ public interface SessionCustodyMapper {
     record Marker(boolean singleton, UUID generation) { }
     record SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
                       String httpSessionDigest, Instant createdAt, Instant idleExpiresAt,
-                      Instant absoluteExpiresAt, String state, Instant endedAt, String ssoRegistrationId, String ssoClientId) {
+                      Instant absoluteExpiresAt, String state, Instant endedAt, String ssoRegistrationId,
+                      String ssoClientId, boolean persistent) {
         public SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
                 String httpSessionDigest, Instant createdAt, Instant idleExpiresAt, Instant absoluteExpiresAt,
                 String state, Instant endedAt) {
             this(loginId, processGeneration, issuer, subject, ssoSid, httpSessionDigest, createdAt, idleExpiresAt,
-                    absoluteExpiresAt, state, endedAt, null, null);
+                    absoluteExpiresAt, state, endedAt, null, null, false);
         }
         public SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
                 String httpSessionDigest, Instant createdAt, Instant idleExpiresAt, Instant absoluteExpiresAt,
                 String state, Instant endedAt, String ssoRegistrationId) {
             this(loginId, processGeneration, issuer, subject, ssoSid, httpSessionDigest, createdAt, idleExpiresAt,
-                    absoluteExpiresAt, state, endedAt, ssoRegistrationId, null);
+                    absoluteExpiresAt, state, endedAt, ssoRegistrationId, null, false);
+        }
+        public SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
+                String httpSessionDigest, Instant createdAt, Instant idleExpiresAt, Instant absoluteExpiresAt,
+                String state, Instant endedAt, String ssoRegistrationId, String ssoClientId) {
+            this(loginId, processGeneration, issuer, subject, ssoSid, httpSessionDigest, createdAt, idleExpiresAt,
+                    absoluteExpiresAt, state, endedAt, ssoRegistrationId, ssoClientId, false);
         }
     }
     record LogoutScope(String issuer, String registrationId, String sid) {

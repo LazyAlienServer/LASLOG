@@ -14,6 +14,13 @@ export class ApiFailure extends Error {
   }
 }
 
+const sessionInvalidationListeners = new Set<(failure: ApiFailure) => void>()
+
+export function onSessionInvalidated(listener: (failure: ApiFailure) => void): () => void {
+  sessionInvalidationListeners.add(listener)
+  return () => { sessionInvalidationListeners.delete(listener) }
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -78,7 +85,12 @@ export async function requestJson<T>(
   if (!response.ok) {
     const error = isRecord(body) && isRecord(body.error) ? body.error : null
     const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : null
-    throw new ApiFailure('http', response.status, code, requestId)
+    const failure = new ApiFailure('http', response.status, code, requestId)
+    if (path.startsWith('/api/v1/') && response.status === 401
+      && (code === 'SESSION_EXPIRED' || code === 'AUTHENTICATION_REQUIRED')) {
+      for (const listener of sessionInvalidationListeners) listener(failure)
+    }
+    throw failure
   }
   try {
     return decode(body, response)

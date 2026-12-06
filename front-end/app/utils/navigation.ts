@@ -14,8 +14,9 @@ export function safePasswordReturnTo(value: unknown): string {
   return safeReturnTo(value)
 }
 
-export function loginHref(value: unknown): string {
-  return `/api/auth/login?returnTo=${encodeURIComponent(safeReturnTo(value))}`
+export function loginHref(value: unknown, persist?: boolean): string {
+  const base = `/api/auth/login?returnTo=${encodeURIComponent(safeReturnTo(value))}`
+  return persist ? `${base}&persist=true` : base
 }
 
 export type AuthErrorReason = 'failed' | 'denied' | 'unavailable'

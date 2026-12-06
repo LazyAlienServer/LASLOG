@@ -28,6 +28,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 public final class CustodyAuthorizedClientRepository implements LasSsoAuthorizedClientRepository {
     private static final String BINDING = CustodyAuthorizedClientRepository.class.getName() + ".binding";
     private static final String INITIAL_CHECKPOINT=CustodyAuthorizedClientRepository.class.getName()+".initialCheckpoint";
+    private static final String INITIAL_PERSISTENT=CustodyAuthorizedClientRepository.class.getName()+".initialPersistent";
     private static final String CONFIRMED_ENDED=CustodyAuthorizedClientRepository.class.getName()+".confirmedEnded";
     private final SessionTokenCustody custody;
     private final ClientRegistrationRepository registrations;
@@ -41,6 +42,9 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
     /** Supplied only from Spring's verified server-owned authorization request, never HTTP parameters. */
     public void verifiedInitialCheckpoint(HttpServletRequest request,org.las.log.identity.session.InitialLoginFence.Checkpoint checkpoint) {
         if(checkpoint!=null)request.setAttribute(INITIAL_CHECKPOINT,checkpoint);
+    }
+    public void verifiedInitialPersistent(HttpServletRequest request,boolean persistent) {
+        request.setAttribute(INITIAL_PERSISTENT,persistent);
     }
     public static boolean confirmedEnded(HttpServletRequest request){return Boolean.TRUE.equals(request.getAttribute(CONFIRMED_ENDED));}
 
@@ -105,7 +109,8 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
                     var handle = custody.establishInitial(session.getId(), identity.issuer(), identity.subject(), identity.sid(),
                             time.plus(policy.idleLifetime()), time.plus(policy.absoluteLifetime()), registrationId,
                             client.getClientRegistration().getClientId(), initial,
-                            request.getAttribute(INITIAL_CHECKPOINT) instanceof org.las.log.identity.session.InitialLoginFence.Checkpoint checkpoint?checkpoint:null);
+                            request.getAttribute(INITIAL_CHECKPOINT) instanceof org.las.log.identity.session.InitialLoginFence.Checkpoint checkpoint?checkpoint:null,
+                            Boolean.TRUE.equals(request.getAttribute(INITIAL_PERSISTENT)));
                     binding = new Binding(session, handle, identity);
                     live.put(handle.loginId(), binding);
                     receivedBinding = binding;

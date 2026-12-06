@@ -16,7 +16,7 @@ import org.las.log.time.TimeAuthority;
 
 /** Own local browser custody and active mode-specific identity display; never game/SSO termination. */
 public final class OwnSecurityService {
-    public record Browser(UUID sessionRef,boolean current,String revision,Instant createdAt,Instant idleExpiresAt,Instant absoluteExpiresAt) { }
+    public record Browser(UUID sessionRef,boolean current,boolean persistent,String revision,Instant createdAt,Instant idleExpiresAt,Instant absoluteExpiresAt) { }
     public record Browsers(Instant observedAt,Browser currentSession,List<Browser> items,String nextCursor) { }
     public record Account(String serviceAccess,String relationship,String platformAccess) { }
     public record Identity(String mode,UUID identityUuid,Instant linkedAt) { }
@@ -82,7 +82,7 @@ public final class OwnSecurityService {
     private void finalAuthority(EntryActor actor,SsoAccessObservation observed,String capability){if(!entry.shareGate())unavailable();var principal=entry.findPrincipal(issuer,actor.subject());var profile=principal==null?null:entry.profile(principal.id());PlatformAuthority.require(capability,principal,profile,false);time.before(observed.validUntil());}
     private ProtectedCursor.Context binding(Context context,String purpose,String order,int limit){return new ProtectedCursor.Context(purpose,context.principal().id(),context.login().loginId(),context.login().processGeneration(),"SELF","",order,limit);}
     private static Instant lastTime(ProtectedCursor.Page page){try{return page.lastTime()==null?null:Instant.parse(page.lastTime());}catch(DateTimeException failure){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}}
-    private static Browser browser(OwnSecurityMapper.Browser row,boolean current){return new Browser(row.sessionRef(),current,Long.toString(row.revision()),row.createdAt(),row.idleExpiresAt(),row.absoluteExpiresAt());}
+    private static Browser browser(OwnSecurityMapper.Browser row,boolean current){return new Browser(row.sessionRef(),current,row.persistent(),Long.toString(row.revision()),row.createdAt(),row.idleExpiresAt(),row.absoluteExpiresAt());}
     private Instant now(){return time.instant().truncatedTo(ChronoUnit.MICROS);}
     private static int limit(Integer value){int limit=value==null?20:value;if(limit<1 || limit>100)throw new ApiException(ApiErrorCode.VALIDATION_FAILED);return limit;}
     private static void require(int count){if(count!=1)unavailable();}private static void unavailable(){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}

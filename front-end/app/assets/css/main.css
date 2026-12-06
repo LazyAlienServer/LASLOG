@@ -123,6 +123,7 @@ main { flex: 1; min-width: 0; }
 .status-tag { display: inline-flex; align-items: center; border-radius: 6px; font-size: 11px; font-weight: 650; padding: 3px 9px; background: var(--color-soft); color: var(--color-primary); }
 .status-tag.warning { color: var(--color-warning); background: var(--color-warning-soft); }
 .status-tag.positive { color: var(--color-success); background: #edf7ef; }
+.persist-login-option { margin-top: 18px; color: var(--color-foreground); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 10px 16px; border: 1px solid transparent; border-radius: 9px; font-size: 13px; font-weight: 600; line-height: 1.5; transition: background 180ms ease, border-color 180ms ease; }
 .button.primary { color: #fff; background: var(--color-primary); }

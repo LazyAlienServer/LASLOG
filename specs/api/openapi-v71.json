@@ -44203,6 +44203,9 @@
           "current": {
             "type": "boolean"
           },
+          "persistent": {
+            "type": "boolean"
+          },
           "revision": {
             "$ref": "#/components/schemas/DecimalVersion"
           },
@@ -44219,6 +44222,7 @@
         "required": [
           "sessionRef",
           "current",
+          "persistent",
           "revision",
           "createdAt",
           "idleExpiresAt",
