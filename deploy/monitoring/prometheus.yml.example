@@ -1,0 +1,98 @@
+# Example Prometheus configuration for single-instance LASLOG, host UTC/storage checks,
+# external HTTPS probing, and LAS SSO scrape completeness.
+#
+# Copy outside the repository, replace all placeholder hostnames/ports/secrets, and validate with:
+#   promtool check config prometheus.yml
+#   promtool check rules laslog-alerts.yml
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/laslog-alerts.yml
+  # Also include the reviewed LAS SSO alert file from your SSO deployment bundle when scraping las-sso:
+  # - /etc/prometheus/las-sso-alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # 1. LASLOG private readiness probe (do NOT wire readiness 503 to auto-restart).
+  - job_name: laslog-readiness
+    metrics_path: /probe
+    params:
+      module: [laslog_health_200]
+    static_configs:
+      - targets:
+          - http://laslog:8090/actuator/health/readiness
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # 2. LASLOG private liveness probe (kept separate from readiness).
+  - job_name: laslog-liveness
+    metrics_path: /probe
+    params:
+      module: [laslog_health_200]
+    static_configs:
+      - targets:
+          - http://laslog:8090/actuator/health/liveness
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # 3. Linux hosts running LASLOG, LAS SSO, PostgreSQL, and Velocity (node_exporter with timex + filesystem).
+  # If all services share one host, list that single host once.
+  - job_name: las-hosts-linux
+    static_configs:
+      - targets:
+          - laslog-host:9100
+          # - sso-host:9100
+          # - db-host:9100
+          # - velocity-host:9100
+
+  # 4. Optional Windows hosts (windows_exporter with time + logical_disk collectors enabled).
+  # Uncomment only for Windows hosts in your topology.
+  # - job_name: las-hosts-windows
+  #   static_configs:
+  #     - targets:
+  #         - velocity-win-host:9182
+
+  # 5. LAS SSO private management metrics (keep password file mounted read-only outside Git).
+  - job_name: las-sso
+    metrics_path: /actuator/prometheus
+    scrape_timeout: 5s
+    basic_auth:
+      username: las-sso-metrics
+      password_file: /run/secrets/las-sso-monitoring-password
+    static_configs:
+      - targets: ["sso:9091"]
+
+  # 6. Public HTTPS + TLS certificate probe.
+  # Run the Blackbox Exporter on an independent off-host network (or use an off-host monitor such as Uptime Kuma
+  # with its own notification channel so host power/network loss still alerts).
+  - job_name: las-external-https
+    metrics_path: /probe
+    params:
+      module: [las_public_https_login]
+    static_configs:
+      - targets:
+          - https://sso.example/login
+          - https://log.example/login
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: offhost-blackbox.example:9115

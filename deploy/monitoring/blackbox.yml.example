@@ -1,0 +1,28 @@
+# Example Blackbox Exporter configuration for LASLOG and external HTTPS probing.
+# Copy outside the repository before deployment and run on a private management network.
+modules:
+  laslog_health_200:
+    prober: http
+    timeout: 3s
+    http:
+      method: GET
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      valid_status_codes: [200]
+      follow_redirects: false
+      preferred_ip_protocol: ip4
+
+  las_public_https_login:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      valid_status_codes: [200]
+      # Do not silently accept arbitrary redirects to unrelated pages as healthy.
+      follow_redirects: false
+      fail_if_not_ssl: true
+      tls_config:
+        insecure_skip_verify: false
+      # Replace with a stable non-secret marker expected on the target login page.
+      fail_if_body_not_matches_regexp:
+        - "(?i)<html"

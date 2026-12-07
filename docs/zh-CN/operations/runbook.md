@@ -1,6 +1,6 @@
 # 配置和运行 LASLOG 后端
 
-[后端模块](../../../back-end/laslog-server/README.md) · [备份和恢复](recovery.md)
+[后端模块](../../../back-end/laslog-server/README.md) · [监控和告警](monitoring.md) · [备份和恢复](recovery.md)
 
 **适用人员：** 已授权的运维或接入维护者。**开始前：** 明确确切源检出、固定依赖与制品、获准目标、独立台账／WAL 证据、密钥保管和各方负责人。不要使用他人运行服务或既有私有配置。按真实环境制定部署拓扑、TLS、阈值、容量和值班办法。
 
@@ -10,7 +10,7 @@
 2. 配置业务数据库和[独立删除台账](recovery.md#配置独立台账)。在源码、静态文件和构建产物之外提供数据库及所选功能的必要配置。保留私有存储 UUID、标记及单写入者边界，使用实际的绝对私有存储根，不用共享构建目录。
 3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
 4. 检查 `/actuator/health/liveness` 和 `/actuator/health/readiness`，仅这两个健康探针公开。就绪包含数据库及所需私有存储检查，不证明宿主机 UTC 可信、备份最新性、适用提供者、容量或放行。在获准身份验证前先检查匿名会话传输及保护路径拒绝。
-5. 单实例 LASLOG 启动前，独立确认宿主机已通过 NTP 与经审定的时间源同步，并分别核对数据库、SSO 和网关所在主机。用进程外监控告警同步丢失或陈旧、偏差过大及大幅跳调，指定阈值和值班收件人；确认故障主机失联时告警仍能送达。LASLOG 不做时钟采样、不锁住就绪，也不自动重启。
+5. 单实例 LASLOG 启动前，独立确认宿主机已通过 NTP 与经审定的时间源同步，并分别核对数据库、SSO 和网关所在主机。用进程外监控告警同步丢失或陈旧、偏差过大及大幅跳调，指定阈值和值班收件人；确认故障主机失联时告警仍能送达，参见[监控和告警指南](monitoring.md)与 [`deploy/monitoring/`](../../../deploy/monitoring/)。LASLOG 不做时钟采样、不锁住就绪，也不自动重启。
 
 **失败时：** 配置、身份有误或无法分清信任边界时停住。不要替换成旧环境、关闭就绪检查或扩大应用台账权限。
 

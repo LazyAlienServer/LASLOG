@@ -6,7 +6,7 @@
 
 LASLOG trusts NTP-synchronized host UTC. Verify time synchronization on the LASLOG, database, SSO and gateway hosts before deployment. Monitor stale synchronization, excessive offset and significant clock steps outside the application; verify alerts reach the on-call operator even if a host is unreachable. Readiness does not attest to clock accuracy, and a clock step does not latch LASLOG or trigger a restart.
 
-Wrong UTC can delay or advance time-only expiry and irreversible scheduled work. Committed revocations, one-time consumption and closures do not reopen. A real LASLOG restart still invalidates the previous generation's local logins and proofs, without dropping accepted security work. If UTC is materially wrong, isolate affected traffic and halt affected jobs; verify synchronization and review committed effects before reopening. See the [Chinese runbook](zh-CN/operations/runbook.md#排查就绪状态和时钟故障).
+Wrong UTC can delay or advance time-only expiry and irreversible scheduled work. Committed revocations, one-time consumption and closures do not reopen. A real LASLOG restart still invalidates the previous generation's local logins and proofs, without dropping accepted security work. If UTC is materially wrong, isolate affected traffic and halt affected jobs; verify synchronization and review committed effects before reopening. See the [monitoring guide](operations/monitoring.md) and the [Chinese runbook](zh-CN/operations/runbook.md#排查就绪状态和时钟故障).
 
 Stop the old writer before migrating. Old artifacts cannot publish SSO observations on the new schema; do not roll back the binary alone or restore pre-migration security data to reopen traffic.
 

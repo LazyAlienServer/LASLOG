@@ -1,0 +1,108 @@
+rule_files:
+  - laslog-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="laslog-readiness",instance="http://laslog:8090/actuator/health/readiness"}'
+        values: '1 0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LasLogReadinessUnavailable
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: LasLogReadinessUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: laslog-readiness
+              instance: http://laslog:8090/actuator/health/readiness
+              severity: critical
+            exp_annotations:
+              summary: LASLOG readiness probe is not returning HTTP 200
+              description: Check LASLOG process, PostgreSQL connectivity, and private work storage. Do not wire readiness failures to automatic restarts.
+      - eval_time: 4m
+        alertname: LasLogReadinessUnavailable
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'node_timex_sync_status{job="las-hosts-linux",instance="laslog-host:9100"}'
+        values: '1 0 0 0 0 0 0 1'
+      - series: 'node_timex_offset_seconds{job="las-hosts-linux",instance="laslog-host:9100"}'
+        values: '0.01 -2.5 -2.5 -2.5 0.01 0.01 0.01 0.01'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostClockOffsetCritical
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HostClockOffsetCritical
+        exp_alerts:
+          - exp_labels:
+              job: las-hosts-linux
+              instance: laslog-host:9100
+              severity: critical
+            exp_annotations:
+              summary: Linux host UTC offset exceeds 2 seconds
+              description: Material UTC skew can advance or delay deadline checks and reject Velocity admissions. Verify trusted UTC per the runbook.
+      - eval_time: 4m
+        alertname: HostClockOffsetCritical
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: HostClockUnsynced
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HostClockUnsynced
+        exp_alerts:
+          - exp_labels:
+              job: las-hosts-linux
+              instance: laslog-host:9100
+              severity: critical
+            exp_annotations:
+              summary: Linux host NTP synchronization lost
+              description: LASLOG V1 trusts host UTC directly. Verify chronyd/systemd-timesyncd and isolate affected traffic if UTC is materially wrong.
+      - eval_time: 7m
+        alertname: HostClockUnsynced
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="las-sso",instance="sso:9091"}'
+        values: '1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LasSsoSnapshotMetricMissing
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LasSsoSnapshotMetricMissing
+        exp_alerts:
+          - exp_labels:
+              job: las-sso
+              instance: sso:9091
+              severity: critical
+            exp_annotations:
+              summary: LAS SSO scrape succeeded but snapshot metric is missing
+              description: Scrape returned 200 without las_sso_snapshot_available. Do not treat missing series as zero; verify monitoring profile and metric registration.
+
+  - interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LasSsoTargetMissing
+        exp_alerts:
+          - exp_labels:
+              job: las-sso
+              severity: critical
+            exp_annotations:
+              summary: LAS SSO scrape target is missing
+              description: No up sample for job las-sso was recorded in 3 minutes. Check scrape config or service discovery.
+      - eval_time: 4m
+        alertname: LasLogReadinessProbeMissing
+        exp_alerts:
+          - exp_labels:
+              job: laslog-readiness
+              severity: critical
+            exp_annotations:
+              summary: LASLOG readiness probe samples are missing
+              description: No readiness probe samples were recorded for 3 minutes. Check Blackbox Exporter and Prometheus scrape config.

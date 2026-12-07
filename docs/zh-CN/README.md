@@ -19,6 +19,7 @@
 | 网关 | [登记网关和绑定端点](gateway/register-and-bind.md) |
 |  | [查看和管理 Minecraft 连接](gateway/manage-game-connections.md) |
 | 运维 | [配置后端及排查故障](operations/runbook.md) |
+|  | [配置进程外监控与告警](operations/monitoring.md) |
 |  | [配置删除台账并恢复 LASLOG](operations/recovery.md) |
 | 接入 | [接入浏览器客户端](integration/browser-api.md) |
 |  | [接入 Minecraft 网关](integration/gateway-api.md) |

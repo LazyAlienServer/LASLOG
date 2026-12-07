@@ -1,0 +1,194 @@
+# Prometheus alert rules for LASLOG health, host UTC/storage (Q01 prerequisite),
+# external HTTPS/TLS reachability, and LAS SSO scrape completeness (Q07).
+#
+# Complements LASSSO/las-sso-server/deploy/monitoring/las-sso-alerts.yml without duplicating its rules.
+# Validate with:
+#   promtool check rules laslog-alerts.yml
+#   promtool test rules laslog-alerts.test.yml
+groups:
+  - name: laslog-health
+    rules:
+      - alert: LasLogReadinessUnavailable
+        expr: probe_success{job="laslog-readiness"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: LASLOG readiness probe is not returning HTTP 200
+          description: Check LASLOG process, PostgreSQL connectivity, and private work storage. Do not wire readiness failures to automatic restarts.
+
+      - alert: LasLogLivenessUnavailable
+        expr: probe_success{job="laslog-liveness"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: LASLOG liveness probe is not returning HTTP 200
+          description: LASLOG process may be stopped or deadlocked. Inspect service status and logs before controlled recovery.
+
+      - alert: LasLogReadinessProbeMissing
+        expr: absent_over_time(probe_success{job="laslog-readiness"}[3m]) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: LASLOG readiness probe samples are missing
+          description: No readiness probe samples were recorded for 3 minutes. Check Blackbox Exporter and Prometheus scrape config.
+
+      - alert: LasLogLivenessProbeMissing
+        expr: absent_over_time(probe_success{job="laslog-liveness"}[3m]) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: LASLOG liveness probe samples are missing
+          description: No liveness probe samples were recorded for 3 minutes. Check Blackbox Exporter and Prometheus scrape config.
+
+  - name: las-host-time-and-storage
+    rules:
+      - alert: HostExporterUnavailable
+        expr: up{job=~"las-hosts-(linux|windows)"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Host exporter scrape unavailable
+          description: Host UTC and disk metrics cannot be collected. Check node_exporter or windows_exporter and host reachability.
+
+      - alert: HostClockUnsynced
+        expr: node_timex_sync_status{job="las-hosts-linux"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Linux host NTP synchronization lost
+          description: LASLOG V1 trusts host UTC directly. Verify chronyd/systemd-timesyncd and isolate affected traffic if UTC is materially wrong.
+
+      - alert: HostClockOffsetWarning
+        expr: abs(node_timex_offset_seconds{job="las-hosts-linux"}) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Linux host UTC offset exceeds 0.5 seconds
+          description: Investigate NTP source health before clock drift affects short-lived tokens, login deadlines, or Velocity admission checks.
+
+      - alert: HostClockOffsetCritical
+        expr: abs(node_timex_offset_seconds{job="las-hosts-linux"}) > 2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Linux host UTC offset exceeds 2 seconds
+          description: Material UTC skew can advance or delay deadline checks and reject Velocity admissions. Verify trusted UTC per the runbook.
+
+      - alert: WindowsHostClockOffsetWarning
+        expr: abs(windows_time_computed_time_offset_seconds{job="las-hosts-windows"}) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Windows host UTC offset exceeds 0.5 seconds
+          description: Check W32Time status and upstream NTP peer before skew affects admissions or deadlines.
+
+      - alert: WindowsHostClockOffsetCritical
+        expr: abs(windows_time_computed_time_offset_seconds{job="las-hosts-windows"}) > 2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Windows host UTC offset exceeds 2 seconds
+          description: Material UTC skew detected on a Windows host. Verify W32Time and trusted UTC per the runbook.
+
+      - alert: HostDiskSpaceLowWarning
+        expr: (node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"} / node_filesystem_size_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"}) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Linux host filesystem free space below 15 percent
+          description: Inspect PostgreSQL data/WAL directories, backup storage, and LASLOG private work storage root.
+
+      - alert: HostDiskSpaceLowCritical
+        expr: (node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"} / node_filesystem_size_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"}) < 0.08
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Linux host filesystem free space below 8 percent
+          description: Free space is critically low and may halt PostgreSQL writes or LASLOG private work uploads.
+
+      - alert: WindowsHostDiskSpaceLowWarning
+        expr: (windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"} / windows_logical_disk_size_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"}) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Windows host volume free space below 15 percent
+          description: Inspect database, backup, and LASLOG storage volumes.
+
+      - alert: WindowsHostDiskSpaceLowCritical
+        expr: (windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"} / windows_logical_disk_size_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"}) < 0.08
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Windows host volume free space below 8 percent
+          description: Volume free space is critically low and may interrupt database or storage writes.
+
+  - name: las-external-and-completeness
+    rules:
+      - alert: LasExternalHttpsDown
+        expr: probe_success{job="las-external-https"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: External HTTPS endpoint probe failed
+          description: Check public DNS, TLS, reverse proxy, and upstream availability from outside the host.
+
+      - alert: LasExternalHttpsProbeMissing
+        expr: absent_over_time(probe_success{job="las-external-https"}[3m]) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: External HTTPS probe samples are missing
+          description: Check the off-host Blackbox Exporter and Prometheus scrape configuration.
+
+      - alert: LasTlsCertExpiringWarning
+        expr: (probe_ssl_earliest_cert_expiry{job="las-external-https"} - time()) < 14 * 86400 and on(job, instance) probe_success{job="las-external-https"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Public TLS certificate expires within 14 days
+          description: Renew the certificate and verify the full served chain after reloading the edge proxy.
+
+      - alert: LasTlsCertExpiringCritical
+        expr: (probe_ssl_earliest_cert_expiry{job="las-external-https"} - time()) < 7 * 86400 and on(job, instance) probe_success{job="las-external-https"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Public TLS certificate expires within 7 days
+          description: Renew and reload the public TLS certificate immediately to prevent login and BFF outage.
+
+      # Single-instance completeness guard; multi-instance deployments should assert per expected stable instance label.
+      - alert: LasSsoTargetMissing
+        expr: absent_over_time(up{job="las-sso"}[3m]) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: LAS SSO scrape target is missing
+          description: No up sample for job las-sso was recorded in 3 minutes. Check scrape config or service discovery.
+
+      - alert: LasSsoSnapshotMetricMissing
+        expr: (up{job="las-sso"} == 1) unless on(job, instance) las_sso_snapshot_available{job="las-sso"}
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: LAS SSO scrape succeeded but snapshot metric is missing
+          description: Scrape returned 200 without las_sso_snapshot_available. Do not treat missing series as zero; verify monitoring profile and metric registration.

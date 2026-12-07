@@ -1,0 +1,21 @@
+# Example Alertmanager configuration.
+# Copy outside the repository, replace the placeholder receiver with a real on-call channel
+# (for example email_configs, telegram_configs, or an authenticated webhook), and validate with:
+#   amtool check-config alertmanager.yml
+route:
+  receiver: las-operations
+  group_by: [alertname, job, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: las-operations
+    webhook_configs:
+      # Replace with your real private alert relay / notification endpoint.
+      - url: https://alerts.example/hooks/las
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/las-alert-webhook-token
