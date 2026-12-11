@@ -45,7 +45,7 @@ class GatewayCredentialsIntegrationTest {
     EntryActor admin,member,visitor;UUID server,other;
 
     @BeforeEach void setup() {
-        jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_login_operations,laslog.gateway_private_purge_context,laslog.gateway_login_receipts,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals").update();
+        jdbc.sql("TRUNCATE laslog.activity_live_arrivals,laslog.activity_gateway_sessions,laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_login_operations,laslog.gateway_private_purge_context,laslog.gateway_login_receipts,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals").update();
         jdbc.sql("CREATE TABLE IF NOT EXISTS public.gateway_owning_fixture(id uuid PRIMARY KEY)").update();jdbc.sql("TRUNCATE public.gateway_owning_fixture").update();
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true,revision=revision+1").update();
         clock=new MutableClock();reasons.clear();

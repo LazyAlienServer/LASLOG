@@ -76,7 +76,7 @@ main { flex: 1; min-width: 0; }
 .identity-details { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; margin: 24px 0; font-size: 13px; }
 .identity-details dt { color: var(--color-muted); }
 .identity-details dd { margin: 0; overflow-wrap: anywhere; }
-.shortcut-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.shortcut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .shortcut-card { position: relative; display: block; padding: 20px 16px 38px; border: 1px solid #e9e5f6; background: linear-gradient(145deg, #fcfbff, #f7f5ff); border-radius: 14px; color: var(--color-primary); transition: border-color 180ms ease, background 180ms ease; }
 .shortcut-card:hover { border-color: #b8a9f7; background: #f2edff; }
 .shortcut-tag { display: block; margin: 16px 0 5px; color: var(--color-muted); font-size: 11px; }

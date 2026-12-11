@@ -3,7 +3,7 @@
   "info": {
     "title": "LAS LOG browser API",
     "version": "V71",
-    "description": "Static browser wire contract for the 0.1.0-c2.3 integration, covering JSON and explicitly modeled private avatar transfers. The V71 identifier names the inventory family, not the product version. The controller/protocol index gives declared route coverage. This contract neither enables endpoints nor grants authority."
+    "description": "Static browser wire contract for the 0.1.0-c2.4 integration, covering JSON and explicitly modeled private avatar transfers. The V71 identifier names the inventory family, not the product version. The controller/protocol index gives declared route coverage. This contract neither enables endpoints nor grants authority."
   },
   "security": [
     {
@@ -7988,6 +7988,33 @@
         "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java#L27"
       }
     },
+    "/api/v1/me/playtime": {
+      "get": {
+        "operationId": "readOwnPlaytime",
+        "tags": ["Minecraft"],
+        "description": "Only the current entered member or visitor who has completed profile setup. Returns observed time and private Minecraft-account and server breakdowns. An irreversibly deleting server is immediately hidden from breakdowns without removing server-free totals. Totals need not equal the sum of overlapping breakdowns. In independent C2 mode, OP unavailability alone does not deny a valid local login. An incomplete profile returns PROFILE_INITIALIZATION_REQUIRED.",
+        "parameters": [
+          {"$ref": "#/components/parameters/PlaytimeRange"},
+          {"$ref": "#/components/parameters/ActivityYear"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Own observed playtime.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/ActivityNoStore"}},
+            "content": {"application/json": {"schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/ActivityPersonal"}}
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java#L46"
+      }
+    },
     "/api/v1/me/poll-operations/{id}": {
       "get": {
         "tags": [
@@ -9665,6 +9692,63 @@
         "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java#L24"
       }
     },
+    "/api/v1/minecraft/activity/history": {
+      "get": {
+        "operationId": "readMinecraftActivityHistory",
+        "tags": ["Minecraft"],
+        "description": "Observed population history after platform entry and profile setup. The community aggregate is member-only. Single-server history requires current participant or scoped manager history access. In independent C2 mode ordinary local reads do not require a reachable OP; inherited platform review of archived servers still requires current SSO authority. Missing observations are gaps, not zeros.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ActivityServer"},
+          {"name": "range", "in": "query", "description": "24h uses configured samples (at most 1,440), 7d and 30d use hours, and year uses Shanghai calendar days.", "schema": {"type": "string", "enum": ["24h", "7d", "30d", "year"], "default": "24h"}},
+          {"$ref": "#/components/parameters/ActivityYear"}
+        ],
+        "responses": {
+          "200": {
+            "description": "Population samples or aggregates.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/ActivityNoStore"}},
+            "content": {"application/json": {"schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {
+                "requestId": {"$ref": "#/components/schemas/RequestId"},
+                "data": {"type": "object", "additionalProperties": false, "required": ["points"], "properties": {
+                  "points": {"type": "array", "items": {"$ref": "#/components/schemas/ActivityHistoryPoint"}}
+                }}
+              }
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java#L40"
+      }
+    },
+    "/api/v1/minecraft/activity/overview": {
+      "get": {
+        "operationId": "readMinecraftActivityOverview",
+        "tags": ["Minecraft"],
+        "description": "Latest observed population for authorized server scopes, requiring platform entry and completed profile setup. Visitors receive no community aggregate. Measured zero is distinct from partial, unavailable and unconfigured data. In independent C2 mode ordinary local reads do not require a reachable OP; inherited platform review of archived servers still requires current SSO authority.",
+        "responses": {
+          "200": {
+            "description": "Observed population.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/ActivityNoStore"}},
+            "content": {"application/json": {"schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/ActivityOverview"}}
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java#L34"
+      }
+    },
     "/api/v1/minecraft/challenges/confirm": {
       "post": {
         "operationId": "confirmMinecraftChallenge",
@@ -9892,6 +9976,37 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/minecraft/playtime/leaderboard": {
+      "get": {
+        "operationId": "readMinecraftPlaytimeLeaderboard",
+        "tags": ["Minecraft"],
+        "description": "Current initialized members only, including single-server rankings. Rechecks current scope on every page. Ranks and scores are fixed for at most five minutes. Names are projected from current LASLOG disclosure facts, not stored in the snapshot or checked against the OP per ranked person. Local suspension, incomplete setup and terminal suppression hide the label; OP freeze or pending deletion alone does not hide it. Ordinary independent C2 reads do not require a reachable OP; inherited platform review of archived servers still requires current SSO authority.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ActivityServer"},
+          {"$ref": "#/components/parameters/PlaytimeRange"},
+          {"$ref": "#/components/parameters/ActivityYear"},
+          {"name": "cursor", "in": "query", "description": "Use unchanged with the same login and filters. Read again from the first page after expiry or invalidation.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,2048}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Leaderboard page.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/ActivityNoStore"}},
+            "content": {"application/json": {"schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/ActivityLeaderboard"}}
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
+        "x-source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java#L52"
       }
     },
     "/api/v1/platform/announcement-interventions": {
@@ -40633,7 +40748,13 @@
         "description": "Session-bound masked Spring proof from GET /api/auth/csrf. Send it with the current cookie, not instead of the cookie. Do not persist it."
       }
     },
+    "headers": {
+      "ActivityNoStore": {"description": "Do not store the response.", "schema": {"type": "string", "const": "no-store"}}
+    },
     "parameters": {
+      "ActivityServer": {"name": "serverId", "in": "query", "description": "Omit for the member-only community scope.", "schema": {"type": "string", "format": "uuid"}},
+      "ActivityYear": {"name": "year", "in": "query", "description": "Only with range=year. Defaults to the current Shanghai calendar year and cannot be in the future.", "schema": {"type": "integer", "minimum": 2000, "maximum": 9999}},
+      "PlaytimeRange": {"name": "range", "in": "query", "description": "7d and 30d include today and the preceding 6 or 29 Shanghai calendar days. all is all retained recorded time.", "schema": {"type": "string", "enum": ["today", "7d", "30d", "year", "all"], "default": "today"}},
       "Origin": {
         "name": "Origin",
         "in": "header",
@@ -42075,6 +42196,78 @@
       }
     },
     "schemas": {
+      "ActivityObservationStatus": {
+        "type": "string", "enum": ["COMPLETE", "PARTIAL", "UNAVAILABLE", "NOT_CONFIGURED"],
+        "description": "A complete observation may be zero. Partial is incomplete coverage; unavailable is missing; not configured means no collection was configured. Do not treat those states as zero."
+      },
+      "ActivityPopulation": {
+        "type": "object", "additionalProperties": false, "required": ["status", "count", "observedAt"],
+        "properties": {
+          "status": {"$ref": "#/components/schemas/ActivityObservationStatus"},
+          "count": {"type": ["integer", "null"], "minimum": 0},
+          "observedAt": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
+      "ActivityOverview": {
+        "type": "object", "additionalProperties": false, "required": ["overall", "servers"],
+        "properties": {
+          "overall": {"description": "Community population; null for visitors.", "anyOf": [{"$ref": "#/components/schemas/ActivityPopulation"}, {"type": "null"}]},
+          "servers": {"type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["serverId", "name", "population"],
+            "properties": {"serverId": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "population": {"$ref": "#/components/schemas/ActivityPopulation"}}
+          }}
+        }
+      },
+      "ActivityHistoryPoint": {
+        "type": "object", "additionalProperties": false, "required": ["at", "status", "count", "peak", "completeSamples", "expectedSamples"],
+        "properties": {
+          "at": {"type": "string", "format": "date-time"},
+          "status": {"$ref": "#/components/schemas/ActivityObservationStatus"},
+          "count": {"type": ["number", "null"], "minimum": 0},
+          "peak": {"description": "Sampled peak, not an instantaneous maximum.", "type": ["integer", "null"], "minimum": 0},
+          "completeSamples": {"type": "integer", "minimum": 0},
+          "expectedSamples": {"type": "integer", "minimum": 0}
+        }
+      },
+      "ActivityServerTime": {
+        "type": "object", "additionalProperties": false, "required": ["serverId", "name", "seconds"],
+        "properties": {
+          "serverId": {"type": "string", "format": "uuid"},
+          "name": {"type": "string"},
+          "seconds": {"type": "integer", "minimum": 0}
+        }
+      },
+      "ActivityPersonal": {
+        "type": "object", "additionalProperties": false, "required": ["totalSeconds", "servers", "accounts"],
+        "properties": {
+          "totalSeconds": {"type": "integer", "minimum": 0},
+          "servers": {"type": "array", "items": {"$ref": "#/components/schemas/ActivityServerTime"}},
+          "accounts": {"type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["key", "mode", "name", "seconds", "servers"],
+            "properties": {
+              "key": {"type": "string"},
+              "mode": {"type": "string", "enum": ["PREMIUM", "OFFLINE"]},
+              "name": {"type": ["string", "null"]},
+              "seconds": {"type": "integer", "minimum": 0},
+              "servers": {"type": "array", "items": {"$ref": "#/components/schemas/ActivityServerTime"}}
+            }
+          }}
+        }
+      },
+      "ActivityLeaderboard": {
+        "type": "object", "additionalProperties": false, "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {"type": "array", "maxItems": 20, "items": {
+            "type": "object", "additionalProperties": false, "required": ["rank", "displayName", "seconds"],
+            "properties": {
+              "rank": {"type": "integer", "minimum": 1},
+              "displayName": {"type": ["string", "null"], "description": "Current LASLOG nickname or @handle for a locally active, initialized person; null when not disclosable. Never a UUID."},
+              "seconds": {"type": "integer", "minimum": 0}
+            }
+          }},
+          "nextCursor": {"type": ["string", "null"]}
+        }
+      },
       "AnnouncementAcknowledgement": {
         "type": "object",
         "additionalProperties": false,

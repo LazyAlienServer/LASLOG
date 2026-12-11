@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.activity.ActivityMapper">
+    <resultMap id="session" type="org.las.log.gateway.activity.ActivityMapper$Session">
+        <constructor>
+            <arg column="process_generation" javaType="java.util.UUID"/>
+            <arg column="generation" javaType="java.util.UUID"/>
+            <arg column="credential_generation" javaType="_long"/>
+            <arg column="last_sequence" javaType="_long"/>
+            <arg column="freshness_token" javaType="java.util.UUID"/>
+            <arg column="previous_token" javaType="java.util.UUID"/>
+            <arg column="payload_hash" javaType="_byte[]"/>
+            <arg column="watermark" javaType="java.time.Instant"/>
+            <arg column="last_accepted_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="hasTarget" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.activity_expected_gateways WHERE gateway_id=#{gateway})
+    </select>
+    <insert id="ensureSession">
+        INSERT INTO laslog.activity_gateway_sessions
+            (gateway_id,process_generation,generation,credential_generation,watermark,freshness_token)
+        VALUES (#{gateway},#{process},#{generation},#{credential},#{at},#{token})
+        ON CONFLICT (gateway_id) DO NOTHING
+    </insert>
+    <select id="lockSession" resultMap="session" useCache="false" flushCache="true">
+        SELECT process_generation,generation,credential_generation,last_sequence,freshness_token,previous_token,
+            payload_hash,watermark,last_accepted_at
+        FROM laslog.activity_gateway_sessions WHERE gateway_id=#{gateway} FOR UPDATE
+    </select>
+    <delete id="clearLive">DELETE FROM laslog.activity_live_arrivals WHERE gateway_id=#{gateway}</delete>
+    <update id="replaceSession">
+        UPDATE laslog.activity_gateway_sessions
+        SET process_generation=#{process},generation=#{generation},credential_generation=#{credential},
+            watermark=#{at},freshness_token=#{token},last_sequence=0,last_accepted_at=NULL,previous_token=NULL,payload_hash=NULL
+        WHERE gateway_id=#{gateway} AND watermark&lt;=#{at}
+    </update>
+
+    <select id="pinCoverage" resultType="boolean" useCache="false" flushCache="true">
+        SELECT singleton FROM laslog.activity_coverage_cutoff WHERE singleton FOR SHARE
+    </select>
+    <select id="lockArrivals" resultType="int" useCache="false" flushCache="true">
+        SELECT count(*)::integer FROM (
+            SELECT 1 FROM laslog.gateway_game_connections
+            WHERE gateway_id=#{gateway} AND connection_id IN (
+                SELECT connection_id FROM jsonb_to_recordset(CAST(#{active} AS jsonb)) AS a(connection_id uuid))
+            ORDER BY connection_id FOR SHARE
+        ) locked
+    </select>
+    <select id="acceptSnapshot" resultType="int" affectData="true" useCache="false" flushCache="true">
+        SELECT laslog.accept_activity_snapshot(#{gateway},CAST(#{active} AS jsonb),
+            #{previous,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{at},#{stale})
+    </select>
+    <update id="advance">
+        UPDATE laslog.activity_gateway_sessions SET last_sequence=#{sequence},previous_token=freshness_token,
+            freshness_token=#{token},payload_hash=#{fingerprint,jdbcType=BINARY},last_accepted_at=#{at},watermark=#{at}
+        WHERE gateway_id=#{gateway} AND last_sequence&lt;#{sequence} AND watermark&lt;=#{at}
+    </update>
+
+    <select id="lockMaintenance" resultType="boolean" useCache="false" flushCache="true">
+        SELECT singleton FROM laslog.activity_maintenance WHERE singleton FOR UPDATE
+    </select>
+    <select id="maintain" resultType="boolean" affectData="true" useCache="false" flushCache="true">
+        SELECT laslog.maintain_activity(#{at},#{process,jdbcType=OTHER},#{minutes,jdbcType=INTEGER},#{stale,jdbcType=INTEGER})
+    </select>
+    <select id="expireRankSnapshots" resultType="int" affectData="true" useCache="false" flushCache="true">
+        SELECT laslog.expire_activity_rank_snapshots(#{at})
+    </select>
+</mapper>

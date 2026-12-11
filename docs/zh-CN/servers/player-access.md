@@ -28,6 +28,8 @@
 
 如操作期间规则、申请、权益或封禁发生变化，先重读当前记录，再决定是否提交。若未收到响应，先查本人记录是否已有结果。如果 LASLOG 仍显示有效支持但游戏拒绝进入，请检查当前规则、封禁、服务器状态和 [Minecraft 确认](../account/security-and-minecraft.md)，并向该服管理员提供服务器引用及结果，不要共享凭据。
 
+在 [Minecraft 活动](minecraft-activity.md)看到的人数或本人时长是观测统计，不是访客资格、白名单权益或入服判定。
+
 ## 相关契约
 
 - [规则接受](../../../specs/zh-CN/servers/rules-acceptance-contract.md)

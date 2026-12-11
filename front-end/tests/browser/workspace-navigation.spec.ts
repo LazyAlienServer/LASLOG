@@ -7,15 +7,18 @@ async function identity(page: Page, administrator = false) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture', businessPermissions: { admin: true } } } }))
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
-test('split spaces expose the people directory without business forms on the dashboard', async ({ page }) => {
+test('workspace exposes people and activity without adding an activity tab or business forms', async ({ page }) => {
   await identity(page)
   await page.goto('/workspace')
   const navigation = page.getByRole('navigation', { name: '主要导航', exact: true })
   await expect(page.getByRole('link', { name: /人员目录/ })).toHaveAttribute('href', '/people')
+  await expect(navigation.getByRole('link', { name: '活动', exact: true })).toHaveCount(0)
   await expect(navigation.getByRole('link', { name: '我的', exact: true })).toHaveAttribute('href', '/me/profile')
   await expect(navigation.getByRole('link', { name: '管理', exact: true })).toHaveAttribute('href', '/manage/servers')
   await expect(page.getByRole('button', { name: '明确提交平台治理' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '读取服务器管理列表' })).toHaveCount(0)
+  await page.getByRole('link', { name: /Minecraft 活动/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Minecraft 活动' })).toBeVisible()
   await navigation.getByRole('link', { name: '我的', exact: true }).click()
   await expect(page).toHaveURL(/\/me\/profile$/)
   await expect(page.getByRole('navigation', { name: '个人空间导航' })).toBeVisible()
@@ -101,6 +104,7 @@ test('split workspace remains readable on mobile and desktop with keyboard and r
     await page.setViewportSize({ width: width!, height: height! })
     await page.goto('/workspace')
     await expect(page.getByRole('heading', { name: '欢迎，Fixture' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Minecraft 活动/ })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`workspace-${width}.png`), fullPage: true })
     await page.addStyleTag({ content: ':root { font-size: 24px; }' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

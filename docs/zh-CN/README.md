@@ -10,6 +10,7 @@
 |  | [释放自己的离线 Minecraft 身份](account/release-offline-identity.md) |
 | 服务器 | [玩家查看规则、申请、续期与申诉](servers/player-access.md) |
 |  | [管理服务器并审核准入](servers/manage-servers.md) |
+|  | [查看 Minecraft 在线人数、本人时长与排行](servers/minecraft-activity.md) |
 | 协作 | [选择协作流程](collaboration/use-collaboration.md) |
 |  | [管理项目](collaboration/manage-projects.md) |
 |  | [发布作品并管理私有附件](collaboration/publish-works.md) |
@@ -28,4 +29,4 @@
 ## 相关契约
 
 - [领域规范和架构决策](../../specs/zh-CN/README.md)、[权限矩阵](../../specs/zh-CN/platform/permission-matrix.md)
-- [HTTP 契约](../../specs/zh-CN/api/README.md)、[V1 范围](../../specs/zh-CN/engineering/v1-scope.md)、[0.1.0-c2.3 发布库存](../releases/0.1.0-c2.3.md)
+- [HTTP 契约](../../specs/zh-CN/api/README.md)、[V1 范围](../../specs/zh-CN/engineering/v1-scope.md)、[0.1.0-c2.4 发布记录](../releases/0.1.0-c2.4.md)

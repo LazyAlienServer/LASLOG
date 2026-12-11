@@ -1,10 +1,10 @@
 # C2 独立浏览器登录：部署与恢复
 
-[English](../../operations/independent-browser-sessions.md) · [架构契约](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [发布库存](../../releases/0.1.0-c2.3.md)
+[English](../../operations/independent-browser-sessions.md) · [架构契约](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [发布记录](../../releases/0.1.0-c2.4.md)
 
 ## 部署闸门
 
-1. 使用发布库存中的配对版本。先将 LASSSO 身份提供方（OP）数据库迁移至 V20，停止旧写入者后将 LASLOG 业务库迁移至 V86。OP 和参考 BFF 的迁移不属于 LASLOG。LASLOG V82 建立新的正式进度，禁止转用旧影子 ACK 或转换旧 Cookie。
+1. 使用发布记录中的配对版本。`0.1.0-c2.4` 沿用 `0.1.0-c2.3` 的 LASSSO 身份提供方（OP）及其 V20 数据库。停止旧写入者后迁移 LASLOG 业务库至 V88；V86 是第一批的迁移上限。不要把 OP 或参考 BFF 的迁移用于 LASLOG。首次从 C2 之前升级时，LASLOG V82 建立新的正式进度，不可转用影子 ACK 或转换旧 Cookie；已运行的正式流保留已提交进度。
 2. 登记精确 TLS callback、post-logout 和 session-required BCL URI。启用 `laslog.bff.enabled` 并将 `laslog.formal-stream` 绑定到已登记的精确发行方和受众（公共 client ID）；其机器凭据与 `service-access` 分开。开放前核对初始 epoch、签名与 JWKS 信任、正式流和对账容量、独立恢复输入、UTC 及告警。保留完整的 BFF、会话托管和退出配置；不要导出秘密或整个生效环境。
 3. 仅对**新登录**启用 `las.sso.client.session-mode=independent`。首选显式设置 `las.sso.client.session-idle-lifetime=P14D`、`las.sso.client.session-absolute-lifetime=P30D`；经保留期、失联暴露和容量核定，可选 `P90D` 绝对期。省略独立期限时仍为 2 小时／24 小时；legacy 仍是默认模式且绝对上限 14 天。持久 Cookie 独立选择。仅记录生效模式、两项期限及其配置来源，不记录秘密。隔离验证重启、迟到回调、撤销、追赶及恢复；普通进程重启已结束上一代登录，不需要轮换 epoch。
 4. 签发长期登录前，先设置对应 OP 受众的 `c2_recipients.max_session_absolute_days`（默认 14）。按发码当时的受众上限保存不可变参与记录，截止为原授权码到期＋配置天数＋1 小时。初登 ID Token 的签名 `las_participation_retain_until` 为该行的实际截止，向下取整到 UTC 秒；承诺不足或非法拒绝登录，后续调大不补足早期记录。只有历史 14 天契约允许兼容旧 OP 缺此声明；未核验声明的旧 SDK 不能调低该受众的历史下界；策略调小不缩短旧行。无匹配 BCL 屏障覆盖 90 天＋1 小时，不随当前策略缩短；正式事件历史另有 30 天窗口。不以 ACK 或 OAuth 凭据到期作为参与记录可清理的依据。

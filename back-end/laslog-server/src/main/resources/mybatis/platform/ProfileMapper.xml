@@ -29,6 +29,10 @@
         (COALESCE(a.active,false) AND p.member AND NOT p.suspended) AS administrator,
         EXISTS (SELECT 1 FROM laslog.profile_avatars v WHERE v.principal_id=p.principal_id) AS has_avatar
     </sql>
+    <sql id="communityFrom">
+        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+    </sql>
     <sql id="communityTarget">
         NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
         AND laslog.people_ready(p.principal_id)
@@ -49,8 +53,7 @@
     <select id="callerReady" resultType="boolean" useCache="false">SELECT laslog.people_ready(#{id})</select>
     <select id="community" resultMap="directoryRow" useCache="false">
         SELECT <include refid="directoryFields"/>
-        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
-        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+        <include refid="communityFrom"/>
         LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
         WHERE i.issuer=#{filter.issuer} AND <include refid="communityTarget"/>
         <include refid="directoryFilters"/>
@@ -58,8 +61,7 @@
     </select>
     <select id="communityDetail" resultMap="detail" useCache="false">
         SELECT <include refid="directoryFields"/>,p.bio,q.qq
-        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
-        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+        <include refid="communityFrom"/>
         LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
         LEFT JOIN laslog.profile_contacts q ON q.principal_id=p.principal_id AND p.member
         WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>

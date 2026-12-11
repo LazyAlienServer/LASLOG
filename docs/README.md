@@ -12,9 +12,10 @@ Stop the old writer before migrating. Old artifacts cannot publish SSO observati
 
 ## C2 and release inventory
 
-- [Release inventory / 发布记录](releases/0.1.0-c2.3.md)
+- Release inventory / 发布记录：[0.1.0-c2.4](releases/0.1.0-c2.4.md) · [0.1.0-c2.3](releases/0.1.0-c2.3.md)
 - C2 deployment and recovery: [English](operations/independent-browser-sessions.md) · [中文](zh-CN/operations/independent-browser-sessions.md)
 
 ## 相关契约
 
 - [契约规范](../specs/README.md)、[权限矩阵](../specs/zh-CN/platform/permission-matrix.md)、[HTTP 契约](../specs/zh-CN/api/README.md)。
+- [Minecraft population and observed playtime](../specs/activity-contract.md) · [在线人数与观测时长](../specs/zh-CN/minecraft-gateway/activity-contract.md)

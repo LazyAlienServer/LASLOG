@@ -101,7 +101,7 @@ T21 same-complete-facts protected-query修复不改上述公开route／shape；�
 .\gradlew.bat bootJar hostToolJar --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
 ```
 
-运行 `java -jar build/libs/laslog-server-0.1.0-c2.3.jar --spring.config.additional-location=file:/absolute/path/to/reviewed-application.properties`；`bootRun` 使用相同外部配置与完整 classpath。主机工具只运行独立 `-host-tool.jar`，不启动网站、会话保管或 Flyway，也不改变既有 BFF 浏览器登录。
+运行 `java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-location=file:/absolute/path/to/reviewed-application.properties`；`bootRun` 使用相同外部配置与完整 classpath。主机工具只运行独立 `-host-tool.jar`，不启动网站、会话保管或 Flyway，也不改变既有 BFF 浏览器登录。
 
 ## 5. 下一切片与真实验收
 

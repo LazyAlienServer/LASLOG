@@ -2,15 +2,15 @@
   "version": "V71",
   "scope": "Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 364,
+    "annotated": 370,
     "protocol": 10,
-    "total": 374,
+    "total": 380,
     "byChannel": {
-      "browser": 351,
+      "browser": 355,
       "internal": 3,
-      "machine": 20
+      "machine": 22
     },
-    "typedEligible": 323
+    "typedEligible": 327
   },
   "routes": [
     {
@@ -527,6 +527,24 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/gateway/activity/heartbeat",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/activity/ActivityController.java",
+      "line": 57
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/gateway/activity/session",
+      "channel": "machine",
+      "transport": "json",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/activity/ActivityController.java",
+      "line": 50
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/gateway/connections",
       "channel": "machine",
       "transport": "json",
@@ -1028,6 +1046,15 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/playtime",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "line": 46
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me/poll-operations/by-key",
       "channel": "browser",
       "transport": "json",
@@ -1259,6 +1286,24 @@
       "line": 25
     },
     {
+      "method": "GET",
+      "path": "/api/v1/minecraft/activity/history",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "line": 40
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/minecraft/activity/overview",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "line": 34
+    },
+    {
       "method": "POST",
       "path": "/api/v1/minecraft/challenges/confirm",
       "channel": "browser",
@@ -1275,6 +1320,15 @@
       "typedEligible": true,
       "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
       "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/minecraft/playtime/leaderboard",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "line": 52
     },
     {
       "method": "GET",

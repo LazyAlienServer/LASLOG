@@ -13,6 +13,7 @@
 | --- | --- |
 | `/`、`/login` | 公共概览与SSO入口 |
 | `/workspace` | 本人身份／入站摘要与任务入口 |
+| `/activity` | 从工作台「常用入口」查看 Minecraft 活动，不加主导航项；需入站并完成资料初始化，访客不显示排行 |
 | `/me/profile`、`/me/access`、`/me/security` | 本人资料；授权／来源解释；当前会话、密码验证与退出 |
 | `/onboarding`、`/notifications`、`/setup` | 接受邀请；本人通知／提醒偏好；主机确认初始化／恢复 |
 | `/servers`、`/servers/<UUID>` | 明确读取参与者列表，查看所选规则／本人申请、续期、权益与申诉 |

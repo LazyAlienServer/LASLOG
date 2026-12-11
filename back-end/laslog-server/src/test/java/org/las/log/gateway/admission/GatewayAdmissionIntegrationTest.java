@@ -57,7 +57,7 @@ class GatewayAdmissionIntegrationTest {
     @BeforeEach void setup(){
         jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories").update();
         time=clock.instant();fixture.unavailable.set(false);fixture.denied.set(false);
-        jdbc.sql("TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.gateway_execution_ack_context,laslog.gateway_execution_commands,laslog.gateway_execution_heads,laslog.gateway_admission_decisions,laslog.gateway_admission_operation_keys,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_login_operations,laslog.gateway_login_receipts,laslog.gateway_private_purge_context,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals,laslog.minecraft_name_routes,laslog.minecraft_retry_windows,laslog.gateway_login_clock").update();
+        jdbc.sql("TRUNCATE laslog.activity_live_arrivals,laslog.activity_gateway_sessions,laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories,laslog.gateway_execution_ack_context,laslog.gateway_execution_commands,laslog.gateway_execution_heads,laslog.gateway_admission_decisions,laslog.gateway_admission_operation_keys,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.minecraft_identity_links,laslog.gateway_game_connections,laslog.gateway_native_observations,laslog.gateway_login_attempts,laslog.gateway_login_operations,laslog.gateway_login_receipts,laslog.gateway_private_purge_context,laslog.gateway_native_connections,laslog.gateway_server_scopes,laslog.gateway_mutation_receipts,laslog.gateway_service_principals,laslog.minecraft_name_routes,laslog.minecraft_retry_windows,laslog.gateway_login_clock").update();
         jdbc.sql("INSERT INTO laslog.gateway_login_clock VALUES(true,'1970-01-01T00:00:00Z')").update();jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true").update();
         principal=UUID.randomUUID();subject=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(principal,"https://auth.example",subject,false));entry.insertProfile(principal,time,true);
         target=server();other=server();gateway=UUID.randomUUID();var secret=credentials.issue(gateway);credential=secret.token();gateways.insert(new GatewayMapper.Row(gateway,"Admission fixture","ACTIVE",0,1,secret.keyId(),secret.digest(),time,time,null));gateways.addScope(gateway,target);gateways.addScope(gateway,other);proof=identities.authenticate(credential);
@@ -193,7 +193,16 @@ class GatewayAdmissionIntegrationTest {
     }
     @Test void rootPurgeExplicitlyOwnsAdmissionDetailsAndPreservesGlobalOperationTombstones()throws Exception{
         UUID connection=connection(true,"UUID_HINT");grant(target,null,"MEMBER");post(connection,request(1,target));jdbc.sql("INSERT INTO laslog.server_suppression_roots VALUES(:s,:l,1,:time,1,:a,:e)").param("s",target).param("l",UUID.randomUUID()).param("time",time.atOffset(ZoneOffset.UTC)).param("a",UUID.randomUUID()).param("e",UUID.randomUUID()).update();
+        jdbc.sql("""
+                INSERT INTO laslog.activity_playtime_daily(principal_id,stat_day,scope,server_id,duration_us)
+                VALUES (:p,CURRENT_DATE,0,NULL,120000000),(:p,CURRENT_DATE,1,:s,60000000),(:p,CURRENT_DATE,1,:other,60000000)
+                """).param("p",principal).param("s",target).param("other",other).update();
         jdbc.sql("SELECT laslog.purge_suppressed_server(:s)").param("s",target).query(Integer.class).single();assertThat(count("gateway_admission_decisions")).isZero();assertThat(count("gateway_admission_operation_keys")).isOne();assertThat(servers.get(other)).isNotNull();assertThat(gateways.get(gateway).revision()).isOne();
+        // Purging a server twice must retain server-free player history and the other server's samples.
+        assertThat(jdbc.sql("SELECT duration_us FROM laslog.activity_playtime_daily WHERE principal_id=:p AND scope=0").param("p",principal).query(Long.class).single()).isEqualTo(120_000_000L);
+        assertThat(jdbc.sql("SELECT count(*) FROM laslog.activity_playtime_daily WHERE principal_id=:p AND server_id=:s").param("p",principal).param("s",target).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT laslog.purge_suppressed_server(:s)").param("s",target).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT duration_us FROM laslog.activity_playtime_daily WHERE principal_id=:p AND server_id=:s").param("p",principal).param("s",other).query(Long.class).single()).isEqualTo(60_000_000L);
     }
     @Test void committedSourceReductionWinsAgainstAnAdmissionWaitingForThePlatformGate()throws Exception{
         UUID connection=connection(true,"UUID_HINT"),source=grant(target,null,"MEMBER");

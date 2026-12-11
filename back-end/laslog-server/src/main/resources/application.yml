@@ -51,6 +51,10 @@ laslog:
       id: ${LASLOG_WORK_STORAGE_ID:}
   gateway:
     enabled: ${LASLOG_GATEWAY_ENABLED:false}
+  activity:
+    enabled: ${LASLOG_ACTIVITY_ENABLED:false}
+    heartbeat-seconds: ${LASLOG_ACTIVITY_HEARTBEAT_SECONDS:60}
+    sample-minutes: ${LASLOG_ACTIVITY_SAMPLE_MINUTES:5}
   onboarding:
     enabled: ${LASLOG_ONBOARDING_ENABLED:false}
   bff:

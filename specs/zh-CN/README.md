@@ -87,6 +87,7 @@
 | [登录协调器](minecraft-gateway/minecraft-login-coordinator-contract.md) | 登录生命周期、等待和目标准入 |
 | [网络来源](minecraft-gateway/minecraft-network-source-contract.md) | 来源可信度与受限披露 |
 | [人员连接查询](minecraft-gateway/human-connections-contract.md) | 本人及服管的连接历史和授权用途主体选择 |
+| [在线人数与观测时长](minecraft-gateway/activity-contract.md) | 上报、查询资格、断档和留存 |
 
 ## 协作
 

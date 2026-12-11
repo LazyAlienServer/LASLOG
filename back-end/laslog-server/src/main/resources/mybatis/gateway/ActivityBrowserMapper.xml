@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper">
+    <resultMap id="server" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$Server"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <resultMap id="population" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$PopulationRow"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/><arg column="expected" javaType="_long"/>
+        <arg column="fresh" javaType="_long"/><arg column="online" javaType="_long"/>
+        <arg column="observed_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <resultMap id="history" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$HistoryRow"><constructor>
+        <arg column="at" javaType="java.time.Instant"/><arg column="status" javaType="java.lang.String"/>
+        <arg column="online" javaType="java.lang.Double"/><arg column="peak" javaType="java.lang.Integer"/>
+        <arg column="complete" javaType="_int"/><arg column="expected" javaType="_int"/>
+    </constructor></resultMap>
+    <resultMap id="time" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$TimeRow"><constructor>
+        <arg column="scope" javaType="_int"/><arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="server_name" javaType="java.lang.String"/><arg column="identity_mode" javaType="java.lang.String"/>
+        <arg column="minecraft_uuid" javaType="java.util.UUID"/><arg column="identity_name" javaType="java.lang.String"/>
+        <arg column="micros" javaType="_long"/>
+    </constructor></resultMap>
+    <resultMap id="rank" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$Ranked"><constructor>
+        <arg column="ordinal" javaType="_long"/><arg column="principal_id" javaType="java.util.UUID"/>
+        <arg column="duration_us" javaType="_long"/>
+    </constructor></resultMap>
+    <resultMap id="rankName" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$RankName"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/>
+    </constructor></resultMap>
+
+    <select id="servers" resultMap="server">
+        SELECT server_id,name FROM laslog.activity_visible_servers ORDER BY name,server_id
+    </select>
+    <select id="visibleServer" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM laslog.activity_visible_servers WHERE server_id=#{server})
+    </select>
+    <select id="populations" resultMap="population">
+        SELECT server_id,expected,fresh,online,observed_at FROM laslog.activity_population(#{process},#{now},#{staleSeconds})
+    </select>
+
+    <sql id="serverFilter">
+        <choose><when test="server != null">server_id=#{server}</when><otherwise>server_id IS NULL</otherwise></choose>
+    </sql>
+    <select id="historySlots" resultMap="history">
+        WITH periods AS (
+            SELECT greatest(t.started_at,#{start},coalesce((SELECT created_at FROM laslog.activity_visible_servers
+                WHERE server_id=#{server,javaType=java.util.UUID,jdbcType=OTHER}),t.started_at)) AS lo,
+                least(coalesce(t.ended_at,#{end}),#{end}) AS hi,
+                make_interval(mins=>t.sample_minutes) AS stride
+            FROM laslog.activity_sampling_timeline t
+            WHERE t.started_at&lt;#{end} AND (t.ended_at IS NULL OR t.ended_at>#{start})
+        ), slots AS (
+            SELECT bucket.at,coalesce(s.status,'UNAVAILABLE') AS status,s.online_count,
+                s.status IS DISTINCT FROM 'NOT_CONFIGURED' AS expected
+            FROM periods p CROSS JOIN LATERAL generate_series(
+                date_bin(p.stride,p.lo,TIMESTAMPTZ '2000-01-01 00:00:00+00'),p.hi,p.stride) AS bucket(at)
+            LEFT JOIN laslog.activity_online_samples s ON <include refid="serverFilter"/> AND s.sampled_at=bucket.at
+            WHERE bucket.at>=p.lo AND bucket.at&lt;p.hi
+            UNION ALL
+            <choose>
+                <when test="hourly">
+                    SELECT bucket.at,'NOT_CONFIGURED',NULL,false
+                    FROM periods p CROSS JOIN LATERAL generate_series(
+                        date_trunc('hour',p.lo,'UTC'),p.hi,INTERVAL '1 hour') AS bucket(at)
+                    WHERE p.stride IS NULL AND p.lo&lt;p.hi AND bucket.at&lt;p.hi
+                </when>
+                <otherwise>
+                    SELECT lo,'NOT_CONFIGURED',NULL,false FROM periods WHERE stride IS NULL AND lo&lt;hi
+                </otherwise>
+            </choose>
+        )
+        <choose>
+            <when test="hourly">
+                SELECT date_trunc('hour',at,'UTC') AS at,
+                    CASE WHEN bool_and(status='NOT_CONFIGURED') THEN 'NOT_CONFIGURED'
+                         WHEN count(*) FILTER(WHERE status='COMPLETE')=count(*) FILTER(WHERE expected) THEN 'COMPLETE'
+                         WHEN bool_or(status IN ('COMPLETE','PARTIAL')) THEN 'PARTIAL'
+                         ELSE 'UNAVAILABLE' END AS status,
+                    avg(online_count) FILTER(WHERE status='COMPLETE')::double precision AS online,
+                    max(online_count) FILTER(WHERE status='COMPLETE') AS peak,
+                    count(*) FILTER(WHERE status='COMPLETE')::integer AS complete,
+                    count(*) FILTER(WHERE expected)::integer AS expected
+                FROM slots GROUP BY 1 ORDER BY 1
+            </when>
+            <otherwise>
+                SELECT at,status,online_count::double precision AS online,
+                    CASE WHEN status='COMPLETE' THEN online_count END AS peak,
+                    (status='COMPLETE')::integer AS complete,expected::integer AS expected
+                FROM slots ORDER BY at
+            </otherwise>
+        </choose>
+    </select>
+    <select id="days" resultMap="history">
+        SELECT stat_day::timestamp AT TIME ZONE 'Asia/Shanghai' AS at,status,
+            sum_online::double precision/nullif(complete_samples,0) AS online,
+            peak_online AS peak,complete_samples AS complete,expected_samples AS expected
+        FROM laslog.activity_online_daily WHERE <include refid="serverFilter"/> AND stat_day>=#{start} AND stat_day&lt;#{end}
+        ORDER BY stat_day
+    </select>
+    <select id="own" resultMap="time">
+        SELECT d.scope,d.server_id,s.name AS server_name,d.identity_mode,d.minecraft_uuid,
+            (array_agg(d.identity_name ORDER BY d.stat_day DESC) FILTER(WHERE d.identity_name IS NOT NULL))[1] AS identity_name,
+            sum(d.duration_us)::bigint AS micros
+        FROM laslog.activity_playtime_daily d
+        LEFT JOIN laslog.activity_visible_servers s ON d.scope IN (1,3) AND s.server_id=d.server_id
+        WHERE d.principal_id=#{principal} AND d.stat_day>=#{start} AND d.stat_day&lt;#{end}
+            AND (d.scope IN (0,2) OR s.server_id IS NOT NULL)
+        GROUP BY d.scope,d.server_id,s.name,d.identity_mode,d.minecraft_uuid
+        ORDER BY d.scope,s.name,d.server_id,d.identity_mode,d.minecraft_uuid
+    </select>
+
+    <select id="openRank" resultType="java.util.UUID" affectData="true" useCache="false" flushCache="true">
+        SELECT laslog.open_activity_rank_snapshot(#{key.process},#{key.issuer},#{key.server,javaType=java.util.UUID,jdbcType=OTHER},
+            #{key.businessDay},#{key.start},#{key.end},#{now})
+    </select>
+    <select id="shareRank" resultType="java.time.Instant" useCache="false" flushCache="true">
+        SELECT expires_at FROM laslog.activity_rank_snapshots
+        WHERE snapshot_id=#{version} AND process_generation=#{key.process} AND issuer=#{key.issuer}
+            <choose><when test="key.server != null">AND server_id=#{key.server}</when><otherwise>AND server_id IS NULL</otherwise></choose>
+            AND business_day=#{key.businessDay} AND range_start=#{key.start} AND range_end=#{key.end} AND expires_at>#{now}
+        FOR KEY SHARE
+    </select>
+    <select id="rankPage" resultMap="rank">
+        SELECT ordinal,principal_id,duration_us FROM laslog.activity_rank_scores
+        WHERE snapshot_id=#{version} AND ordinal>#{after} ORDER BY ordinal LIMIT #{limit}
+    </select>
+    <select id="names" resultMap="rankName" useCache="false" flushCache="true">
+        SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name
+        <include refid="org.las.log.platform.profile.infrastructure.ProfileMapper.communityFrom"/>
+        WHERE i.issuer=#{issuer} AND <include refid="org.las.log.platform.profile.infrastructure.ProfileMapper.communityTarget"/>
+            AND p.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY p.principal_id FOR SHARE OF p SKIP LOCKED
+    </select>
+</mapper>

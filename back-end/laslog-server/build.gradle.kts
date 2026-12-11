@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "org.las.log"
-version = "0.1.0-c2.3"
+version = "0.1.0-c2.4"
 
 sourceSets.test { java.srcDir("src/testSupport/java") }
 

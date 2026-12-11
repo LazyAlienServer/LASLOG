@@ -65,7 +65,7 @@ jobs:
         working-directory: back-end/laslog-server/build/libs
         run: |
           mkdir "$RUNNER_TEMP/laslog-backend"
-          for artifact in laslog-server-0.1.0-c2.3{,-core,-host-tool}.jar; do
+          for artifact in laslog-server-0.1.0-c2.4{,-core,-host-tool}.jar; do
             cp -- "$artifact" "$RUNNER_TEMP/laslog-backend/"
           done
           cp -- "$RUNNER_TEMP/backend-test-summary.txt" "$RUNNER_TEMP/laslog-backend/TEST-SUMMARY.txt"

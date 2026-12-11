@@ -2,6 +2,7 @@ package org.las.log.config;
 
 import org.las.log.api.*;
 import org.las.log.gateway.*;
+import org.las.log.gateway.activity.ActivitySettings;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
@@ -46,6 +47,7 @@ public class GatewaySecurityConfiguration {
                 if(environment.getProperty("laslog.gateway.login.enabled",Boolean.class,false)) {
                     if(environment.getProperty("laslog.gateway.admission.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/connections/*/admissions").hasAuthority("GATEWAY_SERVICE");
                     if(environment.getProperty("laslog.gateway.binding.enabled",Boolean.class,false))authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/connections/*/challenges").hasAuthority("GATEWAY_SERVICE");
+                    if(ActivitySettings.isEnabled(environment))authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/activity/session","/api/v1/gateway/activity/heartbeat").hasAuthority("GATEWAY_SERVICE");
                     authorize.requestMatchers(HttpMethod.POST,"/api/v1/gateway/login-attempts","/api/v1/gateway/login-attempts/*/outcome","/api/v1/gateway/connections","/api/v1/gateway/connections/*/end","/api/v1/gateway/native-connections/*/end").hasAuthority("GATEWAY_SERVICE")
                         .requestMatchers(HttpMethod.GET,"/api/v1/gateway/connections/*").hasAuthority("GATEWAY_SERVICE");
                     authorize.requestMatchers(HttpMethod.GET,"/api/v1/gateway/native-connections/*/closure").hasAuthority("GATEWAY_SERVICE");

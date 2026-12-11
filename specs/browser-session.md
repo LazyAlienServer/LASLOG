@@ -15,6 +15,7 @@ Admission checks the original generation, identity, binding, revocation fence an
 | Operation | Authority |
 | --- | --- |
 | Self profile and notifications, eligible community reads, entry status, own browser login inventory and exact logout; ordinary work/project use, poll participation, own rules acceptance and whitelist applications | Current RP login and the owning service's current business state; an OP outage alone is not a denial. Membership, initialization, suspensions, permission, versions, CSRF and target-specific restrictions still apply. |
+| [Minecraft activity reads](activity-contract.md): population, own observed playtime and member leaderboards | Ordinary C2 reads require a valid local login, completed profile setup and current scope. An OP outage alone does not deny them; security-state failures are not empty results. This does not change Minecraft admission or game enforcement. |
 | Governance, inherited platform review, invitation issue/redemption and attachment activation, sensitive material, privilege/ownership changes and deletion governance | Preserve the relevant current SSO authority and target checks; fail closed if unavailable. Keep recent password proof (15 minutes from SSO authentication, bound to the initiating login), confirmation and audit wherever required. |
 | Minecraft identity, admission, runtime restrictions and existing game connections | Existing account eligibility, machine authority and gateway execution rules. Browser activity does not grant, renew or terminate game access. |
 

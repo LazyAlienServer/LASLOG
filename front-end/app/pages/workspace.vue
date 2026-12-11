@@ -21,6 +21,7 @@ onBeforeUnmount(() => { generation++ })
 const relationship = computed(() => entry.value?.relationship === 'MEMBER' ? '平台成员' : entry.value?.relationship === 'VISITOR' ? '平台访客' : entry.value ? '尚未入站' : '尚未确认')
 const shortcuts = [
   { to: '/servers', title: '我的服务器访问', icon: 'server', description: '规则、申请、续期与独立权益，集中查看。', tag: '参与服务器' },
+  { to: '/activity', title: 'Minecraft 活动', icon: 'activity', description: '查看在线趋势、我的游玩时长与排行。', tag: '游玩统计' },
   { to: '/notifications', title: '站内通知', icon: 'bell', description: '读取已投递的业务通知与到期提醒。', tag: '消息中心' },
   { to: '/people', title: '人员目录', icon: 'users', description: '按 @handle 或昵称查找社区成员和访客。', tag: '成员可用' },
   { to: '/me/security', title: '会话与安全', icon: 'shield', description: '检查当前登录和近期密码认证。', tag: '当前浏览器' },

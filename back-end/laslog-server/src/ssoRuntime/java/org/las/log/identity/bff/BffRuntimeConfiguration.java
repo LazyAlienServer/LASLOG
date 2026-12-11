@@ -213,6 +213,9 @@ public class BffRuntimeConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/auth/recent-password").authenticated()
                 .requestMatchers(HttpMethod.POST, "/internal/oidc/backchannel-logout").permitAll();
             if(environment.getProperty("laslog.onboarding.enabled",Boolean.class,false)) {
+                if(org.las.log.gateway.activity.ActivitySettings.isEnabled(environment))
+                    authorize.requestMatchers(HttpMethod.GET,"/api/v1/minecraft/activity/overview","/api/v1/minecraft/activity/history",
+                        "/api/v1/me/playtime","/api/v1/minecraft/playtime/leaderboard").authenticated();
                 authorize.requestMatchers(HttpMethod.PUT, "/api/v1/me/profile/initialization", "/api/v1/me/profile/handle").authenticated();
                 authorize.requestMatchers(HttpMethod.GET, "/api/v1/people", "/api/v1/admin/people",
                         "/api/v1/me/profile/thumbnail", "/api/v1/profiles/*/thumbnail", "/api/v1/works/*/people/*/avatar",
