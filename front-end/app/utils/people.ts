@@ -1,0 +1,67 @@
+import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
+import { isPeopleHandle, peopleSearchQuery } from './known-principals'
+import { protectedCursor } from './protected-page'
+import { normalizeProfileText, qqPattern, validHandle } from './profile'
+
+export type PeopleRelationship = 'MEMBER' | 'VISITOR'
+export type GovernancePeopleState = 'NORMAL' | 'SUSPENDED' | 'PENDING_INITIALIZATION'
+export interface DirectoryPerson {
+  principalId: string
+  handle: string | null
+  displayName: string | null
+  relationship: PeopleRelationship
+  administrator: boolean
+  hasAvatar: boolean
+}
+export interface GovernancePerson extends DirectoryPerson {
+  suspended: boolean
+  initializationState: 'READY' | 'PENDING_INITIALIZATION'
+}
+export interface ProfilePresentation extends DirectoryPerson {
+  bio: string | null
+  qq?: string
+}
+const principalId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function directoryPerson(value: unknown, governance: boolean): DirectoryPerson {
+  if (!isRecord(value) || typeof value.principalId !== 'string' || !principalId.test(value.principalId)
+    || (!(governance && value.handle === null) && !isPeopleHandle(value.handle))
+    || (value.displayName !== null && (typeof value.displayName !== 'string' || normalizeProfileText(value.displayName, 64, false) !== value.displayName))
+    || (value.relationship !== 'MEMBER' && value.relationship !== 'VISITOR')
+    || typeof value.administrator !== 'boolean' || typeof value.hasAvatar !== 'boolean') throw new Error('Invalid directory person')
+  return { principalId: value.principalId, handle: value.handle as string | null, displayName: value.displayName, relationship: value.relationship, administrator: value.administrator, hasAvatar: value.hasAvatar }
+}
+
+function directoryPage<T extends DirectoryPerson>(value: unknown, person: (row: unknown) => T) {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 20) throw new Error('Invalid people page')
+  const items = value.items.map(person)
+  if (items.some((row, index) => index > 0 && row.principalId <= items[index - 1]!.principalId)) throw new Error('Invalid people page order')
+  return { items, nextCursor: protectedCursor(value.nextCursor) }
+}
+
+export function fetchPeople(query: string, relationship: PeopleRelationship | '', cursor: string | null) {
+  return requestJson(`/api/v1/people${peopleSearchQuery(cursor, query)}${relationship ? `&relationship=${relationship}` : ''}`, decodeEnvelope(value => directoryPage(value, row => directoryPerson(row, false))))
+}
+
+export function fetchGovernancePeople(query: string, relationship: PeopleRelationship | '', state: GovernancePeopleState | '', exactId: string, cursor: string | null) {
+  const filters = `${relationship ? `&relationship=${relationship}` : ''}${state ? `&state=${state}` : ''}${exactId ? `&principalId=${encodeURIComponent(exactId)}` : ''}`
+  return requestJson(`/api/v1/admin/people${peopleSearchQuery(cursor, query)}${filters}`, decodeEnvelope(value => directoryPage(value, (row): GovernancePerson => {
+    const person = directoryPerson(row, true)
+    if (!isRecord(row) || typeof row.suspended !== 'boolean' || (row.initializationState !== 'READY' && row.initializationState !== 'PENDING_INITIALIZATION')) throw new Error('Invalid governance person')
+    return { ...person, suspended: row.suspended, initializationState: row.initializationState }
+  })))
+}
+
+export function fetchProfilePresentation(selector: string) {
+  const byHandle = selector.startsWith('@')
+  if (byHandle ? !validHandle(selector.slice(1)) : !principalId.test(selector)) throw new ApiFailure('http', 404, 'RESOURCE_NOT_FOUND')
+  return requestJson(`/api/v1/profiles/${selector}`, decodeEnvelope((value): ProfilePresentation => {
+    const person = directoryPerson(value, false)
+    if ((byHandle ? `@${person.handle}` : person.principalId) !== selector.toLowerCase()
+      || !isRecord(value) || (value.bio !== null && (typeof value.bio !== 'string' || normalizeProfileText(value.bio, 500, true) !== value.bio))) throw new Error('Invalid profile presentation')
+    const { qq } = value
+    if (qq === undefined) return { ...person, bio: value.bio }
+    if (person.relationship !== 'MEMBER' || typeof qq !== 'string' || !qqPattern.test(qq)) throw new Error('Invalid disclosed contact')
+    return { ...person, bio: value.bio, qq }
+  }))
+}

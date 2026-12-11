@@ -3,10 +3,13 @@ import { ApiFailure } from '~/utils/api'
 import { endEntitlement, fetchEntitlementDetail, fetchGovernanceTarget, governanceReason, grantEntitlement } from '~/utils/entitlement-governance'
 import type { EntitlementDetail, GovernanceTarget, GameExecutionState } from '~/utils/entitlement-governance'
 import { extendEntitlement, laterExpiry } from '~/utils/extension-cooldown'
+import { personName } from '~/utils/known-principals'
+import type { KnownPrincipal } from '~/utils/known-principals'
 const props = defineProps<{ serverRef: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const session = useSession()
 const principal = ref(''); const operation = ref<'GRANT' | 'REMOVE' | 'EXTEND'>('GRANT')
+const selectedPerson = shallowRef<KnownPrincipal | null>(null)
 const target = shallowRef<GovernanceTarget | null>(null); const detail = shallowRef<EntitlementDetail | null>(null)
 const entitlement = ref(''); const reason = ref(''); const expires = ref(''); const confirmed = ref(false)
 const indefinite = ref(false)
@@ -18,6 +21,8 @@ const eligible = computed(() => !!target.value && (target.value.member || target
 const ready = computed(() => !!target.value && (operation.value === 'GRANT' ? eligible.value : detail.value?.state === 'ACTIVE' && (operation.value !== 'EXTEND' || (!!detail.value.expiresAt && Date.parse(detail.value.expiresAt) > Date.now()))))
 function clearConfirmation() { confirmed.value = false; key = null; message.value = '' }
 function invalidate() { generation++; target.value = null; detail.value = null; executionState.value = undefined; clearConfirmation() }
+function clearSelection() { selectedPerson.value = null; principal.value = ''; invalidate() }
+function selectPerson(person: KnownPrincipal) { selectedPerson.value = person; principal.value = person.principalId; invalidate() }
 function failure(value: unknown) {
   invalidate(); const code = value instanceof ApiFailure ? value.code : null
   error.value = code === 'RECENT_AUTHENTICATION_REQUIRED' ? '行政移除需要当前浏览器登录最近15分钟的密码证据。完成密码认证后，重新检查目标与权益，再明确提交；不会自动执行。'
@@ -53,10 +58,10 @@ async function submit() {
   finally { if (live) { busy.value = false; confirmed.value = false } }
 }
 watch(principal, () => { invalidate(); entitlement.value = ''; error.value = '' }, { flush: 'sync' })
-watch(operation, () => { detail.value = null; executionState.value = undefined; indefinite.value = false; expires.value = ''; clearConfirmation(); error.value = '' }, { flush: 'sync' })
+watch(operation, (next, previous) => { if (next === 'GRANT' || previous === 'GRANT') clearSelection(); detail.value = null; executionState.value = undefined; indefinite.value = false; expires.value = ''; clearConfirmation(); error.value = '' }, { flush: 'sync' })
 watch(entitlement, () => { detail.value = null; executionState.value = undefined; clearConfirmation() }, { flush: 'sync' })
 watch([reason, expires, indefinite], clearConfirmation, { flush: 'sync' })
-watch(() => props.serverRef, () => { invalidate(); principal.value = ''; entitlement.value = ''; reason.value = ''; expires.value = '' }, { flush: 'sync' })
+watch(() => props.serverRef, () => { clearSelection(); entitlement.value = ''; reason.value = ''; expires.value = '' }, { flush: 'sync' })
 watch(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null, () => { live = false; invalidate(); reason.value = ''; expires.value = '' }, { flush: 'sync' })
 onBeforeUnmount(() => { live = false; invalidate(); reason.value = ''; expires.value = '' })
 </script>
@@ -65,10 +70,11 @@ onBeforeUnmount(() => { live = false; invalidate(); reason.value = ''; expires.v
   <section class="entry-panel entitlement-governance" aria-labelledby="entitlement-governance-heading" :aria-busy="busy">
     <h3 id="entitlement-governance-heading">白名单权益管理</h3>
     <p>直接授予无需额外密码，必填理由；不绕过待处理申请，不替持有人接受规则。访客须已有独立服务器资格，服务器管理员不能通过授予创建或扩大资格。</p>
-    <form class="entry-form" @submit.prevent="inspectTarget"><label for="entitlement-target">权益目标 LAS LOG 主体引用</label><input id="entitlement-target" v-model="principal" :disabled="busy" autocomplete="off" required /><button class="button secondary" :disabled="busy || !principal.trim()">明确检查权益目标</button></form>
+    <form v-if="operation !== 'GRANT'" class="entry-form" @submit.prevent="inspectTarget"><label for="entitlement-target">权益目标 LAS LOG 主体引用</label><input id="entitlement-target" v-model="principal" :disabled="busy" autocomplete="off" required /><button class="button secondary" :disabled="busy || !principal.trim()">明确检查权益目标</button></form>
     <label for="entitlement-operation">权益管理操作</label><select id="entitlement-operation" v-model="operation" class="governance-selection" :disabled="busy"><option value="GRANT">直接授予独立权益</option><option value="REMOVE">行政移除指定权益</option><option value="EXTEND">直接延长有效定期权益</option></select>
-    <KnownPrincipalPicker v-if="operation === 'GRANT'" :server-id="serverRef" :disabled="busy" @invalidated="invalidate" @selected="principal = $event.principalId; invalidate()" />
-    <div v-if="target" class="entry-confirm"><p>已检查目标：{{ target.principalId }} · 服务器版本 {{ target.serverRevision }}</p><p>成员 {{ target.member ? '是' : '否' }} · 暂停 {{ target.suspended ? '是' : '否' }} · 终止 {{ target.terminal ? '是' : '否' }}</p><p v-if="target.pendingApplicationId">有待处理申请：{{ target.pendingApplicationId }}，不能直接授予。</p><p v-if="operation === 'GRANT' && !eligible">当前快照不满足直接授予条件。请处理已有申请／权益或检查目标资格。</p>
+    <KnownPrincipalPicker v-if="operation === 'GRANT'" :server-id="serverRef" :disabled="busy" @invalidated="clearSelection" @selected="selectPerson" />
+    <div v-if="operation === 'GRANT' && selectedPerson" class="entry-confirm"><p>已选权益目标：{{ personName(selectedPerson) }}<template v-if="selectedPerson.displayName && selectedPerson.handle"> · @{{ selectedPerson.handle }}</template></p><button class="button secondary" :disabled="busy" @click="inspectTarget">检查目标与当前权益</button></div>
+    <div v-if="target" class="entry-confirm"><p>已检查目标：{{ personName(target.person) }}<template v-if="target.person?.displayName && target.person.handle"> · @{{ target.person.handle }}</template> · 服务器版本 {{ target.serverRevision }}</p><p>成员 {{ target.member ? '是' : '否' }} · 暂停 {{ target.suspended ? '是' : '否' }} · 终止 {{ target.terminal ? '是' : '否' }}</p><p v-if="target.pendingApplicationId">有待处理申请：{{ target.pendingApplicationId }}，不能直接授予。</p><p v-if="operation === 'GRANT' && !eligible">当前快照不满足直接授予条件。请处理已有申请／权益或检查目标资格。</p>
       <form v-if="operation !== 'GRANT'" class="entry-form" @submit.prevent="inspectEntitlement"><label for="entitlement-selection">目标的权益记录</label><select id="entitlement-selection" v-model="entitlement" :disabled="busy"><option value="">请选择</option><option v-for="row in target.entitlements" :key="row.entitlementId" :value="row.entitlementId">{{ row.state }} · {{ row.source }} · {{ row.entitlementId }}</option></select><p v-if="!target.entitlements.length">该目标没有此服务器的权益记录。</p><button class="button secondary" :disabled="busy || !entitlement">明确检查指定权益详情</button></form>
     </div>
     <p v-if="target">独立访客资格：{{ target.visitorQualified ? '当前存在支持' : '当前无支持' }}。此快照不是执行许可；命令会再次检查。</p>

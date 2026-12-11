@@ -5,7 +5,7 @@ const gateway = '019a0000-0000-7000-8000-000000000001'
 const endpoint = { endpointId: '019a0000-0000-7000-8000-000000000002', serverName: 'game', address: '127.0.0.1', port: 25566, present: true, revision: '0', serverId: null as string | null }
 async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator: true, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator: true, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
   await page.route('**/api/v1/admin/gateways', route => route.fulfill({ json: { data: [{ gatewayId: gateway, name: 'Proxy', state: 'ACTIVE', revision: '0', serverIds: [] }] } }))

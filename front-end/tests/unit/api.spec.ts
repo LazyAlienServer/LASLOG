@@ -50,7 +50,7 @@ describe('browser API transport', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['https://example.com/api/v1/users', '//example.com/api/v1/users', '/api/v1/../auth/session', '/api/v1/%2e%2e/users'])('rejects nonlocal or ambiguous request path %s', async (path) => {
+  it.each(['https://example.com/api/v1/users', '//example.com/api/v1/users', '/api/v1/../auth/session', '/api/v1/%2e%2e/users', '/api/auth/profiles/@alice', '/api/v1/profiles/@alice/avatar', '/api/v1/profiles/@alice%2favatar'])('rejects nonlocal or ambiguous request path %s', async (path) => {
     const fetcher = vi.fn()
     await expect(requestJson(path, value => value, {}, fetcher)).rejects.toThrow()
     expect(fetcher).not.toHaveBeenCalled()

@@ -3,7 +3,7 @@ import { protectedCursor, pageInstant, protectedPageQuery, pageTimeKey } from '.
 import { fetchProof } from './csrf'
 import type { ProjectGovernance } from './projects'
 import { normalizeServerText } from './servers'
-import { decodeKnownPrincipals } from './known-principals'
+import { decodeKnownPrincipals, peopleSearchQuery } from './known-principals'
 import type { InterventionContext } from './project-owners'
 export interface MembershipIntervention { checked: ProjectGovernance, context: InterventionContext, reason: string }
 export type ProjectMembershipAction = 'INVITATION_ISSUED' | 'INVITATION_REVOKED' | 'INVITATION_ACCEPTED' | 'INVITATION_DECLINED' | 'MEMBERSHIP_LEFT' | 'MEMBER_REMOVED' | 'PROJECT_MEMBER_INVITATION_ISSUED' | 'PROJECT_MEMBER_INVITATION_REVOKED' | 'PROJECT_MEMBER_REMOVED'
@@ -97,6 +97,6 @@ export function fetchProjectOperation(operationId: string) {
 export function fetchProjectOperationByKey(key: string) {
   return requestJson('/api/v1/me/project-operations/by-key', decodeEnvelope(decodeReceipt), { headers: { 'Idempotency-Key': key } })
 }
-export function fetchProjectInvitationTargets(projectId: string, cursor: string | null = null) {
-  return requestJson(`/api/v1/projects/${reference(projectId)}/member-targets${protectedPageQuery(cursor, 20)}`, decodeEnvelope(decodeKnownPrincipals))
+export function fetchProjectInvitationTargets(projectId: string, cursor: string | null = null, q = '') {
+  return requestJson(`/api/v1/projects/${reference(projectId)}/member-targets${peopleSearchQuery(cursor, q)}`, decodeEnvelope(decodeKnownPrincipals))
 }

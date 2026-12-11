@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personName } from '~/utils/known-principals'
 import { ApiFailure } from '~/utils/api'
 import { fetchProjectAuthority, fetchProjectGovernance, fetchProjectMembers } from '~/utils/projects'
 import type { ProjectAuthority, ProjectGovernance, ProjectMembers, ProjectMember } from '~/utils/projects'
@@ -58,7 +59,7 @@ onBeforeUnmount(clear)
         <button class="button secondary" :disabled="busy || needsInspection" @click="loadMembers()">读取所选项目成员第一页</button>
         <div v-if="members && !needsInspection" class="entry-confirm">
           <p v-if="!members.items.length">当前授权查询没有成员，不提供隐藏范围计数。</p>
-          <div v-for="member in members.items" :key="member.membershipId"><p class="mono-value">主体 {{ member.principalId }} · 成员关系 {{ member.membershipId }}</p><p>加入时间 {{ member.joinedAt }}</p><button v-if="(authority.memberManage && authority.mutable && !authority.platformReview) || authority.platformReview" class="button secondary" :disabled="busy || needsInspection" @click="removalTarget = member">选择移除成员 {{ member.principalId }}</button></div>
+          <div v-for="member in members.items" :key="member.membershipId"><p>{{ personName(member) }}<template v-if="member.displayName && member.handle"> · @{{ member.handle }}</template></p><p>加入时间 {{ member.joinedAt }}</p><button v-if="(authority.memberManage && authority.mutable && !authority.platformReview) || authority.platformReview" class="button secondary" :disabled="busy || needsInspection" @click="removalTarget = member">选择移除成员 {{ personName(member) }}</button></div>
           <button v-if="members.nextCursor" class="button secondary" :disabled="busy || needsInspection" @click="loadMembers(true)">读取所选项目下一页成员</button>
           <p v-else>已到本次成员查询末页，无全量计数。</p>
         </div>

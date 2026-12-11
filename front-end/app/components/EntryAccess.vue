@@ -25,6 +25,7 @@ const allowed = computed(() => !!entry.value && (!props.entered || entry.value.r
     <p v-if="busy" role="status" class="state-message">正在确认当前账号的入站关系与页面访问范围…</p>
     <div v-else-if="unavailable || !entry" class="state-message"><h2>访问状态暂不可用</h2><p>没有把服务错误当成未入站或无权限。请明确重新检查。</p><button class="button secondary" @click="refresh">重新检查访问状态</button></div>
     <div v-else-if="!allowed" class="state-message"><h2>{{ entry.relationship === 'UNENTERED' ? '先完成平台入站' : '此页面需要平台管理员权限' }}</h2><p>{{ entry.relationship === 'UNENTERED' ? 'SSO 登录已确认身份。还需要接受 LAS LOG 邀请，才能使用平台功能。' : '服务器管理员可在服务器管理中处理自己的作用域。平台管理权限不会从 SSO 身份继承。' }}</p><NuxtLink class="button primary" :to="entry.relationship === 'UNENTERED' ? '/onboarding' : '/manage/servers'">{{ entry.relationship === 'UNENTERED' ? '前往入站' : '查看可管理服务器' }}</NuxtLink></div>
+    <div v-else-if="administrator && entry.initialization.state === 'PENDING_INITIALIZATION'" class="state-message"><h2>请先完成本人资料初始化</h2><p>管理员任命仍有效。普通管理功能需本人资料就绪，不必重新接受邀请或开启恢复。</p><NuxtLink class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink></div>
     <slot v-else :entry="entry!" :refresh="refresh" />
   </div>
 </template>

@@ -5,13 +5,13 @@ import { acceptanceFixture, availableFixture, previewFixture } from '../fixtures
 
 async function identity(page: Page, administrator = false) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture', businessPermissions: { admin: true } } } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
-test('split spaces keep five navigation entries and no business forms on the dashboard', async ({ page }) => {
+test('split spaces expose the people directory without business forms on the dashboard', async ({ page }) => {
   await identity(page)
   await page.goto('/workspace')
   const navigation = page.getByRole('navigation', { name: '主要导航', exact: true })
-  await expect(navigation.getByRole('link')).toHaveCount(5)
+  await expect(page.getByRole('link', { name: /人员目录/ })).toHaveAttribute('href', '/people')
   await expect(navigation.getByRole('link', { name: '我的', exact: true })).toHaveAttribute('href', '/me/profile')
   await expect(navigation.getByRole('link', { name: '管理', exact: true })).toHaveAttribute('href', '/manage/servers')
   await expect(page.getByRole('button', { name: '明确提交平台治理' })).toHaveCount(0)
@@ -35,7 +35,7 @@ test('identity token claims never open platform administration and entry outages
 })
 test('unentered identity sees onboarding instead of fabricated empty server results', async ({ page }) => {
   await identity(page)
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, administrator: false, revision: null } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, administrator: false, revision: null, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/servers')
   await expect(page.getByRole('heading', { name: '先完成平台入站' })).toBeVisible()
   await expect(page.getByRole('link', { name: '前往入站', exact: true })).toHaveAttribute('href', '/onboarding')

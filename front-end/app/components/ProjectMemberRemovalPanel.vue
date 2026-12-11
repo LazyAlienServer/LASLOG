@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personName } from '~/utils/known-principals'
 import { ApiFailure } from '~/utils/api'
 import { fetchProjectRemovalImpact, fetchProjectOperationByKey, removeProjectMember } from '~/utils/project-invitations'
 import type { ProjectRemovalImpact, ProjectReceipt, MembershipIntervention } from '~/utils/project-invitations'
@@ -54,7 +55,7 @@ onBeforeUnmount(clear)
 
 <template>
   <section class="entry-panel" aria-labelledby="project-member-removal-heading" :aria-busy="busy">
-    <h3 id="project-member-removal-heading">精确成员移除检查</h3><p>目标主体 {{ member.principalId }} · 成员关系 {{ member.membershipId }}。负责人不走普通成员移除；受委派管理员不能移除本人、管理员同级或负责人。</p>
+    <h3 id="project-member-removal-heading">精确成员移除检查</h3><p>目标主体 {{ personName(member) }}<template v-if="member.displayName && member.handle"> · @{{ member.handle }}</template> · 成员关系 {{ member.membershipId }}。负责人不走普通成员移除；受委派管理员不能移除本人、管理员同级或负责人。</p>
     <ProjectInterventionFields v-if="intervention" v-model:context="context" v-model:reason="reason" id-prefix="project-member-removal" :disabled="busy || disabled || !!command" />
     <button class="button secondary" :disabled="busy || disabled || !!command" @click="inspect">检查所选成员移除影响</button>
     <form v-if="impact && !command" class="entry-confirm" @submit.prevent="submit()"><p>可移除 {{ impact.removable ? '是' : '否' }} · 管理员 {{ impact.administrator ? '是' : '否' }} · 负责人 {{ impact.owner ? '是' : '否' }}。</p><template v-if="impact.removable"><p>结束成员关系会同时结束其依赖的普通角色与管理员分配。</p><label v-if="impact.requiresAdministratorRevocation" class="checkbox-label"><input v-model="revoke" type="checkbox" :disabled="busy || disabled" />确认同一事务先撤销管理员分配，再结束此成员关系。</label><template v-if="!intervention"><label for="project-member-removal-reason">移除理由（受委派管理员必填，负责人普通移除可不填）</label><input id="project-member-removal-reason" v-model="reason" :disabled="busy || disabled" autocomplete="off" /></template><label class="checkbox-label"><input v-model="confirmed" type="checkbox" :disabled="busy || disabled" />确认只移除已检查版本的此成员关系及其依赖分配，不移转负责人或共享内容。</label><button class="button secondary" :disabled="busy || disabled || !confirmed || (impact.requiresAdministratorRevocation && !revoke)">明确移除所选项目成员</button></template></form>

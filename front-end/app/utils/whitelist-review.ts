@@ -4,15 +4,17 @@ import { profileEtag } from './profile'
 import { normalizeServerText } from './servers'
 import { decodeApplicationDetail } from './whitelist-applications'
 import type { ApplicationDetail } from './whitelist-applications'
+import { decodeScopedPerson } from './known-principals'
+import type { KnownPrincipal } from './known-principals'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const version = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 const instant = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value) && Number.isFinite(Date.parse(value))
-export interface ReviewQueueItem { applicationId: string, principalId: string, revision: string, rulesVersion: string, submittedAt: string, selfReview: boolean }
+export interface ReviewQueueItem { applicationId: string, principalId: string, revision: string, rulesVersion: string, submittedAt: string, selfReview: boolean, person: KnownPrincipal | null }
 export interface ReviewPreview { application: ApplicationDetail, applicantPrincipalId: string, acceptedRules: string, renewalOriginal: { entitlementId: string, revision: string, state: OwnEntitlement['state'], expiresAt: string | null } | null }
 export interface OwnEntitlement { entitlementId: string, serverId: string, applicationId: string | null, source: 'APPLICATION_APPROVAL' | 'DIRECT_GRANT' | 'MEMBER_INVITATION', state: 'ACTIVE' | 'EXPIRED' | 'MEMBERSHIP_REMOVAL' | 'ADMINISTRATIVE_REMOVAL' | 'VOLUNTARY_SURRENDER' | 'VISITOR_ACCESS_ENDED', revision: string, createdAt: string, expiresAt: string | null, endedAt: string | null }
 export function decodeReviewQueue(value: unknown): ReviewQueueItem[] {
   if (!Array.isArray(value) || value.length > 100) throw new Error('Invalid review queue')
-  const items = value.map((row) => { if (!isRecord(row) || typeof row.applicationId !== 'string' || !uuid.test(row.applicationId) || typeof row.principalId !== 'string' || !uuid.test(row.principalId) || !version(row.revision) || !version(row.rulesVersion) || row.rulesVersion === '0' || !instant(row.submittedAt) || typeof row.selfReview !== 'boolean') throw new Error('Invalid review reference'); return { applicationId: row.applicationId, principalId: row.principalId, revision: row.revision, rulesVersion: row.rulesVersion, submittedAt: row.submittedAt, selfReview: row.selfReview } })
+  const items = value.map((row) => { if (!isRecord(row) || typeof row.applicationId !== 'string' || !uuid.test(row.applicationId) || typeof row.principalId !== 'string' || !uuid.test(row.principalId) || !version(row.revision) || !version(row.rulesVersion) || row.rulesVersion === '0' || !instant(row.submittedAt) || typeof row.selfReview !== 'boolean') throw new Error('Invalid review reference'); return { applicationId: row.applicationId, principalId: row.principalId, revision: row.revision, rulesVersion: row.rulesVersion, submittedAt: row.submittedAt, selfReview: row.selfReview, person: decodeScopedPerson(row.person, row.principalId) } })
   if (new Set(items.map(row => row.applicationId)).size !== items.length) throw new Error('Duplicate review references')
   return items
 }

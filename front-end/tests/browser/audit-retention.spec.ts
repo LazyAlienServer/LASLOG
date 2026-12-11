@@ -6,7 +6,7 @@ async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
 async function form(page: Page) { await page.goto('/admin/audit'); await page.getByText('按时间范围导出普通操作日志 CSV', { exact: true }).click(); await page.getByLabel('导出开始时间', { exact: false }).fill('2026-10-20T00:00:00Z'); await page.getByLabel('导出结束时间', { exact: false }).fill('2026-10-21T00:00:00Z'); await page.getByLabel('此次日志导出理由', { exact: false }).fill('review ordinary metadata') }
 const confirm = (page: Page) => page.getByRole('checkbox', { name: '确认按上述区间和筛选导出普通日志快照', exact: false })

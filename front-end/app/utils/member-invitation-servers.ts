@@ -13,7 +13,7 @@ export function decodeMemberServers(value: unknown): MemberServerOffer[] {
     if (row.usable ? typeof row.name !== 'string' || normalizeServerText(row.name, 64, true, false) !== row.name || !version(row.serverRevision) || typeof row.rulesId !== 'string' || !uuid.test(row.rulesId) || !version(row.rulesVersion) || row.rulesVersion === '0' || typeof row.rules !== 'string' || normalizeServerText(row.rules, 10000, true, true) !== row.rules : ['name', 'serverRevision', 'rulesId', 'rulesVersion', 'rules'].some(key => row[key] !== null)) throw new Error('Invalid purpose-bound current rules')
     return { serverId: row.serverId, expiresAt: row.expiresAt as string | null, usable: row.usable, name: row.name as string | null, serverRevision: row.serverRevision as string | null, rulesId: row.rulesId as string | null, rulesVersion: row.rulesVersion as string | null, rules: row.rules as string | null }
   })
-  if (new Set(rows.map(row => row.serverId)).size !== rows.length) throw new Error('Duplicate attached server')
+  if (new Set(rows.map(row => row.serverId.toLowerCase())).size !== rows.length) throw new Error('Duplicate attached server')
   return rows
 }
 export function memberConsents(offers: MemberServerOffer[]): MemberServerConsent[] { if (offers.some(o => !o.usable || !o.rulesId || !o.rulesVersion || !o.serverRevision || (o.expiresAt !== null && Date.parse(o.expiresAt) <= Date.now()))) throw new Error('Member offer unavailable'); return offers.map(o => ({ serverId: o.serverId, rulesId: o.rulesId!, rulesVersion: o.rulesVersion!, serverRevision: o.serverRevision! })) }

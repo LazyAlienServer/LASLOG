@@ -7,7 +7,7 @@ async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
   await page.route('**/api/v1/servers', route => route.fulfill({ json: { data: { platformAdministrator: true, items: [] } } }))
 }
 async function inspect(page: Page) { await page.goto('/manage/servers'); await page.getByRole('button', { name: '读取服务器管理列表', exact: true }).click(); await page.getByRole('button', { name: '生命周期', exact: true }).click(); await page.getByLabel('待检查的服务器引用', { exact: false }).fill(id); await page.getByRole('button', { name: '明确检查服务器删除状态' }).click() }

@@ -26,7 +26,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function localApiPath(path: string) {
-  if (!/^\/api\/(?:v1|auth)\/[A-Za-z0-9/_-]+(?:\?[^#]*)?$/.test(path)
+  if (!/^\/api\/(?:(?:v1|auth)\/[A-Za-z0-9/_-]+|v1\/profiles\/@[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*)(?:\?[^#]*)?$/.test(path)
     || /[\\\s]/u.test(path) || [...path].some(char => char.charCodeAt(0) < 32)) {
     throw new Error('Only local /api/v1/ or /api/auth/ paths are accepted')
   }

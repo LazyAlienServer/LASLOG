@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeInvitation } from '../../app/utils/entry'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
 const grant = { capability: 'poll.read', scopeType: 'POLL', scopeId: id, expiresAt: null }
-const scoped = { invitationId: id, kind: 'SCOPED_VISITOR', state: 'ACTIVE', expiresAt: '2026-12-31T00:00:00Z', remaining: 2, alreadyRedeemed: false, alreadyMember: false, grants: [grant] }
+const scoped = { invitationId: id, kind: 'SCOPED_VISITOR', state: 'ACTIVE', expiresAt: '2026-12-31T00:00:00Z', remaining: 2, alreadyRedeemed: false, alreadyMember: false, grants: [grant], memberServers: [] }
 describe('scoped invitation snapshots are not permission claims', () => {
   it('accepts immutable scoped metadata and strips extra identity or allow fields', () => {
     const value = decodeInvitation({ ...scoped, targetSubject: id, allowed: true, grants: [{ ...grant, allowed: true }] })

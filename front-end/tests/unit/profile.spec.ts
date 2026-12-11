@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeOwnProfile, normalizeProfileText, profileEtag } from '../../app/utils/profile'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
-const base = { principalId: id, displayName: null, bio: null, enteredAt: '2026-10-13T00:00:00Z', updatedAt: null, revision: '0', hasAvatar: false, qq: null, qqRequired: true }
+const base = { principalId: id, displayName: null, bio: null, enteredAt: '2026-10-13T00:00:00Z', updatedAt: null, revision: '0', hasAvatar: false, qq: null, qqRequired: true, handle: null, handleChangeAvailableAt: null }
 const response = () => new Response(null, { headers: { ETag: '"v0"' } })
 describe('own profile fields are local plain text and exact versions', () => {
   it('decodes the stable versioned response and rejects identity-shaped data', () => {
@@ -12,6 +12,8 @@ describe('own profile fields are local plain text and exact versions', () => {
     expect(() => decodeOwnProfile(base, new Response(null, { headers: { ETag: '"v1"' } }))).toThrow()
     expect(() => decodeOwnProfile({ ...base, revision: 0 }, response())).toThrow()
     expect(() => decodeOwnProfile({ ...base, displayName: 'x', updatedAt: null }, response())).toThrow()
+    expect(() => decodeOwnProfile({ ...base, handle: 'test-handle' }, response())).toThrow()
+    expect(() => decodeOwnProfile({ ...base, handle: 'MIXED', handleChangeAvailableAt: '2026-11-13T00:00:00Z' }, response())).toThrow()
     expect(profileEtag('9007199254740993')).toBe('"v9007199254740993"')
   })
   it('normalizes whitespace and line endings but preserves markup as escaped plain text', () => {

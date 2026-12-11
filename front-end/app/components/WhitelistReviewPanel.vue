@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { personName } from '~/utils/known-principals'
 import { ApiFailure } from '~/utils/api'
 import { fetchReviewPreview, fetchReviewQueue, reviewApplication } from '~/utils/whitelist-review'
 import type { ReviewPreview, ReviewQueueItem } from '~/utils/whitelist-review'
@@ -51,7 +52,7 @@ onBeforeUnmount(() => { live = false; invalidate(); note.value = '' })
     <p>自审批准必须填写理由。审核不替申请人接受新版规则；既有申请保留提交时的规则版本。</p>
     <button class="button secondary" :disabled="busy || !serverRef" @click="load">读取服务器审核队列</button>
     <p v-if="queue && !queue.length">本服务器当前没有待审核申请。</p>
-    <form v-if="queue?.length" class="entry-form" @submit.prevent="inspect"><label for="review-application">待审核申请</label><select id="review-application" v-model="application" :disabled="busy"><option value="">请选择</option><option v-for="row in queue" :key="row.applicationId" :value="row.applicationId">{{ row.principalId }} · {{ row.applicationId }}</option></select><button class="button secondary" :disabled="busy || !application">明确检查申请审核预览</button></form>
+    <form v-if="queue?.length" class="entry-form" @submit.prevent="inspect"><label for="review-application">待审核申请</label><select id="review-application" v-model="application" :disabled="busy"><option value="">请选择</option><option v-for="row in queue" :key="row.applicationId" :value="row.applicationId">{{ personName(row.person) }} · {{ row.applicationId }}</option></select><button class="button secondary" :disabled="busy || !application">明确检查申请审核预览</button></form>
     <div v-if="checked" class="entry-confirm">
       <p>申请 {{ checked.application.applicationId }} · {{ checked.application.state }} · 已检查版本 {{ checked.application.revision }}</p><p>申请人主体引用：{{ checked.applicantPrincipalId }}</p>
       <p v-if="checked.application.renewal">这是续期申请，原权益 {{ checked.application.renewal.entitlementId }} · 提交时到期 {{ checked.application.renewal.submittedExpiresAt }}。</p>

@@ -7,7 +7,7 @@ async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: actor, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: actor, administrator: true, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: actor, administrator: true, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
 async function preview(page: Page) {
   await page.getByLabel('治理目标的 LAS LOG 主体引用').fill(target)
@@ -18,7 +18,7 @@ async function preview(page: Page) {
 test('demotion previews responsibility impact and requires one explicit digest-bound command', async ({ page }) => {
   await identity(page)
   let commands = 0
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: actor, administrator: commands === 0, revision: String(commands) } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: actor, administrator: commands === 0, revision: String(commands), initialization: { state: 'READY', missing: [] } } } }))
   await page.route(`**/api/v1/admin/platform-access/${target}/impact?*`, route => route.fulfill({ json: { data: impact } }))
   await page.route(`**/api/v1/admin/platform-access/${target}`, route => {
     commands++

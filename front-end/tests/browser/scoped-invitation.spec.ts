@@ -8,17 +8,17 @@ async function identity(page: Page, admin: boolean) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: admin ? { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0' } : { relationship: 'UNENTERED', principalId: null, administrator: false, revision: null } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: admin ? { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0', initialization: { state: 'READY', missing: [] } } : { relationship: 'UNENTERED', principalId: null, administrator: false, revision: null, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
 }
 test('scoped invitation displays all immutable grant metadata and never redeems on inspection', async ({ page }) => {
   await identity(page, false); let commands = 0
-  await page.route('**/api/v1/invitations/inspect', route => route.fulfill({ json: { data: { invitationId: id, kind: 'SCOPED_VISITOR', state: 'ACTIVE', expiresAt: '2026-12-31T00:00:00Z', remaining: 2, alreadyRedeemed: false, alreadyMember: false, qqRequired: false, grants: [{ capability: 'poll.read', scopeType: 'POLL', scopeId: resource, expiresAt: '2027-01-31T00:00:00Z' }] } } }))
-  await page.route('**/api/v1/invitations/redeem', route => { commands++; expect(route.request().postDataJSON()).toEqual({ token, confirmed: true }); return route.fulfill({ json: { data: { invitationId: id, relationship: 'VISITOR', redeemedAt: '2026-10-13T00:00:00Z', repeated: true } } }) })
+  await page.route('**/api/v1/invitations/inspect', route => route.fulfill({ json: { data: { invitationId: id, kind: 'SCOPED_VISITOR', state: 'ACTIVE', expiresAt: '2026-12-31T00:00:00Z', remaining: 2, alreadyRedeemed: false, alreadyMember: false, grants: [{ capability: 'poll.read', scopeType: 'POLL', scopeId: resource, expiresAt: '2027-01-31T00:00:00Z' }], memberServers: [] } } }))
+  await page.route('**/api/v1/invitations/redeem', route => { commands++; expect(route.request().postDataJSON()).toEqual({ token, confirmed: true }); return route.fulfill({ json: { data: { invitationId: id, relationship: 'VISITOR', redeemedAt: '2026-10-13T00:00:00Z', repeated: false, entitlementIds: [], deferredState: 'PENDING' } } }) })
   await page.goto('/onboarding'); await page.getByLabel('邀请凭据', { exact: true }).fill(token); await page.getByRole('button', { name: '检查邀请', exact: true }).click()
   await expect(page.getByText('附带资源授权的访客链接', { exact: false })).toBeVisible(); await expect(page.getByText(`POLL / ${resource}`, { exact: false })).toBeVisible(); await expect(page.getByText('2027-01-31T00:00:00Z', { exact: false })).toBeVisible()
   expect(commands).toBe(0); await expect(page.getByRole('button', { name: '确认兑换' })).toBeDisabled()
   await page.getByRole('checkbox', { name: /确认以当前 SSO 账号 Fixture 接受/ }).check(); await page.getByRole('button', { name: '确认兑换' }).click()
-  await expect(page.getByText('已读取先前兑换结果', { exact: false })).toBeVisible(); expect(commands).toBe(1); await expect(page.getByLabel('邀请凭据', { exact: true })).toHaveValue('')
+  await expect(page.getByText(/附带权益待激活，请单独读取本人兑换回执/)).toBeVisible(); expect(commands).toBe(1); await expect(page.getByLabel('邀请凭据', { exact: true })).toHaveValue('')
 })
 test('scoped issuer confirms snapshot once and raw bearer is not replayed or stored', async ({ page }) => {
   await identity(page, true); await page.route('**/api/v1/visitor-capabilities', route => route.fulfill({ json: { data: Object.entries(scopes).map(([key, scopeType]) => ({ key, scopeType, ownerAvailable: scopeType === 'POLL' })) } }))

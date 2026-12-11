@@ -2,6 +2,8 @@ import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
 import { protectedCursor, pageInstant, protectedPageQuery, pageTimeKey } from './protected-page'
 import { normalizeServerText } from './servers'
+import { decodeKnownPrincipal, decodeKnownPrincipals, peopleSearchQuery } from './known-principals'
+import type { KnownPrincipal } from './known-principals'
 import type { ProjectGovernance } from './projects'
 import type { InterventionContext } from './project-owners'
 export interface RoleIntervention { context: InterventionContext, reason: string }
@@ -9,6 +11,7 @@ export interface ProjectCapability { key: string, classification: 'OWNER_RESERVE
 export interface ProjectRole { roleId: string, projectId: string, name: string, administratorAssignable: boolean, retired: boolean, revision: string, capabilities: string[] }
 export interface ProjectAdministratorRole { projectId: string, revision: string, capabilities: string[] }
 export interface ProjectAssignment { assignmentId: string, projectId: string, principalId: string, roleId: string | null, createdAt: string, expiresAt: string | null, endedAt: string | null, revision: string }
+export type ProjectAssignmentSummary = ProjectAssignment & KnownPrincipal
 export type RoleAction = 'PROJECT_ROLE_CREATED' | 'PROJECT_ROLE_UPDATED' | 'PROJECT_ROLE_RETIRED' | 'PROJECT_ADMINISTRATOR_CONFIGURED' | 'PROJECT_ROLE_ASSIGNED' | 'PROJECT_ROLE_ASSIGNMENT_EXTENDED' | 'PROJECT_ROLE_ASSIGNMENT_REVOKED' | 'PROJECT_ADMINISTRATOR_APPOINTED' | 'PROJECT_ADMINISTRATOR_EXTENDED' | 'PROJECT_ADMINISTRATOR_REVOKED'
 export interface RoleReceipt { operationId: string, projectId: string, action: RoleAction, targetId: string, outcome: 'SUCCEEDED', acceptedAt: string, repeated: boolean, notificationStatus: 'INTENT_RECORDED' }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -44,7 +47,14 @@ export function fetchProjectRoles(projectId: string, cursor: string | null = nul
 export function fetchProjectRole(projectId: string, roleId: string) { const id = ref(roleId); return requestJson(`${base(projectId)}/roles/${id}`, decodeEnvelope((value, response) => { const result = role(value, projectId); if (result.roleId !== id || response?.headers.get('ETag') !== `"v${result.revision}"`) throw new Error('Invalid role stable proof'); return result })) }
 export function fetchProjectAdministratorRole(projectId: string) { return requestJson(`${base(projectId)}/administrator-role`, decodeEnvelope((value, response): ProjectAdministratorRole => { if (!isRecord(value) || value.projectId !== ref(projectId) || !revision(value.revision) || response?.headers.get('ETag') !== `"v${value.revision}"`) throw new Error('Invalid administrator role'); return { projectId: value.projectId, revision: value.revision, capabilities: capabilities(value.capabilities, true) } })) }
 function family(administrator: boolean) { return administrator ? 'administrator-assignments' : 'role-assignments' }
-export function fetchProjectAssignments(projectId: string, administrator: boolean, cursor: string | null = null) { return requestJson(`${base(projectId)}/${family(administrator)}${protectedPageQuery(cursor, 20)}`, decodeEnvelope(value => { if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid assignment page'); const items = value.items.map(row => assignment(row, projectId, administrator)); if (new Set(items.map(row => row.assignmentId)).size !== items.length || items.some((row, index) => index > 0 && (pageTimeKey(row.createdAt) > pageTimeKey(items[index - 1]!.createdAt) || (pageTimeKey(row.createdAt) === pageTimeKey(items[index - 1]!.createdAt) && row.assignmentId >= items[index - 1]!.assignmentId)))) throw new Error('Invalid assignment order'); return { items, nextCursor: protectedCursor(value.nextCursor) } })) }
+export function fetchProjectAssignments(projectId: string, administrator: boolean, cursor: string | null = null) {
+  return requestJson(`${base(projectId)}/${family(administrator)}${protectedPageQuery(cursor, 20)}`, decodeEnvelope(value => {
+    if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid assignment page')
+    const items = value.items.map((row): ProjectAssignmentSummary => ({ ...decodeKnownPrincipal(row), ...assignment(row, projectId, administrator) }))
+    if (new Set(items.map(row => row.assignmentId)).size !== items.length || items.some((row, index) => index > 0 && (pageTimeKey(row.createdAt) > pageTimeKey(items[index - 1]!.createdAt) || (pageTimeKey(row.createdAt) === pageTimeKey(items[index - 1]!.createdAt) && row.assignmentId >= items[index - 1]!.assignmentId)))) throw new Error('Invalid assignment order')
+    return { items, nextCursor: protectedCursor(value.nextCursor) }
+  }))
+}
 export function fetchProjectAssignment(projectId: string, administrator: boolean, assignmentId: string) { const id = ref(assignmentId); return requestJson(`${base(projectId)}/${family(administrator)}/${id}`, decodeEnvelope((value, response) => { const result = assignment(value, projectId, administrator); if (result.assignmentId !== id || response?.headers.get('ETag') !== `"v${result.revision}"`) throw new Error('Invalid assignment proof'); return result })) }
 function guard(checked: ProjectGovernance) { if (!revision(checked.managementVersion) || !revision(checked.ownerSetVersion)) throw new Error('Invalid governance guard'); return { managementVersion: checked.managementVersion, ownerSetVersion: checked.ownerSetVersion, confirmed: true } }
 function receipt(value: unknown, projectId: string, action: RoleAction, target?: string): RoleReceipt { if (!isRecord(value) || typeof value.operationId !== 'string' || !uuid.test(value.operationId) || value.projectId !== ref(projectId) || value.action !== action || typeof value.targetId !== 'string' || !uuid.test(value.targetId) || (target !== undefined && value.targetId !== ref(target)) || value.outcome !== 'SUCCEEDED' || !pageInstant(value.acceptedAt) || typeof value.repeated !== 'boolean' || value.notificationStatus !== 'INTENT_RECORDED') throw new Error('Invalid role operation receipt'); return { operationId: value.operationId, projectId: value.projectId, action, targetId: value.targetId, outcome: 'SUCCEEDED', acceptedAt: value.acceptedAt, repeated: value.repeated, notificationStatus: 'INTENT_RECORDED' } }
@@ -59,11 +69,6 @@ export async function changeProjectAssignment(checked: ProjectGovernance, admini
   return requestJson(`${root}/${family(administrator)}${original ? `/${ref(original.assignmentId)}` : ''}`, decodeEnvelope(value => receipt(value, checked.projectId, action, original?.assignmentId)), { method: revoke ? 'DELETE' : original ? 'PUT' : 'POST', csrf: await fetchProof(), headers: { 'Idempotency-Key': key, 'If-Match': `"v${original?.revision ?? checked.managementVersion}"` }, body: revoke ? { ...guard(checked), ...interventionFields } : { ...guard(checked), principalId: principal, ...(administrator ? {} : { roleId: ref(roleId!) }), expiresAt, ...interventionFields } })
 }
 export function fetchRoleOperationByKey(key: string, projectId: string, action: RoleAction, target?: string) { return requestJson('/api/v1/me/project-operations/by-key', decodeEnvelope(value => receipt(value, projectId, action, target)), { headers: { 'Idempotency-Key': key } }) }
-export function fetchProjectRoleTargets(projectId: string, cursor: string | null = null) {
-  return requestJson(`${base(projectId)}/role-assignment-targets${protectedPageQuery(cursor, 20)}`, decodeEnvelope(value => {
-    if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid role assignment target page')
-    const items = value.items.map(row => { if (!isRecord(row) || typeof row.principalId !== 'string' || !uuid.test(row.principalId)) throw new Error('Invalid current role target'); return { principalId: ref(row.principalId) } })
-    if (items.some((row, index) => index > 0 && row.principalId <= items[index - 1]!.principalId)) throw new Error('Invalid role target order')
-    return { items, nextCursor: protectedCursor(value.nextCursor) }
-  }))
+export function fetchProjectRoleTargets(projectId: string, cursor: string | null = null, q = '') {
+  return requestJson(`${base(projectId)}/role-assignment-targets${peopleSearchQuery(cursor, q)}`, decodeEnvelope(decodeKnownPrincipals))
 }

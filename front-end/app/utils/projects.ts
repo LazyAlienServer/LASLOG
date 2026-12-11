@@ -1,13 +1,15 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { protectedCursor, pageInstant, protectedPageQuery, pageTimeKey } from './protected-page'
 import { projectProfileText } from './project-profile'
+import { decodeKnownPrincipal } from './known-principals'
+import type { KnownPrincipal } from './known-principals'
 export type ProjectRelationship = 'READABLE' | 'MANAGEABLE' | 'MINE'
 export interface ProjectSummary { projectId: string, name: string, summary: string | null, lifecycle: 'ACTIVE' | 'ARCHIVED', visibility: 'MEMBER_VISIBLE' | 'PROJECT_PRIVATE', createdAt: string }
 export interface ProjectPage { items: ProjectSummary[], nextCursor: string | null }
 export interface ProjectGovernance { projectId: string, managementVersion: string, ownerSetVersion: string, lifecycle: ProjectSummary['lifecycle'], archiveReason: 'SOLE_OWNER_DELETED' | 'SOLE_OWNER_DEMOTED' | null, visibility: ProjectSummary['visibility'], visitorAdmission: boolean, suspension: { imposed: boolean, until: string | null } }
 // memberManage describes a current authority source independently of mutable; platformReview also permits roster reads, never routine writes.
 export interface ProjectAuthority { projectId: string, managementVersion: string, ownerSetVersion: string, relationship: 'OWNER' | 'ADMINISTRATOR' | 'MEMBER' | 'PLATFORM_REVIEW' | 'READER', readable: boolean, mutable: boolean, memberManage: boolean, profileUpdate: boolean, owner: boolean, platformReview: boolean }
-export interface ProjectMember { principalId: string, membershipId: string, joinedAt: string }
+export interface ProjectMember extends KnownPrincipal { membershipId: string, joinedAt: string }
 export interface ProjectMembers { items: ProjectMember[], nextCursor: string | null }
 export interface ProjectCreation { member: boolean, creationSuspended: boolean, restrictionUntil: string | null }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -52,8 +54,8 @@ export function fetchProjectMembers(projectId: string, cursor: string | null = n
   return requestJson(`${projectPath(projectId)}/members${protectedPageQuery(cursor, 20)}`, decodeEnvelope((value): ProjectMembers => {
     if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid project members page')
     const items = value.items.map((row): ProjectMember => {
-      if (!isRecord(row) || typeof row.principalId !== 'string' || !uuid.test(row.principalId) || typeof row.membershipId !== 'string' || !uuid.test(row.membershipId) || !pageInstant(row.joinedAt)) throw new Error('Invalid project membership')
-      return { principalId: row.principalId, membershipId: row.membershipId, joinedAt: row.joinedAt }
+      if (!isRecord(row) || typeof row.membershipId !== 'string' || !uuid.test(row.membershipId) || !pageInstant(row.joinedAt)) throw new Error('Invalid project membership')
+      return { ...decodeKnownPrincipal(row), membershipId: row.membershipId, joinedAt: row.joinedAt }
     })
     if (new Set(items.map(row => row.membershipId.toLowerCase())).size !== items.length || items.some((row, index) => index > 0 && row.principalId.toLowerCase() <= items[index - 1]!.principalId.toLowerCase())) throw new Error('Invalid project member order')
     return { items, nextCursor: protectedCursor(value.nextCursor) }

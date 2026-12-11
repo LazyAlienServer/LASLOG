@@ -7,10 +7,12 @@ import type { OwnEntitlement } from './whitelist-review'
 import { decodeEntitlementSupport } from './entitlement-support'
 import type { EntitlementSupport } from './entitlement-support'
 import { entitlementTextFields, expiredTextFields, retainedText, textEtag } from './business-text'
+import { decodeScopedPerson } from './known-principals'
+import type { KnownPrincipal } from './known-principals'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const version = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 const instant = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value) && Number.isFinite(Date.parse(value))
-export interface GovernanceTarget { principalId: string, member: boolean, suspended: boolean, terminal: boolean, serverRevision: string, pendingApplicationId: string | null, entitlements: Omit<OwnEntitlement, 'serverId' | 'applicationId'>[], visitorQualified: boolean, support: EntitlementSupport }
+export interface GovernanceTarget { principalId: string, member: boolean, suspended: boolean, terminal: boolean, serverRevision: string, pendingApplicationId: string | null, entitlements: Omit<OwnEntitlement, 'serverId' | 'applicationId'>[], visitorQualified: boolean, support: EntitlementSupport, person: KnownPrincipal | null }
 export interface EntitlementDetail extends OwnEntitlement { principalId: string, eligibility: 'MEMBER' | 'VISITOR', grant: { grantorPrincipalId: string, reason: string | null, selfGrant: boolean, grantedAt: string } | null, ending: { actorPrincipalId: string, action: 'ADMINISTRATIVE_REMOVAL' | 'VOLUNTARY_SURRENDER', reason: string | null, endedAt: string, emailStatus: 'CHANNEL_UNAVAILABLE' | null } | null, invitation: { invitationId: string, issuerPrincipalId: string, reason: string | null, rulesId: string, rulesVersion: string, grantedAt: string } | null, expiredTextFields?: string[] }
 export type GameExecutionState = 'ENFORCEMENT_PENDING' | 'APPLIED' | 'NOT_REQUIRED'
 export interface GameExecutionStatus { state: GameExecutionState, pendingCommands: string, appliedCommands: string }
@@ -31,7 +33,7 @@ export function decodeGovernanceTarget(value: unknown): GovernanceTarget {
   if (new Set(entitlements.map(row => row.entitlementId)).size !== entitlements.length) throw new Error('Duplicate entitlement')
   if (typeof value.visitorQualified !== 'boolean') throw new Error('Invalid qualification snapshot')
   const support = decodeEntitlementSupport(value.support); if (support.principalId !== value.principalId) throw new Error('Wrong support principal')
-  return { principalId: value.principalId, member: value.member, suspended: value.suspended, terminal: value.terminal, serverRevision: value.serverRevision, pendingApplicationId: value.pendingApplicationId as string | null, entitlements, visitorQualified: value.visitorQualified, support }
+  return { principalId: value.principalId, member: value.member, suspended: value.suspended, terminal: value.terminal, serverRevision: value.serverRevision, pendingApplicationId: value.pendingApplicationId as string | null, entitlements, visitorQualified: value.visitorQualified, support, person: decodeScopedPerson(value.person, value.principalId) }
 }
 export function decodeEntitlementDetail(value: unknown, response?: Response): EntitlementDetail {
   const row = decodeOwnEntitlements([value])[0]!

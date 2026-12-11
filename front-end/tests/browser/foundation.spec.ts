@@ -163,7 +163,7 @@ test('generated static SPA loads deep links and preserves API failures without H
   expect(errors).toEqual([])
 })
 
-test('password verification obtains fresh CSRF and navigates a top-level POST without command replay', async ({ page }) => {
+test('password verification obtains fresh CSRF and navigates a top-level POST without command replay', async ({ page, baseURL }) => {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
@@ -178,7 +178,7 @@ test('password verification obtains fresh CSRF and navigates a top-level POST wi
   const request = await submitted
   expect(request.isNavigationRequest()).toBe(true)
   expect(request.postData()).toBe('_csrf=fixture-proof-123456789012345678901234567890&returnTo=%2Fme%2Fsecurity')
-  expect(request.headers().origin).toBe('http://127.0.0.1:13000')
+  expect(request.headers().origin).toBe(new URL(baseURL!).origin)
 })
 
 test('recent-password return is display evidence and never automatically submits a protected command', async ({ page }) => {

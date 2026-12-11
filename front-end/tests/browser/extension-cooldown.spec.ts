@@ -8,6 +8,7 @@ async function identity(page: Page, platform = true) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { principalId, relationship: 'MEMBER', administrator: platform, revision: '3', initialization: { state: 'READY', missing: [] } } } }))
   await page.route('**/api/v1/servers', route => route.fulfill({ json: { data: managedFixture(platform) } }))
   await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: serverFixture('3') }))
   await page.route(`**/api/v1/servers/${serverId}/administrators`, route => route.fulfill({ json: { data: [] } }))
@@ -17,7 +18,7 @@ async function identity(page: Page, platform = true) {
   await page.route(`**/api/v1/admin/servers/${serverId}/cooldowns/targets/${principalId}`, route => route.fulfill({ json: { data: cooldownFixture() } }))
 }
 async function managed(page: Page) { await page.goto('/manage/servers'); await page.getByRole('button', { name: '读取服务器管理列表' }).click(); await page.getByLabel('选择受管服务器').selectOption(serverId); await page.getByRole('button', { name: '明确读取服务器详情' }).click(); await page.getByRole('button', { name: '权益与冷却', exact: true }).click() }
-async function inspectExtension(page: Page) { await managed(page); await page.getByLabel('权益目标 LAS LOG 主体引用').fill(principalId); await page.getByRole('button', { name: '明确检查权益目标' }).click(); await page.getByLabel('权益管理操作').selectOption('EXTEND'); await page.getByLabel('目标的权益记录').selectOption(entitlementId); await page.getByRole('button', { name: '明确检查指定权益详情' }).click() }
+async function inspectExtension(page: Page) { await managed(page); await page.getByLabel('权益管理操作').selectOption('EXTEND'); await page.getByLabel('权益目标 LAS LOG 主体引用').fill(principalId); await page.getByRole('button', { name: '明确检查权益目标' }).click(); await page.getByLabel('目标的权益记录').selectOption(entitlementId); await page.getByRole('button', { name: '明确检查指定权益详情' }).click() }
 async function inspectCooldown(page: Page) { await managed(page); await page.getByLabel('冷却目标 LAS LOG 主体引用').fill(principalId); await page.getByRole('button', { name: '明确检查申请冷却来源' }).click() }
 test('direct extension is checked-version explicit and allows indefinite without additional password', async ({ page }) => {
   await identity(page, false); let commands = 0

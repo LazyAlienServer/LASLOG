@@ -14,29 +14,41 @@ const session = useSession()
 const recent = computed(() => evidence.value?.recent === true
   && now.value >= Date.parse(evidence.value.authTime) && now.value < Date.parse(evidence.value.expiresAt))
 async function check() {
+  if (checking.value || starting.value) return
   const current = ++generation
   evidence.value = null
   checking.value = true
   unavailable.value = false
   try {
     const result = await fetchRecentPassword()
+    now.value = Date.now()
     if (current === generation) evidence.value = result
   }
   catch { if (current === generation) unavailable.value = true }
   finally { if (current === generation) checking.value = false }
 }
 async function begin() {
-  if (starting.value) return
+  if (checking.value || starting.value) return
+  const current = ++generation
   starting.value = true
+  unavailable.value = false
+  evidence.value = null
   try {
     const proof = await fetchProof()
-    generation++
-    session.reset()
+    if (current !== generation) return
     submitReauthentication(proof, props.returnTo)
+    session.reset()
   }
-  catch { unavailable.value = true; starting.value = false }
+  catch { if (current === generation) { unavailable.value = true; starting.value = false } }
 }
 const visible = () => { if (document.visibilityState === 'visible') void check() }
+watch(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null, () => {
+  generation++
+  evidence.value = null
+  unavailable.value = false
+  checking.value = false
+  starting.value = false
+}, { flush: 'sync' })
 onMounted(() => {
   void check()
   document.addEventListener('visibilitychange', visible)

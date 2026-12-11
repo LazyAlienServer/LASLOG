@@ -39,6 +39,8 @@ export async function readNotification(id: string) {
 export function notificationLabel(kind: string) {
   const labels: Record<string, string> = {
     INVITATION_REDEEMED: '邀请兑换已提交，请检查相关入站关系。',
+    INVITATION_BUNDLE_CONSENT_STALE: '邀请附带权益尚未激活：部分服务器规则或版本已变化。请在入站页读取本人兑换回执并明确确认变化项。',
+    INVITATION_BUNDLE_APPLIED: '邀请附带权益已激活。请读取兑换回执或当前权益；此通知不是游戏访问许可。',
     HOST_ADMIN_ESTABLISHED: '主机确认的管理员建立已提交。',
     RECOVERY_ACTIVATED: '平台受限恢复已激活。',
     RECOVERY_OPERATION: '平台恢复操作已提交。',

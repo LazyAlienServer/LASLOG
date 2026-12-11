@@ -7,8 +7,9 @@ const ownPath = '/api/v1/me/profile'
 const ownAvatarPath = `${ownPath}/avatar`
 const maxUpload = 2 * 1024 * 1024
 export const qqPattern = /^[1-9][0-9]{4,11}$/
-export interface OwnProfile { principalId: string, displayName: string | null, bio: string | null, enteredAt: string, updatedAt: string | null, revision: string, hasAvatar: boolean, qq: string | null, qqRequired: boolean }
-export type ProfilePresentation = { hasAvatar: boolean } & ({ displayName: string | null, bio: string | null } | { displayName?: never, bio?: never })
+export const handlePattern = /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/
+export function validHandle(value: string) { return value.length >= 3 && value.length <= 32 && handlePattern.test(value) }
+export interface OwnProfile { principalId: string, displayName: string | null, bio: string | null, enteredAt: string, updatedAt: string | null, revision: string, hasAvatar: boolean, qq: string | null, qqRequired: boolean, handle: string | null, handleChangeAvailableAt: string | null }
 
 function decodeQq(value: unknown) {
   if (value === null || (typeof value === 'string' && qqPattern.test(value))) return value
@@ -48,16 +49,33 @@ export function decodeOwnProfile(value: unknown, response?: Response): OwnProfil
     || !(value.displayName === null || typeof value.displayName === 'string') || !(value.bio === null || typeof value.bio === 'string')
     || !instant(value.enteredAt) || (value.updatedAt !== null && !instant(value.updatedAt))
     || typeof value.hasAvatar !== 'boolean' || typeof value.qqRequired !== 'boolean') throw new Error('Invalid own profile')
+  const { handle, handleChangeAvailableAt } = value
+  if (handle !== null && (typeof handle !== 'string' || !validHandle(handle) || handle.toLowerCase() !== handle)) throw new Error('Invalid own handle')
+  if ((handleChangeAvailableAt !== null && !instant(handleChangeAvailableAt)) || (handle === null) !== (handleChangeAvailableAt === null)) throw new Error('Invalid handle availability')
   if (normalizeProfileText(value.displayName, 64, false) !== value.displayName || normalizeProfileText(value.bio, 500, true) !== value.bio
     || ((value.displayName !== null || value.bio !== null) && value.updatedAt === null)) throw new Error('Invalid canonical profile text')
   if (response && response.headers.get('ETag') !== profileEtag(value.revision)) throw new Error('Profile ETag mismatch')
-  return { principalId: value.principalId, displayName: value.displayName, bio: value.bio, enteredAt: value.enteredAt, updatedAt: value.updatedAt, revision: value.revision, hasAvatar: value.hasAvatar, qq: decodeQq(value.qq), qqRequired: value.qqRequired }
+  return { principalId: value.principalId, displayName: value.displayName, bio: value.bio, enteredAt: value.enteredAt, updatedAt: value.updatedAt, revision: value.revision, hasAvatar: value.hasAvatar, qq: decodeQq(value.qq), qqRequired: value.qqRequired, handle, handleChangeAvailableAt }
 }
 export function profileEtag(value: string) { if (!revision(value)) throw new Error('Invalid profile revision'); return `"v${value}"` }
 export function fetchOwnProfile() { return requestJson(ownPath, decodeEnvelope(decodeOwnProfile)) }
 export async function updateOwnProfile(displayName: string, bio: string, checked: OwnProfile) {
   const body = { displayName: normalizeProfileText(displayName, 64, false), bio: normalizeProfileText(bio, 500, true), confirmed: true }
   return requestJson(ownPath, decodeEnvelope(decodeOwnProfile), { method: 'PUT', body, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
+}
+
+export async function initializeOwnProfile(fields: { handle?: string, displayName?: string, qq?: string }, checked: OwnProfile) {
+  const body = {
+    confirmed: true,
+    ...(fields.handle === undefined ? {} : { handle: fields.handle.toLowerCase() }),
+    ...(fields.displayName === undefined ? {} : { displayName: normalizeProfileText(fields.displayName, 64, false) }),
+    ...(fields.qq === undefined ? {} : { qq: decodeQq(fields.qq) }),
+  }
+  return requestJson(`${ownPath}/initialization`, decodeEnvelope(decodeOwnProfile), { method: 'PUT', body, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
+}
+
+export async function changeOwnHandle(handle: string, checked: OwnProfile) {
+  return requestJson(`${ownPath}/handle`, decodeEnvelope(decodeOwnProfile), { method: 'PUT', body: { handle: handle.toLowerCase(), confirmed: true }, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
 }
 
 export async function updateOwnContact(qq: string | null, checked: OwnProfile) {
@@ -71,19 +89,6 @@ export async function replaceOwnAvatar(file: File, checked: OwnProfile) {
 
 export async function clearOwnAvatar(checked: OwnProfile) {
   return requestJson(ownAvatarPath, decodeEnvelope(decodeOwnProfile), { method: 'DELETE', body: { confirmed: true }, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
-}
-
-export function fetchProfilePresentation(id: string, allowText: boolean) {
-  return requestJson(`/api/v1/profiles/${reference(id)}`, decodeEnvelope((value): ProfilePresentation => {
-    if (!isRecord(value) || typeof value.hasAvatar !== 'boolean') throw new Error('Invalid profile presentation')
-    if (!allowText) return { hasAvatar: value.hasAvatar }
-    // A concurrent demotion can legally return the narrower visitor projection.
-    if (!Object.hasOwn(value, 'displayName') && !Object.hasOwn(value, 'bio')) return { hasAvatar: value.hasAvatar }
-    const { displayName, bio } = value
-    if (!(displayName === null || typeof displayName === 'string') || !(bio === null || typeof bio === 'string')
-      || normalizeProfileText(displayName, 64, false) !== displayName || normalizeProfileText(bio, 500, true) !== bio) throw new Error('Invalid profile text')
-    return { hasAvatar: value.hasAvatar, displayName, bio }
-  }))
 }
 
 export async function fetchProfileAvatar(target: string | undefined, signal: AbortSignal) {

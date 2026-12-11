@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
-import { fetchProfilePresentation } from '~/utils/profile'
-import type { ProfilePresentation } from '~/utils/profile'
-const props = defineProps<{ target: string, allowText: boolean }>()
+import { fetchProfilePresentation } from '~/utils/people'
+import type { ProfilePresentation } from '~/utils/people'
+import { personName } from '~/utils/known-principals'
+const props = defineProps<{ target: string }>()
 const profile = shallowRef<ProfilePresentation | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -11,13 +12,15 @@ async function load() {
   const current = ++generation
   profile.value = null; busy.value = true; error.value = ''
   try {
-    const result = await fetchProfilePresentation(props.target, props.allowText)
+    const result = await fetchProfilePresentation(props.target)
     if (current === generation) profile.value = result
   }
   catch (failure) {
     if (current !== generation) return
-    error.value = failure instanceof ApiFailure && failure.status !== null && failure.status >= 500
-      ? '资料服务暂时不可用，请稍后重试。' : '无法查看这份资料。请检查链接和当前入站状态。'
+    const status = failure instanceof ApiFailure ? failure.status : null
+    error.value = status === 404 ? '此资料不可查看，或链接已失效。'
+      : status === 403 ? '当前账号没有查看社区资料的权限。'
+        : status === 401 ? '请重新登录后查看资料。' : '资料服务暂时不可用，请稍后重试。'
   }
   finally { if (current === generation) busy.value = false }
 }
@@ -36,12 +39,11 @@ onBeforeUnmount(reset)
   <div class="entry-panel" :aria-busy="busy">
     <p v-if="busy" role="status">正在检查展示范围…</p>
     <template v-else-if="profile">
-      <ProfileAvatar :target="target" :saved="profile.hasAvatar" @access-lost="accessLost" />
-      <template v-if="profile.displayName !== undefined">
-        <h3 class="profile-text">{{ profile.displayName ?? '未设置显示名' }}</h3>
-        <p class="profile-text">{{ profile.bio ?? '未设置简介' }}</p>
-      </template>
-      <p v-else>平台访客只可查看他人头像。</p>
+      <ProfileAvatar :target="profile.principalId" :saved="profile.hasAvatar" @access-lost="accessLost" />
+      <h3 class="profile-text">{{ personName(profile) }}</h3>
+      <p><template v-if="profile.displayName">@{{ profile.handle }} · </template>{{ profile.relationship === 'MEMBER' ? '成员' : '访客' }}<template v-if="profile.administrator"> · 平台管理员</template></p>
+      <p class="profile-text">{{ profile.bio ?? '未设置简介' }}</p>
+      <p v-if="profile.qq">QQ：{{ profile.qq }}</p>
     </template>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <button class="button secondary" :disabled="busy" @click="load">重新检查资料</button>

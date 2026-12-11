@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
-const profileBase = { principalId: id, enteredAt: '2026-10-13T00:00:00Z', hasAvatar: false, qq: null, qqRequired: true }
+const profileBase = { principalId: id, enteredAt: '2026-10-13T00:00:00Z', hasAvatar: false, qq: '12345', qqRequired: true, handle: 'test-handle', handleChangeAvailableAt: '2099-11-13T00:00:00Z' }
 async function identity(page: import('@playwright/test').Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: id, administrator: false, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId: id, administrator: false, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
 test('own profile uses a checked ETag and explicit save without changing SSO identity', async ({ page }) => {
   await identity(page)
@@ -77,4 +77,63 @@ test('profile outage or mismatched ETag is unavailable rather than an empty conf
   await page.getByRole('button', { name: '明确读取本人资料' }).click()
   await expect(page.getByText('资料版本尚未确认，不能保存。')).toBeVisible()
   await expect(page.getByText('已保存显示名：未设置')).toHaveCount(0)
+})
+
+test('upgraded visitor supplies only missing QQ and retains existing handle and display name', async ({ page }) => {
+  await identity(page)
+  const before = { ...profileBase, displayName: '保留显示名', bio: null, updatedAt: '2026-10-13T00:01:00Z', revision: '7', qq: null }
+  let commands = 0
+  await page.route('**/api/v1/me/profile', route => route.fulfill({ headers: { ETag: '"v7"' }, json: { data: before } }))
+  await page.route('**/api/v1/me/profile/initialization', route => {
+    commands++
+    expect(route.request().headers()['if-match']).toBe('"v7"')
+    expect(route.request().postDataJSON()).toEqual({ confirmed: true, qq: '54321' })
+    return route.fulfill({ headers: { ETag: '"v8"' }, json: { data: { ...before, revision: '8', qq: '54321' } } })
+  })
+  await page.goto('/me/profile')
+  await page.getByRole('button', { name: '明确读取本人资料' }).click()
+  await expect(page.getByText(/保留当前 handle @test-handle/)).toBeVisible()
+  await expect(page.getByLabel('LAS LOG handle（必填）')).toHaveCount(0)
+  const qq = page.getByLabel('QQ 号码（成员必填）')
+  await qq.fill('01234')
+  await expect(page.getByText('请输入符合格式的 QQ 号码。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '完成本人资料初始化' })).toBeDisabled()
+  await qq.fill('54321')
+  await page.getByRole('checkbox', { name: '确认初始化本人资料' }).check()
+  await page.getByRole('button', { name: '完成本人资料初始化' }).click()
+  await expect(page.getByText(/本人资料初始化已完成/)).toBeVisible()
+  await expect(page.getByText('已保存显示名：保留显示名')).toBeVisible()
+  await expect(page.getByText(/当前 handle：@test-handle/)).toBeVisible()
+  expect(commands).toBe(1)
+})
+
+test('new visitor identifies a replacement handle after a collision without replaying the command', async ({ page }) => {
+  await identity(page)
+  const before = { ...profileBase, displayName: null, bio: null, updatedAt: null, revision: '0', qq: null, qqRequired: false, handle: null, handleChangeAvailableAt: null }
+  let commands = 0
+  await page.route('**/api/v1/me/profile', route => route.fulfill({ headers: { ETag: '"v0"' }, json: { data: before } }))
+  await page.route('**/api/v1/me/profile/initialization', route => {
+    commands++
+    expect(route.request().headers()['if-match']).toBe('"v0"')
+    expect(route.request().postDataJSON()).toEqual({ confirmed: true, handle: commands === 1 ? 'taken-handle' : 'new-handle', displayName: '访客显示名' })
+    if (commands === 1) return route.fulfill({ status: 409, json: { error: { code: 'HANDLE_UNAVAILABLE' } } })
+    return route.fulfill({ headers: { ETag: '"v1"' }, json: { data: { ...before, revision: '1', displayName: '访客显示名', updatedAt: '2026-10-13T00:01:00Z', handle: 'new-handle', handleChangeAvailableAt: '2099-11-13T00:00:00Z' } } })
+  })
+  await page.goto('/me/profile')
+  await page.getByRole('button', { name: '明确读取本人资料' }).click()
+  const handle = page.getByLabel('LAS LOG handle（必填）')
+  await handle.fill('Taken-Handle')
+  await page.getByLabel('LAS LOG 显示名（可选）').fill('访客显示名')
+  const confirmation = page.getByRole('checkbox', { name: '确认初始化本人资料' })
+  const submit = page.getByRole('button', { name: '完成本人资料初始化' })
+  await confirmation.check()
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('这个 handle 不可用')
+  await expect(submit).toBeDisabled()
+  expect(commands).toBe(1)
+  await handle.fill('New-Handle')
+  await confirmation.check()
+  await submit.click()
+  await expect(page.getByText(/当前 handle：@new-handle/)).toBeVisible()
+  expect(commands).toBe(2)
 })

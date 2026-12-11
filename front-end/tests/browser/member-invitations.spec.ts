@@ -8,7 +8,7 @@ async function identity(page: Page, admin = false) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: admin ? 'MEMBER' : 'VISITOR', principalId, administrator: admin, revision: '0' } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: admin ? 'MEMBER' : 'VISITOR', principalId, administrator: admin, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
 async function signer(page: Page) {
   await identity(page, true); await page.route('**/api/v1/servers', route => route.fulfill({ json: { data: managedFixture() } })); await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: { ...serverFixture('3'), rulesVersion: '1', rules: 'Published rules' } }))
@@ -18,8 +18,84 @@ test('recipient explicitly accepts every attached current rule without general p
   await identity(page); let commands = 0; let preview = 0; const second = { ...memberOfferFixture(), serverId: replacementId, name: 'Second server', rulesId: replacementId }
   await page.route('**/api/v1/invitations/inspect', route => route.fulfill({ json: { data: { ...memberInvitationFixture(), memberServers: [memberOfferFixture(), second] } } }))
   await page.route('**/api/v1/servers/*/preview', route => { preview++; return route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } }) })
-  await page.route('**/api/v1/invitations/redeem', route => { commands++; expect(route.request().postDataJSON()).toEqual({ token: memberToken, confirmed: true, serverConsents: [{ serverId, rulesId: memberRulesId, rulesVersion: '1', serverRevision: '3' }, { serverId: replacementId, rulesId: replacementId, rulesVersion: '1', serverRevision: '3' }] }); return route.fulfill({ json: { data: { invitationId: memberInvitationId, relationship: 'MEMBER', redeemedAt: '2026-10-20T00:00:00Z', repeated: false, entitlementIds: [entitlementId, replacementId] } } }) })
+  await page.route('**/api/v1/invitations/redeem', route => { commands++; expect(route.request().postDataJSON()).toEqual({ token: memberToken, confirmed: true, serverConsents: [{ serverId, rulesId: memberRulesId, rulesVersion: '1', serverRevision: '3' }, { serverId: replacementId, rulesId: replacementId, rulesVersion: '1', serverRevision: '3' }] }); return route.fulfill({ json: { data: { invitationId: memberInvitationId, relationship: 'MEMBER', redeemedAt: '2026-10-20T00:00:00Z', repeated: false, entitlementIds: [entitlementId, replacementId], deferredState: 'APPLIED' } } }) })
   await page.goto('/onboarding'); await page.getByLabel('邀请凭据', { exact: true }).fill(memberToken); await page.getByRole('button', { name: '检查邀请', exact: true }).click(); expect(commands).toBe(0); await page.getByRole('checkbox', { name: /确认以当前 SSO 账号/ }).check(); await expect(page.getByRole('button', { name: '确认兑换', exact: true })).toBeDisabled(); await page.getByRole('checkbox', { name: /我已阅读并接受 Managed 当前规则版本 1/ }).check(); await page.getByRole('checkbox', { name: /我已阅读并接受 Second server 当前规则版本 1/ }).check(); await expect(page.getByRole('checkbox', { name: /确认以当前 SSO 账号/ })).not.toBeChecked(); await page.getByRole('checkbox', { name: /确认以当前 SSO 账号/ }).check(); await page.getByRole('button', { name: '确认兑换', exact: true }).click(); await expect(page.getByText('独立权益引用', { exact: false })).toBeVisible(); expect(commands).toBe(1); expect(preview).toBe(0); expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
+})
+
+test('a lost redemption reply is recovered by UUID and stale rules require a fresh exact confirmation', async ({ page }) => {
+  await identity(page)
+  const redeemedAt = '2026-10-20T00:00:00Z'
+  let redemptions = 0
+  let consents = 0
+  let reads = 0
+  let revision = '9007199254740993'
+  let rulesVersion = '2'
+  await page.route('**/api/v1/invitations/inspect', route => route.fulfill({ json: { data: memberInvitationFixture() } }))
+  await page.route('**/api/v1/invitations/redeem', route => {
+    redemptions++
+    return route.abort()
+  })
+  await page.route(`**/api/v1/me/invitation-redemptions/${memberInvitationId}`, route => {
+    expect(route.request().method()).toBe('GET')
+    reads++
+    const applied = consents === 2
+    return route.fulfill({ json: { data: {
+      invitationId: memberInvitationId, relationship: 'MEMBER', redeemedAt, revision, activateBefore: null,
+      state: applied ? 'APPLIED' : 'PENDING', reason: applied ? 'APPLIED' : 'CONSENT_STALE',
+      completedAt: applied ? redeemedAt : null, entitlementIds: applied ? [entitlementId] : [],
+      consentChanges: applied ? [] : [{ ...memberOfferFixture(), rulesVersion, rules: `Rules version ${rulesVersion}.` }],
+    } } })
+  })
+  await page.route(`**/api/v1/me/invitation-redemptions/${memberInvitationId}/server-consents`, route => {
+    consents++
+    expect(route.request().postDataJSON()).toEqual({ revision, confirmed: true, changes: [{ serverId, serverRevision: '3', rulesId: memberRulesId, rulesVersion }] })
+    if (consents === 1) {
+      revision = '9007199254740994'
+      rulesVersion = '3'
+      return route.fulfill({ status: 412, json: { error: { code: 'PRECONDITION_FAILED' } } })
+    }
+    revision = '9007199254740995'
+    return route.fulfill({ json: { data: {
+      invitationId: memberInvitationId, relationship: 'MEMBER', redeemedAt, revision, activateBefore: null,
+      state: 'PENDING', reason: 'RETRY', completedAt: null, entitlementIds: [], consentChanges: [],
+    } } })
+  })
+  await page.goto('/onboarding')
+  await page.getByLabel('邀请凭据', { exact: true }).fill(memberToken)
+  await page.getByRole('button', { name: '检查邀请', exact: true }).click()
+  await page.getByRole('checkbox', { name: /我已阅读并接受 Managed 当前规则版本 1/ }).check()
+  await page.getByRole('checkbox', { name: /确认以当前 SSO 账号/ }).check()
+  await page.getByRole('button', { name: '确认兑换', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('如已提交兑换，请先读取本人回执')
+  const reference = await page.getByLabel('邀请兑换回执引用').inputValue()
+  expect(reference).toBe(memberInvitationId)
+  await page.reload()
+  await expect(page.getByLabel('邀请凭据', { exact: true })).toHaveValue('')
+  await page.getByLabel('邀请兑换回执引用').fill(reference)
+  const read = page.getByRole('button', { name: '读取本人邀请兑换回执' })
+  const confirm = page.getByRole('checkbox', { name: '确认提交上述服务器规则变化' })
+  const submit = page.getByRole('button', { name: '提交规则变化确认' })
+  expect(reads).toBe(0)
+  await read.click()
+  await expect(page.getByText('附带权益待激活', { exact: true })).toBeVisible()
+  await expect(submit).toBeDisabled()
+  await page.getByRole('checkbox', { name: /我已阅读并接受 Managed 当前规则版本 2/ }).check()
+  await confirm.check()
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('回执或服务器规则已变化')
+  await read.click()
+  const latest = page.getByRole('checkbox', { name: /我已阅读并接受 Managed 当前规则版本 3/ })
+  await expect(latest).not.toBeChecked()
+  await expect(submit).toBeDisabled()
+  await latest.check()
+  await confirm.check()
+  await submit.click()
+  await expect(page.getByText('附带权益待激活', { exact: true })).toBeVisible()
+  await expect(page.getByText(/这不是激活回执/)).toBeVisible()
+  await read.click()
+  await expect(page.getByText('附带权益已激活', { exact: true })).toBeVisible()
+  await expect(page.getByText(`独立权益引用：${entitlementId}。`)).toBeVisible()
+  expect({ redemptions, consents, reads }).toEqual({ redemptions: 1, consents: 2, reads: 3 })
 })
 test('attached signing binds checked revisions, invalidates confirmation on changes and shows bearer only once', async ({ page }) => {
   let commands = 0; const keys: string[] = []; await page.route('**/api/v1/admin/invitations', route => { commands++; keys.push(route.request().headers()['idempotency-key']!); expect(route.request().postDataJSON()).toEqual({ kind: 'MEMBER_INVITATION', maxRedemptions: 1, lifetimeDays: 7, targetPrincipalId: null, serverEntitlements: [{ serverId, expiresAt: null, expectedServerRevision: '3' }], reason: 'reason', confirmed: true }); return route.fulfill({ json: { data: { invitationId: memberInvitationId, expiresAt: '2099-10-20T00:00:00Z', token: commands === 1 ? memberToken : null, repeated: commands > 1 } } }) })

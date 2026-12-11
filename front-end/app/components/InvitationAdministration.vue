@@ -10,8 +10,12 @@ const id = ref('')
 const busy = ref(false)
 const error = ref('')
 const confirmRevoke = ref(false)
+const revoked = ref(false)
+const canRevoke = computed(() => !revoked.value && !!selected.value && selected.value.state !== 'REVOKED'
+  && (selected.value.state === 'ACTIVE' || selected.value.grants.length > 0 || selected.value.memberServers.length > 0))
 let requestKey: string | null = null
 watch([kind, maximum, days], () => { requestKey = null; issue.value = null })
+watch(id, () => { selected.value = null; confirmRevoke.value = false; revoked.value = false })
 async function create() {
   if (busy.value) return
   busy.value = true
@@ -30,17 +34,25 @@ async function inspect() {
   error.value = ''
   selected.value = null
   confirmRevoke.value = false
+  revoked.value = false
   try { selected.value = await fetchInvitationDetail(id.value.trim()) }
   catch { error.value = '无法读取此邀请，请检查引用及当前权限。' }
   finally { busy.value = false }
 }
 function newRequest() { requestKey = null; issue.value = null; error.value = '' }
 async function revoke() {
-  if (!confirmRevoke.value || !selected.value || busy.value) return
+  const checked = selected.value
+  if (!confirmRevoke.value || !checked || !canRevoke.value || busy.value) return
   busy.value = true
   error.value = ''
-  try { await revokeInvitation(selected.value.invitationId); selected.value = await fetchInvitationDetail(selected.value.invitationId); confirmRevoke.value = false }
-  catch { error.value = '撤销尚未确认。请重新查询当前状态，不会自动重试命令。' }
+  confirmRevoke.value = false
+  try {
+    await revokeInvitation(checked.invitationId)
+    revoked.value = true
+    selected.value = null
+    selected.value = await fetchInvitationDetail(checked.invitationId)
+  }
+  catch { error.value = revoked.value ? '已确认撤销，但无法重新读取邀请状态。' : '撤销尚未确认。若邀请已过期或耗尽，只有仍可撤销的待激活权益才会使撤销成功。请重新查询，不会自动重试。' }
   finally { busy.value = false }
 }
 </script>
@@ -69,9 +81,10 @@ async function revoke() {
     <form class="entry-form" @submit.prevent="inspect"><label for="invitation-reference">查询邀请引用</label><input id="invitation-reference" v-model="id" autocomplete="off" :disabled="busy" /><button class="button secondary" :disabled="busy || !id.trim()">查询邀请</button></form>
     <div v-if="selected" class="entry-confirm">
       <p>状态：{{ selected.state }} · 剩余名额：{{ selected.remaining }}</p>
-      <label v-if="selected.state === 'ACTIVE'" class="checkbox-label"><input v-model="confirmRevoke" type="checkbox" />确认阻止后续兑换；已创建的关系不会撤销。</label>
-      <button v-if="selected.state === 'ACTIVE'" class="button secondary" :disabled="busy || !confirmRevoke" @click="revoke">撤销邀请</button>
+      <label v-if="canRevoke" class="checkbox-label"><input v-model="confirmRevoke" type="checkbox" :disabled="busy" />确认阻止后续兑换并关闭尚可撤销的待激活权益；不撤回已建立的关系或已激活权益。</label>
+      <button v-if="canRevoke" class="button secondary" :disabled="busy || !confirmRevoke" @click="revoke">撤销邀请</button>
     </div>
+    <p v-if="revoked" role="status">邀请撤销已确认；原来的耗尽或到期状态可能保留。</p>
     <p v-if="error" role="alert" class="caption">{{ error }}</p>
     <MemberInvitationAdministration />
   </section>
