@@ -152,7 +152,14 @@ def transport(method, path):
         return 'csv'
     if path == '/api/v1/gateway/execution-commands' and method == 'GET':
         return 'json-long-poll'
-    if method == 'GET' and (path == '/api/v1/me/profile/avatar' or path == '/api/v1/profiles/{principalId}/avatar'):
+    if method == 'GET' and path in (
+        '/api/v1/me/profile/avatar',
+        '/api/v1/me/profile/thumbnail',
+        '/api/v1/profiles/{principalId}/avatar',
+        '/api/v1/profiles/{principalId}/thumbnail',
+        '/api/v1/polls/{pollId}/ballots/named/people/{principalId}/avatar',
+        '/api/v1/works/{workId}/people/{principalId}/avatar',
+    ):
         return 'binary-download'
     if method == 'PUT' and path == '/api/v1/me/profile/avatar':
         return 'binary-upload'

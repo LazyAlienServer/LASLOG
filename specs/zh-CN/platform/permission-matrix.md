@@ -51,6 +51,21 @@
 
 V1 不设置独立的邀请管理员、成员管理员或审计管理员。平台管理员继承服务器和项目业务权限，但日常介入仍须遵守理由、通知、二次认证和审计要求。Recovery Administrator 是短期主机授权，不属于本矩阵，也不能继承平台业务权力。
 
+### 阶段一人员身份初始化、查询与资料披露（ADR-0039）
+
+本节的人员门禁与披露条件适用于上表列出的能力，不新增授权。见[人员身份契约](people-directory-and-handle-contract.md)及 [C2 独立会话权限边界](../web-security/independent-browser-session-contract.md#状态撤销与权限)。
+
+- **集中操作门禁，不隐式撤权**：初始化要求必要唯一 `@handle`，正式成员另须有效 QQ；访客 QQ 选填。`displayName` 可选、可清空，未设时显示 `@handle`。普通业务读取、参与和治理（含普通平台管理员）要求调用者已初始化；不按 `SYSTEM_ROLE` 整体豁免。待初始化返回 `403 PROFILE_INITIALIZATION_REQUIRED`，不改变原成员／访客关系、角色、白名单、访客分配、归属或历史。
+- **门禁只消费事实**：按操作复用当前本地入站、成员及最少存在性信息；不为此装载 QQ 正文，不给所有请求加门禁，不授予或缓存权限。无需就绪的操作不触发门禁查询；本人状态可为解释缺项读取事实，不能反过来要求先就绪。
+- **调用者例外**：认证／登出／CSRF、本人 `entry-state`／初始化／资料／通知／授权解释／安全会话、入站邀请检查与兑换、`BOOTSTRAP`／`RECOVERY` 保留原准入，不额外检查初始化；附加邀请资格不因兑换自动向待初始化者开放。本人按原约束退出项目、放弃白名单、撤回申请或申诉时，保留取得本人精确记录、版本或影响所必需的读取，不扩大为普通领域读取。所有权、作用域、版本、确认、幂等和既有业务限制不变。现有入口包括：
+  - 项目成员本人：`GET /api/v1/projects/{projectId}/membership-exit-impact` 与 `POST /api/v1/projects/{projectId}/membership-exit`；负责人本人：`POST /api/v1/projects/{projectId}/owner-exit` 及退出所需的本人关系和版本读取，不豁免负责人治理列表。
+  - 服务器权益、申请和申诉本人路径（均在 `/api/v1/servers/{serverId}` 下）：`POST /entitlements/{entitlementId}/surrender`（`GET /entitlements/{entitlementId}/me`）、`POST /applications/{applicationId}/withdraw`（本人范围内读取 `/applications/me` 与 `/applications/{applicationId}`）、`POST /appeals/{appealId}/withdraw`（本人范围内读 `/bans/{banId}/appeals/me` 与 `/appeals/{appealId}/me`）。
+- **目标规则与安全不变量**：新授或扩大资格须在候选筛选及写入时核验目标已初始化，查询结果不能替代提交检查。已存在的业务候选路由包括 `GET /api/v1/projects/{projectId}/member-targets` 与 `/role-assignment-targets`（同一项目路径下）、`GET /api/v1/works/{workId}/attribution-targets`、`GET /api/v1/servers/{serverId}/entitlements/targets`；所有入口沿用具体用途与作用域。治理查询、撤权、历史引用及既有关系处置不加此目标条件。`usable` 与最后可用管理员保护不看初始化；`MinecraftBrowserConfirmation`、身份绑定（包括首次／新增绑定）、直连准入及在线游戏安全机制不改。
+- **社区人员查询（`MEMBERSHIP`／`PLATFORM`，仅合资格且已初始化的正式成员）**：`GET /api/v1/people`、按 `@handle` 或 `principalId` 的单人详情与社区头像共享成员准入和披露边界。访客／未入站拒绝，知道 UUID 不授访问；平台管理员按相同投影读取，只可见本地有效任命标签，不披露治理元数据。不同于 `profile.self.read`，不借此标记 `platform.content.read` 已全域实现。
+- **QQ 按目的披露**：仅合资格且已初始化的正式成员在普通详情看本地正常、已初始化正式成员的 QQ。目录、普通摘要与访客／降级主体普通详情无 QQ。特殊治理查阅仅按现有成员联络目的，由当前已初始化且拥有 `platform.membership.manage` 的普通管理员调用；要求发起登录内近期密码、单行非空理由、确认与 `MEMBER_CONTACT_READ` 最小审计，不扩张至访客。
+- **访客业务摘要与作用域头像**：仅在双侧授权的业务场景随业务响应返回必要摘要（`principalId`、`handle`、`displayName`、`hasAvatar`，不含 `bio`、QQ 或 SSO 状态）。资源所属服务在同一授权快照验证当前资源读权和目标关联，复用投影、头像读取与预算；不提供通用摘要 API 或访客 `principalId` 直读。
+- **治理查询与目标本地判定**：`GET /api/v1/admin/people` 仅向已初始化且持有对应权限的普通平台管理员开放，可检索同 `issuer` 正常、暂停或待初始化的非终态本地主体（含精确 `principalId` 排障）。批量无 QQ、无逐目标 SSO。资料、头像、摘要与特殊成员联络查阅按本地状态，不因目标 SSO 冻结／删除待定隐藏；调用者自身 401／403／503 在查目标前返回。保留单目标治理安全核验；部署须启用后台对账并检查非活跃主体容量。
+
 [旧式路由治理](../minecraft-gateway/legacy-route-governance-contract.md)已实现 `minecraft.authentication_route.change`（`SYSTEM_ROLE`／`PLATFORM`／`PLATFORM_ADMIN`），只限当前平台管理员，不可委派或授予访客。浏览器接口依赖已配置 BFF、准入及网关登录，且须有实际 `OfficialNameProfiles` 服务。GET 检查当前权限，不加近期密码；CLEAR、明确 SWITCH 及原键命令重放须发起登录内 15 分钟密码证据。新变更须具体理由、确认、明确影响确认、已检查版本、幂等键及必需审计。CLEAR 清除现有路由或残留重试窗口，不等于切换到 OFFLINE；SWITCH 须已有路由并明确选择模式，两者均清残留窗口。仅影响所有大小写变体的未来旧式名称选路，UUID_HINT 独立。当前归属冲突或官方查询结果不明时拒绝。按契约保留已确认的精确连接，不踢人、不授管理员绑定 CRUD 或 SSO 权限、不转移身份、权限及存档，也没有用户申请流程。
 
 ## 服务器生命周期（仅平台管理员）

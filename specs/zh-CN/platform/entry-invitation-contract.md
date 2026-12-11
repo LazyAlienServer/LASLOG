@@ -77,3 +77,13 @@ workspace入站关系独立identity，queryfault不可用不伪造未入站/admi
 **W05-B提供本地主机确认流程**：[独立契约](host-recovery-contract.md)，V11十分钟claim/原login密码/host identity/LASLOG+OS receipt后明确激活、永久bootstrap closure/一小时受限恢复。同一产物选Windows/Linux、Linux native隔离已验；Windows/目标host日志-retention/真实SSO待验，无生产首admin，test手插非初始化路线。
 
 [C](administrator-governance-contract.md)/[D](notification-contract.md)/[E](access-governance-contract.md)/[F](profile-contract.md)/[G individualassignment](visitor-assignment-contract.md)/[H邀请快照](scoped-invitation-contract.md)本地；H已加scopedinvite，member/basic仍无visitorgrant。actualowner/附serverqualify/fullcleanup所属、G/H不能fakeUUID、basicvisitor非server-project治理；richnotify-retention/lifecycle-issuer-poll-suppression/actualSSO仍门槛，oldreceipt非member-admin复活。上文A的历史API/证据由H当前contract/combined总数扩展。
+
+## 8. 阶段一修订（ADR-0039）
+
+本节取代上文 V71 中与人员初始化、QQ 采集及附件激活冲突的规则。见 [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md)、[人员身份契约](people-directory-and-handle-contract.md)及[后端技术设计](people-backend-design.md)。
+
+- `POST /api/v1/invitations/inspect` 不再返回用于兑换表单的 `qqRequired`；`POST /api/v1/invitations/redeem` 停收 `qq`，按严格 JSON 将该字段（包括显式 `null`）拒为未知字段，不静默忽略，也不设双合同。上线时同步切换后端、`front-end/app/components/EntryPanel.vue` 与 `front-end/app/utils/entry.ts` 的展示、解码及提交，保留适用的 `serverConsents` 与原校验。
+- 邀请检查、兑换继续对待初始化本人开放，按现有关系、目标、同意及名额规则建立入站关系或将访客升级为成员。普通资格由统一初始化判定；待初始化本人不会获得邀请附加的作用域权限或服务器权益，也不把初始化作为建立入站关系的前提。
+- `GET /api/v1/entry-state` 在关系之外反馈初始化状态与缺失项类型，不返回 QQ 值。QQ 只在本人统一初始化／补齐入口采集，成员必填、访客选填；升级保留原主体、`@handle`、昵称、有效 QQ 及业务关系，只补缺项。中断后从当前本人状态继续，不需要原 token、重新兑换或再次占用名额；已就绪访客也可通过该本人入口首填或重新填写选填号码，不改变就绪状态。
+- 无附件不建待办；已就绪者保持原原子授予。仍待初始化者的有效兑换建立关系、消费一次名额、保存本人已同意的封存范围及 PENDING；**不是有效权益**。资料先提交，后端独立自动尝试整组激活；失败不影响初始化，不需再次兑换或常规领取。仅失配的逐服元组重新确认，不能扩大原包；本人查询回执不触发写入。
+- 三只时钟分开：链接自然到期或耗尽只阻止新兑换；待激活整组须在最早的非空附件截止前激活，全部为空则无时间上界；已授来源按各自绝对期限和所属域限制继续。明确撤销即使在链接过期、耗尽后也可原子关闭待激活附件，保留关系、消费历史及已授来源。正常签发人权限／会话变化和临时校验失败不构成撤销。见[后端设计](people-backend-design.md#三只时钟撤销与权威证据)。

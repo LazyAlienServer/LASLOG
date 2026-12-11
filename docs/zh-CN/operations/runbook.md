@@ -11,6 +11,7 @@
 3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
 4. 检查 `/actuator/health/liveness` 和 `/actuator/health/readiness`，仅这两个健康探针公开。就绪包含数据库及所需私有存储检查，不证明宿主机 UTC 可信、备份最新性、适用提供者、容量或放行。在获准身份验证前先检查匿名会话传输及保护路径拒绝。
 5. 单实例 LASLOG 启动前，独立确认宿主机已通过 NTP 与经审定的时间源同步，并分别核对数据库、SSO 和网关所在主机。用进程外监控告警同步丢失或陈旧、偏差过大及大幅跳调，指定阈值和值班收件人；确认故障主机失联时告警仍能送达，参见[监控和告警指南](monitoring.md)与 [`deploy/monitoring/`](../../../deploy/monitoring/)。LASLOG 不做时钟采样、不锁住就绪，也不自动重启。
+6. 选择独立浏览器模式时，按 [C2 部署与恢复](independent-browser-sessions.md)核对配对版本、受众登记、正式流、两项期限及回退边界；不能从样例推定部署值。
 
 **失败时：** 配置、身份有误或无法分清信任边界时停住。不要替换成旧环境、关闭就绪检查或扩大应用台账权限。
 
@@ -47,4 +48,4 @@ LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecr
 
 - [BFF 运行时](../../../specs/zh-CN/web-security/bff-runtime-contract.md)、[前端边界](../../../specs/zh-CN/web-security/frontend-foundation-contract.md)、[宿主恢复](../../../specs/zh-CN/platform/host-recovery-contract.md)
 - [限定范围执行](../../../specs/zh-CN/minecraft-gateway/scoped-connection-end-contract.md)、[来源上报](../../../specs/zh-CN/minecraft-gateway/minecraft-network-source-contract.md)、[提供者边界](../../../specs/zh-CN/minecraft-gateway/configured-plugin-entry-contract.md)、[失联策略](../../../specs/zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)
-- [V71 HTTP 契约](../../../specs/zh-CN/api/README.md)、[数据生命周期](../../../specs/zh-CN/engineering/operations-and-data-lifecycle.md)
+- [HTTP 契约](../../../specs/zh-CN/api/README.md)、[数据生命周期](../../../specs/zh-CN/engineering/operations-and-data-lifecycle.md)、[发布库存](../../releases/0.1.0-c2.3.md)

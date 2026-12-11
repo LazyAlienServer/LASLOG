@@ -11,7 +11,11 @@ const normalize = path => path.replaceAll(placeholders, '{}');
 const avatarTransfers = new Map([
   ['GET /api/v1/me/profile/avatar', 'binary-download'],
   ['PUT /api/v1/me/profile/avatar', 'binary-upload'],
+  ['GET /api/v1/me/profile/thumbnail', 'binary-download'],
   ['GET /api/v1/profiles/{principalId}/avatar', 'binary-download'],
+  ['GET /api/v1/profiles/{principalId}/thumbnail', 'binary-download'],
+  ['GET /api/v1/polls/{pollId}/ballots/named/people/{principalId}/avatar', 'binary-download'],
+  ['GET /api/v1/works/{workId}/people/{principalId}/avatar', 'binary-download'],
 ]);
 
 function concretePaths(path) {

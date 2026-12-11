@@ -21,3 +21,11 @@ API增加：签发MEMBER_INVITATION可传`serverEntitlements:[{serverId,expiresA
 ## 执行证据——2026-10-20
 
 已执行验证与局限见[阶段实现记录](../implementation/servers/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
+
+## 阶段一附件激活（ADR-0039）
+
+[人员身份契约](../platform/people-directory-and-handle-contract.md)不把初始化缺项作为合法成员关系建立的阻断条件，也不允许待初始化者获授附带服务器权益。已就绪接受者维持上文原子兑换路径；既有权益及 Minecraft 准入不改。
+
+PENDING 保存原逐服 `serverId/rulesId/rulesVersion/serverRevision`，不是规则接受或白名单。初始化独立提交后，后端重核封存项、接收者当前成员资格、服务器状态、封禁和待审冲突，匹配才自动整组授予。仅向本人请求已失配项的当前精确版本；在预期回执版本下合并仍有效的原同意与新确认，原子保存完整向量再重试，不需原 bearer、第二个名额或常规领取。暂时不可授不等于永久撤销，不影响资料就绪。
+
+链接自然到期／耗尽只阻止新兑换；延后整组须在最早非空权益截止前激活，全部为空则无时间上界，不加 TTL。每个已生效权益仍按其封存绝对期限和现行所属域限制使用；明确撤销可在链接已过期／耗尽时关闭待激活组，不追缴已授来源。正常签发人离任、会话变化或原理由按保留规则擦除不使封存授权失效；安全终止须有精确持久事实，见[后端设计](../platform/people-backend-design.md#三只时钟撤销与权威证据)。不改 Minecraft 准入。

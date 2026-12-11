@@ -16,6 +16,7 @@
 | [平台准入与基础邀请](platform/entry-invitation-contract.md) | 平台准入与显式兑换邀请 |
 | [限定范围邀请](platform/scoped-invitation-contract.md) | 密封的限域访客邀请及兑换 |
 | [档案、头像与成员联系方式](platform/profile-contract.md) | LASLOG 持有的档案字段及展示边界 |
+| [人员身份、目录与资料披露](platform/people-directory-and-handle-contract.md) · [后端设计](platform/people-backend-design.md) | 必要 `@handle`、统一初始化、三类查询与披露边界 |
 | [平台管理员治理](platform/administrator-governance-contract.md) | 常规平台管理员任命与撤销 |
 | [主机恢复](platform/host-recovery-contract.md) | 主机确认的初始化与受限恢复 |
 | [平台访问治理](platform/access-governance-contract.md) | 平台暂停、成员移除与责任清理 |
@@ -34,6 +35,7 @@
 | [安全状态](web-security/security-state-contract.md) | 本地浏览器会话与令牌保管 |
 | [前端基础](web-security/frontend-foundation-contract.md) | 静态前端、代理接入与注册约束 |
 | [BFF 运行时](web-security/bff-runtime-contract.md) | BFF 分发、配置、路由、CSRF 和后台作业 |
+| [C2 独立浏览器会话](web-security/independent-browser-session-contract.md) | 活动、双截止、状态撤销与业务权限边界 |
 | [密码证据](web-security/password-evidence-contract.md) | 绑定发起登录的近期密码证据 |
 | [SSO 安全屏障](web-security/sso-security-fence-contract.md) | 状态观察、失效和登录／回调屏障 |
 | [SSO 对账](web-security/sso-reconciliation-contract.md) | 有界查询调度与非活跃主体对账 |

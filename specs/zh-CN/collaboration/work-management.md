@@ -129,3 +129,8 @@ purge先为全部UNUSED/DELETING等库存持久化无FK的storeId/fileId/期望s
 | images.header-max-bytes | 262144有界头前缀 |
 | storage.verification-mode | 普通SIZE，隔离恢复显式FULL |
 
+
+## 阶段一人员摘要与头像（ADR-0039）
+
+- [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 与[人员身份契约](../platform/people-directory-and-handle-contract.md)确认：作品署名（`GET /api/v1/works/{workId}/attributions`）、个人作品归属展示与该作品署名候选（`GET /api/v1/works/{workId}/attribution-targets`）复用业务人员摘要 `principalId`、`handle`、`displayName`、`hasAvatar`，不含 `bio`、QQ 或 SSO 状态；可信删除仅留安全占位，不建设通用摘要 API。新增署名资格的候选与提交均须核验目标已初始化；原有署名的授权读取、撤销和历史关系不加此目标前提。
+- 获授 `work.read` 或 `project.content.read` 且通过作品／项目访客准入的访客，只能随已授权作品响应读取必要摘要。`GET /api/v1/works/{workId}/people/{principalId}/avatar` 在同一授权快照验证当前作品读权与该人员关联后，仅返回 64×64 缩略图。不使用无作用域头像直读，不改变既有作品所有者访客准入规则。

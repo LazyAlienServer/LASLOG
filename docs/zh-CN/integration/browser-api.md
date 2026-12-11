@@ -11,6 +11,7 @@
 3. 按确切方法读取响应：常规业务 JSON 成功为 `{requestId,data}`；强 ETag 响应包装省略响应体中的 `requestId`；部分响应（网关详情、三个身份引导响应）无包装。用 `X-Request-Id` 关联。联系信息、完整来源地址、会话凭据、验证链接片段及秘密不可进入日志、URL 或客户端存储。
 4. 对带版本写操作，先查看确切资源。原样传递不透明游标、原筛选与同页大小、十进制字符串版本；如要求强 ETag，则发送确切标签。缺前置条件为 428，陈旧标签 412，单纯请求体版本冲突可能为 409。近期密码是同一次发起的 LASLOG 登录内真实 SSO 密码证明，距认证时刻最多 15 分钟，不授业务权限。本人连接结束无额外密码要求，平台／服管断开、关系解绑和网关凭据操作按各自门槛。
 5. 确认并只提交一次。结果未知时，只能按所属操作查询有权读取的确切结果，或依据声明，用原幂等键调用 `/by-key`。CSRF、鉴权、版本、密码失败后不自动重放。新键不是重试；一次性秘密不会重放。游戏处置见[连接状态指南](../gateway/manage-game-connections.md)：HTTP 200 也可能仍待执行。
+6. 人员契约切换时，不发送 `redeem.qq`（包括 `null`）；使用本人资料初始化接口补缺项。`403 PROFILE_INITIALIZATION_REQUIRED` 指向初始化，不表示退出登录。只在本人回执中查看附件结果；`PENDING` 不是已授权益。社区详情 selector 接受本地 UUID 或当前 `@handle`；社区头像使用 UUID，访客必须读取已授权资源下的作用域缩略图。参见[人员领域契约](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
 
 **成功：** 已配置的同源入口返回预期结构，调用者只能查看当前有权访问的对象。**失败时：** 按 HTTP 状态与公开 `error.code` 分支；区分 401 登录、403 权限或来源／证明、412 重读对象、503 依赖。不要解析错误文案、绕过 404 披露边界或放宽权限以通过测试。
 
@@ -20,7 +21,7 @@
 | --- | --- |
 | 七条身份路由（登录、OAuth 跳转／回调、登出后、本站／全局退出、近期密码） | 按声明使用浏览器导航或表单，不按普通 JSON fetch 处理。 |
 | 十三条附件路由 | 上传原始 `application/octet-stream`，不走 multipart/base64 JSON；仅有权客户端可下载。见[作品](../collaboration/publish-works.md)、[公告](../collaboration/publish-announcements.md)、[投票](../collaboration/run-polls.md)。只在路由索引中。 |
-| 私有资料 PNG | 三条头像路由是 OpenAPI 二进制附录；上传原始字节、读取私有 PNG，编辑使用资料的通用强 ETag。见[个人资料任务](../account/profile-and-notifications.md)。 |
+| 私有资料 PNG | 本人和社区头像／缩略图，以及作品和具名投票的作用域缩略图，均在 OpenAPI 标记二进制传输；上传用原始字节及本人资料强 ETag。见[个人资料任务](../account/profile-and-notifications.md)。 |
 | 审计 CSV | 使用明确授权的导出操作，错误可为 JSON。不要缓存或当调查导出。 |
 | 机器 API 与内部入口 | 二十条网关机器路由使用独立凭据和 HTTP 长轮询而非 SSE，签名登出和两个健康探针属于内部／探针传输。见[网关接入](gateway-api.md)和[运行手册](../operations/runbook.md)。 |
 
@@ -38,6 +39,6 @@ npm --prefix tools/api-contract run types -- /path/to/new/laslog-v71.d.ts
 
 ## 相关契约
 
-- [V71 HTTP 契约](../../../specs/zh-CN/api/README.md)、[OpenAPI](../../../specs/api/openapi-v71.json)、[完整路由索引](../../../specs/api/controller-routes-v71.json)
+- [HTTP 契约](../../../specs/zh-CN/api/README.md)、[OpenAPI](../../../specs/api/openapi-v71.json)、[完整路由索引](../../../specs/api/controller-routes-v71.json)
 - [通用 API 约定](../../../specs/zh-CN/api/common-api-contract.md)
 - [BFF 路由与 CSRF](../../../specs/zh-CN/web-security/bff-runtime-contract.md#3-路由与-csrf)、[近期密码](../../../specs/zh-CN/web-security/password-evidence-contract.md)、[资料隐私](../../../specs/zh-CN/platform/profile-contract.md)、[审计](../../../specs/zh-CN/platform/retention-audit-export-contract.md)

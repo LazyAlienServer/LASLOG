@@ -45,6 +45,7 @@
 
 ## 浏览器架构、业务留存与网关
 
+- [ADR-0039：人员身份初始化、目录查询与本地资料披露](0039-laslog-people-directory-handles-and-local-profile-disclosure.md)：必要 `@handle`、统一初始化门禁、三类查询、分轨 QQ 披露及双规格头像。
 - [ADR-0038：发现网关端点并绑定业务服务器](0038-discover-gateway-endpoints-and-bind-business-servers.md)：自动上报 Velocity 端点并显式绑定业务服务器，替代插件端手工业务 UUID 映射。
 - [ADR-0037：LASLOG 失联时保留既有游戏连接](0037-preserve-established-gameplay-during-laslog-outages.md)：拒绝依赖当前权限的新入服和转服；待执行不等于成功，失联期间不承诺有限的物理撤权时限。
 - [ADR-0036：通过持久网关指令执行游戏权限收紧](0036-deliver-game-reductions-through-durable-gateway-commands.md)：网关长轮询领取并执行确切归属的命令，送达本身不是执行回执，不放宽 ADR-0006。

@@ -6,6 +6,8 @@
 
 后续[W06-B](sso-reconciliation-contract.md)已按用户定100/1000/24h目标实现本地browser/knownsubject周期执行。下文A总数与local调度未完表述保留历史切片边界；当前449/384PG+6Linux及live/game门槛见B。
 
+本文的查询新鲜度和排序契约仍适用于 legacy 及要求当前资格的操作。普通独立浏览器会话使用 [C2 正式流和登录屏障](independent-browser-session-contract.md)，不在每次请求刷新 AT/RT 或重新进行 `service-access` 观察；查询证据不能擅自推进正式流游标或开启新 epoch。
+
 ## 本地范围
 
 已认证并提交的DENIED观测结束精确`(issuer,subject)`的全部本地登录，不仅发起查询的浏览器。可逆拒绝保留profile/member/role/visitorgrant；ALLOWED恢复仅允许新登录，不恢复旧login/token/password/recovery。PRINCIPAL_NOT_FOUND是拒绝，不是永久删除证据。ACCOUNT_DELETED仍由现有high-watermark终态保护；完整数据删除/独立抑制归W17及所属lifecycle。

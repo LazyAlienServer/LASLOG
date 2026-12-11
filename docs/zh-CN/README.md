@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-按任务选择指南。指南区分当前 V71 源码树中可见页面、仅有接口以及可选配置。路由不是权限，历史验证不代表生产部署。
+按任务选择指南。指南区分用户页面、仅有接口及可选配置。路由不是权限，源码集成不代表生产部署。
 
 | 主题 | 任务 |
 | --- | --- |
@@ -21,10 +21,11 @@
 | 运维 | [配置后端及排查故障](operations/runbook.md) |
 |  | [配置进程外监控与告警](operations/monitoring.md) |
 |  | [配置删除台账并恢复 LASLOG](operations/recovery.md) |
+|  | [部署与恢复 C2 独立浏览器登录](operations/independent-browser-sessions.md) |
 | 接入 | [接入浏览器客户端](integration/browser-api.md) |
 |  | [接入 Minecraft 网关](integration/gateway-api.md) |
 
 ## 相关契约
 
 - [领域规范和架构决策](../../specs/zh-CN/README.md)、[权限矩阵](../../specs/zh-CN/platform/permission-matrix.md)
-- [V71 HTTP 契约](../../specs/zh-CN/api/README.md)、[V1 范围](../../specs/zh-CN/engineering/v1-scope.md)
+- [HTTP 契约](../../specs/zh-CN/api/README.md)、[V1 范围](../../specs/zh-CN/engineering/v1-scope.md)、[0.1.0-c2.3 发布库存](../releases/0.1.0-c2.3.md)

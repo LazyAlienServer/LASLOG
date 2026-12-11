@@ -10,6 +10,11 @@ Wrong UTC can delay or advance time-only expiry and irreversible scheduled work.
 
 Stop the old writer before migrating. Old artifacts cannot publish SSO observations on the new schema; do not roll back the binary alone or restore pre-migration security data to reopen traffic.
 
+## C2 and release inventory
+
+- [Release inventory / 发布记录](releases/0.1.0-c2.3.md)
+- C2 deployment and recovery: [English](operations/independent-browser-sessions.md) · [中文](zh-CN/operations/independent-browser-sessions.md)
+
 ## 相关契约
 
-- [契约规范](../specs/README.md)、[权限矩阵](../specs/zh-CN/platform/permission-matrix.md)、[V71 HTTP 契约](../specs/zh-CN/api/README.md)。
+- [契约规范](../specs/README.md)、[权限矩阵](../specs/zh-CN/platform/permission-matrix.md)、[HTTP 契约](../specs/zh-CN/api/README.md)。

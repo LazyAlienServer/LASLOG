@@ -68,3 +68,8 @@ typed decoder仅保human allowlist，不把device／IP原始或masked source／n
 固定Node24.15.0／Yarn4.12.0：**191单测**（原186＋5 decoder边界）、lint／Stylelint／类型、24路由静态生成通过。**41相关browser**（12新连接／picker＋29原权益／server／workspace）最终零failure／error／skip／retry。覆盖ENDED＋UNKNOWN、丢机器extras、pending期限文案、scope swap、404／403／503、明确成功续页、tamper不自动restart、迟到换服、archived历史、选择／重选清consent而不自动inspect／grant、nullable／escaped name、picker失权、375px大字／reduced-motion／键盘／横屏。
 
 生成`/me/access`及`/manage/servers`经实际隔离HTTP／static fixture、无browser API interception，读取self／detail／scope历史／purpose picker，再仅原明确target GET；**所观测business请求全为GET**，无page error，mobile／static截图已观察。最初缺utility红suite保留；不将fixture当backend／cursor签名／跨主体SQL／native证据。backend实现后追加实际API／PG／current authority／cursor／retention验收；shared status／matrix／catalog／migration由owner统筹。既有Windows Nitro cache-driver warning保留未变。
+
+## 阶段一人员候选查询（ADR-0039）
+
+- [人员身份契约](../platform/people-directory-and-handle-contract.md)将选定 ACTIVE 服务器的 `GET /api/v1/servers/{serverId}/entitlements/targets` 纳入业务候选人查询。在当前服务器直接授权候选范围内先限制目标已初始化，再按 `@handle` 与 `displayName` 查询和受保护游标分页，返回业务摘要（未设昵称显示 `@handle`，不以内部 UUID 当显示名）。保留后续 `GET /api/v1/servers/{serverId}/entitlements/targets/{principalId}` 的明确目标检查及提交独立 `Eligibility`；不得把关联历史、撤权或治理目标按初始化状态一并过滤。
+- 阶段一不改变 `MinecraftBrowserConfirmation`、所有 Minecraft 身份绑定（含新增绑定及本人释放／解绑）、`GatewayAdmissionService`、网关执行、已建立游戏连接及本人连接安全机制。待初始化不导致既有绑定、白名单来源、入服或在线安全机制新增门槛；本节的目标规则仅用于获授新增或扩大的业务白名单资格，不是游戏准入检查。

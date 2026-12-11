@@ -34,3 +34,9 @@ W05 suspension/demotion/cleanup/profile/scopedvisitor/通知投递另完，不�
 ## W07-O 保留后续
 
 [W07-O](retention-audit-export-contract.md) V35受控删除到期自由理由，永久最小`platform_administrator_changes`保留；当前权限profile／gate／last-usable事实不变，人类普通UPDATE／DELETE仍拒。本文更早purge待完为历史，综合822 JVM／SDK／BFF／host及145unit+145browser已验，其他owner生产保留独立。
+
+## 阶段一治理门禁（ADR-0039）
+
+- [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 与[人员身份、目录与资料披露契约](people-directory-and-handle-contract.md)确认：社区目录和成员视角的单人详情可向已初始化的合资格正式成员披露本地有效的普通平台管理员任命。目标须符合社区本地可见条件（已初始化、未暂停、未终态抑制），且仍为正式成员并持有有效任命。仅有 SSO 临时冻结或删除待定不改变标签；不展示 `Recovery Administrator` 或服务器／项目管理员标签。
+- 该标签仅表达熟人社区中的本地治理身份，不代表实时可用权限，也不向普通成员开放 `GET /api/v1/admin/administrators` 的治理元数据（`issuer`、`subject`、`usable`、任免记录、权限明细或审计）。
+- **普通治理操作与 `usable` 分开判定**：普通平台管理员须先经本人路径完成初始化，再调用普通治理查询、任免、暂停、降级等接口；`SYSTEM_ROLE` 不整体豁免。新任命或扩大资格的目标须已初始化；查询、撤销或既有关系处置不要求目标已初始化。最后一名可用管理员的 `usable` 仍是 `active && member && !suspended && !terminal && SSO ALLOWED`，不得加入初始化状态或以资料域 `profile_is_suppressed` 替代原 `terminal`。保留各操作原 SSO 核验、版本／影响摘要、近期密码与独占平台门闩。未初始化但可用的管理员能够先自助补齐资料；初始化冲突或失败不能误触发主机恢复，也不阻断按原规则授权的 `BOOTSTRAP`／`RECOVERY`。

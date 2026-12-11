@@ -19,9 +19,9 @@
 
 ## 1. T06 当前分发与显式配置门槛
 
-T06 清洁切换后，默认 `bootJar`／`bootRun` 组合现有 core、`src/ssoAdapters`、`src/ssoRuntime` 与固定外部 SSO SDK；BFF、业务 API 和安全作业属于同一 LASLOG 进程，不是另一个 BFF 服务。可执行应用为 `laslog-server-0.1.0-SNAPSHOT.jar`；普通 `jar` 为不可替代网站应用的 `laslog-server-0.1.0-SNAPSHOT-core.jar`。独立非 Web 主机工具仍为 `laslog-server-0.1.0-SNAPSHOT-host-tool.jar`，不含 SSO starter、OAuth2 库或 BFF runtime。
+默认 `bootJar`／`bootRun` 组合 core、`src/ssoAdapters`、`src/ssoRuntime` 与固定外部 SSO SDK；BFF、业务 API 和安全作业属于同一 LASLOG 进程。可执行应用、不可替代站点应用的 `-core.jar`、独立非 Web `-host-tool.jar` 的版本见[发布库存](../../../docs/releases/0.1.0-c2.3.md)。主机工具不含 SSO starter、OAuth2 库或 BFF runtime。
 
-不再支持 `lasSsoBffRuntime` 构建属性、`-bff` classifier、`gradle-bff.lockfile` 或兄弟 SSO source-build／composite 模式；统一使用 `gradle.lockfile`。当前固定 SDK 为 `0.1.0-rc.2`，SHA-256 `8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0`，既有依赖版本对齐不变；外部已评审仓库通过 `lasSsoArtifactRepository` 提供，`lasSsoPomOnly=true` 仅选择元数据解析方式，不选择另一运行包。下文 W04-A 的开发版 SDK 记录为历史证据。
+只使用 `gradle.lockfile` 与配对发布的 `0.1.0-c2.3` starter。`lasSsoArtifactRepository` 指向外部已评审仓库，`lasSsoPomOnly=true` 只选择元数据解析方式；不支持 `-bff` classifier、替代 lockfile 或兄弟项目 source-build。独立模式及保留策略见 [C2 契约](independent-browser-session-contract.md)。
 
 `bootJar`／`bootRun` 均依赖 `verifySsoStarterDependency`，该任务核验公开 API 编译、固定制品字节，以及实际应用分发与独立 core 两个依赖图上经评审的 Boot／Security／Framework／Tomcat／Jackson／Log4j 版本对齐。使用已评审的外部 `sdk/maven` 制品，不使用重建的兄弟项目或变动中的 HEAD。
 
@@ -101,7 +101,7 @@ T21 same-complete-facts protected-query修复不改上述公开route／shape；�
 .\gradlew.bat bootJar hostToolJar --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
 ```
 
-运行应用使用 `java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional-location=file:/absolute/path/to/reviewed-application.properties`；`bootRun` 使用相同外部配置与默认完整应用 classpath。启动 host 工具时只运行独立 `-host-tool.jar` 并提供受保护 host 配置；不启动网站、会话保管或 Flyway，也不改变已有 BFF 浏览器会话。
+运行 `java -jar build/libs/laslog-server-0.1.0-c2.3.jar --spring.config.additional-location=file:/absolute/path/to/reviewed-application.properties`；`bootRun` 使用相同外部配置与完整 classpath。主机工具只运行独立 `-host-tool.jar`，不启动网站、会话保管或 Flyway，也不改变既有 BFF 浏览器登录。
 
 ## 5. 下一切片与真实验收
 

@@ -123,3 +123,9 @@ V34／[W07-N](../servers/server-deletion-contract.md)在业务入站激活前要
 - `SERVER_VISITOR`：仅针对明确选择的服务器获得申请/访问资格。
 
 预设只是创建辅助，不是角色。链接存储不可变能力快照；后续预设变化不影响已存在链接或分配；兑换后的逐项调整都产生明确历史。
+
+## 阶段一修订（ADR-0039）
+
+- [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 与[人员身份、目录与资料披露契约](people-directory-and-handle-contract.md)确立必要唯一站内标识 `@handle` 与统一人员初始化：正式成员要有有效 QQ，访客选填；昵称 `displayName` 选填且可清空，未设时显示 `@handle`；头像与简介选填。
+- **入站关系与业务就绪分开**：邀请兑换与 `BOOTSTRAP`／`RECOVERY` 继续按原授权建立平台主体与关系。QQ 采集收口至人员初始化；[兑换接口](entry-invitation-contract.md)严格拒绝旧 `qq`（含 `null`）。访客升级保留 `@handle`、昵称、有效 QQ 与原业务关系，只补缺项；中断后凭当前本人身份继续，无须重新兑换。待初始化不撤销存量关系或授权，也不得启用新附加邀请资格。
+- **非终态与终态生命周期**：成员降级为访客（`DEMOTE`）与平台访问暂停（`SUSPEND`）均保留当前及历史 `@handle` 归属锁定，不因未初始化而改变关系；仅在主体命中人员资料终态抑制（`profile_is_suppressed`）时彻底擦除资料、`@handle`、双尺寸头像与 QQ，且该终态判定不未经审查扩大至其他领域。

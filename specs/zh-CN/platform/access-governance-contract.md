@@ -32,3 +32,11 @@ profile/scopedvisitor/futurecompletecleanup/game/richnotify-retention/真实SSO-
 ## 已执行证据——2026-10-13
 
 已执行验证与局限见[阶段实现记录](../implementation/platform/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
+
+## 阶段一人员披露（ADR-0039）
+
+- [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 与[人员身份、目录与资料披露契约](people-directory-and-handle-contract.md)确认以下联动：普通管理员调用者须已初始化；原有 `SUSPEND`／`RESTORE_ACCESS`／`DEMOTE` 的实时最后可用管理员保护、近期密码、`expectedRevision`、`expectedImpactDigest`、参与者原子清理与独占平台门闩不变。目标初始化状态不参与 `usable` 判定，也不阻挡访问限制处置；解除暂停不等于新增成员或授予资格。
+  - `SUSPEND` 提交后，目标在社区目录、单人详情与社区头像入口立即隐藏（直读 404），不展示管理员标签或 QQ，但保留当前及历史 `@handle` 归属。符合原成员联络权限的已初始化普通管理员仍可按特殊查阅流程（`platform.membership.manage`、近期密码、理由、确认、审计）读取该非终态成员已登记的 QQ。
+  - `RESTORE_ACCESS` 提交后，若目标已完成初始化且未命中资料终态抑制，其社区目录与个人详细资料可见性恢复；本地平台管理员标签仅在其仍为成员且持有有效管理员任命时恢复。
+  - `DEMOTE` 原子撤销平台管理员与成员身份后，本地平台管理员标签立即移除。仍符合社区可见条件的主体显示为访客并保留当前与历史 `@handle` 锁定；保留的 QQ 不向普通成员披露，特殊成员联络接口不向非成员扩张。
+  - **治理查询与目标**：已初始化并持有对应权限的普通管理员（排除 `Recovery Administrator`）可检索同 `issuer` 下正常、已暂停及待初始化的非终态本地主体（保留精确 `principalId` 排障兜底）。批量不返回 QQ 或逐目标查 SSO；高权限单目标路径按原权限获取必要信息。待初始化主体仍可作为处置目标，写入继续使用不可变 `principalId` 和既有并发／影响校验。

@@ -39,3 +39,11 @@ resource拒绝将missing/inaccessible/closed/unmatched统一RESOURCE_ACCESS_NOT_
 ## 已执行证据——2026-10-14
 
 已执行验证与局限见[阶段实现记录](../implementation/platform/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
+
+## 阶段一人员查询与就绪条件（ADR-0039）
+
+- [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 与[人员身份、目录与资料披露契约](people-directory-and-handle-contract.md)确立三类人员查询入口与人员初始化门禁时，沿用既有六类权限来源、精确能力键与轻量化判定架构，**不建设三套独立策略服务或复杂通用策略引擎**：
+  - 社区人员查询（社区目录与单人详细资料）归属 `MEMBERSHIP`／`PLATFORM` 平台成员能力（不可授访客、不可委派），**不复用**对访客开放的 `BASELINE` 能力 `profile.self.read`，也**不以**社区查询冒充 `platform.content.read` 已全域实现。
+  - 平台治理查询归属既有普通平台管理员 `SYSTEM_ROLE`／`PLATFORM` 路径，要求调用者已初始化且持有对应权限，目标包含正常、已暂停与待初始化主体，不向 `Recovery Administrator` 开放。
+  - 业务候选人查询沿用所属业务既有能力和权威作用域；新增或扩大资格须查目标已初始化，并在提交时重查，不以候选命中代替 `Eligibility`。治理检索、撤权、历史引用及既有关系管理不加该目标前置条件。业务人员摘要只作内部共享投影，不新增通用能力键或独立摘要 API。
+  - 阶段一集中按**操作**定义初始化前置条件及豁免，不按 HTTP 方法、`SYSTEM_ROLE` 或各模块 `handle` 非空判断分散放行；权限解释可报告判定事实，不能充当授权。本人基础自助、解除既有关系的操作和必要本人前置读取、主机恢复及 Minecraft 原有安全路径按[权限矩阵](permission-matrix.md)与所属契约保留原检查；不改变既有权限来源或最后可用管理员的 `usable` 判定。

@@ -34,3 +34,9 @@ GET `/api/v1/admin/sso-reconciliation/status`须currentSSO/login/epoch及platfor
 ## 已执行证据——2026-10-13
 
 已执行验证与局限见[阶段实现记录](../implementation/web-security/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
+
+## 人员资料与独立会话边界
+
+- [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md)确认社区人员查询、头像、业务摘要与特殊治理成员 QQ 查阅不再逐目标实时查询 SSO `service-access`。生产开放前仍须验证对账实际可用，覆盖非活跃、待初始化及已暂停主体，发现可信 `ACCOUNT_DELETED`，驱动资料、`@handle`、双尺寸头像与 QQ 的幂等擦除。
+- 非活跃来源在去重及分页前排除资料终态抑制对象，避免持续占用 `maxKnown = 1000`；不替换其他域的终态判断或活跃来源谓词。
+- 在线 Minecraft 连接维持独立的 60 秒对账边界。普通独立登录与状态撤销见 [C2 会话契约](independent-browser-session-contract.md)；治理和当前 SSO 资格仍走各自契约。
