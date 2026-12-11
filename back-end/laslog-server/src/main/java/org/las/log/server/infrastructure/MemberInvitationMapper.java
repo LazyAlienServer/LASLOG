@@ -10,7 +10,8 @@ public interface MemberInvitationMapper {
     record Snapshot(UUID invitationId,UUID serverId,Instant expiresAt) { }
     record Source(UUID entitlementId,UUID invitationId,UUID principalId,UUID serverId,UUID acceptanceId,UUID rulesId,long rulesVersion,Instant grantedAt) { }
     record Attribution(UUID invitationId,UUID issuerPrincipalId,String reason,UUID rulesId,long rulesVersion,Instant grantedAt){@Override public String toString(){return "MemberInvitationAttribution[REDACTED]";}}
-    Seal seal(@Param("invitation") UUID invitation);
+    record SealFact(UUID issuerPrincipalId,int serverCount) { }
+    SealFact seal(@Param("invitation") UUID invitation);
     int insertSeal(Seal seal);
     List<Snapshot> snapshots(@Param("invitation") UUID invitation);
     int insertSnapshot(Snapshot snapshot);

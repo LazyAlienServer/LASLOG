@@ -10,6 +10,10 @@
         <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="entered_at" javaType="java.time.Instant"/>
             <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/></constructor>
     </resultMap>
+    <resultMap id="profileWithReadiness" type="org.las.log.platform.entry.infrastructure.EntryMapper$ProfileWithReadiness">
+        <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="entered_at" javaType="java.time.Instant"/>
+            <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/><arg column="ready" javaType="_boolean"/></constructor>
+    </resultMap>
     <resultMap id="invitation" type="org.las.log.platform.entry.infrastructure.EntryMapper$Invitation">
         <constructor><idArg column="invitation_id" javaType="java.util.UUID"/><arg column="issuer_principal_id" javaType="java.util.UUID"/>
             <arg column="kind" javaType="java.lang.String"/><arg column="target_principal_id" javaType="java.util.UUID"/>
@@ -26,9 +30,26 @@
         <constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="fingerprint" javaType="java.lang.String"/>
             <arg column="expires_at" javaType="java.time.Instant"/></constructor>
     </resultMap>
+    <resultMap id="deferred" type="org.las.log.platform.entry.infrastructure.EntryMapper$Deferred">
+        <constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="state" javaType="java.lang.String"/><arg column="reason" javaType="java.lang.String"/><arg column="package_digest" javaType="java.lang.String"/>
+            <arg column="activate_before" javaType="java.time.Instant"/><arg column="revision" javaType="_long"/><arg column="next_attempt_at" javaType="java.time.Instant"/>
+            <arg column="attempt_count" javaType="_int"/><arg column="created_at" javaType="java.time.Instant"/><arg column="completed_at" javaType="java.time.Instant"/></constructor>
+    </resultMap>
+    <resultMap id="deferredConsent" type="org.las.log.platform.entry.infrastructure.EntryMapper$DeferredConsent">
+        <constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="server_id" javaType="java.util.UUID"/><arg column="rules_id" javaType="java.util.UUID"/>
+            <arg column="rules_version" javaType="_long"/><arg column="server_revision" javaType="_long"/>
+            <arg column="consented_at" javaType="java.time.Instant"/></constructor>
+    </resultMap>
+    <resultMap id="deferredBacklog" type="org.las.log.platform.entry.infrastructure.EntryMapper$DeferredBacklog">
+        <constructor><arg column="sampled" javaType="_int"/><arg column="retrying" javaType="_int"/>
+            <arg column="oldest" javaType="java.time.Instant"/></constructor>
+    </resultMap>
     <select id="shareGate" resultType="boolean" useCache="false" flushCache="true">
         SELECT singleton FROM laslog.platform_authority_gate WHERE singleton FOR SHARE
     </select>
+    <select id="peopleReady" resultType="boolean" useCache="false">SELECT laslog.people_ready(#{id})</select>
     <select id="exclusiveGate" resultType="boolean" useCache="false" flushCache="true">SELECT singleton FROM laslog.platform_authority_gate WHERE singleton FOR UPDATE</select>
     <update id="pinLoginEpoch">
         UPDATE laslog.local_login_sessions SET service_access_epoch=#{epoch}
@@ -48,6 +69,20 @@
     <select id="profile" resultMap="profile" useCache="false">
         SELECT * FROM laslog.platform_profiles WHERE principal_id=#{id}
     </select>
+    <resultMap id="entryProfile" type="org.las.log.platform.entry.infrastructure.EntryMapper$EntryProfile"><constructor>
+        <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/>
+        <arg column="revision" javaType="_long"/><arg column="has_handle" javaType="_boolean"/>
+        <arg column="has_required_contact" javaType="_boolean"/>
+    </constructor></resultMap>
+    <select id="entryProfile" resultMap="entryProfile" useCache="false">
+        SELECT p.member,p.suspended,p.revision,
+            EXISTS(SELECT FROM laslog.profile_handle_claims h WHERE h.principal_id=p.principal_id AND h.is_current) AS has_handle,
+            CASE WHEN p.member THEN EXISTS(SELECT FROM laslog.profile_contacts q WHERE q.principal_id=p.principal_id)
+                 ELSE true END AS has_required_contact
+        FROM laslog.platform_profiles p WHERE p.principal_id=#{id}
+    </select>
+    <select id="profileWithReadiness" resultMap="profileWithReadiness" useCache="false">SELECT p.principal_id,p.entered_at,p.member,p.suspended,p.revision,laslog.people_ready(p.principal_id) AS ready FROM laslog.platform_profiles p WHERE p.principal_id=#{id}</select>
+    <select id="shareProfile" resultType="boolean" useCache="false" flushCache="true">SELECT EXISTS(SELECT FROM laslog.platform_profiles WHERE principal_id=#{id} FOR SHARE)</select>
     <select id="activeAdministrator" resultType="boolean" useCache="false">
         SELECT EXISTS(SELECT 1 FROM laslog.platform_administrators a JOIN laslog.platform_profiles p USING(principal_id)
             WHERE a.principal_id=#{id} AND a.active AND p.member AND NOT p.suspended)
@@ -59,9 +94,6 @@
         UPDATE laslog.platform_profiles SET member=true,revision=revision+1 WHERE principal_id=#{id} AND NOT member AND NOT suspended
     </update>
     <select id="profileSuppressed" resultType="boolean" useCache="false">SELECT laslog.profile_is_suppressed(#{id})</select>
-    <select id="hasContact" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.profile_contacts WHERE principal_id=#{id})</select>
-    <insert id="saveContact">INSERT INTO laslog.profile_contacts(principal_id,qq) VALUES(#{id},#{qq})
-        ON CONFLICT(principal_id) DO UPDATE SET qq=EXCLUDED.qq</insert>
     <select id="invitation" resultMap="invitation" useCache="false">
         SELECT * FROM laslog.onboarding_invitations WHERE invitation_id=#{id}
     </select>
@@ -82,7 +114,10 @@
         WHERE invitation_id=#{id} AND state='ACTIVE' AND redeemed_count &lt; max_redemptions
     </update>
     <update id="revoke">
-        UPDATE laslog.onboarding_invitations SET state='REVOKED',revoked_at=#{time} WHERE invitation_id=#{id} AND state='ACTIVE'
+        UPDATE laslog.onboarding_invitations SET attachments_revoked_at=#{time},
+            state=CASE WHEN state='ACTIVE' AND expires_at&gt;#{time} THEN 'REVOKED' ELSE state END,
+            revoked_at=CASE WHEN state='ACTIVE' AND expires_at&gt;#{time} THEN #{time} ELSE revoked_at END
+        WHERE invitation_id=#{id} AND state&lt;&gt;'REVOKED' AND attachments_revoked_at IS NULL
     </update>
     <select id="redemption" resultMap="redemption" useCache="false">
         SELECT * FROM laslog.invitation_redemptions WHERE invitation_id=#{invitation} AND principal_id=#{principal}
@@ -115,4 +150,67 @@
         INSERT INTO laslog.platform_notification_outbox(event_id,recipient_id,kind,created_at)
         VALUES(#{event},#{recipient},#{kind},#{time}) ON CONFLICT DO NOTHING
     </insert>
+    <select id="lockDeferred" resultMap="deferred" useCache="false" flushCache="true">
+        SELECT * FROM laslog.invitation_deferred_bundles WHERE invitation_id=#{invitation} AND principal_id=#{principal} FOR UPDATE
+    </select>
+    <insert id="insertDeferred">
+        INSERT INTO laslog.invitation_deferred_bundles(invitation_id,principal_id,state,reason,package_digest,activate_before,revision,next_attempt_at,attempt_count,created_at,completed_at)
+        VALUES(#{invitationId},#{principalId},#{state},#{reason},#{packageDigest},#{activateBefore},#{revision},#{nextAttemptAt},#{attemptCount},#{createdAt},#{completedAt})
+    </insert>
+    <insert id="insertDeferredConsent">
+        INSERT INTO laslog.invitation_deferred_server_consents(invitation_id,principal_id,server_id,rules_id,rules_version,server_revision,consented_at)
+        VALUES(#{invitationId},#{principalId},#{serverId},#{rulesId},#{rulesVersion},#{serverRevision},#{consentedAt})
+    </insert>
+    <select id="deferredConsents" resultMap="deferredConsent" useCache="false">
+        SELECT * FROM laslog.invitation_deferred_server_consents WHERE invitation_id=#{invitation} AND principal_id=#{principal} ORDER BY server_id
+    </select>
+    <select id="dueDeferred" resultMap="deferred" useCache="false">
+        SELECT * FROM laslog.invitation_deferred_bundles WHERE principal_id=#{principal} AND state='PENDING'
+            AND reason NOT IN ('CONSENT_STALE','EVIDENCE_CONFLICT') AND next_attempt_at&lt;=#{time}
+        ORDER BY next_attempt_at,invitation_id LIMIT #{limit}
+    </select>
+    <update id="updateDeferred">
+        UPDATE laslog.invitation_deferred_bundles SET state=#{state},reason=#{reason},revision=revision+1,next_attempt_at=#{next},attempt_count=#{attempt},completed_at=#{completed}
+        WHERE invitation_id=#{invitation} AND principal_id=#{principal} AND state='PENDING' AND revision=#{expected}
+    </update>
+    <update id="updateDeferredConsent">
+        UPDATE laslog.invitation_deferred_server_consents SET rules_id=#{rulesId},rules_version=#{rulesVersion},server_revision=#{serverRevision},consented_at=#{consentedAt}
+        WHERE invitation_id=#{invitationId} AND principal_id=#{principalId} AND server_id=#{serverId}
+    </update>
+    <delete id="deleteDeferredConsents">DELETE FROM laslog.invitation_deferred_server_consents WHERE invitation_id=#{invitation} AND principal_id=#{principal}</delete>
+    <select id="deferredDueExists" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.invitation_deferred_bundles WHERE invitation_id=#{invitation} AND state='PENDING')
+    </select>
+    <select id="deferred" resultMap="deferred" useCache="false">
+        SELECT * FROM laslog.invitation_deferred_bundles WHERE invitation_id=#{invitation} AND principal_id=#{principal}
+    </select>
+    <select id="boundDeferredWait" resultType="string" useCache="false" flushCache="true">
+        SELECT set_config('lock_timeout','400ms',true)
+    </select>
+    <select id="hasInvitationSource" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.invitation_assignment_sources WHERE invitation_id=#{invitation} AND principal_id=#{principal})
+            OR EXISTS(SELECT 1 FROM laslog.member_invitation_entitlements WHERE invitation_id=#{invitation} AND principal_id=#{principal})
+    </select>
+    <select id="explicitlyRevoked" resultType="boolean" useCache="false">
+        SELECT attachments_revoked_at IS NOT NULL FROM laslog.onboarding_invitations WHERE invitation_id=#{id}
+    </select>
+    <select id="closeDeferredBatch" resultType="int" useCache="false" flushCache="true" affectData="true">
+        WITH pending AS (SELECT invitation_id,principal_id FROM laslog.invitation_deferred_bundles WHERE state='PENDING'
+            <choose>
+                <when test="restored">ORDER BY invitation_id,principal_id LIMIT #{limit} FOR UPDATE</when>
+                <otherwise>AND activate_before&lt;=#{time} ORDER BY activate_before,invitation_id,principal_id LIMIT #{limit} FOR UPDATE SKIP LOCKED</otherwise>
+            </choose>),
+        closed AS (UPDATE laslog.invitation_deferred_bundles b SET state='CLOSED',
+            reason=CASE WHEN #{restored} THEN 'RESTORE_UNVERIFIED' ELSE 'DEADLINE' END,revision=revision+1,
+            next_attempt_at=NULL,attempt_count=0,completed_at=#{time} FROM pending p
+            WHERE (b.invitation_id,b.principal_id)=(p.invitation_id,p.principal_id) RETURNING b.invitation_id,b.principal_id),
+        scrubbed AS (DELETE FROM laslog.invitation_deferred_server_consents c USING closed b
+            WHERE (c.invitation_id,c.principal_id)=(b.invitation_id,b.principal_id))
+        SELECT count(*)::integer FROM closed
+    </select>
+    <select id="deferredBacklog" resultMap="deferredBacklog" useCache="false">
+        SELECT count(*)::integer AS sampled,(count(*) FILTER (WHERE reason='RETRY'))::integer AS retrying,min(created_at) AS oldest
+        FROM (SELECT created_at, reason FROM laslog.invitation_deferred_bundles WHERE state='PENDING'
+            ORDER BY created_at, invitation_id, principal_id LIMIT #{limit}) pending
+    </select>
 </mapper>

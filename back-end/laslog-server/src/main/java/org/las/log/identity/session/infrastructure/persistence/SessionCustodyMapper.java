@@ -14,7 +14,13 @@ public interface SessionCustodyMapper {
     record SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
                       String httpSessionDigest, Instant createdAt, Instant idleExpiresAt,
                       Instant absoluteExpiresAt, String state, Instant endedAt, String ssoRegistrationId,
-                      String ssoClientId, boolean persistent) {
+                      String ssoClientId, boolean persistent, String securityEpoch, UUID browserBinding, UUID browserGeneration) {
+        public SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
+                String httpSessionDigest, Instant createdAt, Instant idleExpiresAt, Instant absoluteExpiresAt,
+                String state, Instant endedAt, String ssoRegistrationId, String ssoClientId, boolean persistent) {
+            this(loginId, processGeneration, issuer, subject, ssoSid, httpSessionDigest, createdAt, idleExpiresAt,
+                    absoluteExpiresAt, state, endedAt, ssoRegistrationId, ssoClientId, persistent, null, null, null);
+        }
         public SessionRow(UUID loginId, UUID processGeneration, String issuer, UUID subject, String ssoSid,
                 String httpSessionDigest, Instant createdAt, Instant idleExpiresAt, Instant absoluteExpiresAt,
                 String state, Instant endedAt) {
@@ -61,9 +67,20 @@ public interface SessionCustodyMapper {
     LogoutGuard lockLogoutGuard(LogoutScope scope);
     int revokeLogoutGuard(@Param("scope") LogoutScope scope, @Param("until") Instant until);
     List<SessionRow> lockLogoutSessions(LogoutScope scope);
+    List<SessionRow> lockFormalSessions(@Param("issuer") String issuer, @Param("recipient") String recipient,
+                                      @Param("subject") UUID subject, @Param("sid") String sid);
+    boolean hasIndependentBinding(@Param("binding") UUID binding);
+    boolean hasParticipation(@Param("issuer") String issuer, @Param("recipient") String recipient,
+                             @Param("epoch") String epoch, @Param("sid") String sid);
+    boolean lockIndependentSid(@Param("issuer") String issuer, @Param("recipient") String recipient, @Param("sid") String sid);
+    boolean independentSidRevoked(@Param("issuer") String issuer, @Param("recipient") String recipient,
+                                  @Param("sid") String sid, @Param("now") Instant now);
+    int revokeIndependentSid(@Param("issuer") String issuer, @Param("recipient") String recipient,
+                             @Param("sid") String sid, @Param("until") Instant until);
     int insertSession(SessionRow row);
     int rotateSession(@Param("loginId") UUID loginId, @Param("digest") String digest);
     int touchSession(@Param("loginId") UUID loginId, @Param("idleExpiresAt") Instant idleExpiresAt);
+    Instant renewIndependentSession(@Param("loginId") UUID loginId, @Param("idleExpiresAt") Instant idleExpiresAt);
     int endSession(@Param("loginId") UUID loginId, @Param("endedAt") Instant endedAt);
     int insertClient(ClientRow row);
     ClientRow findClient(@Param("loginId") UUID loginId, @Param("registrationId") String registrationId);

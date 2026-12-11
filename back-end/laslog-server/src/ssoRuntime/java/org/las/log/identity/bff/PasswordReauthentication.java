@@ -25,8 +25,13 @@ public final class PasswordReauthentication {
     private static final String ATTEMPT = "laslog_password_transaction";
     private final CustodyAuthorizedClientRepository clients;
     private final PasswordEvidenceCustody evidence;
+    private final boolean independent;
     public PasswordReauthentication(CustodyAuthorizedClientRepository clients, PasswordEvidenceCustody evidence) {
+        this(clients, evidence, false);
+    }
+    public PasswordReauthentication(CustodyAuthorizedClientRepository clients, PasswordEvidenceCustody evidence, boolean independent) {
         this.clients = clients; this.evidence = evidence;
+        this.independent = independent;
     }
     public void begin(HttpServletRequest request, Authentication authentication, String returnPath) {
         HttpSession session = request.getSession(false);
@@ -74,7 +79,7 @@ public final class PasswordReauthentication {
             var states = request.getParameterValues("state");
             if (transaction.finished || transaction.state == null || states == null || states.length != 1
                     || !transaction.state.equals(states[0]) || transaction.inFlight) throw new SecurityStateException();
-            evidence.requireCallback(clients.currentLogin(transaction.original, request), transaction.attempt.id(), transaction.state);
+            evidence.requireCallback(clients.passwordCallbackLogin(transaction.original, request), transaction.attempt.id(), transaction.state);
             transaction.inFlight = true;
             request.setAttribute(CALLBACK, transaction);
             return true;
@@ -83,9 +88,7 @@ public final class PasswordReauthentication {
     OAuth2AuthenticationToken convert(OAuth2LoginAuthenticationToken verified) {
         var request = currentRequest();
         Transaction transaction = callback(request);
-        if (transaction == null) {
-            return new OAuth2AuthenticationToken(verified.getPrincipal(), verified.getAuthorities(), verified.getClientRegistration().getRegistrationId());
-        }
+        if (transaction == null) return authentication(verified);
         if (!(verified.getPrincipal() instanceof OidcUser user) || !(transaction.original.getPrincipal() instanceof OidcUser original)
                 || !"las-sso".equals(verified.getClientRegistration().getRegistrationId())
                 || !original.getIssuer().equals(user.getIssuer()) || !original.getSubject().equals(user.getSubject())
@@ -111,7 +114,8 @@ public final class PasswordReauthentication {
                 throw new SecurityStateException();
             }
             request.setAttribute(VERIFIED_TIME, Instant.ofEpochSecond(((Number) value).longValue()));
-            return transaction.original; // retain original browser identity and its token custody
+            // The independent SDK checks the freshly signed auth_time and exact participation itself.
+            return independent ? authentication(verified) : transaction.original;
         } catch (java.text.ParseException | java.time.DateTimeException failure) { throw new SecurityStateException(); }
     }
     boolean isCallback(HttpServletRequest request) { return callback(request) != null; }
@@ -136,7 +140,7 @@ public final class PasswordReauthentication {
             var session = request.getSession(false);
             if (session == null || session != transaction.session) throw new SecurityStateException();
             synchronized (session) {
-                var handle = clients.currentLogin(transaction.original, request);
+                var handle = clients.passwordCallbackLogin(transaction.original, request);
                 evidence.fail(handle, transaction.attempt.id());
                 transaction.finished = true;
                 var restored = SecurityContextHolder.createEmptyContext(); restored.setAuthentication(transaction.original);
@@ -158,6 +162,10 @@ public final class PasswordReauthentication {
     public void requireRecent(HttpServletRequest request, Authentication authentication) {
         evidence.requireRecent(clients.currentLogin(authentication, request));
     }
+    private static OAuth2AuthenticationToken authentication(OAuth2LoginAuthenticationToken verified) {
+        return new OAuth2AuthenticationToken(verified.getPrincipal(), verified.getAuthorities(), verified.getClientRegistration().getRegistrationId());
+    }
+
     private static HttpServletRequest currentRequest() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) throw new SecurityStateException();
         return attributes.getRequest();

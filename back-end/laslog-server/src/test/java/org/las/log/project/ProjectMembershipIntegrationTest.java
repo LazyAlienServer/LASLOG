@@ -20,11 +20,21 @@ class ProjectMembershipIntegrationTest extends ProjectReadIntegrationTest {
         assertThatThrownBy(()->commands.respond(reader,invitation.invitationId(),"ACCEPT","0",true,"recipient-accept-once","accept")).isInstanceOf(ApiException.class);
         assertThat(commands.inspect(reader,null,invitation.invitationId()).state()).isEqualTo("PENDING");
         jdbc.sql("UPDATE laslog.platform_profiles SET member=true WHERE principal_id=:u").param("u",readerId).update();
+        jdbc.sql("DELETE FROM laslog.profile_contacts WHERE principal_id=:u").param("u",readerId).update();
+        assertThatThrownBy(()->commands.respond(reader,invitation.invitationId(),"ACCEPT","0",true,"recipient-accept-once","accept"))
+                .isInstanceOfSatisfying(ApiException.class,e->assertThat(e.code()).isEqualTo(ApiErrorCode.PROFILE_INITIALIZATION_REQUIRED));
+        assertThat(commands.inspect(reader,null,invitation.invitationId()).state()).isEqualTo("PENDING");
+        org.las.log.test.PeopleFixtures.ready(jdbc,readerId);
         var accepted=commands.respond(reader,invitation.invitationId(),"ACCEPT","0",true,"recipient-accept-once","accept");
         assertThat(service.authority(reader,project).relationship()).isEqualTo("MEMBER");assertThat(service.authority(reader,project).memberManage()).isFalse();
         assertThat(commands.status(reader,null,"recipient-accept-once").operationId()).isEqualTo(accepted.operationId());
         assertThat(commands.respond(reader,invitation.invitationId(),"ACCEPT","0",true,"recipient-accept-once","lost-response").repeated()).isTrue();
         assertThat(commands.issue(owner,project,readerId,"0","0","\"v0\"",true,"named-invite-once","lost-response").operationId()).isEqualTo(issued.operationId());
+        jdbc.sql("DELETE FROM laslog.profile_contacts WHERE principal_id=:u").param("u",readerId).update();
+        var impact=commands.exitImpact(reader,project);
+        assertThat(impact.projectId()).isEqualTo(project);
+        var leave=commands.leave(reader,project,impact.managementVersion(),impact.ownerSetVersion(),"\"v"+impact.managementVersion()+"\"",true,"recipient-exit-once","exit");
+        assertThat(commands.status(reader,leave.operationId(),null).action()).isEqualTo("MEMBERSHIP_LEFT");
     }
     @Test void managementInspectionDoesNotRevealWhetherInaccessibleInvitationExists(){
         UUID hidden=project("Hidden invitation project","PROJECT_PRIVATE"),foreign=project("Foreign invitation project","PROJECT_PRIVATE");

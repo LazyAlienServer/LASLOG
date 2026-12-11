@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.las.log.identity.c2.FormalStreamStore;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -70,6 +72,45 @@ class SessionTokenCustodyIntegrationTest {
         assertThat(new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("secret-access", "secret-refresh");
         assertThat(jdbc.sql("SELECT http_session_digest FROM laslog.local_login_sessions WHERE login_id=:id")
                 .param("id", first.loginId()).query(String.class).single()).isNotEqualTo("browser-a").hasSize(64);
+    }
+
+    @Test
+    void authenticatedActivityIsThrottledPerLoginAndCheckOnlyDoesNotRenew() {
+        var formal = new java.util.concurrent.atomic.AtomicReference<FormalStreamStore>();
+        var sessions = new SessionTokenCustody(mapper, cipher, transactions,
+                new org.las.log.time.TimeAuthority(clock, System::nanoTime), null, formal::get);
+        sessions.start();
+        var stream = new FormalStreamStore(context.getBean(javax.sql.DataSource.class), sessions);
+        formal.set(stream);
+        var scope = new FormalStreamStore.Scope("https://auth.example", UUID.randomUUID().toString());
+        var initial = stream.initialize(scope, "epoch");
+        stream.observeHead(scope, initial, new FormalStreamStore.Head("epoch", 1, 0));
+        var checkpoint = sessions.captureIndependentLogin(scope.issuer(), scope.recipient());
+        var start = clock.instant();
+        var idle = Duration.ofDays(14);
+        var firstDeadline = start.plus(idle);
+        var subject = UUID.randomUUID();
+        var browserGeneration = UUID.randomUUID();
+        java.util.function.Function<UUID, LocalLoginHandle> signIn = binding -> {
+            var issue = new SessionTokenCustody.IndependentLogin(UUID.randomUUID(), binding, browserGeneration,
+                    scope.issuer(), subject, scope.recipient(), UUID.randomUUID().toString(), "epoch", start,
+                    firstDeadline, start.plus(Duration.ofDays(30)));
+            return sessions.establishIndependent(issue, binding.toString(), "las-sso", false, checkpoint, () -> true).orElseThrow();
+        };
+        var binding = UUID.randomUUID();
+        var active = signIn.apply(binding);
+        var unattended = signIn.apply(UUID.randomUUID());
+        clock.time = start.plusSeconds(300).minusNanos(1_000);
+        assertThat(sessions.admitBrowser(active, binding, browserGeneration, idle)).isEqualTo(firstDeadline);
+        clock.time = start.plusSeconds(300);
+        assertThat(sessions.isActive(unattended)).isTrue();
+        assertThat(sessions.whileIndependentActive(unattended, () -> true)).isTrue();
+        assertThat(sessions.admitBrowser(active, binding, browserGeneration, idle)).isEqualTo(firstDeadline.plusSeconds(300));
+        clock.time = firstDeadline;
+        assertThat(sessions.isActive(unattended)).isFalse();
+        assertThat(sessions.isActive(active)).isTrue();
+        clock.time = firstDeadline.plusSeconds(300);
+        assertThat(sessions.admitBrowser(active, binding, browserGeneration, idle)).isNull();
     }
 
     @Test

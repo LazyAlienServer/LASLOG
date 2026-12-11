@@ -5,30 +5,165 @@
         <idArg column="principal_id" javaType="java.util.UUID"/><arg column="member" javaType="_boolean"/>
         <arg column="display_name" javaType="java.lang.String"/><arg column="bio" javaType="java.lang.String"/>
         <arg column="entered_at" javaType="java.time.Instant"/><arg column="profile_updated_at" javaType="java.time.Instant"/>
-        <arg column="revision" javaType="_long"/>
+        <arg column="revision" javaType="_long"/><arg column="handle_changed_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <sql id="ownProfile">SELECT p.principal_id,p.member,p.display_name,p.bio,p.entered_at,p.profile_updated_at,p.revision
+    <resultMap id="directoryRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$DirectoryRow"><constructor>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
+        <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
+        <arg column="administrator" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="governanceRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$GovernanceRow"><constructor>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
+        <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
+        <arg column="administrator" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
+        <arg column="suspended" javaType="_boolean"/><arg column="ready" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="detail" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Detail"><constructor>
+        <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
+        <arg column="display_name" javaType="java.lang.String"/><arg column="bio" javaType="java.lang.String"/>
+        <arg column="member" javaType="_boolean"/><arg column="administrator" javaType="_boolean"/>
+        <arg column="has_avatar" javaType="_boolean"/><arg column="qq" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <sql id="directoryFields">
+        p.principal_id,h.canonical_handle AS handle,p.display_name,p.member,
+        (COALESCE(a.active,false) AND p.member AND NOT p.suspended) AS administrator,
+        EXISTS (SELECT 1 FROM laslog.profile_avatars v WHERE v.principal_id=p.principal_id) AS has_avatar
+    </sql>
+    <sql id="communityTarget">
+        NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
+        AND laslog.people_ready(p.principal_id)
+    </sql>
+    <sql id="directoryFilters">
+        <if test="filter.kind == 'MEMBER'">AND p.member</if>
+        <if test="filter.kind == 'VISITOR'">AND NOT p.member</if>
+        <if test="filter.pattern != null">
+            AND (h.canonical_handle LIKE #{filter.pattern} ESCAPE '!'
+                <if test="!filter.handleOnly">OR lower(p.display_name) LIKE lower(#{filter.pattern}) ESCAPE '!'</if>)
+        </if>
+        <if test="filter.after != null">AND p.principal_id &gt; #{filter.after}</if>
+    </sql>
+    <select id="shareCallerProfile" resultMap="org.las.log.platform.entry.infrastructure.EntryMapper.profile" useCache="false">
+        SELECT principal_id,entered_at,member,suspended,revision FROM laslog.platform_profiles
+        WHERE principal_id=#{id} FOR SHARE
+    </select>
+    <select id="callerReady" resultType="boolean" useCache="false">SELECT laslog.people_ready(#{id})</select>
+    <select id="community" resultMap="directoryRow" useCache="false">
+        SELECT <include refid="directoryFields"/>
+        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+        LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
+        WHERE i.issuer=#{filter.issuer} AND <include refid="communityTarget"/>
+        <include refid="directoryFilters"/>
+        ORDER BY p.principal_id LIMIT #{filter.limit}
+    </select>
+    <select id="communityDetail" resultMap="detail" useCache="false">
+        SELECT <include refid="directoryFields"/>,p.bio,q.qq
+        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+        LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
+        LEFT JOIN laslog.profile_contacts q ON q.principal_id=p.principal_id AND p.member
+        WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>
+        <choose>
+            <when test="id != null">AND p.principal_id=#{id}</when>
+            <otherwise>AND h.issuer=#{issuer} AND h.canonical_handle=#{handle}</otherwise>
+        </choose>
+    </select>
+    <select id="governance" resultMap="governanceRow" useCache="false">
+        SELECT <include refid="directoryFields"/>,p.suspended,laslog.people_ready(p.principal_id) AS ready
+        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+        LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
+        WHERE i.issuer=#{filter.issuer} AND NOT laslog.profile_is_suppressed(p.principal_id)
+        <if test="filter.exactId != null">AND p.principal_id=#{filter.exactId}</if>
+        <choose>
+            <when test="filter.state == 'NORMAL'">AND NOT p.suspended AND laslog.people_ready(p.principal_id)</when>
+            <when test="filter.state == 'SUSPENDED'">AND p.suspended</when>
+            <when test="filter.state == 'PENDING_INITIALIZATION'">AND NOT laslog.people_ready(p.principal_id)</when>
+        </choose>
+        <include refid="directoryFilters"/>
+        ORDER BY p.principal_id LIMIT #{filter.limit}
+    </select>
+    <select id="memberContact" resultType="string" useCache="false">
+        SELECT q.qq FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        JOIN laslog.profile_contacts q USING(principal_id)
+        WHERE i.issuer=#{issuer} AND p.principal_id=#{id} AND p.member AND NOT laslog.profile_is_suppressed(p.principal_id)
+    </select>
+    <sql id="ownProfile">SELECT p.principal_id,p.member,p.display_name,p.bio,p.entered_at,p.profile_updated_at,p.revision,p.handle_changed_at
         FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
         WHERE i.issuer=#{issuer} AND i.subject=#{subject} AND NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)</sql>
-    <select id="own" resultMap="profile" useCache="false"><include refid="ownProfile"/> FOR SHARE OF p</select>
-    <select id="lockOwn" resultMap="profile" useCache="false" flushCache="true"><include refid="ownProfile"/> FOR UPDATE OF p</select>
+    <select id="own" resultMap="profile" useCache="false" timeout="3"><include refid="ownProfile"/> FOR SHARE OF p</select>
+    <select id="lockOwn" resultMap="profile" useCache="false" flushCache="true" timeout="3"><include refid="ownProfile"/> FOR UPDATE OF p</select>
+    <resultMap id="ownDetails" type="org.las.log.platform.profile.infrastructure.ProfileMapper$OwnDetails"><constructor>
+        <arg column="handle" javaType="java.lang.String"/><arg column="qq" javaType="java.lang.String"/>
+        <arg column="has_avatar" javaType="_boolean"/>
+    </constructor></resultMap>
+    <select id="ownDetails" resultMap="ownDetails" useCache="false">
+        SELECT h.canonical_handle AS handle,q.qq,EXISTS(SELECT FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) AS has_avatar
+        FROM laslog.platform_profiles p
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
+        LEFT JOIN laslog.profile_contacts q ON q.principal_id=p.principal_id
+        WHERE p.principal_id=#{id}
+    </select>
     <update id="update">UPDATE laslog.platform_profiles SET display_name=#{displayName,jdbcType=VARCHAR},bio=#{bio,jdbcType=VARCHAR},
         profile_updated_at=#{time},revision=revision+1 WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended</update>
     <select id="suppressed" resultType="boolean" useCache="false">SELECT laslog.profile_is_suppressed(#{id})</select>
-    <select id="target" resultType="org.las.log.platform.profile.infrastructure.ProfileMapper$Target" useCache="false">
-        SELECT p.principal_id AS id,i.issuer,i.subject,p.member FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)
-        WHERE p.principal_id=#{id} AND NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
-    </select>
-    <select id="presentation" resultType="org.las.log.platform.profile.infrastructure.ProfileMapper$Text" useCache="false">
-        SELECT principal_id AS id,display_name AS "displayName",bio FROM laslog.platform_profiles WHERE principal_id=#{id}
-    </select>
     <select id="hasAvatar" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.profile_avatars WHERE principal_id=#{id})</select>
     <resultMap id="avatarBytes" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Avatar">
         <constructor><arg column="png" javaType="_byte[]"/></constructor>
     </resultMap>
-    <select id="avatar" resultMap="avatarBytes" useCache="false">SELECT png FROM laslog.profile_avatars WHERE principal_id=#{id}</select>
-    <insert id="putAvatar">INSERT INTO laslog.profile_avatars(principal_id,png) VALUES(#{id},#{png})
-        ON CONFLICT(principal_id) DO UPDATE SET png=EXCLUDED.png</insert>
+    <select id="avatar" resultMap="avatarBytes" useCache="false" timeout="5">
+        SELECT <choose><when test="thumbnail">a.thumb_png</when><otherwise>a.png</otherwise></choose> AS png
+        FROM laslog.profile_avatars a WHERE a.principal_id=#{id} AND NOT laslog.profile_is_suppressed(a.principal_id)
+        <if test="thumbnail">AND a.thumb_png IS NOT NULL</if>
+    </select>
+    <insert id="putAvatarPair" timeout="5">INSERT INTO laslog.profile_avatars(principal_id,png,thumb_png) VALUES(#{id},#{png},#{thumb})
+        ON CONFLICT(principal_id) DO UPDATE SET png=EXCLUDED.png,thumb_png=EXCLUDED.thumb_png</insert>
+    <resultMap id="avatarSourceRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$AvatarSource">
+        <constructor><arg column="png" javaType="_byte[]"/><arg column="thumb_png" javaType="_byte[]"/><arg column="revision" javaType="_long"/></constructor>
+    </resultMap>
+    <select id="avatarSource" resultMap="avatarSourceRow" useCache="false">
+        SELECT a.png,<choose><when test="missingOnly">NULL::bytea</when><otherwise>a.thumb_png</otherwise></choose> AS thumb_png,p.revision
+        FROM laslog.profile_avatars a JOIN laslog.platform_profiles p USING(principal_id)
+        WHERE a.principal_id=#{id} AND NOT laslog.profile_is_suppressed(a.principal_id)
+        <if test="missingOnly">AND a.thumb_png IS NULL</if></select>
+    <update id="backfillAvatarThumbnail" timeout="5">UPDATE laslog.profile_avatars a SET thumb_png=#{thumb} FROM laslog.platform_profiles p
+        WHERE a.principal_id=#{id} AND p.principal_id=a.principal_id AND p.revision=#{revision} AND a.thumb_png IS NULL
+        AND NOT laslog.profile_is_suppressed(a.principal_id)</update>
+    <select id="avatarIds" resultType="java.util.UUID" useCache="false">
+        SELECT principal_id FROM laslog.profile_avatars
+        <where>
+          <if test="after != null">principal_id &gt; #{after}</if>
+          <if test="missingOnly">AND thumb_png IS NULL AND NOT laslog.profile_is_suppressed(principal_id)</if>
+        </where>
+        ORDER BY principal_id LIMIT #{limit}</select>
+    <select id="lockAvatarProfile" resultType="java.util.UUID" useCache="false">
+        SELECT principal_id FROM laslog.platform_profiles WHERE principal_id=#{id} FOR UPDATE</select>
+    <select id="communityAvatar" resultMap="avatarBytes" useCache="false">
+        SELECT <choose><when test="thumbnail">a.thumb_png</when><otherwise>a.png</otherwise></choose> AS png
+        FROM laslog.profile_avatars a JOIN laslog.platform_profiles p USING(principal_id)
+        JOIN laslog.platform_principals i USING(principal_id)
+        WHERE p.principal_id=#{target} AND i.issuer=#{issuer} AND NOT p.suspended
+          AND NOT laslog.profile_is_suppressed(p.principal_id) AND laslog.people_ready(p.principal_id)
+          <if test="thumbnail">AND a.thumb_png IS NOT NULL</if>
+    </select>
+    <resultMap id="resourceAvatar" type="org.las.log.platform.profile.infrastructure.ProfileMapper$ResourceAvatar">
+        <constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="thumb_png" javaType="_byte[]"/></constructor>
+    </resultMap>
+    <select id="workAttributionAvatar" resultMap="resourceAvatar" useCache="false">
+        SELECT a.principal_id,a.thumb_png FROM laslog.profile_avatars a JOIN laslog.platform_principals i USING(principal_id)
+        WHERE a.principal_id=#{principal} AND i.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(a.principal_id)
+          AND a.thumb_png IS NOT NULL
+          AND EXISTS (SELECT 1 FROM laslog.works w WHERE w.work_id=#{work} AND
+            (w.owner_principal_id=a.principal_id OR EXISTS (SELECT 1 FROM laslog.work_attributions r
+              WHERE r.work_id=w.work_id AND r.principal_id=a.principal_id)))
+    </select>
+    <select id="namedPollAvatar" resultMap="resourceAvatar" useCache="false">
+        SELECT a.principal_id,a.thumb_png FROM laslog.profile_avatars a JOIN laslog.platform_principals i USING(principal_id)
+        WHERE a.principal_id=#{principal} AND i.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(a.principal_id)
+          AND a.thumb_png IS NOT NULL AND EXISTS (
+            SELECT 1 FROM laslog.poll_ballots b JOIN laslog.polls po USING(poll_id)
+            WHERE b.poll_id=#{poll} AND b.principal_id=a.principal_id AND b.state='CURRENT' AND po.privacy='NAMED' AND po.state='CLOSED')
+    </select>
     <delete id="deleteAvatar">DELETE FROM laslog.profile_avatars WHERE principal_id=#{id}</delete>
     <select id="contact" resultType="string" useCache="false">SELECT qq FROM laslog.profile_contacts WHERE principal_id=#{id}</select>
     <insert id="putContact">INSERT INTO laslog.profile_contacts(principal_id,qq) VALUES(#{id},#{qq})
@@ -36,4 +171,28 @@
     <delete id="deleteContact">DELETE FROM laslog.profile_contacts WHERE principal_id=#{id}</delete>
     <update id="touch">UPDATE laslog.platform_profiles SET profile_updated_at=#{time},revision=revision+1
         WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended</update>
+    <update id="claimHandle" timeout="3">
+        INSERT INTO laslog.profile_handle_claims(issuer,canonical_handle,principal_id,is_current)
+        VALUES(#{issuer},#{handle},#{id},true)
+        ON CONFLICT(issuer,canonical_handle) DO UPDATE SET is_current=true
+        WHERE laslog.profile_handle_claims.principal_id=EXCLUDED.principal_id
+    </update>
+    <update id="deactivateCurrentHandle" timeout="3">
+        UPDATE laslog.profile_handle_claims SET is_current=false WHERE principal_id=#{id} AND is_current
+    </update>
+
+    <update id="updateInitialization">
+        UPDATE laslog.platform_profiles
+        <set>
+          profile_updated_at=#{time},revision=revision+1,
+          <if test="setDisplayName">display_name=#{displayName,jdbcType=VARCHAR},</if>
+          <if test="handleChangedAt != null">handle_changed_at=#{handleChangedAt},</if>
+        </set>
+        WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended
+    </update>
+    <update id="updateHandleChange">
+        UPDATE laslog.platform_profiles SET handle_changed_at=#{time},profile_updated_at=#{time},revision=revision+1
+        WHERE principal_id=#{id} AND revision=#{revision} AND NOT suspended
+    </update>
+
 </mapper>

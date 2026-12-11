@@ -155,6 +155,7 @@ public final class TokenRevocationCustody {
             int taskSecrets=mapper.eraseFailedTasks(time,limit);
             int sources=mapper.deleteSources(time,limit); int tasks=mapper.deleteTasks(time,limit);
             int replay=mapper.deleteReplay(time,limit); int guards=mapper.deleteGuards(time,limit);
+            guards += mapper.deleteIndependentGuards(time,limit);
             return Map.of("sourceReceiptsRepaired",repaired,"sourceSecretsErased",sourceSecrets,"taskSecretsErased",taskSecrets,
                     "sourceReceiptsDeleted",sources,"taskReceiptsDeleted",tasks,"replayDeleted",replay,"guardsDeleted",guards);
         }));

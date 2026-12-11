@@ -21,6 +21,7 @@ public final class ServerManagementService {
     public record Managed(boolean platformAdministrator,List<Item> items) { }
     public record Created(UUID serverId,boolean repeated) { }
     public record Role(UUID assignmentId,UUID principalId,String state,Instant expiresAt) { }
+    public record RosterRole(UUID assignmentId,UUID principalId,String state,Instant expiresAt,String kind,String handle,String displayName,boolean hasAvatar) { }
     private record Context(EntryActor actor,Facts caller,boolean platform) { }
     private final ServerMapper mapper;private final EntryMapper entry;private final AuthorizationFactsMapper facts;private final ServerAuthority authority;
     private final ServerAssignmentLifecycle lifecycle;private final SsoAccessObservationService access;private final SessionTokenCustody sessions;
@@ -33,7 +34,24 @@ public final class ServerManagementService {
     public Managed managed(EntryActor actor){return browser(actor,List.of(),false,false,context->{if(!context.caller().member())return new Managed(false,List.of());var rows=mapper.managed(context.caller().id(),context.platform(),now());if(rows.size()>100)unavailable();var items=new ArrayList<Item>();
         for(var row:rows){var role=context.platform()?null:mapper.effective(row.id(),context.caller().id(),now());if(context.platform() || role!=null)items.add(new Item(row.id(),row.name(),Long.toString(row.revision()),context.platform()?"SYSTEM_ROLE":"SCOPED_ASSIGNMENT",role==null?null:role.expiresAt()));}if(items.stream().anyMatch(item->item.assignmentExpiresAt()!=null && !now().isBefore(item.assignmentExpiresAt())))throw new ApiException(ApiErrorCode.STATE_CONFLICT);return new Managed(context.platform(),List.copyOf(items));});}
     public Detail detail(EntryActor actor,UUID id){return browser(actor,List.of(),false,false,context->{var row=readable(context,id,false);var result=view(row);readable(context,id,false);return result;});}
-    public List<Role> roles(EntryActor actor,UUID id){return browser(actor,List.of(),false,false,context->{readable(context,id,false);var rows=mapper.assignments(id);if(rows.size()>100)unavailable();var result=rows.stream().map(role->new Role(role.id(),role.principalId(),role.state().equals("ACTIVE") && role.expiresAt()!=null && !now().isBefore(role.expiresAt())?"EXPIRED":role.state(),role.expiresAt())).toList();readable(context,id,false);return result;});}
+    public List<RosterRole> roles(EntryActor actor,UUID id) {
+        return browser(actor,List.of(),false,false,context->{
+            readable(context,id,false);
+            var rows=mapper.assignments(id);
+            if(rows.size()>100)unavailable();
+            var people=new HashMap<UUID,ServerMapper.Person>();
+            if(!rows.isEmpty())for(var person:mapper.people(rows.stream().map(ServerMapper.Assignment::principalId).distinct().toList()))people.put(person.principalId(),person);
+            Instant at=now();
+            var result=rows.stream().map(role->{
+                var person=people.get(role.principalId());
+                if(person==null)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                String state=role.state().equals("ACTIVE") && role.expiresAt()!=null && !at.isBefore(role.expiresAt())?"EXPIRED":role.state();
+                return new RosterRole(role.id(),role.principalId(),state,role.expiresAt(),person.kind(),person.handle(),person.displayName(),person.hasAvatar());
+            }).toList();
+            readable(context,id,false);
+            return result;
+        });
+    }
     public Created create(EntryActor actor,String name,String summary,boolean confirmed,String key,String requestId){return mutation(actor,null,requestId,()->{
         confirm(confirmed);String normalized=ServerText.text(name,64,true,false),about=ServerText.text(summary,500,false,true);if(key==null || !key.matches("[A-Za-z0-9._:-]{8,128}"))invalid();
         return browser(actor,List.of(),true,true,context->{requirePlatform(context);mapper.lockKey(context.caller().id()+":"+key);String fingerprint=fingerprint(normalized,about);var receipt=mapper.receipt(context.caller().id(),key);
@@ -56,9 +74,10 @@ public final class ServerManagementService {
     public Role assign(EntryActor actor,UUID id,UUID principal,Instant expires,String reason,boolean confirmed,String expected,String requestId){return mutation(actor,id,requestId,()->{
         reason(reason,confirmed);browser(actor,List.of(),false,false,context->{requirePlatform(context);return null;});var target=facts.target(principal);if(target==null || !target.entered() || !issuer.equals(target.issuer()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
         var observed=access.current(target.subject());return browser(actor,List.of(observed),true,true,context->{requirePlatform(context);var row=readable(context,id,true);active(row);version(row,expected);
-            facts.shareProfiles(List.of(principal));var current=facts.target(principal);if(current==null || !current.issuer().equals(target.issuer()) || !current.subject().equals(target.subject()) || !current.member() || current.suspended() || current.terminal() || observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+            facts.shareProfiles(List.of(principal));var current=facts.targetWithReadiness(principal);if(current==null || !current.issuer().equals(target.issuer()) || !current.subject().equals(target.subject()) || !current.member() || current.suspended() || current.terminal() || observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.STATE_CONFLICT);
             lifecycle.expireServer(id);var existing=mapper.effective(id,principal,now());
             if(existing!=null){if(Objects.equals(existing.expiresAt(),precision(expires)))return role(existing);throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
+            org.las.log.authorization.PeopleAdmission.requireTarget(Boolean.TRUE.equals(current.ready()));
             if(mapper.assignments(id).size()>=100)unavailable();Instant time=now();if(expires!=null && !precision(expires).isAfter(time))invalid();var assignment=new ServerMapper.Assignment(BusinessIds.at(time),id,principal,time,precision(expires),"ACTIVE",null);
             require(mapper.insertAssignment(assignment));require(mapper.advance(id,time));lifecycle.record(assignment,"CREATED",reason,actor,requestId);if(expires!=null && !now().isBefore(precision(expires)))throw new ApiException(ApiErrorCode.STATE_CONFLICT);return role(assignment);
         });});}
@@ -72,8 +91,8 @@ public final class ServerManagementService {
         if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);var evidence=new ArrayList<>(extra);evidence.add(observed);
         return access.withCurrentAll(evidence,()->sessions.withCurrentLogin(actor.login(),login->{if(!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
-            java.util.function.Supplier<T> command=()->{if(!(exclusive?entry.exclusiveGate():entry.shareGate()))unavailable();var caller=facts.own(actor.issuer(),actor.subject());if(caller==null || !caller.entered())throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-                if(caller.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);if(caller.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);return work.apply(new Context(actor,caller,caller.member() && caller.administrator()));};
+            java.util.function.Supplier<T> command=()->{if(!(exclusive?entry.exclusiveGate():entry.shareGate()))unavailable();var caller=exclusive?facts.ownWithReadiness(actor.issuer(),actor.subject()):facts.own(actor.issuer(),actor.subject());if(caller==null || !caller.entered())throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                if(caller.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);if(caller.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);if(!exclusive){facts.shareProfiles(List.of(caller.id()));caller=facts.ownWithReadiness(actor.issuer(),actor.subject());}org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));return work.apply(new Context(actor,caller,caller.member() && caller.administrator()));};
             if(!recent)return command.get();try{return passwords.withRecent(actor.login(),command);}catch(SecurityStateException required){throw new ApiException(ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);}
         }));}
     private ServerMapper.Row readable(Context context,UUID id,boolean update){var row=update?mapper.lock(id):mapper.share(id);if(row==null || !context.caller().member())throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);if(!context.platform()){var role=mapper.effective(id,context.caller().id(),now());if(role==null || (role.expiresAt()!=null && !now().isBefore(role.expiresAt())))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);}return row;}

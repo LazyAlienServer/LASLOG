@@ -11,6 +11,7 @@ import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerText;
@@ -23,15 +24,20 @@ public final class ProjectProfileService {
     private record Context(EntryActor actor,Facts caller) { }
     private static final Set<String> INTERVENTIONS=Set.of("VIOLATION","SECURITY_EVENT","OWNER_UNAVAILABLE","DISPUTE","OWNER_REQUEST");
     private final ProjectProfileMapper profiles;private final ProjectMembershipMapper members;private final ProjectMapper projects;
-    private final EntryMapper entry;private final AuthorizationFactsMapper facts;private final SessionTokenCustody sessions;
-    private final SsoAccessObservationService access;private final TimeAuthority time;private final String issuer;
-    public ProjectProfileService(ProjectProfileMapper profiles,ProjectMembershipMapper members,ProjectMapper projects,EntryMapper entry,AuthorizationFactsMapper facts,SessionTokenCustody sessions,SsoAccessObservationService access,TimeAuthority time,String issuer){this.profiles=profiles;this.members=members;this.projects=projects;this.entry=entry;this.facts=facts;this.sessions=sessions;this.access=access;this.time=time;this.issuer=issuer;}
+    private final EntryMapper entry;private final AuthorizationFactsMapper facts;private final BrowserLoginAuthority loginAuthority;
+    private final TimeAuthority time;private final String issuer;
+    public ProjectProfileService(ProjectProfileMapper profiles,ProjectMembershipMapper members,ProjectMapper projects,EntryMapper entry,AuthorizationFactsMapper facts,SessionTokenCustody sessions,SsoAccessObservationService access,TimeAuthority time,String issuer){this.profiles=profiles;this.members=members;this.projects=projects;this.entry=entry;this.facts=facts;this.loginAuthority=new BrowserLoginAuthority(entry,sessions,access,issuer);this.time=time;this.issuer=issuer;}
 
-    public Profile profile(EntryActor actor,UUID project){return browser(actor,false,c->{var row=readable(c,project,platform(c)).project();var value=new Profile(row.projectId(),row.name(),row.summary(),Long.toString(row.managementVersion()));readable(c,project,platform(c));return value;});}
+    public Profile profile(EntryActor actor,UUID project){return loginAuthority.reviewable(actor,(login,deadline,qualified)->authorized(actor,false,deadline,c->{
+        var scope=projects.access(project,c.caller().id(),c.caller().member(),false,now());
+        if((scope==null||!scope.readable())&&platform(c))BrowserLoginAuthority.requireQualification(qualified);
+        var row=readable(c,project,qualified&&platform(c)).project();var value=new Profile(row.projectId(),row.name(),row.summary(),Long.toString(row.managementVersion()));
+        readable(c,project,qualified&&platform(c));return value;
+    }));}
     public ProjectMembershipService.Receipt create(EntryActor actor,String name,String summary,boolean confirmed,String key,String request){
         validKey(key,confirmed);String canonicalName=name(name),canonicalSummary=ServerText.text(summary,500,false,true);
         String fingerprint=hash("PROJECT_CREATE",canonicalName,canonicalSummary,confirmed);
-        return browser(actor,true,c->{
+        return browser(actor,false,c->{
             var prior=replay(c,key,fingerprint);if(prior!=null)return prior;
             creation(c);Instant at=now();UUID project=BusinessIds.at(at);
             require(profiles.create(project,canonicalName,canonicalSummary,at));
@@ -50,7 +56,7 @@ public final class ProjectProfileService {
     private ProjectMembershipService.Receipt change(EntryActor actor,UUID project,String name,String summary,String context,String reason,Guard guard,String match,String key,String request){
         validate(guard,key);String canonicalName=name(name),canonicalSummary=ServerText.text(summary,500,false,true);
         String fingerprint=hash(context==null?"PROJECT_PROFILE_UPDATE":"PROJECT_PROFILE_INTERVENTION",project,canonicalName,canonicalSummary,guard.managementVersion(),guard.ownerSetVersion(),guard.confirmed(),match,context,reason);
-        return browser(actor,true,c->{
+        return browser(actor,context!=null,c->{
             var prior=replay(c,key,fingerprint);if(prior!=null)return prior;
             if(context!=null&&!platform(c))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
             var locked=members.lock(project);if(locked==null)missing();
@@ -70,16 +76,14 @@ public final class ProjectProfileService {
     private ProjectMembershipService.Receipt store(Context c,UUID project,String action,long version,long owners,String key,String fingerprint,Instant at){var row=new ProjectMembershipMapper.Operation(BusinessIds.at(at),c.caller().id(),project,project,action,"SUCCEEDED",version,owners,at,retain(at));require(members.operationInsert(row));require(members.keyInsert(c.caller().id(),key,row.operationId(),fingerprint,at));return receipt(row,false);}
     private ProjectMembershipService.Receipt replay(Context c,String key,String fingerprint){if(!members.keyLock(c.caller().id(),key))unavailable();var saved=members.key(c.caller().id(),key);if(saved==null)return null;if(saved.fingerprint()==null||!now().isBefore(saved.expiresAt())||!saved.fingerprint().equals(fingerprint))throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);time.before(saved.expiresAt());var row=members.operation(saved.operationId(),c.caller().id());if(row==null||!now().isBefore(row.retainUntil()))missing();time.before(row.retainUntil());return receipt(row,true);}
     private static ProjectMembershipService.Receipt receipt(ProjectMembershipMapper.Operation row,boolean repeated){return new ProjectMembershipService.Receipt(row.operationId(),row.projectId(),row.action(),row.targetId(),row.outcome(),row.acceptedAt(),repeated,"INTENT_RECORDED");}
-    private <T>T browser(EntryActor actor,boolean write,Function<Context,T> work){
-        var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer())||!issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();
-        if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-        return access.withCurrent(observed,()->sessions.withCurrentLogin(actor.login(),login->{
-            if(!issuer.equals(login.issuer())||!actor.subject().equals(login.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-            if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
-            if(!(write?entry.exclusiveGate():entry.shareGate()))unavailable();
-            var caller=facts.own(issuer,actor.subject());usable(caller);facts.shareProfiles(List.of(caller.id()));caller=facts.own(issuer,actor.subject());usable(caller);
-            T result=work.apply(new Context(actor,caller));usable(facts.own(issuer,actor.subject()));time.before(observed.validUntil());return result;
-        }));
+    private <T>T browser(EntryActor actor,boolean governance,Function<Context,T> work){
+        return governance?loginAuthority.qualified(actor,(login,deadline)->authorized(actor,true,deadline,work))
+                :loginAuthority.ordinary(actor,(login,deadline)->authorized(actor,true,deadline,work));
+    }
+    private <T>T authorized(EntryActor actor,boolean write,Instant deadline,Function<Context,T> work){
+        if(!(write?entry.exclusiveGate():entry.shareGate()))unavailable();
+        var caller=facts.own(issuer,actor.subject());usable(caller);facts.shareProfiles(List.of(caller.id()));caller=facts.ownWithReadiness(issuer,actor.subject());usable(caller);org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
+        T result=work.apply(new Context(actor,caller));var current=facts.own(issuer,actor.subject());usable(current);time.before(deadline);return result;
     }
     private static String name(String value){if(value!=null&&value.codePoints().anyMatch(cp->cp==0x2028||cp==0x2029))invalid();String canonical=ServerText.text(value,64,true,false);if(canonical.codePoints().allMatch(cp->Character.isWhitespace(cp)||Character.isSpaceChar(cp)))invalid();return canonical;}
     private static void versions(ProjectMapper.Row row,Guard guard,String match){new ResourceVersion(row.managementVersion()).requireIfMatch(match);if(row.managementVersion()!=guard.managementVersion()||row.ownerSetVersion()!=guard.ownerSetVersion())throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);}

@@ -13,6 +13,7 @@ import org.las.log.identity.session.SecurityStateProperties;
 import org.las.log.identity.session.TokenSnapshot;
 import org.las.log.identity.session.TokenSnapshotCipher;
 import org.las.sso.client.LasSsoRevocationTaskSink;
+import org.las.sso.client.LasSsoRevocationSubmission;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -33,7 +34,8 @@ final class AuthorizationResultCustody extends OncePerRequestFilter {
         try { chain.doFilter(request, response); }
         finally {
             var received = current.get(); current.remove();
-            if (received != null && !Boolean.TRUE.equals(request.getAttribute(ACCEPTED))) {
+            if (received != null && !Boolean.TRUE.equals(request.getAttribute(ACCEPTED))
+                    && request.getAttribute(LasSsoRevocationSubmission.REQUEST_ATTRIBUTE) != LasSsoRevocationSubmission.ACCEPTED) {
                 pending.put(received.id, received);
                 repair(received);
             }

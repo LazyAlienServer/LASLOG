@@ -26,6 +26,12 @@ public final class InvitationGrantService {
         require(mapper.seal(invitation));
     }
     public List<View> views(UUID invitation){return snapshots(invitation).stream().map(s->new View(s.capability(),s.scopeType(),s.scopeId(),s.expiresAt())).toList();}
+    public void preflight(EntryActor actor,UUID principal,UUID invitation) {
+        transaction();var rows=snapshots(invitation);
+        if(rows.isEmpty())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        assignments.preflightInvitationCapacity(actor,principal,rows.size());
+        validate(rows.stream().map(s->new InvitationGrant(s.capability(),s.scopeId(),s.expiresAt())).toList());
+    }
     public void recheck(UUID invitation){transaction();validate(snapshots(invitation).stream().map(s->new InvitationGrant(s.capability(),s.scopeId(),s.expiresAt())).toList());}
     public void apply(EntryActor actor,UUID principal,UUID invitation,String requestId){transaction();var rows=snapshots(invitation);if(rows.isEmpty())invalid();
         var grants=rows.stream().map(s->new InvitationGrant(s.capability(),s.scopeId(),s.expiresAt())).toList();validate(grants);

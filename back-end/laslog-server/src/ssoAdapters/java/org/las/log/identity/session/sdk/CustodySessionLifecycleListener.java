@@ -16,10 +16,11 @@ public final class CustodySessionLifecycleListener implements HttpSessionListene
     @Override public void sessionDestroyed(HttpSessionEvent event) {
         try { clients.destroyed(event.getSession()); }
         catch (RuntimeException ignored) { /* latch preserves local refusal; never stop container destruction */ }
-        finally { sdk.sessionDestroyed(event); }
+        finally { if (sdk != null) sdk.sessionDestroyed(event); }
     }
     @Override public void sessionIdChanged(HttpSessionEvent event, String oldSessionId) {
         clients.rotated(event.getSession(), oldSessionId);
+        if (sdk == null) return; // Independent bindings are owned and rotated by custody above.
         try { sdk.sessionIdChanged(event, oldSessionId); }
         catch (RuntimeException exception) {
             // The SDK may have failed before container attribute unbinding completed.

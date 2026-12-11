@@ -4,14 +4,20 @@
     <resultMap id="facts" type="org.las.log.authorization.infrastructure.AuthorizationFactsMapper$Facts"><constructor>
         <arg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/><arg column="subject" javaType="java.util.UUID"/>
         <arg column="terminal" javaType="_boolean"/><arg column="entered" javaType="_boolean"/><arg column="member" javaType="_boolean"/>
-        <arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/><arg column="administrator" javaType="_boolean"/>
-    </constructor></resultMap>
+        <arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/><arg column="administrator" javaType="_boolean"/><arg column="ready" javaType="java.lang.Boolean"/></constructor></resultMap>
     <sql id="fields">i.principal_id,i.issuer,i.subject,i.terminal,p.principal_id IS NOT NULL AS entered,COALESCE(p.member,false) AS member,
         COALESCE(p.suspended,false) AS suspended,COALESCE(p.revision,0) AS revision,COALESCE(a.active,false) AS administrator</sql>
-    <select id="own" resultMap="facts" useCache="false">SELECT <include refid="fields"/> FROM laslog.platform_principals i
+    <sql id="fieldsWithReadiness"><include refid="fields"/>,
+        CASE WHEN p.principal_id IS NULL THEN NULL ELSE laslog.people_ready(i.principal_id) END AS ready</sql>
+    <select id="own" resultMap="facts" useCache="false">SELECT <include refid="fields"/>,NULL::boolean AS ready FROM laslog.platform_principals i
         LEFT JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id)
         WHERE i.issuer=#{issuer} AND i.subject=#{subject}</select>
-    <select id="target" resultMap="facts" useCache="false">SELECT <include refid="fields"/> FROM laslog.platform_principals i
+    <select id="ownWithReadiness" resultMap="facts" useCache="false">SELECT <include refid="fieldsWithReadiness"/> FROM laslog.platform_principals i
+        LEFT JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id)
+        WHERE i.issuer=#{issuer} AND i.subject=#{subject}</select>
+    <select id="target" resultMap="facts" useCache="false">SELECT <include refid="fields"/>,NULL::boolean AS ready FROM laslog.platform_principals i
+        LEFT JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id) WHERE i.principal_id=#{id}</select>
+    <select id="targetWithReadiness" resultMap="facts" useCache="false">SELECT <include refid="fieldsWithReadiness"/> FROM laslog.platform_principals i
         LEFT JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id) WHERE i.principal_id=#{id}</select>
     <select id="shareProfiles" resultType="java.util.UUID" useCache="false" flushCache="true">SELECT principal_id FROM laslog.platform_profiles WHERE principal_id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach> ORDER BY principal_id FOR SHARE</select>

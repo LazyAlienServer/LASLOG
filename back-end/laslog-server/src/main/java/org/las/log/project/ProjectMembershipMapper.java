@@ -9,7 +9,7 @@ public interface ProjectMembershipMapper {
     record Invitation(UUID invitationId,UUID projectId,UUID principalId,UUID issuerId,Instant issuedAt,Instant expiresAt,String state,long revision,Instant endedAt) { }
     record Operation(UUID operationId,UUID actorId,UUID projectId,UUID targetId,String action,String outcome,long managementVersion,long ownerSetVersion,Instant acceptedAt,Instant retainUntil) { }
     record Key(UUID operationId,String fingerprint,Instant expiresAt) { }
-    record Target(UUID principalId,String displayName) { }
+    record Target(UUID principalId,String displayName,String handle,boolean hasAvatar,String kind) { }
     ProjectMapper.Row lock(@Param("id") UUID id);
     ProjectMapper.Row share(@Param("id") UUID id);
     boolean keyLock(@Param("actor") UUID actor,@Param("key") String key);
@@ -28,9 +28,10 @@ public interface ProjectMembershipMapper {
     int advance(@Param("project") UUID project,@Param("at") Instant at);
     int change(@Param("event") UUID event,@Param("project") UUID project,@Param("actor") UUID actor,@Param("action") String action,@Param("target") UUID target,@Param("reason") String reason,@Param("at") Instant at,@Param("until") Instant until);
     List<UUID> owners(@Param("project") UUID project);
-    List<Target> targets(@Param("issuer") String issuer,@Param("after") UUID after,@Param("limit") int limit);
+    record Membership(UUID principalId,UUID membershipId,Instant joinedAt) { }
+    List<Target> invitationTargets(@Param("issuer") String issuer,@Param("project") UUID project,@Param("search") org.las.log.authorization.CandidateSearch search,@Param("after") UUID after,@Param("limit") int limit);
     boolean invited(@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
-    ProjectQueryService.Member member(@Param("project") UUID project,@Param("principal") UUID principal);
+    Membership member(@Param("project") UUID project,@Param("principal") UUID principal);
     boolean executing(@Param("project") UUID project);
     boolean delegated(@Param("project") UUID project,@Param("capability") String capability);
 }

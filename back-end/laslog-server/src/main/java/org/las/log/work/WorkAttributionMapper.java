@@ -6,7 +6,8 @@ import org.apache.ibatis.annotations.*;
 public interface WorkAttributionMapper {
  record Request(UUID requestId,UUID workId,UUID principalId,String type,Instant createdAt,Instant expiresAt,String state,long revision,UUID initiatorId,Instant endedAt) { }
  record Relation(UUID attributionId,UUID workId,UUID principalId,String type,long position,long revision,Instant acceptedAt,UUID acceptedRequestId) { }
- record Person(UUID principalId,String kind,String displayName) { }
+ record Person(UUID principalId,String kind,String displayName,String handle,boolean hasAvatar) { }
+ record Target(UUID principalId,String displayName,String handle,boolean hasAvatar,String kind) { }
  Request request(@Param("work") UUID work,@Param("id") UUID id);
  Request pending(@Param("work") UUID work,@Param("principal") UUID principal,@Param("type") String type);
  List<Request> requests(@Param("work") UUID work,@Param("principal") UUID principal,@Param("state") String state,@Param("at") Instant at,@Param("lastTime") Instant lastTime,@Param("lastId") UUID lastId,@Param("limit") int limit);
@@ -15,11 +16,13 @@ public interface WorkAttributionMapper {
  int insertRequest(Request request);
  int transition(@Param("id") UUID id,@Param("state") String state,@Param("at") Instant at);
  Relation relation(@Param("work") UUID work,@Param("id") UUID id);
+ UUID avatarPrincipal(@Param("work") UUID work,@Param("principal") UUID principal,@Param("issuer") String issuer);
  List<Relation> relations(@Param("work") UUID work,@Param("principal") UUID principal,@Param("type") String type,@Param("lastTime") Instant lastTime,@Param("lastId") UUID lastId,@Param("limit") int limit);
  int accept(@Param("id") UUID id,@Param("request") Request request,@Param("at") Instant at);
  int remove(@Param("id") UUID id);
  boolean self(@Param("work") UUID work,@Param("principal") UUID principal,@Param("request") boolean request,@Param("at") Instant at);
  Instant selfDeadline(@Param("work") UUID work,@Param("principal") UUID principal,@Param("at") Instant at);
  List<Person> people(@Param("ids") List<UUID> ids);
+ List<Target> targets(@Param("issuer") String issuer,@Param("search") org.las.log.authorization.CandidateSearch search,@Param("after") UUID after,@Param("limit") int limit);
  int expiredAudit(@Param("event") UUID event,@Param("issuer") String issuer,@Param("work") UUID work,@Param("at") Instant at,@Param("until") Instant until);
 }

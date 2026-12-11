@@ -61,7 +61,7 @@ class PlatformRecoveryIntegrationTest {
         jdbc.sql("TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
                 "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_access_changes,laslog.platform_responsibility_domains,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,"
                 +"laslog.platform_notifications,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,"
-                +"laslog.profile_avatars,laslog.profile_contacts,"
+                +"laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"
                 +"laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,"
                 +"laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,"
                 +"laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,"
@@ -76,7 +76,9 @@ class PlatformRecoveryIntegrationTest {
         service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
         governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts))));
         notifications=new org.las.log.platform.notification.PlatformNotificationService(notificationMapper,entry,access,sessions,clock,"https://auth.example",transactions);
-        profiles=new org.las.log.platform.profile.PlatformProfileService(profileMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions);
+        var avatars=new org.las.log.platform.profile.AvatarBudget(16,4,2,8,2,1,150994944,134217728,5000);
+        var cursors=new org.las.log.api.pagination.ProtectedCursor(keys,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
+        profiles=new org.las.log.platform.profile.PlatformProfileService(profileMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,event->{},avatars,cursors);
     }
     @Test void firstAdministratorRequiresBrowserPasswordHostConfirmationAndDualEvidence() {
         var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);
@@ -133,7 +135,13 @@ class PlatformRecoveryIntegrationTest {
         assertThat(count("platform_administrators")).isOne();assertThat(jdbc.sql("SELECT initialized FROM laslog.platform_authority_gate").query(Boolean.class).single()).isTrue();
     }
     @Test void recoveryRefusesUsableAdministratorOrUncertainQueryAndCreatesNoOrdinaryAuthority() {
-        var admin=actor(true);bootstrap(admin);
+        var admin=actor(true);
+        var bootstrap=service.issue("BOOTSTRAP",OPERATOR);
+        service.bind(admin,bootstrap.token());
+        service.confirmHost(bootstrap.claimId(),admin.issuer(),admin.subject(),OPERATOR,os);
+        service.activate(admin,bootstrap.claimId());
+        assertThatThrownBy(()->governance.overview(admin)).isInstanceOfSatisfying(ApiException.class,
+                e->assertThat(e.code()).isEqualTo(org.las.log.api.ApiErrorCode.PROFILE_INITIALIZATION_REQUIRED));
         assertThatThrownBy(()->service.issue("RECOVERY",OPERATOR)).isInstanceOf(ApiException.class);
         reasons.put(admin.subject(),SsoAccessState.Reason.ACCOUNT_STATE_INVALID);clock.advance(61);
         assertThatThrownBy(()->service.issue("RECOVERY",OPERATOR)).isInstanceOf(SsoStateUnavailableException.class);
@@ -360,7 +368,8 @@ class PlatformRecoveryIntegrationTest {
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
         var invitations=new org.las.log.platform.entry.PlatformEntryService(entry,access,sessions,new org.las.log.platform.entry.InvitationSecrets(keys),clock,transactions);
         var invite=invitations.issue(admin,new org.las.log.platform.entry.PlatformEntryService.IssueCommand("MEMBER_INVITATION",null,1,7),"initial-member-key","issue");
-        invitations.redeem(member,invite.token(),true,List.of(),"54321","redeem");UUID id=entry.findPrincipal(member.issuer(),member.subject()).id();
+        invitations.redeem(member,invite.token(),true,List.of(),"redeem");UUID id=entry.findPrincipal(member.issuer(),member.subject()).id();
+        org.las.log.test.PeopleFixtures.ready(jdbc,id);
         governance.change(admin,id,true,"second",true,governance.overview(admin).revision(),"appoint");
         var preview=governance.accessImpact(admin,id,"DEMOTE");assertThat(preview.impacts()).extracting(org.las.log.platform.governance.PlatformResponsibilityParticipant.Impact::effect)
                 .containsExactly("END_MEMBERSHIP","REVOKE_PLATFORM_ADMINISTRATOR");
@@ -720,9 +729,9 @@ class PlatformRecoveryIntegrationTest {
             assertThat(fixture.sql("SELECT count(*) FROM laslog.platform_profiles").query(Long.class).single()).isOne();
         }finally{try(var connection=POSTGRES.createConnection("")){connection.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
-    private UUID businessProfile(EntryActor actor,boolean member){UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,actor.issuer(),actor.subject(),false));entry.insertProfile(id,clock.instant(),member);return id;}
+    private UUID businessProfile(EntryActor actor,boolean member){UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,actor.issuer(),actor.subject(),false));entry.insertProfile(id,clock.instant(),member);org.las.log.test.PeopleFixtures.ready(jdbc,id);return id;}
     private UUID recovery(EntryActor actor){var issued=service.issue("RECOVERY",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());return issued.claimId();}
-    private void bootstrap(EntryActor actor){var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());}
+    private void bootstrap(EntryActor actor){var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());org.las.log.test.PeopleFixtures.ready(jdbc,entry.findPrincipal(actor.issuer(),actor.subject()).id());}
     private EntryActor actor(boolean recent){UUID subject=UUID.randomUUID();var handle=sessions.establishInitial(UUID.randomUUID().toString(),"https://auth.example",subject,"sid-"+subject,clock.time.plusSeconds(7200),clock.time.plusSeconds(14400),"las-sso","fixture",
             new TokenSnapshot(new TokenSnapshot.Token("fixture-access",clock.time,clock.time.plusSeconds(7200)),null,Set.of()));var actor=new EntryActor("https://auth.example",subject,handle);if(recent)refreshPassword(actor);return actor;}
     private void refreshPassword(EntryActor actor){var pending=passwords.begin(actor.login(),"/workspace");String state=UUID.randomUUID().toString();passwords.bind(actor.login(),pending.id(),state);

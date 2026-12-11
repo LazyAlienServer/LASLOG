@@ -20,8 +20,6 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 public final class EntryController {
-    public record InvitationToken(String token) {@Override public String toString(){return "InvitationToken[REDACTED]";}}
-    public record RedemptionCommand(String token,boolean confirmed) {@Override public String toString(){return "RedemptionCommand[REDACTED]";}}
     private final PlatformEntryService service;
     private final CustodyAuthorizedClientRepository clients;
     private final org.las.log.api.ApiErrorWriter errors;
@@ -32,18 +30,21 @@ public final class EntryController {
     public ResponseEntity<ApiResponse<PlatformEntryService.EntryState>> entry(HttpServletRequest request,Authentication authentication) {
         return response(request,service.entry(actor(request,authentication),RequestIdFilter.requestId(request)));
     }
-    @PostMapping("/api/v1/invitations/inspect")
-    public ResponseEntity<ApiResponse<PlatformEntryService.Inspect>> inspect(@RequestBody InvitationToken body,HttpServletRequest request,Authentication auth) {
-        return response(request,service.inspect(actor(request,auth),body.token(),RequestIdFilter.requestId(request)));
+    @PostMapping(path="/api/v1/invitations/inspect",consumes="application/json")
+    public ResponseEntity<ApiResponse<PlatformEntryService.Inspect>> inspect(HttpServletRequest request,Authentication auth) {
+        if(request.getQueryString()!=null)invalid();
+        var body=org.las.log.api.BoundedBrowserJson.read(request,1024);
+        if(body==null || !body.isObject() || body.size()!=1 || !body.has("token") || !body.get("token").isString())invalid();
+        return response(request,service.inspect(actor(request,auth),body.get("token").stringValue(),RequestIdFilter.requestId(request)));
     }
     @PostMapping(path="/api/v1/invitations/redeem",consumes="application/json")
     public ResponseEntity<ApiResponse<PlatformEntryService.Redeemed>> redeem(HttpServletRequest request,Authentication auth) {
         if(request.getQueryString()!=null)invalid();
         JsonNode body=org.las.log.api.BoundedBrowserJson.read(request,8192);
-        if(body==null || !body.isObject() || !body.has("token") || !body.get("token").isString() || !body.has("confirmed") || !body.get("confirmed").isBoolean())invalid();for(var field:body.properties())if(!java.util.Set.of("token","confirmed","serverConsents","qq").contains(field.getKey()))invalid();var consents=new java.util.ArrayList<MemberInvitationOwner.Consent>();
-        if(body.has("serverConsents")){var rows=body.get("serverConsents");if(!rows.isArray() || rows.size()>10)invalid();for(var row:rows){if(!row.isObject() || row.size()!=4 || !row.has("serverId") || !row.has("rulesId") || !row.has("rulesVersion") || !row.has("serverRevision"))invalid();consents.add(new MemberInvitationOwner.Consent(uuid(row.get("serverId")),uuid(row.get("rulesId")),version(row.get("rulesVersion"),true),version(row.get("serverRevision"),false)));}}
-        if(body.has("qq") && !body.get("qq").isString())invalid();
-        return response(request,service.redeem(actor(request,auth),body.get("token").stringValue(),body.get("confirmed").booleanValue(),List.copyOf(consents),body.has("qq")?body.get("qq").stringValue():null,RequestIdFilter.requestId(request)));
+        if(body==null || !body.isObject() || !body.has("token") || !body.get("token").isString() || !body.has("confirmed") || !body.get("confirmed").isBoolean())invalid();
+        for(var field:body.properties())if(!java.util.Set.of("token","confirmed","serverConsents").contains(field.getKey()))invalid();
+        var consents=body.has("serverConsents")?consents(body.get("serverConsents")):List.<MemberInvitationOwner.Consent>of();
+        return response(request,service.redeem(actor(request,auth),body.get("token").stringValue(),body.get("confirmed").booleanValue(),consents,RequestIdFilter.requestId(request)));
     }
     @PostMapping("/api/v1/admin/invitations")
     public ResponseEntity<ApiResponse<PlatformEntryService.Issued>> issue(@RequestBody JsonNode body,@RequestHeader("Idempotency-Key") String key,
@@ -78,6 +79,30 @@ public final class EntryController {
     @PostMapping("/api/v1/admin/invitations/{id}/revoke")
     public ResponseEntity<Void> revoke(@PathVariable UUID id,HttpServletRequest request,Authentication auth) {
         service.revoke(actor(request,auth),id,RequestIdFilter.requestId(request));return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+    @GetMapping("/api/v1/me/invitation-redemptions/{id}")
+    public ResponseEntity<ApiResponse<PlatformEntryService.Bundle>> bundle(@PathVariable UUID id,HttpServletRequest request,Authentication auth) {
+        return response(request,service.ownBundle(actor(request,auth),id,RequestIdFilter.requestId(request)));
+    }
+    @PostMapping(path="/api/v1/me/invitation-redemptions/{id}/server-consents",consumes="application/json")
+    public ResponseEntity<ApiResponse<PlatformEntryService.Bundle>> consent(@PathVariable UUID id,HttpServletRequest request,Authentication auth) {
+        if(request.getQueryString()!=null)invalid();
+        var body=org.las.log.api.BoundedBrowserJson.read(request,8192);
+        if(body==null || !body.isObject() || body.size()!=3 || !body.has("revision") || !body.has("changes")
+                || !body.has("confirmed") || !body.get("confirmed").isBoolean() || !body.get("confirmed").booleanValue())invalid();
+        return response(request,service.updateConsents(actor(request,auth),id,Long.parseLong(version(body.get("revision"),false)),
+                consents(body.get("changes")),RequestIdFilter.requestId(request)));
+    }
+    private static List<MemberInvitationOwner.Consent> consents(JsonNode rows) {
+        if(!rows.isArray() || rows.size()>10)invalid();
+        var result=new java.util.ArrayList<MemberInvitationOwner.Consent>(rows.size());
+        var seen=new java.util.HashSet<UUID>();
+        for(var row:rows) {
+            if(!row.isObject() || row.size()!=4 || !row.has("serverId") || !row.has("rulesId") || !row.has("rulesVersion") || !row.has("serverRevision"))invalid();
+            UUID server=uuid(row.get("serverId"));if(!seen.add(server))invalid();
+            result.add(new MemberInvitationOwner.Consent(server,uuid(row.get("rulesId")),version(row.get("rulesVersion"),true),version(row.get("serverRevision"),false)));
+        }
+        return List.copyOf(result);
     }
     private EntryActor actor(HttpServletRequest request,Authentication auth) {
         if(!(auth instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user)) throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);

@@ -29,13 +29,22 @@ public class JdbcSsoAccessObservationRepository {
     }
 
     public Optional<SsoAccessObservation> find(String issuer, UUID subject) {
+        return find(issuer, subject, false);
+    }
+
+    /** Materialize the eligible observation and the issuer barrier at the same PostgreSQL snapshot. */
+    Optional<SsoAccessObservation> findEligible(String issuer, UUID subject) {
+        return find(issuer, subject, true);
+    }
+
+    private Optional<SsoAccessObservation> find(String issuer, UUID subject, boolean eligibleOnly) {
         return jdbc.sql("""
                 SELECT o.*
                   FROM laslog.observed_sso_access o
                   JOIN laslog.sso_access_epoch_barrier b ON b.issuer = o.issuer
                  WHERE o.issuer = :issuer AND o.subject = :subject
                    AND b.blocked = false AND b.current_epoch = o.state_epoch
-                """)
+                """ + (eligibleOnly ? " AND NOT o.conflicted AND o.security_effects_eligible" : ""))
                 .param("issuer", issuer).param("subject", subject).query(this::map).optional();
     }
 
@@ -73,6 +82,13 @@ public class JdbcSsoAccessObservationRepository {
         if(!eligible.getAsBoolean())throw new SsoStateUnavailableException();
         requireFreshAtCommit(eligible,SsoStateUnavailableException::new);
         return result;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 5)
+    public <T> T withCurrentForWake(SsoAccessObservation observation, BooleanSupplier fresh,
+            java.util.function.Predicate<SsoAccessObservation> currentFresh, java.util.function.Supplier<T> operation) {
+        jdbc.sql("SELECT set_config('lock_timeout','400ms',true)").query(String.class).single();
+        return withCurrent(observation,fresh,currentFresh,operation);
     }
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public <T> T withCurrentAll(java.util.List<SsoAccessObservation> observations,BooleanSupplier fresh,

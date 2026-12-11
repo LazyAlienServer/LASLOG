@@ -50,8 +50,7 @@ public final class AuthorizationExplanationService {
     public Explanation other(EntryActor actor,UUID principal,Request request,String requestId){
         try{validate(request);browser(actor,List.of(),true,context->null);var target=facts.target(principal);
             if(target==null || !target.entered() || !issuer.equals(target.issuer()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-            var observed=access.current(target.subject());return browser(actor,List.of(observed),true,context->{
-                var ids=java.util.stream.Stream.of(context.caller().id(),principal).distinct().sorted().toList();facts.shareProfiles(ids);
+            var observed=access.current(target.subject());return browser(actor,List.of(observed),true,principal,context->{
                 var current=facts.target(principal);if(current==null || !current.entered() || !current.issuer().equals(target.issuer()) || !current.subject().equals(target.subject()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
                 return evaluate(context,current,request,observed,requestId);
             });
@@ -61,6 +60,9 @@ public final class AuthorizationExplanationService {
     }
     private record Context(EntryActor actor,Facts caller,Instant deadline) { }
     private <T>T browser(EntryActor actor,List<SsoAccessObservation> extra,boolean administrator,Function<Context,T> work){
+        return browser(actor,extra,administrator,null,work);
+    }
+    private <T>T browser(EntryActor actor,List<SsoAccessObservation> extra,boolean administrator,UUID otherProfile,Function<Context,T> work){
         var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer()) || !issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();
         if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
         var evidence=new ArrayList<>(extra);evidence.add(observed);
@@ -69,8 +71,10 @@ public final class AuthorizationExplanationService {
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
             if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
             var caller=facts.own(actor.issuer(),actor.subject());requireCaller(caller,administrator);
-            if(!administrator)facts.shareProfiles(List.of(caller.id()));
-            caller=facts.own(actor.issuer(),actor.subject());requireCaller(caller,administrator);
+            var ids=otherProfile==null || otherProfile.equals(caller.id())?List.of(caller.id()):List.of(caller.id(),otherProfile);
+            facts.shareProfiles(ids);
+            caller=administrator?facts.ownWithReadiness(actor.issuer(),actor.subject()):facts.own(actor.issuer(),actor.subject());requireCaller(caller,administrator);
+            if(administrator)PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
             Instant deadline=min(login.idleExpiresAt(),login.absoluteExpiresAt());for(var row:evidence)deadline=min(deadline,row.validUntil());
             T result=work.apply(new Context(actor,caller,deadline));if(!now().isBefore(deadline))throw new SsoStateUnavailableException();return result;
         }));
@@ -110,14 +114,24 @@ public final class AuthorizationExplanationService {
                     else if(unavailable.code()==ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE){decision="UNAVAILABLE";reason="RESOURCE_DOMAIN_UNAVAILABLE";}else throw unavailable;}
             }
         }else if(PlatformAuthority.candidate(definition,subject.entered(),subject.terminal(),subject.suspended(),subject.member(),subject.administrator())){
-            decision="CANDIDATE";reason="AUTHORITY_PRESENT";sources.add(definition.source().name());scopeType=definition.scopeType().name();scopeId=definition.scopeType()==CapabilityCatalog.Scope.SELF?subject.id():null;
-        }
+            if(directory(definition) && !directoryReady(subject))reason="PROFILE_INITIALIZATION_REQUIRED";
+            else {decision="CANDIDATE";reason="AUTHORITY_PRESENT";sources.add(definition.source().name());scopeType=definition.scopeType().name();scopeId=definition.scopeType()==CapabilityCatalog.Scope.SELF?subject.id():null;}
+        }else if(definition.path()==CapabilityCatalog.Path.PEOPLE_DIRECTORY)reason="MISSING_PLATFORM_MEMBERSHIP";
         if(decision.equals("CANDIDATE") && proof!=null && proof.readable()!=null){dependencies.add(new Dependency("SUPPORT_RESOURCE",proof.readable().revision()));dependencies.add(new Dependency("SUPPORT_SCOPE",proof.readable().scope().revision()));}
         if(target!=null)audit(context.actor(),subject.id(),requestId,"SUCCEEDED","CURRENT_AUTHORITY_INSPECTED");
         if(decision.equals("CANDIDATE") && proof!=null)visitors.recheckAuthorityProof(subject.id(),VisitorCapability.ScopeType.valueOf(request.resourceType()),request.resourceId(),definition.key(),proof);
         if(decision.equals("CANDIDATE") && domainProof!=null)domains.owner(definition.key()).recheck(subject,request,domainProof);
         if(!now().isBefore(deadline))throw new SsoStateUnavailableException();
         return new Explanation(CapabilityCatalog.PROTOCOL_VERSION,CapabilityCatalog.REVISION,definition.key(),definition.path().name(),decision,reason,List.copyOf(sources),scopeType,scopeId,List.copyOf(dependencies),deadline,definition.remainingChecks());
+    }
+    private static boolean directory(CapabilityCatalog.Definition definition) {
+        return definition.path()==CapabilityCatalog.Path.PEOPLE_DIRECTORY || definition.key().equals("platform.people.directory.read");
+    }
+    private boolean directoryReady(Facts subject) {
+        var current=facts.ownWithReadiness(subject.issuer(),subject.subject());
+        if(current==null || !current.sameAuthorization(subject) || current.ready()==null)
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        return current.ready();
     }
     private boolean available(CapabilityCatalog.Definition definition){return definition.implemented() && (!definition.key().equals("minecraft.authentication_route.change") || legacyRoutesAvailable) && (!definition.key().equals("platform.minecraft_connection.manage") || platformConnectionsAvailable) && (!definition.key().equals("platform.minecraft_source.investigate") || networkSourceAvailable) && (DomainAuthorityRegistry.owned(definition.path())?domains.available(definition.key()):definition.path()!=CapabilityCatalog.Path.VISITOR || resources.available(VisitorCapability.from(definition.key())));}
     private static void validate(Request request){if(request==null || request.resourceType()==null)invalid();var definition=CapabilityCatalog.require(request.capability());

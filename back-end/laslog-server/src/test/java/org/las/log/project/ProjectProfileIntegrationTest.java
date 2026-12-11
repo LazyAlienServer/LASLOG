@@ -47,7 +47,7 @@ class ProjectProfileIntegrationTest {
         queries=new ProjectQueryService(projects,entry,facts,sessions,access,time,new ProtectedCursor(keys,time),ISSUER);
         membership=new ProjectMembershipService(members,projects,entry,facts,sessions,access,time,new ProtectedCursor(keys,time),ISSUER);
     }
-    EntryActor actor(){UUID principal=UUID.randomUUID(),subject=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(principal,ISSUER,subject,false));entry.insertProfile(principal,at,true);var login=sessions.establishInitial(UUID.randomUUID().toString(),ISSUER,subject,"sid-"+subject,at.plusSeconds(172800),at.plusSeconds(259200),"las-sso","fixture",new TokenSnapshot(new TokenSnapshot.Token("access",at,at.plusSeconds(172800)),null,Set.of()));return new EntryActor(ISSUER,subject,login);}
+    EntryActor actor(){UUID principal=UUID.randomUUID(),subject=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(principal,ISSUER,subject,false));entry.insertProfile(principal,at,true);org.las.log.test.PeopleFixtures.ready(jdbc,principal);var login=sessions.establishInitial(UUID.randomUUID().toString(),ISSUER,subject,"sid-"+subject,at.plusSeconds(172800),at.plusSeconds(259200),"las-sso","fixture",new TokenSnapshot(new TokenSnapshot.Token("access",at,at.plusSeconds(172800)),null,Set.of()));return new EntryActor(ISSUER,subject,login);}
     UUID id(EntryActor actor){return entry.findPrincipal(ISSUER,actor.subject()).id();}
     static String key(){return UUID.randomUUID().toString();}
     @Test void realCreateEstablishesReadableProfileAndFirstOwnerWithoutAdministrator(){

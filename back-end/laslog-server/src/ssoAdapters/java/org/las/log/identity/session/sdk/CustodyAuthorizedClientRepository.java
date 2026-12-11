@@ -1,6 +1,7 @@
 package org.las.log.identity.session.sdk;
 
-import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -15,7 +16,9 @@ import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.TokenSnapshot;
 import org.las.sso.client.LasSsoAuthorizedClientRepository;
+import org.las.sso.client.LasSsoIndependentSession;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -28,13 +31,15 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 public final class CustodyAuthorizedClientRepository implements LasSsoAuthorizedClientRepository {
     private static final String BINDING = CustodyAuthorizedClientRepository.class.getName() + ".binding";
     private static final String INITIAL_CHECKPOINT=CustodyAuthorizedClientRepository.class.getName()+".initialCheckpoint";
+    private static final String INDEPENDENT_CHECKPOINT = CustodyAuthorizedClientRepository.class.getName() + ".independentCheckpoint";
     private static final String INITIAL_PERSISTENT=CustodyAuthorizedClientRepository.class.getName()+".initialPersistent";
     private static final String CONFIRMED_ENDED=CustodyAuthorizedClientRepository.class.getName()+".confirmedEnded";
     private final SessionTokenCustody custody;
     private final ClientRegistrationRepository registrations;
     private final String registrationId;
     private final CustodySessionAdapterProperties policy;
-    private final Clock clock;
+    private final boolean explicitBrowserActivity;
+    private final boolean independentMode;
     private final ConcurrentHashMap<UUID, Binding> live = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong inspectionCursor=new java.util.concurrent.atomic.AtomicLong();
 
@@ -43,25 +48,39 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
     public void verifiedInitialCheckpoint(HttpServletRequest request,org.las.log.identity.session.InitialLoginFence.Checkpoint checkpoint) {
         if(checkpoint!=null)request.setAttribute(INITIAL_CHECKPOINT,checkpoint);
     }
+    public SessionTokenCustody.IndependentCheckpoint captureIndependentLogin(String issuer, String recipient) {
+        return custody.captureIndependentLogin(issuer, recipient);
+    }
+    public void verifiedIndependentCheckpoint(HttpServletRequest request, SessionTokenCustody.IndependentCheckpoint checkpoint) {
+        request.setAttribute(INDEPENDENT_CHECKPOINT, checkpoint);
+    }
     public void verifiedInitialPersistent(HttpServletRequest request,boolean persistent) {
         request.setAttribute(INITIAL_PERSISTENT,persistent);
     }
     public static boolean confirmedEnded(HttpServletRequest request){return Boolean.TRUE.equals(request.getAttribute(CONFIRMED_ENDED));}
 
     public CustodyAuthorizedClientRepository(SessionTokenCustody custody, ClientRegistrationRepository registrations,
-            String registrationId, CustodySessionAdapterProperties policy, Clock clock) {
+            String registrationId, CustodySessionAdapterProperties policy, boolean explicitBrowserActivity) {
+        this(custody, registrations, registrationId, policy, explicitBrowserActivity, false);
+    }
+
+    public CustodyAuthorizedClientRepository(SessionTokenCustody custody, ClientRegistrationRepository registrations,
+            String registrationId, CustodySessionAdapterProperties policy, boolean explicitBrowserActivity, boolean independentMode) {
         this.custody = custody;
         this.registrations = registrations;
         this.registrationId = registrationId;
         this.policy = policy;
-        this.clock = clock;
-        if (!policy.enabled()) throw new SecurityStateException();
+        this.explicitBrowserActivity = explicitBrowserActivity;
+        this.independentMode = independentMode;
+        if (!policy.enabled() || (!independentMode && policy.absoluteLifetime().compareTo(Duration.ofDays(14)) > 0))
+            throw new SecurityStateException();
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public <T extends OAuth2AuthorizedClient> T loadAuthorizedClient(String id, Authentication authentication,
             HttpServletRequest request) {
+        if (independentMode) return null;
         HttpSession session = request.getSession(false);
         if (session == null) return null;
         try {
@@ -69,7 +88,7 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
             Binding binding = binding(session);
             if (binding == null) return null;
             synchronized (binding) {
-                requireCurrent(binding, session, identity,request);
+                requireCurrent(binding, session, identity, request, !explicitBrowserActivity);
                 var snapshot = custody.load(binding.handle, id).orElse(null);
                 if (snapshot == null) return null;
                 if (!identity.subject().toString().equals(snapshot.principalName())) throw new SecurityStateException();
@@ -89,6 +108,7 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
     @Override
     public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication authentication,
             HttpServletRequest request, HttpServletResponse response) {
+        if (independentMode) throw new SecurityStateException();
         HttpSession session = request.getSession(false);
         Binding receivedBinding = null;
         TokenSnapshot receivedSnapshot = null;
@@ -104,14 +124,16 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
             synchronized (session) {
                 binding = binding(session);
                 if (binding == null) {
-                    var time = clock.instant();
                     TokenSnapshot initial = snapshot(client);
-                    var handle = custody.establishInitial(session.getId(), identity.issuer(), identity.subject(), identity.sid(),
-                            time.plus(policy.idleLifetime()), time.plus(policy.absoluteLifetime()), registrationId,
+                    boolean persistent = Boolean.TRUE.equals(request.getAttribute(INITIAL_PERSISTENT));
+                    var issued = custody.issueInitial(session.getId(), identity.issuer(), identity.subject(), identity.sid(),
+                            policy.idleLifetime(), policy.absoluteLifetime(), registrationId,
                             client.getClientRegistration().getClientId(), initial,
                             request.getAttribute(INITIAL_CHECKPOINT) instanceof org.las.log.identity.session.InitialLoginFence.Checkpoint checkpoint?checkpoint:null,
-                            Boolean.TRUE.equals(request.getAttribute(INITIAL_PERSISTENT)));
-                    binding = new Binding(session, handle, identity);
+                            persistent);
+                    var handle = issued.handle();
+                    binding = new Binding(session, handle, identity, policy.idleLifetime(),
+                            persistent ? issued.absoluteExpiresAt() : null);
                     live.put(handle.loginId(), binding);
                     receivedBinding = binding;
                     receivedSnapshot = initial;
@@ -124,7 +146,7 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
                 if (binding.session != session || !binding.identity.equals(identity)) throw new SecurityStateException();
                 receivedBinding = binding;
                 receivedSnapshot = snapshot(client);
-                requireCurrent(binding, session, identity);
+                requireCurrent(binding, session, identity, request, false);
                 var existing = custody.load(binding.handle, registrationId);
                 if (existing.isEmpty()) {
                     custody.saveInitial(binding.handle, registrationId, receivedSnapshot);
@@ -172,7 +194,7 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
                 if (!binding.identity.sid().equals(sid) || !binding.identity.subject().toString().equals(subject)) {
                     throw new SecurityStateException();
                 }
-                requireCurrent(binding, session, binding.identity);
+                requireCurrent(binding, session, binding.identity, null, false);
             }
         } catch (RuntimeException exception) {
             refuse(session);
@@ -224,11 +246,116 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
         live.remove(loginId,binding);
     }
 
-    public LocalLoginHandle currentLogin(Authentication authentication, HttpServletRequest request) {
-        return refreshHandle(authentication, request);
+    boolean establishIndependent(HttpServletRequest request, LasSsoIndependentSession.Login login,
+            java.util.function.BooleanSupplier stillValid) {
+        if (!independentMode) throw new SecurityStateException();
+        HttpSession session = request.getSession(false);
+        if (session == null || binding(session) != null) return false;
+        var signed = login.identity();
+        var subject = UUID.fromString(signed.subject());
+        if (!subject.toString().equals(signed.subject())) return false;
+        var checkpoint = (SessionTokenCustody.IndependentCheckpoint) request.getAttribute(INDEPENDENT_CHECKPOINT);
+        boolean persistent = Boolean.TRUE.equals(request.getAttribute(INITIAL_PERSISTENT));
+        var candidate = new SessionTokenCustody.IndependentLogin(login.id(), login.browserBinding(), login.generation(),
+                signed.issuer(), subject, signed.clientId(), signed.sid(), signed.epoch(), login.issuedAt(),
+                login.idleExpiresAt(), login.absoluteExpiresAt());
+        var handle = custody.establishIndependent(candidate, session.getId(), registrationId, persistent, checkpoint, stillValid).orElse(null);
+        if (handle == null) return false;
+        var binding = new Binding(session, handle, new Identity(signed.issuer(), subject, signed.sid()), null,
+                persistent ? login.absoluteExpiresAt() : null, login);
+        live.put(handle.loginId(), binding);
+        try {
+            session.setAttribute(BINDING, binding);
+        } catch (RuntimeException failure) {
+            live.remove(handle.loginId(), binding);
+            binding.end();
+            throw failure;
+        }
+        return true;
     }
 
-    LocalLoginHandle refreshHandle(Authentication authentication, HttpServletRequest request) {
+    boolean permitsIndependent(LasSsoIndependentSession.Login login) {
+        Binding binding = live.get(login.id());
+        if (binding == null) return false;
+        synchronized (binding) {
+            return binding.sdkLogin == login && !binding.ended && custody.permitsIndependent(binding.handle);
+        }
+    }
+
+    Instant admitIndependent(LasSsoIndependentSession.Login login, HttpServletRequest request, Duration idleLifetime) {
+        var session = request.getSession(false);
+        if (session == null) return null;
+        var binding = binding(session);
+        if (binding == null || binding.sdkLogin != login) return null;
+        synchronized (binding) {
+            if (!ownsBrowser(binding, session, SecurityContextHolder.getContext().getAuthentication())) return null;
+            return custody.admitBrowser(binding.handle, login.browserBinding(), login.generation(), idleLifetime);
+        }
+    }
+
+    boolean whileIndependentActive(LasSsoIndependentSession.Login login, java.util.function.BooleanSupplier work) {
+        Binding binding = live.get(login.id());
+        if (binding == null) return false;
+        synchronized (binding) {
+            return binding.sdkLogin == login && !binding.ended && custody.whileIndependentActive(binding.handle, work);
+        }
+    }
+
+    void endIndependent(LasSsoIndependentSession.Login login) {
+        Binding binding = live.get(login.id());
+        if (binding != null && binding.sdkLogin == login) binding.end();
+    }
+
+    /** Invoked only by the BFF's correlated password callback precheck, before SDK request admission. */
+    public LocalLoginHandle passwordCallbackLogin(Authentication authentication, HttpServletRequest request) {
+        return independentMode ? independentHandle(authentication, request, true) : currentLogin(authentication, request);
+    }
+
+    public LocalLoginHandle currentLogin(Authentication authentication, HttpServletRequest request) {
+        return independentMode ? independentHandle(authentication, request, false) : checkedHandle(authentication, request, false);
+    }
+
+    /** Legacy mode only. C2 records activity inside the authoritative browser admission transaction. */
+    public void touchBrowserActivity(Authentication authentication, HttpServletRequest request) {
+        if (independentMode) throw new IllegalStateException("Independent activity requires browser admission");
+        checkedHandle(authentication, request, true);
+    }
+
+    /** Immutable cookie metadata from the issued login, not from the request or current config. */
+    public Instant persistentDeadline(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) return null;
+        try {
+            Binding binding = binding(session);
+            if (binding == null) return null;
+            synchronized (binding) {
+                return binding.session == session && !binding.ended && custody.owns(binding.handle, session.getId())
+                        ? binding.persistentDeadline : null;
+            }
+        } catch (IllegalStateException invalidated) {
+            return null;
+        }
+    }
+
+    private LocalLoginHandle independentHandle(Authentication authentication, HttpServletRequest request,
+            boolean passwordPrecheck) {
+        var session = request.getSession(false);
+        if (session == null) throw new SecurityStateException();
+        var binding = binding(session);
+        if (binding == null || binding.sdkLogin == null) throw new SecurityStateException();
+        synchronized (binding) {
+            if (!ownsBrowser(binding, session, authentication)
+                    || (!passwordPrecheck && binding.sdkLogin != LasSsoIndependentSession.current(request))) throw new SecurityStateException();
+            return binding.handle;
+        }
+    }
+
+    private boolean ownsBrowser(Binding binding, HttpSession session, Authentication authentication) {
+        return binding.session == session && !binding.ended && custody.owns(binding.handle, session.getId())
+                && binding.identity.equals(identity(registrationId, authentication));
+    }
+
+    private LocalLoginHandle checkedHandle(Authentication authentication, HttpServletRequest request, boolean touch) {
         HttpSession session = request.getSession(false);
         if (session == null) throw new SecurityStateException();
         try {
@@ -236,7 +363,7 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
             Binding binding = binding(session);
             if (binding == null) throw new SecurityStateException();
             synchronized (binding) {
-                requireCurrent(binding, session, identity,request);
+                requireCurrent(binding, session, identity, request, touch);
                 return binding.handle;
             }
         } catch (RuntimeException exception) {
@@ -278,16 +405,15 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
         }
     }
 
-    private void requireCurrent(Binding binding, HttpSession session, Identity identity) {
-        requireCurrent(binding,session,identity,null);
-    }
-    private void requireCurrent(Binding binding,HttpSession session,Identity identity,HttpServletRequest request) {
+    private void requireCurrent(Binding binding, HttpSession session, Identity identity, HttpServletRequest request, boolean touch) {
         if (binding.session != session || binding.ended || !binding.identity.equals(identity)
                 || !custody.owns(binding.handle, session.getId())) {
             throw new SecurityStateException();
         }
-        if(!custody.touch(binding.handle,identity.issuer(),identity.subject(),identity.sid(),policy.idleLifetime())) {
-            if(request!=null)request.setAttribute(CONFIRMED_ENDED,true);throw new SecurityStateException();
+        if (!(touch ? custody.touch(binding.handle,identity.issuer(),identity.subject(),identity.sid(),binding.idleLifetime)
+                : custody.isActive(binding.handle))) {
+            if (request != null) request.setAttribute(CONFIRMED_ENDED, true);
+            throw new SecurityStateException();
         }
     }
 
@@ -345,14 +471,26 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
     private final class Binding implements HttpSessionBindingListener {
         private final HttpSession session;
         private final Identity identity;
+        private final Duration idleLifetime;
+        private final LasSsoIndependentSession.Login sdkLogin;
+        private final Instant persistentDeadline;
         private LocalLoginHandle handle;
         private boolean ended;
-        private Binding(HttpSession session, LocalLoginHandle handle, Identity identity) {
+        private Binding(HttpSession session, LocalLoginHandle handle, Identity identity, Duration idleLifetime,
+                Instant persistentDeadline) {
+            this(session, handle, identity, idleLifetime, persistentDeadline, null);
+        }
+        private Binding(HttpSession session, LocalLoginHandle handle, Identity identity, Duration idleLifetime,
+                Instant persistentDeadline, LasSsoIndependentSession.Login sdkLogin) {
             this.session = session;
             this.handle = handle;
             this.identity = identity;
+            this.idleLifetime = idleLifetime;
+            this.persistentDeadline = persistentDeadline;
+            this.sdkLogin = sdkLogin;
         }
         synchronized void end() {
+            if (ended && sdkLogin != null) return;
             ended = true;
             custody.end(handle);
         }

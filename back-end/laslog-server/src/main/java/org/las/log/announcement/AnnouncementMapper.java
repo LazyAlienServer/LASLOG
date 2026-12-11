@@ -22,9 +22,9 @@ public interface AnnouncementMapper {
  int endAcks(@Param("id") UUID id,@Param("until") Instant until);List<Ack> acks(@Param("revision") UUID revision,@Param("after") UUID after,@Param("limit") int limit);
  @Update("UPDATE laslog.announcements SET pin_position=#{position},version=version+1,updated_at=#{at} WHERE announcement_id=#{id}") int pin(@Param("id") UUID id,@Param("position") Integer position,@Param("at") Instant at);
  @Select("SELECT laslog.delete_announcement_draft(#{id})") int deleteDraft(@Param("id") UUID id);
- @Select("SELECT principal_id FROM laslog.platform_profiles WHERE principal_id>#{after} OR CAST(#{after} AS uuid) IS NULL ORDER BY principal_id LIMIT #{limit}") List<UUID> principals(@Param("after") UUID after,@Param("limit") int limit);
+ List<org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts> audienceCandidates(@Param("after") UUID after,@Param("limit") int limit);
  @Select("SELECT acknowledged_at FROM laslog.announcement_acknowledgements WHERE revision_id=#{revision} AND principal_id=#{principal}") Instant ownAck(@Param("revision") UUID revision,@Param("principal") UUID principal);
- List<Ack> ackPage(@Param("revision") UUID revision,@Param("principals") List<UUID> principals);
+ List<AnnouncementService.AcknowledgementRow> ackPage(@Param("revision") UUID revision,@Param("principals") List<UUID> principals);
  @Select("SELECT laslog.anchor_withdrawn_announcement(#{id})") int anchorWithdrawal(@Param("id") UUID id);
  boolean keyLock(@Param("actor") UUID actor,@Param("key") String key);Key key(@Param("actor") UUID actor,@Param("key") String key);
  int operation(Operation operation);Operation operationGet(@Param("id") UUID id,@Param("actor") UUID actor);

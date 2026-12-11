@@ -56,11 +56,11 @@ public final class BoundedRefreshTokenResponseClient
     /** Shared LASLOG-owned bounded transport for the public authorization-code SPI. */
     public OAuth2AccessTokenResponse exchange(org.springframework.security.oauth2.client.registration.ClientRegistration registration,
             java.util.Map<String,String> parameters, java.util.Set<String> allowedScopes, boolean initial) {
-        return exchange(registration, parameters, allowedScopes, initial, ignored -> {});
+        return exchange(registration, parameters, allowedScopes, initial, false, ignored -> {});
     }
     public OAuth2AccessTokenResponse exchange(org.springframework.security.oauth2.client.registration.ClientRegistration registration,
             java.util.Map<String,String> parameters, java.util.Set<String> allowedScopes, boolean initial,
-            java.util.function.Consumer<org.las.log.identity.session.TokenSnapshot> received) {
+            boolean discardCredentials, java.util.function.Consumer<org.las.log.identity.session.TokenSnapshot> received) {
         long started = System.nanoTime();
         CompletableFuture<HttpResponse<byte[]>> pending = null;
         try {
@@ -119,7 +119,7 @@ public final class BoundedRefreshTokenResponseClient
             String refresh = result.has("refresh_token") ? tokenText(result, "refresh_token") : null;
             // ID Token/additional claims are not used to mutate authentication or password evidence.
             var builder = OAuth2AccessTokenResponse.withToken(access).tokenType(OAuth2AccessToken.TokenType.BEARER)
-                    .expiresIn(initial ? remainingInitialLifetime(expires.longValue(), started) : expires.longValue())
+                    .expiresIn(initial && !discardCredentials ? remainingInitialLifetime(expires.longValue(), started) : expires.longValue())
                     .scopes(scopes).refreshToken(refresh);
             if (initial) builder.additionalParameters(java.util.Map.of("id_token", tokenText(result, "id_token")));
             return builder.build();

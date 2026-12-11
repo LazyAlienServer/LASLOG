@@ -7,12 +7,12 @@ import shutil
 import stat
 from zipfile import ZipFile
 
-VERSION = '0.1.0-rc.2'
-ARCHIVE_SHA256 = 'b3704e182c914eed3ec5d996494f26927ba8a35b6c0164955dd9aa2c46400403'
+VERSION = '0.1.0-c2.3'
+ARCHIVE_SHA256 = '62c922d08e10d50064e71e49560a65c7f36beee863b3b5e38d31d0c39dad78f8'
 ARTIFACT = 'las-sso-spring-boot-starter'
 REPOSITORY = f'{VERSION}/sdk/maven/'
 MODULE = Path('org', 'las', ARTIFACT, VERSION)
-ARTIFACT_SHA256 = '8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0'
+ARTIFACT_SHA256 = '453cae09ecae9a309a053d0f416824112b573e050766f85da78d469459ecbc21'
 
 
 def digest(stream):

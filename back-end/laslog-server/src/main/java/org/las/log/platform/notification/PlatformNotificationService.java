@@ -9,8 +9,8 @@ import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
 import org.las.log.identity.access.SsoAccessObservationService;
-import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.notification.infrastructure.NotificationMapper;
@@ -24,15 +24,14 @@ public final class PlatformNotificationService {
     public record DeliveryStatus(String pending,String delivered,Instant oldestPendingAt) { }
     private final NotificationMapper mapper;
     private final EntryMapper entry;
-    private final SsoAccessObservationService access;
-    private final SessionTokenCustody sessions;
+    private final BrowserLoginAuthority browser;
     private final Clock clock;
     private final String issuer;
     private final TransactionTemplate tx;
 
     public PlatformNotificationService(NotificationMapper mapper,EntryMapper entry,SsoAccessObservationService access,SessionTokenCustody sessions,
             Clock clock,String issuer,PlatformTransactionManager transactions) {
-        this.mapper=mapper;this.entry=entry;this.access=access;this.sessions=sessions;this.clock=clock;this.issuer=issuer;
+        this.mapper=mapper;this.entry=entry;this.browser=new BrowserLoginAuthority(entry,sessions,access,issuer);this.clock=clock;this.issuer=issuer;
         tx=new TransactionTemplate(transactions);
         tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -89,25 +88,26 @@ public final class PlatformNotificationService {
     }
 
     public DeliveryStatus status(EntryActor actor) {
-        return protectedOp(actor,()->{
+        return withLogin(actor,true,()->{
             var principal=principal(actor);
             if(!entry.activeAdministrator(principal.id()))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+            if(!entry.shareProfile(principal.id()))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+            org.las.log.authorization.PeopleAdmission.requireCaller(entry.profileWithReadiness(principal.id()).ready());
             var status=mapper.statusAt(now());
             return new DeliveryStatus(Long.toString(status.pending()),Long.toString(status.delivered()),status.oldestPendingAt());
         });
     }
 
     private <T>T protectedOp(EntryActor actor,Supplier<T> work) {
-        var observation=access.current(actor.subject());
-        if(!issuer.equals(actor.issuer()) || !issuer.equals(observation.issuer()))throw new ApiException(ApiErrorCode.SSO_STATE_UNAVAILABLE);
-        if(observation.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-        return access.withCurrent(observation,()->sessions.withCurrentLogin(actor.login(),login->{
-            if(!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-            if(observation.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-            if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observation.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+        return withLogin(actor,false,work);
+    }
+
+    private <T>T withLogin(EntryActor actor,boolean governance,Supplier<T> work) {
+        Supplier<T> operation=()->{
             if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
             return work.get();
-        }));
+        };
+        return governance?browser.qualified(actor,operation):browser.ordinary(actor,operation);
     }
 
     private EntryMapper.Principal principal(EntryActor actor) {

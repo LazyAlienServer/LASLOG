@@ -4,7 +4,7 @@
     <resultMap id="invitation" type="org.las.log.project.ProjectMembershipMapper$Invitation"><constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/><arg column="target_id" javaType="java.util.UUID"/><arg column="issuer_id" javaType="java.util.UUID"/><arg column="issued_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="ended_at" javaType="java.time.Instant"/></constructor></resultMap>
     <resultMap id="operation" type="org.las.log.project.ProjectMembershipMapper$Operation"><constructor><arg column="operation_id" javaType="java.util.UUID"/><arg column="actor_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/><arg column="target_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/><arg column="management_version" javaType="_long"/><arg column="owner_set_version" javaType="_long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/></constructor></resultMap>
     <resultMap id="key" type="org.las.log.project.ProjectMembershipMapper$Key"><constructor><arg column="operation_id" javaType="java.util.UUID"/><arg column="fingerprint" javaType="java.lang.String"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
-    <resultMap id="target" type="org.las.log.project.ProjectMembershipMapper$Target"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/></constructor></resultMap>
+    <resultMap id="target" type="org.las.log.project.ProjectMembershipMapper$Target"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/><arg column="kind" javaType="java.lang.String"/></constructor></resultMap>
     <resultMap id="project" type="org.las.log.project.ProjectMapper$Row"><constructor><arg column="project_id" javaType="java.util.UUID"/><arg column="lifecycle" javaType="java.lang.String"/><arg column="visibility" javaType="java.lang.String"/><arg column="visitor_admission" javaType="_boolean"/><arg column="management_version" javaType="_long"/><arg column="owner_set_version" javaType="_long"/><arg column="suspension_imposed" javaType="_boolean"/><arg column="suspension_until" javaType="java.time.Instant"/><arg column="created_at" javaType="java.time.Instant"/><arg column="archive_reason" javaType="java.lang.String"/><arg column="name" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/></constructor></resultMap>
     <select id="lock" resultMap="project" useCache="false">SELECT * FROM laslog.projects WHERE project_id=#{id} FOR UPDATE</select>
     <select id="share" resultMap="project" useCache="false">SELECT * FROM laslog.projects WHERE project_id=#{id} FOR SHARE</select>
@@ -24,9 +24,23 @@
     <update id="advance">UPDATE laslog.projects SET management_version=management_version+1,updated_at=#{at} WHERE project_id=#{project} AND management_version&lt;9223372036854775807</update>
     <insert id="change">INSERT INTO laslog.project_changes VALUES(#{event},#{project},#{actor},#{action},#{target},#{reason},#{at},#{until})</insert>
     <select id="owners" resultType="java.util.UUID" useCache="false">SELECT principal_id FROM laslog.project_owners WHERE project_id=#{project} ORDER BY principal_id</select>
-    <select id="targets" resultMap="target" useCache="false">SELECT p.principal_id,profile.display_name FROM laslog.platform_principals p JOIN laslog.platform_profiles profile USING(principal_id) WHERE p.issuer=#{issuer} AND NOT p.terminal <if test="after != null">AND p.principal_id&gt;#{after}</if> ORDER BY p.principal_id LIMIT #{limit}</select>
+
+    <select id="invitationTargets" resultMap="target" useCache="false">
+        SELECT p.principal_id,profile.display_name,handle.canonical_handle AS handle,
+               EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) AS has_avatar,
+               CASE WHEN profile.member THEN 'MEMBER' ELSE 'VISITOR' END AS kind
+        FROM laslog.platform_principals p JOIN laslog.platform_profiles profile USING(principal_id)
+        JOIN laslog.profile_handle_claims handle ON handle.principal_id=p.principal_id AND handle.issuer=p.issuer AND handle.is_current
+        WHERE p.issuer=#{issuer} AND NOT profile.suspended
+          AND CASE WHEN NOT profile.member OR EXISTS(SELECT 1 FROM laslog.profile_contacts q WHERE q.principal_id=profile.principal_id)
+                   THEN NOT laslog.profile_is_suppressed(p.principal_id) ELSE false END
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=#{project} AND m.principal_id=p.principal_id AND m.ended_at IS NULL)
+        <if test="search.prefix != null">AND (handle.canonical_handle LIKE #{search.prefix} ESCAPE '!' <if test="!search.handleOnly">OR lower(profile.display_name) LIKE #{search.prefix} ESCAPE '!'</if>)</if>
+        <if test="after != null">AND p.principal_id&gt;#{after}</if>
+        ORDER BY p.principal_id LIMIT #{limit}
+    </select>
     <select id="invited" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_member_invitations WHERE project_id=#{project} AND target_id=#{principal} AND state='PENDING' AND expires_at&gt;#{at})</select>
-    <select id="member" resultType="org.las.log.project.ProjectQueryService$Member" useCache="false">SELECT principal_id,membership_id,joined_at FROM laslog.project_memberships WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL</select>
+    <select id="member" resultType="org.las.log.project.ProjectMembershipMapper$Membership" useCache="false">SELECT principal_id,membership_id,joined_at FROM laslog.project_memberships WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL</select>
     <select id="executing" resultType="boolean" useCache="false">SELECT deletion_executing FROM laslog.projects WHERE project_id=#{project}</select>
     <select id="delegated" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities WHERE project_id=#{project} AND capability=#{capability})</select>
 </mapper>

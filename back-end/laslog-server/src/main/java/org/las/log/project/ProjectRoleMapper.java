@@ -20,9 +20,9 @@ public interface ProjectRoleMapper {
     boolean delegated(@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
     boolean member(@Param("project") UUID project,@Param("principal") UUID principal);
     boolean privileged(@Param("project") UUID project,@Param("principal") UUID principal,@Param("at") Instant at);
-    List<UUID> assignmentTargets(@Param("project") UUID project,@Param("issuer") String issuer,@Param("delegated") boolean delegated,@Param("caller") UUID caller,@Param("at") Instant at,@Param("after") UUID after,@Param("limit") int limit);
+    List<ProjectRoleService.AssignmentTarget> assignmentTargets(@Param("project") UUID project,@Param("issuer") String issuer,@Param("delegated") boolean delegated,@Param("caller") UUID caller,@Param("at") Instant at,@Param("search") org.las.log.authorization.CandidateSearch search,@Param("after") UUID after,@Param("limit") int limit);
+    List<ProjectRoleService.AssignmentRow> assignmentSummaries(@Param("project") UUID project,@Param("administrator") boolean administrator,@Param("delegated") boolean delegated,@Param("caller") UUID caller,@Param("at") Instant at,@Param("lastTime") Instant lastTime,@Param("lastId") UUID lastId,@Param("limit") int limit);
     Assignment assignment(@Param("project") UUID project,@Param("id") UUID id,@Param("administrator") boolean administrator);
-    List<Assignment> assignments(@Param("project") UUID project,@Param("administrator") boolean administrator,@Param("delegated") boolean delegated,@Param("caller") UUID caller,@Param("at") Instant at,@Param("lastTime") Instant lastTime,@Param("lastId") UUID lastId,@Param("limit") int limit);
     Assignment effectiveAssignment(@Param("project") UUID project,@Param("principal") UUID principal,@Param("role") UUID role,@Param("administrator") boolean administrator,@Param("at") Instant at);
     int insertAssignment(@Param("row") Assignment row,@Param("administrator") boolean administrator);
     int updateAssignment(@Param("row") Assignment row,@Param("administrator") boolean administrator,@Param("expires") Instant expires,@Param("ended") Instant ended);

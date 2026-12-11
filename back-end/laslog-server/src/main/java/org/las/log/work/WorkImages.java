@@ -13,7 +13,7 @@ public final class WorkImages {
  public Map<UUID,WorkImageInspector.ImageInfo> prepare(EntryActor actor,UUID work,Set<UUID> ids,InterventionContext intervention){
   if(ids.isEmpty())return Map.of();var leases=new LinkedHashMap<UUID,ContentFileStore.FileReadLease>();var result=new HashMap<UUID,WorkImageInspector.ImageInfo>();
   try{
-   access.withCaller(actor,List.of(),c->{authority.write(c.caller(),work,"work.edit",false,intervention);var rows=files.lock(work,ids.stream().sorted().toList());if(rows.size()!=ids.size())missing();for(var row:rows){active(row);if(row.imageMediaType()!=null)result.put(row.fileId(),new WorkImageInspector.ImageInfo(row.imageMediaType(),row.imageWidth(),row.imageHeight()));else leases.put(row.fileId(),store.pinRead(row.fileId(),row.size(),row.sha256()));}return null;});
+   access.withContentCaller(actor,intervention,c->{authority.write(c.caller(),work,"work.edit",false,intervention);var rows=files.lock(work,ids.stream().sorted().toList());if(rows.size()!=ids.size())missing();for(var row:rows){active(row);if(row.imageMediaType()!=null)result.put(row.fileId(),new WorkImageInspector.ImageInfo(row.imageMediaType(),row.imageWidth(),row.imageHeight()));else leases.put(row.fileId(),store.pinRead(row.fileId(),row.size(),row.sha256()));}return null;});
    for(var entry:leases.entrySet())result.put(entry.getKey(),inspector.inspect(entry.getValue()));return Map.copyOf(result);
   }finally{for(var lease:leases.values())try{lease.close();}catch(IOException failure){throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);}}
  }

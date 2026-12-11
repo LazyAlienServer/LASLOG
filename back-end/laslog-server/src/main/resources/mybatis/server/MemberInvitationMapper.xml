@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.server.infrastructure.MemberInvitationMapper">
-    <resultMap id="seal" type="org.las.log.server.infrastructure.MemberInvitationMapper$Seal"><constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="issuer_principal_id" javaType="java.util.UUID"/><arg column="reason" javaType="java.lang.String"/><arg column="server_count" javaType="_int"/></constructor></resultMap>
+    <resultMap id="seal" type="org.las.log.server.infrastructure.MemberInvitationMapper$SealFact"><constructor><arg column="issuer_principal_id" javaType="java.util.UUID"/><arg column="server_count" javaType="_int"/></constructor></resultMap>
     <resultMap id="snapshot" type="org.las.log.server.infrastructure.MemberInvitationMapper$Snapshot"><constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
     <resultMap id="attribution" type="org.las.log.server.infrastructure.MemberInvitationMapper$Attribution"><constructor><arg column="invitation_id" javaType="java.util.UUID"/><arg column="issuer_principal_id" javaType="java.util.UUID"/><arg column="reason" javaType="java.lang.String"/><arg column="rules_id" javaType="java.util.UUID"/><arg column="rules_version" javaType="_long"/><arg column="granted_at" javaType="java.time.Instant"/></constructor></resultMap>
-    <select id="seal" resultMap="seal" useCache="false">SELECT * FROM laslog.member_invitation_seals WHERE invitation_id=#{invitation}</select>
+    <select id="seal" resultMap="seal" useCache="false">SELECT issuer_principal_id,server_count FROM laslog.member_invitation_seals WHERE invitation_id=#{invitation}</select>
     <insert id="insertSeal">INSERT INTO laslog.member_invitation_seals VALUES(#{invitationId},#{issuerPrincipalId},#{reason},#{serverCount})</insert>
     <select id="snapshots" resultMap="snapshot" useCache="false">SELECT * FROM laslog.member_invitation_servers WHERE invitation_id=#{invitation} ORDER BY server_id LIMIT 11</select>
     <insert id="insertSnapshot">INSERT INTO laslog.member_invitation_servers VALUES(#{invitationId},#{serverId},#{expiresAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>

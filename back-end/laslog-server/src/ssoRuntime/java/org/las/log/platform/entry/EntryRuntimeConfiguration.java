@@ -28,10 +28,11 @@ public class EntryRuntimeConfiguration {
         if(!bff.enabled() || !policy.enabled() || !bff.issuer().toString().equals(policy.issuer())) {
             throw new IllegalStateException("Onboarding requires matching configured BFF/service-access issuer");
         }
-        return new PlatformEntryService(mapper,access,sessions,secrets,time,transactions,grants,passwords,members);
+        var service=new PlatformEntryService(mapper,access,sessions,secrets,time,transactions,grants,passwords,members);
+        service.pauseActivationForStartup();return service;
     }
     @Bean EntrySessionGuard entrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,
-            org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository clients,EntryMapper mapper) {
-        return new EntrySessionGuard(access,sessions,clients,mapper);
+            org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository clients,EntryMapper mapper,SsoAccessProperties policy) {
+        return new EntrySessionGuard(access,sessions,clients,mapper,policy.issuer());
     }
 }

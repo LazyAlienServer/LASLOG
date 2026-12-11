@@ -5,7 +5,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.identity.access.SsoAccessObservationService;
-import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
@@ -16,30 +15,27 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /** Opt-in onboarding callback binds the login to current service epoch, without creating entry. */
 public final class EntrySessionGuard {
-    private final SsoAccessObservationService access;
-    private final SessionTokenCustody sessions;
+    private final BrowserLoginAuthority browser;
     private final CustodyAuthorizedClientRepository clients;
     private final EntryMapper mapper;
-    EntrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,CustodyAuthorizedClientRepository clients,EntryMapper mapper) {
-        this.access=access;this.sessions=sessions;this.clients=clients;this.mapper=mapper;
+    EntrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,CustodyAuthorizedClientRepository clients,EntryMapper mapper,String issuer) {
+        this.browser=new BrowserLoginAuthority(mapper,sessions,access,issuer);this.clients=clients;this.mapper=mapper;
     }
     public void verify(HttpServletRequest request,Authentication auth) {
         if(!(auth instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user)) throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-        var observation=access.current(UUID.fromString(user.getSubject()));
-        if(!observation.issuer().equals(user.getIssuer().toString())) throw new SsoStateUnavailableException();
-        if(observation.state().decision()!=SsoAccessState.Decision.ALLOWED) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-        var handle=clients.currentLogin(auth,request);
-        access.withCurrent(observation,()->sessions.withCurrentLogin(handle,login->{
-            if(mapper.pinLoginEpoch(login.loginId(),login.processGeneration(),observation.state().stateEpoch())!=1) throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+        var actor=new EntryActor(user.getIssuer().toString(),UUID.fromString(user.getSubject()),clients.currentLogin(auth,request));
+        java.util.function.Supplier<Void> check=()->{
             if(!mapper.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            var principal=mapper.findPrincipal(login.issuer(),login.subject());
+            var principal=mapper.findPrincipal(actor.issuer(),actor.subject());
             if(principal!=null) {
                 if(principal.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
                 var profile=mapper.profile(principal.id());
                 if(profile!=null && profile.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
             }
             return null;
-        }));
+        };
+        if("/api/auth/session".equals(request.getRequestURI()))browser.ordinary(actor,check);
+        else browser.qualified(actor,check);
     }
     public org.springframework.web.filter.OncePerRequestFilter browserFilter(org.las.log.api.ApiErrorWriter errors) {
         return new org.springframework.web.filter.OncePerRequestFilter() {

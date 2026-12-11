@@ -131,4 +131,12 @@
                 AND s.sso_registration_id=g.registration_id AND s.sso_sid=g.sid AND s.state='ACTIVE')
             ORDER BY g.revoked_until,g.issuer,g.registration_id,g.sid LIMIT #{limit} FOR UPDATE OF g SKIP LOCKED)
     </delete>
+    <delete id="deleteIndependentGuards">
+        DELETE FROM laslog.independent_bcl_sid_guards WHERE (issuer,recipient,sid) IN (
+            SELECT g.issuer,g.recipient,g.sid FROM laslog.independent_bcl_sid_guards g
+            WHERE g.revoked_until &lt;= #{time} AND NOT EXISTS (
+                SELECT FROM laslog.local_login_sessions s WHERE s.issuer=g.issuer AND s.sso_client_id=g.recipient
+                    AND s.sso_sid=g.sid AND s.security_epoch IS NOT NULL AND s.state='ACTIVE')
+            ORDER BY g.revoked_until,g.issuer,g.recipient,g.sid LIMIT #{limit} FOR UPDATE OF g SKIP LOCKED)
+    </delete>
 </mapper>

@@ -40,7 +40,7 @@ class VisitorAssignmentIntegrationTest {
     @org.springframework.beans.factory.annotation.Autowired org.las.log.project.ProjectMembershipMapper projectMemberships;
     @BeforeEach void setup(){
         jdbc.sql("TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"+
-                "laslog.profile_avatars,laslog.profile_contacts,"+
+                "laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"+
                 "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.visitor_resource_domains,laslog.platform_access_changes,laslog.platform_responsibility_domains,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_notifications,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions").update();
         jdbc.sql("INSERT INTO laslog.platform_responsibility_domains VALUES('projects')").update();
         jdbc.sql("INSERT INTO laslog.visitor_resource_domains VALUES('PROJECT')").update();
@@ -86,6 +86,11 @@ class VisitorAssignmentIntegrationTest {
     }
     @Test void extendShortenRevokeAndTerminalNonrevivalUseCurrentRevision(){
         var row=grant("server.access.qualify",server,clock.instant().plusSeconds(200));
+        // Promotion preserves the handle but leaves the visitor pending until member QQ is supplied.
+        entry.promote(principal);
+        assertCode(()->service.changeExpiry(admin,row.id(),null,"indefinite",true,revision(),"pending-extend"),ApiErrorCode.STATE_CONFLICT);
+        assertThat(service.changeExpiry(admin,row.id(),clock.instant().plusSeconds(100),"shorter",true,revision(),"pending-shorten").expiresAt()).isEqualTo(clock.instant().plusSeconds(100));
+        org.las.log.test.PeopleFixtures.ready(jdbc,principal);
         assertThat(service.changeExpiry(admin,row.id(),null,"indefinite",true,revision(),"extend").expiresAt()).isNull();
         service.changeExpiry(admin,row.id(),clock.instant().plusSeconds(10),"shorter",true,revision(),"shorten");clock.advance(10);
         assertCode(()->use(ScopeType.SERVER,server,"server.access.qualify"),ApiErrorCode.ACCESS_DENIED);
@@ -161,7 +166,7 @@ class VisitorAssignmentIntegrationTest {
     }
     private VisitorAssignmentService build(){return new VisitorAssignmentService(mapper,entry,governance,new VisitorResourceRegistry(mapper,List.of(owner(ScopeType.SERVER),owner(ScopeType.POLL),owner(ScopeType.ANNOUNCEMENT),new org.las.log.project.ProjectVisitorResourceOwner(projectMemberships,new org.las.log.time.TimeAuthority(clock,()->clock.nanos)))),access,sessions,passwords,clock,"https://auth.example",transactions);}
     @Test void independentAssignmentSurvivesMemberDemotionButNeverCreatesMembershipOrAdmin(){
-        entry.promote(principal);var row=grant("server.content.read",server,null);
+        entry.promote(principal);org.las.log.test.PeopleFixtures.ready(jdbc,principal);var row=grant("server.content.read",server,null);
         var adminService=new org.las.log.platform.governance.PlatformAdministratorService(governance,entry,access,sessions,passwords,clock,"https://auth.example",transactions,new org.las.log.platform.governance.PlatformResponsibilityRegistry(governance,List.of(new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts))));
         var preview=adminService.accessImpact(admin,principal,"DEMOTE");adminService.changeAccess(admin,principal,"DEMOTE","member removal",true,preview.revision(),preview.impactDigest(),"demote");
         assertThat(entry.profile(principal).member()).isFalse();assertThat(mapper.find(row.id()).state()).isEqualTo("ACTIVE");admit(announcement,true);
@@ -176,20 +181,22 @@ class VisitorAssignmentIntegrationTest {
         assertThat(service.reconcileExpiredBatch(1)).isOne();assertThat(service.reconcileExpiredBatch(1)).isOne();assertThat(service.reconcileExpiredBatch(1)).isZero();assertThat(entitled()).isFalse();
     }
     private VisitorAssignmentService.Assignment grant(String key,UUID scope,Instant expires){return service.create(admin,principal,key,scope,expires,"fixture grant reason",true,revision(),"grant");}
-    @Test void scopedInvitationInspectDoesNotEnterAndFirstRedemptionCreatesVisitorAndAllLinkedGrants(){
+    @Test void scopedInvitationInspectDoesNotEnterAndFirstRedemptionCreatesVisitorBeforeAnyLinkedGrant(){
         var issued=scoped(2,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,null),new org.las.log.platform.entry.InvitationGrant("poll.read",poll,clock.instant().plusSeconds(3600))));
         var person=loginOnly();long before=jdbc.sql("SELECT count(*) FROM laslog.platform_profiles").query(Long.class).single();
         var view=invitations.inspect(person,issued.token(),"inspect");assertThat(view.grants()).hasSize(2);assertThat(view.kind()).isEqualTo("SCOPED_VISITOR");
         assertThat(entry.findPrincipal(person.issuer(),person.subject())).isNull();assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
-        var receipt=invitations.redeem(person,issued.token(),true,"redeem");assertThat(receipt.relationship()).isEqualTo("VISITOR");assertThat(receipt.repeated()).isFalse();
-        UUID id=entry.findPrincipal(person.issuer(),person.subject()).id();assertThat(mapper.list(id)).hasSize(2);assertThat(entry.activeAdministrator(id)).isFalse();
+        var receipt=invitations.redeem(person,issued.token(),true,"redeem");assertThat(receipt.relationship()).isEqualTo("VISITOR");assertThat(receipt.repeated()).isFalse();assertThat(receipt.deferredState()).isEqualTo("PENDING");
+        UUID id=entry.findPrincipal(person.issuer(),person.subject()).id();assertThat(mapper.list(id)).isEmpty();
+        org.las.log.test.PeopleFixtures.ready(jdbc,id);invitations.activateDeferred(person,id,"ready-wake");
+        assertThat(invitations.ownBundle(person,issued.invitationId(),"own").state()).isEqualTo("APPLIED");assertThat(mapper.list(id)).hasSize(2);assertThat(entry.activeAdministrator(id)).isFalse();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.platform_profiles").query(Long.class).single()).isEqualTo(before+1);
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources WHERE invitation_id=:id AND principal_id=:person").param("id",issued.invitationId()).param("person",id).query(Long.class).single()).isEqualTo(2);
         assertThatThrownBy(()->service.withVisitorAccess(person,ScopeType.POLL,poll,"poll.read",()->"read")).isInstanceOf(ApiException.class);
     }
     @Test void sharedSnapshotCreatesIndependentRecipientsAndRepeatNeverRenewsRevokedOrExpiredAssignments(){
         var issued=scoped(2,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,clock.instant().plusSeconds(10))));
-        var one=invitations.redeem(visitor,issued.token(),true,"first");UUID first=mapper.list(principal).getFirst().id();var other=actor(false,false);UUID otherId=entry.findPrincipal(other.issuer(),other.subject()).id();
+        var one=invitations.redeem(visitor,issued.token(),true,"first");UUID first=mapper.list(principal).getFirst().id();var other=actor(false,false);UUID otherId=entry.findPrincipal(other.issuer(),other.subject()).id();org.las.log.test.PeopleFixtures.ready(jdbc,otherId);
         invitations.redeem(other,issued.token(),true,"other");assertThat(mapper.list(otherId).getFirst().id()).isNotEqualTo(first);
         service.revoke(admin,first,"after acceptance",true,revision(),"revoke");clock.advance(10);
         assertThat(invitations.redeem(visitor,issued.token(),true,"repeat").redeemedAt()).isEqualTo(one.redeemedAt());assertThat(mapper.find(first).state()).isEqualTo("REVOKED");
@@ -197,7 +204,7 @@ class VisitorAssignmentIntegrationTest {
         assertThat(entry.invitation(issued.invitationId()).redeemed()).isEqualTo(2);assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isEqualTo(2);
     }
     @Test void snapshotAddsOnlyIndependentSupportAndPreservesExistingMemberRelationshipAndLongerGrant(){
-        entry.promote(principal);var original=grant("server.content.read",server,null);var issued=scoped(1,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,clock.instant().plusSeconds(10))));
+        entry.promote(principal);org.las.log.test.PeopleFixtures.ready(jdbc,principal);var original=grant("server.content.read",server,null);var issued=scoped(1,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,clock.instant().plusSeconds(10))));
         var accepted=invitations.redeem(visitor,issued.token(),true,"member-accept");assertThat(accepted.relationship()).isEqualTo("MEMBER");assertThat(mapper.list(principal)).hasSize(2);
         assertThat(mapper.find(original.id()).expiresAt()).isNull();assertThat(entry.profile(principal).member()).isTrue();
         clock.advance(10);admit(announcement,true);assertThat(use(ScopeType.ANNOUNCEMENT,announcement,"server.content.read")).isEqualTo("used");
@@ -215,18 +222,18 @@ class VisitorAssignmentIntegrationTest {
         assertCode(()->invitations.redeem(person,current.token(),true,"closed-resource"),ApiErrorCode.INVITATION_UNAVAILABLE);assertThat(entry.findPrincipal(person.issuer(),person.subject())).isNull();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isZero();
     }
-    @Test void ownerFailureSourceFailureAndAuditOutboxFailureRollBackProfileGrantsReceiptAndCapacity(){
-        var issued=scoped(2,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,null)));var person=loginOnly();failHook=true;
+    @Test void ownerFailureSourceFailureAndAuditOutboxFailureRollBackReadyRecipientGrantsReceiptAndCapacity(){
+        var issued=scoped(2,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,null)));var person=actor(false,false);UUID owner=entry.findPrincipal(person.issuer(),person.subject()).id();org.las.log.test.PeopleFixtures.ready(jdbc,owner);failHook=true;
         assertThatThrownBy(()->invitations.redeem(person,issued.token(),true,"hook-fail")).isInstanceOf(ApiException.class);failHook=false;
-        assertThat(entry.findPrincipal(person.issuer(),person.subject())).isNull();assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
+        assertThat(entry.findPrincipal(person.issuer(),person.subject()).id()).isEqualTo(owner);assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
         jdbc.sql("ALTER TABLE laslog.invitation_assignment_sources ADD CONSTRAINT fixture_reject_source CHECK(position<0) NOT VALID").update();
         try{assertThatThrownBy(()->invitations.redeem(person,issued.token(),true,"source-fail")).isInstanceOf(ApiException.class);}
         finally{jdbc.sql("ALTER TABLE laslog.invitation_assignment_sources DROP CONSTRAINT fixture_reject_source").update();}
-        assertThat(entry.findPrincipal(person.issuer(),person.subject())).isNull();assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
+        assertThat(entry.findPrincipal(person.issuer(),person.subject()).id()).isEqualTo(owner);assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
         jdbc.sql("ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT fixture_reject_scoped_redeem CHECK(kind<>'INVITATION_REDEEMED') NOT VALID").update();
         try{assertThatThrownBy(()->invitations.redeem(person,issued.token(),true,"outbox-fail")).isInstanceOf(ApiException.class);}
         finally{jdbc.sql("ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT fixture_reject_scoped_redeem").update();}
-        assertThat(entry.findPrincipal(person.issuer(),person.subject())).isNull();assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
+        assertThat(entry.findPrincipal(person.issuer(),person.subject()).id()).isEqualTo(owner);assertThat(entry.invitation(issued.invitationId()).redeemed()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.visitor_access_assignments").query(Long.class).single()).isZero();assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_redemptions").query(Long.class).single()).isZero();
         assertThat(invitations.redeem(person,issued.token(),true,"explicit-retry").repeated()).isFalse();
     }
@@ -306,11 +313,11 @@ class VisitorAssignmentIntegrationTest {
         invitations.redeem(visitor,issued.token(),true,"accept");assertThatThrownBy(()->jdbc.sql("DELETE FROM laslog.invitation_assignment_sources").update()).isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
     @Test void deadlineOrSsoEvidenceCrossedDuringScopedGrantWorkRollsBackWholeRedemption(){
-        var finite=scoped(1,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,clock.instant().plusSeconds(1))));var first=loginOnly();advanceHook=1;
-        assertThatThrownBy(()->invitations.redeem(first,finite.token(),true,"deadline-work")).isInstanceOf(ApiException.class);assertThat(entry.findPrincipal(first.issuer(),first.subject())).isNull();assertThat(entry.invitation(finite.invitationId()).redeemed()).isZero();
-        advanceHook=0;var unlimited=scoped(1,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,null)));var second=loginOnly();advanceHook=61;
+        var finite=scoped(1,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,clock.instant().plusSeconds(1))));var first=actor(false,false);UUID firstId=entry.findPrincipal(first.issuer(),first.subject()).id();org.las.log.test.PeopleFixtures.ready(jdbc,firstId);advanceHook=1;
+        assertThatThrownBy(()->invitations.redeem(first,finite.token(),true,"deadline-work")).isInstanceOf(ApiException.class);assertThat(entry.findPrincipal(first.issuer(),first.subject()).id()).isEqualTo(firstId);assertThat(entry.invitation(finite.invitationId()).redeemed()).isZero();
+        advanceHook=0;var unlimited=scoped(1,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,null)));var second=actor(false,false);UUID secondId=entry.findPrincipal(second.issuer(),second.subject()).id();org.las.log.test.PeopleFixtures.ready(jdbc,secondId);advanceHook=61;
         assertThatThrownBy(()->invitations.redeem(second,unlimited.token(),true,"sso-work")).isInstanceOf(SsoStateUnavailableException.class);
-        assertThat(entry.findPrincipal(second.issuer(),second.subject())).isNull();assertThat(entry.invitation(unlimited.invitationId()).redeemed()).isZero();assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isZero();
+        assertThat(entry.findPrincipal(second.issuer(),second.subject()).id()).isEqualTo(secondId);assertThat(entry.invitation(unlimited.invitationId()).redeemed()).isZero();assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isZero();
     }
     @Test void actualV16UpgradeAddsNoSnapshotOrAssignmentSourceAndPreservesBasicInvitation(){
         String database="scoped_invite_upgrade_"+UUID.randomUUID().toString().replace("-","");
@@ -410,7 +417,7 @@ class VisitorAssignmentIntegrationTest {
         public Resource resolve(UUID id,VisitorCapability capability){return jdbc.sql("SELECT * FROM laslog.fixture_visitor_resources WHERE id=:id AND type=:type FOR SHARE").param("id",id).param("type",type.name()).query((r,i)->{UUID scope=capability==VisitorCapability.SERVER_CONTENT_READ?r.getObject("scope_id",UUID.class):id;return new Resource(id,new Scope(capability.scopeType(),scope,"0",true),Long.toString(r.getLong("revision")),r.getBoolean("active"),r.getBoolean("admitted"));}).optional().orElse(null);}
         public void assignmentsChanged(UUID target,VisitorCapability capability,Scope scope,List<VisitorAssignmentService.Assignment> effective){assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();if(capability==VisitorCapability.SERVER_ACCESS_QUALIFY && effective.isEmpty())entitlement(false);if(failHook)throw new IllegalStateException("fixture owner failure");if(advanceHook>0)clock.advance(advanceHook);}
     };}
-    private EntryActor actor(boolean recent,boolean member){var a=loginOnly();UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,a.issuer(),a.subject(),false));entry.insertProfile(id,clock.instant(),member);if(recent)recent(a);return a;}
+    private EntryActor actor(boolean recent,boolean member){var a=loginOnly();UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,a.issuer(),a.subject(),false));entry.insertProfile(id,clock.instant(),member);org.las.log.test.PeopleFixtures.ready(jdbc,id);if(recent)recent(a);return a;}
     private EntryActor loginOnly(){UUID subject=UUID.randomUUID();var handle=sessions.establishInitial(UUID.randomUUID().toString(),"https://auth.example",subject,"sid-"+subject,clock.instant().plusSeconds(7200),clock.instant().plusSeconds(14400),"las-sso","fixture",new TokenSnapshot(new TokenSnapshot.Token("fixture-access",clock.instant(),clock.instant().plusSeconds(7200)),null,Set.of()));return new EntryActor("https://auth.example",subject,handle);}
     private void recent(EntryActor a){var pending=passwords.begin(a.login(),"/workspace");String state=UUID.randomUUID().toString();passwords.bind(a.login(),pending.id(),state);passwords.complete(a.login(),pending.id(),state,a.issuer(),a.subject(),"sid-"+a.subject(),clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));}
     private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable work,ApiErrorCode code){assertThatThrownBy(work).isInstanceOf(ApiException.class).satisfies(f->assertThat(((ApiException)f).code()).isEqualTo(code));}

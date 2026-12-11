@@ -2,7 +2,6 @@ package org.las.log.platform.profile;
 
 import java.io.IOException;
 import java.util.Collections;
-import java.util.Map;
 import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -23,7 +22,25 @@ public final class ProfileController {
     private final PlatformProfileService service;
     private final CustodyAuthorizedClientRepository clients;
     private final ApiErrorWriter errors;
-    public ProfileController(PlatformProfileService service,CustodyAuthorizedClientRepository clients,ApiErrorWriter errors){this.service=service;this.clients=clients;this.errors=errors;}
+    private static final java.util.Set<String> INITIALIZATION_FIELDS=java.util.Set.of("confirmed","handle","displayName","qq");
+    @PutMapping(path="/api/v1/me/profile/initialization",consumes="application/json")
+    public ResponseEntity<ApiResponse<PlatformProfileService.View>> initialize(HttpServletRequest request,Authentication auth) {
+        noQuery(request);var body=BoundedBrowserJson.read(request,8192);if(body==null || !body.isObject())throw invalid();
+        for(var property:body.properties())if(!INITIALIZATION_FIELDS.contains(property.getKey()))throw invalid();
+        if(!body.has("confirmed") || !body.get("confirmed").isBoolean())throw invalid();
+        var command=new PlatformProfileService.Initialization(body.get("confirmed").booleanValue(),field(body,"handle"),field(body,"displayName"),field(body,"qq"));
+        return response(service.initialize(actor(request,auth),command,header(request,"If-Match"),RequestIdFilter.requestId(request)));
+    }
+    @PutMapping(path="/api/v1/me/profile/handle",consumes="application/json")
+    public ResponseEntity<ApiResponse<PlatformProfileService.View>> changeHandle(HttpServletRequest request,Authentication auth) {
+        noQuery(request);var body=BoundedBrowserJson.read(request,4096);fields(body,"handle","confirmed");
+        var handle=body.get("handle");if(!handle.isNull() && !handle.isString())throw invalid();
+        return response(service.changeHandle(actor(request,auth),handle.isNull()?null:handle.stringValue(),confirmed(body),
+                header(request,"If-Match"),RequestIdFilter.requestId(request)));
+    }
+    private final AvatarResponse avatars;
+    private final AvatarBudget avatarBudget;
+    public ProfileController(PlatformProfileService service,CustodyAuthorizedClientRepository clients,ApiErrorWriter errors,AvatarResponse avatars,AvatarBudget avatarBudget){this.service=service;this.clients=clients;this.errors=errors;this.avatars=avatars;this.avatarBudget=avatarBudget;}
     @GetMapping("/api/v1/me/profile")
     public ResponseEntity<ApiResponse<PlatformProfileService.View>> read(HttpServletRequest request,Authentication auth){return response(service.read(actor(request,auth)));}
     @PutMapping("/api/v1/me/profile")
@@ -45,7 +62,13 @@ public final class ProfileController {
     }
     @GetMapping("/api/v1/me/profile/avatar")
     public void ownAvatar(HttpServletRequest request,HttpServletResponse response,Authentication auth)throws IOException {
-        noQuery(request);image(response,()->service.ownAvatar(actor(request,auth)));
+        noQuery(request);avatars.write(request,response,AvatarResponse.subject(auth),false,
+                lease->service.ownAvatar(lease.database(()->actor(request,auth)),lease,false));
+    }
+    @GetMapping("/api/v1/me/profile/thumbnail")
+    public void ownThumbnail(HttpServletRequest request,HttpServletResponse response,Authentication auth)throws IOException {
+        noQuery(request);avatars.write(request,response,AvatarResponse.subject(auth),true,
+                lease->service.ownAvatar(lease.database(()->actor(request,auth)),lease,true));
     }
     @PutMapping(path="/api/v1/me/profile/avatar",consumes="application/octet-stream")
     public ResponseEntity<ApiResponse<PlatformProfileService.View>> upload(HttpServletRequest request,Authentication auth)throws IOException {
@@ -59,22 +82,54 @@ public final class ProfileController {
             throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
         header(request,"Content-Length");
         if(request.getContentLengthLong()>=0 && request.getContentLengthLong()!=size)throw new ApiException(ApiErrorCode.FILE_CONTENT_INVALID);
-        return response(service.upload(actor(request,auth),request.getInputStream(),(int)size,header(request,"If-Match"),RequestIdFilter.requestId(request)));
+        try(var lease=avatarBudget.acquireUpload(AvatarResponse.subject(auth))) {
+            var caller=lease.database(()->actor(request,auth));
+            return response(service.upload(caller,request.getInputStream(),(int)size,header(request,"If-Match"),RequestIdFilter.requestId(request),lease));
+        }
     }
     @DeleteMapping(path="/api/v1/me/profile/avatar",consumes="application/json")
     public ResponseEntity<ApiResponse<PlatformProfileService.View>> clearAvatar(HttpServletRequest request,Authentication auth) {
-        noQuery(request);var body=BoundedBrowserJson.read(request,2048);fields(body,"confirmed");
-        return response(service.clearAvatar(actor(request,auth),confirmed(body),header(request,"If-Match"),RequestIdFilter.requestId(request)));
-    }
-    @GetMapping("/api/v1/profiles/{principalId}")
-    public ResponseEntity<ApiResponse<Map<String,Object>>> presentation(@PathVariable String principalId,HttpServletRequest request,Authentication auth) {
         noQuery(request);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.versioned(
-                other(request,auth,actor->service.presentation(actor,principal(principalId)))));
+        try(var lease=avatarBudget.acquireCommand(AvatarResponse.subject(auth))) {
+            var body=BoundedBrowserJson.read(request,2048);fields(body,"confirmed");
+            var caller=lease.database(()->actor(request,auth));
+            return response(service.clearAvatar(caller,confirmed(body),header(request,"If-Match"),RequestIdFilter.requestId(request),lease));
+        }
+    }
+    @GetMapping("/api/v1/people")
+    public ResponseEntity<ApiResponse<PlatformProfileService.DirectoryPage<PlatformProfileService.DirectoryPerson>>> people(
+            @RequestParam(required=false) String q,@RequestParam(required=false) String relationship,
+            @RequestParam(required=false) Integer limit,@RequestParam(required=false) String cursor,
+            HttpServletRequest request,Authentication auth) {
+        directoryQuery(request,"q","relationship","limit","cursor");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.versioned(service.directory(actor(request,auth),q,relationship,limit,cursor)));
+    }
+    @GetMapping("/api/v1/profiles/{selector}")
+    public ResponseEntity<ApiResponse<PlatformProfileService.Detail>> detail(@PathVariable String selector,HttpServletRequest request,Authentication auth) {
+        noQuery(request);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.versioned(service.communityDetail(actor(request,auth),selector)));
+    }
+    @GetMapping("/api/v1/admin/people")
+    public ResponseEntity<ApiResponse<PlatformProfileService.DirectoryPage<PlatformProfileService.GovernancePerson>>> adminPeople(
+            @RequestParam(required=false) String q,@RequestParam(required=false) String state,@RequestParam(required=false) String relationship,
+            @RequestParam(required=false) String principalId,@RequestParam(required=false) Integer limit,@RequestParam(required=false) String cursor,
+            HttpServletRequest request,Authentication auth) {
+        directoryQuery(request,"q","state","relationship","principalId","limit","cursor");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.versioned(service.governanceDirectory(actor(request,auth),q,state,relationship,principalId,limit,cursor)));
+    }
+    private static void directoryQuery(HttpServletRequest request,String... fields) {
+        var allowed=java.util.Set.of(fields);
+        for(var entry:request.getParameterMap().entrySet())
+            if(!allowed.contains(entry.getKey()) || entry.getValue().length!=1)throw invalid();
     }
     @GetMapping("/api/v1/profiles/{principalId}/avatar")
     public void otherAvatar(@PathVariable String principalId,HttpServletRequest request,HttpServletResponse response,Authentication auth)throws IOException {
-        noQuery(request);image(response,()->other(request,auth,actor->service.otherAvatar(actor,principal(principalId))));
+        noQuery(request);avatars.write(request,response,AvatarResponse.subject(auth),false,
+                lease->service.otherAvatar(lease.database(()->actor(request,auth)),()->principal(principalId),lease,false));
+    }
+    @GetMapping("/api/v1/profiles/{principalId}/thumbnail")
+    public void otherThumbnail(@PathVariable String principalId,HttpServletRequest request,HttpServletResponse response,Authentication auth)throws IOException {
+        noQuery(request);avatars.write(request,response,AvatarResponse.subject(auth),true,
+                lease->service.otherAvatar(lease.database(()->actor(request,auth)),()->principal(principalId),lease,true));
     }
     @PostMapping(path="/api/v1/admin/members/{principalId}/contact",consumes="application/json")
     public ResponseEntity<ApiResponse<PlatformProfileService.Contact>> memberContact(@PathVariable String principalId,HttpServletRequest request,Authentication auth) {
@@ -83,23 +138,6 @@ public final class ProfileController {
         var data=service.memberContact(actor(request,auth),principal(principalId),body.get("reason").stringValue(),
                 confirmed(body),RequestIdFilter.requestId(request));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.versioned(data));
-    }
-    private void image(HttpServletResponse response,java.util.function.Supplier<byte[]> pixels)throws IOException {
-        try {
-            service.download(()->{
-                byte[] png=pixels.get();
-                response.setContentType("image/png");response.setContentLength(png.length);
-                response.setHeader("Cache-Control","private, no-store");response.setHeader("X-Content-Type-Options","nosniff");
-                response.setHeader("Cross-Origin-Resource-Policy","same-origin");
-                try{response.getOutputStream().write(png);response.flushBuffer();}
-                catch(IOException closed){throw new java.io.UncheckedIOException(closed);}
-                return null;
-            });
-        }catch(java.io.UncheckedIOException closed){throw closed.getCause();}
-    }
-    private <T>T other(HttpServletRequest request,Authentication auth,java.util.function.Function<EntryActor,T> work) {
-        try{return work.apply(actor(request,auth));}
-        catch(org.las.log.identity.session.SecurityStateException unavailable){throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);}
     }
     private static UUID principal(String id) {
         if(!id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
@@ -113,6 +151,12 @@ public final class ProfileController {
     private static void fields(JsonNode body,String... names) {
         if(body==null || !body.isObject() || body.size()!=names.length)throw invalid();
         for(String name:names)if(!body.has(name))throw invalid();
+    }
+    private static PlatformProfileService.Field<String> field(JsonNode body,String name) {
+        if(!body.has(name))return new PlatformProfileService.Field<>(false,null);
+        JsonNode value=body.get(name);
+        if(!value.isNull() && !value.isString())throw invalid();
+        return new PlatformProfileService.Field<>(true,value.isNull()?null:value.stringValue());
     }
     private static boolean confirmed(JsonNode body){if(!body.get("confirmed").isBoolean())throw invalid();return body.get("confirmed").booleanValue();}
     private static ApiException invalid(){return new ApiException(ApiErrorCode.INVALID_REQUEST);}

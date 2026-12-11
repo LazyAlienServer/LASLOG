@@ -11,6 +11,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
 
@@ -23,10 +24,11 @@ public final class OwnSecurityService {
     public record Identities(Instant observedAt,Account account,List<Identity> items,String nextCursor) { }
     public record Ended(UUID sessionRef,boolean current,String revision,Instant endedAt,boolean repeated,String localState,String remoteTokenCleanup) { }
     public record EndResult(Ended data,UUID targetLogin) { }
-    private record Context(SessionRow login,EntryMapper.Principal principal,EntryMapper.Profile profile,SsoAccessObservation observation) { }
+    private record Context(SessionRow login,EntryMapper.Principal principal,EntryMapper.Profile profile) { }
     private final OwnSecurityMapper mapper;private final EntryMapper entry;private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;private final TimeAuthority time;private final ProtectedCursor cursors;private final String issuer;
-    public OwnSecurityService(OwnSecurityMapper mapper,EntryMapper entry,SessionTokenCustody sessions,SsoAccessObservationService access,TimeAuthority time,ProtectedCursor cursors,String issuer){this.mapper=mapper;this.entry=entry;this.sessions=sessions;this.access=access;this.time=time;this.cursors=cursors;this.issuer=issuer;}
+    private final BrowserLoginAuthority browser;
+    public OwnSecurityService(OwnSecurityMapper mapper,EntryMapper entry,SessionTokenCustody sessions,SsoAccessObservationService access,TimeAuthority time,ProtectedCursor cursors,String issuer){this.mapper=mapper;this.entry=entry;this.sessions=sessions;this.access=access;this.time=time;this.cursors=cursors;this.issuer=issuer;this.browser=new BrowserLoginAuthority(entry,sessions,access,issuer);}
     public Browsers browsers(EntryActor actor,Integer requested,String cursor){
         int limit=limit(requested);return read(actor,"session.self.manage",context->{
             var binding=binding(context,"BROWSER_SESSIONS","CREATED_DESC",limit);var page=cursor==null?cursors.first(binding):cursors.read(binding,cursor);Instant observed=now();
@@ -46,10 +48,11 @@ public final class OwnSecurityService {
     }
     public EndResult end(EntryActor actor,UUID reference,long expected,boolean confirmed,String key,String requestId){
         if(reference==null || expected<0 || !confirmed || key==null || !key.matches("[A-Za-z0-9._:-]{8,128}"))throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        var observed=observe(actor);
-        return access.withCurrent(observed,()->{
-            UUID target=mapper.target(reference,issuer,actor.subject(),actor.login().processGeneration());
-            return sessions.withManagedSessions(actor.login(),target,(caller,targetRow)->{
+        if(!issuer.equals(actor.issuer()))throw new SsoStateUnavailableException();
+        var observed=actor.login().independentEpoch()==null?observe(actor):null;
+        java.util.function.Supplier<EndResult> command=()->sessions.withCurrentManagedSessions(actor.login(),
+                ()->mapper.target(reference,issuer,actor.subject(),actor.login().processGeneration()),(caller,targetRow)->{
+                UUID target=targetRow==null?null:targetRow.loginId();
                 Context context=authority(actor,caller,observed,"session.self.manage");
                 if(!mapper.lock("browser-end-key:"+context.principal().id()+":"+key))unavailable();
                 var old=mapper.receipt(context.principal().id(),key);
@@ -69,17 +72,22 @@ public final class OwnSecurityService {
                 String payload=reference+"|"+expected+"|"+result.revision()+"|"+result.endedAt();require(mapper.receiptInsert(receipt,context.principal().id(),key,payload,at,at.plusSeconds(86400)));
                 if(!current)authority(actor,caller,observed,"session.self.manage");else finalAuthority(actor,observed,"session.self.manage");return new EndResult(result,targetRow.loginId());
             });
-        });
+        return observed==null?command.get():access.withCurrent(observed,command);
     }
-    private <T>T read(EntryActor actor,String capability,Function<Context,T> work){var observed=observe(actor);return access.withCurrent(observed,()->sessions.withCurrentLogin(actor.login(),login->{var context=authority(actor,login,observed,capability);T result=work.apply(context);authority(actor,login,observed,capability);return result;}));}
+    private <T>T read(EntryActor actor,String capability,Function<Context,T> work){
+        java.util.function.BiFunction<SessionRow,Instant,T> operation=(login,deadline)->{
+            var context=authority(actor,login,null,capability);T result=work.apply(context);authority(actor,login,null,capability);return result;
+        };
+        return capability.equals("session.self.manage")?browser.ordinary(actor,operation):browser.qualified(actor,operation);
+    }
     private SsoAccessObservation observe(EntryActor actor){var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer()) || !issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);return observed;}
     private Context authority(EntryActor actor,SessionRow login,SsoAccessObservation observed,String capability){
         if(!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-        if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+        if(observed!=null && entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
         if(!entry.shareGate())unavailable();var principal=entry.findPrincipal(issuer,actor.subject());var profile=principal==null?null:entry.profile(principal.id());PlatformAuthority.require(capability,principal,profile,false);
-        time.before(observed.validUntil());return new Context(login,principal,profile,observed);
+        if(observed!=null)time.before(observed.validUntil());return new Context(login,principal,profile);
     }
-    private void finalAuthority(EntryActor actor,SsoAccessObservation observed,String capability){if(!entry.shareGate())unavailable();var principal=entry.findPrincipal(issuer,actor.subject());var profile=principal==null?null:entry.profile(principal.id());PlatformAuthority.require(capability,principal,profile,false);time.before(observed.validUntil());}
+    private void finalAuthority(EntryActor actor,SsoAccessObservation observed,String capability){if(!entry.shareGate())unavailable();var principal=entry.findPrincipal(issuer,actor.subject());var profile=principal==null?null:entry.profile(principal.id());PlatformAuthority.require(capability,principal,profile,false);if(observed!=null)time.before(observed.validUntil());}
     private ProtectedCursor.Context binding(Context context,String purpose,String order,int limit){return new ProtectedCursor.Context(purpose,context.principal().id(),context.login().loginId(),context.login().processGeneration(),"SELF","",order,limit);}
     private static Instant lastTime(ProtectedCursor.Page page){try{return page.lastTime()==null?null:Instant.parse(page.lastTime());}catch(DateTimeException failure){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}}
     private static Browser browser(OwnSecurityMapper.Browser row,boolean current){return new Browser(row.sessionRef(),current,row.persistent(),Long.toString(row.revision()),row.createdAt(),row.idleExpiresAt(),row.absoluteExpiresAt());}

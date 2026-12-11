@@ -33,9 +33,18 @@ public final class SsoAccessObservationService {
 
     public SsoAccessObservation current(UUID verifiedSubject) {
         try {
-            var stored = repository.find(issuer, verifiedSubject);
-            if (stored.isPresent() && usable(stored.get())) return stored.get();
+            var stored = repository.findEligible(issuer, verifiedSubject);
+            if (stored.isPresent() && freshHere(stored.get())) return stored.get();
             return refresh(verifiedSubject);
+        } catch (DataAccessException exception) {
+            throw new SsoStateUnavailableException();
+        }
+    }
+
+    /** Use an already observed identity for a post-commit action; never refresh on this path. */
+    public SsoAccessObservation currentLocal(UUID verifiedSubject) {
+        try {
+            return repository.findEligible(issuer,verifiedSubject).filter(this::freshHere).orElseThrow(SsoStateUnavailableException::new);
         } catch (DataAccessException exception) {
             throw new SsoStateUnavailableException();
         }
@@ -45,6 +54,11 @@ public final class SsoAccessObservationService {
     public <T> T withCurrent(SsoAccessObservation observation, java.util.function.Supplier<T> operation) {
         Timing timing=capturedTiming(observation);
         return repository.withCurrent(observation,()->fresh(observation,timing),this::currentFresh,operation);
+    }
+
+    public <T> T withCurrentForWake(SsoAccessObservation observation, java.util.function.Supplier<T> operation) {
+        Timing timing=capturedTiming(observation);
+        return repository.withCurrentForWake(observation,()->fresh(observation,timing),this::currentFresh,operation);
     }
 
     private Timing capturedTiming(SsoAccessObservation observation) {
@@ -144,9 +158,12 @@ public final class SsoAccessObservationService {
     }
 
     private boolean usable(SsoAccessObservation observation) {
+        return freshHere(observation) && repository.isCurrent(observation);
+    }
+
+    private boolean freshHere(SsoAccessObservation observation) {
         Timing timing = timings.get(observation.queryId());
-        return timing != null && timing.observation().equals(observation) && fresh(observation, timing)
-                && repository.isCurrent(observation);
+        return timing != null && timing.observation().equals(observation) && fresh(observation, timing);
     }
 
     private boolean fresh(SsoAccessObservation observation, Timing timing) {

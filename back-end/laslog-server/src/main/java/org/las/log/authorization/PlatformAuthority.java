@@ -7,12 +7,12 @@ import org.las.log.platform.entry.infrastructure.EntryMapper;
 public final class PlatformAuthority {
     public static boolean candidate(CapabilityCatalog.Definition definition,boolean entered,boolean terminal,boolean suspended,boolean member,boolean administrator){
         if(!entered || terminal || suspended || !definition.implemented())return false;
-        return switch(definition.path()){case SELF->true;case PLATFORM_ADMIN,SERVER_CREATE->member && administrator;default->false;};
+        return switch(definition.path()){case SELF->true;case PEOPLE_DIRECTORY->member;case PLATFORM_ADMIN,SERVER_CREATE->member && administrator;default->false;};
     }
     public static void require(String key,EntryMapper.Principal principal,EntryMapper.Profile profile,boolean administrator){
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         var definition=CapabilityCatalog.require(key);
-        if(definition.path()!=CapabilityCatalog.Path.SELF && definition.path()!=CapabilityCatalog.Path.PLATFORM_ADMIN && definition.path()!=CapabilityCatalog.Path.SERVER_CREATE)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if(definition.path()!=CapabilityCatalog.Path.SELF && definition.path()!=CapabilityCatalog.Path.PEOPLE_DIRECTORY && definition.path()!=CapabilityCatalog.Path.PLATFORM_ADMIN && definition.path()!=CapabilityCatalog.Path.SERVER_CREATE)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         if(profile!=null && (principal==null || !profile.id().equals(principal.id())))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         if(principal!=null && principal.terminal())throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
         if(profile!=null && profile.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);

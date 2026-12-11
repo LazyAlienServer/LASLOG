@@ -41,4 +41,5 @@ public interface RevocationTaskMapper {
     int deleteTasks(@Param("time") Instant time, @Param("limit") int limit);
     int deleteReplay(@Param("time") Instant time, @Param("limit") int limit);
     int deleteGuards(@Param("time") Instant time, @Param("limit") int limit);
+    int deleteIndependentGuards(@Param("time") Instant time, @Param("limit") int limit);
 }

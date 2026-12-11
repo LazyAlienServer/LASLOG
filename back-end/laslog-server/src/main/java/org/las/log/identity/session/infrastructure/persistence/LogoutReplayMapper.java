@@ -19,4 +19,5 @@ public interface LogoutReplayMapper {
               @Param("leaseUntil") Instant leaseUntil, @Param("retainUntil") Instant retainUntil);
     int finish(@Param("key") ReplayKey key, @Param("leaseId") UUID leaseId,
                @Param("time") Instant time, @Param("success") boolean success);
+    int acceptAtomic(@Param("key") ReplayKey key, @Param("time") Instant time);
 }

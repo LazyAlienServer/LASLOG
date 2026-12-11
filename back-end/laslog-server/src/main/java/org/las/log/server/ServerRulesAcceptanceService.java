@@ -8,6 +8,7 @@ import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
@@ -19,11 +20,11 @@ public final class ServerRulesAcceptanceService {
     public record Available(boolean qualificationOwnerAvailable,List<Item> items) { }
     public record Acceptance(UUID serverId,UUID rulesId,String rulesVersion,Instant acceptedAt) { }
     private final ServerMapper servers;private final RuleAcceptanceMapper acceptances;private final ServerParticipationPolicy policy;
-    private final EntryMapper entry;private final AuthorizationFactsMapper facts;private final SsoAccessObservationService access;
-    private final SessionTokenCustody sessions;private final String issuer;private final Clock clock;private final TransactionTemplate auditTx;
+    private final EntryMapper entry;private final AuthorizationFactsMapper facts;private final BrowserLoginAuthority loginAuthority;
+    private final Clock clock;private final TransactionTemplate auditTx;
     public ServerRulesAcceptanceService(ServerMapper servers,RuleAcceptanceMapper acceptances,ServerParticipationPolicy policy,EntryMapper entry,AuthorizationFactsMapper facts,
             SsoAccessObservationService access,SessionTokenCustody sessions,String issuer,Clock clock,PlatformTransactionManager transactions){
-        this.servers=servers;this.acceptances=acceptances;this.policy=policy;this.entry=entry;this.facts=facts;this.access=access;this.sessions=sessions;this.issuer=issuer;this.clock=clock;
+        this.servers=servers;this.acceptances=acceptances;this.policy=policy;this.entry=entry;this.facts=facts;this.loginAuthority=new BrowserLoginAuthority(entry,sessions,access,issuer);this.clock=clock;
         auditTx=new TransactionTemplate(transactions);auditTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     public Available available(EntryActor actor){return safe(()->browser(actor,false,subject->{boolean owner=policy.qualificationOwnerAvailable();if(!subject.member() && !owner)return new Available(false,List.of());
@@ -49,13 +50,11 @@ public final class ServerRulesAcceptanceService {
         catch(SecurityStateException expired){failure(actor,server,requestId,"DENIED","SESSION_EXPIRED");throw expired;}
         catch(RuntimeException unavailable){failure(actor,server,requestId,"UNAVAILABLE","AUTHORIZATION_STATE_UNAVAILABLE");throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
     }
-    private <T>T browser(EntryActor actor,boolean write,Function<Facts,T> operation){var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer()) || !issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();
-        if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-        return access.withCurrent(observed,()->sessions.withCurrentLogin(actor.login(),login->{if(!actor.issuer().equals(login.issuer()) || !actor.subject().equals(login.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-            if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
-            if(!(write?entry.exclusiveGate():entry.shareGate()))unavailable();var subject=facts.own(actor.issuer(),actor.subject());caller(subject);facts.shareProfiles(List.of(subject.id()));subject=facts.own(actor.issuer(),actor.subject());caller(subject);
+    private <T>T browser(EntryActor actor,boolean write,Function<Facts,T> operation){
+        return loginAuthority.ordinary(actor,()->{
+            if(!(write?entry.exclusiveGate():entry.shareGate()))unavailable();var subject=facts.own(actor.issuer(),actor.subject());caller(subject);facts.shareProfiles(List.of(subject.id()));subject=facts.ownWithReadiness(actor.issuer(),actor.subject());caller(subject);org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(subject.ready()));
             return operation.apply(subject);
-        }));
+        });
     }
     private Acceptance current(UUID principal,ServerMapper.Row server){return status(server,server.rulesId()==null?null:acceptances.find(principal,server.id(),server.rulesId()));}
     private static Acceptance status(ServerMapper.Row server,RuleAcceptanceMapper.Row row){if(row!=null && (!row.serverId().equals(server.id()) || !row.rulesId().equals(server.rulesId()) || row.rulesVersion()!=server.rulesVersion()))unavailable();return new Acceptance(server.id(),server.rulesId(),Long.toString(server.rulesVersion()),row==null?null:row.acceptedAt());}

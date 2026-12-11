@@ -23,6 +23,9 @@
             <arg column="sso_registration_id" javaType="java.lang.String"/>
             <arg column="sso_client_id" javaType="java.lang.String"/>
             <arg column="persistent" javaType="_boolean"/>
+            <arg column="security_epoch" javaType="java.lang.String"/>
+            <arg column="browser_binding" javaType="java.util.UUID"/>
+            <arg column="browser_generation" javaType="java.util.UUID"/>
         </constructor>
     </resultMap>
     <resultMap id="client" type="org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper$ClientRow">
@@ -66,7 +69,8 @@
         <constructor><arg column="revoked_until" javaType="java.time.Instant"/></constructor>
     </resultMap>
     <sql id="sessionColumns">login_id, process_generation, issuer, subject, sso_sid, http_session_digest,
-        created_at, idle_expires_at, absolute_expires_at, state, ended_at, sso_registration_id, sso_client_id, persistent</sql>
+        created_at, idle_expires_at, absolute_expires_at, state, ended_at, sso_registration_id, sso_client_id, persistent,
+        security_epoch, browser_binding, browser_generation</sql>
     <select id="shareMarker" resultMap="marker" useCache="false" flushCache="true">
         SELECT singleton,generation FROM laslog.bff_process_generation WHERE singleton = true FOR SHARE
     </select>
@@ -88,7 +92,8 @@
         INSERT INTO laslog.local_login_sessions (<include refid="sessionColumns"/>)
         VALUES (#{loginId},#{processGeneration},#{issuer},#{subject},#{ssoSid,jdbcType=VARCHAR},
                 #{httpSessionDigest},#{createdAt},#{idleExpiresAt},#{absoluteExpiresAt},#{state},
-                #{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{ssoRegistrationId,jdbcType=VARCHAR},#{ssoClientId,jdbcType=VARCHAR},#{persistent})
+                #{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{ssoRegistrationId,jdbcType=VARCHAR},#{ssoClientId,jdbcType=VARCHAR},#{persistent},
+                #{securityEpoch,jdbcType=VARCHAR},#{browserBinding,jdbcType=OTHER},#{browserGeneration,jdbcType=OTHER})
     </insert>
     <update id="rotateSession">
         UPDATE laslog.local_login_sessions SET http_session_digest=#{digest} WHERE login_id=#{loginId} AND state='ACTIVE'
@@ -100,6 +105,10 @@
         UPDATE laslog.local_login_sessions SET idle_expires_at=#{idleExpiresAt}
         WHERE login_id=#{loginId} AND state='ACTIVE'
     </update>
+    <select id="renewIndependentSession" affectData="true" useCache="false" flushCache="true" resultType="java.time.Instant">
+        UPDATE laslog.local_login_sessions SET idle_expires_at=#{idleExpiresAt}
+        WHERE login_id=#{loginId} AND state='ACTIVE' RETURNING idle_expires_at
+    </select>
     <insert id="insertClient">
         INSERT INTO laslog.session_authorized_clients
             (login_id,registration_id,process_generation,key_id,nonce,ciphertext)
@@ -187,4 +196,32 @@
         WHERE issuer=#{issuer} AND sso_registration_id=#{registrationId} AND sso_sid=#{sid} AND state='ACTIVE'
         ORDER BY login_id FOR UPDATE
     </select>
+    <select id="lockFormalSessions" resultMap="session" useCache="false" flushCache="true">
+        SELECT <include refid="sessionColumns"/> FROM laslog.local_login_sessions
+        WHERE issuer=#{issuer} AND sso_client_id=#{recipient} AND security_epoch IS NOT NULL AND state='ACTIVE'
+        <if test="subject != null">AND subject=#{subject}</if>
+        <if test="sid != null">AND sso_sid=#{sid}</if>
+        ORDER BY login_id FOR UPDATE
+    </select>
+    <select id="hasIndependentBinding" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (SELECT 1 FROM laslog.local_login_sessions WHERE browser_binding=#{binding})
+    </select>
+    <select id="hasParticipation" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (SELECT 1 FROM laslog.local_login_sessions WHERE issuer=#{issuer} AND sso_client_id=#{recipient}
+            AND security_epoch=#{epoch} AND sso_sid=#{sid} AND security_epoch IS NOT NULL)
+    </select>
+    <select id="lockIndependentSid" resultType="boolean" useCache="false" flushCache="true">
+        SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(
+            'independent-bcl:'||length(#{issuer})||':'||#{issuer}||length(#{recipient})||':'||#{recipient}||#{sid},0))) locked
+    </select>
+    <select id="independentSidRevoked" resultType="boolean" useCache="false" flushCache="true">
+        SELECT EXISTS (SELECT 1 FROM laslog.independent_bcl_sid_guards WHERE issuer=#{issuer} AND recipient=#{recipient}
+            AND sid=#{sid} AND revoked_until &gt; #{now})
+    </select>
+    <insert id="revokeIndependentSid">
+        INSERT INTO laslog.independent_bcl_sid_guards (issuer,recipient,sid,revoked_until)
+        VALUES(#{issuer},#{recipient},#{sid},#{until})
+        ON CONFLICT (issuer,recipient,sid) DO UPDATE
+            SET revoked_until=GREATEST(independent_bcl_sid_guards.revoked_until,EXCLUDED.revoked_until)
+    </insert>
 </mapper>

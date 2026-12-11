@@ -21,8 +21,24 @@
         ORDER BY c.created_at DESC,c.connection_id DESC LIMIT #{limit}
     </select>
     <select id="detail" resultMap="row" useCache="false">SELECT <include refid="projection"/> <include refid="from"/> WHERE c.connection_id=#{connection} AND <include refid="readable"/></select>
-    <resultMap id="principal" type="org.las.log.gateway.human.HumanConnectionMapper$Principal"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/></constructor></resultMap>
-    <select id="principals" resultMap="principal" useCache="false">SELECT p.principal_id,CASE WHEN p.terminal THEN NULL ELSE f.display_name END display_name FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING(principal_id) WHERE p.issuer=#{issuer}
+    <resultMap id="principal" type="org.las.log.gateway.human.HumanConnectionMapper$Principal"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/><arg column="kind" javaType="java.lang.String"/></constructor></resultMap>
+    <select id="principals" resultMap="principal" useCache="false">
+        SELECT p.principal_id,f.display_name,h.canonical_handle AS handle,
+            EXISTS(SELECT FROM laslog.profile_avatars av WHERE av.principal_id=p.principal_id) AS has_avatar,
+            CASE WHEN f.member THEN 'MEMBER' ELSE 'VISITOR' END AS kind
+        FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING(principal_id)
+        JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current
+        WHERE p.issuer=#{issuer} AND NOT p.terminal AND NOT f.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
+        AND (f.member <if test="visitorOwnerAvailable">OR EXISTS (
+            SELECT FROM laslog.visitor_access_assignments a WHERE a.principal_id=p.principal_id
+              AND a.scope_id=#{server} AND a.scope_type='SERVER' AND a.capability='server.access.qualify'
+              AND a.state='ACTIVE' AND a.created_at&lt;=#{now} AND (a.expires_at IS NULL OR a.expires_at&gt;#{now})
+        )</if>)
+        AND NOT EXISTS (SELECT FROM laslog.server_bans b WHERE b.principal_id=p.principal_id AND b.server_id=#{server}
+            AND b.state='ACTIVE' AND (b.expires_at IS NULL OR b.expires_at&gt;#{now}))
+        AND NOT EXISTS (SELECT FROM laslog.whitelist_applications a WHERE a.principal_id=p.principal_id AND a.server_id=#{server} AND a.state='SUBMITTED')
+        AND laslog.people_ready(p.principal_id)
+        <if test="search.prefix != null"> AND (h.canonical_handle LIKE #{search.prefix} ESCAPE '!' <if test="!search.handleOnly">OR lower(f.display_name) LIKE #{search.prefix} ESCAPE '!'</if>)</if>
         <if test="lastId != null">AND p.principal_id&gt;#{lastId}</if>
         ORDER BY p.principal_id LIMIT #{limit}
     </select>

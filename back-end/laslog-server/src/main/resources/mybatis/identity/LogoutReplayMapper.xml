@@ -30,4 +30,8 @@
         WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}
             AND state='RUNNING' AND lease_id=#{leaseId} AND lease_until &gt; #{time}
     </update>
+    <update id="acceptAtomic">
+        UPDATE laslog.oidc_logout_replay SET state='SUCCEEDED',completed_at=#{time},lease_id=NULL,lease_until=NULL
+        WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}
+    </update>
 </mapper>

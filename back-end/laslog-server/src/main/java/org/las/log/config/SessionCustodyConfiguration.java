@@ -21,9 +21,10 @@ public class SessionCustodyConfiguration {
     SessionTokenCustody sessionTokenCustody(SessionCustodyMapper mapper, PlatformTransactionManager transactions,
             SecurityStateProperties properties,org.springframework.core.env.Environment environment,
             org.springframework.jdbc.core.simple.JdbcClient jdbc,
-            org.las.log.identity.access.JdbcSsoAccessObservationRepository observations) {
+            org.las.log.identity.access.JdbcSsoAccessObservationRepository observations,
+            org.springframework.beans.factory.ObjectProvider<org.las.log.identity.c2.FormalStreamStore> formal) {
         var fence=environment.getProperty("laslog.onboarding.enabled",Boolean.class,false)
                 ?new org.las.log.identity.access.SsoInitialLoginFence(jdbc,observations,transactions):null;
-        return new SessionTokenCustody(mapper, properties.cipher(), transactions, time,fence);
+        return new SessionTokenCustody(mapper, properties.cipher(), transactions, time, fence, formal::getIfAvailable);
     }
 }

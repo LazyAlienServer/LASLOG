@@ -33,6 +33,8 @@ public final class SsoReconciliationStatusController {
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
             if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
             var principal=entry.findPrincipal(login.issuer(),subject);if(principal==null || principal.terminal() || !entry.activeAdministrator(principal.id()))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+            if(!entry.shareProfile(principal.id()))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+            org.las.log.authorization.PeopleAdmission.requireCaller(entry.profileWithReadiness(principal.id()).ready());
             return service.status();
         }));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.of(request,status));

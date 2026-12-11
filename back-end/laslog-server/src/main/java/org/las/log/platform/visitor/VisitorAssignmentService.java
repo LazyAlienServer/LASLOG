@@ -58,6 +58,7 @@ public final class VisitorAssignmentService {
                 if(!current.equals(target))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 var scope=resources.scope(capability,scopeId);if(!scope.assignable())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                org.las.log.authorization.PeopleAdmission.requireTarget(entry.profileWithReadiness(principal).ready());
                 reconcile(principal,capability,scope);scope=resources.scope(capability,scopeId);if(bounded(principal).size()>=100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                 Instant time=now();future(expires,time);var row=new Row(BusinessIds.at(time),principal,key,capability.scopeType().name(),scopeId,time,precision(expires),"ACTIVE",0,null);
                 require(mapper.insert(row));scope=resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
@@ -79,6 +80,7 @@ public final class VisitorAssignmentService {
                 if(!scope.assignable())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 future(expires,now());future(expires,row.createdAt());
                 if(Objects.equals(row.expiresAt(),precision(expires)))return ended(row);
+                if(expands(row.expiresAt(),precision(expires))){org.las.log.authorization.PeopleAdmission.requireTarget(entry.profileWithReadiness(row.principalId()).ready());}
                 reconcile(row.principalId(),capability,scope);scope=resources.scope(capability,row.scopeId());
                 require(mapper.expiry(id,precision(expires)));var updated=mapper.find(id);
                 scope=resources.changed(row.principalId(),capability,scope,effective(row.principalId(),capability,row.scopeId()));
@@ -103,6 +105,11 @@ public final class VisitorAssignmentService {
         record(accepting,row,"CREATED",null,row.expiresAt(),"INVITATION_ACCEPTED:"+invitation,requestId);future(row.expiresAt(),now());
         if(!resources.scope(capability,scopeId).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         return view(row);
+    }
+    public void preflightInvitationCapacity(EntryActor actor,UUID expected,int additions) {
+        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || !principal(actor).id().equals(expected) || bounded(expected).size()+additions>100)
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
     public Assignment revoke(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
         return revokeOutcome(actor,id,reason,confirmed,expected,requestId).data();
@@ -201,7 +208,11 @@ public final class VisitorAssignmentService {
             if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
             Supplier<T> command=()->{if(admin)governance.lockGate();else if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                var principal=principal(actor);if(admin)org.las.log.authorization.PlatformAuthority.require("platform.visitor_access.manage",principal,entry.profile(principal.id()),entry.activeAdministrator(principal.id()));return work.get();};
+                var principal=principal(actor);
+                if(!admin && !entry.shareProfile(principal.id()))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                var profile=entry.profileWithReadiness(principal.id());
+                if(admin)org.las.log.authorization.PlatformAuthority.require("platform.visitor_access.manage",principal,profile==null?null:profile.base(),entry.activeAdministrator(principal.id()));
+                org.las.log.authorization.PeopleAdmission.requireCaller(profile.ready());return work.get();};
             if(!recent)return command.get();
             try{return passwords.withRecent(actor.login(),command);}catch(SecurityStateException expired){throw new ApiException(ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);}
         }));
@@ -227,6 +238,7 @@ public final class VisitorAssignmentService {
     private void failure(EntryActor actor,UUID target,String requestId,String outcome,String reason){try{auditTx.execute(status->{Instant time=now();require(entry.audit(new EntryMapper.Audit(BusinessIds.at(time),actor.issuer(),actor.subject(),"VISITOR_ASSIGNMENT_ATTEMPT",target,outcome,reason,null,null,requestId,time,time.plusSeconds(90*86400L))));return null;});}catch(RuntimeException unavailable){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}}
     private static void validate(String reason,boolean confirmed,String expected){if(!confirmed || reason==null || reason.isBlank() || reason.length()>512 || reason.chars().anyMatch(Character::isISOControl) || expected==null || !expected.matches("0|[1-9][0-9]{0,18}"))invalid();try{Long.parseLong(expected);}catch(NumberFormatException invalid){invalid();}}
     private static void future(Instant expires,Instant lower){if(expires!=null && !precision(expires).isAfter(lower))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
+    private static boolean expands(Instant current,Instant requested){return current!=null && (requested==null || requested.isAfter(current));}
     private Instant now(){return precision(clock.instant());}private static Instant precision(Instant instant){return instant==null?null:instant.truncatedTo(java.time.temporal.ChronoUnit.MICROS);}
     private static void require(int count){if(count!=1)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}private static void invalid(){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}
 }

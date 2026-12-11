@@ -10,8 +10,11 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenRespon
 public final class BoundedAuthorizationCodeClient implements OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> {
     private final BoundedRefreshTokenResponseClient transport;
     private final AuthorizationResultCustody custody;
-    public BoundedAuthorizationCodeClient(BoundedRefreshTokenResponseClient transport, AuthorizationResultCustody custody) {
-        this.transport = transport; this.custody = custody;
+    private final boolean discardCredentials;
+    BoundedAuthorizationCodeClient(BoundedRefreshTokenResponseClient transport, AuthorizationResultCustody custody, boolean discardCredentials) {
+        this.transport = transport;
+        this.custody = custody;
+        this.discardCredentials = discardCredentials;
     }
     @Override public OAuth2AccessTokenResponse getTokenResponse(OAuth2AuthorizationCodeGrantRequest grant) {
         var exchange = grant.getAuthorizationExchange();
@@ -25,7 +28,7 @@ public final class BoundedAuthorizationCodeClient implements OAuth2AccessTokenRe
                     new org.springframework.security.oauth2.core.OAuth2Error("invalid_request"));
         }
         parameters.put("code_verifier", value);
-        return transport.exchange(grant.getClientRegistration(), parameters, grant.getClientRegistration().getScopes(), true,
+        return transport.exchange(grant.getClientRegistration(), parameters, grant.getClientRegistration().getScopes(), true, discardCredentials,
                 snapshot -> custody.received(grant.getClientRegistration(), snapshot));
     }
 }

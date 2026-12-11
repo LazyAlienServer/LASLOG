@@ -8,7 +8,9 @@ plugins {
 }
 
 group = "org.las.log"
-version = "0.1.0-SNAPSHOT"
+version = "0.1.0-c2.3"
+
+sourceSets.test { java.srcDir("src/testSupport/java") }
 
 // Match the reviewed SSO release, including fixes newer than Boot's managed baseline.
 extra["tomcat.version"] = libs.versions.tomcat.get()
@@ -122,7 +124,7 @@ tasks.register<Test>("verifyHostTool") {
 }
 val compileSsoRuntimeTests = tasks.register<JavaCompile>("compileSsoRuntimeTests") {
     dependsOn(compileSsoRuntime)
-    source("src/ssoRuntimeTest/java")
+    source("src/ssoRuntimeTest/java", "src/testSupport/java")
     classpath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoRuntimeOutput,
         configurations.testCompileClasspath, ssoStarterProbe)
     destinationDirectory = ssoRuntimeTestsOutput
@@ -281,7 +283,7 @@ tasks.register("verifySsoStarterDependency") {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(starter.file.readBytes()).joinToString("") { "%02x".format(it) }
         check(starter.moduleVersion.id.version == libs.versions.las.sso.starter.get() &&
-            digest == "8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0") {
+            digest == "453cae09ecae9a309a053d0f416824112b573e050766f85da78d469459ecbc21") {
             "Starter version/bytes do not match the reviewed SSO release"
         }
         val expected = mapOf("org.springframework.boot" to "4.1.1",

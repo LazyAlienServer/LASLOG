@@ -63,8 +63,8 @@ public final class ProjectAuditService {
             if(!issuer.equals(login.issuer())||!actor.subject().equals(login.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
             if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            var caller=facts.own(issuer,actor.subject());usable(caller);facts.shareProfiles(List.of(caller.id()));caller=facts.own(issuer,actor.subject());usable(caller);
-            T result=work.apply(new Context(actor,caller,login.processGeneration()));usable(facts.own(issuer,actor.subject()));time.before(observed.validUntil());return result;
+            var caller=facts.own(issuer,actor.subject());usable(caller);facts.shareProfiles(List.of(caller.id()));caller=facts.ownWithReadiness(issuer,actor.subject());usable(caller);org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
+            T result=work.apply(new Context(actor,caller,login.processGeneration()));var current=facts.own(issuer,actor.subject());usable(current);time.before(observed.validUntil());return result;
         }));
     }
     private static boolean platform(Context c){return c.caller().member()&&c.caller().administrator();}

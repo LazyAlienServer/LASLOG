@@ -4,18 +4,39 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.las.log.api.pagination.ProtectedCursor;
 
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
-@Import(ProfileController.class)
+@EnableConfigurationProperties(AvatarBudgetProperties.class)
+@Import({ProfileController.class,ScopedAvatarController.class})
 public class ProfileRuntimeConfiguration {
     private final org.las.log.time.TimeAuthority time;
     public ProfileRuntimeConfiguration(org.las.log.time.TimeAuthority time) { this.time=time; }
+    @Bean
+    @org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
+    AvatarBudget avatarBudget(AvatarBudgetProperties properties,javax.sql.DataSource dataSource) throws java.sql.SQLException {
+        var pool=dataSource.unwrap(com.zaxxer.hikari.HikariDataSource.class);
+        return properties.create(pool.getMaximumPoolSize());
+    }
+    @Bean AvatarResponse avatarResponse(AvatarBudget avatarBudget) { return new AvatarResponse(avatarBudget); }
+    @Bean org.springframework.boot.web.server.WebServerFactoryCustomizer<org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory> avatarTransport() {
+        return factory->factory.addContextValves(new AvatarTransportValve());
+    }
+    @Bean
+    @ConditionalOnProperty(prefix="laslog.profile.avatar",name="backfill-enabled",havingValue="true")
+    AvatarBackfillScheduler avatarBackfill(AvatarBudget budget,org.las.log.platform.profile.infrastructure.ProfileMapper profiles,
+            org.las.log.platform.entry.infrastructure.EntryMapper entry,org.springframework.jdbc.core.simple.JdbcClient jdbc,
+            org.springframework.transaction.PlatformTransactionManager transactions,AvatarBudgetProperties properties) {
+        return new AvatarBackfillScheduler(new AvatarBackfill(budget,profiles,entry,jdbc,transactions,properties.reverify()));
+    }
     @Bean PlatformProfileService platformProfileService(org.las.log.platform.profile.infrastructure.ProfileMapper mapper,
             org.las.log.platform.entry.infrastructure.EntryMapper entry,org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SessionTokenCustody sessions,org.las.log.identity.bff.BffProperties bff,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
-            org.springframework.transaction.PlatformTransactionManager transactions) {
-        return new PlatformProfileService(mapper,entry,access,sessions,passwords,time,bff.issuer().toString(),transactions);
+            org.springframework.transaction.PlatformTransactionManager transactions,org.springframework.context.ApplicationEventPublisher events,
+            AvatarBudget avatarBudget,ProtectedCursor cursors) {
+        return new PlatformProfileService(mapper,entry,access,sessions,passwords,time,bff.issuer().toString(),transactions,events,avatarBudget,cursors);
     }
 }

@@ -1,0 +1,64 @@
+package org.las.log.identity.c2.transport;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.Duration;
+import java.util.regex.Pattern;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties("laslog.formal-stream")
+record FormalTransportProperties(String issuer, String recipient, String machineId, String machineSecret,
+                                 String baselineEpoch, Duration timeout, Duration pollInterval,
+                                 Integer pageSize, Integer pagesPerPoll) {
+    static final int MAX_PAGE_SIZE = 200;
+    static final Pattern EPOCH = Pattern.compile("[A-Za-z0-9._~-]{1,64}");
+    private static final Pattern RECIPIENT = Pattern.compile("[A-Za-z0-9._~-]{1,100}");
+
+    FormalTransportProperties {
+        timeout = timeout == null ? Duration.ofSeconds(3) : timeout;
+        pollInterval = pollInterval == null ? Duration.ofSeconds(15) : pollInterval;
+        pageSize = pageSize == null ? 64 : pageSize;
+        pagesPerPoll = pagesPerPoll == null ? 4 : pagesPerPoll;
+        if (!visibleAscii(issuer, 512) || issuerOrigin(issuer) == null
+                || recipient == null || !RECIPIENT.matcher(recipient).matches() || recipient.equals(machineId)
+                || machineId == null || !EPOCH.matcher(machineId).matches()
+                || !visibleAscii(machineSecret, 512) || machineSecret.length() < 32
+                || baselineEpoch == null || !EPOCH.matcher(baselineEpoch).matches()
+                || !between(timeout, Duration.ofMillis(100), Duration.ofSeconds(10))
+                || !between(pollInterval, Duration.ofSeconds(1), Duration.ofMinutes(5))
+                || pageSize < 1 || pageSize > MAX_PAGE_SIZE || pagesPerPoll < 1 || pagesPerPoll > 8) {
+            throw new IllegalArgumentException("Invalid LASLOG formal-stream settings");
+        }
+    }
+
+    URI origin() {
+        return issuerOrigin(issuer);
+    }
+
+    private static URI issuerOrigin(String value) {
+        try {
+            URI uri = new URI(value);
+            int port = uri.getPort();
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
+                    || uri.getRawQuery() != null || uri.getRawFragment() != null || !uri.normalize().equals(uri)
+                    || !uri.toASCIIString().equals(value) || port == 0 || port > 65535) return null;
+            return URI.create("https://" + uri.getRawAuthority());
+        } catch (URISyntaxException invalid) {
+            return null;
+        }
+    }
+
+    static boolean visibleAscii(String value, int maxLength) {
+        return value != null && !value.isEmpty() && value.length() <= maxLength
+                && value.chars().allMatch(c -> c >= 0x21 && c <= 0x7e);
+    }
+
+    private static boolean between(Duration value, Duration minimum, Duration maximum) {
+        return value.compareTo(minimum) >= 0 && value.compareTo(maximum) <= 0;
+    }
+
+    @Override public String toString() {
+        return "FormalTransportProperties[redacted]";
+    }
+}

@@ -8,6 +8,10 @@ public interface PollMapper {
  record Option(UUID optionId,String label,int position) { }
  record Ballot(UUID ballotId,UUID pollId,UUID principalId,String state,boolean abstention,Instant acceptedAt,Instant endedAt,Instant historyUntil,Instant associationUntil) { }
  record Count(UUID optionId,long total) { }
+ record Person(UUID principalId,String attributionKind,String displayName,String handle,boolean hasAvatar) { }
+ List<Person> people(@Param("ids") List<UUID> ids);
+ List<Choice> choicePage(@Param("ballots") List<UUID> ballots);
+ record Choice(UUID ballotId,UUID optionId) { }
  record Key(UUID operationId,String fingerprint,Instant replayUntil) { }
  record Operation(UUID operationId,UUID actorId,UUID pollId,String action,String outcome,Long version,Instant acceptedAt,Instant retainUntil) { }
  @Select("SELECT pg_advisory_xact_lock(hashtextextended('POLL_KEY:'||CAST(#{actor} AS text)||':'||#{key},0)) IS NOT NULL") boolean keyLock(@Param("actor") UUID actor,@Param("key") String key);

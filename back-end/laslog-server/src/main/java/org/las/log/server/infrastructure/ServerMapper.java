@@ -10,6 +10,7 @@ public interface ServerMapper {
     record Link(String label,String url) { }
     record Rules(UUID id,UUID serverId,long version,String body,UUID publisher,Instant publishedAt) { }
     record Assignment(UUID id,UUID serverId,UUID principalId,Instant createdAt,Instant expiresAt,String state,Instant endedAt) { }
+    record Person(UUID principalId,String kind,String handle,String displayName,boolean hasAvatar) { }
     record Receipt(String fingerprint,UUID serverId,Instant expiresAt) { }
     record Change(UUID id,UUID assignmentId,UUID serverId,UUID principalId,String actorKind,String issuer,UUID subject,String action,String reason,Instant time,Instant until) { }
     Row get(@Param("id") UUID id);
@@ -27,6 +28,7 @@ public interface ServerMapper {
     int clearLinks(@Param("id") UUID id);
     int insertLinks(@Param("id") UUID id,@Param("links") List<Link> links);
     List<Assignment> assignments(@Param("server") UUID server);
+    List<Person> people(@Param("ids") List<UUID> ids);
     Assignment assignment(@Param("id") UUID id);
     Assignment lockAssignment(@Param("id") UUID id);
     Assignment effective(@Param("server") UUID server,@Param("principal") UUID principal,@Param("time") Instant time);

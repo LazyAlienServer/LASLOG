@@ -34,8 +34,9 @@ public final class ProjectMemberInterventionService {
         validate(guard,key);String text=intervention(context,reason);if(project==null||target==null)invalid();
         String fingerprint=hash("MEMBER_INTERVENTION_ISSUE",project,target,context,reason,guard,expected);
         return browser(actor,c->command(c,project,key,fingerprint,()->{
-            var row=locked(project,guard,expected);var targetFacts=facts.target(target);
+            var row=locked(project,guard,expected);var targetFacts=facts.targetWithReadiness(target);
             if(targetFacts==null||!targetFacts.entered()||targetFacts.terminal()||!issuer.equals(targetFacts.issuer()))missing();
+            org.las.log.authorization.PeopleAdmission.requireTarget(Boolean.TRUE.equals(targetFacts.ready()));
             if(members.member(project,target)!=null)conflict();
             Instant at=now();UUID invitation=BusinessIds.at(at);
             require(members.invite(new ProjectMembershipMapper.Invitation(invitation,project,target,c.caller().id(),at,at.plusSeconds(7*86400L),"PENDING",0,null)));
@@ -103,9 +104,8 @@ public final class ProjectMemberInterventionService {
         return access.withCurrent(observed,()->sessions.withCurrentLogin(actor.login(),login->{
             if(!issuer.equals(login.issuer())||!actor.subject().equals(login.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
-            if(!entry.exclusiveGate())unavailable();var caller=facts.own(issuer,actor.subject());usable(caller);
-            facts.shareProfiles(List.of(caller.id()));caller=facts.own(issuer,actor.subject());platform(caller);
-            T result=work.apply(new Context(actor,caller));platform(facts.own(issuer,actor.subject()));time.before(observed.validUntil());return result;
+            if(!entry.exclusiveGate())unavailable();var caller=facts.own(issuer,actor.subject());usable(caller);facts.shareProfiles(List.of(caller.id()));caller=facts.ownWithReadiness(issuer,actor.subject());platform(caller);org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
+            T result=work.apply(new Context(actor,caller));var current=facts.own(issuer,actor.subject());platform(current);time.before(observed.validUntil());return result;
         }));
     }
     private static ProjectMembershipService.Receipt receipt(ProjectMembershipMapper.Operation row,boolean repeated){return new ProjectMembershipService.Receipt(row.operationId(),row.projectId(),row.action(),row.targetId(),row.outcome(),row.acceptedAt(),repeated,"INTENT_RECORDED");}

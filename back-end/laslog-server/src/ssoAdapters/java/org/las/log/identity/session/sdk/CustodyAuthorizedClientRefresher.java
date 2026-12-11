@@ -47,7 +47,7 @@ public final class CustodyAuthorizedClientRefresher implements LasSsoAuthorizedC
     public void refresh(Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
         Key key;
         try {
-            var handle = clients.refreshHandle(authentication, request);
+            var handle = clients.currentLogin(authentication, request);
             key = new Key(handle.processGeneration(), handle.loginId());
         } catch (RuntimeException exception) { throw BoundedRefreshTokenResponseClient.unavailable(); }
         var mine = new CompletableFuture<Void>();
@@ -77,7 +77,7 @@ public final class CustodyAuthorizedClientRefresher implements LasSsoAuthorizedC
             }
             if (client.getRefreshToken() == null || (client.getRefreshToken().getExpiresAt() != null
                     && !started.isBefore(client.getRefreshToken().getExpiresAt()))) throw terminal();
-            attempt = clients.beginRefresh(clients.refreshHandle(authentication, request));
+            attempt = clients.beginRefresh(clients.currentLogin(authentication, request));
             // The committed intent is authoritative, not the earlier scheduling read.
             var previous = attempt.previous();
             var previousAccess = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, previous.accessToken().value(),

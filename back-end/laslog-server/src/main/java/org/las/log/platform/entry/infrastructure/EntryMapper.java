@@ -10,6 +10,10 @@ public interface EntryMapper {
     int memberGrantCount(@org.apache.ibatis.annotations.Param("invitation") UUID invitation);
     record Principal(UUID id,String issuer,UUID subject,boolean terminal) { }
     record Profile(UUID id,Instant enteredAt,boolean member,boolean suspended,long revision) { }
+    record EntryProfile(boolean member,boolean suspended,long revision,boolean hasHandle,boolean hasRequiredContact) { }
+    record ProfileWithReadiness(UUID id,Instant enteredAt,boolean member,boolean suspended,long revision,boolean ready) {
+        public Profile base(){return new Profile(id,enteredAt,member,suspended,revision);}
+    }
     record Invitation(UUID id,UUID issuerId,String kind,UUID targetId,int maximum,int redeemed,
                       Instant createdAt,Instant expiresAt,String state,Instant revokedAt,String keyId,String digest) {
         @Override public String toString(){return "Invitation[REDACTED]";}
@@ -26,12 +30,13 @@ public interface EntryMapper {
     int ensurePrincipal(Principal principal);
     Principal lockPrincipal(@Param("issuer") String issuer,@Param("subject") UUID subject);
     Profile profile(@Param("id") UUID id);
+    EntryProfile entryProfile(@Param("id") UUID id);
+    ProfileWithReadiness profileWithReadiness(@Param("id") UUID id);
+    boolean shareProfile(@Param("id") UUID id);
     boolean activeAdministrator(@Param("id") UUID id);
     int insertProfile(@Param("id") UUID id,@Param("time") Instant time,@Param("member") boolean member);
     int promote(@Param("id") UUID id);
     boolean profileSuppressed(@Param("id") UUID id);
-    boolean hasContact(@Param("id") UUID id);
-    int saveContact(@Param("id") UUID id,@Param("qq") String qq);
     Invitation invitation(@Param("id") UUID id);
     Invitation lockInvitation(@Param("id") UUID id);
     int insertInvitation(Invitation invitation);
@@ -46,4 +51,25 @@ public interface EntryMapper {
     boolean knownProfile(@Param("id") UUID id);
     int audit(Audit audit);
     int notify(@Param("event") UUID event,@Param("recipient") UUID recipient,@Param("kind") String kind,@Param("time") Instant time);
+    boolean peopleReady(@Param("id") UUID id);
+    record Deferred(UUID invitationId,UUID principalId,String state,String reason,String packageDigest,Instant activateBefore,long revision,Instant nextAttemptAt,int attemptCount,Instant createdAt,Instant completedAt) { }
+    record DeferredConsent(UUID invitationId,UUID principalId,UUID serverId,UUID rulesId,long rulesVersion,long serverRevision,Instant consentedAt) { }
+    Deferred lockDeferred(@Param("invitation") UUID invitation,@Param("principal") UUID principal);
+    int insertDeferred(Deferred bundle);
+    int insertDeferredConsent(DeferredConsent consent);
+    java.util.List<DeferredConsent> deferredConsents(@Param("invitation") UUID invitation,@Param("principal") UUID principal);
+    java.util.List<Deferred> dueDeferred(@Param("principal") UUID principal,@Param("time") Instant time,@Param("limit") int limit);
+    int updateDeferred(@Param("invitation") UUID invitation,@Param("principal") UUID principal,@Param("expected") long expected,
+            @Param("state") String state,@Param("reason") String reason,@Param("time") Instant time,
+            @Param("attempt") int attempt,@Param("next") Instant next,@Param("completed") Instant completed);
+    int updateDeferredConsent(DeferredConsent consent);
+    int deleteDeferredConsents(@Param("invitation") UUID invitation,@Param("principal") UUID principal);
+    boolean deferredDueExists(@Param("invitation") UUID invitation);
+    Deferred deferred(@Param("invitation") UUID invitation,@Param("principal") UUID principal);
+    boolean hasInvitationSource(@Param("invitation") UUID invitation,@Param("principal") UUID principal);
+    String boundDeferredWait();
+    boolean explicitlyRevoked(@Param("id") UUID id);
+    int closeDeferredBatch(@Param("time") Instant time,@Param("limit") int limit,@Param("restored") boolean restored);
+    record DeferredBacklog(int sampled,int retrying,Instant oldest) { }
+    DeferredBacklog deferredBacklog(@Param("limit") int limit);
 }

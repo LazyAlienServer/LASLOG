@@ -84,7 +84,7 @@ class ProjectProfileHttpIntegrationTest {
             Instant now=time.instant();
             for(String actor:principals.keySet()){
                 UUID principal=principals.get(actor);entry.ensurePrincipal(new EntryMapper.Principal(principal,ISSUER,subjects.get(actor),false));
-                required(entry.insertProfile(principal,now,!actor.equals("visitor")));
+                required(entry.insertProfile(principal,now,!actor.equals("visitor")));org.las.log.test.PeopleFixtures.ready(jdbc,principal);
                 if(actor.equals("platform"))required(jdbc.sql("INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:id,true,:at)").param("id",principal).param("at",now.atOffset(ZoneOffset.UTC)).update());
             }
             required(jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true WHERE singleton").update());

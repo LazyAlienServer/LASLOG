@@ -29,13 +29,17 @@
         WHERE issuer=#{issuer} AND state='LEASED'</update>
     <select id="sources" resultMap="source" useCache="false">
         SELECT subject,bool_or(active) AS active FROM (
-            SELECT subject,false AS active FROM laslog.platform_principals WHERE issuer=#{issuer} AND NOT terminal
+            SELECT p.subject,false AS active FROM laslog.platform_principals p
+                WHERE p.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(p.principal_id)
             UNION ALL
-            SELECT s.subject,true AS active FROM laslog.local_login_sessions s JOIN laslog.bff_process_generation p ON p.singleton AND p.generation=s.process_generation
+            SELECT s.subject,s.security_epoch IS NULL AS active FROM laslog.local_login_sessions s JOIN laslog.bff_process_generation p ON p.singleton AND p.generation=s.process_generation
                 WHERE s.issuer=#{issuer} AND s.state='ACTIVE' AND s.idle_expires_at &gt; #{time} AND s.absolute_expires_at &gt; #{time}
             UNION ALL
             SELECT p.subject,true AS active FROM laslog.gateway_game_connections c JOIN laslog.platform_principals p ON p.principal_id=c.principal_id
-                WHERE p.issuer=#{issuer} AND NOT p.terminal AND c.state='IDENTITY_CONFIRMED' AND c.expires_at&gt;#{time}
+                WHERE p.issuer=#{issuer} AND NOT p.terminal AND c.confirmed_at IS NOT NULL
+                -- Logical END and the original confirmation deadline do not prove the native owner closed.
+                AND NOT EXISTS (SELECT 1 FROM laslog.gateway_physical_closures closed
+                    WHERE closed.gateway_id=c.gateway_id AND closed.native_handle=c.native_handle)
         ) sources GROUP BY subject ORDER BY subject LIMIT #{limit}
     </select>
     <insert id="upsertSources">INSERT INTO laslog.sso_reconciliation_tasks(issuer,subject,active,discovered_at,source_seen_at,next_at)

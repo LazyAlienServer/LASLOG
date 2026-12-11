@@ -66,6 +66,25 @@ public final class LogoutReplayCustody {
             });
         } catch (RuntimeException exception) { throw new SecurityStateException(); }
     }
+    /** Independent BCL: the caller's durable scope transaction owns both the effect and the receipt. */
+    State processAtomically(String issuer, String registration, String jti, String digest, Instant replayUntil, Runnable effect) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+                || digest == null || !digest.matches("[A-Za-z0-9_-]{43}") || replayUntil == null) throw new SecurityStateException();
+        var key = key(issuer, registration, jti);
+        Instant initial = now();
+        if (!initial.isBefore(replayUntil)) throw new SecurityStateException();
+        mapper.insert(key, digest, later(replayUntil, initial.plus(retention)));
+        var row = mapper.lock(key);
+        if (row == null || !now().isBefore(replayUntil)) throw new SecurityStateException();
+        if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
+                row.contentDigest().getBytes(StandardCharsets.US_ASCII))) return State.CONFLICT;
+        if ("SUCCEEDED".equals(row.state())) return State.SUCCESS;
+        effect.run();
+        Instant completedAt = now();
+        if (!completedAt.isBefore(replayUntil) || mapper.acceptAtomic(key, completedAt) != 1) throw new SecurityStateException();
+        return State.SUCCESS;
+    }
+
     private static ReplayKey key(String issuer, String registration, String jti) {
         if (issuer == null || issuer.isBlank() || issuer.length() > 2048 || registration == null
                 || !registration.matches("[A-Za-z0-9._-]{1,128}") || jti == null || jti.isBlank() || jti.length() > 512

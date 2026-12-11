@@ -1,9 +1,11 @@
 package org.las.log.identity.bff;
 
+import java.time.Duration;
 import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiErrorWriter;
+import org.las.log.identity.session.LogoutReplayCustody;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.sdk.BoundedRefreshTokenResponseClient;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRefresher;
@@ -14,8 +16,10 @@ import org.las.log.identity.session.sdk.CustodyRevocationTaskSink;
 import org.las.log.identity.session.sdk.CustodyRevocationWorker;
 import org.las.log.identity.session.sdk.CustodySessionAdapterProperties;
 import org.las.log.identity.session.sdk.FixedSdkConfigurationImport;
+import org.las.log.identity.session.sdk.IndependentBrowserSessionAdapter;
 import org.las.sso.client.LasSsoClientErrorHandler;
 import org.las.sso.client.LasSsoClientProperties;
+import org.las.sso.client.LasSsoIndependentSession;
 import org.las.sso.client.LasSsoReturnToSuccessHandler;
 import org.las.sso.client.LasSsoSecurityConfigurer;
 import org.springframework.boot.web.server.Cookie;
@@ -26,6 +30,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.config.ObjectPostProcessor;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -42,6 +48,10 @@ import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
 
 /** Explicit artifact + explicit enabled configuration. No default SDK chain or domain grants. */
 @Configuration(proxyBeanMethods = false)
@@ -57,8 +67,8 @@ public class BffRuntimeConfiguration {
         return new org.las.log.identity.session.PasswordEvidenceCustody(sessions,mapper,time);
     }
     @Bean PasswordReauthentication bffPasswordReauthentication(CustodyAuthorizedClientRepository clients,
-            org.las.log.identity.session.PasswordEvidenceCustody evidence) {
-        return new PasswordReauthentication(clients, evidence);
+            org.las.log.identity.session.PasswordEvidenceCustody evidence, LasSsoClientProperties sdk) {
+        return new PasswordReauthentication(clients, evidence, sdk.independentSessions());
     }
     @Bean BoundedJwksClient bffKeys(BffProperties policy) { return new BoundedJwksClient(policy); }
     @Bean JwtDecoderFactory<ClientRegistration> bffIdTokenDecoders(BoundedJwksClient keys) {
@@ -77,8 +87,9 @@ public class BffRuntimeConfiguration {
         registration.setEnabled(false); // belongs inside the security chain, never also servlet-global
         return registration;
     }
-    @Bean BoundedAuthorizationCodeClient bffCodeTokens(BoundedRefreshTokenResponseClient transport, AuthorizationResultCustody custody) {
-        return new BoundedAuthorizationCodeClient(transport, custody);
+    @Bean BoundedAuthorizationCodeClient bffCodeTokens(BoundedRefreshTokenResponseClient transport, AuthorizationResultCustody custody,
+            LasSsoClientProperties sdk) {
+        return new BoundedAuthorizationCodeClient(transport, custody, sdk.independentSessions());
     }
     @Bean ClientRegistrationRepository bffRegistrations(BffProperties policy) {
         return new InMemoryClientRegistrationRepository(ClientRegistration.withRegistrationId("las-sso")
@@ -92,15 +103,43 @@ public class BffRuntimeConfiguration {
                         "revocation_endpoint", policy.revocationUri().toString())).build());
     }
     @Bean(name = "las.sso.client-org.las.sso.client.LasSsoClientProperties")
-    LasSsoClientProperties bffSdkPolicy(BffProperties policy, CustodySessionAdapterProperties sessions) {
+    LasSsoClientProperties bffSdkPolicy(BffProperties policy, CustodySessionAdapterProperties sessions, Environment environment) {
+        var mode = switch (environment.getProperty("las.sso.client.session-mode", "legacy").toLowerCase(java.util.Locale.ROOT)) {
+            case "legacy" -> LasSsoClientProperties.SessionMode.LEGACY;
+            case "independent" -> LasSsoClientProperties.SessionMode.INDEPENDENT;
+            default -> throw new IllegalArgumentException("LASLOG BFF session mode must be legacy or independent");
+        };
+        var binder = org.springframework.boot.context.properties.bind.Binder.get(environment);
+        var idle = binder.bind("las.sso.client.session-idle-lifetime", Duration.class).orElse(null);
+        var absolute = binder.bind("las.sso.client.session-absolute-lifetime", Duration.class).orElse(null);
+        String formalMachineId = environment.getProperty("laslog.formal-stream.machine-id");
+        String formalMachineSecret = environment.getProperty("laslog.formal-stream.machine-secret");
+        if (mode == LasSsoClientProperties.SessionMode.LEGACY) {
+            if (idle != null || absolute != null) throw new IllegalArgumentException("Independent lifetimes require independent BFF mode");
+            absolute = sessions.absoluteLifetime();
+        } else if (!environment.getProperty("laslog.formal-stream.enabled", Boolean.class, false)
+                || !policy.issuer().toString().equals(environment.getProperty("laslog.formal-stream.issuer"))
+                || !policy.clientId().equals(environment.getProperty("laslog.formal-stream.recipient"))
+                || formalMachineId == null || formalMachineSecret == null
+                || formalMachineId.equals(policy.clientId()) || formalMachineSecret.equals(policy.clientSecret())
+                || formalMachineId.equals(environment.getProperty("laslog.sso-access.client-id"))
+                || formalMachineSecret.equals(environment.getProperty("laslog.sso-access.client-secret"))) {
+            throw new IllegalArgumentException("Independent BFF mode requires a dedicated matching formal stream scope");
+        }
         return new LasSsoClientProperties("las-sso", policy.refreshBeforeExpiry(), policy.logoutCallback(),
-                policy.logoutSuccessUri(), policy.logoutStateTtl(), "__Host-laslog_session", sessions.absoluteLifetime());
+                policy.logoutSuccessUri(), policy.logoutStateTtl(), "__Host-laslog_session", absolute, mode, idle);
+    }
+    @Bean
+    @ConditionalOnProperty(prefix = "las.sso.client", name = "session-mode", havingValue = "independent")
+    LasSsoIndependentSession.TransactionAdapter bffIndependentSessions(CustodyAuthorizedClientRepository clients,
+            SessionTokenCustody custody, LogoutReplayCustody replay, BffProperties policy) {
+        return new IndependentBrowserSessionAdapter(clients, custody, replay, policy.issuer().toString(), policy.clientId());
     }
     @Bean BrowserAuthFailureHandler bffAuthFailureHandler(BffProperties policy, ApiErrorWriter errors) {
         return new BrowserAuthFailureHandler(policy, errors);
     }
-    @Bean BrowserSessionPersistence bffSessionPersistence(CustodySessionAdapterProperties sessions) {
-        return new BrowserSessionPersistence(sessions, time);
+    @Bean BrowserSessionPersistence bffSessionPersistence(CustodyAuthorizedClientRepository clients) {
+        return new BrowserSessionPersistence(clients, time);
     }
     @Bean LasSsoClientErrorHandler bffSdkErrors(ApiErrorWriter errors, BrowserAuthFailureHandler authFailures,
             PasswordReauthentication reauth) {
@@ -124,20 +163,43 @@ public class BffRuntimeConfiguration {
     @Bean BrowserSecurityCleanupScheduler bffBrowserCleanup(CustodyAuthorizedClientRepository clients,BffProperties policy) {
         return new BrowserSecurityCleanupScheduler(()->clients.invalidateEndedBindings(policy.workerBatch()),policy.workerInterval());
     }
+
+    /** Non-browser traffic cannot consume a C2 HttpSession identity even when sent its Cookie. */
+    @Bean @Order(-50)
+    @ConditionalOnProperty(prefix = "las.sso.client", name = "session-mode", havingValue = "independent")
+    SecurityFilterChain nonBrowserChain(HttpSecurity http, ApiErrorWriter errors) throws Exception {
+        var browser = new OrRequestMatcher(pathPattern("/api/v1/**"), pathPattern("/api/auth/**"),
+                pathPattern("/oauth2/authorization/**"), pathPattern("/login/oauth2/**"), pathPattern("/logged-out"),
+                pathPattern("/internal/oidc/backchannel-logout"));
+        // An enabled gateway has its own earlier stateless chain; a disabled gateway is denied here.
+        http.securityMatcher(new OrRequestMatcher(pathPattern("/api/v1/gateway/**"), new NegatedRequestMatcher(browser)))
+                .logout(org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer::disable)
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+                .sessionManagement(session -> session.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
+                .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health/liveness", "/actuator/health/readiness")
+                        .permitAll().anyRequest().denyAll())
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint((req, res, e) ->
+                        errors.write(req, res, ApiErrorCode.AUTHENTICATION_REQUIRED)).accessDeniedHandler((req, res, e) ->
+                        errors.write(req, res, e instanceof CsrfException ? ApiErrorCode.CSRF_INVALID : ApiErrorCode.ACCESS_DENIED)));
+        return http.build();
+    }
     @Bean SecurityFilterChain bffChain(HttpSecurity http, LasSsoSecurityConfigurer sdk, ApiErrorWriter errors,
             BrowserAuthFailureHandler authFailures, BrowserSessionPersistence persistence,
-            BffProperties policy, SessionTokenCustody custody, CustodyAuthorizedClientRepository clients,
+            BffProperties policy, CustodyAuthorizedClientRepository clients, LasSsoClientProperties sdkPolicy,
             CustodyAuthorizedClientRefresher refresh, CustodyBackChannelSessionStore sessions,
             CustodyLogoutReplayStore replay, CustodyRevocationTaskSink sink, BoundedAuthorizationCodeClient codeTokens,
             ServerProperties server, AuthorizationResultCustody codeCustody, PasswordReauthentication reauth,
-            org.springframework.core.env.Environment environment,
+            Environment environment,
             org.springframework.beans.factory.ObjectProvider<org.las.log.identity.access.SsoAccessObservationService> initialAccess,
-            org.springframework.beans.factory.ObjectProvider<org.las.log.platform.entry.EntrySessionGuard> entryGuard) throws Exception {
+            org.springframework.beans.factory.ObjectProvider<org.las.log.platform.entry.EntrySessionGuard> entryGuard,
+            org.springframework.beans.factory.ObjectProvider<org.las.log.platform.entry.PlatformEntryService> deferredInvitations) throws Exception {
         // Required concrete durable adapters: partial/default in-memory runtime cannot start.
         var cookie = server.getServlet().getSession().getCookie();
         if (!"__Host-laslog_session".equals(cookie.getName()) || !Boolean.TRUE.equals(cookie.getSecure())
                 || !Boolean.TRUE.equals(cookie.getHttpOnly()) || cookie.getDomain() != null
                 || !"/".equals(cookie.getPath()) || cookie.getSameSite() != Cookie.SameSite.LAX
+                || (cookie.getMaxAge() != null && !cookie.getMaxAge().isNegative())
                 || (server.getServlet().getContextPath() != null && !server.getServlet().getContextPath().isEmpty())) {
             throw new IllegalStateException("BFF requires its host-scoped Secure HttpOnly session cookie");
         }
@@ -151,6 +213,12 @@ public class BffRuntimeConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/auth/recent-password").authenticated()
                 .requestMatchers(HttpMethod.POST, "/internal/oidc/backchannel-logout").permitAll();
             if(environment.getProperty("laslog.onboarding.enabled",Boolean.class,false)) {
+                authorize.requestMatchers(HttpMethod.PUT, "/api/v1/me/profile/initialization", "/api/v1/me/profile/handle").authenticated();
+                authorize.requestMatchers(HttpMethod.GET, "/api/v1/people", "/api/v1/admin/people",
+                        "/api/v1/me/profile/thumbnail", "/api/v1/profiles/*/thumbnail", "/api/v1/works/*/people/*/avatar",
+                        "/api/v1/polls/*/ballots/named/people/*/avatar").authenticated();
+                authorize.requestMatchers(HttpMethod.GET, "/api/v1/me/invitation-redemptions/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/me/invitation-redemptions/*/server-consents").authenticated();
                 authorize.requestMatchers(HttpMethod.GET,"/api/v1/polls/*/files","/api/v1/polls/*/files/*/content").authenticated().requestMatchers(HttpMethod.HEAD,"/api/v1/polls/*/files/*/content").authenticated().requestMatchers(HttpMethod.POST,"/api/v1/polls/*/files").authenticated();
                 authorize.requestMatchers(HttpMethod.POST,"/api/v1/platform/polls/*/investigations","/api/v1/platform/announcements/*/investigations","/api/v1/platform/announcements/*/investigations/files/*/content").authenticated();
                 authorize.requestMatchers(HttpMethod.GET,"/api/v1/me/poll-operations/*","/api/v1/polls","/api/v1/polls/*","/api/v1/polls/*/ballots/self","/api/v1/polls/*/ballots/named","/api/v1/polls/*/results").authenticated()
@@ -281,7 +349,9 @@ public class BffRuntimeConfiguration {
             response.setHeader("Cache-Control", "no-store");
             response.sendRedirect(policy.defaultReturnUri());
         });
-        var initialFence=new InitialAuthorizationFence(clients,policy.issuer().toString(),initialAccess);
+        boolean independent = sdkPolicy.independentSessions();
+        var initialFence = new InitialAuthorizationFence(clients, policy.issuer().toString(),
+                independent ? policy.clientId() : null, initialAccess);
         sdk.configure(http, (request, response, authentication) -> {
             var gate=entryGuard.getIfAvailable();
             if(gate!=null) {
@@ -301,13 +371,24 @@ public class BffRuntimeConfiguration {
                 response.setHeader("Cache-Control", "no-store");
                 response.sendRedirect(reauth.returnPath(request));
             } else {
-                codeCustody.accepted(request);
-                persistence.activateOnLogin(request);
+                if (!independent) codeCustody.accepted(request);
+                try {
+                    var invitationService=deferredInvitations.getIfAvailable();
+                    if(invitationService!=null && authentication instanceof org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken oauth
+                            && oauth.getPrincipal() instanceof org.springframework.security.oauth2.core.oidc.user.OidcUser user) {
+                        var login=clients.currentLogin(authentication,request);
+                        invitationService.wakeAfterLogin(user.getIssuer().toString(),java.util.UUID.fromString(user.getSubject()),login);
+                    }
+                } catch(RuntimeException unavailable) {
+                    org.slf4j.LoggerFactory.getLogger(BffRuntimeConfiguration.class).warn("Invitation wake unavailable after browser login");
+                }
                 returns.onAuthenticationSuccess(request, response, authentication);
             }
         }, builder->{reauth.customize(builder);initialFence.customize(builder);persistence.customize(builder);});
         http.csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository()));
         http.addFilterBefore(persistence.responseFilter(), CsrfFilter.class);
+        if (!independent) http.addFilterAfter(new BrowserSessionActivityFilter(clients, errors),
+                org.springframework.security.web.access.intercept.AuthorizationFilter.class);
         http.addFilterBefore(new BrowserBoundaryFilter(policy, errors, persistence), CsrfFilter.class);
         http.addFilterBefore(codeCustody, org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter.class);
         http.addFilterBefore(new PasswordCallbackFilter(reauth, errors, authFailures), org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter.class);
@@ -320,7 +401,7 @@ public class BffRuntimeConfiguration {
             response.setStatus(303); response.setHeader("Location", policy.logoutSuccessUri());
         }));
         http.oauth2Login(login -> {
-            login.authorizedClientRepository(new ReauthenticationClientRepository(clients, reauth));
+            if (!independent) login.authorizedClientRepository(new ReauthenticationClientRepository(clients, reauth));
             login.addObjectPostProcessor(new ObjectPostProcessor<OAuth2AuthorizationRequestRedirectFilter>() {
                 @Override public <O extends OAuth2AuthorizationRequestRedirectFilter> O postProcess(O filter) {
                     filter.setAuthenticationFailureHandler((request, response, exception) -> {
@@ -336,7 +417,7 @@ public class BffRuntimeConfiguration {
             });
             login.addObjectPostProcessor(new org.springframework.security.config.ObjectPostProcessor<org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter>() {
                     @Override public <O extends org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter> O postProcess(O filter) {
-                        filter.setAuthenticationResultConverter(verified->{initialFence.verified(verified);persistence.verified(verified, clients);return reauth.convert(verified);}); return filter;
+                        filter.setAuthenticationResultConverter(verified->{initialFence.verified(verified);persistence.verified(verified);return reauth.convert(verified);}); return filter;
                     }
                 });
             login.tokenEndpoint(token -> token.accessTokenResponseClient(codeTokens))

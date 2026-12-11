@@ -15,8 +15,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
+import org.las.log.identity.c2.FormalStreamStore;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.ClientRow;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.RefreshRow;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow;
@@ -24,15 +27,19 @@ import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMap
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Internal restricted-login/token custody. No authentication, external refresh call, HTTP routes or remote worker. */
 public final class SessionTokenCustody {
+    private static final Duration ACTIVITY_WRITE_INTERVAL = Duration.ofMinutes(5);
     private final SessionCustodyMapper mapper;
     private final TokenSnapshotCipher cipher;
     private final TransactionTemplate transactions;
     private final TransactionTemplate participating;
     private final org.las.log.time.TimeAuthority timeAuthority;
     private final InitialLoginFence initialFence;
+    private final Supplier<FormalStreamStore> formalStore;
     private final UUID generation = UUID.randomUUID();
     private final Set<UUID> invalidated = ConcurrentHashMap.newKeySet();
     private final Map<UUID, EncryptedTokenSnapshot> uncommittedRefreshResults = new ConcurrentHashMap<>();
@@ -46,6 +53,11 @@ public final class SessionTokenCustody {
     }
     public SessionTokenCustody(SessionCustodyMapper mapper, TokenSnapshotCipher cipher,
             PlatformTransactionManager transactionManager,org.las.log.time.TimeAuthority clock,InitialLoginFence initialFence) {
+        this(mapper, cipher, transactionManager, clock, initialFence, () -> null);
+    }
+    public SessionTokenCustody(SessionCustodyMapper mapper, TokenSnapshotCipher cipher,
+            PlatformTransactionManager transactionManager, org.las.log.time.TimeAuthority clock,
+            InitialLoginFence initialFence, Supplier<FormalStreamStore> formalStore) {
         this.mapper = mapper;
         this.cipher = cipher;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -54,6 +66,7 @@ public final class SessionTokenCustody {
         this.participating = new TransactionTemplate(transactionManager);
         this.timeAuthority=java.util.Objects.requireNonNull(clock);
         this.initialFence=initialFence;
+        this.formalStore = formalStore;
     }
 
     public synchronized void start() {
@@ -104,19 +117,36 @@ public final class SessionTokenCustody {
             InitialLoginFence.Checkpoint checkpoint) {
         return establishInitial(httpSessionId,issuer,subject,sid,idleExpiresAt,absoluteExpiresAt,registrationId,clientId,snapshot,checkpoint,false);
     }
+
+    public record IssuedLogin(LocalLoginHandle handle, Instant absoluteExpiresAt) { }
+
+    /** Use one accepted login timestamp for both persisted deadlines and the browser's expiry. */
+    public IssuedLogin issueInitial(String httpSessionId,String issuer,UUID subject,String sid,
+            Duration idleLifetime,Duration absoluteLifetime,String registrationId,String clientId,TokenSnapshot snapshot,
+            InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
+        Instant issuedAt = now();
+        return establishInitialAt(httpSessionId,issuer,subject,sid,issuedAt,issuedAt.plus(idleLifetime),
+                issuedAt.plus(absoluteLifetime),registrationId,clientId,snapshot,checkpoint,persistent);
+    }
     public LocalLoginHandle establishInitial(String httpSessionId,String issuer,UUID subject,String sid,
+            Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
+            InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
+        return establishInitialAt(httpSessionId,issuer,subject,sid,now(),idleExpiresAt,absoluteExpiresAt,
+                registrationId,clientId,snapshot,checkpoint,persistent).handle();
+    }
+
+    private IssuedLogin establishInitialAt(String httpSessionId,String issuer,UUID subject,String sid,Instant issuedAt,
             Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
             InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
         validateIdentity(issuer, subject, sid);
         validateRegistration(registrationId);
         if(clientId!=null && (clientId.isBlank() || clientId.length()>512)) throw new SecurityStateException();
         if (!started) throw new SecurityStateException();
-        Instant time = now();
         Instant idle = precision(idleExpiresAt);
         Instant absolute = precision(absoluteExpiresAt);
-        if (!time.isBefore(idle) || idle.isAfter(absolute)) throw new SecurityStateException();
+        if (!issuedAt.isBefore(idle) || idle.isAfter(absolute)) throw new SecurityStateException();
         var session = new SessionRow(UUID.randomUUID(), generation, issuer, subject, sid, digest(httpSessionId),
-                time, idle, absolute, "ACTIVE", null, registrationId, clientId, persistent);
+                issuedAt, idle, absolute, "ACTIVE", null, registrationId, clientId, persistent);
         var encrypted = cipher.encrypt(generation, session.loginId(), registrationId, snapshot);
         var recovery = new InitialRecovery(session.loginId(), registrationId, encrypted, session);
         UUID sourceId = UUID.randomUUID();
@@ -134,20 +164,145 @@ public final class SessionTokenCustody {
             });
             var handle=initialFence==null?currentTransaction(acceptance):initialFence.accept(checkpoint,issuer,subject,acceptance);
             uncommittedInitialResults.remove(sourceId, recovery);
-            return handle;
+            return new IssuedLogin(handle, absolute);
         } catch (RuntimeException exception) {
             invalidated.add(session.loginId());
             throw new SecurityStateException();
         }
     }
 
+    public record IndependentCheckpoint(String epoch, long appliedThrough, UUID admissionGeneration) implements java.io.Serializable { }
+
+    public record IndependentLogin(UUID id, UUID browserBinding, UUID browserGeneration,
+            String issuer, UUID subject, String recipient, String sid, String epoch, Instant issuedAt,
+            Instant idleExpiresAt, Instant absoluteExpiresAt) { }
+
+    /** A signed callback cannot establish the issuer epoch or open a previously fenced scope. */
+    public IndependentCheckpoint captureIndependentLogin(String issuer, String recipient) {
+        return transactions.execute(status -> {
+            var scope = formal().lockScope(issuer, recipient);
+            if (scope.epoch() == null || !scope.caughtUp() || scope.fence() != null) throw new SecurityStateException();
+            return new IndependentCheckpoint(scope.epoch(), scope.appliedThrough(), scope.admissionGeneration());
+        });
+    }
+
+    /** Committed login acceptance without an authorized client. No callback input can change its scope. */
+    public Optional<LocalLoginHandle> establishIndependent(IndependentLogin login, String httpSessionId,
+            String registration, boolean persistent, IndependentCheckpoint checkpoint, BooleanSupplier stillValid) {
+        validateIdentity(login.issuer(), login.subject(), login.sid());
+        validateRegistration(registration);
+        if (checkpoint == null || !checkpoint.epoch().equals(login.epoch())) return Optional.empty();
+        var row = new SessionRow(login.id(), generation, login.issuer(), login.subject(), login.sid(), digest(httpSessionId),
+                precision(login.issuedAt()), precision(login.idleExpiresAt()), precision(login.absoluteExpiresAt()),
+                "ACTIVE", null, registration, login.recipient(), persistent, login.epoch(), login.browserBinding(), login.browserGeneration());
+        return transactions.execute(status -> {
+            if (!formal().checkLogin(row.issuer(), row.ssoClientId(), row.securityEpoch(), row.subject().toString(), row.ssoSid(),
+                    checkpoint.appliedThrough(), checkpoint.admissionGeneration())) return Optional.empty();
+            lockIndependentSid(row.issuer(), row.ssoClientId(), row.ssoSid());
+            requireMarker();
+            if (mapper.independentSidRevoked(row.issuer(), row.ssoClientId(), row.ssoSid(), now())
+                    || mapper.hasIndependentBinding(row.browserBinding())
+                    || mapper.hasParticipation(row.issuer(), row.ssoClientId(), row.securityEpoch(), row.ssoSid())
+                    || !stillValid.getAsBoolean()) return Optional.empty();
+            timeAuthority.before(row.idleExpiresAt());
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void beforeCommit(boolean readOnly) {
+                    if (!stillValid.getAsBoolean()) throw new SecurityStateException();
+                }
+            });
+            requireOne(mapper.insertSession(row));
+            var identity = new LocalLoginHandle.IndependentScope(row.issuer(), row.ssoClientId(), row.ssoSid(), row.securityEpoch());
+            return Optional.of(new LocalLoginHandle(row.loginId(), generation, row.httpSessionDigest(), identity));
+        });
+    }
+
+    public boolean permitsIndependent(LocalLoginHandle handle) {
+        return independentEffect(participating, handle, ignored -> Boolean.TRUE) != null;
+    }
+
+    public boolean whileIndependentActive(LocalLoginHandle handle, BooleanSupplier work) {
+        return independentEffect(participating, handle, ignored -> work.getAsBoolean() ? Boolean.TRUE : null) != null;
+    }
+
+    /** Browser authentication owns its transaction: never publish an outer transaction's uncommitted deadline. */
+    public Instant admitBrowser(LocalLoginHandle handle, UUID browserBinding, UUID browserGeneration, Duration idleLifetime) {
+        return independentEffect(transactions, handle, row -> {
+            if (!browserBinding.equals(row.browserBinding()) || !browserGeneration.equals(row.browserGeneration())) return null;
+            Instant idle = row.idleExpiresAt(), absolute = row.absoluteExpiresAt();
+            if (idle.equals(absolute)) return idle;
+            Instant next = now().plus(idleLifetime);
+            if (next.isBefore(idle.plus(ACTIVITY_WRITE_INTERVAL))) return idle;
+            if (next.isAfter(absolute)) next = absolute;
+            return mapper.renewIndependentSession(row.loginId(), next);
+        });
+    }
+
+    private <T> T independentEffect(TransactionTemplate transaction, LocalLoginHandle handle, Function<SessionRow,T> work) {
+        return transaction.execute(status -> {
+            if (!independentScopeActive(handle)) return null;
+            requireMarker();
+            var row = active(handle);
+            if (row == null) return null;
+            T result = work.apply(row);
+            if (result != null) {
+                Instant atEffect = now();
+                // active() also pins both original deadlines through the owning transaction's final commit.
+                if (atEffect.isBefore(row.idleExpiresAt()) && atEffect.isBefore(row.absoluteExpiresAt())
+                        && !invalidated.contains(row.loginId())) return result;
+            }
+            status.setRollbackOnly();
+            return null;
+        });
+    }
+
+    /** Caller owns the formal scope lock; join its transaction without advancing a checkpoint. */
+    public void endFormalSessions(String issuer, String recipient, String subject, String sid) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new SecurityStateException();
+        requireMarker();
+        for (var row : mapper.lockFormalSessions(issuer, recipient, subject == null ? null : UUID.fromString(subject), sid)) {
+            finish(row, now());
+        }
+    }
+
+    public LogoutReplayCustody.State receiveIndependentLogout(LogoutReplayCustody replay, String issuer,
+            String recipient, String sid, String jwtId, String digest, Instant replayUntil, Duration guardLifetime) {
+        validateIdentity(issuer, new UUID(0, 0), sid);
+        if (sid == null) throw new SecurityStateException();
+        return transactions.execute(status -> {
+            formal().lockScopeForUpdate(issuer, recipient);
+            lockIndependentSid(issuer, recipient, sid);
+            return replay.processAtomically(issuer, "c2." + digest(recipient), jwtId, digest, replayUntil, () -> {
+                requireOne(mapper.revokeIndependentSid(issuer, recipient, sid, now().plus(guardLifetime)));
+                endFormalSessions(issuer, recipient, null, sid);
+            });
+        });
+    }
+
+    private void lockIndependentSid(String issuer, String recipient, String sid) {
+        // Same exact-participation lock even when the formal scope has no row yet.
+        if (!mapper.lockIndependentSid(issuer, recipient, sid)) throw new SecurityStateException();
+    }
+
+    private FormalStreamStore formal() {
+        var store = formalStore.get();
+        if (store == null) throw new SecurityStateException();
+        return store;
+    }
+
+    private boolean independentScopeActive(LocalLoginHandle handle) {
+        if (handle == null || handle.independent() == null || !generation.equals(handle.processGeneration())) return false;
+        var login = handle.independent();
+        var scope = formal().lockScope(login.issuer(), login.recipient());
+        return login.epoch().equals(scope.epoch()) && scope.fence() == null && scope.caughtUp();
+    }
+
     public Optional<LocalLoginHandle> rotate(LocalLoginHandle handle, String newHttpSessionId) {
         String digest = digest(newHttpSessionId);
-        return currentTransaction(() -> {
+        return loginTransaction(handle, () -> {
             var session = active(handle);
             if (session == null) return Optional.empty();
             requireOne(mapper.rotateSession(session.loginId(), digest));
-            return Optional.of(new LocalLoginHandle(session.loginId(), generation, digest));
+            return Optional.of(new LocalLoginHandle(session.loginId(), generation, digest, handle.independent()));
         });
     }
 
@@ -173,11 +328,14 @@ public final class SessionTokenCustody {
     }
 
     /** Worker inspection does not touch idle lifetime and never turns an outage into session end. */
-    public boolean isActive(LocalLoginHandle handle) { return currentTransaction(()->active(handle)!=null); }
+    public boolean isActive(LocalLoginHandle handle) {
+        return handle != null && handle.independent() != null
+                ? permitsIndependent(handle) : currentTransaction(() -> active(handle) != null);
+    }
 
     /** Compose browser-bound security metadata in the same marker→sid→login transaction. */
     public <T> T withActiveLogin(LocalLoginHandle handle, java.util.function.Function<SessionRow,T> operation) {
-        return currentTransaction(() -> {
+        return loginTransaction(handle, () -> {
             var session = active(handle);
             if (session == null) throw new SecurityStateException();
             T result = operation.apply(session);
@@ -191,8 +349,8 @@ public final class SessionTokenCustody {
     public <T> T withCurrentLogin(LocalLoginHandle handle, java.util.function.Function<SessionRow,T> operation) {
         if (!started) throw new SecurityStateException();
         return participating.execute(status -> {
-            var marker=mapper.shareMarker();
-            if (marker==null || !generation.equals(marker.generation())) throw new SecurityStateException();
+            if (handle != null && handle.independent() != null && !independentScopeActive(handle)) throw new SecurityStateException();
+            requireMarker();
             var login=active(handle); if(login==null) throw new SecurityStateException();
             T result=operation.apply(login);
             if(invalidated.contains(handle.loginId()) || !now().isBefore(login.idleExpiresAt()) || !now().isBefore(login.absoluteExpiresAt())) {
@@ -202,10 +360,17 @@ public final class SessionTokenCustody {
         });
     }
 
+    /** Own-management uses the existing ordered login locks in a local transaction. */
+    public <T> T withCurrentManagedSessions(LocalLoginHandle caller, Supplier<UUID> target,
+            java.util.function.BiFunction<SessionRow,SessionRow,T> work) {
+        return participating.execute(status -> withManagedSessions(caller, target.get(), work));
+    }
+
     /** Own-management composition: the caller's SSO transaction owns commit; no nested REQUIRES_NEW. */
     public <T>T withManagedSessions(LocalLoginHandle caller,UUID targetId,java.util.function.BiFunction<SessionRow,SessionRow,T> operation){
         if(!started || !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new SecurityStateException();
-        var marker=mapper.shareMarker();if(marker==null || !generation.equals(marker.generation()))throw new SecurityStateException();
+        if (caller.independent() != null && !independentScopeActive(caller)) throw new SecurityStateException();
+        requireMarker();
         var initial=mapper.managementOwnerSnapshot(caller.loginId());if(initial==null)throw new SecurityStateException();
         if(!mapper.lockManagementSubject(initial.issuer(),initial.subject()))throw new SecurityStateException();
         var ids=new java.util.TreeSet<UUID>();ids.add(caller.loginId());if(targetId!=null)ids.add(targetId);
@@ -530,7 +695,7 @@ public final class SessionTokenCustody {
         if (handle == null || !generation.equals(handle.processGeneration()) || invalidated.contains(handle.loginId())) {
             return null;
         }
-        boolean revoked = scopeRefused(mapper.findLogoutScope(handle.loginId()));
+        boolean revoked = handle.independent() == null && scopeRefused(mapper.findLogoutScope(handle.loginId()));
         var session = mapper.lockSession(handle.loginId());
         if (!matches(session, handle) || !"ACTIVE".equals(session.state())) return null;
         if (revoked) {
@@ -549,8 +714,11 @@ public final class SessionTokenCustody {
     }
 
     private boolean matches(SessionRow session, LocalLoginHandle handle) {
-        return session != null && generation.equals(session.processGeneration())
-                && session.httpSessionDigest().equals(handle.httpSessionDigest());
+        return session != null && generation.equals(handle.processGeneration()) && generation.equals(session.processGeneration())
+                && session.httpSessionDigest().equals(handle.httpSessionDigest())
+                && java.util.Objects.equals(session.securityEpoch(), handle.independentEpoch())
+                && (handle.independent() == null || (session.issuer().equals(handle.independent().issuer())
+                    && session.ssoClientId().equals(handle.independent().recipient()) && session.ssoSid().equals(handle.independent().sid())));
     }
 
     private boolean scopeRefused(LogoutScope scope) {
@@ -569,6 +737,21 @@ public final class SessionTokenCustody {
         mapper.queueClients(session.loginId(), time);
         mapper.removeClients(session.loginId());
         mapper.clearPasswordState(session.loginId());
+    }
+
+    private <T> T loginTransaction(LocalLoginHandle handle, Supplier<T> action) {
+        if (handle == null || handle.independent() == null) return currentTransaction(action);
+        return safely(() -> transactions.execute(status -> {
+            if (!independentScopeActive(handle)) throw new SecurityStateException();
+            requireMarker();
+            return action.get();
+        }));
+    }
+
+    private void requireMarker() {
+        if (!started) throw new SecurityStateException();
+        var marker = mapper.shareMarker();
+        if (marker == null || !generation.equals(marker.generation())) throw new SecurityStateException();
     }
 
     private <T> T currentTransaction(Supplier<T> action) {

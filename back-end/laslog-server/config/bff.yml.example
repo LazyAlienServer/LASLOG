@@ -1,6 +1,9 @@
 # External configuration template only. Copy to a protected deployment location,
 # review values, then supply through SPRING_CONFIG_ADDITIONAL_LOCATION.
 # No sample issuer/client/secret/key or policy lifetime is supplied.
+# For an enrolled independent LASLOG RP, explicitly choose las.sso.client.session-mode=independent,
+# session-idle-lifetime=P14D and session-absolute-lifetime=P30D under las.sso.client (P90D optional).
+# Match the OP recipient's signed participation coverage; this example does not enable the mode.
 laslog:
   onboarding:
     # Enable only when dedicated service-access query configuration is approved.
@@ -31,6 +34,23 @@ laslog:
     lease: ${LASLOG_SSO_RECONCILIATION_LEASE}
     backoff: ${LASLOG_SSO_RECONCILIATION_BACKOFF}
     max-backoff: ${LASLOG_SSO_RECONCILIATION_MAX_BACKOFF}
+  formal-stream:
+    # Enable only for an enrolled formal C2 RP alongside explicit independent session mode.
+    enabled: ${LASLOG_FORMAL_STREAM_ENABLED:false}
+    # Exact trusted HTTPS issuer; operation paths are fixed at that origin and redirects are refused.
+    issuer: ${LASLOG_FORMAL_STREAM_ISSUER:}
+    # The OP maps the dedicated Basic machine identity to this recipient; the client pins the reply binding.
+    recipient: ${LASLOG_FORMAL_STREAM_RECIPIENT:}
+    # Never reuse browser, service-access, frozen stream, or game credentials.
+    machine-id: ${LASLOG_FORMAL_STREAM_MACHINE_ID:}
+    machine-secret: ${LASLOG_FORMAL_STREAM_MACHINE_SECRET:}
+    # Independently verified initial epoch; a fresh scope always starts at zero.
+    # An observed different epoch fences the scope; editing this value cannot adopt it.
+    baseline-epoch: ${LASLOG_FORMAL_STREAM_BASELINE_EPOCH:}
+    timeout: ${LASLOG_FORMAL_STREAM_TIMEOUT:3s}
+    poll-interval: ${LASLOG_FORMAL_STREAM_POLL_INTERVAL:15s}
+    page-size: ${LASLOG_FORMAL_STREAM_PAGE_SIZE:64}
+    pages-per-poll: ${LASLOG_FORMAL_STREAM_PAGES_PER_POLL:4}
   bff:
     enabled: true
     # Browser-facing HTTPS origin (without a trailing slash); also used to issue Minecraft confirmation links.

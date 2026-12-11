@@ -8,15 +8,15 @@
 
 | 任务／`build/libs/` 中的产物 | 用途 |
 | --- | --- |
-| `bootJar` → `laslog-server-0.1.0-SNAPSHOT.jar` | 可执行应用，入口为 `org.las.log.LasLogApplication`，包含核心、SDK、适配器和 BFF 运行时 |
-| `jar` → `laslog-server-0.1.0-SNAPSHOT-core.jar` | 核心库，不是可执行网站或另一种应用发行包 |
-| `hostToolJar` → `laslog-server-0.1.0-SNAPSHOT-host-tool.jar` | 独立的 `PlatformHostApplication`，使用 `WebApplicationType.NONE`；不含 SSO starter、OAuth2 依赖或 BFF 类 |
+| `bootJar` → `laslog-server-0.1.0-c2.3.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
+| `jar` → `laslog-server-0.1.0-c2.3-core.jar` | 核心库，不是可执行网站 |
+| `hostToolJar` → `laslog-server-0.1.0-c2.3-host-tool.jar` | 独立的非 Web 主机工具，不含 SSO starter、OAuth2 或 BFF |
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
 **打包不等于完成配置，也不代表通过部署验收。** 显式启用项（包括 `laslog.bff.enabled` 及入驻／网关策略）默认仍为 `false`。禁用时路由仍默认拒绝访问；未配置的 JAR 并不是可用的完整网站。缺少必填数据库参数，或显式启用的策略、托管、客户端、账本配置不完整时，系统将拒绝启动。使用相关路由前，须提供经审查的 HTTPS 源、专用 SSO 客户端和端点、持久保存的密钥，以及所有已启用功能的外部配置。本次切换不改变授权、会话、刷新、退出、CSRF、`Origin`、密码凭证、恢复、审计或迁移行为。静态前端与边缘、真实 SSO 和目标主机仍须通过各自的验收。
 
-外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-rc.2`，SHA-256 为 `8d9cdc324035abf566cb5695dac8ac80ea39452447d9fc2fa9aa12be6d0301d0`。`verifySsoStarterDependency` 编译 SDK 公开 API、校验产物字节，并在**实际完整应用发行包的依赖图**和独立核心依赖图上检查 Boot 4.1.1／Security 7.1.1／Framework 7.0.9／Tomcat 11.0.26／Jackson 3.1.7／Log4j 2.25.5 的版本一致性，而非检查未被使用的探测依赖图。`bootJar`／`bootRun` 依赖该检查。须显式选择经审查且已解包的 RC2 `sdk/maven` 仓库；源码构建、同级仓库不断变化的 `HEAD`、隐式 Maven Local 或任意缓存 JAR 均不可替代。对于同一固定产物，仍支持以 `-PlasSsoPomOnly=true` 仅使用 POM 元数据。CI 的 `LASLOG_SSO_SDK_URL` 必须指向审核过的同一份 `las-sso-0.1.0-rc.2.zip`，旧开发包 URL 不再接受。
+外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-c2.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。CI 的 `LASLOG_SSO_SDK_URL` 指向已审的 `las-sso-sdk-0.1.0-c2.3.zip`，`tools/ci/prepare_sso_sdk.py` 同时校验归档及嵌套 SDK。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
 
 ## 本地设置
 
@@ -34,7 +34,7 @@ PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密
 ```powershell
 .\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.config.additional-location=file:<protected-application-config>"
 .\gradlew.bat bootJar --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-java -jar build/libs/laslog-server-0.1.0-SNAPSHOT.jar --spring.config.additional-location=file:<protected-application-config>
+java -jar build/libs/laslog-server-0.1.0-c2.3.jar --spring.config.additional-location=file:<protected-application-config>
 ```
 
 

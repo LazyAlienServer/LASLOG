@@ -86,6 +86,7 @@ public final class PlatformAdministratorService {
                 if(active && (!eligible(profile) || !allowed(profile,snapshot)))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 if(profile.administrator()==active)return new Result(target,active,Long.toString(gate.revision()),false);
                 if(active) {
+                    org.las.log.authorization.PeopleAdmission.requireTarget(entry.profileWithReadiness(target).ready());
                     if(snapshot.administrators().size()>=100 && snapshot.administrators().stream().noneMatch(row->row.id().equals(target)))
                         throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                     require(mapper.appoint(target,now()));
@@ -240,11 +241,12 @@ public final class PlatformAdministratorService {
     }
     private void administrator(EntryActor actor) {
         var principal=entry.findPrincipal(actor.issuer(),actor.subject());
-        if(principal!=null) {
-            var profile=entry.profile(principal.id());
-            if(profile!=null && profile.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-        }
-        if(principal==null || principal.terminal() || !entry.activeAdministrator(principal.id()))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        if(principal==null)throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        // The shared-gate phase is a rejection-only point read; the command checks again under the exclusive gate.
+        var profile=entry.profileWithReadiness(principal.id());
+        if(profile!=null && profile.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
+        if(profile==null || principal.terminal() || !entry.activeAdministrator(principal.id()))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        org.las.log.authorization.PeopleAdmission.requireCaller(profile.ready());
     }
     private boolean allowed(Profile row,Snapshot snapshot) {return snapshot.observations().stream().anyMatch(o->o.subject().equals(row.subject()) && o.state().decision()==SsoAccessState.Decision.ALLOWED);}
     private boolean usable(Profile row,Snapshot snapshot) {return row.administrator() && eligible(row) && allowed(row,snapshot);}

@@ -128,7 +128,10 @@ public final class GatewayManagementService {
             if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
             java.util.function.Supplier<T> command=()-> {
                 if(!(recent?entry.exclusiveGate():entry.shareGate()))unavailable();
-                UUID principal=administrator(actor);T result=work.apply(principal);administrator(actor);return result;
+                UUID principal=administrator(actor);
+                if(!recent && !entry.shareProfile(principal))unavailable();
+                org.las.log.authorization.PeopleAdmission.requireCaller(entry.profileWithReadiness(principal).ready());
+                T result=work.apply(principal);administrator(actor);return result;
             };
             if(!recent)return command.get();
             try{return passwords.withRecent(actor.login(),command);}

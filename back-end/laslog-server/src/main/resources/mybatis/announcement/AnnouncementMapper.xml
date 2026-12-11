@@ -33,5 +33,18 @@
  <insert id="keyInsert">INSERT INTO laslog.announcement_operation_keys VALUES(#{actor},#{key},#{operation},#{fingerprint},#{at},#{at}+interval '86400 seconds')</insert>
  <insert id="audit">INSERT INTO laslog.announcement_changes VALUES(#{event},#{id},#{actor},#{action},#{target},#{reason},#{at},#{until})</insert>
  <select id="recipients" resultType="java.util.UUID">SELECT p.principal_id FROM laslog.platform_principals p JOIN laslog.platform_profiles profile USING(principal_id) WHERE NOT p.terminal AND NOT profile.suspended ORDER BY p.principal_id</select>
- <select id="ackPage" resultMap="ack">SELECT principal_id,acknowledged_at FROM laslog.announcement_acknowledgements WHERE revision_id=#{revision} AND principal_id IN <foreach collection="principals" item="principal" open="(" separator="," close=")">#{principal}</foreach></select>
+ <select id="audienceCandidates" resultMap="org.las.log.authorization.infrastructure.AuthorizationFactsMapper.facts" useCache="false">SELECT <include refid="org.las.log.authorization.infrastructure.AuthorizationFactsMapper.fields"/> FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id) WHERE NOT i.terminal AND NOT p.suspended <if test="after != null">AND i.principal_id&gt;#{after}</if> ORDER BY i.principal_id LIMIT #{limit}</select>
+ <resultMap id="acknowledgementRow" type="org.las.log.announcement.AnnouncementService$AcknowledgementRow"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="acknowledged" javaType="_boolean"/><arg column="acknowledged_at" javaType="java.time.Instant"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/><arg column="kind" javaType="java.lang.String"/></constructor></resultMap>
+ <select id="ackPage" resultMap="acknowledgementRow" useCache="false">
+   SELECT p.principal_id,a.acknowledged_at IS NOT NULL AS acknowledged,a.acknowledged_at,
+     CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE h.canonical_handle END AS handle,
+     CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN NULL ELSE f.display_name END AS display_name,
+     NOT laslog.profile_is_suppressed(p.principal_id) AND EXISTS(SELECT FROM laslog.profile_avatars av WHERE av.principal_id=p.principal_id) AS has_avatar,
+     CASE WHEN laslog.profile_is_suppressed(p.principal_id) THEN 'DELETED_USER' WHEN f.member THEN 'MEMBER' WHEN f.principal_id IS NOT NULL THEN 'VISITOR' ELSE 'UNENTERED' END AS kind
+   FROM laslog.platform_principals p LEFT JOIN laslog.platform_profiles f USING(principal_id)
+   LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current
+   LEFT JOIN laslog.announcement_acknowledgements a ON a.revision_id=#{revision} AND a.principal_id=p.principal_id
+   WHERE p.principal_id IN <foreach collection="principals" item="principal" open="(" separator="," close=")">#{principal}</foreach>
+   ORDER BY p.principal_id
+ </select>
 </mapper>

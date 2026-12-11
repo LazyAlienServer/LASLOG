@@ -12,7 +12,7 @@ public final class CapabilityCatalog {
     public static final String REVISION;
     public enum Source { BASELINE,MEMBERSHIP,SYSTEM_ROLE,SCOPED_ASSIGNMENT,VISITOR_ASSIGNMENT,SERVICE_ASSIGNMENT }
     public enum Scope { SELF,PLATFORM,SERVER,PROJECT,WORK,ANNOUNCEMENT,POLL }
-    public enum Path { SELF,PLATFORM_ADMIN,VISITOR,MEMBERSHIP_PENDING,SERVER_CREATE,SERVER_PLATFORM_ADMIN,SERVER_ADMIN,SERVER_PARTICIPANT,SERVER_APPLICATION,SERVER_SELF,PROJECT_ADMIN,PROJECT_SELF,PROJECT_OWNER,PROJECT_PLATFORM_ADMIN,PROJECT_READ,PROJECT_CREATE,WORK_CREATE,WORK_OWNER,WORK_SELF,WORK_PLATFORM_ADMIN,PROJECT_WORK }
+    public enum Path { SELF,PLATFORM_ADMIN,VISITOR,MEMBERSHIP_PENDING,PEOPLE_DIRECTORY,SERVER_CREATE,SERVER_PLATFORM_ADMIN,SERVER_ADMIN,SERVER_PARTICIPANT,SERVER_APPLICATION,SERVER_SELF,PROJECT_ADMIN,PROJECT_SELF,PROJECT_OWNER,PROJECT_PLATFORM_ADMIN,PROJECT_READ,PROJECT_CREATE,WORK_CREATE,WORK_OWNER,WORK_SELF,WORK_PLATFORM_ADMIN,PROJECT_WORK }
     public record Definition(String key,Source source,Scope scopeType,boolean visitorGrantable,boolean delegable,
                              Path path,boolean implemented,List<String> requiredCapabilities,List<String> remainingChecks) {
         public Definition {requiredCapabilities=List.copyOf(requiredCapabilities);remainingChecks=List.copyOf(remainingChecks);}
@@ -31,6 +31,8 @@ public final class CapabilityCatalog {
         visitor(rows,"server.content.read",Scope.SERVER);visitor(rows,"project.content.read",Scope.PROJECT);visitor(rows,"work.read",Scope.WORK);
         visitor(rows,"announcement.read",Scope.ANNOUNCEMENT);visitor(rows,"poll.read",Scope.POLL);visitor(rows,"poll.vote",Scope.POLL);visitor(rows,"server.access.qualify",Scope.SERVER);
         add(rows,new Definition("platform.content.read",Source.MEMBERSHIP,Scope.PLATFORM,false,false,Path.MEMBERSHIP_PENDING,false,List.of(),List.of("DOMAIN_IMPLEMENTATION","OPERATION_VALIDATION")));
+        add(rows,new Definition("people.directory.read",Source.MEMBERSHIP,Scope.PLATFORM,false,false,Path.PEOPLE_DIRECTORY,true,List.of(),List.of("CURRENT_STATE_ON_EXECUTION","PROFILE_INITIALIZATION","OPERATION_VALIDATION","LOCAL_PROFILE_DISCLOSURE")));
+        add(rows,new Definition("platform.people.directory.read",Source.SYSTEM_ROLE,Scope.PLATFORM,false,false,Path.PLATFORM_ADMIN,true,List.of(),List.of("CURRENT_STATE_ON_EXECUTION","PROFILE_INITIALIZATION","OPERATION_VALIDATION","LOCAL_TARGET_STATE")));
         add(rows,new Definition("project.create",Source.MEMBERSHIP,Scope.PLATFORM,false,false,Path.PROJECT_CREATE,true,List.of(),List.of("CURRENT_STATE_ON_EXECUTION","OPERATION_VALIDATION","CONFIRMATION_VERSION_AUDIT")));
         for(String key:List.of("project.announcement.manage","project.poll.manage","project.member.manage","project.role_assignment.manage","project.profile.update"))add(rows,new Definition(key,Source.SCOPED_ASSIGNMENT,Scope.PROJECT,false,true,Path.PROJECT_ADMIN,true,List.of(),List.of("CURRENT_STATE_ON_EXECUTION","OPERATION_VALIDATION","CONFIRMATION_VERSION_AUDIT")));
         for(String key:List.of("project.member_invitation.respond","project.membership.leave"))add(rows,new Definition(key,Source.BASELINE,Scope.PROJECT,false,false,Path.PROJECT_SELF,true,List.of(),List.of("CURRENT_STATE_ON_EXECUTION","OPERATION_VALIDATION","CONFIRMATION_VERSION_AUDIT")));

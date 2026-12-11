@@ -3,7 +3,6 @@ package org.las.log.identity.bff;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +13,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import jakarta.servlet.http.HttpSession;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
-import org.las.log.identity.session.sdk.CustodySessionAdapterProperties;
 import org.springframework.security.oauth2.client.authentication.OAuth2LoginAuthenticationToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -23,22 +21,18 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Single owner for per-browser persistent session cookie lifecycle.
- * Captures explicit login opt-in, binds it into the OAuth transaction, records persistence
- * expiry on the HttpSession, and rewrites outgoing {@code __Host-laslog_session} Set-Cookie
- * headers (including session fixation / reauthentication rotations) with the remaining Max-Age.
+ * Captures explicit login opt-in, binds it into the OAuth transaction, and rewrites outgoing
+ * session cookies (including fixation and reauthentication rotations) with the remaining Max-Age.
  */
 final class BrowserSessionPersistence {
     private static final String COOKIE_NAME = "__Host-laslog_session";
     private static final String PENDING_INTENT = BrowserSessionPersistence.class.getName() + ".pending";
     private static final String AUTH_ATTRIBUTE = BrowserSessionPersistence.class.getName() + ".persist";
-    private static final String PERSIST_UNTIL = BrowserSessionPersistence.class.getName() + ".until";
-    private static final String REQUEST_PERSIST = BrowserSessionPersistence.class.getName() + ".requestPersist";
-
-    private final CustodySessionAdapterProperties sessions;
+    private final CustodyAuthorizedClientRepository clients;
     private final Clock clock;
 
-    BrowserSessionPersistence(CustodySessionAdapterProperties sessions, Clock clock) {
-        this.sessions = sessions;
+    BrowserSessionPersistence(CustodyAuthorizedClientRepository clients, Clock clock) {
+        this.clients = clients;
         this.clock = clock;
     }
 
@@ -74,32 +68,13 @@ final class BrowserSessionPersistence {
     }
 
     /** Reads the verified OAuth transaction persistence flag and passes it to custody establishment. */
-    void verified(OAuth2LoginAuthenticationToken verified, CustodyAuthorizedClientRepository clients) {
+    void verified(OAuth2LoginAuthenticationToken verified) {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
             return;
         }
         boolean persist = Boolean.TRUE.equals(
                 verified.getAuthorizationExchange().getAuthorizationRequest().getAttribute(AUTH_ATTRIBUTE));
-        HttpServletRequest request = attributes.getRequest();
-        request.setAttribute(REQUEST_PERSIST, persist);
-        clients.verifiedInitialPersistent(request, persist);
-    }
-
-    /** Records persistent expiry on the active session once ordinary login succeeds. */
-    void activateOnLogin(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return;
-        }
-        boolean persist = Boolean.TRUE.equals(request.getAttribute(REQUEST_PERSIST));
-        synchronized (session) {
-            if (persist) {
-                Instant until = clock.instant().plus(sessions.absoluteLifetime());
-                session.setAttribute(PERSIST_UNTIL, until);
-            } else {
-                session.removeAttribute(PERSIST_UNTIL);
-            }
-        }
+        clients.verifiedInitialPersistent(attributes.getRequest(), persist);
     }
 
     /** Single response-side filter ensuring every issued/rotated session cookie carries remaining Max-Age when persistent. */
@@ -115,52 +90,22 @@ final class BrowserSessionPersistence {
         };
     }
 
-    private long remainingMaxAgeSeconds(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return -1L;
-        }
-        Object raw;
-        try {
-            synchronized (session) {
-                raw = session.getAttribute(PERSIST_UNTIL);
-            }
-        } catch (IllegalStateException invalidated) {
-            return -1L;
-        }
-        if (!(raw instanceof Instant until)) {
-            return -1L;
-        }
-        long remaining = Duration.between(clock.instant(), until).getSeconds();
-        return remaining > 0 ? remaining : -1L;
-    }
-
     static String rewriteSessionCookieHeader(String header, long maxAgeSeconds) {
         if (header == null || !header.startsWith(COOKIE_NAME + "=")) {
             return header;
         }
-        // Never turn logout/clearing cookies (Max-Age=0 or empty value) into persistent cookies.
-        String lower = header.toLowerCase(java.util.Locale.ROOT);
-        if (header.startsWith(COOKIE_NAME + "=;") || header.equals(COOKIE_NAME + "=")
-                || lower.contains("max-age=0")) {
-            return header;
-        }
-        if (maxAgeSeconds <= 0) {
-            return header;
-        }
         String[] parts = header.split(";");
+        if (parts[0].trim().equals(COOKIE_NAME + "=")) return header;
         StringBuilder rewritten = new StringBuilder(parts[0].trim());
         for (int i = 1; i < parts.length; i++) {
             String attr = parts[i].trim();
             if (attr.isEmpty()) continue;
             String attrLower = attr.toLowerCase(java.util.Locale.ROOT);
-            if (attrLower.startsWith("max-age=") || attrLower.startsWith("expires=")) {
-                continue;
-            }
+            if (attrLower.equals("max-age=0")) return header;
+            if (attrLower.startsWith("max-age=") || attrLower.startsWith("expires=")) continue;
             rewritten.append("; ").append(attr);
         }
-        rewritten.append("; Max-Age=").append(maxAgeSeconds);
-        return rewritten.toString();
+        return rewritten.append("; Max-Age=").append(maxAgeSeconds).toString();
     }
 
     private final class CookiePersistenceResponse extends HttpServletResponseWrapper {
@@ -194,14 +139,13 @@ final class BrowserSessionPersistence {
             if (applied || isCommitted()) {
                 return;
             }
-            long maxAge = remainingMaxAgeSeconds(request);
-            if (maxAge <= 0) {
-                return;
-            }
             Collection<String> existing = getHeaders("Set-Cookie");
             if (existing == null || existing.isEmpty()) {
                 return;
             }
+            var until = clients.persistentDeadline(request);
+            if (until == null) return;
+            long maxAge = Math.max(0L, Duration.between(clock.instant(), until).getSeconds());
             boolean changed = false;
             List<String> updated = new ArrayList<>(existing.size());
             for (String header : existing) {
