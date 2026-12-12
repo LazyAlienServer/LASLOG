@@ -1,29 +1,26 @@
 package org.las.log.platform.entry;
 
-import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /** Opt-in onboarding callback binds the login to current service epoch, without creating entry. */
 public final class EntrySessionGuard {
     private final BrowserLoginAuthority browser;
-    private final CustodyAuthorizedClientRepository clients;
+    private final BrowserSessionAccess browserSession;
     private final EntryMapper mapper;
-    EntrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,CustodyAuthorizedClientRepository clients,EntryMapper mapper,String issuer) {
-        this.browser=new BrowserLoginAuthority(mapper,sessions,access,issuer);this.clients=clients;this.mapper=mapper;
+    EntrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,BrowserSessionAccess browserSession,EntryMapper mapper,String issuer) {
+        this.browser=new BrowserLoginAuthority(mapper,sessions,access,issuer);this.browserSession=browserSession;this.mapper=mapper;
     }
     public void verify(HttpServletRequest request,Authentication auth) {
-        if(!(auth instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user)) throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-        var actor=new EntryActor(user.getIssuer().toString(),UUID.fromString(user.getSubject()),clients.currentLogin(auth,request));
+        var actor=browserSession.actor(request,auth);
         java.util.function.Supplier<Void> check=()->{
             if(!mapper.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
             var principal=mapper.findPrincipal(actor.issuer(),actor.subject());
@@ -49,7 +46,7 @@ public final class EntrySessionGuard {
                 try {verify(request,auth);}
                 catch(ApiException denied) {
                     if(denied.code()==ApiErrorCode.PLATFORM_ACCESS_SUSPENDED) {errors.write(request,response,denied.code());return;}
-                    try{clients.removeAuthorizedClient("las-sso",auth,request,response);}
+                    try{browserSession.endCurrent(auth,request,response);}
                     catch(RuntimeException failed){errors.write(request,response,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return;}
                     finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
                     errors.write(request,response,denied.code());return;

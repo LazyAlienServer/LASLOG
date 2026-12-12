@@ -3,7 +3,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public final class WorkFileController extends WorkHttp {
  private final WorkFileService service;
- public WorkFileController(WorkFileService service,CustodyAuthorizedClientRepository clients){super(clients);this.service=service;}
+ public WorkFileController(WorkFileService service,BrowserSessionAccess browserSession){super(browserSession);this.service=service;}
  @GetMapping("/api/v1/works/{w}/files") ResponseEntity<?> list(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request,"view","purpose","usage","limit","cursor");return response(request,service.list(actor(request,auth),uuid(w),new WorkFileService.FileQuery(query(request,"view"),query(request,"purpose"),query(request,"usage"),limit(request),query(request,"cursor"))));}
  @GetMapping("/api/v1/works/{w}/files/summary") ResponseEntity<?> summary(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request);return response(request,service.summary(actor(request,auth),uuid(w)));}
  @GetMapping("/api/v1/works/{w}/files/{f}") ResponseEntity<?> detail(@PathVariable String w,@PathVariable String f,HttpServletRequest request,Authentication auth){queries(request);var result=service.detail(actor(request,auth),uuid(w),uuid(f));return versioned(result.value(),Long.toString(result.version()));}

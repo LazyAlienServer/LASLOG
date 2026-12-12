@@ -32,7 +32,7 @@ public class EntryRuntimeConfiguration {
         service.pauseActivationForStartup();return service;
     }
     @Bean EntrySessionGuard entrySessionGuard(SsoAccessObservationService access,SessionTokenCustody sessions,
-            org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository clients,EntryMapper mapper,SsoAccessProperties policy) {
-        return new EntrySessionGuard(access,sessions,clients,mapper,policy.issuer());
+            org.las.log.identity.bff.BrowserSessionAccess browserSession,EntryMapper mapper,SsoAccessProperties policy) {
+        return new EntrySessionGuard(access,sessions,browserSession,mapper,policy.issuer());
     }
 }

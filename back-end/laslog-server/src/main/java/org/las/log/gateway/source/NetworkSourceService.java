@@ -7,7 +7,7 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.PlatformAuthority;
 import org.las.log.gateway.GatewayServiceIdentity;
-import org.las.log.authorization.AuthorizationExplanationService;
+import org.las.log.authorization.AuthorizationRequest;
 import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
@@ -41,7 +41,7 @@ public final class NetworkSourceService {
             required(mapper.insert(new NetworkSourceMapper.Row(attempt,proof.gatewayId(),input.nativeHandle(),anchor,input.provenance(),input.authorityId(),SourceAddress.masked(player),encrypted.keyId(),encrypted.nonce(),encrypted.ciphertext(),digest)));return new Receipt("ACCEPTED");
         });
     }
-    public Masked server(EntryActor actor,UUID server,UUID connection){return browser(actor,false,p->{var request=new AuthorizationExplanationService.Request("server.session.read","SERVER",server);if(!entry.shareProfile(p))unavailable();var caller=facts.ownWithReadiness(issuer,actor.subject());org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));var proof=servers.resolve(caller,request);if(!proof.candidate())missing();if(proof.until()!=null)time.before(proof.until());var c=mapper.connection(connection);if(c==null || !mapper.allowed(connection,server))missing();var result=masked(row(c.attempt(),90));servers.recheck(facts.own(issuer,actor.subject()),request,proof);return result;});}
+    public Masked server(EntryActor actor,UUID server,UUID connection){return browser(actor,false,p->{var request=new AuthorizationRequest("server.session.read","SERVER",server);if(!entry.shareProfile(p))unavailable();var caller=facts.ownWithReadiness(issuer,actor.subject());org.las.log.authorization.PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));var proof=servers.resolve(caller,request);if(!proof.candidate())missing();if(proof.until()!=null)time.before(proof.until());var c=mapper.connection(connection);if(c==null || !mapper.allowed(connection,server))missing();var result=masked(row(c.attempt(),90));servers.recheck(facts.own(issuer,actor.subject()),request,proof);return result;});}
     public Full investigate(EntryActor actor,UUID connection,String reason,boolean confirmed,String request){
         if(connection==null || !confirmed || reason==null || reason.isBlank() || reason.codePointCount(0,reason.length())>512 || reason.codePoints().anyMatch(Character::isISOControl))invalid();
         boolean[] authenticated={false};UUID[] auditPrincipal={null};

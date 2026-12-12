@@ -130,6 +130,9 @@ public class BffRuntimeConfiguration {
     @Bean BrowserAuthFailureHandler bffAuthFailureHandler(BffProperties policy, ApiErrorWriter errors) {
         return new BrowserAuthFailureHandler(policy, errors);
     }
+    @Bean BrowserSessionAccess browserSessionAccess(CustodyAuthorizedClientRepository clients) {
+        return new BrowserSessionAccess(clients);
+    }
     @Bean BrowserSessionPersistence bffSessionPersistence(CustodyAuthorizedClientRepository clients) {
         return new BrowserSessionPersistence(clients, time);
     }

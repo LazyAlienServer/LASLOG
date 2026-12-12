@@ -29,7 +29,6 @@ public final class PlatformAdministratorService {
     public record Overview(String revision, List<Administrator> administrators) { }
     public record Target(String revision, Administrator target) { }
     public record Result(UUID principalId, boolean active, String revision, boolean changed) { }
-    public enum AccessAction { SUSPEND, RESTORE_ACCESS, DEMOTE }
     public record AccessImpact(String revision,String action,Administrator target,List<PlatformResponsibilityParticipant.Impact> impacts,
                                String impactDigest,String remainingUsableAdministrators) { }
     public record AccessResult(UUID principalId,boolean member,boolean suspended,String revision,boolean changed) { }
@@ -138,19 +137,19 @@ public final class PlatformAdministratorService {
                 if(gate.revision()!=expected)throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                 var preview=impact(selected,snapshot,gate.revision());
                 if(!preview.impactDigest().equals(expectedImpactDigest))throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-                var profile=snapshot.target();boolean member=selected==AccessAction.DEMOTE?false:profile.member();
+                var profile=snapshot.target();boolean member=selected==PlatformAccessAction.DEMOTE?false:profile.member();
                 boolean suspended=switch(selected){case SUSPEND->true;case RESTORE_ACCESS->false;case DEMOTE->profile.suspended();};
                 if(member==profile.member() && suspended==profile.suspended()) {
                     if(!preview.impacts().isEmpty())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     return accessResult(target,member,suspended,Long.toString(gate.revision()),false);
                 }
-                if((selected==AccessAction.SUSPEND || selected==AccessAction.DEMOTE) && profile.administrator()
+                if((selected==PlatformAccessAction.SUSPEND || selected==PlatformAccessAction.DEMOTE) && profile.administrator()
                         && snapshot.administrators().stream().noneMatch(row->!row.id().equals(target) && usable(row,snapshot)))
                     throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                 var owned=preview.impacts().stream().filter(i->!i.domain().equals("platform")).toList();
                 var recipients=new java.util.TreeSet<UUID>(responsibilities.apply(target,selected,owned));
                 Instant time=now();UUID event=BusinessIds.at(time);long revision=Math.addExact(mapper.lockGate().revision(),1);
-                if(selected==AccessAction.DEMOTE && profile.administrator()) {
+                if(selected==PlatformAccessAction.DEMOTE && profile.administrator()) {
                     require(mapper.revoke(target));
                     require(mapper.recordChange(new GovernanceMapper.Change(event,actor.issuer(),actor.subject(),target,profile.issuer(),profile.subject(),true,false,revision,time)));
                     require(mapper.recordReason(event,reason,time.atOffset(java.time.ZoneOffset.UTC).plusYears(2).toInstant()));
@@ -161,7 +160,7 @@ public final class PlatformAdministratorService {
                 require(entry.audit(new EntryMapper.Audit(event,actor.issuer(),actor.subject(),"PLATFORM_"+selected.name(),target,"SUCCEEDED","CHANGE_CONFIRMED",
                         profile.member()?"MEMBER":"VISITOR",member?"MEMBER":"VISITOR",requestId,time,time.atOffset(java.time.ZoneOffset.UTC).plusYears(2).toInstant())));
                 recipients.add(target);snapshot.administrators().forEach(row->recipients.add(row.id()));
-                for(var recipient:recipients)require(entry.notify(event,recipient,selected==AccessAction.DEMOTE?"PLATFORM_MEMBERSHIP_REMOVED":"PLATFORM_ACCESS_CHANGED",time));
+                for(var recipient:recipients)require(entry.notify(event,recipient,selected==PlatformAccessAction.DEMOTE?"PLATFORM_MEMBERSHIP_REMOVED":"PLATFORM_ACCESS_CHANGED",time));
                 return accessResult(target,member,suspended,Long.toString(revision),true);
             });
         } catch(ApiException denied){failure(actor,target,requestId,"PLATFORM_ACCESS_CHANGE_ATTEMPT","DENIED",denied.code().name());throw denied;}
@@ -173,17 +172,17 @@ public final class PlatformAdministratorService {
     /** Only caller SSO is required: a denied/deleted target is precisely whose cleanup must be inspected. */
     public GameExecutionStatus executionStatus(EntryActor actor,UUID target){var snapshot=snapshot(actor,null);return protectedWork(actor,snapshot,false,()->{if(target==null || mapper.profile(target)==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return GameExecutionStatus.from(mapper.gameExecutionCounts("PRINCIPAL",target,null));});}
 
-    private AccessImpact impact(AccessAction action,Snapshot snapshot,long revision) {
+    private AccessImpact impact(PlatformAccessAction action,Snapshot snapshot,long revision) {
         var target=snapshot.target();
         if(target==null || target.terminal())throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
         if(!target.issuer().equals(issuer))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         var impacts=new java.util.ArrayList<PlatformResponsibilityParticipant.Impact>(responsibilities.preview(target.id(),action));
-        if(action==AccessAction.DEMOTE) {
+        if(action==PlatformAccessAction.DEMOTE) {
             if(target.member())impacts.add(new PlatformResponsibilityParticipant.Impact("platform",target.id(),"END_MEMBERSHIP",Long.toString(target.revision())));
             if(target.administrator())impacts.add(new PlatformResponsibilityParticipant.Impact("platform",target.id(),"REVOKE_PLATFORM_ADMINISTRATOR",Long.toString(target.revision())));
-        } else if(action==AccessAction.SUSPEND && !target.suspended())
+        } else if(action==PlatformAccessAction.SUSPEND && !target.suspended())
             impacts.add(new PlatformResponsibilityParticipant.Impact("platform",target.id(),"BLOCK_PROTECTED_ACCESS",Long.toString(target.revision())));
-        else if(action==AccessAction.RESTORE_ACCESS && target.suspended())
+        else if(action==PlatformAccessAction.RESTORE_ACCESS && target.suspended())
             impacts.add(new PlatformResponsibilityParticipant.Impact("platform",target.id(),"RESTORE_PROTECTED_ACCESS",Long.toString(target.revision())));
         var ordered=impacts.stream().sorted(java.util.Comparator.comparing(PlatformResponsibilityParticipant.Impact::domain)
                 .thenComparing(i->i.resourceId().toString()).thenComparing(PlatformResponsibilityParticipant.Impact::effect)).toList();
@@ -193,11 +192,11 @@ public final class PlatformAdministratorService {
         try{digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
         catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException();}
         long remaining=snapshot.administrators().stream().filter(row->usable(row,snapshot) &&
-                (!(action==AccessAction.DEMOTE || action==AccessAction.SUSPEND) || !row.id().equals(target.id()))).count();
+                (!(action==PlatformAccessAction.DEMOTE || action==PlatformAccessAction.SUSPEND) || !row.id().equals(target.id()))).count();
         return new AccessImpact(Long.toString(revision),action.name(),view(target,snapshot),ordered,digest,Long.toString(remaining));
     }
 
-    private static AccessAction action(String value){try{return AccessAction.valueOf(value);}catch(IllegalArgumentException | NullPointerException invalid){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}}
+    private static PlatformAccessAction action(String value){try{return PlatformAccessAction.valueOf(value);}catch(IllegalArgumentException | NullPointerException invalid){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}}
 
     private Snapshot snapshot(EntryActor actor,UUID target) {
         // Preflight authority before enumerating/querying other identities, then reauthorize under the gate.

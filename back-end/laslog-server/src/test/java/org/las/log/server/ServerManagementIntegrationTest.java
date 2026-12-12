@@ -196,18 +196,18 @@ class ServerManagementIntegrationTest {
     }
     @Test void catalogUsesActualDomainScopeAndPlatformInheritanceWithQualificationOnlyVisitorOwner(){
         UUID server=create(),other=create();grant(server,null);
-        var request=new AuthorizationExplanationService.Request("server.rules.manage","SERVER",server);var scoped=explanations.own(member,request,"scoped");
+        var request=new AuthorizationRequest("server.rules.manage","SERVER",server);var scoped=explanations.own(member,request,"scoped");
         assertThat(scoped.decision()).isEqualTo("CANDIDATE");assertThat(scoped.sources()).containsExactly("SCOPED_ASSIGNMENT");assertThat(scoped.scopeId()).isEqualTo(server);
         assertThat(explanations.own(admin,request,"platform").sources()).containsExactly("SYSTEM_ROLE");
-        assertThat(explanations.own(member,new AuthorizationExplanationService.Request("server.rules.manage","SERVER",other),"wrong").decision()).isEqualTo("DENIED");
-        assertThat(explanations.own(member,new AuthorizationExplanationService.Request("server.administrator.manage","SERVER",server),"not-delegable").decision()).isEqualTo("DENIED");
-        assertThat(explanations.own(admin,new AuthorizationExplanationService.Request("server.access.qualify","SERVER",server),"visitor-unassigned").decision()).isEqualTo("DENIED");
-        assertThat(explanations.own(admin,new AuthorizationExplanationService.Request("server.content.read","SERVER",server),"content-unavailable").decision()).isEqualTo("UNAVAILABLE");
+        assertThat(explanations.own(member,new AuthorizationRequest("server.rules.manage","SERVER",other),"wrong").decision()).isEqualTo("DENIED");
+        assertThat(explanations.own(member,new AuthorizationRequest("server.administrator.manage","SERVER",server),"not-delegable").decision()).isEqualTo("DENIED");
+        assertThat(explanations.own(admin,new AuthorizationRequest("server.access.qualify","SERVER",server),"visitor-unassigned").decision()).isEqualTo("DENIED");
+        assertThat(explanations.own(admin,new AuthorizationRequest("server.content.read","SERVER",server),"content-unavailable").decision()).isEqualTo("UNAVAILABLE");
         var catalog=explanations.catalog(admin).capabilities();
         assertThat(catalog).filteredOn(c->c.key().equals("server.rules.manage")).singleElement().satisfies(c->assertThat(c.ownerAvailable()).isTrue());
         assertThat(catalog).filteredOn(c->c.key().equals("server.session.end")).singleElement().satisfies(c->assertThat(c.ownerAvailable()).isFalse());
-        assertThat(explanations.own(admin,new AuthorizationExplanationService.Request("server.session.end","SERVER",server),"scoped-end-unconfigured").decision()).isEqualTo("UNAVAILABLE");
-        assertThat(explanations.own(admin,new AuthorizationExplanationService.Request("server.deletion.request","SERVER",server),"deletion-unconfigured").decision()).isEqualTo("UNAVAILABLE");
+        assertThat(explanations.own(admin,new AuthorizationRequest("server.session.end","SERVER",server),"scoped-end-unconfigured").decision()).isEqualTo("UNAVAILABLE");
+        assertThat(explanations.own(admin,new AuthorizationRequest("server.deletion.request","SERVER",server),"deletion-unconfigured").decision()).isEqualTo("UNAVAILABLE");
     }
     @Test void missingInstalledCleanupOwnerFailsEvenWithoutHttp(){
         assertCode(()->new PlatformResponsibilityRegistry(governanceMapper,List.of()),ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);

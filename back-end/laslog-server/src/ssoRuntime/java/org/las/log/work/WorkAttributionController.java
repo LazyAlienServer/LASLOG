@@ -1,7 +1,7 @@
 package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public final class WorkAttributionController extends WorkHttp {
  private final WorkAttributionService service;
- public WorkAttributionController(WorkAttributionService service,CustodyAuthorizedClientRepository clients){super(clients);this.service=service;}
+ public WorkAttributionController(WorkAttributionService service,BrowserSessionAccess browserSession){super(browserSession);this.service=service;}
  @GetMapping("/api/v1/works/{w}/attributions") ResponseEntity<?> current(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request,"limit","cursor");return response(request,service.current(actor(request,auth),uuid(w),limit(request),query(request,"cursor")));}
  @GetMapping("/api/v1/works/{w}/attributions/{a}") ResponseEntity<?> relation(@PathVariable String w,@PathVariable String a,HttpServletRequest request,Authentication auth){queries(request);var result=service.detailAttribution(actor(request,auth),uuid(w),uuid(a));return versioned(result,result.revision());}
  @GetMapping("/api/v1/works/{w}/attribution-targets") ResponseEntity<?> targets(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request,"limit","cursor","q");return response(request,service.targets(actor(request,auth),uuid(w),limit(request),query(request,"cursor"),query(request,"q")));}

@@ -23,7 +23,7 @@ public final class VisitorResourceRegistry {
         if(resource==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);if(!id.equals(resource.id()))unavailable();validScope(resource.scope(),capability);version(resource.revision());
         if(capability!=VisitorCapability.SERVER_CONTENT_READ && capability!=VisitorCapability.PROJECT_CONTENT_READ
                 && (resourceType!=capability.scopeType() || !id.equals(resource.scope().id())))unavailable();return resource;}
-    public VisitorResourceOwner.Scope changed(UUID principal,VisitorCapability capability,VisitorResourceOwner.Scope scope,List<VisitorAssignmentService.Assignment> effective){
+    public VisitorResourceOwner.Scope changed(UUID principal,VisitorCapability capability,VisitorResourceOwner.Scope scope,List<VisitorAssignment> effective){
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())unavailable();
         validScope(scope,capability);capabilityOwner(capability).assignmentsChanged(principal,capability,scope,effective);
         var current=scope(capability,scope.id());if(current.type()!=scope.type()||!current.id().equals(scope.id()))unavailable();return current;}

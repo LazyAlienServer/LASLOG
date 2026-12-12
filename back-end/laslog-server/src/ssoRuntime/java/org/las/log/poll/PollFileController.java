@@ -1,14 +1,14 @@
 package org.las.log.poll;
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.work.*;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name={"laslog.onboarding.enabled","laslog.bff.enabled"},havingValue="true")
 public final class PollFileController extends WorkHttp {
- private final PollFileService files;public PollFileController(PollFileService files,CustodyAuthorizedClientRepository clients){super(clients);this.files=files;}
+ private final PollFileService files;public PollFileController(PollFileService files,BrowserSessionAccess browserSession){super(browserSession);this.files=files;}
  @GetMapping("/api/v1/polls/{id}/files") ResponseEntity<?> list(@PathVariable String id,HttpServletRequest r,Authentication a){queries(r);return response(r,files.list(actor(r,a),uuid(id)));}
  @PostMapping(value={"/api/v1/polls/{id}/files","/api/v1/platform/polls/{id}/interventions/files"}) ResponseEntity<?> upload(@PathVariable String id,HttpServletRequest r,Authentication a)throws java.io.IOException{
   if(platform(r))queries(r,"fileName","mediaType","size","confirmed","context","reason");else queries(r,"fileName","mediaType","size","confirmed");

@@ -1,7 +1,7 @@
 package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public final class WorkDeletionController extends WorkHttp {
  private final WorkDeletionService service;
- public WorkDeletionController(WorkDeletionService service,CustodyAuthorizedClientRepository clients){super(clients);this.service=service;}
+ public WorkDeletionController(WorkDeletionService service,BrowserSessionAccess browserSession){super(browserSession);this.service=service;}
  @DeleteMapping(value={"/api/v1/works/{w}","/api/v1/platform/works/{w}/interventions/draft"},consumes="application/json") ResponseEntity<?> draft(@PathVariable String w,@RequestBody JsonNode body,HttpServletRequest request,Authentication auth){queries(request);fields(body,platform(request),"version","confirmed");return response(request,service.draft(actor(request,auth),uuid(w),new WorkDeletionService.Guard(version(body,"version"),bool(body,"confirmed")),match(request),key(request),requestId(request),intervention(body,platform(request))));}
  @PostMapping(value={"/api/v1/works/{w}/deletion-requests","/api/v1/platform/works/{w}/interventions/deletion-requests"},consumes="application/json") ResponseEntity<?> request(@PathVariable String w,@RequestBody JsonNode body,HttpServletRequest request,Authentication auth){queries(request);fields(body,platform(request),"version","confirmed");return created(request,service.request(actor(request,auth),uuid(w),new WorkDeletionService.Guard(version(body,"version"),bool(body,"confirmed")),match(request),key(request),requestId(request),intervention(body,platform(request))));}
  @GetMapping("/api/v1/works/{w}/deletion-requests/current") ResponseEntity<?> current(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request);var result=service.current(actor(request,auth),uuid(w));return versioned(result,result.revision());}

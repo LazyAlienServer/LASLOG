@@ -1,7 +1,7 @@
 package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public final class WorkController extends WorkHttp {
  private final WorkService service;private final WorkAuditService audit;
- public WorkController(WorkService service,WorkAuditService audit,CustodyAuthorizedClientRepository clients){super(clients);this.service=service;this.audit=audit;}
+ public WorkController(WorkService service,WorkAuditService audit,BrowserSessionAccess browserSession){super(browserSession);this.service=service;this.audit=audit;}
  @GetMapping("/api/v1/works/{w}/audit") ResponseEntity<?> audit(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request,"limit","cursor");return response(request,audit.list(actor(request,auth),uuid(w),limit(request),query(request,"cursor")));}
  @PostMapping(value="/api/v1/works",consumes="application/json") ResponseEntity<?> create(@RequestBody JsonNode body,HttpServletRequest request,Authentication auth){queries(request);fields(body,false,"ownerType","projectId","title","summary","body","confirmed");return created(request,service.create(actor(request,auth),new WorkService.Create(text(body,"ownerType"),nullableId(body,"projectId"),text(body,"title"),nullable(body,"summary"),nullable(body,"body"),bool(body,"confirmed")),key(request),requestId(request),null));}
  @PostMapping(value="/api/v1/platform/projects/{p}/work-interventions",consumes="application/json") ResponseEntity<?> projectCreate(@PathVariable String p,@RequestBody JsonNode body,HttpServletRequest request,Authentication auth){queries(request);fields(body,true,"ownerType","projectId","title","summary","body","confirmed");if(!"PROJECT".equals(text(body,"ownerType"))||!uuid(p).equals(nullableId(body,"projectId")))invalid();return created(request,service.create(actor(request,auth),new WorkService.Create("PROJECT",uuid(p),text(body,"title"),nullable(body,"summary"),nullable(body,"body"),bool(body,"confirmed")),key(request),requestId(request),intervention(body,true)));}

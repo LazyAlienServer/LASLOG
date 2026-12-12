@@ -155,7 +155,7 @@ class ProjectDeletionIntegrationTest {
     @Test void tombstoneReadRequiresCurrentPlatformAdministrationAndReturnsOnlyMinimalRootFacts(){
         UUID absent=UUID.randomUUID();code(()->service.tombstone(first,project),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(first,absent),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(admin,project),ApiErrorCode.RESOURCE_NOT_FOUND);
         recent(first);request(first);wall.current=at.plusSeconds(30*86400L);executor.runBatch(10);var root=ledger.after(0,1,1).getFirst();
-        assertThat(service.tombstone(admin,project)).isEqualTo(new ProjectDeletionService.Tombstone(project,root.deletedAt(),root.auditId()));code(()->service.tombstone(first,project),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(second,project),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(admin,absent),ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(service.tombstone(admin,project)).isEqualTo(new ProjectTombstone(project,root.deletedAt(),root.auditId()));code(()->service.tombstone(first,project),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(second,project),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(admin,absent),ApiErrorCode.RESOURCE_NOT_FOUND);
         jdbc.sql("UPDATE laslog.platform_administrators SET active=false WHERE principal_id=:id").param("id",id(admin)).update();code(()->service.tombstone(admin,project),ApiErrorCode.RESOURCE_NOT_FOUND);code(()->service.tombstone(admin,absent),ApiErrorCode.RESOURCE_NOT_FOUND);
     }
     @Test void tombstoneReadRetainsCurrentSsoLoginAndPlatformRestrictionGuards(){

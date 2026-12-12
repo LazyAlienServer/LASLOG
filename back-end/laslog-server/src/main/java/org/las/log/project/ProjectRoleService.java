@@ -68,25 +68,8 @@ public final class ProjectRoleService {
             Instant endedAt,
             String revision) {}
 
-    public record AssignmentRow(
-            UUID assignmentId,
-            UUID projectId,
-            UUID principalId,
-            UUID roleId,
-            Instant createdAt,
-            Instant expiresAt,
-            Instant endedAt,
-            String revision,
-            String kind,
-            String handle,
-            String displayName,
-            boolean hasAvatar) {}
-
     public record Capability(
             String key, String classification, boolean implemented, boolean assignable) {}
-
-    public record AssignmentTarget(
-            UUID principalId, String displayName, String handle, boolean hasAvatar, String kind) {}
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
@@ -287,7 +270,7 @@ public final class ProjectRoleService {
                 });
     }
 
-    public Page<AssignmentRow> assignments(
+    public Page<ProjectRoleAssignmentRow> assignments(
             EntryActor actor,
             UUID project,
             boolean administrator,
@@ -351,7 +334,7 @@ public final class ProjectRoleService {
                 });
     }
 
-    public Page<AssignmentTarget> assignmentTargets(
+    public Page<ProjectRoleAssignmentTarget> assignmentTargets(
             EntryActor actor, UUID project, Integer requested, String cursor, String q) {
         var search = org.las.log.authorization.CandidateSearch.of(q);
         int limit = limit(requested);

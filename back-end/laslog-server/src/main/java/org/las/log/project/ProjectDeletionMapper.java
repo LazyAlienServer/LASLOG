@@ -9,7 +9,7 @@ import org.las.log.platform.deletion.SuppressionLedger;
 public interface ProjectDeletionMapper {
     record Request(UUID requestId,UUID projectId,UUID actorId,Instant requestedAt,Instant dueAt,String state,long revision,UUID executionId,UUID auditId,Instant irreversibleAt) { }
     Request latest(@Param("project") UUID project);
-    ProjectDeletionService.Tombstone tombstone(@Param("project") UUID project);
+    ProjectTombstone tombstone(@Param("project") UUID project);
     Request next(@Param("at") Instant at);
     int insert(Request request);
     int state(@Param("id") UUID id,@Param("from") String from,@Param("state") String state);

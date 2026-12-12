@@ -21,7 +21,7 @@ public final class PlatformResponsibilityRegistry {
         }
         participants=Map.copyOf(accepted);validate();
     }
-    public List<PlatformResponsibilityParticipant.Impact> preview(UUID principal,PlatformAdministratorService.AccessAction action) {
+    public List<PlatformResponsibilityParticipant.Impact> preview(UUID principal,PlatformAccessAction action) {
         validate();var result=new java.util.ArrayList<PlatformResponsibilityParticipant.Impact>();
         for(var domain:participants.keySet().stream().sorted().toList()) {
             var impacts=participants.get(domain).preview(principal,action);
@@ -39,7 +39,7 @@ public final class PlatformResponsibilityRegistry {
                 .thenComparing(i->i.resourceId().toString()).thenComparing(PlatformResponsibilityParticipant.Impact::effect)).toList();
     }
     public List<String> domains(){validate();return participants.keySet().stream().sorted().toList();}
-    public Set<UUID> apply(UUID principal,PlatformAdministratorService.AccessAction action,List<PlatformResponsibilityParticipant.Impact> expected) {
+    public Set<UUID> apply(UUID principal,PlatformAccessAction action,List<PlatformResponsibilityParticipant.Impact> expected) {
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())unavailable();
         validate();if(!preview(principal,action).equals(expected))unavailable();var recipients=new java.util.TreeSet<UUID>();
         for(var domain:participants.keySet().stream().sorted().toList()) {
@@ -49,7 +49,7 @@ public final class PlatformResponsibilityRegistry {
             recipients.addAll(notified);
         }
         if(recipients.size()>1000)unavailable();
-        if(action==PlatformAdministratorService.AccessAction.DEMOTE && !preview(principal,action).isEmpty())unavailable();
+        if(action==PlatformAccessAction.DEMOTE && !preview(principal,action).isEmpty())unavailable();
         return Set.copyOf(recipients);
     }
     private void validate(){if(!Set.copyOf(mapper.responsibilityDomains()).equals(participants.keySet()))unavailable();}

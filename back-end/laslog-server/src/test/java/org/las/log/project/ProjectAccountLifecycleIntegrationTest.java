@@ -90,7 +90,7 @@ class ProjectAccountLifecycleIntegrationTest {
         demote(impact);
         assertThat(reads.governance(remaining,shared).lifecycle()).isEqualTo("ACTIVE");
         assertThat(reads.governance(remaining,shared).archiveReason()).isNull();
-        assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectQueryService.Member::principalId).containsExactly(remainingId);
+        assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectMember::principalId).containsExactly(remainingId);
         assertThat(reads.governance(admin,sole).lifecycle()).isEqualTo("ARCHIVED");
         assertThat(reads.governance(admin,sole).archiveReason()).isEqualTo("SOLE_OWNER_DEMOTED");
         assertThat(reads.list(departing,"MINE",20,null).items()).extracting(ProjectQueryService.Summary::projectId).doesNotContain(shared,sole);
@@ -105,7 +105,7 @@ class ProjectAccountLifecycleIntegrationTest {
         jdbc.sql("UPDATE laslog.projects SET management_version=management_version+1 WHERE project_id=:p").param("p",project).update();
         assertThatThrownBy(()->demote(impact)).isInstanceOf(ApiException.class);
         assertThat(platform.target(admin,departingId).target().member()).isTrue();
-        assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectQueryService.Member::principalId).contains(departingId,remainingId);
+        assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectMember::principalId).contains(departingId,remainingId);
     }
     @Test void skippedRequiredProjectNotificationRollsBackPlatformAndProjectDemotion(){
         UUID project=project(true);var impact=platform.accessImpact(admin,departingId,"DEMOTE");
@@ -114,7 +114,7 @@ class ProjectAccountLifecycleIntegrationTest {
             assertThatThrownBy(()->demote(impact)).isInstanceOf(ApiException.class);
             assertThat(platform.target(admin,departingId).target().member()).isTrue();
             assertThat(reads.authority(departing,project).owner()).isTrue();
-            assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectQueryService.Member::principalId).contains(departingId,remainingId);
+            assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectMember::principalId).contains(departingId,remainingId);
         }finally{removeSkippedInsert("platform_notification_outbox");}
     }
     @Test void skippedRequiredProjectAuditRollsBackTrustedDeletionAndEveryRelationshipEnding(){
@@ -124,7 +124,7 @@ class ProjectAccountLifecycleIntegrationTest {
             assertThatThrownBy(()->observations.record(deletion(now),observations.generation(ISSUER))).isInstanceOf(RuntimeException.class);
             lifecycle.start();
             assertThat(lifecycle.attribution(departingId)).isEmpty();
-            assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectQueryService.Member::principalId).contains(departingId,remainingId);
+            assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectMember::principalId).contains(departingId,remainingId);
             assertThat(reads.governance(admin,sole).lifecycle()).isEqualTo("ACTIVE");
         }finally{removeSkippedInsert("platform_audit_events");}
     }
@@ -136,25 +136,25 @@ class ProjectAccountLifecycleIntegrationTest {
     @Test void expiredDeletionWatermarkAndStartupReplayPreserveRelationships(){
         UUID project=project(true);observations.recordExpiredWatermark(deletion(now.minusSeconds(120)),observations.generation(ISSUER));
         lifecycle.start();
-        assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectQueryService.Member::principalId).contains(departingId,remainingId);
+        assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectMember::principalId).contains(departingId,remainingId);
         assertThat(reads.governance(remaining,project).lifecycle()).isEqualTo("ACTIVE");
     }
     @Test void reversibleDenialPreservesRelationships(){
         UUID project=project(true);var denied=new SsoAccessState("project-lifecycle",SsoAccessState.Decision.DENIED,SsoAccessState.Reason.DELETION_PENDING,2,now);
         observations.record(new SsoAccessObservation(ISSUER,departing.subject(),denied,UUID.randomUUID(),observations.issueQueryOrder(),now,now.plusSeconds(60),false),observations.generation(ISSUER));lifecycle.start();
-        assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectQueryService.Member::principalId).contains(departingId,remainingId);
+        assertThat(reads.members(remaining,project,20,null).items()).extracting(ProjectMember::principalId).contains(departingId,remainingId);
     }
     @Test void eligibleDeletionEndsRelationshipsAndTrustedStartupReplayEndsRestoredRows(){
         UUID shared=project(true),sole=project(false);
         observations.record(deletion(now),observations.generation(ISSUER));
-        assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectQueryService.Member::principalId).containsExactly(remainingId);
+        assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectMember::principalId).containsExactly(remainingId);
         assertThat(reads.governance(admin,sole).lifecycle()).isEqualTo("ARCHIVED");
         assertThat(reads.governance(admin,sole).archiveReason()).isEqualTo("SOLE_OWNER_DELETED");
         assertThat(lifecycle.attribution(departingId).orElseThrow().kind()).isEqualTo("DELETED_USER");
         // Simulate restoring old project rows without rolling back the durable trusted marker.
         owner(shared,departingId);jdbc.sql("UPDATE laslog.projects SET lifecycle='ACTIVE',archive_reason=NULL WHERE project_id=:p").param("p",sole).update();owner(sole,departingId);
         lifecycle.start();lifecycle.start();
-        assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectQueryService.Member::principalId).containsExactly(remainingId);
+        assertThat(reads.members(remaining,shared,20,null).items()).extracting(ProjectMember::principalId).containsExactly(remainingId);
         assertThat(reads.governance(admin,sole).lifecycle()).isEqualTo("ARCHIVED");
         assertThat(reads.governance(admin,sole).archiveReason()).isEqualTo("SOLE_OWNER_DELETED");
     }

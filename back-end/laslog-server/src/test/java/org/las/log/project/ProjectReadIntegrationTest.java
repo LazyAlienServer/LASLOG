@@ -68,7 +68,7 @@ class ProjectReadIntegrationTest {
         assertThat(service.authority(reader,visible).readable()).isTrue();
         assertThatThrownBy(()->service.authority(reader,hidden)).isInstanceOf(ApiException.class).satisfies(e->assertThat(((ApiException)e).code()).isEqualTo(ApiErrorCode.RESOURCE_NOT_FOUND));
         assertThatThrownBy(()->service.members(reader,visible,20,null)).isInstanceOf(ApiException.class).satisfies(e->assertThat(((ApiException)e).code()).isEqualTo(ApiErrorCode.RESOURCE_NOT_FOUND));
-        assertThat(service.members(owner,hidden,20,null).items()).extracting(ProjectQueryService.Member::principalId).containsExactly(ownerId);
+        assertThat(service.members(owner,hidden,20,null).items()).extracting(ProjectMember::principalId).containsExactly(ownerId);
     }
     @Test void visitorGrantAndAdmissionAreIndependentAndSuspensionOverridesBoth(){
         UUID id=project("Visitor admission project","PROJECT_PRIVATE");jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id").param("id",readerId).update();
@@ -102,7 +102,7 @@ class ProjectReadIntegrationTest {
         assertThat(service.authority(reader,id).memberManage()).isTrue();
         jdbc.sql("UPDATE laslog.projects SET lifecycle='ARCHIVED' WHERE project_id=:p").param("p",id).update();
         assertThat(service.authority(reader,id).memberManage()).isTrue();assertThat(service.authority(reader,id).mutable()).isFalse();
-        assertThat(service.members(reader,id,100,null).items()).extracting(ProjectQueryService.Member::principalId).contains(readerId);
+        assertThat(service.members(reader,id,100,null).items()).extracting(ProjectMember::principalId).contains(readerId);
         wall.current=now.plusSeconds(10);
         assertThat(service.authority(reader,id).relationship()).isEqualTo("MEMBER");
         assertThatThrownBy(()->service.members(reader,id,100,null)).isInstanceOf(ApiException.class);

@@ -12,5 +12,5 @@ public interface VisitorResourceOwner {
     default boolean supports(VisitorCapability capability){return capability.scopeType()==type();}
     Scope assignmentScope(UUID scopeId,VisitorCapability capability);
     Resource resolve(UUID resourceId,VisitorCapability capability);
-    void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignmentService.Assignment> effective);
+    void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignment> effective);
 }

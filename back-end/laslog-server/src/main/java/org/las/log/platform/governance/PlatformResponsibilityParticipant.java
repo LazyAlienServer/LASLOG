@@ -8,6 +8,6 @@ import java.util.UUID;
 public interface PlatformResponsibilityParticipant {
     record Impact(String domain,UUID resourceId,String effect,String version) { }
     String domain();
-    List<Impact> preview(UUID principal,PlatformAdministratorService.AccessAction action);
-    Set<UUID> apply(UUID principal,PlatformAdministratorService.AccessAction action,List<Impact> expected);
+    List<Impact> preview(UUID principal,PlatformAccessAction action);
+    Set<UUID> apply(UUID principal,PlatformAccessAction action,List<Impact> expected);
 }

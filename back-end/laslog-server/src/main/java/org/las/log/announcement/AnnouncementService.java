@@ -51,8 +51,7 @@ public final class AnnouncementService {
  void record(WorkAccess.Context c,AnnouncementMapper.Row row,String action,UUID target,InterventionContext intervention,String request,boolean notify){Instant at=now();UUID event=row.withdrawalAuditId()!=null&&action.equals("ANNOUNCEMENT_WITHDRAW")?row.withdrawalAuditId():BusinessIds.at(at);String reason=intervention==null?"CHANGE_CONFIRMED":intervention.context()+": "+intervention.reason();required(mapper.audit(event,row.announcementId(),c.caller().id(),action,target,reason,at,retain(at)));required(entry.audit(new EntryMapper.Audit(event,c.actor().issuer(),c.actor().subject(),action,row.announcementId(),"SUCCEEDED",intervention==null?"CHANGE_CONFIRMED":"PLATFORM_INTERVENTION",null,null,request,at,retain(at))));if(intervention!=null&&row.projectId()!=null)for(UUID owner:projects.owners(row.projectId()))required(entry.notify(event,owner,"PROJECT_ANNOUNCEMENT_INTERVENTION",at));if(notify)for(UUID recipient:mapper.recipients(row.announcementId(),at)){var candidate=facts.target(recipient);if(candidate!=null&&authority.audience(candidate,row))required(entry.notify(event,recipient,action,at));}}
  private void match(AnnouncementMapper.Row row,long expected,String supplied){if(supplied==null)throw new ApiException(ApiErrorCode.PRECONDITION_REQUIRED);if(expected!=row.version()||!("\""+hash(view(row))+"\"").equals(supplied))throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);}
  public record Acknowledgement(UUID principalId,boolean acknowledged,Instant acknowledgedAt) { }
- public record AcknowledgementRow(UUID principalId,boolean acknowledged,Instant acknowledgedAt,String handle,String displayName,boolean hasAvatar,String kind) { }
- public Page<AcknowledgementRow> acknowledgements(EntryActor actor,UUID id,Integer requested,String cursor){
+ public Page<AnnouncementAcknowledgementRow> acknowledgements(EntryActor actor,UUID id,Integer requested,String cursor){
   int limit=PageParameters.of(requested,cursor).limit();
   return access.withCaller(actor,List.of(),c->{
    var row=authority.manage(c.caller(),id,false,null);
@@ -61,7 +60,7 @@ public final class AnnouncementService {
    var page=cursor==null?cursors.first(binding):cursors.read(binding,cursor);
    UUID scanned=page.lastId();var candidates=mapper.audienceCandidates(scanned,1001);var principals=new ArrayList<UUID>(limit);boolean more=false;
    for(var candidate:candidates){scanned=candidate.id();if(!authority.audience(candidate,row))continue;if(principals.size()==limit){more=true;break;}principals.add(scanned);}
-   List<AcknowledgementRow> result=principals.isEmpty()?List.of():List.copyOf(mapper.ackPage(row.currentRevision(),principals));
+   List<AnnouncementAcknowledgementRow> result=principals.isEmpty()?List.of():List.copyOf(mapper.ackPage(row.currentRevision(),principals));
    String next=more?cursors.next(binding,page,"PRINCIPAL",principals.getLast()):candidates.size()==1001?cursors.next(binding,page,"PRINCIPAL",scanned):null;
    if(row.expiresAt()!=null)time.before(row.expiresAt());
    return new Page<>(result,next);

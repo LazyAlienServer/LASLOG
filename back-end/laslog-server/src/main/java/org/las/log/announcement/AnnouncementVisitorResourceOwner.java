@@ -19,7 +19,7 @@ public final class AnnouncementVisitorResourceOwner implements VisitorResourceOw
   else {missing();return null;}
   return new Resource(id,parent,Long.toString(row.version()),available(row)&&parent.assignable(),row.visitorAdmission());
  }
- public void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignmentService.Assignment> effective){if(!supports(capability)||scope.type()!=type())unavailable();var row=announcements.lock(scope.id());if(row==null)unavailable();required(announcements.pin(row.announcementId(),row.pinPosition(),time.instant()));}
+ public void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignment> effective){if(!supports(capability)||scope.type()!=type())unavailable();var row=announcements.lock(scope.id());if(row==null)unavailable();required(announcements.pin(row.announcementId(),row.pinPosition(),time.instant()));}
  private Scope scope(AnnouncementMapper.Row row){return new Scope(type(),row.announcementId(),Long.toString(row.version()),available(row));}
  private boolean available(AnnouncementMapper.Row row){return !row.state().equals("DRAFT")&&!row.state().equals("WITHDRAWN");}
 }

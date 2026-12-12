@@ -7,7 +7,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.AuthorizationExplanationService;
+import org.las.log.authorization.AuthorizationRequest;
 import org.las.log.authorization.PeopleAdmission;
 import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper;
@@ -201,7 +201,7 @@ final class ActivityBrowserService {
             return true;
         }
         // Preserve scoped manager history access, including authorized archived servers.
-        var request=new AuthorizationExplanationService.Request("server.session.read","SERVER",server);
+        var request=new AuthorizationRequest("server.session.read","SERVER",server);
         var management=serverAuthority.resolve(viewer.actor(),request);
         if(!management.candidate())return false;
         var until=management.until();

@@ -55,7 +55,7 @@ class ProjectProfileIntegrationTest {
         assertThat(created.action()).isEqualTo("PROJECT_CREATED");assertThat(created.targetId()).isEqualTo(created.projectId());assertThat(created.notificationStatus()).isEqualTo("INTENT_RECORDED");
         var profile=service.profile(owner,created.projectId());assertThat(profile.name()).isEqualTo("星海 <script>\"项目\"");assertThat(profile.summary()).isEqualTo("第一行\n第二行");assertThat(profile.revision()).isEqualTo("0");
         var governance=queries.governance(owner,created.projectId());assertThat(governance.lifecycle()).isEqualTo("ACTIVE");assertThat(governance.visibility()).isEqualTo("MEMBER_VISIBLE");assertThat(governance.visitorAdmission()).isFalse();
-        assertThat(queries.authority(owner,created.projectId()).relationship()).isEqualTo("OWNER");assertThat(queries.members(owner,created.projectId(),20,null).items()).extracting(ProjectQueryService.Member::principalId).containsExactly(id(owner));
+        assertThat(queries.authority(owner,created.projectId()).relationship()).isEqualTo("OWNER");assertThat(queries.members(owner,created.projectId(),20,null).items()).extracting(ProjectMember::principalId).containsExactly(id(owner));
         assertThat(membership.impact(owner,created.projectId(),id(owner)).administrator()).isFalse();
         assertThat(service.profile(other,created.projectId()).name()).isEqualTo(profile.name());
     }
@@ -227,7 +227,7 @@ class ProjectProfileIntegrationTest {
             assertThat(a.operationId()).isEqualTo(b.operationId());assertThat(a.projectId()).isEqualTo(b.projectId());assertThat(List.of(a.repeated(),b.repeated())).containsExactlyInAnyOrder(false,true);
             assertThat(queries.list(owner,"MINE",100,null).items()).extracting(ProjectQueryService.Summary::projectId).containsExactly(a.projectId());
             assertThat(queries.authority(secondActor,a.projectId()).relationship()).isEqualTo("OWNER");
-            assertThat(queries.members(owner,a.projectId(),100,null).items()).extracting(ProjectQueryService.Member::principalId).containsExactly(id(owner));
+            assertThat(queries.members(owner,a.projectId(),100,null).items()).extracting(ProjectMember::principalId).containsExactly(id(owner));
             assertThat(membership.impact(owner,a.projectId(),id(owner)).administrator()).isFalse();
         }
     }

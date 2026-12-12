@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
 import org.las.log.poll.PollService;
 import org.las.log.work.WorkAttributionService;
@@ -25,9 +25,9 @@ final class ScopedAvatarController extends WorkHttp {
     private final WorkAttributionService works;
     private final PollService polls;
 
-    ScopedAvatarController(CustodyAuthorizedClientRepository clients,AvatarBudget budget,AvatarResponse response,
+    ScopedAvatarController(BrowserSessionAccess browserSession,AvatarBudget budget,AvatarResponse response,
             ProfileMapper profiles,WorkAttributionService works,PollService polls) {
-        super(clients);this.budget=budget;this.response=response;this.profiles=profiles;this.works=works;this.polls=polls;
+        super(browserSession);this.budget=budget;this.response=response;this.profiles=profiles;this.works=works;this.polls=polls;
     }
 
     @GetMapping("/api/v1/works/{workId}/people/{principalId}/avatar")

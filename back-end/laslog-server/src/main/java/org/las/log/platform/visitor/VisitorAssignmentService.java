@@ -22,8 +22,7 @@ import org.las.log.gateway.execution.GameExecutionStatus;
 /** Scoped support is independent from membership and is consumed only with current resource-owned admission. */
 public final class VisitorAssignmentService {
     public record Capability(String key,String scopeType,boolean ownerAvailable) { }
-    public record Assignment(UUID id,String capability,String scopeType,UUID scopeId,String state,Instant expiresAt,String revision,boolean ownerAvailable) { }
-    public record Overview(UUID principalId,String issuer,UUID subject,String revision,List<Assignment> assignments) { }
+    public record Overview(UUID principalId,String issuer,UUID subject,String revision,List<VisitorAssignment> assignments) { }
     public record AuthorityProof(boolean candidate,VisitorResourceOwner.Resource resource,VisitorResourceOwner.Resource readable,Instant supportUntil) { }
     private final VisitorMapper mapper;
     private final EntryMapper entry;
@@ -47,9 +46,9 @@ public final class VisitorAssignmentService {
             .map(c->new Capability(c.key(),c.scopeType().name(),resources.available(c))).toList());}
     public Overview target(EntryActor actor,UUID principal){return browser(actor,List.of(),true,false,()->{
         var target=targetProfile(principal,false);return new Overview(principal,target.issuer(),target.subject(),Long.toString(governance.lockGate().revision()),views(bounded(principal)));});}
-    public List<Assignment> own(EntryActor actor){return browser(actor,List.of(),false,false,()->views(bounded(principal(actor).id())));}
+    public List<VisitorAssignment> own(EntryActor actor){return browser(actor,List.of(),false,false,()->views(bounded(principal(actor).id())));}
 
-    public Assignment create(EntryActor actor,UUID principal,String key,UUID scopeId,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
+    public VisitorAssignment create(EntryActor actor,UUID principal,String key,UUID scopeId,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
         return mutation(actor,null,requestId,()->{
             var capability=VisitorCapability.from(key);validate(reason,confirmed,expected);if(principal==null || scopeId==null)invalid();
             preflight(actor);var target=targetProfile(principal,true);var observed=access.current(target.subject());
@@ -68,10 +67,10 @@ public final class VisitorAssignmentService {
             });
         });
     }
-    public Assignment changeExpiry(EntryActor actor,UUID id,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
+    public VisitorAssignment changeExpiry(EntryActor actor,UUID id,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
         return changeExpiryOutcome(actor,id,expires,reason,confirmed,expected,requestId).data();
     }
-    public GameExecutionStatus.Outcome<Assignment> changeExpiryOutcome(EntryActor actor,UUID id,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
+    public GameExecutionStatus.Outcome<VisitorAssignment> changeExpiryOutcome(EntryActor actor,UUID id,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
         return mutation(actor,id,requestId,()->{
             validate(reason,confirmed,expected);preflight(actor);
             return browser(actor,List.of(),true,true,()->{
@@ -92,7 +91,7 @@ public final class VisitorAssignmentService {
     }
 
     /** Trusted immutable invitation grant, in the already authenticated redemption transaction; no nested SSO/browser transaction. */
-    public Assignment fromInvitation(EntryActor accepting,UUID principal,UUID invitation,String key,UUID scopeId,Instant expires,String requestId) {
+    public VisitorAssignment fromInvitation(EntryActor accepting,UUID principal,UUID invitation,String key,UUID scopeId,Instant expires,String requestId) {
         if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         var source=entry.invitation(invitation);var identity=entry.findPrincipal(accepting.issuer(),accepting.subject());
         if(source==null || !source.kind().equals("SCOPED_VISITOR") || identity==null || !identity.id().equals(principal)
@@ -111,10 +110,10 @@ public final class VisitorAssignmentService {
                 || !principal(actor).id().equals(expected) || bounded(expected).size()+additions>100)
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
-    public Assignment revoke(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
+    public VisitorAssignment revoke(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
         return revokeOutcome(actor,id,reason,confirmed,expected,requestId).data();
     }
-    public GameExecutionStatus.Outcome<Assignment> revokeOutcome(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
+    public GameExecutionStatus.Outcome<VisitorAssignment> revokeOutcome(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
         return mutation(actor,id,requestId,()->{
             validate(reason,confirmed,expected);preflight(actor);
             return browser(actor,List.of(),true,true,()->{
@@ -127,7 +126,7 @@ public final class VisitorAssignmentService {
             });
         });
     }
-    private GameExecutionStatus.Outcome<Assignment> ended(Row row){return new GameExecutionStatus.Outcome<>(view(row),GameExecutionStatus.forMutation(mapper.gameExecutionCounts(row.scopeType().equals("SERVER")?"PRINCIPAL_TARGET":"PRINCIPAL",row.principalId(),row.scopeId())));}
+    private GameExecutionStatus.Outcome<VisitorAssignment> ended(Row row){return new GameExecutionStatus.Outcome<>(view(row),GameExecutionStatus.forMutation(mapper.gameExecutionCounts(row.scopeType().equals("SERVER")?"PRINCIPAL_TARGET":"PRINCIPAL",row.principalId(),row.scopeId())));}
     private GameExecutionStatus execution(Row row){return GameExecutionStatus.from(mapper.gameExecutionCounts(row.scopeType().equals("SERVER")?"PRINCIPAL_TARGET":"PRINCIPAL",row.principalId(),row.scopeId()));}
     public GameExecutionStatus executionStatus(EntryActor actor,UUID id,boolean own){return browser(actor,List.of(),!own,false,()->{var row=existing(id);if(own && !row.principalId().equals(principal(actor).id()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return execution(row);});}
 
@@ -189,16 +188,16 @@ public final class VisitorAssignmentService {
     }
     public void recheckAuthorityProof(UUID principal,ScopeType type,UUID id,String key,AuthorityProof original){var current=authorityProof(principal,type,id,key);
         if(!current.candidate() || !current.resource().equals(original.resource()) || !Objects.equals(current.readable(),original.readable()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
-    private static Instant unionUntil(List<Assignment> assignments){return assignments.stream().anyMatch(a->a.expiresAt()==null)?null:assignments.stream().map(Assignment::expiresAt).max(Instant::compareTo).orElse(null);}
-    private List<Assignment> effective(UUID principal,VisitorCapability capability,UUID scope) {
+    private static Instant unionUntil(List<VisitorAssignment> assignments){return assignments.stream().anyMatch(a->a.expiresAt()==null)?null:assignments.stream().map(VisitorAssignment::expiresAt).max(Instant::compareTo).orElse(null);}
+    private List<VisitorAssignment> effective(UUID principal,VisitorCapability capability,UUID scope) {
         return mapper.scope(principal,capability.key(),scope).stream().filter(this::current).map(this::view).toList();
     }
     private boolean current(Row row){return row.state().equals("ACTIVE") && !now().isBefore(row.createdAt()) && (row.expiresAt()==null || now().isBefore(row.expiresAt()));}
     private void active(Row row){if(!current(row))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
     private Row existing(UUID id){var row=id==null?null:mapper.lock(id);if(row==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return row;}
     private List<Row> bounded(UUID principal){var rows=mapper.list(principal);if(rows.size()>100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return rows;}
-    private List<Assignment> views(List<Row> rows){return rows.stream().map(this::view).toList();}
-    private Assignment view(Row row){return new Assignment(row.id(),row.capability(),row.scopeType(),row.scopeId(),row.state().equals("ACTIVE")&&!current(row)?"EXPIRED":row.state(),row.expiresAt(),Long.toString(row.revision()),resources.available(VisitorCapability.from(row.capability())));}
+    private List<VisitorAssignment> views(List<Row> rows){return rows.stream().map(this::view).toList();}
+    private VisitorAssignment view(Row row){return new VisitorAssignment(row.id(),row.capability(),row.scopeType(),row.scopeId(),row.state().equals("ACTIVE")&&!current(row)?"EXPIRED":row.state(),row.expiresAt(),Long.toString(row.revision()),resources.available(VisitorCapability.from(row.capability())));}
     private <T>T browser(EntryActor actor,List<SsoAccessObservation> other,boolean admin,boolean recent,Supplier<T> work) {
         var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer()) || !issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();
         if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);

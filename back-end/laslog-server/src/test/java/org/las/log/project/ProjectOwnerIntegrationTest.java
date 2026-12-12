@@ -88,7 +88,7 @@ class ProjectOwnerIntegrationTest {
         jdbc.sql("UPDATE laslog.project_memberships SET ended_at=:at WHERE project_id=:p AND principal_id=:u").param("at",at.atOffset(ZoneOffset.UTC)).param("p",project).param("u",id(candidate)).update();
         var archived=guard(admin);var result=service.replace(admin,project,id(candidate),"OWNER_UNAVAILABLE","explicit replacement","ARCHIVED","SOLE_OWNER_DELETED",archived,etag(archived),key(),"test");assertThat(result.outcome()).isEqualTo("APPOINTED");
         var governance=queries.governance(candidate,project);assertThat(governance.lifecycle()).isEqualTo("ARCHIVED");assertThat(governance.suspension().imposed()).isTrue();assertThat(service.owners(candidate,project,100,null).items()).singleElement().satisfies(o->{assertThat(o.principalId()).isEqualTo(id(candidate));assertThat(o.source()).isEqualTo("PLATFORM_INTERVENTION_REPLACEMENT");});
-        assertThat(queries.members(candidate,project,100,null).items()).extracting(ProjectQueryService.Member::principalId).contains(id(candidate));
+        assertThat(queries.members(candidate,project,100,null).items()).extracting(ProjectMember::principalId).contains(id(candidate));
     }
     @Test void forcedRemovalCannotDropLastOwnerAndNotifiesThroughRequiredIntents(){
         recent(admin);var before=guard(admin);service.remove(admin,project,id(second),"DISPUTE","reviewed dispute",before,etag(before),key(),"test");

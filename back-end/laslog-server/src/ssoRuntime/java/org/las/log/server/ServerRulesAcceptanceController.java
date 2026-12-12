@@ -3,32 +3,29 @@ package org.las.log.server;
 import java.util.*;
 import jakarta.servlet.http.*;
 import org.las.log.api.*;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
-import org.las.log.platform.entry.EntryActor;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 public final class ServerRulesAcceptanceController {
-    private final ServerRulesAcceptanceService service;private final CustodyAuthorizedClientRepository clients;private final ApiErrorWriter errors;
-    public ServerRulesAcceptanceController(ServerRulesAcceptanceService service,CustodyAuthorizedClientRepository clients,ApiErrorWriter errors){this.service=service;this.clients=clients;this.errors=errors;}
+    private final ServerRulesAcceptanceService service;private final BrowserSessionAccess browserSession;private final ApiErrorWriter errors;
+    public ServerRulesAcceptanceController(ServerRulesAcceptanceService service,BrowserSessionAccess browserSession,ApiErrorWriter errors){this.service=service;this.browserSession=browserSession;this.errors=errors;}
     @InitBinder public void canonicalReferences(org.springframework.web.bind.WebDataBinder binder){binder.registerCustomEditor(UUID.class,new java.beans.PropertyEditorSupport(){@Override public void setAsText(String value){setValue(reference(value));}});}
-    @GetMapping("/api/v1/servers/available") public ResponseEntity<?> available(HttpServletRequest request,Authentication auth){return response(request,service.available(actor(request,auth)));}
-    @GetMapping("/api/v1/servers/{id}/preview") public ResponseEntity<?> preview(@PathVariable UUID id,HttpServletRequest request,Authentication auth){var detail=service.preview(actor(request,auth),id);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(new ResourceVersion(Long.parseLong(detail.revision())).etag()).body(detail);}
-    @GetMapping("/api/v1/servers/{id}/rule-acceptance") public ResponseEntity<?> own(@PathVariable UUID id,HttpServletRequest request,Authentication auth){return response(request,service.own(actor(request,auth),id));}
+    @GetMapping("/api/v1/servers/available") public ResponseEntity<?> available(HttpServletRequest request,Authentication auth){return response(request,service.available(browserSession.actor(request,auth)));}
+    @GetMapping("/api/v1/servers/{id}/preview") public ResponseEntity<?> preview(@PathVariable UUID id,HttpServletRequest request,Authentication auth){var detail=service.preview(browserSession.actor(request,auth),id);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(new ResourceVersion(Long.parseLong(detail.revision())).etag()).body(detail);}
+    @GetMapping("/api/v1/servers/{id}/rule-acceptance") public ResponseEntity<?> own(@PathVariable UUID id,HttpServletRequest request,Authentication auth){return response(request,service.own(browserSession.actor(request,auth),id));}
     @PostMapping("/api/v1/servers/{id}/rule-acceptance") public ResponseEntity<?> accept(@PathVariable UUID id,@RequestBody JsonNode body,@RequestHeader(value="If-Match",required=false) String expected,HttpServletRequest request,Authentication auth){
         if(body==null || !body.isObject() || body.size()!=3 || !body.has("rulesId") || !body.has("rulesVersion") || !body.has("confirmed") || !body.get("rulesId").isString() || !body.get("rulesVersion").isString() || !body.get("confirmed").isBoolean())throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        return response(request,service.accept(actor(request,auth),id,reference(body.get("rulesId").stringValue()),body.get("rulesVersion").stringValue(),body.get("confirmed").booleanValue(),expected,RequestIdFilter.requestId(request)));
+        return response(request,service.accept(browserSession.actor(request,auth),id,reference(body.get("rulesId").stringValue()),body.get("rulesVersion").stringValue(),body.get("confirmed").booleanValue(),expected,RequestIdFilter.requestId(request)));
     }
-    private EntryActor actor(HttpServletRequest request,Authentication auth){if(!(auth instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);return new EntryActor(user.getIssuer().toString(),UUID.fromString(user.getSubject()),clients.currentLogin(auth,request));}
+
     private static UUID reference(String value){if(value==null || !value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))throw new ApiException(ApiErrorCode.INVALID_REQUEST);return UUID.fromString(value);}
     private static <T>ResponseEntity<ApiResponse<T>> response(HttpServletRequest request,T data){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.of(request,data));}
-    @ExceptionHandler(ApiException.class) public void denied(HttpServletRequest request,HttpServletResponse response,Authentication auth,ApiException denied)throws java.io.IOException{if(denied.code()==ApiErrorCode.SSO_ACCESS_DENIED || denied.code()==ApiErrorCode.SESSION_EXPIRED){try{clients.removeAuthorizedClient("las-sso",auth,request,response);}catch(RuntimeException unavailable){errors.write(request,response,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return;}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}}errors.write(request,response,denied.code());}
-    @ExceptionHandler(org.las.log.identity.session.SecurityStateException.class) public void session(HttpServletRequest request,HttpServletResponse response)throws java.io.IOException{errors.write(request,response,CustodyAuthorizedClientRepository.confirmedEnded(request)?ApiErrorCode.SESSION_EXPIRED:ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);}
+    @ExceptionHandler(ApiException.class) public void denied(HttpServletRequest request,HttpServletResponse response,Authentication auth,ApiException denied)throws java.io.IOException{if(denied.code()==ApiErrorCode.SSO_ACCESS_DENIED || denied.code()==ApiErrorCode.SESSION_EXPIRED){try{browserSession.endCurrent(auth,request,response);}catch(RuntimeException unavailable){errors.write(request,response,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return;}finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}}errors.write(request,response,denied.code());}
+    @ExceptionHandler(org.las.log.identity.session.SecurityStateException.class) public void session(HttpServletRequest request,HttpServletResponse response)throws java.io.IOException{errors.write(request,response,BrowserSessionAccess.sessionError(request));}
     @ExceptionHandler(org.las.log.identity.access.SsoStateUnavailableException.class) public void unavailable(HttpServletRequest request,HttpServletResponse response)throws java.io.IOException{errors.write(request,response,ApiErrorCode.SSO_STATE_UNAVAILABLE);}
 }

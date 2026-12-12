@@ -63,7 +63,7 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadIntegrationTes
         assertThatThrownBy(()->interventions.remove(administrator,project,readerId,false,"SECURITY_EVENT","end assignments",g,etag(g),"remove-without-admin","remove")).isInstanceOf(ApiException.class);
         assertThat(service.authority(reader,project).relationship()).isEqualTo("ADMINISTRATOR");
         interventions.remove(administrator,project,readerId,true,"SECURITY_EVENT","end assignments",g,etag(g),"remove-with-admin-key","remove");
-        assertThat(service.members(owner,project,100,null).items()).extracting(ProjectQueryService.Member::principalId).doesNotContain(readerId);
+        assertThat(service.members(owner,project,100,null).items()).extracting(ProjectMember::principalId).doesNotContain(readerId);
         assertThat(roles.assignment(owner,project,false,assignment).endedAt()).isEqualTo(now);
         member(project);
         assertThat(service.authority(reader,project).relationship()).isEqualTo("MEMBER");

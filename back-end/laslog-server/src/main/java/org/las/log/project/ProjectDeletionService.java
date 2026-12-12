@@ -21,7 +21,6 @@ public final class ProjectDeletionService {
     public record Guard(long managementVersion,long ownerSetVersion,boolean confirmed) { }
     public record Deletion(UUID requestId,Instant requestedAt,Instant dueAt,String state,String revision,Instant irreversibleAt) { }
     public record Detail(UUID projectId,String managementVersion,String ownerSetVersion,Deletion deletion) { }
-    public record Tombstone(UUID projectId,Instant deletedAt,UUID auditRef) { }
     public record Receipt(UUID operationId,UUID projectId,String action,UUID targetId,String outcome,Instant acceptedAt,boolean repeated,String notificationStatus) { }
     private record Context(EntryActor actor,Facts caller) { }
     private final ProjectDeletionMapper deletions;private final ProjectMembershipMapper members;private final ProjectMapper projects;
@@ -30,7 +29,7 @@ public final class ProjectDeletionService {
     public ProjectDeletionService(ProjectDeletionMapper deletions,ProjectMembershipMapper members,ProjectMapper projects,EntryMapper entry,AuthorizationFactsMapper facts,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,SsoAccessObservationService access,TimeAuthority time,String issuer){this.deletions=deletions;this.members=members;this.projects=projects;this.entry=entry;this.facts=facts;this.sessions=sessions;this.passwords=passwords;this.access=access;this.time=time;this.issuer=issuer;}
 
     public Detail detail(EntryActor actor,UUID project){return browser(actor,false,c->{var scope=audience(c,project,false);var request=deletions.latest(project);return new Detail(project,Long.toString(scope.project().managementVersion()),Long.toString(scope.project().ownerSetVersion()),request==null?null:new Deletion(request.requestId(),request.requestedAt(),request.dueAt(),request.state(),Long.toString(request.revision()),request.irreversibleAt()));});}
-    public Tombstone tombstone(EntryActor actor,UUID project){return browser(actor,false,c->{if(!platform(c))missing();var row=deletions.tombstone(project);if(row==null)missing();return row;});}
+    public ProjectTombstone tombstone(EntryActor actor,UUID project){return browser(actor,false,c->{if(!platform(c))missing();var row=deletions.tombstone(project);if(row==null)missing();return row;});}
     public Receipt request(EntryActor actor,UUID project,Guard guard,String expected,String key,String requestId){
         validate(guard,key);return browser(actor,true,c->command(c,project,key,hash("REQUEST",project,guard,expected),true,()->{
             var row=locked(project);audience(c,project,true);versions(row,guard,expected);var prior=deletions.latest(project);if(prior!=null&&!prior.state().equals("CANCELLED"))conflict();

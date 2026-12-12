@@ -120,7 +120,7 @@ public final class ProjectAuthority implements DomainAuthority {
     private static void missing(){throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);}private static void invalid(){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}private static void readOnly(){throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);}private static void conflict(){throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
 
     @Override public Set<String> capabilities(){return CAPABILITIES;}
-    @Override public Proof resolve(Facts subject,AuthorizationExplanationService.Request request){
+    @Override public Proof resolve(Facts subject,AuthorizationRequest request){
         if(subject==null||!subject.entered()||subject.terminal()||subject.suspended())return denied();
         if(request.capability().equals("project.create")){var restriction=visibility.restriction(subject.id());boolean blocked=restriction!=null&&restriction.imposed()&&(restriction.until()==null||time.instant().isBefore(restriction.until()));return subject.member()&&!blocked?new Proof(true,"MEMBERSHIP","PLATFORM",null,List.of(),null):denied();}
         var current=projects.access(request.resourceId(),subject.id(),subject.member(),subject.member()&&subject.administrator(),time.instant());
@@ -133,8 +133,8 @@ public final class ProjectAuthority implements DomainAuthority {
         else if(OWNER_CAPABILITIES.contains(request.capability())){if(current.owner()&&current.readable())source="SCOPED_ASSIGNMENT";}
         else if(PLATFORM_CAPABILITIES.contains(request.capability())){if(subject.member()&&subject.administrator()&&current.readable())source="SYSTEM_ROLE";}
         else if(request.capability().equals("project.audit.read")){if(current.owner()&&current.readable())source="SCOPED_ASSIGNMENT";else if(subject.member()&&subject.administrator()&&current.readable())source="SYSTEM_ROLE";}
-        if(source==null)return denied();var row=current.project();return new Proof(true,source,"PROJECT",row.projectId(),List.of(new AuthorizationExplanationService.Dependency("RESOURCE",Long.toString(row.managementVersion())),new AuthorizationExplanationService.Dependency("SCOPE",Long.toString(row.ownerSetVersion()))),current.authorityUntil());
+        if(source==null)return denied();var row=current.project();return new Proof(true,source,"PROJECT",row.projectId(),List.of(new AuthorizationDependency("RESOURCE",Long.toString(row.managementVersion())),new AuthorizationDependency("SCOPE",Long.toString(row.ownerSetVersion()))),current.authorityUntil());
     }
-    @Override public void recheck(Facts subject,AuthorizationExplanationService.Request request,Proof original){if(!original.equals(resolve(subject,request)))throw new ApiException(ApiErrorCode.STATE_CONFLICT);if(original.until()!=null)time.before(original.until());}
+    @Override public void recheck(Facts subject,AuthorizationRequest request,Proof original){if(!original.equals(resolve(subject,request)))throw new ApiException(ApiErrorCode.STATE_CONFLICT);if(original.until()!=null)time.before(original.until());}
     private static Proof denied(){return new Proof(false,null,null,null,List.of(),null);}
 }

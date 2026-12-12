@@ -5,14 +5,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
 import org.las.log.api.*;
 import org.las.log.work.WorkHttp;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name={"laslog.onboarding.enabled","laslog.bff.enabled"},havingValue="true")
 public final class PollController extends WorkHttp {
- private final PollService service;public PollController(PollService service,CustodyAuthorizedClientRepository clients){super(clients);this.service=service;}
+ private final PollService service;public PollController(PollService service,BrowserSessionAccess browserSession){super(browserSession);this.service=service;}
  @GetMapping("/api/v1/me/poll-operations/{id}") ResponseEntity<?> operation(@PathVariable String id,HttpServletRequest r,Authentication a){queries(r);return response(r,service.operation(actor(r,a),uuid(id)));}
  @GetMapping("/api/v1/me/poll-operations/by-key") ResponseEntity<?> byKey(HttpServletRequest r,Authentication a){queries(r);return response(r,service.byKey(actor(r,a),key(r)));}
  @PostMapping(value={"/api/v1/polls","/api/v1/platform/poll-interventions"},consumes="application/json") ResponseEntity<?> create(@RequestBody JsonNode b,HttpServletRequest r,Authentication a){queries(r);var body=createBody(b,platform(r),false);return created(r,service.create(actor(r,a),body,key(r),requestId(r),intervention(b,platform(r))));}

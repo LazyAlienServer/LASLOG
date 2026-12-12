@@ -37,7 +37,7 @@ public final class ServerLifecycleService {
     public GameExecutionStatus.Outcome<Result> changeOutcome(EntryActor actor,UUID server,String action,String reason,boolean confirmed,String expected,String requestId){
         if(!Set.of("ARCHIVE","RESTORE").contains(action==null?"":action) || !confirmed || reason==null || reason.length()>512)throw new ApiException(ApiErrorCode.INVALID_REQUEST);
         String text=ServerText.text(reason,512,true,false),key=action.equals("ARCHIVE")?"server.lifecycle.archive":"server.lifecycle.restore";
-        return browser(actor,true,caller->{requirePlatform(caller);var row=servers.lock(server);if(row==null)missing();var proof=authority.resolve(caller,new AuthorizationExplanationService.Request(key,"SERVER",server));if(!proof.candidate())missing();new ResourceVersion(row.revision()).requireIfMatch(expected);
+        return browser(actor,true,caller->{requirePlatform(caller);var row=servers.lock(server);if(row==null)missing();var proof=authority.resolve(caller,new AuthorizationRequest(key,"SERVER",server));if(!proof.candidate())missing();new ResourceVersion(row.revision()).requireIfMatch(expected);
             if(action.equals("RESTORE") && mapper.pendingDeletion(server))conflict();String desired=action.equals("ARCHIVE")?"ARCHIVED":"ACTIVE";if(row.state().equals(desired))return result(row,false,0);
             if(row.revision()==Long.MAX_VALUE)unavailable();var pending=mapper.pending(server);if(pending.size()>1000)unavailable();if(action.equals("RESTORE") && !pending.isEmpty())conflict();
             var recipients=new TreeSet<UUID>(mapper.recipients(server,now()));recipients.add(caller.id());if(recipients.size()>1000)unavailable();

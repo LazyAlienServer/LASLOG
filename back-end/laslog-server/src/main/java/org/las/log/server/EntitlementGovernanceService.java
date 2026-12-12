@@ -90,7 +90,7 @@ public final class EntitlementGovernanceService {
     private Ended ended(WhitelistReviewMapper.Entitlement row){return new Ended(view(row),executionStatus(row.id()));}
     private ExecutionStatus executionStatus(UUID id){var counts=mapper.executionCounts(id);if(counts==null)unavailable();return new ExecutionStatus(counts.pending()>0?"ENFORCEMENT_PENDING":counts.applied()>0?"APPLIED":"NOT_REQUIRED",Long.toString(counts.pending()),Long.toString(counts.applied()));}
     private DomainAuthority.Proof management(Context context,UUID server,String key){var proof=authority.resolve(context.caller(),request(server,key));if(!proof.candidate() || (proof.until()!=null && !now().isBefore(proof.until())))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return proof;}
-    private static AuthorizationExplanationService.Request request(UUID server,String key){return new AuthorizationExplanationService.Request(key,"SERVER",server);}
+    private static AuthorizationRequest request(UUID server,String key){return new AuthorizationRequest(key,"SERVER",server);}
     private Facts known(UUID id){return known(id,false);}
     private Facts known(UUID id,boolean ordinary){var target=id==null?null:ordinary?facts.targetWithReadiness(id):facts.target(id);if(target==null || !target.entered() || !issuer.equals(target.issuer()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return target;}
     private WhitelistReviewMapper.Entitlement existing(UUID server,UUID id,boolean lock){var row=id==null?null:lock?entitlements.lockEntitlement(id):entitlements.entitlement(id);if(row==null || !row.serverId().equals(server))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return row;}

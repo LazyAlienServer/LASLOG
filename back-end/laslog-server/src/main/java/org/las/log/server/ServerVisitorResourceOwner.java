@@ -18,7 +18,7 @@ public final class ServerVisitorResourceOwner implements VisitorResourceOwner {
     private void transaction(){if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
     @Override public Scope assignmentScope(UUID id,VisitorCapability capability){transaction();if(!supports(capability))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);var row=servers.share(id);return row==null?null:new Scope(type(),id,Long.toString(row.revision()),row.state().equals("ACTIVE"));}
     @Override public Resource resolve(UUID id,VisitorCapability capability){var scope=assignmentScope(id,capability);return scope==null?null:new Resource(id,scope,scope.revision(),scope.assignable(),false);}
-    @Override public void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignmentService.Assignment> effective){
+    @Override public void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignment> effective){
         transaction();if(!supports(capability) || scope.type()!=type() || servers.lock(scope.id())==null)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         if(effective.stream().anyMatch(a->a.expiresAt()==null || clock.instant().isBefore(a.expiresAt())))return;
         for(var row:entitlements.storedActive(principal,scope.id()))if(row.eligibility().equals("VISITOR")){

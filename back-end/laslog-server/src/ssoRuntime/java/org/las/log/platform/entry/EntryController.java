@@ -8,12 +8,10 @@ import org.las.log.api.ApiResponse;
 import org.las.log.api.ApiException;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.RequestIdFilter;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
@@ -21,10 +19,10 @@ import tools.jackson.databind.JsonNode;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="laslog.onboarding",name="enabled",havingValue="true")
 public final class EntryController {
     private final PlatformEntryService service;
-    private final CustodyAuthorizedClientRepository clients;
+    private final BrowserSessionAccess browserSession;
     private final org.las.log.api.ApiErrorWriter errors;
-    public EntryController(PlatformEntryService service,CustodyAuthorizedClientRepository clients,org.las.log.api.ApiErrorWriter errors){
-        this.service=service;this.clients=clients;this.errors=errors;
+    public EntryController(PlatformEntryService service,BrowserSessionAccess browserSession,org.las.log.api.ApiErrorWriter errors){
+        this.service=service;this.browserSession=browserSession;this.errors=errors;
     }
     @GetMapping("/api/v1/entry-state")
     public ResponseEntity<ApiResponse<PlatformEntryService.EntryState>> entry(HttpServletRequest request,Authentication authentication) {
@@ -105,15 +103,14 @@ public final class EntryController {
         return List.copyOf(result);
     }
     private EntryActor actor(HttpServletRequest request,Authentication auth) {
-        if(!(auth instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user)) throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-        try{return new EntryActor(user.getIssuer().toString(),UUID.fromString(user.getSubject()),clients.currentLogin(auth,request));}
+        try{return browserSession.actor(request,auth);}
         catch(org.las.log.identity.session.SecurityStateException unavailable){throw new ApiException(
-                CustodyAuthorizedClientRepository.confirmedEnded(request)?ApiErrorCode.SESSION_EXPIRED:ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);}
+                BrowserSessionAccess.sessionError(request));}
     }
     @ExceptionHandler(ApiException.class)
     public void rejected(HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,Authentication auth,ApiException denied) throws java.io.IOException {
         if(denied.code()==ApiErrorCode.SSO_ACCESS_DENIED || denied.code()==ApiErrorCode.SESSION_EXPIRED) {
-            try{clients.removeAuthorizedClient("las-sso",auth,request,response);}
+            try{browserSession.endCurrent(auth,request,response);}
             catch(RuntimeException unavailable){errors.write(request,response,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return;}
             finally{org.springframework.security.core.context.SecurityContextHolder.clearContext();}
         }

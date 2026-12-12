@@ -22,23 +22,23 @@ class PlatformResponsibilityRegistryTest {
     @Test void ownerCannotPresentAnotherDomainOrInvalidOrDuplicateImpact() {
         var mapper=mock(GovernanceMapper.class);when(mapper.responsibilityDomains()).thenReturn(List.of("server"));UUID principal=UUID.randomUUID();
         var invalid=new PlatformResponsibilityParticipant.Impact("project",UUID.randomUUID(),"END_ROLE","1");
-        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(invalid)))).preview(principal,PlatformAdministratorService.AccessAction.DEMOTE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(invalid)))).preview(principal,PlatformAccessAction.DEMOTE)).isInstanceOf(ApiException.class);
         var impact=new PlatformResponsibilityParticipant.Impact("server",UUID.randomUUID(),"END_ROLE","1");
-        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(impact,impact)))).preview(principal,PlatformAdministratorService.AccessAction.DEMOTE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(impact,impact)))).preview(principal,PlatformAccessAction.DEMOTE)).isInstanceOf(ApiException.class);
         var contradictory=new PlatformResponsibilityParticipant.Impact("server",impact.resourceId(),"END_ROLE","2");
-        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(impact,contradictory)))).preview(principal,PlatformAdministratorService.AccessAction.DEMOTE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(impact,contradictory)))).preview(principal,PlatformAccessAction.DEMOTE)).isInstanceOf(ApiException.class);
         var overflow=new PlatformResponsibilityParticipant.Impact("server",UUID.randomUUID(),"END_ROLE","9223372036854775808");
-        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(overflow)))).preview(principal,PlatformAdministratorService.AccessAction.DEMOTE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of(overflow)))).preview(principal,PlatformAccessAction.DEMOTE)).isInstanceOf(ApiException.class);
     }
     @Test void registrationChangesAfterStartupInvalidateBothPreviewAndApply() {
         var mapper=mock(GovernanceMapper.class);when(mapper.responsibilityDomains()).thenReturn(List.of("server"));var registry=new PlatformResponsibilityRegistry(mapper,List.of(owner("server",List.of())));
         when(mapper.responsibilityDomains()).thenReturn(List.of("server","project"));
-        assertThatThrownBy(()->registry.preview(UUID.randomUUID(),PlatformAdministratorService.AccessAction.SUSPEND)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(()->registry.apply(UUID.randomUUID(),PlatformAdministratorService.AccessAction.SUSPEND,List.of())).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->registry.preview(UUID.randomUUID(),PlatformAccessAction.SUSPEND)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->registry.apply(UUID.randomUUID(),PlatformAccessAction.SUSPEND,List.of())).isInstanceOf(ApiException.class);
     }
     private static PlatformResponsibilityParticipant owner(String domain,List<PlatformResponsibilityParticipant.Impact> impacts){return new PlatformResponsibilityParticipant(){
         public String domain(){return domain;}
-        public List<Impact> preview(UUID principal,PlatformAdministratorService.AccessAction action){return impacts;}
-        public Set<UUID> apply(UUID principal,PlatformAdministratorService.AccessAction action,List<Impact> expected){return Set.of();}
+        public List<Impact> preview(UUID principal,PlatformAccessAction action){return impacts;}
+        public Set<UUID> apply(UUID principal,PlatformAccessAction action,List<Impact> expected){return Set.of();}
     };}
 }

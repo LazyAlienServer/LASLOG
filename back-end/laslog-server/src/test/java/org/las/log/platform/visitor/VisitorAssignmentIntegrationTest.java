@@ -180,7 +180,7 @@ class VisitorAssignmentIntegrationTest {
         failHook=false;assertThat(service.reconcileExpiredBatch(1)).isOne();assertThat(mapper.list(principal).stream().filter(row->row.state().equals("EXPIRED")).count()).isOne();
         assertThat(service.reconcileExpiredBatch(1)).isOne();assertThat(service.reconcileExpiredBatch(1)).isOne();assertThat(service.reconcileExpiredBatch(1)).isZero();assertThat(entitled()).isFalse();
     }
-    private VisitorAssignmentService.Assignment grant(String key,UUID scope,Instant expires){return service.create(admin,principal,key,scope,expires,"fixture grant reason",true,revision(),"grant");}
+    private VisitorAssignment grant(String key,UUID scope,Instant expires){return service.create(admin,principal,key,scope,expires,"fixture grant reason",true,revision(),"grant");}
     @Test void scopedInvitationInspectDoesNotEnterAndFirstRedemptionCreatesVisitorBeforeAnyLinkedGrant(){
         var issued=scoped(2,List.of(new org.las.log.platform.entry.InvitationGrant("server.content.read",server,null),new org.las.log.platform.entry.InvitationGrant("poll.read",poll,clock.instant().plusSeconds(3600))));
         var person=loginOnly();long before=jdbc.sql("SELECT count(*) FROM laslog.platform_profiles").query(Long.class).single();
@@ -382,7 +382,7 @@ class VisitorAssignmentIntegrationTest {
     @Test void pollVoteExplanationRequiresReadAndIncludesBothResourceProofDependencies(){
         admit(poll,true);grant("poll.vote",poll,null);assertThat(explanations.own(visitor,request("poll.vote","POLL",poll),"without-read").decision()).isEqualTo("DENIED");
         var readable=grant("poll.read",poll,null);var result=explanations.own(visitor,request("poll.vote","POLL",poll),"both");assertThat(result.decision()).isEqualTo("CANDIDATE");
-        assertThat(result.dependencies().stream().map(org.las.log.authorization.AuthorizationExplanationService.Dependency::kind)).contains("RESOURCE","SCOPE","SUPPORT_RESOURCE","SUPPORT_SCOPE");
+        assertThat(result.dependencies().stream().map(org.las.log.authorization.AuthorizationDependency::kind)).contains("RESOURCE","SCOPE","SUPPORT_RESOURCE","SUPPORT_SCOPE");
         service.revoke(admin,readable.id(),"read removed",true,revision(),"remove-read");assertThat(explanations.own(visitor,request("poll.vote","POLL",poll),"after").decision()).isEqualTo("DENIED");
     }
     @Test void overlappingSupportUsesUnionDeadlineAndExpiryOrRevocationCannotReviveAuthority(){
@@ -419,7 +419,7 @@ class VisitorAssignmentIntegrationTest {
         finally{jdbc.sql("ALTER TABLE laslog.platform_audit_events DROP CONSTRAINT fixture_reject_explanation").update();}
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.platform_audit_events WHERE action='AUTHORIZATION_EXPLAIN_OTHER' AND outcome='SUCCEEDED'").query(Long.class).single()).isZero();
     }
-    private org.las.log.authorization.AuthorizationExplanationService.Request request(String key,String type,UUID id){return new org.las.log.authorization.AuthorizationExplanationService.Request(key,type,id);}
+    private org.las.log.authorization.AuthorizationRequest request(String key,String type,UUID id){return new org.las.log.authorization.AuthorizationRequest(key,type,id);}
     private String revision(){return jdbc.sql("SELECT revision FROM laslog.platform_authority_gate").query(Long.class).single().toString();}
     private String use(ScopeType type,UUID resource,String key){return service.withVisitorAccess(visitor,type,resource,key,()->"used");}
     private boolean entitled(){return jdbc.sql("SELECT entitlement FROM laslog.fixture_visitor_resources WHERE id=:id").param("id",server).query(Boolean.class).single();}
@@ -429,7 +429,7 @@ class VisitorAssignmentIntegrationTest {
     private VisitorResourceOwner owner(ScopeType type){return new VisitorResourceOwner(){public ScopeType type(){return type;}
         public Scope assignmentScope(UUID id,VisitorCapability capability){return jdbc.sql("SELECT id,revision,active FROM laslog.fixture_visitor_resources WHERE id=:id AND type=:type FOR SHARE").param("id",id).param("type",type.name()).query((r,i)->new Scope(type,r.getObject("id",UUID.class),Long.toString(r.getLong("revision")),r.getBoolean("active"))).optional().orElse(null);}
         public Resource resolve(UUID id,VisitorCapability capability){return jdbc.sql("SELECT * FROM laslog.fixture_visitor_resources WHERE id=:id AND type=:type FOR SHARE").param("id",id).param("type",type.name()).query((r,i)->{UUID scope=capability==VisitorCapability.SERVER_CONTENT_READ?r.getObject("scope_id",UUID.class):id;return new Resource(id,new Scope(capability.scopeType(),scope,"0",true),Long.toString(r.getLong("revision")),r.getBoolean("active"),r.getBoolean("admitted"));}).optional().orElse(null);}
-        public void assignmentsChanged(UUID target,VisitorCapability capability,Scope scope,List<VisitorAssignmentService.Assignment> effective){assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();if(capability==VisitorCapability.SERVER_ACCESS_QUALIFY && effective.isEmpty())entitlement(false);if(failHook)throw new IllegalStateException("fixture owner failure");if(advanceHook>0)clock.advance(advanceHook);}
+        public void assignmentsChanged(UUID target,VisitorCapability capability,Scope scope,List<VisitorAssignment> effective){assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();if(capability==VisitorCapability.SERVER_ACCESS_QUALIFY && effective.isEmpty())entitlement(false);if(failHook)throw new IllegalStateException("fixture owner failure");if(advanceHook>0)clock.advance(advanceHook);}
     };}
     private EntryActor actor(boolean recent,boolean member){var a=loginOnly();UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,a.issuer(),a.subject(),false));entry.insertProfile(id,clock.instant(),member);org.las.log.test.PeopleFixtures.ready(jdbc,id);if(recent)recent(a);return a;}
     private EntryActor loginOnly(){UUID subject=UUID.randomUUID();var handle=sessions.establishInitial(UUID.randomUUID().toString(),"https://auth.example",subject,"sid-"+subject,clock.instant().plusSeconds(7200),clock.instant().plusSeconds(14400),"las-sso","fixture",new TokenSnapshot(new TokenSnapshot.Token("fixture-access",clock.instant(),clock.instant().plusSeconds(7200)),null,Set.of()));return new EntryActor("https://auth.example",subject,handle);}

@@ -17,7 +17,7 @@ public final class AnnouncementAuthority {
   if(!caller.member())missing();
   switch(kind){
    case "PLATFORM" -> {if(id!=null||!caller.administrator()||intervention!=null)missing();}
-   case "SERVER" -> {if(id==null||intervention!=null)missing();var row=serverRows.share(id);var proof=servers.inspect(caller,id);if(row==null||!proof.candidate())missing();if(mutation&&!row.state().equals("ACTIVE"))throw new ApiException(ApiErrorCode.STATE_CONFLICT);if(proof.until()!=null)time.before(proof.until());servers.recheck(caller,new org.las.log.authorization.AuthorizationExplanationService.Request("server.session.read","SERVER",id),proof);}
+   case "SERVER" -> {if(id==null||intervention!=null)missing();var row=serverRows.share(id);var proof=servers.inspect(caller,id);if(row==null||!proof.candidate())missing();if(mutation&&!row.state().equals("ACTIVE"))throw new ApiException(ApiErrorCode.STATE_CONFLICT);if(proof.until()!=null)time.before(proof.until());servers.recheck(caller,new org.las.log.authorization.AuthorizationRequest("server.session.read","SERVER",id),proof);}
    case "PROJECT" -> {if(id==null)invalid();if(mutation)projects.requireCapability(caller,id,"project.announcement.manage",intervention);else {var row=projectRows.access(id,caller.id(),caller.member(),caller.administrator(),time.instant());if(row==null||!row.readable())missing();if(!row.owner()&&!(row.administrator()&&projectMembers.delegated(id,"project.announcement.manage"))){if(intervention==null)missing();WorkAuthority.intervention(caller,intervention);}if(row.authorityUntil()!=null)time.before(row.authorityUntil());}}
    default -> invalid();
   }

@@ -4,19 +4,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
 import org.las.log.api.*;
 import org.las.log.identity.session.SecurityStateException;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
 public abstract class WorkHttp {
- private final CustodyAuthorizedClientRepository clients;
- protected WorkHttp(CustodyAuthorizedClientRepository clients){this.clients=clients;}
- protected EntryActor actor(HttpServletRequest request,Authentication auth){if(!(auth instanceof OAuth2AuthenticationToken oauth)||!(oauth.getPrincipal() instanceof OidcUser user))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);return new EntryActor(user.getIssuer().toString(),uuid(user.getSubject()),clients.currentLogin(auth,request));}
+ private final BrowserSessionAccess browserSession;
+ protected WorkHttp(BrowserSessionAccess browserSession){this.browserSession=browserSession;}
+ protected EntryActor actor(HttpServletRequest request,Authentication auth){return browserSession.actor(request,auth);}
  protected static void fields(JsonNode body,boolean intervention,String... names){if(body==null||!body.isObject()||body.size()!=names.length+(intervention?2:0))invalid();for(String field:names)if(!body.has(field))invalid();if(intervention&&(!body.has("context")||!body.has("reason")))invalid();}
  protected static String text(JsonNode body,String field){var node=body.get(field);if(node==null||!node.isString())invalid();return node.stringValue();}
  protected static String nullable(JsonNode body,String field){var node=body.get(field);if(node==null)invalid();return node.isNull()?null:text(body,field);}
@@ -40,7 +38,7 @@ public abstract class WorkHttp {
  protected static ResponseEntity<?> response(HttpServletRequest request,Object data){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.of(request,data));}
  protected static ResponseEntity<?> created(HttpServletRequest request,Object data){return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(ApiResponse.of(request,data));}
  protected static ResponseEntity<?> versioned(Object data,String version){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(new ResourceVersion(Long.parseLong(version)).etag()).body(ApiResponse.versioned(data));}
- @ExceptionHandler(SecurityStateException.class) ResponseEntity<?> session(SecurityStateException failure,HttpServletRequest request)throws Exception{WorkFileReadScope.rethrowIfHandedOff(request,failure);return error(request,CustodyAuthorizedClientRepository.confirmedEnded(request)?ApiErrorCode.SESSION_EXPIRED:ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);}
+ @ExceptionHandler(SecurityStateException.class) ResponseEntity<?> session(SecurityStateException failure,HttpServletRequest request)throws Exception{WorkFileReadScope.rethrowIfHandedOff(request,failure);return error(request,BrowserSessionAccess.sessionError(request));}
  @ExceptionHandler(org.springframework.dao.DataAccessException.class) ResponseEntity<?> persistence(Exception failure,HttpServletRequest request)throws Exception{WorkFileReadScope.rethrowIfHandedOff(request,failure);return error(request,ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
  protected static ResponseEntity<?> error(HttpServletRequest request,ApiErrorCode code){return ResponseEntity.status(code.status()).cacheControl(CacheControl.noStore()).body(ApiErrorResponse.of(requestId(request),code));}
  protected static void invalid(){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}

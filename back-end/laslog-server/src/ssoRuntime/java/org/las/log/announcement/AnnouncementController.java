@@ -4,7 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import tools.jackson.databind.JsonNode;
 import org.las.log.api.*;
 import org.las.log.work.*;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name={"laslog.onboarding.enabled","laslog.bff.enabled"},havingValue="true")
 public final class AnnouncementController extends WorkHttp {
  private final AnnouncementService service;private final AnnouncementFileService files;
- public AnnouncementController(AnnouncementService service,AnnouncementFileService files,CustodyAuthorizedClientRepository clients){super(clients);this.service=service;this.files=files;}
+ public AnnouncementController(AnnouncementService service,AnnouncementFileService files,BrowserSessionAccess browserSession){super(browserSession);this.service=service;this.files=files;}
  @GetMapping("/api/v1/announcements/{id}") ResponseEntity<?> detail(@PathVariable String id,HttpServletRequest r,Authentication a){queries(r);var data=service.detail(actor(r,a),uuid(id));String tag="\""+WorkCommands.hash(data)+"\"";return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(tag).body(ApiResponse.versioned(data));}
  @GetMapping("/api/v1/announcements/{id}/authority") ResponseEntity<?> authority(@PathVariable String id,HttpServletRequest r,Authentication a){queries(r);return response(r,java.util.Map.of("canManage",service.management(actor(r,a),uuid(id))));}
  @GetMapping("/api/v1/announcements/{id}/draft") ResponseEntity<?> draft(@PathVariable String id,HttpServletRequest r,Authentication a){queries(r);return response(r,service.draft(actor(r,a),uuid(id)));}

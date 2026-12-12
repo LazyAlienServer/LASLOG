@@ -21,7 +21,7 @@ public final class WorkVisitorResourceOwner implements VisitorResourceOwner {
   if(parent!=null){var project=projects.share(row.projectId());return new Resource(id,parent,Long.toString(row.version()),row.state().equals("PUBLISHED")&&parent.assignable()&&!deleting(row),project.visitorAdmission());}
   var scope=scope(row);return new Resource(id,scope,Long.toString(row.version()),scope.assignable()&&row.state().equals("PUBLISHED"),row.visitorAdmission());
  }
- public void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignmentService.Assignment> effective){if(!supports(capability)||scope.type()!=type())unavailable();var row=works.lock(scope.id());if(row==null||!row.ownerType().equals("PERSONAL"))unavailable();required(works.advance(row.workId(),false,time.instant()));}
+ public void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignment> effective){if(!supports(capability)||scope.type()!=type())unavailable();var row=works.lock(scope.id());if(row==null||!row.ownerType().equals("PERSONAL"))unavailable();required(works.advance(row.workId(),false,time.instant()));}
  private Scope scope(WorkMapper.Row row){return new Scope(type(),row.workId(),Long.toString(row.version()),works.ownerEligible(row.ownerPrincipalId())&&row.state().equals("PUBLISHED")&&!deleting(row));}
  private boolean deleting(WorkMapper.Row row){var scope=works.access(row.workId(),row.ownerPrincipalId()==null?row.createdByPrincipalId():row.ownerPrincipalId(),true,false,time.instant());return scope==null||scope.frozen();}
 }

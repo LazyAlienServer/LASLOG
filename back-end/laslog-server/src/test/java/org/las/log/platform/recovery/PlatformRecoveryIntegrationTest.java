@@ -436,11 +436,11 @@ class PlatformRecoveryIntegrationTest {
             jdbc.sql("INSERT INTO laslog.platform_responsibility_domains VALUES('fixture-domain')").update();var fail=new java.util.concurrent.atomic.AtomicBoolean();var expire=new java.util.concurrent.atomic.AtomicBoolean();var omit=new java.util.concurrent.atomic.AtomicBoolean();
             var participant=new org.las.log.platform.governance.PlatformResponsibilityParticipant(){
                 public String domain(){return "fixture-domain";}
-                public java.util.List<Impact> preview(UUID principal,org.las.log.platform.governance.PlatformAdministratorService.AccessAction action){
-                    if(action!=org.las.log.platform.governance.PlatformAdministratorService.AccessAction.DEMOTE)return java.util.List.of();
+                public java.util.List<Impact> preview(UUID principal,org.las.log.platform.governance.PlatformAccessAction action){
+                    if(action!=org.las.log.platform.governance.PlatformAccessAction.DEMOTE)return java.util.List.of();
                     return jdbc.sql("SELECT resource_id,revision FROM laslog.fixture_responsibility WHERE principal_id=:id AND active ORDER BY resource_id")
                             .param("id",principal).query((row,index)->new Impact(domain(),row.getObject("resource_id",UUID.class),"END_FIXTURE_RESPONSIBILITY",Long.toString(row.getLong("revision")))).list();}
-                public Set<UUID> apply(UUID principal,org.las.log.platform.governance.PlatformAdministratorService.AccessAction action,java.util.List<Impact> expected){
+                public Set<UUID> apply(UUID principal,org.las.log.platform.governance.PlatformAccessAction action,java.util.List<Impact> expected){
                     assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
                     if(omit.get())return Set.of(principal);
                     for(var impact:expected)assertThat(jdbc.sql("UPDATE laslog.fixture_responsibility SET active=false,revision=revision+1 WHERE resource_id=:id AND active AND revision=:revision")

@@ -19,10 +19,8 @@ public final class AuthorizationExplanationService {
     public record CapabilityView(String key,String source,String scopeType,boolean visitorGrantable,boolean delegable,String path,
                                  boolean implemented,boolean ownerAvailable,List<String> requiredCapabilities,List<String> remainingChecks) { }
     public record Catalog(int protocolVersion,String catalogRevision,List<CapabilityView> capabilities) { }
-    public record Request(String capability,String resourceType,UUID resourceId) { }
-    public record Dependency(String kind,String revision) { }
     public record Explanation(int protocolVersion,String catalogRevision,String capability,String evaluatedPath,String decision,String reason,List<String> sources,
-                              String scopeType,UUID scopeId,List<Dependency> dependencies,Instant recheckAt,List<String> remainingChecks) { }
+                              String scopeType,UUID scopeId,List<AuthorizationDependency> dependencies,Instant recheckAt,List<String> remainingChecks) { }
     private final AuthorizationFactsMapper facts;private final EntryMapper entry;private final VisitorResourceRegistry resources;
     private final VisitorAssignmentService visitors;private final SsoAccessObservationService access;private final SessionTokenCustody sessions;
     private final String issuer;private final Clock clock;private final TransactionTemplate auditTx;
@@ -46,8 +44,8 @@ public final class AuthorizationExplanationService {
     public Catalog catalog(EntryActor actor){return safe(()->browser(actor,List.of(),false,context->new Catalog(CapabilityCatalog.PROTOCOL_VERSION,CapabilityCatalog.REVISION,CapabilityCatalog.definitions().stream().map(definition->
         new CapabilityView(definition.key(),definition.source().name(),definition.scopeType().name(),definition.visitorGrantable(),definition.delegable(),definition.path().name(),
             definition.implemented(),available(definition),definition.requiredCapabilities(),definition.remainingChecks())).toList())));}
-    public Explanation own(EntryActor actor,Request request,String requestId){validate(request);return safe(()->browser(actor,List.of(),false,context->evaluate(context,context.caller(),request,null,requestId)));}
-    public Explanation other(EntryActor actor,UUID principal,Request request,String requestId){
+    public Explanation own(EntryActor actor,AuthorizationRequest request,String requestId){validate(request);return safe(()->browser(actor,List.of(),false,context->evaluate(context,context.caller(),request,null,requestId)));}
+    public Explanation other(EntryActor actor,UUID principal,AuthorizationRequest request,String requestId){
         try{validate(request);browser(actor,List.of(),true,context->null);var target=facts.target(principal);
             if(target==null || !target.entered() || !issuer.equals(target.issuer()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
             var observed=access.current(target.subject());return browser(actor,List.of(observed),true,principal,context->{
@@ -85,9 +83,9 @@ public final class AuthorizationExplanationService {
         if(caller.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
         if(!PlatformAuthority.candidate(CapabilityCatalog.require(administrator?"platform.authorization.explain":"authorization.self.explain"),true,false,false,caller.member(),caller.administrator()))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
     }
-    private Explanation evaluate(Context context,Facts subject,Request request,SsoAccessObservation target,String requestId){
+    private Explanation evaluate(Context context,Facts subject,AuthorizationRequest request,SsoAccessObservation target,String requestId){
         var definition=CapabilityCatalog.require(request.capability());String decision="DENIED",reason="MISSING_PLATFORM_ADMINISTRATOR";String scopeType=null;UUID scopeId=null;
-        var dependencies=new ArrayList<Dependency>();dependencies.add(new Dependency("PLATFORM",Long.toString(facts.platformRevision())));dependencies.add(new Dependency("PROFILE",Long.toString(subject.revision())));
+        var dependencies=new ArrayList<AuthorizationDependency>();dependencies.add(new AuthorizationDependency("PLATFORM",Long.toString(facts.platformRevision())));dependencies.add(new AuthorizationDependency("PROFILE",Long.toString(subject.revision())));
         Instant deadline=context.deadline();VisitorAssignmentService.AuthorityProof proof=null;DomainAuthority.Proof domainProof=null;var sources=new ArrayList<String>();
         if(subject.terminal() || subject.suspended() || (target!=null && target.state().decision()!=SsoAccessState.Decision.ALLOWED))reason="SUBJECT_RESTRICTED";
         else if(!definition.implemented()){decision="UNAVAILABLE";reason="IMPLEMENTATION_UNAVAILABLE";}
@@ -108,7 +106,7 @@ public final class AuthorizationExplanationService {
             else {
                 try {proof=visitors.authorityProof(subject.id(),VisitorCapability.ScopeType.valueOf(request.resourceType()),request.resourceId(),definition.key());
                     if(proof.candidate()){decision="CANDIDATE";reason="AUTHORITY_PRESENT";scopeType=proof.resource().scope().type().name();scopeId=proof.resource().scope().id();
-                        dependencies.add(new Dependency("RESOURCE",proof.resource().revision()));dependencies.add(new Dependency("SCOPE",proof.resource().scope().revision()));deadline=min(deadline,proof.supportUntil());sources.add(definition.source().name());}
+                        dependencies.add(new AuthorizationDependency("RESOURCE",proof.resource().revision()));dependencies.add(new AuthorizationDependency("SCOPE",proof.resource().scope().revision()));deadline=min(deadline,proof.supportUntil());sources.add(definition.source().name());}
                     else reason="RESOURCE_ACCESS_NOT_ESTABLISHED";
                 }catch(ApiException unavailable){if(unavailable.code()==ApiErrorCode.RESOURCE_NOT_FOUND){reason="RESOURCE_ACCESS_NOT_ESTABLISHED";}
                     else if(unavailable.code()==ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE){decision="UNAVAILABLE";reason="RESOURCE_DOMAIN_UNAVAILABLE";}else throw unavailable;}
@@ -117,7 +115,7 @@ public final class AuthorizationExplanationService {
             if(directory(definition) && !directoryReady(subject))reason="PROFILE_INITIALIZATION_REQUIRED";
             else {decision="CANDIDATE";reason="AUTHORITY_PRESENT";sources.add(definition.source().name());scopeType=definition.scopeType().name();scopeId=definition.scopeType()==CapabilityCatalog.Scope.SELF?subject.id():null;}
         }else if(definition.path()==CapabilityCatalog.Path.PEOPLE_DIRECTORY)reason="MISSING_PLATFORM_MEMBERSHIP";
-        if(decision.equals("CANDIDATE") && proof!=null && proof.readable()!=null){dependencies.add(new Dependency("SUPPORT_RESOURCE",proof.readable().revision()));dependencies.add(new Dependency("SUPPORT_SCOPE",proof.readable().scope().revision()));}
+        if(decision.equals("CANDIDATE") && proof!=null && proof.readable()!=null){dependencies.add(new AuthorizationDependency("SUPPORT_RESOURCE",proof.readable().revision()));dependencies.add(new AuthorizationDependency("SUPPORT_SCOPE",proof.readable().scope().revision()));}
         if(target!=null)audit(context.actor(),subject.id(),requestId,"SUCCEEDED","CURRENT_AUTHORITY_INSPECTED");
         if(decision.equals("CANDIDATE") && proof!=null)visitors.recheckAuthorityProof(subject.id(),VisitorCapability.ScopeType.valueOf(request.resourceType()),request.resourceId(),definition.key(),proof);
         if(decision.equals("CANDIDATE") && domainProof!=null)domains.owner(definition.key()).recheck(subject,request,domainProof);
@@ -134,7 +132,7 @@ public final class AuthorizationExplanationService {
         return current.ready();
     }
     private boolean available(CapabilityCatalog.Definition definition){return definition.implemented() && (!definition.key().equals("minecraft.authentication_route.change") || legacyRoutesAvailable) && (!definition.key().equals("platform.minecraft_connection.manage") || platformConnectionsAvailable) && (!definition.key().equals("platform.minecraft_source.investigate") || networkSourceAvailable) && (DomainAuthorityRegistry.owned(definition.path())?domains.available(definition.key()):definition.path()!=CapabilityCatalog.Path.VISITOR || resources.available(VisitorCapability.from(definition.key())));}
-    private static void validate(Request request){if(request==null || request.resourceType()==null)invalid();var definition=CapabilityCatalog.require(request.capability());
+    private static void validate(AuthorizationRequest request){if(request==null || request.resourceType()==null)invalid();var definition=CapabilityCatalog.require(request.capability());
         if(definition.path()==CapabilityCatalog.Path.VISITOR){if(request.resourceId()==null || !Set.of("SERVER","PROJECT","WORK","ANNOUNCEMENT","POLL").contains(request.resourceType()))invalid();}
         else if(!definition.scopeType().name().equals(request.resourceType()) || (definition.scopeType()==CapabilityCatalog.Scope.PLATFORM && request.resourceId()!=null)
             || ((definition.scopeType()==CapabilityCatalog.Scope.SERVER||definition.scopeType()==CapabilityCatalog.Scope.PROJECT||definition.scopeType()==CapabilityCatalog.Scope.WORK) && request.resourceId()==null))invalid();}

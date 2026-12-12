@@ -6,7 +6,7 @@
         <arg column="requested_at" javaType="java.time.Instant"/><arg column="due_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
         <arg column="execution_id" javaType="java.util.UUID"/><arg column="audit_id" javaType="java.util.UUID"/><arg column="irreversible_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <resultMap id="tombstone" type="org.las.log.project.ProjectDeletionService$Tombstone"><constructor><arg column="project_id" javaType="java.util.UUID"/><arg column="deleted_at" javaType="java.time.Instant"/><arg column="audit_id" javaType="java.util.UUID"/></constructor></resultMap>
+    <resultMap id="tombstone" type="org.las.log.project.ProjectTombstone"><constructor><arg column="project_id" javaType="java.util.UUID"/><arg column="deleted_at" javaType="java.time.Instant"/><arg column="audit_id" javaType="java.util.UUID"/></constructor></resultMap>
     <select id="tombstone" resultMap="tombstone" useCache="false">SELECT project_id,deleted_at,audit_id FROM laslog.project_deletion_tombstones WHERE project_id=#{project}</select>
     <select id="latest" resultMap="request" useCache="false">SELECT * FROM laslog.project_deletion_requests WHERE project_id=#{project} ORDER BY request_order DESC LIMIT 1</select>
     <select id="next" resultMap="request" useCache="false" flushCache="true">SELECT * FROM laslog.project_deletion_requests WHERE state='EXECUTING' OR (state='WAITING' AND due_at&lt;=#{at}) ORDER BY attempt_order,request_id LIMIT 1 FOR UPDATE</select>

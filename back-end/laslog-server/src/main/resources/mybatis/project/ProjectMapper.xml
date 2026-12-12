@@ -15,7 +15,7 @@
         <arg column="member_manage" javaType="_boolean"/><arg column="readable" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="authority_until" javaType="java.time.Instant"/>
         <arg column="profile_update" javaType="_boolean"/>
     </constructor></resultMap>
-    <resultMap id="member" type="org.las.log.project.ProjectQueryService$Member"><constructor>
+    <resultMap id="member" type="org.las.log.project.ProjectMember"><constructor>
         <arg column="principal_id" javaType="java.util.UUID"/><arg column="membership_id" javaType="java.util.UUID"/><arg column="joined_at" javaType="java.time.Instant"/>
         <arg column="kind" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/>
     </constructor></resultMap>
