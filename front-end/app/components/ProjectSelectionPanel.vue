@@ -50,5 +50,8 @@ onBeforeUnmount(clear)
 </template>
 
 <style scoped>
-.project-summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-summary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 </style>
