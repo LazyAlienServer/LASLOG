@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Require fresh, passing Gradle XML with the standard PostgreSQL suites present."""
 import argparse
+import os
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
 # A real database sentinel for each standard Test task. Missing reports and any skips fail
@@ -16,13 +18,34 @@ REQUIRED = {
 COUNTS = ('tests', 'failures', 'errors', 'skipped')
 
 
+def annotate_failures(task, cases, remaining):
+    # Never publish messages, display names, parameter values or captured output.
+    for case in cases:
+        problem = next((p.tag for p in case if p.tag in ('failure', 'error', 'skipped')), None)
+        if not problem:
+            continue
+        suite = case.get('classname', '')
+        if not re.fullmatch(r'org\.las\.log\.[\w.$]+', suite):
+            suite = 'unidentified suite'
+        method = re.match(r'[A-Za-z_$][\w$]*(?=\()', case.get('name', ''))
+        location = f'{suite}.{method[0]}' if method else suite
+        print(f'::error title=Backend {problem}::{task}: {location}', flush=True)
+        remaining -= 1
+        if remaining == 0:
+            break
+    return remaining
+
+
 def verify(root):
     total = 0
+    annotations = 10 if os.environ.get('GITHUB_ACTIONS') == 'true' else 0
+    problems = []
     for task, sentinel in REQUIRED.items():
         reports = sorted((root / task).glob('TEST-*.xml'))
         if not (root / task / f'TEST-{sentinel}.xml').is_file():
-            raise ValueError(f'{task}: required PostgreSQL suite {sentinel} is missing')
+            problems.append(f'{task}: required PostgreSQL suite {sentinel} is missing')
         count = 0
+        invalid = False
         for report in reports:
             suite = ET.parse(report).getroot()
             tests, failures, errors, skipped = [int(suite.attrib[field]) for field in COUNTS]
@@ -30,11 +53,17 @@ def verify(root):
             if (suite.tag != 'testsuite' or suite.get('name') != report.name[5:-4] or tests <= 0
                     or tests != len(cases) or failures or errors or skipped
                     or any(test.find(tag) is not None for test in cases for tag in ('failure', 'error', 'skipped'))):
-                raise ValueError(f'{task}/{report.name}: invalid, empty, failed, or skipped tests '
-                                 f'(tests={tests}, failures={failures}, errors={errors}, skipped={skipped})')
+                invalid = True
+                if annotations:
+                    annotations = annotate_failures(task, cases, annotations)
+                problems.append(f'{task}/{report.name}: invalid, empty, failed, or skipped tests '
+                                f'(tests={tests}, failures={failures}, errors={errors}, skipped={skipped})')
             count += tests
-        print(f'{task}: {count} executed tests; required PostgreSQL suite passed; no failures, errors, or skips')
+        if not invalid and (root / task / f'TEST-{sentinel}.xml').is_file():
+            print(f'{task}: {count} executed tests; required PostgreSQL suite passed; no failures, errors, or skips')
         total += count
+    if problems:
+        raise ValueError('; '.join(problems))
     print(f'Backend report gate passed: {total} executed tests')
 
 
