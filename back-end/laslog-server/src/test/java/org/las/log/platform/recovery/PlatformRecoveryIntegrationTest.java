@@ -52,6 +52,7 @@ class PlatformRecoveryIntegrationTest {
     SessionTokenCustody sessions;
     PasswordEvidenceCustody passwords;
     SsoAccessObservationService access;
+    String issuerEpoch="recovery-epoch";
     PlatformRecoveryService service;
     final Map<UUID,SsoAccessState.Reason> reasons=new java.util.concurrent.ConcurrentHashMap<>();
     static final String OPERATOR="S-1-5-21-1|fixture-operator";
@@ -72,7 +73,7 @@ class PlatformRecoveryIntegrationTest {
         sessions=new SessionTokenCustody(sessionsMapper,keys.cipher(),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));sessions.start();
         passwords=new PasswordEvidenceCustody(sessions,passwordMapper,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
         access=new SsoAccessObservationService(subject->{var reason=reasons.getOrDefault(subject,SsoAccessState.Reason.ACTIVE);if(reason==SsoAccessState.Reason.ACCOUNT_STATE_INVALID)throw new SsoStateUnavailableException();
-            return new SsoAccessState("recovery-epoch",reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1L,Instant.parse("2026-10-12T00:00:00Z"));},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
+            return new SsoAccessState(issuerEpoch,reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1L,Instant.parse("2026-10-12T00:00:00Z"));},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
         governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts))));
         notifications=new org.las.log.platform.notification.PlatformNotificationService(notificationMapper,entry,access,sessions,clock,"https://auth.example",transactions);
@@ -175,10 +176,17 @@ class PlatformRecoveryIntegrationTest {
         sessions.end(actor.login());assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(SecurityStateException.class);
         assertThat(count("platform_administrators")).isZero();
     }
+    private void reconcileNewEpoch(EntryActor actor) {
+        issuerEpoch="new-epoch";
+        assertThatThrownBy(()->access.refresh(actor.subject())).isInstanceOf(SsoStateUnavailableException.class);
+        var blocked=observations.generation(actor.issuer());
+        assertThat(blocked.blocked()).isTrue();
+        assertThat(sessions.isActive(actor.login())).isFalse();
+        access.reconcileEpoch(actor.subject(),blocked.generation(),issuerEpoch);
+    }
     @Test void restartAndChangedEpochNeverReuseConfirmedClaimBinding() {
         var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
-        jdbc.sql("UPDATE laslog.sso_access_epoch_barrier SET current_epoch='new-epoch' WHERE issuer='https://auth.example'").update();
-        jdbc.sql("UPDATE laslog.observed_sso_access SET state_epoch='new-epoch'").update();
+        reconcileNewEpoch(actor);
         assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(SecurityStateException.class);
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
         var restarted=new SessionTokenCustody(sessionsMapper,keys.cipher(),transactions,new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos()));restarted.start();
@@ -695,8 +703,7 @@ class PlatformRecoveryIntegrationTest {
         assertThatThrownBy(()->profiles.update(person,"unavailable",null,true,"\"v1\"","outage")).isInstanceOf(SsoStateUnavailableException.class);
         assertThat(profileMapper.own(person.issuer(),person.subject()).displayName()).isEqualTo("saved");
         reasons.remove(person.subject());profiles.read(person);
-        jdbc.sql("UPDATE laslog.sso_access_epoch_barrier SET current_epoch='profile-new-epoch' WHERE issuer='https://auth.example'").update();
-        jdbc.sql("UPDATE laslog.observed_sso_access SET state_epoch='profile-new-epoch'").update();
+        reconcileNewEpoch(person);
         assertThatThrownBy(()->profiles.read(person)).isInstanceOf(SecurityStateException.class);
         assertThatThrownBy(()->profiles.update(person,"old-epoch",null,true,"\"v1\"","epoch")).isInstanceOf(SecurityStateException.class);
         assertThat(sessions.isActive(person.login())).isFalse();

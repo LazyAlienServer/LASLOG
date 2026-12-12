@@ -284,7 +284,21 @@ class VisitorAssignmentIntegrationTest {
             var b=executor.submit(()->{start.await();try{invitations.redeem(second,issued.token(),true,"second");return true;}catch(ApiException denied){return false;}});
             start.countDown();assertThat(List.of(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS))).containsExactlyInAnyOrder(true,false);
         }
-        assertThat(entry.invitation(issued.invitationId()).redeemed()).isOne();assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isOne();
+        assertThat(entry.invitation(issued.invitationId()).redeemed()).isOne();
+        var winners=List.of(first,second).stream()
+                .filter(actor->entry.findPrincipal(actor.issuer(),actor.subject())!=null).toList();
+        assertThat(winners).hasSize(1);
+        var winner=winners.getFirst();
+        UUID id=entry.findPrincipal(winner.issuer(),winner.subject()).id();
+        assertThat(invitations.ownBundle(winner,issued.invitationId(),"before-ready").state()).isEqualTo("PENDING");
+        assertThat(mapper.list(id)).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources").query(Long.class).single()).isZero();
+        org.las.log.test.PeopleFixtures.ready(jdbc,id);
+        invitations.activateDeferred(winner,id,"ready-wake");
+        invitations.activateDeferred(winner,id,"repeat-wake");
+        assertThat(invitations.ownBundle(winner,issued.invitationId(),"after-ready").state()).isEqualTo("APPLIED");
+        assertThat(jdbc.sql("SELECT count(*) FROM laslog.invitation_assignment_sources WHERE invitation_id=:invitation AND principal_id=:id")
+                .param("invitation",issued.invitationId()).param("id",id).query(Long.class).single()).isOne();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.visitor_access_assignments").query(Long.class).single()).isOne();
     }
     @Test void scopedFingerprintIsCanonicalAndReplaysNeverReturnSecretOrAcceptConflictingSnapshot(){
