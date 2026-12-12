@@ -17,7 +17,7 @@ sourceSets.test { java.srcDir("src/testSupport/java") }
 spotless {
     isEnforceCheck = false
     java {
-        val sources = fileTree("src") { include("*/java/**/*.java") }
+        val sources = fileTree("src") { include("*/java/**/*.java", "testSupport/*/java/**/*.java") }
         val paths = providers.gradleProperty("laslogFormatFiles").orNull
         if (paths == null) {
             target(sources)
@@ -145,7 +145,7 @@ tasks.register<Test>("verifyHostTool") {
 }
 val compileSsoRuntimeTests = tasks.register<JavaCompile>("compileSsoRuntimeTests") {
     dependsOn(compileSsoRuntime)
-    source("src/ssoRuntimeTest/java", "src/testSupport/java")
+    source("src/ssoRuntimeTest/java", "src/testSupport/java", "src/testSupport/browser/java", "src/testSupport/tls/java")
     classpath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoRuntimeOutput,
         configurations.testCompileClasspath, ssoStarterProbe)
     destinationDirectory = ssoRuntimeTestsOutput
@@ -179,7 +179,7 @@ tasks.register<Test>("verifyGatewayNativeFlow") {
 val gatewayBrowserTestsOutput = layout.buildDirectory.dir("classes/gatewayBrowserTest")
 val compileGatewayBrowserTests = tasks.register<JavaCompile>("compileGatewayBrowserTests") {
     dependsOn(compileSsoRuntime)
-    source("src/gatewayBrowserTest/java")
+    source("src/gatewayBrowserTest/java", "src/testSupport/browser/java")
     classpath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoRuntimeOutput,
         configurations.testCompileClasspath, ssoStarterProbe)
     destinationDirectory = gatewayBrowserTestsOutput
@@ -347,7 +347,7 @@ tasks.register("verifyApplicationDistribution") {
 
 val compileDistributionTests = tasks.register<JavaCompile>("compileDistributionTests") {
     dependsOn(tasks.named("testClasses"))
-    source("src/distributionTest/java")
+    source("src/distributionTest/java", "src/testSupport/tls/java")
     classpath = files(sourceSets.main.get().output, configurations.testCompileClasspath)
     destinationDirectory = layout.buildDirectory.dir("classes/distributionTest")
 }
@@ -365,7 +365,7 @@ tasks.register<Test>("verifyApplicationStartup") {
 
 val compileHumanBrowserTests = tasks.register<JavaCompile>("compileHumanBrowserTests") {
     dependsOn(compileSsoRuntime, tasks.named("testClasses"))
-    source("src/humanBrowserTest/java")
+    source("src/humanBrowserTest/java", "src/testSupport/browser/java")
     classpath = files(sourceSets.main.get().output, ssoAdaptersOutput, ssoRuntimeOutput, configurations.testCompileClasspath, ssoStarterProbe)
     destinationDirectory = layout.buildDirectory.dir("classes/humanBrowserTest")
 }

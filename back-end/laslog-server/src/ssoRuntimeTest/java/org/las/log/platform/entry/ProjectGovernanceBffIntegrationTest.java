@@ -6,8 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,11 +15,7 @@ import org.las.log.LasLogApplication;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.sso.client.LasSsoAuthenticationSuccessHandler;
-import org.las.sso.client.LasSsoClientErrorHandler;
-import org.las.sso.client.LasSsoClientProperties;
-import org.las.sso.client.LasSsoCurrentApplicationLogoutHandler;
-import org.las.sso.client.LasSsoBackChannelSessionStore;
+import org.las.sso.client.IndependentBrowserFixture;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -32,13 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
-import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -46,7 +34,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Public BFF controllers + actual PostgreSQL/custody; synthetic login, not real SSO acceptance. */
-@SpringBootTest(classes={LasLogApplication.class,ProjectGovernanceBffIntegrationTest.QueryFixture.class},properties={
+@SpringBootTest(classes={LasLogApplication.class,ProjectGovernanceBffIntegrationTest.QueryFixture.class,IndependentBrowserFixture.Configuration.class},properties={
         "laslog.gateway.enabled=true","laslog.gateway.active-digest-key-id=gateway-fixture",
         "laslog.gateway.digest-keys.gateway-fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "laslog.gateway.binding.enabled=true",
@@ -62,13 +50,14 @@ import tools.jackson.databind.json.JsonMapper;
         "laslog.bff.authorization-uri=https://auth.example/authorize","laslog.bff.token-uri=https://auth.example/token",
         "laslog.bff.jwk-set-uri=https://auth.example/jwks","laslog.bff.end-session-uri=https://auth.example/logout",
         "laslog.bff.revocation-uri=https://auth.example/revoke","laslog.bff.scopes=openid","laslog.bff.http-timeout=PT2S",
-        "laslog.bff.refresh-before-expiry=PT30S","laslog.bff.logout-state-ttl=PT60S","laslog.bff.worker-interval=PT5M","laslog.bff.worker-batch=2",
+        "laslog.bff.logout-state-ttl=PT60S","laslog.bff.worker-interval=PT5M","laslog.bff.worker-batch=2",
         "laslog.sso-access.enabled=false", // explicit test query Bean below, production needs enabled query configuration
         "laslog.security-state.enabled=true","laslog.security-state.active-key-id=fixture",
         "laslog.security-state.token-keys.fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-        "laslog.sso-session-adapters.enabled=true","laslog.sso-session-adapters.idle-lifetime=PT60S",
-        "laslog.sso-session-adapters.absolute-lifetime=PT180S","laslog.sso-refresh.enabled=true","laslog.sso-refresh.timeout=PT2S",
-        "laslog.sso-backchannel.enabled=true","laslog.sso-backchannel.lease=PT5S","laslog.sso-backchannel.replay-retention=PT180S","laslog.sso-backchannel.sid-retention=PT360S",
+        "laslog.formal-stream.enabled=true","laslog.formal-stream.issuer=https://auth.example","laslog.formal-stream.recipient=entry-fixture",
+        "laslog.formal-stream.baseline-epoch=entry-epoch","laslog.formal-stream.machine-id=governance-stream-fixture",
+        "laslog.formal-stream.machine-secret=governance-stream-fixture-only-secret-0000",
+        "laslog.sso-backchannel.enabled=true","laslog.sso-backchannel.replay-retention=PT180S",
         "laslog.sso-revocation.enabled=true","laslog.sso-revocation.timeout=PT2S","laslog.sso-revocation.lease=PT5S",
         "laslog.sso-revocation.max-attempts=3","laslog.sso-revocation.backoff=PT2S","laslog.sso-revocation.max-backoff=PT8S",
         "laslog.sso-revocation.receipt-retention=PT30S","laslog.sso-revocation.failed-secret-retention=PT10S","laslog.sso-revocation.cleanup-batch=10"})
@@ -86,10 +75,7 @@ class ProjectGovernanceBffIntegrationTest {
     }
 
     @Autowired MockMvc mvc; @Autowired JdbcClient jdbc; @Autowired EntryMapper mapper;
-    @Autowired CustodyAuthorizedClientRepository clients; @Autowired ClientRegistrationRepository registrations;
-    @Autowired EntrySessionGuard guard; @Autowired LasSsoClientProperties sdk;
-    @Autowired LasSsoCurrentApplicationLogoutHandler logout; @Autowired LasSsoBackChannelSessionStore indexes;
-    @Autowired LasSsoClientErrorHandler errors;
+    @Autowired CustodyAuthorizedClientRepository clients; @Autowired IndependentBrowserFixture browser;
     @Autowired org.las.log.identity.session.PasswordEvidenceCustody passwords;
     @Autowired org.las.log.platform.notification.PlatformNotificationService notifications;
     final JsonMapper json=JsonMapper.builder().build();
@@ -296,23 +282,15 @@ class ProjectGovernanceBffIntegrationTest {
     private UUID member(Login login){UUID id=UUID.randomUUID();mapper.ensurePrincipal(new EntryMapper.Principal(id,"https://auth.example",UUID.fromString(login.auth.getName()),false));mapper.insertProfile(id,Instant.now(),true);org.las.log.test.PeopleFixtures.ready(jdbc,id);return id;}
     private UUID createProject(UUID owner){UUID id=UUID.randomUUID();jdbc.sql("INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,:name,'PROJECT_PRIVATE',now(),now())").param("p",id).param("name",owner.equals(ownerId)?"BFF owned governance project":"BFF foreign governance project").update();UUID saved=project;project=id;join(owner);project=saved;jdbc.sql("INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,now())").param("p",id).param("u",owner).update();return id;}
     private void join(UUID principal){jdbc.sql("INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,now())").param("m",UUID.randomUUID()).param("p",project).param("u",principal).update();}
-    private void recent(Login login){var handle=clients.currentLogin(login.auth,login.request);var attempt=passwords.begin(handle,"/workspace");String state=UUID.randomUUID().toString();passwords.bind(handle,attempt.id(),state);passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(login.auth.getName()),"sid-"+login.auth.getName(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));}
+    private void recent(Login login){var handle=clients.currentLogin(login.auth,login.request);var attempt=passwords.begin(handle,"/workspace");String state=UUID.randomUUID().toString();passwords.bind(handle,attempt.id(),state);passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(login.auth.getName()),handle.independent().sid(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));}
     private static void fields(tools.jackson.databind.JsonNode node,String... expected){var names=new java.util.HashSet<String>();node.propertyNames().forEach(names::add);assertThat(names).containsExactlyInAnyOrder(expected);}
     private static void receipt(tools.jackson.databind.JsonNode node){fields(node,"operationId","projectId","action","targetId","outcome","acceptedAt","repeated","notificationStatus");assertThat(node.path("notificationStatus").stringValue()).isEqualTo("INTENT_RECORDED");}
     private String proof(MockHttpSession session)throws Exception{var r=mvc.perform(get("/api/auth/csrf").session(session)).andExpect(status().isOk()).andReturn();return json.readTree(r.getResponse().getContentAsString()).path("token").stringValue();}
     record Login(MockHttpSession session,OAuth2AuthenticationToken auth,MockHttpServletRequest request) { }
     private Login login() throws Exception {
-        var now=Instant.now();UUID subject=UUID.randomUUID();var token=new OidcIdToken("fixture-only-id",now,now.plusSeconds(900),
-                Map.of("iss","https://auth.example","sub",subject.toString(),"sid","sid-"+subject,"aud",List.of("entry-fixture"),"preferred_username","Fixture"));
-        var user=new DefaultOidcUser(Set.of(new OidcUserAuthority(token)),token,"sub");var auth=new OAuth2AuthenticationToken(user,user.getAuthorities(),"las-sso");
-        var session=new MockHttpSession();var request=new MockHttpServletRequest();request.setSession(session);
-        clients.verifiedInitialCheckpoint(request,clients.captureInitialLogin("https://auth.example"));
-        clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("las-sso"),subject.toString(),
-                new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,"fixture-access-"+subject,now,now.plusSeconds(900),Set.of("openid"))),auth,request,new MockHttpServletResponse());
-        var context=org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();context.setAuthentication(auth);
-        session.setAttribute("SPRING_SECURITY_CONTEXT",context);
-        new LasSsoAuthenticationSuccessHandler(sdk,indexes,logout,errors,(req,res,principal)->guard.verify(req,principal)).onAuthenticationSuccess(request,new MockHttpServletResponse(),auth);
-        return new Login(session,auth,request);
+        var request=new MockHttpServletRequest();
+        var auth=browser.login(request,new MockHttpServletResponse(),UUID.randomUUID(),"Fixture");
+        return new Login((MockHttpSession)request.getSession(false),auth,request);
     }
     @TestConfiguration(proxyBeanMethods=false)
     static class QueryFixture {

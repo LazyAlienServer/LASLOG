@@ -2,7 +2,7 @@
 
 [English contract](../../browser-session.md) · [部署与恢复](../../../docs/zh-CN/operations/independent-browser-sessions.md)
 
-C2 改变的是已明确登记的 LASLOG 依赖方（RP）如何认证**已建立的浏览器登录**。默认仍为 `legacy`。独立模式将新 OIDC 登录绑定至已验证的 issuer、recipient、subject、`sid`、epoch、浏览器及 LASLOG 进程代次；初登签名参与声明必须覆盖整个绝对期限。旧 Cookie、仅成功的回调、OAuth 访问／刷新令牌和另一条登录均不能建立、延长或恢复本登录。独立模式下普通已认证使用不依赖 OAuth 凭据刷新；资源型 OAuth 客户端继续遵守各自的令牌政策。
+启用 LASLOG BFF 只使用 C2 独立浏览器会话，不提供会话模式选择。必须配置与发行方、受众匹配的已登记正式流；配置 `legacy` 拒绝启动。C2 将新 OIDC 登录绑定至已验证的 issuer、recipient、subject、`sid`、epoch、浏览器及 LASLOG 进程代次；初登签名参与声明必须覆盖整个绝对期限。旧 Cookie、仅成功的回调、OAuth 访问／刷新令牌和另一条登录均不能建立、延长或恢复本登录。LASLOG 不持有供持续使用的 OAuth 访问／刷新令牌，也不发起刷新，只清理已知的 OAuth 结果。资源型 OAuth 客户端继续遵守各自的令牌政策。
 
 ## 活动和截止
 

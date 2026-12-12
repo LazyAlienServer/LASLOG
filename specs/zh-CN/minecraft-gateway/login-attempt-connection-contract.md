@@ -94,6 +94,8 @@ backend owning20真实HTTP-PG＋2clock，含V37→V38保留无seed／机器归�
 
 保留失败：首轮HTTP-PG因attempt显式INSERT少一个NULL列而11／12红，现24列完整映射；P protocol764因scheduler取消竞争重复记gate callback，fixture加atomic once-claim，不放宽exact-one；RESULT1精确校验后旧非法seq应400而非409，另测合法shape改UUID同key仍409。初packaging错误要求Gson relocation byte完全相同，现显式instruction-signature比较处理Shadow constantpool／ldc改写并有真实runtime验证。既有Hikari-Testcontainer收尾／kapt warning保观察，不过滤／不称生产修复。
 
+以下命令仅用于复现当期历史制品及定制代理，不适用于现行 BFF。现行命令和官方 Velocity 联调入口见[后端指南](../../../back-end/laslog-server/README.md)。
+
 `LASVCPlugin/`先Java25 build当前client，可重跑P；在`LASLOG/back-end/laslog-server/`具Java21／Docker／已审SDK repo及外部Java25 provider路径后：
 
 ```powershell

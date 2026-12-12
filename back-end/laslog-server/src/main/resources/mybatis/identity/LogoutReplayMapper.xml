@@ -5,9 +5,6 @@
         <constructor>
             <arg column="content_digest" javaType="java.lang.String"/>
             <arg column="state" javaType="java.lang.String"/>
-            <arg column="lease_id" javaType="java.util.UUID"/>
-            <arg column="lease_until" javaType="java.time.Instant"/>
-            <arg column="retain_until" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
     <insert id="insert">
@@ -16,20 +13,9 @@
         ON CONFLICT DO NOTHING
     </insert>
     <select id="lock" resultMap="replay" useCache="false" flushCache="true">
-        SELECT content_digest,state,lease_id,lease_until,retain_until FROM laslog.oidc_logout_replay
+        SELECT content_digest,state FROM laslog.oidc_logout_replay
         WHERE issuer=#{issuer} AND registration_id=#{registrationId} AND jti=#{jti} FOR UPDATE
     </select>
-    <update id="claim">
-        UPDATE laslog.oidc_logout_replay SET state='RUNNING',lease_id=#{leaseId},lease_until=#{leaseUntil},
-            retain_until=GREATEST(retain_until,#{retainUntil}),completed_at=NULL
-        WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}
-    </update>
-    <update id="finish">
-        UPDATE laslog.oidc_logout_replay SET state=CASE WHEN #{success} THEN 'SUCCEEDED' ELSE 'READY' END,
-            completed_at=CASE WHEN #{success} THEN #{time} ELSE NULL END,lease_id=NULL,lease_until=NULL
-        WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}
-            AND state='RUNNING' AND lease_id=#{leaseId} AND lease_until &gt; #{time}
-    </update>
     <update id="acceptAtomic">
         UPDATE laslog.oidc_logout_replay SET state='SUCCEEDED',completed_at=#{time},lease_id=NULL,lease_until=NULL
         WHERE issuer=#{key.issuer} AND registration_id=#{key.registrationId} AND jti=#{key.jti}

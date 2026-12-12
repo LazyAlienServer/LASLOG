@@ -1,9 +1,12 @@
 # External configuration template only. Copy to a protected deployment location,
 # review values, then supply through SPRING_CONFIG_ADDITIONAL_LOCATION.
-# No sample issuer/client/secret/key or policy lifetime is supplied.
-# For an enrolled independent LASLOG RP, explicitly choose las.sso.client.session-mode=independent,
-# session-idle-lifetime=P14D and session-absolute-lifetime=P30D under las.sso.client (P90D optional).
-# Match the OP recipient's signed participation coverage; this example does not enable the mode.
+# LASLOG only accepts independent browser sessions. No operator mode switch is needed.
+# Before using the suggested lifetimes, register matching participation coverage at the OP.
+las:
+  sso:
+    client:
+      session-idle-lifetime: ${LASLOG_BFF_IDLE_LIFETIME:P14D}
+      session-absolute-lifetime: ${LASLOG_BFF_ABSOLUTE_LIFETIME:P30D}
 laslog:
   onboarding:
     # Enable only when dedicated service-access query configuration is approved.
@@ -35,18 +38,18 @@ laslog:
     backoff: ${LASLOG_SSO_RECONCILIATION_BACKOFF}
     max-backoff: ${LASLOG_SSO_RECONCILIATION_MAX_BACKOFF}
   formal-stream:
-    # Enable only for an enrolled formal C2 RP alongside explicit independent session mode.
-    enabled: ${LASLOG_FORMAL_STREAM_ENABLED:false}
+    # Required with the BFF. The issuer and recipient must match its OIDC registration.
+    enabled: true
     # Exact trusted HTTPS issuer; operation paths are fixed at that origin and redirects are refused.
-    issuer: ${LASLOG_FORMAL_STREAM_ISSUER:}
+    issuer: ${LASLOG_FORMAL_STREAM_ISSUER}
     # The OP maps the dedicated Basic machine identity to this recipient; the client pins the reply binding.
-    recipient: ${LASLOG_FORMAL_STREAM_RECIPIENT:}
+    recipient: ${LASLOG_FORMAL_STREAM_RECIPIENT}
     # Never reuse browser, service-access, frozen stream, or game credentials.
-    machine-id: ${LASLOG_FORMAL_STREAM_MACHINE_ID:}
-    machine-secret: ${LASLOG_FORMAL_STREAM_MACHINE_SECRET:}
+    machine-id: ${LASLOG_FORMAL_STREAM_MACHINE_ID}
+    machine-secret: ${LASLOG_FORMAL_STREAM_MACHINE_SECRET}
     # Independently verified initial epoch; a fresh scope always starts at zero.
     # An observed different epoch fences the scope; editing this value cannot adopt it.
-    baseline-epoch: ${LASLOG_FORMAL_STREAM_BASELINE_EPOCH:}
+    baseline-epoch: ${LASLOG_FORMAL_STREAM_BASELINE_EPOCH}
     timeout: ${LASLOG_FORMAL_STREAM_TIMEOUT:3s}
     poll-interval: ${LASLOG_FORMAL_STREAM_POLL_INTERVAL:15s}
     page-size: ${LASLOG_FORMAL_STREAM_PAGE_SIZE:64}
@@ -65,7 +68,6 @@ laslog:
     revocation-uri: ${LASLOG_BFF_REVOCATION_URI}
     scopes: ${LASLOG_BFF_SCOPES}
     http-timeout: ${LASLOG_BFF_HTTP_TIMEOUT}
-    refresh-before-expiry: ${LASLOG_BFF_REFRESH_BEFORE_EXPIRY}
     logout-state-ttl: ${LASLOG_BFF_LOGOUT_STATE_TTL}
     worker-interval: ${LASLOG_BFF_WORKER_INTERVAL}
     worker-batch: ${LASLOG_BFF_WORKER_BATCH}
@@ -80,18 +82,9 @@ laslog:
     token-keys:
       current: ${LASLOG_CUSTODY_CURRENT_KEY}
       # Add retained old key entries externally; active-key-id must match a key.
-  sso-session-adapters:
-    enabled: true
-    idle-lifetime: ${LASLOG_BFF_IDLE_LIFETIME}
-    absolute-lifetime: ${LASLOG_BFF_ABSOLUTE_LIFETIME}
-  sso-refresh:
-    enabled: true
-    timeout: ${LASLOG_BFF_HTTP_TIMEOUT}
   sso-backchannel:
     enabled: true
-    lease: ${LASLOG_BACKCHANNEL_LEASE}
     replay-retention: ${LASLOG_BACKCHANNEL_REPLAY_RETENTION}
-    sid-retention: ${LASLOG_BACKCHANNEL_SID_RETENTION}
   sso-revocation:
     enabled: true
     timeout: ${LASLOG_REVOCATION_HTTP_TIMEOUT}

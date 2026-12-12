@@ -5,11 +5,11 @@
 
 ## 背景
 
-V1需要领域文件路由、共享布局、清晰会话导航，用户选择Nuxt路由中间件。既定模型由Spring机密BFF保管凭据/OAuth Token/近期密码证据，静态客户端适合这些工作流。
+V1 需要领域文件路由、共享布局和清晰的会话导航，采用 Nuxt 路由中间件。身份协议和近期密码证据由 Spring 机密 BFF 处理，静态客户端不处理 OAuth 凭据。
 
 ## 决定
 
-新建Nuxt/Vue/TypeScript `front-end/`，`ssr:false`/静态生成。命名中间件检查会话/导航及阻断依赖故障，只负责展示，不负责业务授权。Spring拥有OIDC、HttpSession/Token保管、CSRF、退出、逐请求领域门槛。
+采用 Nuxt／Vue／TypeScript `front-end/`，`ssr:false` 静态生成。命名中间件检查会话和导航，遇到依赖故障时阻断，不负责业务授权。Spring 处理 OIDC、浏览器会话、CSRF、退出和逐请求领域门槛。开启 BFF 固定使用 [C2 独立会话及正式撤销流](../web-security/independent-browser-session-contract.md)；已知 OAuth 结果仅由服务端清理，不形成持续令牌托管。
 
 保留API/协议path及中间授权重定向，只保留已验本会话展示；Token/fixture/`businessPermissions`不授成员/权限，不恢复归档auth/proxy。固定依赖/lock，验证兼容Node/actual proxy/生成静态。本地HTTP独立于HTTPS Cookie/独立登记/真实OIDC，批准地址后续确定。
 

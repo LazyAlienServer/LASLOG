@@ -16,7 +16,7 @@
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
-**构建后仍需配置。** 浏览器登录、平台入站和网关需要分别启用。缺少必需的数据库参数、专用 SSO 客户端、托管密钥或所选功能依赖的台账等配置时，应用拒绝启动。请按[运行手册](../../docs/zh-CN/operations/runbook.md)核对 HTTPS 来源和回调。启用 BFF 并不会自动切换到 [C2 独立登录](../../docs/zh-CN/operations/independent-browser-sessions.md)。
+**构建后仍需配置。** 浏览器登录、平台入站和网关需要分别启用。启用 BFF 固定使用 [C2 独立登录](../../docs/zh-CN/operations/independent-browser-sessions.md)，不填写会话模式。需要专用 SSO 客户端、与该发行方和客户端匹配的正式撤销流及独立机器凭据，并保留安全状态密钥、后通道退出和已知令牌撤销配置。缺少必需配置、正式流错配或配置 `legacy` 都会使应用拒绝启动。请按[运行手册](../../docs/zh-CN/operations/runbook.md)核对 HTTPS 来源和回调。
 
 ## 获取固定 SDK
 
@@ -65,7 +65,7 @@ java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-loc
 
 标准 `build`／`check` 包含 `verifySsoSessionAdapters`、`verifySsoBffRuntime`、`verifyHostTool`、`verifyApplicationDistribution` 和 `verifyApplicationStartup`。启动验收必须使用 Docker（不使用 `disabledWithoutDocker`）：它以一次性 PostgreSQL、独立删除抑制和外部夹具配置运行实际可执行应用及无构建开关的 `bootRun`，验证匿名身份、受保护资源拒绝访问和缺少输入时失败，然后停止子进程。它不证明浏览器、静态部署、`Origin`、真实 SSO 或原生流程通过验收。产物检查覆盖入口点、应用中 SDK／OAuth2／BFF 的收录与主机工具的隔离，并确认测试和探针不被打包。依赖具体环境的原生和浏览器测试套件仍须显式执行，不能由这些验收推定通过。
 
-数据库测试启动自己的 PostgreSQL Testcontainer，不使用 Compose。该测试使用 `disabledWithoutDocker`：在声称启动或迁移已经验证前，应查看跳过数量并在有 Docker 的环境中重跑。不得用 H2 或共享开发数据库替代。MVC 切片测试无需 Docker，可验证失败时默认拒绝的安全行为。
+数据库测试启动自己的 PostgreSQL Testcontainer，不使用 Compose。该测试使用 `disabledWithoutDocker`：在声称启动或迁移已经验证前，应查看跳过数量并在有 Docker 的环境中重跑。不得用 H2 或共享开发数据库替代。MVC 切片测试无需 Docker，可验证失败时默认拒绝的安全行为。改动 C2 启动或浏览器会话时，从[开发指南](../../docs/zh-CN/development/README.md#选择回归测试)运行定向回归，另按[C2 部署闸门](../../docs/zh-CN/operations/independent-browser-sessions.md#4-开放前验证)验证已登记的隔离环境。旧 HTTP OP 的匿名探测不能替代 C2 验收。
 
 依赖已锁定。确需更新时，用 `.\gradlew.bat dependencies --write-locks` 重新生成锁文件并检查差异。仓库声明置于 `settings.gradle.kts`，版本置于 `gradle/libs.versions.toml`。版本化 SQL 由 Flyway 管理，ORM 不会自动更新架构。
 

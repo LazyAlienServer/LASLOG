@@ -11,7 +11,7 @@
 3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
 4. 检查 `/actuator/health/liveness` 和 `/actuator/health/readiness`，仅这两个健康探针公开。就绪包含数据库及所需私有存储检查，不证明宿主机 UTC 可信、备份最新性、适用提供者、容量或放行。在获准身份验证前先检查匿名会话传输及保护路径拒绝。
 5. 单实例 LASLOG 启动前，独立确认宿主机已通过 NTP 与经审定的时间源同步，并分别核对数据库、SSO 和网关所在主机。用进程外监控告警同步丢失或陈旧、偏差过大及大幅跳调，指定阈值和值班收件人；确认故障主机失联时告警仍能送达，参见[监控和告警指南](monitoring.md)与 [`deploy/monitoring/`](../../../deploy/monitoring/)。LASLOG 不做时钟采样、不锁住就绪，也不自动重启。
-6. 选择独立浏览器模式时，按 [C2 部署与恢复](independent-browser-sessions.md)核对配对版本、受众登记、正式流、两项期限及回退边界；不能从样例推定部署值。
+6. 开启 BFF 即启用 C2 独立会话，没有会话模式开关。按 [C2 部署与恢复](independent-browser-sessions.md)核对配对版本、受众登记、正式流、两项期限及回退边界。缺少正式流、发行方或受众不匹配，或仍配置 `legacy`，都会拒绝启动；不能从样例推定部署值。
 
 **失败时：** 配置、身份有误或无法分清信任边界时停住。不要替换成旧环境、关闭就绪检查或扩大应用台账权限。
 
@@ -19,7 +19,10 @@
 
 1. 从 SSO 所属方取得批准的专用 FIRST_PARTY 注册。使用 code/PKCE S256、`openid profile`、LASLOG 资源受众和服务端 `client_secret_basic`；源码外保管密钥、会话托管密钥及证书。真实 issuer、用户、服务器和可测试操作另行授权。
 2. 登记实际 HTTPS 来源的 `/login/oauth2/code/las-sso` 与 `/logged-out`。将签名的 `/internal/oidc/backchannel-logout` 路由到已批准可达地址。在同一浏览器来源下操作，保留 OIDC 和 `/api/v1` 路径，不能走 SPA 兜底。裸前端开发来源不是安全 OIDC 入口。
-3. 隔离环境如适用，可用仓内[本地 HTTPS 工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[SSO](../../../tools/gateway/check-local-sso.mjs)与[工作台](../../../tools/gateway/check-local-workspace.mjs)检查仅对已准备且获准的实例运行。初始业务管理员应走[宿主确认治理](../administration/platform-governance.md)，不能从 SSO 声明直接获得或靠植入用户。
+3. 即使仅用于本地联调，也要使用已登记、可通过 HTTPS 访问的 C2 OP。按 [BFF 模板](../../../back-end/laslog-server/config/bff.yml.example)提供受保护的外部配置；正式流输入须由登记方提供，不能用旧 OAuth 凭据充当机器凭据，也不能猜测 `epoch`。
+4. 可用仓内[本地 HTTPS 边缘工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[匿名工作台探测](../../../tools/gateway/check-local-workspace.mjs)仅适用于其固定回环地址上的获准实例，不能验证正式流或真人登录。初始业务管理员应走[宿主确认治理](../administration/platform-governance.md)，不能从 SSO 声明直接获得或靠植入用户。
+
+[旧配置生成器](../../../tools/gateway/prepare-local-sso.py)、[旧启动器](../../../tools/gateway/start-local-services.py)和[固定 HTTP OP 探测](../../../tools/gateway/check-local-sso.mjs)只兼容旧版回环 HTTP OP 与 C2 之前的 LASLOG，不能用于新版验收。前两个工具要求 `--legacy-op`，使用后端私有目录 `build/local-sso-legacy/`，仅供获准的隔离旧版复现。保留已有私有配置，不要把旧工具生成的文件复制给当前应用。
 
 LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecraft 确认链接沿用此值，不需另设绑定来源。Velocity 仍在自己的 `gateway.properties` 设置 `confirmation-origin`，以独立校验链接。
 
@@ -27,10 +30,10 @@ LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecr
 
 ## 显式在开发会话启用限定范围 END
 
-生产及未配置时仍默认关闭。仅为选定的开发会话，在工作区根的 PowerShell 中执行：
+生产及未配置时仍默认关闭。仅为选定的开发会话，在 LASLOG 仓库根的 PowerShell 中执行：
 
 ~~~powershell
-& .\LASLOG\back-end\laslog-server\config\gateway-development.ps1
+& .\back-end\laslog-server\config\gateway-development.ps1
 ~~~
 
 [开发脚本](../../../back-end/laslog-server/config/gateway-development.ps1)不会启动进程。它仅在变量未设置时给后端 `LASLOG_GATEWAY_SCOPED_END_ENABLED` 和插件 `LASLOG_SCOPED_END_ENABLED` 设置默认值；可在调用前分别将任一设置为 `false`。把两个已配置的开发进程都作为同一 Shell 的子进程启动。后端还需参照[网关执行样例](../../../back-end/laslog-server/config/gateway-execution.yml.example)审查外置 YAML，由正常 Spring 配置导入或 `--spring.config.additional-location` 加载。插件仍需要自身已审配置、网关凭据和匹配提供者。它不设置来源上报、代理或全局执行默认值，也不启用生产环境。
@@ -39,7 +42,7 @@ LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecr
 
 ## 启用 Minecraft 活动统计
 
-统计默认关闭。使用 [0.1.0-c2.4 配对制品](../../releases/0.1.0-c2.4.md)，先停旧写入者，再迁移 LASLOG 至 V88。只在已启用网关、连接上报、绑定和直接准入的获批环境设置 `laslog.activity.enabled=true`；浏览器查询另需 BFF 和平台入站。插件使用同一网关凭据和服务端给出的心跳间隔，无独立配置。修改 `laslog.activity.heartbeat-seconds`（默认 60，30–60 整秒）或 `laslog.activity.sample-minutes`（默认 5，允许 1、5、10、15）后重启；历史不重算。
+统计默认关闭。使用当前应用并按 [0.1.0-c2.4 发布记录](../../releases/0.1.0-c2.4.md)核对配套插件与迁移基线，先停旧写入者，再迁移 LASLOG 至 V88。只在已启用网关、连接上报、绑定和直接准入的获批环境设置 `laslog.activity.enabled=true`；浏览器查询另需 C2 BFF 和平台入站。插件使用同一网关凭据和服务端给出的心跳间隔，无独立配置。修改 `laslog.activity.heartbeat-seconds`（默认 60，30–60 整秒）或 `laslog.activity.sample-minutes`（默认 5，允许 1、5、10、15）后重启；历史不重算。
 
 排查先区分未启用、网关缺观测及浏览器资格不可用。超过三倍心跳间隔就不能再显示为当前完整观测，恢复不补记断点。OP 暂时不可用时，仍有效的 C2 独立登录可按当前本地权限读取统计，不能据此放行新游戏连接。停采时关闭 `laslog.activity.enabled` 后重启，不回滚安全状态。参见[活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md)。
 

@@ -32,7 +32,7 @@
 
 ## 3. API 与网页
 
-沿用显式 onboarding=true、enabled opt-in BFF、匹配 issuer/query 及外部 keys；默认关闭。业务 JSON `{requestId,data}`、safe errors/no-store；POST 精确 Origin/session CSRF，未知字段拒绝。
+浏览器入口须显式启用入站及 [C2 BFF](../web-security/bff-runtime-contract.md)，提供匹配的正式流、发行方对应的资格查询和外部密钥；默认关闭。业务 JSON 为 `{requestId,data}`，错误安全且不缓存；POST 检查精确 Origin 和本会话 CSRF，拒绝未知字段。
 
 | 方法/路径 | 输入/结果 |
 | --- | --- |

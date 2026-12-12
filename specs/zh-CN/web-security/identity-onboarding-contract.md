@@ -7,7 +7,7 @@
 | 问题 | 判断依据 | 不能据此推断 |
 | --- | --- | --- |
 | 这是哪个账号？ | BFF 验证 OIDC 签名、发行方、受众、时间、state、nonce 和 PKCE。稳定身份是 `(issuer, sub)`。 | 用户名、QQ、Minecraft UUID 或请求正文不能代替主体。 |
-| 账号能否使用 LASLOG？ | 初登及要求当前资格的操作，核对 SSO 权威状态。独立模式下普通操作按已提交的本地状态判断。 | 有访问令牌不表示资格有效；身份服务不可用不等于账号已被拒绝。 |
+| 账号能否使用 LASLOG？ | 初登及要求当前资格的操作保留对应权威检查；C2 普通操作按有效登录及已提交的本地状态判断。 | 有访问令牌不表示资格有效；身份服务不可用不等于账号已被拒绝。 |
 | 这个人是否已加入？ | 看 LASLOG 的成员或访客关系，并另查资料是否已初始化。 | SSO 回调不创建成员、分配角色、兑换邀请或绑定游戏身份。 |
 | 本次操作是否允许？ | 资源所属服务在当前事务内核对角色、作用域、限制、版本和截止时间。 | 页面可见、过去的授权解释和密码验证都不是一次可复用的许可。 |
 
@@ -15,8 +15,7 @@
 
 ## 账号状态何时需要重新核对？
 
-- **旧模式：**受保护操作使用仍有效的 SSO 资格观测。
-- **独立模式：**[按操作分类](independent-browser-session-contract.md#状态撤销与权限)。例如，普通本人资料或社区读取不因 SSO 暂时失联而一律失败；邀请兑换、管理权限变更及依赖平台继承权的操作仍须核对当前资格。已知限制不能因断连被忽略。
+- **C2 浏览器登录：**[按操作分类](independent-browser-session-contract.md#状态撤销与权限)。例如，普通本人资料或社区读取不因 SSO 暂时失联而一律失败；邀请兑换、管理权限变更及依赖平台继承权的操作仍须核对当前资格。已知限制不能因断连被忽略。
 - **游戏连接：**浏览器状态不证明游戏准入。新入服与转服逐目标检查；[失联时已有连接](../adr/0037-preserve-established-gameplay-during-laslog-outages.md)和新请求分别处理。
 
 资格查询使用独立机密客户端，调用 `GET /internal/v1/principals/{subject}/service-access`，不使用用户访问令牌。响应禁止缓存，核对 `issuer`、`subject`、`decision`、`reason`、`stateEpoch`、`stateVersion` 和 `changedAt`。未知主体是明确拒绝（`PRINCIPAL_NOT_FOUND`、版本 0），不是永久删除证据。未知格式、凭据错误或无法完成必需核验时，返回 `503 SSO_STATE_UNAVAILABLE`。
@@ -34,4 +33,4 @@
 
 [近期密码证据](password-evidence-contract.md)只属于发起验证的本地登录，自 SSO 实际验证密码起最多 15 分钟。不得按用户名或主体跨浏览器复用。初始化与恢复还需要[主机确认](../platform/host-recovery-contract.md)，不增加 MFA 要求，不自动重放原命令。
 
-[重启后重新登录](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)适用于两种模式。普通退出、精确会话撤销、账号限制和 SSO 全局退出各自有独立范围，详见[会话与撤销](security-state-contract.md)。
+[重启后须重新登录](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)。普通退出、精确会话撤销、账号限制和 SSO 全局退出各自有独立范围，详见[会话与撤销](security-state-contract.md)。

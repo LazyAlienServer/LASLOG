@@ -1,8 +1,8 @@
 # C2 independent browser sessions
 
-[中文契约](zh-CN/web-security/independent-browser-session-contract.md) · [Deployment and recovery](../docs/operations/independent-browser-sessions.md)
+[中文契约](zh-CN/web-security/independent-browser-session-contract.md) · [Deployment and recovery](../docs/operations/independent-browser-sessions.md) · [Business permission matrix (Chinese)](zh-CN/platform/permission-matrix.md)
 
-C2 changes how an explicitly enrolled LASLOG relying party (RP) authenticates an **existing browser login**. The default remains `legacy`. The independent mode binds a new OIDC login to verified issuer, recipient, subject, `sid`, epoch, browser and LASLOG process generation. The initial signed participation must cover the login's full absolute lifetime. An old cookie, a successful callback alone, an OAuth access/refresh token or another login cannot establish, extend or restore this login. Ordinary authenticated use in independent mode does not depend on refreshing OAuth credentials. Resource-oriented OAuth clients keep their own token requirements.
+An enabled LASLOG BFF uses C2 independent browser sessions only. There is no session-mode setting for operators: the matching enrolled formal stream is required, and a `legacy` setting prevents startup. C2 binds a new OIDC login to the verified issuer, recipient, subject, `sid`, epoch, browser and LASLOG process generation. The initial signed participation must cover the login's full absolute lifetime. An old cookie, a successful callback alone, an OAuth access or refresh token or another login cannot establish, extend or restore this login. LASLOG does not retain those OAuth credentials for continued use or refresh them; it only cleans up known OAuth results. Resource-oriented OAuth clients keep their own token requirements.
 
 ## Activity and deadlines
 

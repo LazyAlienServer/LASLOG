@@ -1,10 +1,11 @@
-"""Prepare private,ignored local LASLOG configuration for a separately registered real SSO client.
+"""Historical helper for the legacy loopback HTTP OP and pre-C2 LASLOG only.
 
-Does not modify or start SSO,create identities or grant LASLOG business authority.
+Cannot provision C2. Does not modify or start SSO, create identities, or grant business authority.
 """
 import argparse
 import base64
 import json
+import os
 import pathlib
 import secrets
 import subprocess
@@ -15,7 +16,12 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = ROOT / 'back-end/laslog-server'
-FOLDER = BACKEND / 'build/local-sso'
+FOLDER = BACKEND / 'build/local-sso-legacy'
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def check_client():
@@ -23,20 +29,22 @@ def check_client():
                       if line and not line.startswith('#'))
     client = properties['laslog.bff.client-id']
     secret = properties['laslog.bff.client-secret']
-    if 'REPLACE_WITH_' in client or 'REPLACE_WITH_' in secret:
-        raise RuntimeError('Fill the dedicated local SSO client credentials first')
+    if not client.strip() or not secret.strip() or 'REPLACE_WITH_' in client or 'REPLACE_WITH_' in secret:
+        raise RuntimeError('Fill the dedicated legacy local SSO client credentials first')
     basic = base64.b64encode((client + ':' + secret).encode()).decode()
     request = urllib.request.Request('http://127.0.0.1:9000/internal/v1/principals/' + str(uuid.uuid4()) + '/service-access',
                                      headers={'Authorization': 'Basic ' + basic, 'Accept': 'application/json'})
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with opener.open(request, timeout=5) as response:
             result = json.load(response)
-            assert response.status == 200 and result['issuer'] == 'http://127.0.0.1:9000'
-            assert result['decision'] == 'DENIED' and result['reason'] == 'PRINCIPAL_NOT_FOUND'
-            print(json.dumps(dict(clientId=client, authenticatedServiceAccess=True, status=200), indent=2))
+            if (response.status != 200 or result.get('issuer') != 'http://127.0.0.1:9000'
+                    or result.get('decision') != 'DENIED' or result.get('reason') != 'PRINCIPAL_NOT_FOUND'):
+                raise SystemExit('Legacy service-access response did not match the expected denial')
+            print(json.dumps(dict(authenticatedServiceAccess=True, status=200), indent=2))
     except urllib.error.HTTPError as error:
-        print(json.dumps(dict(clientId=client, authenticatedServiceAccess=False, status=error.code), indent=2))
-        raise SystemExit(1)
+        print(json.dumps(dict(authenticatedServiceAccess=False, status=error.code), indent=2))
+        raise SystemExit(1) from None
 
 
 def enable_business():
@@ -130,7 +138,8 @@ laslog.sso-reconciliation.max-active=100
 laslog.sso-reconciliation.max-known=1000
 '''
     config.write_text(text, encoding='utf-8')
-    host = f'''spring.config.import=file:./build/local-sso/sso-client.properties
+    host = f'''# Historical pre-C2 LASLOG only. Do not import into current LASLOG.
+spring.config.import=file:./build/local-sso-legacy/sso-client.properties
 spring.datasource.url=jdbc:postgresql://127.0.0.1:54330/laslog
 spring.datasource.username=laslog
 spring.datasource.password=local-only-laslog
@@ -146,7 +155,7 @@ laslog.security-state.active-key-id=local
 laslog.security-state.token-keys.local={keys['custody']}
 '''
     (FOLDER / 'host-tool.properties').write_text(host, encoding='utf-8')
-    print(json.dumps(dict(businessConfigurationReady=True, suppressionDatabase=database,
+    print(json.dumps(dict(legacyBusinessConfigurationReady=True, suppressionDatabase=database,
                           noBusinessAuthorityCreated=True, hostConfirmationStillRequired=True), indent=2))
 
 
@@ -170,14 +179,15 @@ def main(java_home):
         result = subprocess.run([str(java_home / 'bin/keytool.exe'), '-genkeypair', '-alias', 'laslog-local',
                                  '-keyalg', 'RSA', '-keysize', '2048', '-validity', '30', '-dname', 'CN=127.0.0.1',
                                  '-ext', 'SAN=IP:127.0.0.1,DNS:localhost', '-storetype', 'PKCS12',
-                                 '-keystore', str(pfx), '-storepass', keys['tlsPassword']], capture_output=True)
+                                 '-keystore', str(pfx), '-storepass:env', 'LASLOG_LOCAL_EDGE_STOREPASS'],
+                                env={**os.environ, 'LASLOG_LOCAL_EDGE_STOREPASS': keys['tlsPassword']}, capture_output=True)
         if result.returncode:
             raise RuntimeError('Local HTTPS certificate generation failed')
     (FOLDER / 'edge.json').write_text(json.dumps(dict(origin='https://127.0.0.1:3443', backend='http://127.0.0.1:8090',
         staticRoot=str(ROOT / 'front-end/.output/public'), pfx=str(pfx), passphrase=keys['tlsPassword']), indent=2) + '\n', encoding='utf-8')
-    config = f'''# Local verification configuration only. Real SSO;no fixture identities or grants.
+    config = f'''# Historical pre-C2 LASLOG and loopback HTTP OP only. Not a current BFF configuration.
 # The local HTTPS edge is loopback-bound and overwrites forwarding metadata.
-spring.config.import=file:./build/local-sso/sso-client.properties
+spring.config.import=file:./build/local-sso-legacy/sso-client.properties
 spring.datasource.url=jdbc:postgresql://127.0.0.1:54330/laslog
 spring.datasource.username=laslog
 spring.datasource.password=local-only-laslog
@@ -234,8 +244,10 @@ laslog.sso-access.enabled=false
     application = FOLDER / 'application.properties'
     if not application.exists():
         application.write_text(config, encoding='utf-8')
-    (FOLDER / 'SSO-CLIENT-REGISTRATION.md').write_text('''# LASLOG dedicated local SSO registration
+    (FOLDER / 'SSO-CLIENT-REGISTRATION.md').write_text('''# Historical LASLOG local SSO registration
 
+For pre-C2 LASLOG and the legacy loopback HTTP OP only. Do not import these files
+into current LASLOG or treat this registration as a formal stream enrollment.
 Use the running SSO admin UI at http://127.0.0.1:9000/admin/clients.
 Do not reuse the historical sample8088 client or put secrets in chat/source.
 
@@ -257,20 +269,22 @@ The self-signed HTTPS certificate is local development only;visit and trust/acce
 in the testing browser before initiating OIDC. Do not change the SSO hostname mid-flow.
 ''', encoding='utf-8')
     print(json.dumps(dict(folder=str(FOLDER), credentials=str(credentials), origin='https://127.0.0.1:3443',
-                          readyForClientInput=True), indent=2))
+                          legacyClientInputRequired=True), indent=2))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--java-home', type=pathlib.Path)
-    parser.add_argument('--check-client', action='store_true')
-    parser.add_argument('--enable-business', action='store_true')
+    parser.add_argument('--legacy-op', action='store_true', help='Acknowledge this is a pre-C2 LASLOG and legacy OP setup')
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--java-home', type=pathlib.Path)
+    action.add_argument('--check-client', action='store_true')
+    action.add_argument('--enable-business', action='store_true')
     args = parser.parse_args()
+    if not args.legacy_op:
+        parser.error('Historical pre-C2 only: use --legacy-op for the legacy loopback OP; use the current deployment guide for C2')
     if args.enable_business:
         enable_business()
     elif args.check_client:
         check_client()
-    elif args.java_home is None:
-        parser.error('--java-home is required for preparation')
     else:
         main(args.java_home)

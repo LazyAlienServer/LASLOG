@@ -12,11 +12,10 @@ import org.las.log.LasLogApplication;
 import org.las.log.gateway.GatewayCredentials;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
-import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.deletion.IndependentLedgerFixture;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
-import org.las.sso.client.*;
+import org.las.sso.client.IndependentBrowserFixture;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -26,13 +25,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.*;
@@ -45,7 +37,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Actual socket HTTP/PG/BFF custody. Synthetic identities only; no browser/static/real SSO claim. */
-@SpringBootTest(classes={LasLogApplication.class,ProjectProfileHttpIntegrationTest.Fixture.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(classes={LasLogApplication.class,ProjectProfileHttpIntegrationTest.Fixture.class,IndependentBrowserFixture.Configuration.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations="file:src/humanBrowserTest/resources/human-browser.properties")
 @Testcontainers
 class ProjectProfileHttpIntegrationTest {
@@ -63,7 +55,7 @@ class ProjectProfileHttpIntegrationTest {
     static class Fixture {
         @Bean SsoAccessProperties profileQueryPolicy(){return new SsoAccessProperties(true,ISSUER,URI.create(ISSUER),"profile-http-fixture","fixture-secret",Duration.ofSeconds(2));}
         @Bean SsoAccessObservationService profileAccess(JdbcSsoAccessObservationRepository repository,TimeAuthority time){
-            var state=new SsoAccessState("profile-http",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,1,time.instant());
+            var state=new SsoAccessState("human-browser",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,1,time.instant());
             return new SsoAccessObservationService(subject->state,repository,ISSUER,time,null);
         }
         @Bean @Order(-200) SecurityFilterChain profileIdentityChain(HttpSecurity http)throws Exception {
@@ -76,8 +68,7 @@ class ProjectProfileHttpIntegrationTest {
         final Map<String,UUID> principals=Map.of("owner",UUID.randomUUID(),"delegate",UUID.randomUUID(),"visitor",UUID.randomUUID(),"platform",UUID.randomUUID(),"wire",UUID.randomUUID());
         final Map<String,UUID> subjects=Map.of("owner",UUID.randomUUID(),"delegate",UUID.randomUUID(),"visitor",UUID.randomUUID(),"platform",UUID.randomUUID(),"wire",UUID.randomUUID());
         @Autowired EntryMapper entry;@Autowired JdbcClient jdbc;@Autowired PlatformTransactionManager transactions;@Autowired TimeAuthority time;
-        @Autowired CustodyAuthorizedClientRepository clients;@Autowired ClientRegistrationRepository registrations;@Autowired EntrySessionGuard guard;
-        @Autowired LasSsoClientProperties sdk;@Autowired LasSsoBackChannelSessionStore indexes;@Autowired LasSsoCurrentApplicationLogoutHandler logout;@Autowired LasSsoClientErrorHandler errors;
+        @Autowired IndependentBrowserFixture browser;
         private boolean seeded;
         synchronized void seed(){if(seeded)return;new TransactionTemplate(transactions).executeWithoutResult(status->{
             if(!entry.exclusiveGate())throw new IllegalStateException("Fixture gate absent");
@@ -92,13 +83,7 @@ class ProjectProfileHttpIntegrationTest {
         static void required(int count){if(count!=1)throw new IllegalStateException("Required identity fixture row absent");}
         @PostMapping("/__fixture/profile-http/login/{actor}") ResponseEntity<?> login(@PathVariable String actor,HttpServletRequest request,HttpServletResponse response)throws Exception {
             if(!"127.0.0.1".equals(request.getRemoteAddr()) || !Collections.list(request.getHeaders("X-Profile-Fixture")).equals(List.of(KEY)) || !ORIGIN.equals(request.getHeader("Origin")) || !subjects.containsKey(actor))return ResponseEntity.status(403).build();
-            UUID subject=subjects.get(actor);Instant now=time.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);String sid="profile-http-"+UUID.randomUUID();
-            request.getSession(true);clients.verifiedInitialCheckpoint(request,clients.captureInitialLogin(ISSUER));
-            var token=new OidcIdToken("fixture-only-id",now,now.plusSeconds(3600),Map.of("iss",ISSUER,"sub",subject.toString(),"sid",sid,"aud",List.of("human-browser-fixture")));
-            var user=new DefaultOidcUser(Set.of(new OidcUserAuthority(token)),token,"sub");var auth=new OAuth2AuthenticationToken(user,user.getAuthorities(),"las-sso");
-            clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("las-sso"),subject.toString(),new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,"fixture-access-"+UUID.randomUUID(),now,now.plusSeconds(3600),Set.of("openid"))),auth,request,response);
-            var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(auth);SecurityContextHolder.setContext(context);new HttpSessionSecurityContextRepository().saveContext(context,request,response);
-            new LasSsoAuthenticationSuccessHandler(sdk,indexes,logout,errors,(req,res,verified)->guard.verify(req,verified)).onAuthenticationSuccess(request,response,auth);
+            browser.login(request,response,subjects.get(actor),"Profile fixture "+actor);
             return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(Map.of("current",true,"principalId",principals.get(actor)));
         }
     }

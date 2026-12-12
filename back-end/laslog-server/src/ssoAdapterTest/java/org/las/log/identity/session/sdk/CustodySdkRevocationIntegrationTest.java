@@ -24,6 +24,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.las.log.LasLogApplication;
+import org.las.log.identity.session.LocalLoginHandle;
 import org.las.log.identity.session.SecurityStateProperties;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
@@ -33,33 +34,19 @@ import org.las.log.identity.session.TokenRevocationCustody;
 import org.las.log.identity.session.TokenRevocationCustody.Outcome;
 import org.las.log.identity.session.infrastructure.persistence.RevocationTaskMapper;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
-import org.las.sso.client.LasSsoClientAutoConfiguration;
-import org.las.sso.client.LasSsoCurrentApplicationLogoutHandler;
 import org.las.sso.client.LasSsoRevocationTaskSink;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.ApplicationContext;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.OAuth2RefreshToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
-import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -67,8 +54,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Local HTTP+PG only: never connects to the supplied deployed SSO. */
 @SpringBootTest(classes={LasLogApplication.class,CustodySdkRevocationIntegrationTest.Fixture.class},properties={
-        "laslog.sso-session-adapters.enabled=true","laslog.sso-session-adapters.idle-lifetime=PT60S",
-        "laslog.sso-session-adapters.absolute-lifetime=PT180S","laslog.sso-revocation.enabled=true",
+        "laslog.sso-revocation.enabled=true",
         "laslog.sso-revocation.timeout=PT1S","laslog.sso-revocation.lease=PT5S","laslog.sso-revocation.max-attempts=3",
         "laslog.sso-revocation.backoff=PT2S","laslog.sso-revocation.max-backoff=PT8S",
         "laslog.sso-revocation.receipt-retention=PT30S","laslog.sso-revocation.failed-secret-retention=PT10S",
@@ -77,16 +63,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class CustodySdkRevocationIntegrationTest {
     @Container @ServiceConnection static final PostgreSQLContainer<?> POSTGRES=new PostgreSQLContainer<>("postgres:18.4-alpine");
-    @Autowired ApplicationContext context;
+
     @Autowired JdbcClient jdbc;
     @Autowired TokenRevocationCustody tasks;
     @Autowired SessionTokenCustody sessions;
-    @Autowired CustodyAuthorizedClientRepository clients;
     @Autowired LasSsoRevocationTaskSink sink;
-    @Autowired LasSsoCurrentApplicationLogoutHandler logout;
     @Autowired CustodyRevocationWorker worker;
     @Autowired RevocationTaskMapper mapper;
-    @Autowired SessionCustodyMapper sessionsMapper;
     @Autowired PlatformTransactionManager transactions;
     @Autowired MutableClock clock;
     @Autowired Registrations registrations;
@@ -101,7 +84,6 @@ class CustodySdkRevocationIntegrationTest {
     private final TokenSnapshotCipher cipher=new TokenSnapshotCipher("fixture",Map.of("fixture",new byte[32]));
     @FunctionalInterface interface Endpoint {void respond(HttpExchange exchange)throws Exception;}
     @BeforeEach void reset()throws Exception{
-        SecurityContextHolder.clearContext();
         jdbc.sql("TRUNCATE laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_logout_replay,"
                 +"laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,"
                 +"laslog.session_authorized_clients,laslog.local_login_sessions").update();
@@ -117,12 +99,13 @@ class CustodySdkRevocationIntegrationTest {
     }
     @AfterEach void stop(){
         if(server!=null)server.stop(0);if(httpExecutor!=null)httpExecutor.shutdownNow();
-        assertThat(remoteFailure.get()).isNull();SecurityContextHolder.clearContext();
+        assertThat(remoteFailure.get()).isNull();
     }
-    @Test void actualSdkSinkAndAtomicLogoutImportDeduplicateAndAcknowledgeWithoutSecrets() {
-        assertThat(context.getBeansOfType(LasSsoRevocationTaskSink.class)).hasSize(1);assertThat(sink).isInstanceOf(CustodyRevocationTaskSink.class);
-        var local=login("logout",true);logout.logout(local.request,new MockHttpServletResponse(),local.auth);
-        assertThat(local.session.isInvalid()).isTrue();assertThat(count("token_revocation_tasks")).isOne();
+    @Test void sdkTaskAndHistoricalSourceDeduplicateAndAcknowledgeWithoutSecrets() {
+
+        sessions.end(historicalClient("logout",true));
+        submit("logout-refresh-secret");
+        assertThat(count("token_revocation_tasks")).isOne();
         assertThat(count("token_revocation_jobs")).isOne();
         endpoint.set(exchange->{
             assertThat(jdbc.sql("SELECT state FROM laslog.token_revocation_tasks").query(String.class).single()).isEqualTo("RUNNING");
@@ -153,13 +136,13 @@ class CustodySdkRevocationIntegrationTest {
                 .hasSize(64).isNotEqualTo(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                         .digest("dedup-secret".getBytes(StandardCharsets.UTF_8))));
     }
-    @Test void accessOnlyCustodyChoosesAccessHintAndSdkResponseTaskMerges(){
-        var local=login("access-only",false);logout.logout(local.request,new MockHttpServletResponse(),local.auth);
+    @Test void historicalAccessOnlySourceChoosesAccessTokenHint(){
+        sessions.end(historicalClient("access-only",false));
         assertThat(worker.runOne()).isTrue();assertThat(body.get()).contains("token=access-only-access-secret","token_type_hint=access_token");
         assertThat(count("token_revocation_tasks")).isOne();assertState("ACKNOWLEDGED");
     }
     @Test void sourceWithoutSdkSubmissionSurvivesRestartAndExecutes(){
-        var local=login("destroyed",true);clients.destroyed(local.session);local.session.invalidate();
+        sessions.end(historicalClient("destroyed",true));
         assertThat(count("token_revocation_tasks")).isZero();assertThat(count("token_revocation_jobs")).isOne();
         var restarted=new TokenRevocationCustody(mapper,cipher,transactions,clock,policy.policy());
         assertThat(restarted.materialize(id->CustodyRevocationTaskSink.reference(registrations.findByRegistrationId(id)))).isTrue();
@@ -174,12 +157,13 @@ class CustodySdkRevocationIntegrationTest {
         assertThat(independent.record(second,Outcome.ACKNOWLEDGED,"HTTP_200")).isTrue();assertState("ACKNOWLEDGED");
     }
     @Test void transientHttpFailureRetriesWithBackoffButDoesNotRestoreLogin(){
-        var local=login("retry",true);logout.logout(local.request,new MockHttpServletResponse(),local.auth);
+        var historical=historicalClient("retry",true);sessions.end(historical);
         endpoint.set(exchange->respond(exchange,503,"dependency unavailable"));
         assertThat(worker.runOne()).isTrue();assertState("PENDING");assertThat(calls).hasValue(1);
         assertThat(worker.runOne()).isFalse();clock.time=clock.time.plusSeconds(2);
         endpoint.set(exchange->respond(exchange,200,""));assertThat(worker.runOne()).isTrue();assertState("ACKNOWLEDGED");
-        assertThat(calls).hasValue(2);assertThat(local.session.isInvalid()).isTrue();
+        assertThat(calls).hasValue(2);
+        assertThat(sessions.isActive(historical)).isFalse();
     }
     @Test void repeatedRetryExhaustionIsVisibleAndSecretErasureRespectsRetention(){
         submit("failed-secret");endpoint.set(exchange->respond(exchange,429,"limited"));
@@ -262,6 +246,8 @@ class CustodySdkRevocationIntegrationTest {
         assertThat(rotated.record(task,Outcome.ACKNOWLEDGED,"HTTP_200")).isTrue();
     }
     @Test void cleanupDeletesOnlyExpiredSuccessfulReplayAndEndedExpiredGuard(){
+        // Store the same microsecond deadline that cleanup compares; JDBC can round nanoseconds up.
+        clock.time=clock.time.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         var until=java.time.OffsetDateTime.ofInstant(clock.time.minusSeconds(1),ZoneOffset.UTC);
         var future=java.time.OffsetDateTime.ofInstant(clock.time.plusSeconds(30),ZoneOffset.UTC);
         for(String state:List.of("SUCCEEDED","READY","RUNNING")){
@@ -271,19 +257,26 @@ class CustodySdkRevocationIntegrationTest {
                     .param("lease",state.equals("RUNNING")?UUID.randomUUID():null).param("leaseUntil",state.equals("RUNNING")?future:null)
                     .param("retain",until).param("completed",state.equals("SUCCEEDED")?until:null).update();
         }
-        sessions.revokeSsoSessions("https://auth.example","las-sso","expired-guard",clock.time.plusSeconds(1));
-        clock.time=clock.time.plusSeconds(1);submit("pending-must-stay");tasks.cleanup();
+        jdbc.sql("INSERT INTO laslog.oidc_session_logout_guards(issuer,registration_id,sid,revoked_until) "
+                +"VALUES ('https://auth.example','las-sso','expired-guard',:until)")
+                .param("until",java.time.OffsetDateTime.ofInstant(clock.time.plusSeconds(1),ZoneOffset.UTC)).update();
+        submit("pending-must-stay");
+        clock.time=clock.time.plusSeconds(1).minusNanos(1_000);
+        tasks.cleanup();
+        assertThat(count("oidc_session_logout_guards")).isOne();
+        clock.time=clock.time.plusNanos(1_000);
+        tasks.cleanup();
         assertThat(count("oidc_logout_replay")).isEqualTo(2);assertThat(count("oidc_session_logout_guards")).isZero();
         assertState("PENDING");assertThat(countSecrets()).isOne();
     }
     @Test void cleanupKeepsActiveSidGuardAndLimitsRowsPerBatch(){
-        var local=login("active-guard",true);
+        var historical=historicalClient("active-guard",true);
         jdbc.sql("UPDATE laslog.oidc_session_logout_guards SET revoked_until=:until")
                 .param("until",java.time.OffsetDateTime.ofInstant(clock.time.minusSeconds(1),ZoneOffset.UTC)).update();
         var small=new TokenRevocationCustody(mapper,cipher,transactions,clock,new TokenRevocationCustody.Policy(
                 Duration.ofSeconds(5),3,Duration.ofSeconds(2),Duration.ofSeconds(8),Duration.ofSeconds(30),Duration.ofSeconds(10),1));
         small.cleanup();assertThat(count("oidc_session_logout_guards")).isOne();
-        assertThat(local.session.isInvalid()).isFalse();
+        assertThat(sessions.isActive(historical)).isTrue();
         for(int i=0;i<3;i++){
             tasks.accept(CustodyRevocationTaskSink.reference(registration()),"refresh_token","done-"+i);
             var claim=tasks.claim().orElseThrow();tasks.record(claim,Outcome.ACKNOWLEDGED,"HTTP_200");
@@ -291,7 +284,7 @@ class CustodySdkRevocationIntegrationTest {
         clock.time=clock.time.plusSeconds(30);small.cleanup();assertThat(count("token_revocation_tasks")).isEqualTo(2);
     }
     @Test void sourceFailureRollbackKeepsEncryptedMaterialAndCannotLoseKnownTask(){
-        var local=login("import-failure",true);clients.destroyed(local.session);local.session.invalidate();
+        sessions.end(historicalClient("import-failure",true));
         jdbc.sql("ALTER TABLE laslog.token_revocation_tasks ADD CONSTRAINT fixture_import_reject CHECK(false)").update();
         try{assertThatThrownBy(()->worker.runOne()).isInstanceOf(SecurityStateException.class);}
         finally{jdbc.sql("ALTER TABLE laslog.token_revocation_tasks DROP CONSTRAINT fixture_import_reject").update();}
@@ -323,7 +316,7 @@ class CustodySdkRevocationIntegrationTest {
             stmt.execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
     @Test void unknownOriginalClientSourceStaysEncryptedAndDoesNotStarveOtherTasks(){
-        var local=login("unknown-original",true);clients.destroyed(local.session);local.session.invalidate();
+        sessions.end(historicalClient("unknown-original",true));
         jdbc.sql("UPDATE laslog.local_login_sessions SET sso_client_id=NULL").update();
         submit("independent-known-token");assertThat(worker.runOne()).isTrue();assertState("ACKNOWLEDGED");
         assertThat(calls).hasValue(1);assertThat(body.get()).contains("independent-known-token").doesNotContain("unknown-original");
@@ -331,7 +324,7 @@ class CustodySdkRevocationIntegrationTest {
         assertThat(jdbc.sql("SELECT task_id IS NULL AND ciphertext IS NOT NULL FROM laslog.token_revocation_jobs").query(Boolean.class).single()).isTrue();
     }
     @Test void sourceBoundClientCannotBeImportedIntoAnotherClientEvenOnSameIssuer(){
-        var local=login("old-client",true);clients.destroyed(local.session);local.session.invalidate();
+        sessions.end(historicalClient("old-client",true));
         registrations.set("http://127.0.0.1:"+server.getAddress().getPort()+"/revoke","https://auth.example","new-client");
         assertThat(worker.runOne()).isFalse();assertThat(calls).hasValue(0);assertThat(count("token_revocation_tasks")).isZero();
         assertThat(jdbc.sql("SELECT import_code FROM laslog.token_revocation_jobs").query(String.class).single()).isEqualTo("CONFIG_UNAVAILABLE");
@@ -367,7 +360,7 @@ class CustodySdkRevocationIntegrationTest {
         assertState("RUNNING");assertThat(countSecrets()).isOne();
     }
     @Test void cleanupFailureRollsBackSourceReceiptRepairButDoesNotUndoTaskAcknowledgement() {
-        var local=login("cleanup-fault",true);logout.logout(local.request,new MockHttpServletResponse(),local.auth);
+        sessions.end(historicalClient("cleanup-fault",true));
         jdbc.sql("ALTER TABLE laslog.token_revocation_jobs ADD CONSTRAINT fixture_source_ack_failure CHECK(state<>'ACKNOWLEDGED')").update();
         try {
             assertThatThrownBy(worker::runOne).isInstanceOf(SecurityStateException.class).hasNoCause();
@@ -386,12 +379,11 @@ class CustodySdkRevocationIntegrationTest {
         assertThat(jdbc.sql("SELECT result_code FROM laslog.token_revocation_tasks").query(String.class).single()).isEqualTo("TOKEN_UNAVAILABLE");
     }
     @Test void successfulCleanupDeletesSourceAndTaskAfterReceiptHorizonButNotBefore() {
-        var local=login("delete-after-success",true);logout.logout(local.request,new MockHttpServletResponse(),local.auth);
+        sessions.end(historicalClient("delete-after-success",true));
         worker.runOne();clock.time=clock.time.plusSeconds(29);tasks.cleanup();
         assertThat(count("token_revocation_jobs")).isOne();assertThat(count("token_revocation_tasks")).isOne();
         clock.time=clock.time.plusSeconds(1);tasks.cleanup();
         assertThat(count("token_revocation_jobs")).isZero();assertThat(count("token_revocation_tasks")).isZero();
-        assertThat(local.session.isInvalid()).isTrue();
     }
     @Test void unknownIssuerOrMissingRevocationEndpointNeverUsesNetwork() {
         submit("missing-endpoint");
@@ -409,7 +401,7 @@ class CustodySdkRevocationIntegrationTest {
                 Duration.ofSeconds(10),Duration.ofSeconds(20),10)).isInstanceOf(SecurityStateException.class);
     }
     @Test void crashedClaimsConsumeAttemptBudgetAndIdleTickMarksTaskAndSourceFailed() {
-        var local=login("crash-attempts",true);clients.destroyed(local.session);local.session.invalidate();
+        sessions.end(historicalClient("crash-attempts",true));
         tasks.materialize(id->CustodyRevocationTaskSink.reference(registrations.findByRegistrationId(id)));
         for(int i=0;i<3;i++) {
             assertThat(tasks.claim()).isPresent();
@@ -421,7 +413,7 @@ class CustodySdkRevocationIntegrationTest {
         assertThat(calls).hasValue(0);assertThat(countSecrets()).isOne();
     }
     @Test void failedSourceAndTaskEraseAtSecretDeadlineThenDeleteAtReceiptDeadline() {
-        var local=login("failed-source",true);logout.logout(local.request,new MockHttpServletResponse(),local.auth);
+        sessions.end(historicalClient("failed-source",true));
         endpoint.set(exchange->respond(exchange,400,"invalid request"));worker.runOne();assertState("FAILED");
         assertThat(jdbc.sql("SELECT ciphertext IS NOT NULL FROM laslog.token_revocation_jobs").query(Boolean.class).single()).isTrue();
         clock.time=clock.time.plusSeconds(10);tasks.cleanup();
@@ -439,9 +431,8 @@ class CustodySdkRevocationIntegrationTest {
         assertThat(count("token_revocation_tasks")).isEqualTo(5);
     }
     @Test void concurrentSourceImportForAlreadyAcknowledgedTokenRepairsOnlyOwnedRowsWithoutDeadlock() throws Exception {
-        var first=login("shared-import",true);var second=login("shared-import",true);
-        clients.destroyed(first.session);first.session.invalidate();
-        clients.destroyed(second.session);second.session.invalidate();
+        sessions.end(historicalClient("shared-import",true));
+        sessions.end(historicalClient("shared-import",true));
         submit("shared-import-refresh-secret");
         var accepted=tasks.claim().orElseThrow();tasks.record(accepted,Outcome.ACKNOWLEDGED,"HTTP_200");
         var start=new CountDownLatch(1);
@@ -469,15 +460,15 @@ class CustodySdkRevocationIntegrationTest {
     private long count(String table){return jdbc.sql("SELECT count(*) FROM laslog."+table).query(Long.class).single();}
     private long countSecrets(){return jdbc.sql("SELECT count(*) FROM laslog.token_revocation_tasks WHERE ciphertext IS NOT NULL").query(Long.class).single();}
     private void assertState(String state){assertThat(jdbc.sql("SELECT state FROM laslog.token_revocation_tasks").query(String.class).single()).isEqualTo(state);}
-    private record Local(MockHttpSession session,MockHttpServletRequest request,OAuth2AuthenticationToken auth){}
-    private Local login(String label,boolean withRefresh){
-        var id=new OidcIdToken("fixture-id",clock.time,clock.time.plusSeconds(900),Map.of("iss","https://auth.example","sub",UUID.randomUUID().toString(),"sid",label,"aud",List.of("revocation-fixture")));
-        var user=new DefaultOidcUser(Set.of(new OidcUserAuthority(id)),id,"sub");var auth=new OAuth2AuthenticationToken(user,user.getAuthorities(),"las-sso");
-        var session=new MockHttpSession();var req=new MockHttpServletRequest();req.setSession(session);
-        clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registration(),auth.getName(),new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,
-                label+"-access-secret",clock.time,clock.time.plusSeconds(900),Set.of("openid")),
-                withRefresh?new OAuth2RefreshToken(label+"-refresh-secret",clock.time,clock.time.plusSeconds(86400)):null),auth,req,new MockHttpServletResponse());
-        return new Local(session,req,auth);
+    // Historical encrypted rows are still a source of revocation work, but no browser creates them.
+    private LocalLoginHandle historicalClient(String label,boolean withRefresh){
+        var subject=UUID.randomUUID();var issued=clock.instant();var registration=registration();
+        var snapshot=new TokenSnapshot(new TokenSnapshot.Token(label+"-access-secret",issued,issued.plusSeconds(900)),
+                withRefresh?new TokenSnapshot.Token(label+"-refresh-secret",issued,issued.plusSeconds(86400)):null,
+                Set.of("openid"),subject.toString(),"Bearer");
+        return sessions.establishInitial(UUID.randomUUID().toString(),registration.getProviderDetails().getIssuerUri(),
+                subject,label,issued.plusSeconds(60),issued.plusSeconds(180),registration.getRegistrationId(),
+                registration.getClientId(),snapshot,null,false);
     }
     private static void respond(HttpExchange exchange,int status,String value)throws Exception{
         byte[] bytes=value.getBytes(StandardCharsets.UTF_8);exchange.sendResponseHeaders(status,bytes.length==0?-1:bytes.length);
@@ -499,7 +490,7 @@ class CustodySdkRevocationIntegrationTest {
         @Override public ClientRegistration findByRegistrationId(String id){return "las-sso".equals(id)?registration:null;}
     }
     @TestConfiguration(proxyBeanMethods=false)
-    @Import({CustodySessionAdapterConfiguration.class,CustodyRevocationConfiguration.class,FixedSdkConfigurationImport.class})
+    @Import(CustodyRevocationConfiguration.class)
     static class Fixture{
         @Bean(name="custodySessionClock") MutableClock clock(){return new MutableClock();}
         @Bean @org.springframework.context.annotation.Primary org.las.log.time.TimeAuthority sdkTime(MutableClock clock){return new org.las.log.time.TimeAuthority(clock,()->java.time.Duration.between(java.time.Instant.EPOCH,clock.instant()).toNanos());}

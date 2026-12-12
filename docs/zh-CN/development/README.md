@@ -19,7 +19,7 @@
 
 - **应用：**`main` 不依赖 SSO Starter。`ssoAdapters` 依赖核心和固定 SDK；`ssoRuntime` 组合三者。浏览器端传来的主体或权限不能代替业务服务的授权判断。
 - **主机工具：**只依赖核心及其运行库。不引入 BFF、Starter、OAuth2 或自动迁移。工具和网站有不同的入口。
-- **共享测试代码：**`testSupport` 只供 `test` 和 `ssoRuntimeTest` 编译。`ssoSdkProbe` 验证固定 SDK 的公开接口，不能替代登录行为测试。
+- **共享测试代码：**`testSupport/java` 放业务数据准备，`testSupport/browser/java` 从已验证身份开始建立测试登录，`testSupport/tls/java` 为协议和发行测试提供回环证书。各验收任务只编译需要的部分，不进入运行包。`ssoSdkProbe` 验证固定 SDK 的公开接口，不能替代登录行为测试。
 - **可选验收：**`humanBrowserTest` 验证真实业务 HTTP 和静态页面；`gatewayBrowserTest`、`gatewayNativeTest` 还需要指定的提供者与环境。它们不属于普通 `check`。当前官方 Velocity 组合见[隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)。
 
 例如，修改项目成员资格时，应先找 `main` 下的 `project`，而不是修改 BFF 的登录过滤器。新增浏览器路由还要同步安全链和 [API 清单](../../../specs/zh-CN/api/README.md)。清单记录控制器的源文件及行号；移动或重新排版控制器后也要核对。
@@ -48,7 +48,7 @@ $source = 'src/main/java/org/las/log/project/ProjectRoleService.java'
 
 ```powershell
 .\gradlew.bat test --tests '*ProjectRoleIntegrationTest'
-.\gradlew.bat verifySsoBffRuntime --tests '*BffRuntimeIntegrationTest' "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
+.\gradlew.bat verifySsoBffRuntime --tests '*BffPolicyTest' --tests '*IndependentBffRuntimeIntegrationTest' "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
 ```
 
 第二条命令中的 `LASLOG_SDK_REPOSITORY` 是你在当前终端设置的 Maven 目录，不是应用配置。查看 `build/test-results/<任务名>/`，确认目标用例实际执行。Docker 不可用时部分数据库用例会跳过；跳过不等于验证通过。不要连接开发者正在使用的数据库。

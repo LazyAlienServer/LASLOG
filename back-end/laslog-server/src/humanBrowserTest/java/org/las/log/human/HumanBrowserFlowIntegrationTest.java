@@ -27,11 +27,10 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
-import org.las.log.platform.entry.EntrySessionGuard;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.las.log.time.TimeAuthority;
-import org.las.sso.client.*;
+import org.las.sso.client.IndependentBrowserFixture;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -41,13 +40,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.*;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.*;
@@ -60,7 +54,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Explicit test-only actual HTTP/custody/PG/static browser. No OIDC or native acceptance claim. */
-@SpringBootTest(classes={LasLogApplication.class,HumanBrowserFlowIntegrationTest.Fixture.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(classes={LasLogApplication.class,HumanBrowserFlowIntegrationTest.Fixture.class,IndependentBrowserFixture.Configuration.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations="file:src/humanBrowserTest/resources/human-browser.properties")
 @Testcontainers
 class HumanBrowserFlowIntegrationTest {
@@ -227,12 +221,7 @@ class HumanBrowserFlowIntegrationTest {
     @RestController
     static final class FixtureEndpoints {
         @Autowired CustodyAuthorizedClientRepository clients;
-        @Autowired ClientRegistrationRepository registrations;
-        @Autowired EntrySessionGuard guard;
-        @Autowired LasSsoClientProperties sdk;
-        @Autowired LasSsoBackChannelSessionStore indexes;
-        @Autowired LasSsoCurrentApplicationLogoutHandler logout;
-        @Autowired LasSsoClientErrorHandler errors;
+        @Autowired IndependentBrowserFixture browser;
         @Autowired PasswordEvidenceCustody passwords;
         @Autowired EntryMapper entry;
         @Autowired GatewayMapper gateways;
@@ -277,6 +266,10 @@ class HumanBrowserFlowIntegrationTest {
                 if(!gateways.scopes(GATEWAY).equals(List.of(SERVER)))throw new IllegalStateException("Fixture derived scope absent");
                 if(Set.of("T09","T09_REMAINING").contains(System.getProperty("laslog.human.mode","T01")))seedProjects(now);
                 if(discoveryMode())seedDiscovery(now);
+                // C2 does not put browser-only logins on the active polling lane. Give the
+                // scheduler fixture a confirmed game connection with no physical closure.
+                if(controlMode() || System.getProperty("laslog.human.mode","T01").equals("T21_SCHEDULER_AUTH"))
+                    seedConnection(OWN_CONNECTION,PRINCIPAL_A,"HumanPolling",null,false,now);
                 if(Set.of("T16","ALL").contains(System.getProperty("laslog.human.mode","T01")))seedIdentityLinks(now);
                 if(Set.of("T17_OFFLINE","ALL").contains(System.getProperty("laslog.human.mode","T01")))seedOfflineRelease(now);
             });
@@ -380,22 +373,14 @@ class HumanBrowserFlowIntegrationTest {
             check(request);var control=sameStateRepository.getIfAvailable();if(!controlMode() || control==null || !schedulerAuthConfigured())throw new FixtureRefusal();return control;
         }
         @PostMapping("/__fixture/human/arm-same-state-refresh") Map<String,Boolean> armSameState(@RequestBody JsonNode body,HttpServletRequest request,org.springframework.security.core.Authentication authentication){
-            var control=sameStateControl(request);shape(body,"confirmed");if(!bool(body,"confirmed") || !(authentication instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user) || !SUBJECT_A.toString().equals(user.getSubject()))throw new FixtureRefusal();control.arm();return Map.of("armed",true);
+            var control=sameStateControl(request);shape(body,"confirmed");if(!bool(body,"confirmed") || !(authentication instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user) || !SUBJECT_A.toString().equals(user.getSubject()))throw new FixtureRefusal();browser.requireManagedRequest(request,authentication);control.arm();return Map.of("armed",true);
         }
         @GetMapping("/__fixture/human/same-state-refresh-result") Map<String,Object> sameStateResult(HttpServletRequest request){return sameStateControl(request).safeState();}
         @PostMapping("/__fixture/human/login") Map<String,Object> login(@RequestBody JsonNode body,HttpServletRequest request,HttpServletResponse response)throws Exception {
             check(request);shape(body,"actor","recentPassword");String actor=text(body,"actor");boolean recent=bool(body,"recentPassword");
             if(!Set.of("A1","A2","B1","RECOVERY1","ADMIN_NO_PASSWORD").contains(actor) || (actor.equals("ADMIN_NO_PASSWORD") && recent) || (actor.equals("RECOVERY1") && !Set.of("T09","T09_REMAINING").contains(System.getProperty("laslog.human.mode","T01"))))throw new FixtureRefusal();
             UUID subject=actor.equals("RECOVERY1")?SUBJECT_RECOVERY:actor.equals("B1")?SUBJECT_B:SUBJECT_A;UUID principal=actor.equals("RECOVERY1")?PRINCIPAL_RECOVERY:actor.equals("B1")?PRINCIPAL_B:PRINCIPAL_A;
-            if(request.getSession(false)!=null){try{request.getSession(false).invalidate();}catch(IllegalStateException ignored){}}
-            request.getSession(true);clients.verifiedInitialCheckpoint(request,clients.captureInitialLogin(ISSUER));
-            Instant now=time.instant().truncatedTo(ChronoUnit.SECONDS);String sid="human-fixture-"+UUID.randomUUID();
-            var token=new OidcIdToken("fixture-only-id",now,now.plusSeconds(3600),Map.of("iss",ISSUER,"sub",subject.toString(),"sid",sid,"aud",List.of("human-browser-fixture"),"preferred_username","Human fixture "+actor));
-            var user=new DefaultOidcUser(Set.of(new OidcUserAuthority(token)),token,"sub");var authentication=new OAuth2AuthenticationToken(user,user.getAuthorities(),"las-sso");
-            clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("las-sso"),subject.toString(),new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,"fixture-access-"+UUID.randomUUID(),now,now.plusSeconds(3600),Set.of("openid"))),authentication,request,response);
-            var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(authentication);SecurityContextHolder.setContext(context);
-            new HttpSessionSecurityContextRepository().saveContext(context,request,response);
-            new LasSsoAuthenticationSuccessHandler(sdk,indexes,logout,errors,(req,res,verified)->guard.verify(req,verified)).onAuthenticationSuccess(request,response,authentication);
+            var authentication=browser.login(request,response,subject,"Human fixture "+actor);
             if(recent)recent(request,authentication);
             response.setHeader("Cache-Control","no-store");return Map.of("actor",actor,"principalId",principal,"subject",subject,"current",true);
         }
@@ -405,17 +390,19 @@ class HumanBrowserFlowIntegrationTest {
             passwords.complete(handle,attempt.id(),state,ISSUER,UUID.fromString(user.getSubject()),user.getClaimAsString("sid"),time.instant().truncatedTo(ChronoUnit.SECONDS));
         }
         @PostMapping("/__fixture/human/recent-password") Map<String,Boolean> recent(@RequestBody JsonNode body,HttpServletRequest request,org.springframework.security.core.Authentication authentication){
-            check(request);shape(body,"confirmed");if(!bool(body,"confirmed") || !(authentication instanceof OAuth2AuthenticationToken))throw new FixtureRefusal();recent(request,authentication);return Map.of("recent",true);
+            check(request);shape(body,"confirmed");if(!bool(body,"confirmed") || !(authentication instanceof OAuth2AuthenticationToken))throw new FixtureRefusal();browser.requireManagedRequest(request,authentication);recent(request,authentication);return Map.of("recent",true);
         }
         @PostMapping("/__fixture/human/dispatch-notifications") Map<String,Integer> dispatchNotifications(@RequestBody JsonNode body,HttpServletRequest request,org.springframework.security.core.Authentication authentication){
             check(request);shape(body,"confirmed");
             if(!Set.of("T09","T09_REMAINING").contains(System.getProperty("laslog.human.mode","T01")) || !bool(body,"confirmed") || !(authentication instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user) || !Set.of(SUBJECT_A.toString(),SUBJECT_B.toString()).contains(user.getSubject()))throw new FixtureRefusal();
+            browser.requireManagedRequest(request,authentication);
             return Map.of("delivered",notificationDispatcher.runBatch());
         }
         /** Explicit test-only independently recorded terminal-root precondition; not a production execute-now route. */
         @PostMapping("/__fixture/human/project-root") Map<String,Boolean> projectRoot(@RequestBody JsonNode body,HttpServletRequest request,org.springframework.security.core.Authentication authentication){
             check(request);shape(body,"confirmed");
             if(!System.getProperty("laslog.human.mode","T01").equals("T09_REMAINING") || !bool(body,"confirmed") || !(authentication instanceof OAuth2AuthenticationToken oauth) || !(oauth.getPrincipal() instanceof OidcUser user) || !SUBJECT_RECOVERY.toString().equals(user.getSubject()))throw new FixtureRefusal();
+            browser.requireManagedRequest(request,authentication);
             var root=suppressionLedger.append(org.las.log.platform.deletion.SuppressionLedger.Kind.PROJECT,PROJECT,time.instant().truncatedTo(ChronoUnit.MICROS),1,UUID.randomUUID(),UUID.randomUUID(),null);
             projectDeletionExecutor.replayRoot(root);return Map.of("trustedRootReplayed",true);
         }

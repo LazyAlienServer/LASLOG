@@ -16,7 +16,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.entry.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.sso.client.*;
+import org.las.sso.client.IndependentBrowserFixture;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -25,15 +25,9 @@ import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.client.*;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.*;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.*;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.*;
 import org.springframework.web.bind.annotation.*;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -41,7 +35,7 @@ import org.testcontainers.junit.jupiter.*;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Isolated explicit task. Actual HTTP/BFF/custody/PG/static UI/native; fixture SSO authentication only. */
-@SpringBootTest(classes={LasLogApplication.class,GatewayBrowserNativeFlowIntegrationTest.Fixture.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(classes={LasLogApplication.class,GatewayBrowserNativeFlowIntegrationTest.Fixture.class,IndependentBrowserFixture.Configuration.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(locations="file:src/gatewayBrowserTest/resources/browser-native.properties")
 @Testcontainers
 class GatewayBrowserNativeFlowIntegrationTest {
@@ -173,13 +167,12 @@ class GatewayBrowserNativeFlowIntegrationTest {
     @RestController static final class FixtureEndpoints {
         record ExpiryPlan(UUID connection,UUID target,List<UUID> entitlements,List<UUID> assignments,Instant firstDeadline,Instant lastDeadline){ }
         final Map<UUID,ExpiryPlan> expiryPlans=new java.util.concurrent.ConcurrentHashMap<>();
-        @Autowired CustodyAuthorizedClientRepository clients;@Autowired ClientRegistrationRepository registrations;@Autowired EntrySessionGuard guard;
-        @Autowired LasSsoClientProperties sdk;@Autowired LasSsoBackChannelSessionStore indexes;@Autowired LasSsoCurrentApplicationLogoutHandler logout;@Autowired LasSsoClientErrorHandler errors;
+        @Autowired CustodyAuthorizedClientRepository clients;@Autowired IndependentBrowserFixture browser;
         @Autowired EntryMapper entry;@Autowired JdbcClient jdbc;@Autowired FixtureClock clock;
         @Autowired org.las.log.server.infrastructure.WhitelistReviewMapper entitlements;@Autowired org.springframework.transaction.PlatformTransactionManager transactions;
         @Autowired QueryState queryState;@Autowired SsoAccessObservationService access;
         @Autowired org.las.log.identity.session.PasswordEvidenceCustody passwords;
-        @PostMapping("/__fixture/recent-password") Map<String,Object> recent(HttpServletRequest request,org.springframework.security.core.Authentication authentication){check(request);var handle=clients.currentLogin(authentication,request);var user=(OidcUser)((OAuth2AuthenticationToken)authentication).getPrincipal();var attempt=passwords.begin(handle,"/me/security");String state=UUID.randomUUID().toString();passwords.bind(handle,attempt.id(),state);passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(user.getSubject()),user.getClaimAsString("sid"),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));return Map.of("fixturePassword",true);}
+        @PostMapping("/__fixture/recent-password") Map<String,Object> recent(HttpServletRequest request,org.springframework.security.core.Authentication authentication){check(request);browser.requireManagedRequest(request,authentication);var handle=clients.currentLogin(authentication,request);var user=(OidcUser)((OAuth2AuthenticationToken)authentication).getPrincipal();var attempt=passwords.begin(handle,"/me/security");String state=UUID.randomUUID().toString();passwords.bind(handle,attempt.id(),state);passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(user.getSubject()),user.getClaimAsString("sid"),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));return Map.of("fixturePassword",true);}
         @Autowired org.las.log.gateway.infrastructure.GatewayEndpointMapper endpoints;@Autowired GatewayMapper gateways;
         @PostMapping("/__fixture/unbind-endpoint/{target}/{name}") Map<String,Object> unbindEndpoint(@PathVariable UUID target,@PathVariable String name,HttpServletRequest request){
             check(request);if(System.getProperty("laslog.configured.mode")==null && System.getProperty("laslog.offline.mode")==null)throw new IllegalStateException("Configured fixture required");
@@ -231,12 +224,7 @@ class GatewayBrowserNativeFlowIntegrationTest {
         private void check(HttpServletRequest request){if(!KEY.equals(request.getHeader("X-Fixture-Key")) || !"127.0.0.1".equals(request.getRemoteAddr()))throw new IllegalStateException("Fixture authorization required");}
         @PostMapping("/__fixture/login/{owner}") Map<String,Object> login(@PathVariable String owner,HttpServletRequest request,HttpServletResponse response)throws Exception{
             check(request);if(!Set.of("one","two").contains(owner))throw new IllegalArgumentException("Unknown fixture owner");UUID subject=owner.equals("one")?ONE:TWO;Instant now=Instant.now();
-            request.getSession(true);clients.verifiedInitialCheckpoint(request,clients.captureInitialLogin("https://auth.example"));
-            var token=new OidcIdToken("fixture-only-id",now,now.plusSeconds(3600),Map.of("iss","https://auth.example","sub",subject.toString(),"sid","fixture-"+owner,"aud",List.of("browser-native-fixture"),"preferred_username","Fixture "+owner));
-            var user=new DefaultOidcUser(Set.of(new OidcUserAuthority(token)),token,"sub");var auth=new OAuth2AuthenticationToken(user,user.getAuthorities(),"las-sso");
-            clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("las-sso"),subject.toString(),new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,"fixture-access-"+owner,now,now.plusSeconds(3600),Set.of("openid"))),auth,request,response);
-            var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(auth);SecurityContextHolder.setContext(context);new HttpSessionSecurityContextRepository().saveContext(context,request,response);
-            new LasSsoAuthenticationSuccessHandler(sdk,indexes,logout,errors,(req,res,principal)->guard.verify(req,principal)).onAuthenticationSuccess(request,response,auth);
+            browser.login(request,response,subject,"Fixture "+owner);
             if(entry.findPrincipal("https://auth.example",subject)==null){UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,"https://auth.example",subject,false));entry.insertProfile(id,now,true);}
             response.setHeader("Cache-Control","no-store");return Map.of("fixtureIdentity",true);
         }

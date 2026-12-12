@@ -10,14 +10,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpsConfigurator;
-import com.sun.net.httpserver.HttpsServer;
 import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,9 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -51,15 +43,10 @@ final class IndependentSessionIssuer implements AutoCloseable {
     private static final String ACCESS_SECRET = "fixture-dedicated-service-access-secret";
     private static final String EPOCH = "independent-runtime-fixture-epoch";
     private static final String STREAM = "/.well-known/las-revocation-stream/v2/";
-    private static final String KEY_ALIAS = "fixture";
-    private static final String KEY_PASSWORD = "fixture-only";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final UUID subject = UUID.randomUUID();
-    private final Path keystore;
-    private final SSLContext trust;
-    private final SSLContext previousTrust;
-    private final HttpsServer server;
+    private final LoopbackTls tls;
     private final String issuer;
     private final RSAKey signingKey;
     private final Map<UUID, Grant> codes = new ConcurrentHashMap<>();
@@ -72,44 +59,20 @@ final class IndependentSessionIssuer implements AutoCloseable {
     private boolean pageDelivered;
 
     IndependentSessionIssuer() throws Exception {
-        previousTrust = SSLContext.getDefault();
         signingKey = new RSAKeyGenerator(2048).keyID("independent-fixture-signing").generate();
-        keystore = Files.createTempDirectory("laslog-independent-bff-").resolve("loopback.p12");
+        tls = new LoopbackTls();
         try {
-            generateKeystore();
-            var keys = KeyStore.getInstance(keystore.toFile(), KEY_PASSWORD.toCharArray());
-            var managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            managers.init(keys, KEY_PASSWORD.toCharArray());
-            var tls = SSLContext.getInstance("TLS");
-            tls.init(managers.getKeyManagers(), null, null);
-
-            var trusted = KeyStore.getInstance("PKCS12");
-            trusted.load(null, null);
-            trusted.setCertificateEntry(KEY_ALIAS, keys.getCertificate(KEY_ALIAS));
-            var trustManagers =
-                    TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            trustManagers.init(trusted);
-            trust = SSLContext.getInstance("TLS");
-            trust.init(null, trustManagers.getTrustManagers(), null);
-
-            server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            issuer = "https://127.0.0.1:" + server.getAddress().getPort();
-            server.setHttpsConfigurator(new HttpsConfigurator(tls));
-            server.createContext("/", this::handle);
-            server.start();
-            // Production HTTP clients capture the JVM default; only this isolated test trusts the
-            // loopback certificate.
-            SSLContext.setDefault(trust);
+            issuer = tls.origin();
+            tls.server().createContext("/", this::handle);
+            tls.start();
         } catch (Exception failure) {
-            deleteKeystore();
+            tls.close();
             throw failure;
         }
     }
 
     void configure(DynamicPropertyRegistry registry) {
-        registry.add("server.ssl.key-store", () -> keystore.toUri().toString());
-        registry.add("server.ssl.key-store-type", () -> "PKCS12");
-        registry.add("server.ssl.key-store-password", () -> KEY_PASSWORD);
+        OidcTestSupport.configureTomcat(registry, tls);
         registry.add("laslog.bff.public-origin", () -> ORIGIN);
         registry.add("laslog.bff.issuer", () -> issuer);
         registry.add("laslog.bff.client-id", () -> CLIENT);
@@ -131,7 +94,7 @@ final class IndependentSessionIssuer implements AutoCloseable {
     }
 
     SSLContext trust() {
-        return trust;
+        return tls.trust();
     }
 
     UUID subject() {
@@ -380,53 +343,9 @@ final class IndependentSessionIssuer implements AutoCloseable {
         request.getResponseBody().write(body);
     }
 
-    private void generateKeystore() throws Exception {
-        String keytool =
-                System.getProperty("os.name").startsWith("Windows") ? "keytool.exe" : "keytool";
-        var command =
-                new ProcessBuilder(
-                                Path.of(System.getProperty("java.home"), "bin", keytool).toString(),
-                                "-genkeypair",
-                                "-alias",
-                                KEY_ALIAS,
-                                "-keyalg",
-                                "RSA",
-                                "-keysize",
-                                "2048",
-                                "-validity",
-                                "2",
-                                "-dname",
-                                "CN=127.0.0.1",
-                                "-ext",
-                                "SAN=IP:127.0.0.1",
-                                "-storetype",
-                                "PKCS12",
-                                "-keystore",
-                                keystore.toString(),
-                                "-storepass",
-                                KEY_PASSWORD)
-                        .redirectErrorStream(true)
-                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                        .start();
-        try {
-            if (!command.waitFor(10, TimeUnit.SECONDS) || command.exitValue() != 0) {
-                throw new IllegalStateException("Could not generate the issuer fixture TLS key");
-            }
-        } finally {
-            command.destroyForcibly();
-        }
-    }
-
-    private void deleteKeystore() throws IOException {
-        Files.deleteIfExists(keystore);
-        Files.deleteIfExists(keystore.getParent());
-    }
-
     @Override
     public void close() throws IOException {
-        server.stop(0);
-        SSLContext.setDefault(previousTrust);
-        deleteKeystore();
+        tls.close();
     }
 
     private record Grant(UUID sid, String nonce, String challenge, Instant expiresAt) {}

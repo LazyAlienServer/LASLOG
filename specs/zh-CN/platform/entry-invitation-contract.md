@@ -4,6 +4,12 @@
 - 状态：基础入站/邀请持久化、opt-in BFF及Nuxt本地已验，W05未整体完成
 - 依据：[入站](platform-onboarding.md)、[D1](../web-security/identity-onboarding-contract.md)、[W04-A](../web-security/bff-runtime-contract.md)、[W04-B](../web-security/password-evidence-contract.md)、[权限矩阵](permission-matrix.md)
 
+## 现行入口
+
+按[人员初始化及邀请附件契约](people-directory-and-handle-contract.md)执行现行兑换：请求不含 `qq`。浏览器入站启用标准应用的 BFF 和 `laslog.onboarding.enabled`；BFF 固定使用 C2 与匹配正式流，另保留邀请操作的当前 SSO 资格核验。配置及验证命令见[后端指南](../../../back-end/laslog-server/README.md)，不使用历史构建开关。
+
+以下保留 2026-10-12 的初始实现及当期复现说明，不用于配置或验收当前版本。
+
 ## 1. 范围与启用
 
 显式invite兑换建principal/profile/visitor-member，login/callback/state/inspect/UUID不建authority。[W05-F](profile-contract.md)现提供本人displayName/bio，SSOusername仍独立session展示。

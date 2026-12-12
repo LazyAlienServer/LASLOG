@@ -6,8 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,11 +15,7 @@ import org.las.log.LasLogApplication;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.sso.client.LasSsoAuthenticationSuccessHandler;
-import org.las.sso.client.LasSsoClientErrorHandler;
-import org.las.sso.client.LasSsoClientProperties;
-import org.las.sso.client.LasSsoCurrentApplicationLogoutHandler;
-import org.las.sso.client.LasSsoBackChannelSessionStore;
+import org.las.sso.client.IndependentBrowserFixture;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -32,13 +26,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
-import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -46,7 +34,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Runtime routes + real PG; fixture OIDC authentication is explicit, never a bootstrap. */
-@SpringBootTest(classes={LasLogApplication.class,EntryBffIntegrationTest.QueryFixture.class},properties={
+@SpringBootTest(classes={LasLogApplication.class,EntryBffIntegrationTest.QueryFixture.class,IndependentBrowserFixture.Configuration.class},properties={
         "laslog.gateway.enabled=true","laslog.gateway.active-digest-key-id=gateway-fixture",
         "laslog.gateway.digest-keys.gateway-fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "laslog.gateway.binding.enabled=true",
@@ -63,13 +51,14 @@ import tools.jackson.databind.json.JsonMapper;
         "laslog.bff.authorization-uri=https://auth.example/authorize","laslog.bff.token-uri=https://auth.example/token",
         "laslog.bff.jwk-set-uri=https://auth.example/jwks","laslog.bff.end-session-uri=https://auth.example/logout",
         "laslog.bff.revocation-uri=https://auth.example/revoke","laslog.bff.scopes=openid","laslog.bff.http-timeout=PT2S",
-        "laslog.bff.refresh-before-expiry=PT30S","laslog.bff.logout-state-ttl=PT60S","laslog.bff.worker-interval=PT5M","laslog.bff.worker-batch=2",
+        "laslog.bff.logout-state-ttl=PT60S","laslog.bff.worker-interval=PT5M","laslog.bff.worker-batch=2",
         "laslog.sso-access.enabled=false", // explicit test query Bean below, production needs enabled query configuration
         "laslog.security-state.enabled=true","laslog.security-state.active-key-id=fixture",
         "laslog.security-state.token-keys.fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-        "laslog.sso-session-adapters.enabled=true","laslog.sso-session-adapters.idle-lifetime=PT60S",
-        "laslog.sso-session-adapters.absolute-lifetime=PT180S","laslog.sso-refresh.enabled=true","laslog.sso-refresh.timeout=PT2S",
-        "laslog.sso-backchannel.enabled=true","laslog.sso-backchannel.lease=PT5S","laslog.sso-backchannel.replay-retention=PT180S","laslog.sso-backchannel.sid-retention=PT360S",
+        "laslog.formal-stream.enabled=true","laslog.formal-stream.issuer=https://auth.example","laslog.formal-stream.recipient=entry-fixture",
+        "laslog.formal-stream.baseline-epoch=entry-epoch","laslog.formal-stream.machine-id=entry-stream-fixture",
+        "laslog.formal-stream.machine-secret=entry-stream-fixture-only-secret-0000",
+        "laslog.sso-backchannel.enabled=true","laslog.sso-backchannel.replay-retention=PT180S",
         "laslog.sso-revocation.enabled=true","laslog.sso-revocation.timeout=PT2S","laslog.sso-revocation.lease=PT5S",
         "laslog.sso-revocation.max-attempts=3","laslog.sso-revocation.backoff=PT2S","laslog.sso-revocation.max-backoff=PT8S",
         "laslog.sso-revocation.receipt-retention=PT30S","laslog.sso-revocation.failed-secret-retention=PT10S","laslog.sso-revocation.cleanup-batch=10"})
@@ -89,13 +78,9 @@ class EntryBffIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired EntryMapper mapper;
     @Autowired CustodyAuthorizedClientRepository clients;
-    @Autowired ClientRegistrationRepository registrations;
+    @Autowired IndependentBrowserFixture browser;
     @Autowired PlatformEntryService service;
-    @Autowired EntrySessionGuard guard;
-    @Autowired LasSsoClientProperties sdk;
-    @Autowired LasSsoCurrentApplicationLogoutHandler logout;
-    @Autowired LasSsoBackChannelSessionStore indexes;
-    @Autowired LasSsoClientErrorHandler errors;
+    @Autowired SsoAccessObservationService access;
     @Autowired QueryFixture query;
     @Autowired org.las.log.platform.recovery.PlatformRecoveryService recovery;
     @Autowired org.las.log.identity.session.PasswordEvidenceCustody passwords;
@@ -140,10 +125,12 @@ class EntryBffIntegrationTest {
                 +"laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"
                 +"laslog.project_owner_responses,laslog.project_owner_proposals,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_roles,laslog.project_member_invitations,laslog.project_changes,laslog.project_operations,laslog.project_operation_keys,laslog.project_trusted_deleted_subjects,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_owners,laslog.project_memberships,laslog.projects,laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,"
                 +"laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,"
+                +"laslog.formal_stream_receipts,laslog.formal_stream_facts,laslog.formal_streams,laslog.independent_bcl_sid_guards,"
                 +"laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,"
                 +"laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions").update();
-        query.reason.set(SsoAccessState.Reason.ACTIVE);query.failure=false;
+        query.reason.set(SsoAccessState.Reason.ACTIVE);query.failure=false;query.epoch="entry-epoch";
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=false,revision=0").update();
+        browser.initializeEmptyStream();
     }
     @Test void projectPublicAudienceNeverInheritsRosterAndStableGovernanceOmitsRequestId()throws Exception{
         var owner=login();UUID ownerId=fixtureMember(owner);var reader=login();fixtureMember(reader);UUID project=UUID.randomUUID();
@@ -201,24 +188,25 @@ class EntryBffIntegrationTest {
     @Test void verifiedSsoDenialEndsLocalLoginButQueryFailureDoesNotInventDenial() throws Exception {
         var login=login();query.reason.set(SsoAccessState.Reason.ACCOUNT_FROZEN);
         jdbc.sql("UPDATE laslog.observed_sso_access SET query_started_at=query_started_at-interval '61 seconds',valid_until=valid_until-interval '61 seconds'").update();
-        mvc.perform(get("/api/v1/entry-state").session(login.session)).andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("SSO_ACCESS_DENIED"));
+        mvc.perform(get("/api/auth/recent-password").session(login.session)).andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("SSO_ACCESS_DENIED"));
         assertThat(login.session.isInvalid()).isTrue();
         query.reason.set(SsoAccessState.Reason.ACTIVE);var next=login();query.failure=true;
         jdbc.sql("UPDATE laslog.observed_sso_access SET query_started_at=query_started_at-interval '61 seconds',valid_until=valid_until-interval '61 seconds'").update();
-        mvc.perform(get("/api/v1/entry-state").session(next.session)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("SSO_STATE_UNAVAILABLE"));
+        mvc.perform(get("/api/auth/recent-password").session(next.session)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("SSO_STATE_UNAVAILABLE"));
         assertThat(next.session.isInvalid()).isFalse();
     }
     @Test void oldLoginCannotAdoptDifferentEpochAfterRecovery() throws Exception {
-        var login=login();
-        jdbc.sql("UPDATE laslog.sso_access_epoch_barrier SET current_epoch='new-epoch' WHERE issuer='https://auth.example'").update();
-        jdbc.sql("UPDATE laslog.observed_sso_access SET state_epoch='new-epoch'").update();
+        var login=login();UUID subject=UUID.fromString(login.auth.getName());query.epoch="new-epoch";
+        assertThatThrownBy(()->access.refresh(subject)).isInstanceOf(SsoStateUnavailableException.class);
+        var generation=jdbc.sql("SELECT generation FROM laslog.sso_access_epoch_barrier WHERE issuer='https://auth.example' AND blocked").query(UUID.class).single();
+        assertThat(access.reconcileEpoch(subject,generation,"new-epoch").state().stateEpoch()).isEqualTo("new-epoch");
         mvc.perform(get("/api/v1/entry-state").session(login.session)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("SESSION_EXPIRED"));
         assertThat(login.session.isInvalid()).isTrue();
     }
-    @Test void sessionAndRecentPasswordUseAccountGateButLogoutRemainsAvailableDuringOutage() throws Exception {
+    @Test void localSessionAndLogoutRemainAvailableDuringQualificationOutage() throws Exception {
         var login=login();query.failure=true;
         jdbc.sql("UPDATE laslog.observed_sso_access SET query_started_at=query_started_at-interval '61 seconds',valid_until=valid_until-interval '61 seconds'").update();
-        mvc.perform(get("/api/auth/session").session(login.session)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("SSO_STATE_UNAVAILABLE"));
+        mvc.perform(get("/api/auth/session").session(login.session)).andExpect(status().isOk()).andExpect(jsonPath("$.authenticated").value(true));
         mvc.perform(get("/api/auth/recent-password").session(login.session)).andExpect(status().isServiceUnavailable());
         assertThat(login.session.isInvalid()).isFalse();
         mvc.perform(post("/api/auth/logout").session(login.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(login.session)))
@@ -229,7 +217,7 @@ class EntryBffIntegrationTest {
         mvc.perform(post("/api/v1/host-claims/bind").session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session))
                 .contentType("application/json").content(body)).andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("RECENT_AUTHENTICATION_REQUIRED"));
         var handle=clients.currentLogin(user.auth,user.request);var attempt=passwords.begin(handle,"/workspace");passwords.bind(handle,attempt.id(),"fixture-state");
-        passwords.complete(handle,attempt.id(),"fixture-state","https://auth.example",UUID.fromString(user.auth.getName()),"sid-"+user.auth.getName(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        passwords.complete(handle,attempt.id(),"fixture-state","https://auth.example",UUID.fromString(user.auth.getName()),handle.independent().sid(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         mvc.perform(post("/api/v1/host-claims/bind").session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session))
                 .contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.data.state").value("BOUND")).andExpect(header().string("Cache-Control","no-store"));
         mvc.perform(post("/api/v1/host-claims/"+issued.claimId()+"/activate").session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session))
@@ -254,7 +242,7 @@ class EntryBffIntegrationTest {
     @Test void recoveryRouteDenialEndsBrowserRatherThanLeavingBoundIdentityUsable() throws Exception {
         var user=login();var issued=recovery.issue("BOOTSTRAP","fixture-host");
         var handle=clients.currentLogin(user.auth,user.request);var attempt=passwords.begin(handle,"/workspace");passwords.bind(handle,attempt.id(),"fixture-state");
-        passwords.complete(handle,attempt.id(),"fixture-state","https://auth.example",UUID.fromString(user.auth.getName()),"sid-"+user.auth.getName(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        passwords.complete(handle,attempt.id(),"fixture-state","https://auth.example",UUID.fromString(user.auth.getName()),handle.independent().sid(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         recovery.bind(new EntryActor("https://auth.example",UUID.fromString(user.auth.getName()),handle),issued.token());
         query.reason.set(SsoAccessState.Reason.ACCOUNT_FROZEN);
         jdbc.sql("UPDATE laslog.observed_sso_access SET query_started_at=query_started_at-interval '61 seconds',valid_until=valid_until-interval '61 seconds'").update();
@@ -271,7 +259,7 @@ class EntryBffIntegrationTest {
         mvc.perform(post("/api/v1/admin/administrators/"+id+"/assignment").session(admin.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(admin.session))
                 .contentType("application/json").content(body)).andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("RECENT_AUTHENTICATION_REQUIRED"));
         var handle=clients.currentLogin(admin.auth,admin.request);var attempt=passwords.begin(handle,"/workspace");passwords.bind(handle,attempt.id(),"fixture-state");
-        passwords.complete(handle,attempt.id(),"fixture-state","https://auth.example",UUID.fromString(admin.auth.getName()),"sid-"+admin.auth.getName(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        passwords.complete(handle,attempt.id(),"fixture-state","https://auth.example",UUID.fromString(admin.auth.getName()),handle.independent().sid(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         mvc.perform(post("/api/v1/admin/administrators/"+id+"/assignment").session(admin.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(admin.session))
                 .contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.data.changed").value(true));
         mvc.perform(post("/api/v1/admin/administrators/"+id+"/assignment").session(admin.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(admin.session))
@@ -351,14 +339,14 @@ class EntryBffIntegrationTest {
         mvc.perform(put(path).session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session)).contentType("application/json").content(body)).andExpect(status().isPreconditionRequired());
         mvc.perform(put(path).session(user.session).header("Origin","https://log.example").header("X-CSRF-TOKEN",proof(user.session)).header("If-Match","\"v9\"").contentType("application/json").content(body)).andExpect(status().isPreconditionFailed());
     }
-    @Test void preferenceHttpRequiresEnteredNonsuspendedCurrentAccountAndOutageIsNotDefault()throws Exception{
+    @Test void preferenceHttpRequiresEnteredNonsuspendedLocalAccountDuringQualificationOutage()throws Exception{
         String path="/api/v1/me/notification-preferences";var unentered=login();mvc.perform(get(path).session(unentered.session)).andExpect(status().isForbidden());var user=login();UUID principal=fixtureMember(user);jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id").param("id",principal).update();mvc.perform(get(path).session(user.session)).andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("PLATFORM_ACCESS_SUSPENDED"));jdbc.sql("UPDATE laslog.platform_profiles SET suspended=false WHERE principal_id=:id").param("id",principal).update();query.failure=true;
         jdbc.sql("UPDATE laslog.observed_sso_access SET query_started_at=query_started_at-interval '61 seconds',valid_until=valid_until-interval '61 seconds'").update();
-        mvc.perform(get(path).session(user.session)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error.code").value("SSO_STATE_UNAVAILABLE"));assertThat(jdbc.sql("SELECT count(*) FROM laslog.notification_preferences").query(Long.class).single()).isZero();
+        mvc.perform(get(path).session(user.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.whitelistRemindersEnabled").value(true));assertThat(jdbc.sql("SELECT count(*) FROM laslog.notification_preferences").query(Long.class).single()).isZero();
     }
     @Test void reminderHttpIncludesOnlyOwnHistoricalSafeScopeDeadlineAndDoesNotExecuteOrRead()throws Exception{
         var admin=login();fixtureAdmin(admin);recent(admin);UUID server=server(admin);var user=login();UUID principal=fixtureMember(user);Instant until=Instant.now().plusSeconds(2*86400L).truncatedTo(java.time.temporal.ChronoUnit.MICROS);entitlementGovernance.grant(actor(admin),server,principal,until,"private reminder source reason",true,"\"v0\"","reminder-http-source","grant");assertThat(reminders.deliverBatch(100)).isOne();
-        var response=mvc.perform(get("/api/v1/me/notifications").session(user.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].kind").value("WHITELIST_SUPPORT_EXPIRING_7D")).andExpect(jsonPath("$.data[0].reminder.serverId").value(server.toString())).andExpect(jsonPath("$.data[0].reminder.stageDays").value(7)).andExpect(jsonPath("$.data[0].readAt").doesNotExist()).andReturn();assertThat(response.getResponse().getContentAsString()).doesNotContain("private reminder source reason","Managed","fixture-access","allowed");
+        var response=mvc.perform(get("/api/v1/me/notifications").session(user.session)).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].kind").value("WHITELIST_SUPPORT_EXPIRING_7D")).andExpect(jsonPath("$.data[0].reminder.serverId").value(server.toString())).andExpect(jsonPath("$.data[0].reminder.stageDays").value(7)).andExpect(jsonPath("$.data[0].readAt").doesNotExist()).andReturn();assertThat(response.getResponse().getContentAsString()).doesNotContain("private reminder source reason","Managed","allowed");
         var other=login();fixtureMember(other);mvc.perform(get("/api/v1/me/notifications").session(other.session)).andExpect(jsonPath("$.data.length()").value(0));assertThat(reminders.deliverBatch(100)).isZero();
     }
     @Test void ownNotificationRoutesRequireCurrentRecipientAndReadOnlyOnExplicitPost() throws Exception {
@@ -1097,21 +1085,13 @@ class EntryBffIntegrationTest {
     private UUID server(Login admin){return servers.create(actor(admin),"Managed",null,true,UUID.randomUUID().toString(),"fixture-create").serverId();}
     private EntryActor actor(Login login){return new EntryActor("https://auth.example",UUID.fromString(login.auth.getName()),clients.currentLogin(login.auth,login.request));}
     private void recent(Login login){var handle=clients.currentLogin(login.auth,login.request);var attempt=passwords.begin(handle,"/workspace");String state=UUID.randomUUID().toString();passwords.bind(handle,attempt.id(),state);
-        passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(login.auth.getName()),"sid-"+login.auth.getName(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));}
+        passwords.complete(handle,attempt.id(),state,"https://auth.example",UUID.fromString(login.auth.getName()),handle.independent().sid(),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));}
     private UUID fixtureMember(Login login){UUID id=UUID.randomUUID();mapper.ensurePrincipal(new EntryMapper.Principal(id,"https://auth.example",UUID.fromString(login.auth.getName()),false));mapper.insertProfile(id,Instant.now(),true);org.las.log.test.PeopleFixtures.ready(jdbc,id);return id;}
     private String accessBody(org.las.log.platform.governance.PlatformAdministratorService.AccessImpact preview){return "{\"action\":\""+preview.action()+"\",\"reason\":\"explicit fixture reason\",\"confirmed\":true,\"expectedRevision\":\""+preview.revision()+"\",\"expectedImpactDigest\":\""+preview.impactDigest()+"\"}";}
     private Login login() throws Exception {
-        var now=Instant.now();UUID subject=UUID.randomUUID();var token=new OidcIdToken("fixture-only-id",now,now.plusSeconds(900),
-                Map.of("iss","https://auth.example","sub",subject.toString(),"sid","sid-"+subject,"aud",List.of("entry-fixture"),"preferred_username","Fixture"));
-        var user=new DefaultOidcUser(Set.of(new OidcUserAuthority(token)),token,"sub");var auth=new OAuth2AuthenticationToken(user,user.getAuthorities(),"las-sso");
-        var session=new MockHttpSession();var request=new MockHttpServletRequest();request.setSession(session);
-        clients.verifiedInitialCheckpoint(request,clients.captureInitialLogin("https://auth.example"));
-        clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("las-sso"),subject.toString(),
-                new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,"fixture-access-"+subject,now,now.plusSeconds(900),Set.of("openid"))),auth,request,new MockHttpServletResponse());
-        var context=org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();context.setAuthentication(auth);
-        session.setAttribute("SPRING_SECURITY_CONTEXT",context);
-        new LasSsoAuthenticationSuccessHandler(sdk,indexes,logout,errors,(req,res,principal)->guard.verify(req,principal)).onAuthenticationSuccess(request,new MockHttpServletResponse(),auth);
-        return new Login(session,auth,request);
+        var request=new MockHttpServletRequest();
+        var auth=browser.login(request,new MockHttpServletResponse(),UUID.randomUUID(),"Fixture");
+        return new Login((MockHttpSession)request.getSession(false),auth,request);
     }
     private void fixtureAdmin(Login login) {
         UUID id=fixtureMember(login);
@@ -1123,11 +1103,11 @@ class EntryBffIntegrationTest {
     @TestConfiguration(proxyBeanMethods=false)
     static class QueryFixture {
         final AtomicReference<SsoAccessState.Reason> reason=new AtomicReference<>(SsoAccessState.Reason.ACTIVE);
-        final AtomicInteger version=new AtomicInteger(1);volatile boolean failure;
+        final AtomicInteger version=new AtomicInteger(1);volatile boolean failure;volatile String epoch="entry-epoch";
         @Bean SsoAccessProperties queryPolicy(){return new SsoAccessProperties(true,"https://auth.example",java.net.URI.create("https://auth.example"),"fixture-query","fixture-secret",java.time.Duration.ofSeconds(2));}
         @Bean SsoAccessObservationService testAccess(JdbcSsoAccessObservationRepository repository) {
             return new SsoAccessObservationService(subject->{if(failure)throw new SsoStateUnavailableException();var value=reason.get();
-                return new SsoAccessState("entry-epoch",value==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,value,version.incrementAndGet(),Instant.now());},repository,"https://auth.example",new org.las.log.time.TimeAuthority(java.time.Clock.systemUTC(),System::nanoTime),null);
+                return new SsoAccessState(epoch,value==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,value,version.incrementAndGet(),Instant.now());},repository,"https://auth.example",new org.las.log.time.TimeAuthority(java.time.Clock.systemUTC(),System::nanoTime),null);
         }
     }
 }

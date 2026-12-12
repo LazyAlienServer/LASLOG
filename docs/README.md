@@ -7,7 +7,7 @@
 - **登录成功，却没有访问权限？** [检查是否已经加入社区并完善资料](zh-CN/getting-started/join-laslog.md)。登录 SSO 不会自动成为成员。
 - **已加入社区，还是进不了游戏？** [确认 Minecraft 身份](zh-CN/account/security-and-minecraft.md)，再[检查目标服务器的规则和白名单](zh-CN/servers/player-access.md)。
 - **需要邀请成员或分配权限？** 先分清[平台管理员](zh-CN/administration/platform-governance.md)、[服务器管理员](zh-CN/servers/manage-servers.md)和[项目负责人](zh-CN/collaboration/manage-projects.md)各自能做什么。
-- **首次部署或升级？** 阅读[配置顺序](zh-CN/operations/runbook.md)、[独立登录的启用与回退条件](zh-CN/operations/independent-browser-sessions.md)和[恢复步骤](zh-CN/operations/recovery.md)。
+- **首次部署或升级？** 阅读[配置顺序](zh-CN/operations/runbook.md)、[C2 登录的配置与恢复](zh-CN/operations/independent-browser-sessions.md)和[数据恢复步骤](zh-CN/operations/recovery.md)。
 
 ## 查规则还是查版本？
 

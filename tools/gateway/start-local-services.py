@@ -1,4 +1,4 @@
-"""Start existing local LASLOG BFF/HTTPS services without printing private configuration."""
+"""Start retained pre-C2 local LASLOG BFF/HTTPS services for the legacy loopback OP only."""
 import argparse
 import pathlib
 import socket
@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = ROOT / 'back-end/laslog-server'
-PRIVATE = BACKEND / 'build/local-sso'
+PRIVATE = BACKEND / 'build/local-sso-legacy'
 
 
 def start(name, executable, https_proxy=None):
@@ -16,8 +16,7 @@ def start(name, executable, https_proxy=None):
     port = 8090 if name == 'bff' else 3443
     with socket.socket() as probe:
         if probe.connect_ex(('127.0.0.1', port)) == 0:
-            print(f'{name}: already listening on {port}; no process replaced')
-            return
+            raise RuntimeError(f'{name}: port {port} is already in use; no process replaced')
     if name == 'bff':
         options = []
         if https_proxy:
@@ -25,8 +24,12 @@ def start(name, executable, https_proxy=None):
             if proxy.scheme != 'http' or proxy.hostname not in ('127.0.0.1', 'localhost', '::1') or not proxy.port or proxy.username or proxy.password or proxy.path not in ('', '/') or proxy.query or proxy.fragment:
                 raise ValueError('Use an existing loopback HTTP proxy origin without credentials')
             options = [f'-Dhttps.proxyHost={proxy.hostname}', f'-Dhttps.proxyPort={proxy.port}', '-Dhttp.nonProxyHosts=localhost|127.*|[::1]']
-        command = [executable, '-Dfile.encoding=UTF-8', *options, '-jar', str(BACKEND / 'build/libs/laslog-server-0.1.0-SNAPSHOT-bff.jar'),
-                   '--spring.config.additional-location=file:./build/local-sso/application.properties']
+        legacy_jar = BACKEND / 'build/libs/laslog-server-0.1.0-SNAPSHOT-bff.jar'
+        if not legacy_jar.is_file():
+            raise RuntimeError('Historical BFF JAR is missing; current LASLOG must use the current deployment guide')
+        config = (PRIVATE / 'application.properties').resolve(strict=True)
+        command = [executable, '-Dfile.encoding=UTF-8', *options, '-jar', str(legacy_jar),
+                   f'--spring.config.additional-location={config.as_uri()}']
         cwd = BACKEND
     else:
         command = [executable, str(ROOT / 'tools/gateway/local-https-edge.mjs'), str(PRIVATE / 'edge.json')]
@@ -34,13 +37,16 @@ def start(name, executable, https_proxy=None):
     with open(PRIVATE / f'management-{name}.stdout.log', 'ab') as out, open(PRIVATE / f'management-{name}.stderr.log', 'ab') as err:
         process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                    creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
-    print(f'{name}: started PID {process.pid}, port {port}')
+    print(f'{name}: spawned PID {process.pid}; check historic service readiness separately')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('component', choices=('bff', 'edge'))
+    parser.add_argument('--legacy-op', action='store_true', help='Acknowledge this launcher uses the retained pre-C2 configuration')
     parser.add_argument('--executable', required=True, help='Java21 for BFF or compatible Node for edge')
     parser.add_argument('--https-proxy', help='Optional existing loopback HTTP proxy for BFF external HTTPS requests only')
     args = parser.parse_args()
+    if not args.legacy_op:
+        parser.error('Historical pre-C2 only: use --legacy-op for the legacy loopback OP; use the current deployment guide for C2')
     start(args.component, str(pathlib.Path(args.executable).resolve(strict=True)), args.https_proxy)

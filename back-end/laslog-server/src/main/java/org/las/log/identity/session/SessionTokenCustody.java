@@ -80,7 +80,7 @@ public final class SessionTokenCustody {
         started = true;
     }
 
-    /** Called only by a future verified callback adapter; this method does not verify OIDC. */
+    /** Storage-level login for unregistered callers, never a browser authentication path. */
     public LocalLoginHandle establish(String httpSessionId, String issuer, UUID subject, String sid,
             Instant idleExpiresAt, Instant absoluteExpiresAt) {
         if(initialFence!=null)throw new SecurityStateException(); // fenced runtime must accept the verified initial-client path
@@ -109,35 +109,16 @@ public final class SessionTokenCustody {
             Instant idleExpiresAt, Instant absoluteExpiresAt, String registrationId, String clientId, TokenSnapshot snapshot) {
         return establishInitial(httpSessionId,issuer,subject,sid,idleExpiresAt,absoluteExpiresAt,registrationId,clientId,snapshot,null);
     }
-    public InitialLoginFence.Checkpoint captureInitialLogin(String issuer) {
-        return initialFence==null?null:initialFence.capture(issuer);
-    }
     public LocalLoginHandle establishInitial(String httpSessionId,String issuer,UUID subject,String sid,
             Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
             InitialLoginFence.Checkpoint checkpoint) {
         return establishInitial(httpSessionId,issuer,subject,sid,idleExpiresAt,absoluteExpiresAt,registrationId,clientId,snapshot,checkpoint,false);
     }
 
-    public record IssuedLogin(LocalLoginHandle handle, Instant absoluteExpiresAt) { }
-
-    /** Use one accepted login timestamp for both persisted deadlines and the browser's expiry. */
-    public IssuedLogin issueInitial(String httpSessionId,String issuer,UUID subject,String sid,
-            Duration idleLifetime,Duration absoluteLifetime,String registrationId,String clientId,TokenSnapshot snapshot,
-            InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
-        Instant issuedAt = now();
-        return establishInitialAt(httpSessionId,issuer,subject,sid,issuedAt,issuedAt.plus(idleLifetime),
-                issuedAt.plus(absoluteLifetime),registrationId,clientId,snapshot,checkpoint,persistent);
-    }
     public LocalLoginHandle establishInitial(String httpSessionId,String issuer,UUID subject,String sid,
             Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
             InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
-        return establishInitialAt(httpSessionId,issuer,subject,sid,now(),idleExpiresAt,absoluteExpiresAt,
-                registrationId,clientId,snapshot,checkpoint,persistent).handle();
-    }
-
-    private IssuedLogin establishInitialAt(String httpSessionId,String issuer,UUID subject,String sid,Instant issuedAt,
-            Instant idleExpiresAt,Instant absoluteExpiresAt,String registrationId,String clientId,TokenSnapshot snapshot,
-            InitialLoginFence.Checkpoint checkpoint,boolean persistent) {
+        Instant issuedAt = now();
         validateIdentity(issuer, subject, sid);
         validateRegistration(registrationId);
         if(clientId!=null && (clientId.isBlank() || clientId.length()>512)) throw new SecurityStateException();
@@ -164,14 +145,15 @@ public final class SessionTokenCustody {
             });
             var handle=initialFence==null?currentTransaction(acceptance):initialFence.accept(checkpoint,issuer,subject,acceptance);
             uncommittedInitialResults.remove(sourceId, recovery);
-            return new IssuedLogin(handle, absolute);
+            return handle;
         } catch (RuntimeException exception) {
             invalidated.add(session.loginId());
             throw new SecurityStateException();
         }
     }
 
-    public record IndependentCheckpoint(String epoch, long appliedThrough, UUID admissionGeneration) implements java.io.Serializable { }
+    public record IndependentCheckpoint(String epoch, long appliedThrough, UUID admissionGeneration,
+            InitialLoginFence.Checkpoint eligibility) implements java.io.Serializable { }
 
     public record IndependentLogin(UUID id, UUID browserBinding, UUID browserGeneration,
             String issuer, UUID subject, String recipient, String sid, String epoch, Instant issuedAt,
@@ -179,10 +161,11 @@ public final class SessionTokenCustody {
 
     /** A signed callback cannot establish the issuer epoch or open a previously fenced scope. */
     public IndependentCheckpoint captureIndependentLogin(String issuer, String recipient) {
+        var eligibility = initialFence == null ? null : initialFence.capture(issuer);
         return transactions.execute(status -> {
             var scope = formal().lockScope(issuer, recipient);
             if (scope.epoch() == null || !scope.caughtUp() || scope.fence() != null) throw new SecurityStateException();
-            return new IndependentCheckpoint(scope.epoch(), scope.appliedThrough(), scope.admissionGeneration());
+            return new IndependentCheckpoint(scope.epoch(), scope.appliedThrough(), scope.admissionGeneration(), eligibility);
         });
     }
 
@@ -195,7 +178,17 @@ public final class SessionTokenCustody {
         var row = new SessionRow(login.id(), generation, login.issuer(), login.subject(), login.sid(), digest(httpSessionId),
                 precision(login.issuedAt()), precision(login.idleExpiresAt()), precision(login.absoluteExpiresAt()),
                 "ACTIVE", null, registration, login.recipient(), persistent, login.epoch(), login.browserBinding(), login.browserGeneration());
-        return transactions.execute(status -> {
+        // When onboarding is enabled the issuer/subject fence owns the transaction. Take its
+        // locks before the formal scope and keep them through insertion, never over OP I/O.
+        if (initialFence != null) {
+            return initialFence.accept(checkpoint.eligibility(), row.issuer(), row.subject(),
+                    () -> acceptIndependent(row, checkpoint, stillValid));
+        }
+        return transactions.execute(status -> acceptIndependent(row, checkpoint, stillValid));
+    }
+
+    private Optional<LocalLoginHandle> acceptIndependent(SessionRow row, IndependentCheckpoint checkpoint,
+            BooleanSupplier stillValid) {
             if (!formal().checkLogin(row.issuer(), row.ssoClientId(), row.securityEpoch(), row.subject().toString(), row.ssoSid(),
                     checkpoint.appliedThrough(), checkpoint.admissionGeneration())) return Optional.empty();
             lockIndependentSid(row.issuer(), row.ssoClientId(), row.ssoSid());
@@ -213,7 +206,6 @@ public final class SessionTokenCustody {
             requireOne(mapper.insertSession(row));
             var identity = new LocalLoginHandle.IndependentScope(row.issuer(), row.ssoClientId(), row.ssoSid(), row.securityEpoch());
             return Optional.of(new LocalLoginHandle(row.loginId(), generation, row.httpSessionDigest(), identity));
-        });
     }
 
     public boolean permitsIndependent(LocalLoginHandle handle) {

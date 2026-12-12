@@ -10,7 +10,11 @@ import xml.etree.ElementTree as ET
 # even when Gradle exits zero (e.g. @Testcontainers(disabledWithoutDocker = true)).
 REQUIRED = {
     'test': ('org.las.log.FoundationDatabaseIntegrationTest',),
-    'verifySsoSessionAdapters': ('org.las.log.identity.session.sdk.CustodySdkBackChannelIntegrationTest',),
+    'verifySsoSessionAdapters': (
+        'org.las.log.identity.session.sdk.CustodySdkBackChannelIntegrationTest',
+        'org.las.log.identity.session.sdk.CustodySdkSessionIntegrationTest',
+        'org.las.log.identity.session.sdk.CustodySdkRevocationIntegrationTest',
+    ),
     'verifySsoBffRuntime': (
         'org.las.log.identity.bff.BffRuntimeIntegrationTest',
         'org.las.log.identity.bff.IndependentBffRuntimeIntegrationTest',

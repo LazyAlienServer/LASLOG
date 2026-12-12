@@ -1,6 +1,6 @@
 # LAS LOG 网页端：工作区界面
 
-基于 Nuxt 4／Vue 3／TypeScript 的静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF；OAuth 令牌、密码和客户端密钥均不存入浏览器。参见[工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md)、[V71 浏览器 API 指南](../docs/zh-CN/integration/browser-api.md)和[中文文档](../docs/zh-CN/README.md)。
+基于 Nuxt 4／Vue 3／TypeScript 的静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF，启用时只使用 [C2 独立登录](../specs/zh-CN/web-security/independent-browser-session-contract.md)。网页不配置会话模式、不刷新 OAuth 令牌，也不保存令牌、密码或客户端密钥。参见[工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md)、[V71 浏览器 API 指南](../docs/zh-CN/integration/browser-api.md)和[中文文档](../docs/zh-CN/README.md)。
 
 [工程结构与测试选择](../docs/zh-CN/development/README.md) · [浏览器接口](../docs/zh-CN/integration/browser-api.md)
 

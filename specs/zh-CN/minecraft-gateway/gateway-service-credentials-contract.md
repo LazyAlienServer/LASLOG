@@ -51,11 +51,13 @@ root purge删除mapping时还将相关active gateway revision推进一次，mana
 
 `laslog.gateway.enabled`默认false；启用必须显式独立digest key ring及active ID，见`back-end/laslog-server/config/gateway.yml.example`。摘要密钥外部保管备份，不是gateway credential或SSO client secret。切active digest ID只影响新签gateway credential；当前记录仍引用的验证key须保留到对应gateway显式轮换，不表示同时接受两份gateway credential。
 
-人工管理只进opt-in BFF artifact，并要求gateway／onboarding及既有完整BFF配置；普通／host仍SDK-free。main网关class及V37已打包，默认disabled不授service访问。前端目录／decoder同步47定义；**尚未实现网关管理页面及插件凭据加载client**。
+现行人工管理由标准应用内的 BFF 提供，须配置 C2 正式流及网关／入站；独立主机工具仍不含 SDK 或浏览器 API。网关默认关闭，不授服务访问。现行操作见[网关登记与绑定](../../../docs/zh-CN/gateway/register-and-bind.md)。
 
 service chain同时显式null security-context repository及`NullAuthenticatedSessionStrategy`。只设STATELESS仍会让默认session-ID-change策略在有效service认证时更换携带的人工session ID。最小真实BFF／PG回归先红：HTTP session ID被换，后续CSRF503；显式noop策略修复，验证拒绝／成功service调用均保人工session ID／attribute／principal及后续CSRF。browser CSRF-Origin仍在独立BFF chain，未改SSO源码／交付物。
 
 ## 验证——2026-10-27
+
+此节的制品、构建开关、验证命令和工具调用仅用于复现当期记录，不能用于当前 BFF。当前可执行应用和验证入口见[后端指南](../../../back-end/laslog-server/README.md)。
 
 最终后端**593普通＋105 SDK adapters＋155 BFF runtime＋7 host＝860**，零失败／错误／skip。新gateway owning suite19真实PG／security-chain测试；EntryBffIntegrationTest91含4新增governance-service-session隔离。覆盖并发create／rotate、CAS／当前密码SSO平台、跨gateway target scope、撤销轮换后旧proof、in-flight本地事务先于rotation串行、最终SQL rollback、audit／scope必需计数、24h fingerprint擦除／tombstone、root-purge revision／不复活、实际V36→V37升级保audit且不seed身份凭据。人工／SSO明确本地fixture，不是真实SSO认证。
 

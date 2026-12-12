@@ -1,6 +1,6 @@
 # 浏览器登录和后端路由
 
-[部署手册](../../../docs/zh-CN/operations/runbook.md) · [会话模式](independent-browser-session-contract.md) · [登录状态与令牌](security-state-contract.md) · [密码验证](password-evidence-contract.md)
+[部署手册](../../../docs/zh-CN/operations/runbook.md) · [C2 独立会话](independent-browser-session-contract.md) · [登录状态与令牌清理](security-state-contract.md) · [密码验证](password-evidence-contract.md)
 
 浏览器只访问站点的同一 HTTPS 来源。LASLOG 后端作为机密客户端（BFF）完成 OIDC 登录，网页不接收 OAuth 访问令牌或刷新令牌。登录成功只确认身份，不创建成员关系，也不授予业务权限。
 
@@ -10,14 +10,9 @@
 
 `bootJar` 和 `bootRun` 将业务核心、SDK 适配器和浏览器 API 组合在一个进程中。使用[固定的外部 SDK](../../../back-end/laslog-server/README.md#获取固定-sdk)，不从相邻源码构建。`-core.jar` 不是网站；独立的 `-host-tool.jar` 不含 BFF、Starter 或 OAuth2，不启动会话作业，也不执行数据库迁移。
 
-`laslog.bff.enabled` 默认为 `false`。关闭时不注册 SDK 的浏览器入口，未开放的路径默认拒绝。启用时如果缺少必需的注册信息、持久化适配器或安全配置，启动失败。平台入站、网关和活动统计分别启用。
+`laslog.bff.enabled` 默认为 `false`。关闭时不注册 SDK 的浏览器入口，未开放的路径默认拒绝。启用时只使用 C2 独立登录；LASLOG 内部为固定 SDK 选定 `independent`，运维不填写 `las.sso.client.session-mode`，填写 `legacy` 拒绝启动。平台入站、网关和活动统计分别启用。
 
-| `las.sso.client.session-mode` | 已建立的浏览器登录如何验证 |
-| --- | --- |
-| `legacy`（默认） | 按本次登录保管 OAuth 凭据，按需协调刷新。 |
-| `independent` | 使用本地登录、正式撤销流和当前业务证据。普通已认证使用不靠 OAuth 刷新续期。必须另行登记受众并配置正式流，不能在失败时回退到旧模式。 |
-
-独立模式只用于新登录。旧 Cookie 不转换；期限、签名覆盖、正式流凭据和恢复条件见 [C2 部署与恢复](../../../docs/zh-CN/operations/independent-browser-sessions.md)。
+必须启用 `laslog.formal-stream`，并提供与 BFF issuer 及公共 client ID 精确匹配的正式登记、专用机器凭据和已核验的基线代次。缺少必需的注册、安全或正式流配置，或正式流作用域错配，均拒绝启动。旧 Cookie 不转换；期限、签名覆盖和恢复条件见 [C2 部署与恢复](../../../docs/zh-CN/operations/independent-browser-sessions.md)。
 
 ## 2. 配置与传输
 
@@ -29,13 +24,12 @@
 | `issuer`、`client-id`、`client-secret` | 经批准的发行方和专用机密客户端。回调与退出地址用配置的公开来源生成。 |
 | `authorization-uri`、`token-uri`、`jwk-set-uri`、`end-session-uri`、`revocation-uri` | 使用经登记或发现文档核实的端点，与发行方同源。服务器端请求不跟随任意跳转。 |
 | `scopes` | 必须包含 `openid`，另可申请获批的 `profile`。 |
-| `http-timeout`、`refresh-before-expiry` | 前者 100 毫秒至 30 秒，后者 0 至 5 分钟。 |
+| `http-timeout` | 100 毫秒至 30 秒，包含授权码兑换。 |
 | `logout-state-ttl`、`worker-interval`、`worker-batch` | 前两项各 1 秒至 5 分钟；每轮处理 1 至 100 项。 |
-| `allow-loopback-http` | 默认关闭。仅供隔离开发时访问回环身份服务，不允许公开站点使用 HTTP。 |
 
 Cookie 必须为 `__Host-laslog_session`，带 `Secure`、`HttpOnly`、`SameSite=Lax` 和 `Path=/`，不设 `Domain`。应用使用根上下文。普通本地开发 Cookie 不满足这些条件。
 
-授权码通过 PKCE 和机密客户端认证兑换。令牌与 JWKS 响应各限 128 KiB，不自动重试授权码。验证签名、算法、发行方、受众、时间和 nonce；不调用 UserInfo 推导权限。授权码兑换和旧模式刷新共用受限 HTTP 传输，因此独立模式仍须提供模板要求的传输配置。
+授权码通过 PKCE 和机密客户端认证兑换。令牌与 JWKS 响应各限 128 KiB，不自动重试授权码。验证签名、算法、发行方、受众、时间和 nonce；不调用 UserInfo 推导权限。保留安全状态、签名后通道退出及已知 OAuth 结果的撤销设置。LASLOG 不使用持续访问／刷新令牌，也不提供刷新配置。外部模板不需要旧会话和刷新配置。BFF 只连接 HTTPS 身份提供方，旧的 `allow-loopback-http` 不能开启 HTTP 登录。后通道退出只需要启用并设置 `replay-retention`（至少 3 分钟），不再配置 `lease` 或 `sid-retention`。远端令牌撤销作业的 `laslog.sso-revocation.lease` 仍然需要。
 
 <a name="3-routes-and-csrf"></a>
 

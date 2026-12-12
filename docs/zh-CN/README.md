@@ -27,7 +27,7 @@
 ## 部署与值班
 
 1. [配置后端、身份服务与 HTTPS，排查启动问题](operations/runbook.md)
-2. [选择浏览器会话模式并核对期限](operations/independent-browser-sessions.md)
+2. [配置 C2 正式撤销流并核对浏览器登录期限](operations/independent-browser-sessions.md)
 3. [配置进程外监控和告警](operations/monitoring.md)
 4. [准备独立删除台账、备份与恢复演练](operations/recovery.md)
 

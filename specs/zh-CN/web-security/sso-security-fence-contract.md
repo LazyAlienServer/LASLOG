@@ -6,7 +6,7 @@
 
 后续[W06-B](sso-reconciliation-contract.md)已按用户定100/1000/24h目标实现本地browser/knownsubject周期执行。下文A总数与local调度未完表述保留历史切片边界；当前449/384PG+6Linux及live/game门槛见B。
 
-本文的查询新鲜度和排序契约仍适用于 legacy 及要求当前资格的操作。普通独立浏览器会话使用 [C2 正式流和登录屏障](independent-browser-session-contract.md)，不在每次请求刷新 AT/RT 或重新进行 `service-access` 观察；查询证据不能擅自推进正式流游标或开启新 epoch。
+本文的查询新鲜度和排序契约仍适用于要求当前资格的操作。现行 BFF 只使用 [C2 正式流和登录屏障](independent-browser-session-contract.md)，普通操作不刷新 AT/RT，也不需要逐次 `service-access` 观察；查询证据不能擅自推进正式流游标或开启新 epoch。C2 回调必须保留发起时的正式流检查点并核对已验证的身份和当前屏障；密码回调核对发起登录。下文的旧回调查询路径、刷新意图及测试描述属于 V18–V19 历史切片，不是现行 BFF 的兼容路径。
 
 ## 本地范围
 
