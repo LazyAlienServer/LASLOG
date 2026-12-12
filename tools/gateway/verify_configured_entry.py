@@ -94,7 +94,7 @@ def main(plugin):
                plugin / 'tools/w09-login/run_real_transfer.py', plugin / 'tools/w09-login/transfer-client.cjs',
                plugin / 'tools/w08-probe/prepare_transfer_p1.py', proxy_manifest, patch, *helpers,
                BACKEND / 'build.gradle.kts',
-               BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
+               BACKEND / 'integration-tests/src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
                pathlib.Path(__file__)]
     for folder in ('src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/runtime',
                    'src/test/kotlin/com/LZAlien/lASVCPlugin/gateway/runtime', 'src/nativeProviderP'):

@@ -2,8 +2,9 @@ package org.las.log.identity.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.las.log.identity.session.TokenSnapshotFixtures.key;
+import static org.las.log.identity.session.TokenSnapshotFixtures.snapshot;
 
-import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
@@ -85,18 +86,6 @@ class TokenSnapshotCipherTest {
         assertThat(oldReceipt).hasSize(64).isEqualTo(rotated.receiptDigest("old", reordered))
                 .isNotEqualTo(rotated.receiptDigest("new", snapshot));
         assertSafe(() -> new TokenSnapshotCipher("new", Map.of("new", key(2))).receiptDigest("old", snapshot));
-    }
-
-    static byte[] key(int value) {
-        byte[] key = new byte[32];
-        java.util.Arrays.fill(key, (byte) value);
-        return key;
-    }
-
-    static TokenSnapshot snapshot() {
-        Instant time = Instant.parse("2026-10-09T00:00:00.123456Z");
-        return new TokenSnapshot(new TokenSnapshot.Token("secret-access", time, time.plusSeconds(300)),
-                new TokenSnapshot.Token("secret-refresh", time, null), Set.of("openid", "profile"));
     }
 
     private static void assertSafe(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {

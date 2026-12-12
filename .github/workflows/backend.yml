@@ -98,7 +98,7 @@ jobs:
       - name: Build once with reviewed SDK and standard tests
         id: gradle
         working-directory: back-end/laslog-server
-        run: ./gradlew clean build --no-daemon --no-build-cache --console=plain "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven"
+        run: ./gradlew clean build :integration-tests:compileGatewayNativeTestJava :integration-tests:compileGatewayBrowserTestJava :integration-tests:compileHumanBrowserTestJava --no-daemon --no-build-cache --console=plain "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven"
       - name: Require executed PostgreSQL tests even if Gradle skipped them
         if: ${{ !cancelled() && (steps.gradle.outcome == 'success' || steps.gradle.outcome == 'failure') }}
         shell: bash

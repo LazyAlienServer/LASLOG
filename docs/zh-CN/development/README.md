@@ -6,11 +6,11 @@
 
 | 改动 | 生产代码 | 最近的验证入口 |
 | --- | --- | --- |
-| 项目、服务器、平台或网关的业务规则 | 后端 `laslog-core/src/main/java/org/las/log/` 下的所属领域；SQL 映射在 `laslog-core/src/main/resources/mybatis/` 或 Mapper 中 | `laslog-core/src/unitTest` → `unitTest`；根 `src/test` → `:test` |
+| 项目、服务器、平台或网关的业务规则 | 后端 `laslog-core/src/main/java/org/las/log/` 下的所属领域；SQL 映射在 `laslog-core/src/main/resources/mybatis/` 或 Mapper 中 | `laslog-core/src/unitTest` → `unitTest`；`integration-tests/src/test` → `:test` |
 | 登录状态与固定 SSO SDK 之间的适配 | `laslog-application/src/browser/java/org/las/log/identity/session/sdk` | `laslog-application/src/ssoAdapterTest` → `verifySsoSessionAdapters` |
 | 浏览器 API、登录回调和 Spring 安全链 | `laslog-application/src/browser` 下对应的领域包；机器 API 在应用的 `src/main` | `laslog-application/src/ssoRuntimeTest` → `verifySsoBffRuntime` |
 | 主机初始化或恢复命令 | `laslog-host-tool/src/main` | `laslog-host-tool/src/hostToolTest` → `verifyHostTool` |
-| 启动参数、依赖和打包 | 后端 `build.gradle.kts`、`gradle/` 和配置模板 | `verifyApplicationDistribution` 检查包内容；`src/distributionTest` → `verifyApplicationStartup` 启动实际应用 |
+| 启动参数、依赖和打包 | 后端 `build.gradle.kts`、`gradle/` 和配置模板 | `verifyApplicationDistribution` 检查包内容；`integration-tests/src/distributionTest` → `verifyApplicationStartup` 启动实际应用 |
 | 页面交互或响应解析 | `front-end/app/pages`、`components`、`utils` | `tests/unit` → Vitest；`tests/browser` → Playwright |
 
 ### 为什么后端测试放在 `src` 下？
@@ -19,7 +19,8 @@
 
 - **应用：**`laslog-core` 不依赖 Web 或 SSO Starter。`laslog-application` 分别编译基础入口、SDK 适配器和浏览器链。统计查询和端点管理在核心，不改变机器上报和浏览器查询各自的启用条件。浏览器端传来的主体或权限不能代替业务服务的授权判断。
 - **主机工具：**只依赖核心及其运行库。不引入 BFF、Starter、OAuth2 或自动迁移。工具和网站有不同的入口。
-- **共享测试代码：**`testSupport/java` 放业务数据准备，`testSupport/browser/java` 从已验证身份开始建立测试登录，`testSupport/tls/java` 为协议和发行测试提供回环证书。业务与回环 TLS 夹具由核心的 `testFixtures` 编译；浏览器夹具由应用的 `browserSupport` 编译，不进入运行包。`ssoSdkProbe` 验证固定 SDK 的公开接口，不能替代登录行为测试。
+- **共享夹具：**`laslog-core/src/testFixtures` 提供人员、会话、对账数据和回环 TLS 证书。`laslog-application/src/browserSupport` 提供从已验证回调开始的浏览器身份及测试配置。它们只编译一次，不进入运行包。`ssoSdkProbe` 只验证固定 SDK 的公开接口。
+- **跨模块验收：**`integration-tests/src` 存放基础集成、发行启动、浏览器及网关测试。根工程只编排任务，不再存放源码。三个生产模块都不能依赖 `integration-tests`。
 - **可选验收：**`humanBrowserTest` 验证真实业务 HTTP 和静态页面；`gatewayBrowserTest`、`gatewayNativeTest` 还需要指定的提供者与环境。它们不属于普通 `check`。当前官方 Velocity 组合见[隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)。
 
 例如，修改项目成员资格时，应先找 `laslog-core/src/main` 下的 `project`，而不是修改 BFF 的登录过滤器。新增浏览器路由还要同步安全链和 [API 清单](../../../specs/zh-CN/api/README.md)。清单记录控制器的源文件及行号；移动或重新排版控制器后也要核对。
@@ -47,13 +48,13 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 
 ## 选择回归测试
 
-准备好 [Java 21、Docker 和已核验的 SDK 仓库](../../../back-end/laslog-server/README.md#获取固定-sdk)。从后端目录运行。`unitTest` 只运行无外部服务的核心单测，`:test` 同时运行这些单测和基础集成测试。应用、主机的专项验收和发行启动测试由 `check` 汇总；浏览器与游戏端到端任务必须单独指定。例如：
+准备好 [Java 21、Docker 和已核验的 SDK 仓库](../../../back-end/laslog-server/README.md#获取固定-sdk)。从后端目录运行。`:laslog-core:unitTest` 只运行无外部服务的核心单测，`:test` 同时运行这些单测和基础集成测试。应用、主机的专项验收和发行启动测试由 `check` 汇总；浏览器与游戏端到端任务必须单独指定。例如：
 
 ```powershell
-.\gradlew.bat test --tests '*ProjectRoleIntegrationTest'
+.\gradlew.bat :test --tests '*ProjectRoleIntegrationTest'
 .\gradlew.bat verifySsoBffRuntime --tests '*BffPolicyTest' --tests '*IndependentBffRuntimeIntegrationTest' "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
 ```
 
-第二条命令中的 `LASLOG_SDK_REPOSITORY` 是你在当前终端设置的 Maven 目录，不是应用配置。查看 `build/test-results/<任务名>/`，确认目标用例实际执行。Docker 不可用时部分数据库用例会跳过；跳过不等于验证通过。不要连接开发者正在使用的数据库。
+命令中的 `LASLOG_SDK_REPOSITORY` 是你在当前终端设置的 Maven 目录，不是应用配置。查看 `build/test-results/<任务名>/`，确认目标用例实际执行。Docker 不可用时部分数据库用例会跳过；跳过不等于验证通过。不要连接开发者正在使用的数据库。
 
 前端在安装锁定依赖后运行 `yarn test tests/unit/session.spec.ts`。浏览器回归先执行 `yarn build` 和 `yarn playwright install chromium`，再执行 `yarn test:browser --config tests/playwright.static.config.ts --workers=2`。拦截 API 的浏览器测试只证明页面如何处理响应，不能证明后端已授权或玩家已到服。端口和真实联调的区别见[前端说明](../../../front-end/README.md)。

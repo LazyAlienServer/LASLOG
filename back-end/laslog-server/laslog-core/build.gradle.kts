@@ -13,8 +13,15 @@ dependencies {
     runtimeOnly(libs.postgresql)
 }
 
-sourceSets.named("testFixtures") {
-    java.srcDirs(rootProject.file("src/testSupport/java"), rootProject.file("src/testSupport/tls/java"))
+val unitTest by sourceSets.creating {
+    compileClasspath += sourceSets.test.get().compileClasspath
+    runtimeClasspath += sourceSets.test.get().runtimeClasspath
+}
+tasks.register<Test>("unitTest") {
+    group = "verification"
+    description = "Run core checks without a database, browser or SSO provider"
+    testClassesDirs = unitTest.output.classesDirs
+    classpath = unitTest.runtimeClasspath
 }
 
 tasks.jar {

@@ -73,10 +73,10 @@ def main(plugin):
     output.mkdir(parents=True)
     sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'build.gradle.kts',
                BACKEND / 'config/access-expiry.yml.example',
-               BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
+               BACKEND / 'integration-tests/src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
                BACKEND / 'laslog-core/src/main/java/org/las/log/server/WhitelistEntitlementLifecycle.java',
                BACKEND / 'laslog-core/src/main/java/org/las/log/platform/visitor/VisitorAssignmentService.java',
-               BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java',
+               BACKEND / 'integration-tests/src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java',
                BACKEND / 'laslog-application/src/browser/java/org/las/log/server/WhitelistReviewRuntimeConfiguration.java',
                BACKEND / 'laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorRuntimeConfiguration.java',
                BACKEND / 'laslog-core/src/main/resources/db/migration/V41__gateway_execution_commands.sql',

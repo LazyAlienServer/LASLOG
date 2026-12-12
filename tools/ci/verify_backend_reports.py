@@ -9,7 +9,10 @@ import xml.etree.ElementTree as ET
 # Real database sentinels for standard Test tasks. Missing reports and any skips fail
 # even when Gradle exits zero (e.g. @Testcontainers(disabledWithoutDocker = true)).
 REQUIRED = {
-    'test': ('org.las.log.FoundationDatabaseIntegrationTest',),
+    'test': (
+        'org.las.log.FoundationDatabaseIntegrationTest',
+        'org.las.log.identity.session.TokenSnapshotCipherTest',
+    ),
     'verifySsoSessionAdapters': (
         'org.las.log.identity.session.sdk.CustodySdkBackChannelIntegrationTest',
         'org.las.log.identity.session.sdk.CustodySdkSessionIntegrationTest',

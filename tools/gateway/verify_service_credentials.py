@@ -91,7 +91,7 @@ def main(login=False):
             require(b'w09-a1' in catalog and b'platform.gateway.manage' in catalog, 'Stale capability release')
         artifacts[path.name] = {'sha256': digest(path), 'gatewayCoreClassCount': len(core), 'ssoSdkIncluded': has_sdk}
     sources = {}
-    for folder in ('laslog-core/src/main/java/org/las/log/gateway', 'laslog-core/src/main/resources/mybatis/gateway', 'laslog-application/src/main/java/org/las/log/gateway', 'laslog-application/src/browser/java/org/las/log/gateway', 'src/test/java/org/las/log/gateway'):
+    for folder in ('laslog-core/src/main/java/org/las/log/gateway', 'laslog-core/src/main/resources/mybatis/gateway', 'laslog-application/src/main/java/org/las/log/gateway', 'laslog-application/src/browser/java/org/las/log/gateway', 'integration-tests/src/test/java/org/las/log/gateway'):
         for path in sorted((SERVER / folder).rglob('*')):
             if path.is_file():
                 sources[path] = digest(path)
@@ -104,7 +104,7 @@ def main(login=False):
     hashes = {}
     if login:
         for relative in ('laslog-core/src/main/resources/db/migration/V38__gateway_login_attempts_and_connections.sql', 'laslog-core/src/main/java/org/las/log/config/GatewayLoginConfiguration.java',
-                         'src/gatewayNativeTest/java/org/las/log/gateway/login/GatewayNativeFlowIntegrationTest.java', 'config/gateway-login.yml.example'):
+                         'integration-tests/src/gatewayNativeTest/java/org/las/log/gateway/login/GatewayNativeFlowIntegrationTest.java', 'config/gateway-login.yml.example'):
             path = SERVER / relative
             sources[path] = digest(path)
     for path, value in sources.items():

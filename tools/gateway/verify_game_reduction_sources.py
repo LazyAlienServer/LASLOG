@@ -37,7 +37,7 @@ def main(plugin, path):
         assert counts['tests'] == expected, (label, counts)
         suites[label] = counts
         collected.extend((label, item) for item in files)
-    sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'laslog-core/src/main/resources/db/migration/V42__gateway_execution_subject_ownership.sql', BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java', BACKEND / 'src/test/java/org/las/log/gateway/GatewayCredentialsIntegrationTest.java', BACKEND / 'laslog-application/src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java', plugin / 'tools/w09-login/run_real_transfer.py']
+    sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'laslog-core/src/main/resources/db/migration/V42__gateway_execution_subject_ownership.sql', BACKEND / 'integration-tests/src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java', BACKEND / 'integration-tests/src/test/java/org/las/log/gateway/GatewayCredentialsIntegrationTest.java', BACKEND / 'laslog-application/src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', BACKEND / 'integration-tests/src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java', plugin / 'tools/w09-login/run_real_transfer.py']
     for source_root in ('laslog-core/src/main/java', 'laslog-application/src/main/java', 'laslog-application/src/browser/java'):
         root = BACKEND / source_root
         if not root.is_dir():

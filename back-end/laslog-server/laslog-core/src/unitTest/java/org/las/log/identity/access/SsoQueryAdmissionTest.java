@@ -1,12 +1,12 @@
 package org.las.log.identity.access;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.las.log.identity.access.SsoQueryFixtures.policy;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 class SsoQueryAdmissionTest {
-    static SsoReconciliationProperties policy(){return new SsoReconciliationProperties(true,Duration.ofSeconds(15),Duration.ofHours(20),Duration.ofSeconds(1),12,1,8,1,3,16,Duration.ofSeconds(1),Duration.ofSeconds(4),Duration.ofSeconds(10),Duration.ofSeconds(1),Duration.ofSeconds(30),100,1000);}
     @Test void confirmedCapacityBudgetFitsReachableSixtySecondsAndTwentyFourHours(){var policy=policy();policy.verify(Duration.ofSeconds(2));
         assertThat(policy.budget(policy.activeInterval(),100,12,8,Duration.ofSeconds(2))).isEqualTo(Duration.ofSeconds(60));
         assertThat(policy.budget(policy.inactiveInterval(),1000,1,1,Duration.ofSeconds(2))).isLessThan(Duration.ofHours(24));

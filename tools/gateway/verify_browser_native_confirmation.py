@@ -59,8 +59,8 @@ def main(plugin, path, direct):
     output.mkdir(parents=True)
     sources = [ROOT / 'tools/gateway/browser-native-worker.mjs', pathlib.Path(__file__),
         ROOT / 'back-end/laslog-server/build.gradle.kts',
-        ROOT / 'back-end/laslog-server/src/gatewayBrowserTest/resources/browser-native.properties',
-        ROOT / 'back-end/laslog-server/src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
+        ROOT / 'back-end/laslog-server/integration-tests/src/gatewayBrowserTest/resources/browser-native.properties',
+        ROOT / 'back-end/laslog-server/integration-tests/src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
         ROOT / 'front-end/app/pages/minecraft-confirm.vue', ROOT / 'front-end/app/utils/minecraft-confirmation.ts',
         ROOT / 'front-end/tests/browser/minecraft-confirmation.spec.ts', ROOT / 'front-end/playwright.minecraft.config.ts',
         *plugin.glob('src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/login/*.kt'),
@@ -75,7 +75,7 @@ def main(plugin, path, direct):
             ROOT / 'back-end/laslog-server/laslog-core/src/main/java/org/las/log/config/GatewayAdmissionConfiguration.java',
             ROOT / 'back-end/laslog-server/laslog-core/src/main/java/org/las/log/gateway/login/GatewayLoginService.java',
             ROOT / 'back-end/laslog-server/laslog-core/src/main/resources/mybatis/gateway/GatewayLoginMapper.xml',
-            ROOT / 'back-end/laslog-server/src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java',
+            ROOT / 'back-end/laslog-server/integration-tests/src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java',
             plugin / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/LasLogAdmissionClient.kt']
         extra_reports = list((ROOT / 'back-end/laslog-server/build/test-results/test').glob('TEST-*.xml'))
         extra_reports += list((ROOT / 'back-end/laslog-server/build/test-results/verifySsoBffRuntime').glob('TEST-*.xml'))

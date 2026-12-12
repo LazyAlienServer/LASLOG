@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Actual socket HTTP/PG/BFF custody. Synthetic identities only; no browser/static/real SSO claim. */
 @SpringBootTest(classes={LasLogApplication.class,ProjectProfileHttpIntegrationTest.Fixture.class,IndependentBrowserFixture.Configuration.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(locations="file:src/humanBrowserTest/resources/human-browser.properties")
+@TestPropertySource(locations="classpath:/human-browser.properties")
 @Testcontainers
 class ProjectProfileHttpIntegrationTest {
     static final String ISSUER="https://auth.example",ORIGIN="https://profile-http.invalid";

@@ -92,15 +92,10 @@ tasks.assemble { dependsOn(bootJar) }
 
 // Compile the verified-callback fixture once and share it only among the browser suites.
 val browserSupport by sourceSets.creating {
-    java.srcDir(rootProject.file("src/testSupport/browser/java"))
     compileClasspath += browser.runtimeClasspath + configurations.testCompileClasspath.get()
 }
 fun suite(name: String, layer: SourceSet, includeBrowserFixture: Boolean = false): SourceSet =
     sourceSets.create(name) {
-        if (name !in setOf("ssoAdapterTest", "ssoRuntimeTest")) {
-            java.srcDir(rootProject.file("src/$name/java"))
-            resources.srcDir(rootProject.file("src/$name/resources"))
-        }
         compileClasspath += layer.runtimeClasspath + configurations.testCompileClasspath.get()
         runtimeClasspath += layer.runtimeClasspath + configurations.testRuntimeClasspath.get()
         if (includeBrowserFixture) {
@@ -109,7 +104,7 @@ fun suite(name: String, layer: SourceSet, includeBrowserFixture: Boolean = false
         }
     }
 
-fun verify(name: String, tests: SourceSet, purpose: String, configure: Test.() -> Unit = {}) =
+fun verify(name: String, tests: SourceSet, purpose: String) =
     tasks.register<Test>(name) {
         group = "verification"
         description = purpose
@@ -117,73 +112,8 @@ fun verify(name: String, tests: SourceSet, purpose: String, configure: Test.() -
         inputs.property("ssoMetadataMode", providers.gradleProperty("lasSsoPomOnly").orElse("false"))
         testClassesDirs = tests.output.classesDirs
         classpath = tests.runtimeClasspath
-        configure.invoke(this)
     }
 
 verify("verifySsoSessionAdapters", suite("ssoAdapterTest", adapters), "Verify SDK adapters with PostgreSQL")
 verify("verifySsoBffRuntime", suite("ssoRuntimeTest", browser, true), "Verify the browser runtime and C2 flows")
-val distribution = suite("distributionTest", foundation)
-verify("verifyApplicationStartup", distribution, "Exercise the packaged application and bootRun with PostgreSQL") {
-    dependsOn(":verifyApplicationDistribution")
-    outputs.upToDateWhen { false }
-    systemProperty("laslog.distribution.jar", bootJar.flatMap { it.archiveFile }.get().asFile.absolutePath)
-    systemProperty("laslog.distribution.repository", providers.gradleProperty("lasSsoArtifactRepository").orElse("").get())
-    doFirst { systemProperty("laslog.distribution.fixture-classpath", (browser.runtimeClasspath + distribution.runtimeClasspath).asPath) }
-}
-tasks.check { dependsOn("verifySsoSessionAdapters", "verifySsoBffRuntime", "verifyApplicationStartup") }
-
-// Explicit acceptance tasks never join the standard build; a missing provider is not a pass.
-verify("verifyHumanBrowserFlow", suite("humanBrowserTest", browser, true), "Verify human HTTP and generated browser flows") {
-    outputs.upToDateWhen { false }
-    inputs.file(rootProject.file("src/humanBrowserTest/resources/human-browser.properties"))
-    systemProperty("laslog.human.mode", providers.gradleProperty("laslogHumanBrowserMode").orElse("T01").get())
-    systemProperty("laslog.human.projectRoot", rootProject.file("../..").absolutePath)
-    providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.human.node", it) }
-}
-val gateway = suite("gatewayBrowserTest", browser, true)
-fun gatewayCheck(name: String, purpose: String, configure: Test.() -> Unit) = verify(name, gateway, purpose) {
-    outputs.upToDateWhen { false }
-    inputs.file(rootProject.file("src/gatewayBrowserTest/resources/browser-native.properties"))
-    configure.invoke(this)
-}
-fun Test.nativeProvider() {
-    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
-    providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
-    providers.gradleProperty("laslogBrowserNode").orNull?.let { systemProperty("laslog.browser.node", it) }
-}
-gatewayCheck("verifyGatewayBrowserNativeFlow", "Exercise actual native challenge delivery, static browser UI and BFF/PG confirmation") {
-    nativeProvider()
-    providers.gradleProperty("laslogBrowserNativeMode").orNull?.let { systemProperty("laslog.browser.mode", it) }
-}
-gatewayCheck("verifyGatewayTransferNativeFlow", "Exercise actual confirmed admission and positive native/Limbo/Paper arrival") {
-    nativeProvider()
-    systemProperty("laslog.transfer.mode", providers.gradleProperty("laslogTransferNativeMode").orElse("all").get())
-}
-gatewayCheck("verifyGatewayClosureRecovery", "Force native proxy death and recover captured physical closures against real HTTP/PG") {
-    nativeProvider()
-    systemProperty("laslog.recovery.mode", providers.gradleProperty("laslogClosureRecoveryMode").orElse("all").get())
-}
-gatewayCheck("verifyGatewayNaturalExpiry", "Verify scheduled natural support expiry against actual online native/Paper connections") {
-    nativeProvider()
-    systemProperty("laslog.expiry.mode", providers.gradleProperty("laslogNaturalExpiryMode").orElse("all").get())
-}
-gatewayCheck("verifyGatewayConfiguredEntry", "Verify the configured LASVCPlugin entry with the pinned native routing candidate") {
-    nativeProvider()
-    systemProperty("laslog.configured.mode", providers.gradleProperty("laslogConfiguredEntryMode").orElse("all").get())
-}
-gatewayCheck("verifyGatewayStockFlow", "Verify official Velocity, LimboAPI, LASLOG browser confirmation and Paper A/B in isolation") {
-    doFirst {
-        for ((name, property) in mapOf(
-            "laslog.stock.pluginRoot" to "laslogStockPluginRoot",
-            "laslog.stock.javaHome" to "laslogStockJavaHome",
-            "laslog.stock.pluginSha256" to "laslogStockPluginSha256",
-            "laslog.browser.node" to "laslogBrowserNode",
-        )) {
-            systemProperty(name, providers.gradleProperty(property).get())
-        }
-    }
-}
-gatewayCheck("verifyOfflineReleaseNativeFlow", "Verify exact OFFLINE owner release, physical native closure and held old-generation rejection") {
-    nativeProvider()
-    systemProperty("laslog.offline.mode", providers.gradleProperty("laslogOfflineNativeMode").orElse("all").get())
-}
+tasks.check { dependsOn("verifySsoSessionAdapters", "verifySsoBffRuntime") }

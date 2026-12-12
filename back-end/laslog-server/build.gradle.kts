@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import java.util.jar.JarFile
 
 plugins {
-    java
+    `java-base`
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.spring.dependency.management) apply false
     alias(libs.plugins.spotless)
@@ -16,8 +16,9 @@ val catalog = libs
 allprojects {
     group = "org.las.log"
     version = "0.1.0-c2.4"
-    apply(plugin = "java")
-    apply(plugin = "io.spring.dependency-management")
+    if (this != rootProject && name != "integration-tests") apply(plugin = "java")
+    else apply(plugin = "java-base")
+    if (this != rootProject) apply(plugin = "io.spring.dependency-management")
     configure<JavaPluginExtension> { toolchain.languageVersion = JavaLanguageVersion.of(21) }
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
@@ -32,6 +33,8 @@ allprojects {
             reports.junitXml.outputLocation.set(rootProject.layout.buildDirectory.dir("test-results/$name"))
         }
     }
+    if (this == rootProject) return@allprojects
+    if (name == "integration-tests") extensions.getByType<SourceSetContainer>().create("test")
     configure<DependencyManagementExtension> {
         imports {
             mavenBom("org.springframework.boot:spring-boot-dependencies:${catalog.versions.spring.boot.get()}") {
@@ -56,7 +59,7 @@ spotless {
     isEnforceCheck = false
     java {
         val sources = fileTree(projectDir) {
-            include("src/*/java/**/*.java", "src/testSupport/*/java/**/*.java", "laslog-*/src/*/java/**/*.java")
+            include("integration-tests/src/*/java/**/*.java", "laslog-*/src/*/java/**/*.java")
             exclude("**/build/**", "**/.gradle/**")
         }
         val paths = providers.gradleProperty("laslogFormatFiles").orNull
@@ -72,48 +75,6 @@ spotless {
     }
 }
 
-// The root is a test harness, not a fourth production artifact.
-tasks.jar { enabled = false }
-dependencies {
-    testImplementation(project(":laslog-application"))
-    testImplementation(testFixtures(project(":laslog-core")))
-    testImplementation(libs.spring.boot.webmvc.test)
-    testImplementation(libs.spring.security.test)
-}
-
-// Keep the existing :test report and --tests selectors. Compile the core checks only once.
-val unitTest by sourceSets.creating {
-    java.srcDir("laslog-core/src/unitTest/java")
-}
-dependencies {
-    add(unitTest.implementationConfigurationName, project(":laslog-core"))
-    add(unitTest.implementationConfigurationName, libs.spring.boot.starter.test)
-    add(unitTest.runtimeOnlyConfigurationName, libs.junit.platform.launcher)
-    testImplementation(unitTest.output)
-}
-tasks.register<Test>("unitTest") {
-    group = "verification"
-    description = "Run the core checks without Web, SDK, PostgreSQL or external providers"
-    testClassesDirs = unitTest.output.classesDirs
-    classpath = unitTest.runtimeClasspath
-}
-tasks.test { testClassesDirs = testClassesDirs + unitTest.output.classesDirs }
-
-val gatewayNativeTest by sourceSets.creating {
-    compileClasspath += sourceSets.test.get().output + sourceSets.test.get().compileClasspath
-    runtimeClasspath += sourceSets.test.get().runtimeClasspath
-}
-tasks.register<Test>("verifyGatewayNativeFlow") {
-    group = "verification"
-    description = "Exercise real gateway login HTTP/PG with the opt-in exact native proxy and main plugin client"
-    testClassesDirs = gatewayNativeTest.output.classesDirs
-    classpath = gatewayNativeTest.runtimeClasspath
-    doFirst { systemProperty("laslog.native.pluginRoot", providers.gradleProperty("laslogNativePluginRoot").get()) }
-    providers.gradleProperty("laslogNativeJavaHome").orNull?.let { systemProperty("laslog.native.javaHome", it) }
-    providers.gradleProperty("laslogNativeMode").orNull?.let { systemProperty("laslog.native.mode", it) }
-}
-
-
 val releaseDir = layout.buildDirectory.dir("libs")
 val coreJar = releaseDir.map { it.file("${rootProject.name}-${rootProject.version}-core.jar") }
 val applicationJar = releaseDir.map { it.file("${rootProject.name}-${rootProject.version}.jar") }
@@ -127,7 +88,8 @@ fun InputStream.sha256(): ByteArray {
 
 fun verifyProductionEntries(jar: JarFile) {
     val fixtures = setOf("PeopleFixtures", "LoopbackTls", "IndependentBrowserFixture", "IndependentSdkFixture",
-        "SsoSdkCompilationProbe", "ClockSmokeApplication", "LinuxHostProbe")
+        "SsoSdkCompilationProbe", "ClockSmokeApplication", "LinuxHostProbe",
+        "TokenSnapshotFixtures", "SsoQueryFixtures")
     jar.entries().asSequence().filter { it.name.endsWith(".class") }.forEach {
         val type = it.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class")
         check(!type.endsWith("Test") && type !in fixtures && "/__fixture/" !in it.name && "/w08login/" !in it.name) {
@@ -169,10 +131,22 @@ tasks.register("verifyApplicationDistribution") {
     }
 }
 
-tasks.assemble { dependsOn(":laslog-application:bootJar", ":laslog-host-tool:hostToolJar") }
-tasks.check {
-    dependsOn(":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
-        ":laslog-host-tool:verifyHostTool", "verifyApplicationDistribution", ":laslog-application:verifyApplicationStartup")
+// Keep :test --tests and the original XML location. The root owns no source files.
+fun testLayer(module: String, suite: String): SourceSet =
+    evaluationDependsOn(module).extensions.getByType<SourceSetContainer>().getByName(suite)
+val coreUnit = testLayer(":laslog-core", "unitTest")
+val integration = testLayer(":integration-tests", "test")
+tasks.register<Test>("test") {
+    group = "verification"
+    description = "Run the core unit tests and foundation integration suite"
+    testClassesDirs = integration.output.classesDirs + coreUnit.output.classesDirs
+    classpath = integration.runtimeClasspath + coreUnit.output
+}
+
+tasks.named("assemble") { dependsOn(":laslog-application:bootJar", ":laslog-host-tool:hostToolJar") }
+tasks.named("check") {
+    dependsOn(":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
+        ":laslog-host-tool:verifyHostTool", "verifyApplicationDistribution", ":integration-tests:verifyApplicationStartup")
 }
 
 tasks.wrapper {
