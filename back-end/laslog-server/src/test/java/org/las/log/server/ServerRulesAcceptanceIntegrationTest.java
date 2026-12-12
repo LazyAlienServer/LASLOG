@@ -1081,7 +1081,27 @@ class ServerRulesAcceptanceIntegrationTest {
     }
     @Test void actualV31UpgradeAddsNoMemberOfferOrSourceAndPreservesInvitationRows()throws Exception{
         String database="member_invite_upgrade_"+UUID.randomUUID().toString().replace("-","");try(var c=POSTGRES.createConnection("")){c.createStatement().execute("CREATE DATABASE "+database);}String url="jdbc:postgresql://"+POSTGRES.getHost()+":"+POSTGRES.getMappedPort(5432)+"/"+database;
-        try{org.flywaydb.core.Flyway.configure().dataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()).target("31").load().migrate();var fixture=JdbcClient.create(new org.springframework.jdbc.datasource.DriverManagerDataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()));UUID principal=UUID.randomUUID(),invitation=UUID.randomUUID();fixture.sql("INSERT INTO laslog.platform_principals VALUES(:id,'https://auth.example',:sub,false)").param("id",principal).param("sub",UUID.randomUUID()).update();fixture.sql("INSERT INTO laslog.platform_profiles(principal_id,entered_at,member) VALUES(:id,now(),true)").param("id",principal).update();fixture.sql("INSERT INTO laslog.onboarding_invitations(invitation_id,issuer_principal_id,kind,max_redemptions,created_at,expires_at,key_id,token_digest) VALUES(:id,:issuer,'MEMBER_INVITATION',1,now(),now()+interval '7 days','fixture',:digest)").param("id",invitation).param("issuer",principal).param("digest","a".repeat(64)).update();String before=fixture.sql("SELECT row_to_json(i)::text FROM laslog.onboarding_invitations i").query(String.class).single();org.flywaydb.core.Flyway.configure().dataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword()).load().migrate();assertThat(fixture.sql("SELECT row_to_json(i)::text FROM laslog.onboarding_invitations i").query(String.class).single()).isEqualTo(before);for(String table:List.of("member_invitation_seals","member_invitation_servers","member_invitation_entitlements"))assertThat(fixture.sql("SELECT count(*) FROM laslog."+table).query(Long.class).single()).isZero();}finally{try(var c=POSTGRES.createConnection("")){c.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
+        try {
+            var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(url,POSTGRES.getUsername(),POSTGRES.getPassword());
+            org.flywaydb.core.Flyway.configure().dataSource(source).target("31").load().migrate();
+            var fixture=JdbcClient.create(source);
+            UUID principal=UUID.randomUUID(),invitation=UUID.randomUUID();
+            fixture.sql("INSERT INTO laslog.platform_principals VALUES(:id,'https://auth.example',:sub,false)").param("id",principal).param("sub",UUID.randomUUID()).update();
+            fixture.sql("INSERT INTO laslog.platform_profiles(principal_id,entered_at,member) VALUES(:id,now(),true)").param("id",principal).update();
+            fixture.sql("INSERT INTO laslog.onboarding_invitations(invitation_id,issuer_principal_id,kind,max_redemptions,created_at,expires_at,key_id,token_digest) VALUES(:id,:issuer,'MEMBER_INVITATION',1,now(),now()+interval '7 days','fixture',:digest)")
+                    .param("id",invitation).param("issuer",principal).param("digest","a".repeat(64)).update();
+            var before=fixture.sql("SELECT * FROM laslog.onboarding_invitations").query().singleRow();
+
+            org.flywaydb.core.Flyway.configure().dataSource(source).load().migrate();
+
+            assertThat(fixture.sql("SELECT * FROM laslog.onboarding_invitations").query().singleRow())
+                    .containsAllEntriesOf(before)
+                    .containsEntry("attachments_revoked_at",null);
+            for(String table:List.of("member_invitation_seals","member_invitation_servers","member_invitation_entitlements","invitation_deferred_bundles"))
+                assertThat(fixture.sql("SELECT count(*) FROM laslog."+table).query(Long.class).single()).as(table).isZero();
+        } finally {
+            try(var c=POSTGRES.createConnection("")){c.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}
+        }
     }
     private org.las.log.platform.entry.PlatformEntryService lateMemberSigning(long seconds){var delayed=(EntryMapper)java.lang.reflect.Proxy.newProxyInstance(EntryMapper.class.getClassLoader(),new Class<?>[]{EntryMapper.class},(proxy,method,args)->{Object result;try{result=method.invoke(entry,args);}catch(java.lang.reflect.InvocationTargetException failure){throw failure.getCause();}if(method.getName().equals("audit") && args[0] instanceof EntryMapper.Audit event && event.action().equals("INVITATION_ISSUE") && event.outcome().equals("SUCCEEDED"))clock.advance(seconds);return result;});return new org.las.log.platform.entry.PlatformEntryService(delayed,access,sessions,new org.las.log.platform.entry.InvitationSecrets(new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="))),clock,transactions,null,passwords,new MemberInvitationEntitlementOwner(memberInvitationMapper,entry,servers,mapper,applicationMapper,reviewMapper,entitlementLifecycle,banPolicy,clock));}
     private org.las.log.platform.entry.PlatformEntryService.Issued attached(List<org.las.log.platform.entry.MemberInvitationOwner.Grant> grants,UUID target,String key){return invitations.issue(admin,new org.las.log.platform.entry.PlatformEntryService.IssueCommand("MEMBER_INVITATION",target,1,7,List.of(),grants,"member invitation reason"),key,"issue");}
