@@ -16,6 +16,8 @@ The gateway's current machine bearer authenticates `POST /api/v1/gateway/activit
 
 At settlement, exclude individually verified arrivals that have since been retired; reject the snapshot if an arrival cannot be verified. An older confirmed arrival cannot replace a newer one, even if the connection was omitted from a later report. A denied or unused transfer is not an arrival. Archiving a server ends observation continuity there; restoring it neither makes previous observations current nor credits the intervening time.
 
+**Lost heartbeat response:** retry the exact payload only if the observed state is unchanged. A retry of the last fully accepted snapshot returns the same next token while the generation is current, the session is fresh and the receipt digest remains available. Partial acceptance leaves no whole-payload digest containing excluded arrivals. The original request can therefore succeed and its retry return `409`; this does not imply rollback. Deletion or expiry can also invalidate the receipt. On `409`, discard the old token, back off and negotiate a new session. Do not take over a still-fresh session or backfill the gap.
+
 ## Browser reads and limits
 
 Open **Minecraft activity** from the workspace shortcuts (`/activity`); it is not a primary navigation tab. The viewer needs a current browser login, platform entry and completed profile initialization. Under C2 independent mode these are ordinary local reads: temporary OP unavailability alone does not deny a valid login with current local permission. An ended login, a locally known restriction, or an unavailable security or authorization check does not degrade to anonymous or empty results. Legacy logins still require the current SSO eligibility observation.

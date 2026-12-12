@@ -1,39 +1,30 @@
-# W03 前端基础与登记准备
+# 网页端与后端的连接约定
 
-- 日期：2026-10-11
-- 状态：本地Nuxt基础已验，独立登记/公开origin/真实认证待完
-- 决策：[ADR-0026](../adr/0026-use-nuxt-static-spa-with-spring-bff.md)
+[项目结构与启动](../../../front-end/README.md) · [浏览器 API](../../../docs/zh-CN/integration/browser-api.md) · [登录协议](bff-runtime-contract.md) · [静态前端的架构决定](../adr/0026-use-nuxt-static-spa-with-spring-bff.md)
 
-W04-A 更新：应用自有 CSRF／退出／runtime／有限 worker 本地已验，前端 24 项单元及 13 项浏览器／HTTP 验证。**`/logged-out` 是固定 SDK 的 BFF state 回调，不是 SPA；`/signed-out` 才是 SPA**，见 [W04-A](bff-runtime-contract.md)。下文 W03 数字为历史证据；客户端／公开源、W04-B 证据及真实验收在当时仍待完成。
+## 站点如何转发请求？
 
-## 1. 已执行基础
+Nuxt 生成静态单页应用，生产部署只需要 `.output/public`。开发用的 Nitro 代理不会随静态文件部署。生产边缘按以下顺序分流：
 
-全新`front-end/`：Nuxt4.6.1/Vue3.5.43/router5.4.0/TypeScript5.9.3、`ssr:false`、命名中间件/静态`.output/public`。实际Node24.15.0/Yarn4.12.0，package/lock/Yarn固定依赖/peer修复，无全局Node替换/SSO改动，归档仅参考。
+| 请求 | 目标 |
+| --- | --- |
+| `/api/`、`/oauth2/authorization/`、`/login/oauth2/`、`/internal/oidc/` 下的协议请求 | Spring 后端，保留前缀、查询、请求体、Cookie、状态码、`Location` 和缓存策略 |
+| 精确的 `/logged-out` | Spring 的退出回调。不得追加斜杠或交给页面路由 |
+| `/signed-out` 和其他站内页面 | 静态应用，深链接可回退到 SPA 入口 |
+| 不存在的资源或失败的 API | 保留相应错误，不用 `200.html` 替代 |
 
-概览/login/workspace/logged-out展示检查/明确未登录/已验身份/不可用，规划区待接入，无虚构数据/授予。工作台导航重查BFF，丢失移除身份，浏览器返回/可见检查，并发合并/reset拒绝旧响应。
+公开 HTTPS 来源和可信边缘必须明确登记。开发代理仅接受 HTTPS 来源或回环 HTTP，不增加对转发头的信任。回环测试不证明公网回调和 TLS 配置正确。
 
-## 2. 固定 SDK 与 CSRF 门槛
+## 如何判断登录状态？
 
-只读交付`.20261007.1`确认无envelope `{authenticated,user}`，未登录`user:null`，登录UUID `sub`/可变`username`/未采用`businessPermissions`，只保留sub/username。HTTP401/403/503、重定向/HTML/非法载荷/传输为不可用，不伪造未登录。当前后端只放行探针，W04前不可用属预期。
+- 导航到受保护页面、浏览器返回或标签页重新可见时，重新查询 `GET /api/auth/session`。合并并发读取，忽略重置前的迟到结果。
+- 只有明确的 `{authenticated:false,user:null}` 才表示匿名。已登录响应只取稳定 UUID `sub` 和可变 `username`。会话过期、权限拒绝、服务不可用、重定向、HTML 和格式错误不能当作匿名成功。
+- 返回路径只允许安全的站内页面，不带查询或片段。Minecraft 确认凭据不进入登录返回地址。登录不是加入社区或取得业务权限。
 
-`requestJson`仅本地`/api/v1/`/`/api/auth/`、same-origin/no-store/八秒/拒绝redirect/runtime校验，业务envelope与session/协议分离。展示status/稳定业务码/响应requestID而非原始错误，写操作要求经审定证明，不自动重试/二次认证后续命令。
+## 如何提交操作？
 
-固定SDK提供签名back-channel POST窄例外，**无CSRF获取端点/浏览器Token传输**。W03只有证明要求，W04先冻结/验获取/会话绑定/轮换/header-form/Origin/auth error再提供退出。登录顶层GET，仅返回`/`/`/workspace`，舍弃query/fragment/协议/外部地址，BFF独立验证/绑定登录事务。
+同源 JSON 请求禁止缓存和跟随重定向，超时八秒。按接口校验结构，业务响应、认证快照和跳转协议分别处理。错误只展示安全提示和请求编号。
 
-## 3. 代理与静态入口
+写操作使用当前会话的 CSRF 证明和精确来源。退出和[密码验证](password-evidence-contract.md)使用顶层表单；不把密码或 OAuth 令牌交给网页。重新登录、返回页面和网络恢复都不得自动重发命令。结果未知时优先只读查询；只有支持重试的操作才能在确认仍是原登录后，按用户明确选择重用原键和原输入。
 
-默认`127.0.0.1:3000`→`127.0.0.1:8090`，外部`LASLOG_DEV_BFF_TARGET`仅HTTPS origin/loopback HTTP。Nitro剥挂载前缀，target补回`/api/`/`/oauth2/authorization/`/`/login/oauth2/`/`/internal/oidc/`，真实HTTP验完整path/query/body/Cookie/status/Location/no-store/requestID，包括中间`/oauth2/authorization/las-sso`。
-
-保留 Host，不新增转发头信任；这不能确定公开源。静态产物不提供生产代理或服务器；边缘层须将 API／协议及精确的 `/logged-out` **先**送往 Spring，再应用 SPA 回退；`/signed-out` 由 SPA 提供。核对 SDK state 处理方式后修正了 W03 初始假设。API 失败保留 HTTP 状态，不替换为 `200.html`；实际 HTTPS 和边缘层仍待验收。
-
-## 4. 证据与范围
-
-已执行immutable/ESLint/Stylelint/strict typecheck/静态生成，**22单元＋9浏览器/真实loopback HTTP通过，零失败/跳过**。actual Nitro/静态深链接、未登录/故障区分、身份不授业务/丢失移除/logout URL非证据、375px/横屏/减少动态/大文本/键盘，桌面/手机截图已检查。
-
-版本限定Yarn扩展用固定Vite/TS/Vue/compiler修peer，安装无警告。Windows上游file-URL cache-driver externalization警告不影响生成静态无page error加载，不验收runtime Nitro。fixture只UI/传输，不是SSO/后端授权/浏览器CSRF/远端back-channel，W02独立194项。命令见[前端README](../../../front-end/README.md)，fixture仅tests、隔离13000/18090/18091、需build/Chromium。
-
-## 5. 待完输入
-
-用户后置地址，本地继续，不静默登记loopback。 [隔离 SSO 配置](../../../docs/zh-CN/operations/runbook.md)需精确批准origin/callback/post-logout/可达HTTPS back-channel/独立client-id/外部secret配置名/scope-audience-query资格/部署来源。`https://lasso.ruomeng.tech`仅测试输入，不是runtime默认/登记证明。
-
-W04组合自有chain、适配打包/有界worker、CSRF/error/return和十五分钟发起会话密码证据，再真实SSO/双浏览器/login/refresh/普通全局退出/back-channel/重启/到期。W03部分交付（本地基础），登记待完，权限键/授予不变。
+[历史验收范围](../implementation/web-security/history-through-v70.md)与[部署核对步骤](../../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)分开维护。

@@ -4,6 +4,7 @@ import java.util.jar.JarFile
 plugins {
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
+    alias(libs.plugins.spotless)
     java
 }
 
@@ -11,6 +12,26 @@ group = "org.las.log"
 version = "0.1.0-c2.4"
 
 sourceSets.test { java.srcDir("src/testSupport/java") }
+
+// Keep formatting independent of check while existing sources migrate file by file.
+spotless {
+    isEnforceCheck = false
+    java {
+        val sources = fileTree("src") { include("*/java/**/*.java") }
+        val paths = providers.gradleProperty("laslogFormatFiles").orNull
+        if (paths == null) {
+            target(sources)
+        } else {
+            val selected = paths.split(',').map { file(it.trim()) }
+            require(selected.all { it in sources }) { "Select Java sources under src/<sourceSet>/java" }
+            target(files(selected))
+        }
+        googleJavaFormat(libs.versions.google.java.format.get()).aosp().reflowLongStrings(false)
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
 
 // Match the reviewed SSO release, including fixes newer than Boot's managed baseline.
 extra["tomcat.version"] = libs.versions.tomcat.get()
@@ -66,7 +87,7 @@ val compileSsoAdapterTests = tasks.register<JavaCompile>("compileSsoAdapterTests
 }
 tasks.register<Test>("verifySsoSessionAdapters") {
     group = "verification"
-    description = "Exercise staged session adapters with the pinned public SDK and real PostgreSQL"
+    description = "Exercise session adapters with the pinned public SDK and real PostgreSQL"
     dependsOn(compileSsoAdapterTests, tasks.named("verifySsoStarterDependency"))
     inputs.property("ssoMetadataMode", providers.gradleProperty("lasSsoPomOnly").orElse("false"))
     testClassesDirs = files(ssoAdapterTestsOutput)

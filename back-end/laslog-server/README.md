@@ -2,7 +2,9 @@
 
 独立的 Java 21／Spring Boot 4.1.1／Gradle 9.6.1 应用，使用 PostgreSQL 18.4 和 Flyway。参见[技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md)、[V71 HTTP API](../../specs/zh-CN/api/README.md)和[运维手册](../../docs/zh-CN/operations/runbook.md)。
 
-## 当前应用发行方式（T06）
+[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [版本配对和升级前提](../../docs/releases/0.1.0-c2.4.md)
+
+## 应用与主机工具
 
 常规 `bootJar` 和 `bootRun` 将现有核心、`src/ssoAdapters`、`src/ssoRuntime` 和固定版本的外部 SSO SDK 组装在**同一 LASLOG 进程**中。BFF 不是第二个后端服务，SSO 仍独立维护。没有 `lasSsoBffRuntime` 构建开关、`-bff.jar`、`gradle-bff.lockfile`，也没有 SDK 源码或复合构建模式。固定的外部依赖图由 `gradle.lockfile` 管理。
 
@@ -14,7 +16,9 @@
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
-**打包不等于完成配置，也不代表通过部署验收。** 显式启用项（包括 `laslog.bff.enabled` 及入驻／网关策略）默认仍为 `false`。禁用时路由仍默认拒绝访问；未配置的 JAR 并不是可用的完整网站。缺少必填数据库参数，或显式启用的策略、托管、客户端、账本配置不完整时，系统将拒绝启动。使用相关路由前，须提供经审查的 HTTPS 源、专用 SSO 客户端和端点、持久保存的密钥，以及所有已启用功能的外部配置。本次切换不改变授权、会话、刷新、退出、CSRF、`Origin`、密码凭证、恢复、审计或迁移行为。静态前端与边缘、真实 SSO 和目标主机仍须通过各自的验收。
+**构建后仍需配置。** 浏览器登录、平台入站和网关需要分别启用。缺少必需的数据库参数、专用 SSO 客户端、托管密钥或所选功能依赖的台账等配置时，应用拒绝启动。请按[运行手册](../../docs/zh-CN/operations/runbook.md)核对 HTTPS 来源和回调。启用 BFF 并不会自动切换到 [C2 独立登录](../../docs/zh-CN/operations/independent-browser-sessions.md)。
+
+## 获取固定 SDK
 
 外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-c2.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
 
@@ -67,7 +71,7 @@ java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-loc
 
 <a name="plain-mybatis-persistence-baseline--2026-10-09"></a>
 
-### 原生 MyBatis 持久化基线（2026-10-09）
+### MyBatis 持久化
 
 [ADR-0025](../../specs/zh-CN/adr/0025-use-plain-mybatis-for-domain-persistence.md) 选择原生 MyBatis，不采用 MyBatis-Plus 或 jOOQ。既有的专项 JDBC、显式 PostgreSQL 原生类型，以及由 Spring 管理的单一事务仍然受支持。映射器、缓存和授权规则见[持久化契约](../../specs/zh-CN/engineering/persistence-contract.md)。
 
@@ -83,21 +87,7 @@ java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-loc
 
 <a name="native-integration-verification"></a>
 
-### 原生集成验证
-
-历史原生测试不属于标准 `build` 或 `check`。需各自已审的插件检出与固定制品、已生成的静态前端、固定 observer／Via／Paper 输入、JDK 25、兼容 Node／Chromium 及隔离的 Docker 资源。重现补丁 Velocity 的原生选服候选时，`<native-cutover-checkout>` 指向保留的 LASVCPlugin `9ec1b5d8716f2c4108304cdca16d3bb913cebe99` 检出，不使用当前官方 Velocity 插件检出。该检出必须已按当时的插件说明生成固定代理和 `LASVCPlugin-1.0-SNAPSHOT-native-cutover-all.jar`；用 JDK 21 从本目录运行：
-
-```powershell
-.\gradlew.bat verifyGatewayConfiguredEntry --offline --no-daemon --console=plain -PlaslogNativePluginRoot=<native-cutover-checkout> -PlaslogNativeJavaHome=<jdk25> -PlaslogBrowserNode=<node-executable> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-```
-
-默认请求插件 `tools/w09-login/run_real_transfer.py --matrix configured --mode all` 的七场景；`-PlaslogConfiguredEntryMode=positive` 仅做外部等候后原生选服的诊断。完整采集另需候选插件 JUnit 报告、同一构建的制品及清单；从 LASLOG 根调用 `python tools/gateway/verify_configured_entry.py --plugin-root <native-cutover-checkout>`。到达需要实际客户端和原生证据，不能只看 Paper JOIN；健康的原连接、迟到 ALLOW 和物理执行另有明确条件。
-
-这是验证入口，不是通过记录：一次确切候选的正向场景观察到当前 ALLOW 和服务端到达报告后，Paper 因 unmatched keepalive 断开，客户端未到可用状态。不要将该记录当成 `verifyGatewayConfiguredEntry` 成功，或将旧制品的结果转用于后续候选。
-
-历史重现需分开传 `-PlaslogNativePluginRoot`，不得将所有测试指向候选：`verifyGatewayTransferNativeFlow`／`verifyGatewayNaturalExpiry` 用保留的 `6d575d8b45564e294627aeefefb7bab493aafab0` 插件基线及对应固定产物（原模式 `-PlaslogTransferNativeMode=positive` 仅是历史正向诊断）；`verifyGatewayClosureRecovery` 使用其已审的固定 P／Limbo 恢复夹具；`verifyOfflineReleaseNativeFlow` 使用 T17 已审的 `plugin-offline-native` 检出及输入。候选 runner 仅接受 `configured`，不接受旧 `expiry`／`offline` 或 18 场景 transfer 矩阵；缺固定输入显式报告，不跳过或补造结果。参见[直接准入](../../specs/zh-CN/minecraft-gateway/direct-minecraft-admission-contract.md)和[执行命令](../../specs/zh-CN/minecraft-gateway/gateway-execution-command-contract.md)。固定候选或历史夹具的 758 结果不证明现代客户端、真实账号、生产转发或 keepalive 修复。
-
-历史证据采集器从 LASLOG 根运行，必须用 `--plugin-root` 指定对应阶段已审的插件检出，不会查找相邻仓库。`verify_natural_expiry.py` 使用上述 `6d575d8` 检出；`verify_endpoint_discovery.py` 使用端点发现阶段的旧 P／Limbo 检出及 `auto-positive`／`-native-p-all.jar` 证据，不使用 `9ec1b5d` 候选。`verify_browser_native_confirmation.py`、`verify_paper_transfer.py`、`verify_execution_commands.py`、`verify_game_reduction_sources.py`、`verify_native_closure_recovery.py` 还需 `--native-evidence` 指向对应阶段的报告；各阶段仅使用与报告匹配的源码、JUnit 记录及制品，不用后来的构建替换。
+复现旧版定制代理时，请使用[历史原生验收说明](../../specs/zh-CN/implementation/minecraft-gateway/history-through-v70.md#旧版原生验收)。旧代理不能替代当前官方 Velocity 的配套构建。
 
 ## 私有数据
 

@@ -1,12 +1,22 @@
-# LAS LOG
+# LASLOG
 
-LAS LOG 是一个依托 SSO 确认身份的平台，提供成员管理、Minecraft 准入管理、项目协作、作品、公告和投票。
+LASLOG 管理社区成员、Minecraft 服务器访问和项目协作。LAS SSO 负责验证账号；加入哪个社区、能访问哪台服务器、能管理哪个项目，由 LASLOG 判断。
 
-- [使用指南](docs/README.md)、[契约规范](specs/README.md)、[领域术语](CONTEXT.md)和[架构决策](specs/zh-CN/adr/README.md)。
-- [后端配置与验证](back-end/laslog-server/README.md)：Java 21、PostgreSQL、Flyway 及单个 Spring 应用内的 BFF；主机维护工具单独打包，不是 Web 服务。
-- [前端配置与部署](front-end/README.md)：Nuxt 静态单页应用及其同源 BFF 通信。
-- [V71 后端 API](specs/zh-CN/api/README.md)及[运维手册](docs/zh-CN/operations/runbook.md)。
+## 我想做什么？
 
-LAS SSO 和 LASVCPlugin 由各自负责人独立维护。启用功能须明确配置应用、身份服务和基础设施；本地源码或静态 API 契约不能证明已部署或与特定提供者兼容。[旧实现](backup/README.md)仅供参考，无需迁移旧版 LASLOG 业务数据。
+| 角色 | 从这里开始 |
+| --- | --- |
+| 新成员或访客 | [兑换邀请并完善资料](docs/zh-CN/getting-started/join-laslog.md) · [管理账号和登录](docs/zh-CN/account/security-and-minecraft.md) |
+| 玩家 | [申请白名单或续期](docs/zh-CN/servers/player-access.md) · [查看在线人数和游玩时长](docs/zh-CN/servers/minecraft-activity.md) |
+| 协作者 | [加入或创建项目](docs/zh-CN/collaboration/manage-projects.md) · [哪些协作功能可以在网页使用](docs/zh-CN/collaboration/use-collaboration.md) |
+| 管理员 | [审核服务器访问](docs/zh-CN/servers/manage-servers.md) · [管理平台权限](docs/zh-CN/administration/platform-governance.md) |
+| 运维人员 | [配置站点](docs/zh-CN/operations/runbook.md) · [接入网关](docs/zh-CN/gateway/register-and-bind.md) · [备份与恢复](docs/zh-CN/operations/recovery.md) |
+| 开发者 | [代码与测试怎么组织](docs/zh-CN/development/README.md) · [系统架构](specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API](specs/zh-CN/api/README.md) |
 
-[许可证](LICENSE)
+## 运行一个站点
+
+1. 按[后端指南](back-end/laslog-server/README.md)准备 Java 21、PostgreSQL 和固定版本的 SSO SDK。使用可执行应用 JAR；浏览器登录服务（BFF）已包含在内。主机维护工具不是网站。
+2. 按[运维手册](docs/zh-CN/operations/runbook.md)登记 SSO 客户端，配置数据库、私有存储、删除台账和需要开放的功能。构建成功不会自动开放业务接口。
+3. 按[网页端指南](front-end/README.md)生成 Nuxt 静态文件。让同一 HTTPS 站点把 API 和登录回调交给后端处理。Minecraft 服务器另需配置 LASVCPlugin。
+
+[全部指南](docs/README.md) · [业务规范与架构决策](specs/README.md) · [术语](CONTEXT.md) · [旧实现说明](backup/README.md) · [许可证](LICENSE)

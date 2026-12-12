@@ -1,110 +1,75 @@
-# W04-A BFF Runtime——本地已验切片与当前分发接口
+# 浏览器登录和后端路由
 
-<a name="v1-host-utc"></a>
+[部署手册](../../../docs/zh-CN/operations/runbook.md) · [会话模式](independent-browser-session-contract.md) · [登录状态与令牌](security-state-contract.md) · [密码验证](password-evidence-contract.md)
 
-**V1 时间边界。** 单实例 LASLOG 信任经 NTP 同步并由进程外监控的宿主机 UTC，见[运行手册](../../../docs/zh-CN/operations/runbook.md#排查就绪状态和时钟故障)。不设应用内时钟采样或全局时钟锁存；就绪不报告时钟健康，原数据库、存储及其他实际故障路径不变。[T07 共享时钟实现记录](../implementation/platform/v62-time-authority.md)为历史，不适用其时钟锁存和重启解锁规则。
+浏览器只访问站点的同一 HTTPS 来源。LASLOG 后端作为机密客户端（BFF）完成 OIDC 登录，网页不接收 OAuth 访问令牌或刷新令牌。登录成功只确认身份，不创建成员关系，也不授予业务权限。
 
-绝对截止仍使用未修正的 UTC，并按原边界（如 `now < expiresAt`）检查；有多项期限时取最早项，受保护事务在最终提交前回调复查，不保证 JDBC 提交本身与时钟原子。HTTP 超时及现有进程内耗时预算仍用单调时间；状态先后依赖所属版本、发起顺序或不可逆状态转移，不依赖 UTC 时间戳。
+<a name="1-t06-当前分发与显式配置门槛"></a>
 
-错误 UTC 后退时，仍存储且没有因其他条件失效的纯时间记录可能重新满足截止；错误 UTC 前跳可提前结束定时限制或触发不可逆清理。已撤销的登录、已消费的一次性操作及已提交终态不能因此复活；[真实进程重启](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)仍废弃上一启动代次的本地登录和证据，保留已接受的安全作业，不重算原截止。SSO、固定 SDK 的校验、会话及期限策略不变。
+## 1. 分发与启用
 
-已授权的主动结束、撤回及回执仍写入实际 UTC；回拨可使结束时间早于创建时间。因果先后以实体状态、归属和顺序凭证为准。不会改写审计时间，也不会放宽到期、授予或物理执行证据要求。
+`bootJar` 和 `bootRun` 将业务核心、SDK 适配器和浏览器 API 组合在一个进程中。使用[固定的外部 SDK](../../../back-end/laslog-server/README.md#获取固定-sdk)，不从相邻源码构建。`-core.jar` 不是网站；独立的 `-host-tool.jar` 不含 BFF、Starter 或 OAuth2，不启动会话作业，也不执行数据库迁移。
 
+`laslog.bff.enabled` 默认为 `false`。关闭时不注册 SDK 的浏览器入口，未开放的路径默认拒绝。启用时如果缺少必需的注册信息、持久化适配器或安全配置，启动失败。平台入站、网关和活动统计分别启用。
 
-- 日期：2026-10-11
-- 状态：runtime打包/自有chain/CSRF/退出/有限作业调度本地已验，W04未整体完成
-- 依据：[W02](security-state-contract.md)、[W03](frontend-foundation-contract.md)、[D1](identity-onboarding-contract.md)、固定SDK `.20261007.1`
+| `las.sso.client.session-mode` | 已建立的浏览器登录如何验证 |
+| --- | --- |
+| `legacy`（默认） | 按本次登录保管 OAuth 凭据，按需协调刷新。 |
+| `independent` | 使用本地登录、正式撤销流和当前业务证据。普通已认证使用不靠 OAuth 刷新续期。必须另行登记受众并配置正式流，不能在失败时回退到旧模式。 |
 
-最新B2026-10-12：[login密码证据](password-evidence-contract.md) V9/五分钟/strict900秒/end/frontend，102＋105＋36＝243零跳过211PG、前端27单元＋17browser。下文A历史，actualclient/TLS/SSO/资格入站待完。
-
-## 1. T06 当前分发与显式配置门槛
-
-默认 `bootJar`／`bootRun` 组合 core、`src/ssoAdapters`、`src/ssoRuntime` 与固定外部 SSO SDK；BFF、业务 API 和安全作业属于同一 LASLOG 进程。可执行应用、不可替代站点应用的 `-core.jar`、独立非 Web `-host-tool.jar` 的版本见[发布库存](../../../docs/releases/0.1.0-c2.3.md)。主机工具不含 SSO starter、OAuth2 库或 BFF runtime。
-
-只使用 `gradle.lockfile` 与配对发布的 `0.1.0-c2.3` starter。`lasSsoArtifactRepository` 指向外部已评审仓库，`lasSsoPomOnly=true` 只选择元数据解析方式；不支持 `-bff` classifier、替代 lockfile 或兄弟项目 source-build。独立模式及保留策略见 [C2 契约](independent-browser-session-contract.md)。
-
-`bootJar`／`bootRun` 均依赖 `verifySsoStarterDependency`，该任务核验公开 API 编译、固定制品字节，以及实际应用分发与独立 core 两个依赖图上经评审的 Boot／Security／Framework／Tomcat／Jackson／Log4j 版本对齐。使用已评审的外部 `sdk/maven` 制品，不使用重建的兄弟项目或变动中的 HEAD。
-
-打包完整不等于已配置的完整网站。`laslog.bff.enabled=false` 及 onboarding／SSO query 等功能的显式 opt-in 配置保持不变：应用排除 SDK 自动配置，仅在 enabled 的自有组合中 deferred import 公开配置；关闭时不创建 SDK controller／worker，保留 foundation 拒绝边界。缺必需数据库配置，或显式启用功能却缺完整审定配置／具体持久适配时启动失败（fail closed），不回退样例秘密、假身份或放行业务。
-
-T06 只调整构建／运行分发接口，不改变认证、会话、密码证据、重启失效或业务授权规则。下文 W04-A 当期 enabled 只开放精确协议／本会话／CSRF／探针，不从 ID Token 推导资料、成员、角色或资格；后续领域切片见各自契约。旧的双重“构建开关＋配置开关”模式仅作为历史证据保留。
-
-主机工具入口是 `PlatformHostApplication`，使用 `WebApplicationType.NONE`，不执行应用组件扫描，也不启动安全 worker。它要求数据库已完成迁移；构建制品或启动网站应用都不会执行主机操作。
-
-### T06 实际验收——2026-11-05
-
-已执行验证与局限见[阶段实现记录](../implementation/web-security/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
-
+独立模式只用于新登录。旧 Cookie 不转换；期限、签名覆盖、正式流凭据和恢复条件见 [C2 部署与恢复](../../../docs/zh-CN/operations/independent-browser-sessions.md)。
 
 ## 2. 配置与传输
 
-外部提供全部`laslog.bff`：
+从[外部配置模板](../../../back-end/laslog-server/config/bff.yml.example)核对以下 `laslog.bff` 属性。不要把客户端密钥、令牌密钥或部署环境文件提交到仓库。
 
-| 输入 | 含义 |
+| 属性 | 要求 |
 | --- | --- |
-| public-origin | 精确HTTPS origin，无尾斜杠/path/query/凭据，不从request推导 |
-| issuer | 精确审定issuer，无测试站默认 |
-| client-id/client-secret | 独立机密client，秘密不入源码/文档 |
-| authorization-uri/token-uri/jwk-set-uri/end-session-uri/revocation-uri | 与issuer同origin的经登记/Discovery核验端点，不跟随任意redirect |
-| scopes | 显式openid，仅已批准才profile |
-| http-timeout | 100ms–30s，code/JWKS完整响应期限 |
-| refresh-before-expiry | 显式0–5m |
-| logout-state-ttl | 显式1s–5m |
-| worker-interval/worker-batch | 1s–5m fixed-delay、每tick1–100，单线程无重叠 |
-| allow-loopback-http | 默认false，仅OP fixture/开发回环HTTP，不允许公开HTTP browser origin |
+| `public-origin` | 精确 HTTPS 来源，无路径、尾斜杠、查询、片段或用户信息。不能从 `Host` 或转发头推导。 |
+| `issuer`、`client-id`、`client-secret` | 经批准的发行方和专用机密客户端。回调与退出地址用配置的公开来源生成。 |
+| `authorization-uri`、`token-uri`、`jwk-set-uri`、`end-session-uri`、`revocation-uri` | 使用经登记或发现文档核实的端点，与发行方同源。服务器端请求不跟随任意跳转。 |
+| `scopes` | 必须包含 `openid`，另可申请获批的 `profile`。 |
+| `http-timeout`、`refresh-before-expiry` | 前者 100 毫秒至 30 秒，后者 0 至 5 分钟。 |
+| `logout-state-ttl`、`worker-interval`、`worker-batch` | 前两项各 1 秒至 5 分钟；每轮处理 1 至 100 项。 |
+| `allow-loopback-http` | 默认关闭。仅供隔离开发时访问回环身份服务，不允许公开站点使用 HTTP。 |
 
-W02 keys及enabled session/refresh/back-channel/revocation政策仍须外部提供，test key/期限/重试/保留不作默认。Cookie必须`__Host-laslog_session`、Secure/HttpOnly/Lax/Path=/、无Domain/root context，普通local的`laslog_local`/不Secure会拒BFF，需显式替换为安全设置。forward header默认none；callback/logout从配置固定，不依赖Host/X-Forwarded。TLS edge/直连边界/实际origin待部署验收。
+Cookie 必须为 `__Host-laslog_session`，带 `Secure`、`HttpOnly`、`SameSite=Lax` 和 `Path=/`，不设 `Domain`。应用使用根上下文。普通本地开发 Cookie 不满足这些条件。
 
-Code公开SPI/Basic/PKCE/有限body/无redirect重试/128KiB/strictJSON；识别出的已收凭据在ID/语义校验前加密同进程保管，missing ID/wrong nonce/结束browser/登记失败均提交W02已知撤销，SDK成功登记后返回导航前标accepted。sink失败加密保留、有界tick重试，持久接收前崩溃仍远端不确定，不声称OP清理。初始AT扣延迟、refresh请求前锚点，Spring/Nimbus验RS256/time/iss/aud/nonce，无UserInfo/业务授予；JWKS有限128KiB无redirect，logout type/issuer/raw fields再SDK sid/replay。
+授权码通过 PKCE 和机密客户端认证兑换。令牌与 JWKS 响应各限 128 KiB，不自动重试授权码。验证签名、算法、发行方、受众、时间和 nonce；不调用 UserInfo 推导权限。授权码兑换和旧模式刷新共用受限 HTTP 传输，因此独立模式仍须提供模板要求的传输配置。
 
 <a name="3-routes-and-csrf"></a>
 
 ## 3. 路由与 CSRF
 
-| 路由 | 行为 |
+| 请求 | 处理结果 |
 | --- | --- |
-| GET /api/auth/login | SDK重定向中间授权，`returnTo` 校验为安全的站内非协议 UI 路径（不再硬编码页面白名单）；可选 `persist=true|false` 控制本次登录是否签发带剩余 `Max-Age` 的持久 `__Host-laslog_session` Cookie（默认 `false`，非法/重复值 400）；未传 `returnTo` 回退可配置的 `laslog.bff.default-return-uri`（默认 `/workspace`） |
-| GET /oauth2/authorization/las-sso | SDK期限session/state/nonce/PKCE事务 |
-| GET /login/oauth2/code/las-sso | 自有transport/Spring验签/W02保管/SDK登记/安全关联返回 |
-| GET /api/auth/session | 无envelope本身份no-store，不表资格 |
-| GET /api/auth/csrf | LASLOG `{headerName:"X-CSRF-TOKEN",parameterName:"_csrf",token:masked}`，no-store |
-| POST /api/auth/logout | Origin/CSRF、本地保管与browser结束，303 跳转至 `laslog.bff.logout-success-uri`（默认 `/signed-out`） |
-| POST /api/auth/logout/global | Origin/CSRF/current auth，SDK OP redirect/本地结束/新匿名state session |
-| GET /logged-out?state=... | **BFF协议回调**，43字符state/同session/精确到期/串行一次消费，303 跳转至 `laslog.bff.logout-success-uri`（默认 `/signed-out`） |
-| POST /internal/oidc/backchannel-logout | 精确窄CSRF/Origin例外，签名form/持久sid/replay，204 |
-| SPA /signed-out | 重查session，不因URL宣称OP/browser退出成功 |
+| `GET /api/auth/login` | 发起登录。`returnTo` 只接受安全站内页面，未指定时用 `default-return-uri`（默认 `/workspace`）。`persist=true` 仅选择持久 Cookie；默认关闭，非法或重复值返回 400。 |
+| `GET /oauth2/authorization/las-sso` | 发起有期限的授权事务，绑定 state、nonce 和 PKCE。 |
+| `GET /login/oauth2/code/las-sso` | 验证回调并关联本地登录，或完成由同一登录发起的密码验证。 |
+| `GET /api/auth/session` | 返回本次身份快照 `{authenticated,user}`，不套业务响应结构，不表示成员资格。 |
+| `GET /api/auth/csrf` | 返回 `headerName`、`parameterName` 和掩码 `token`。请求头使用 `X-CSRF-TOKEN`，表单使用 `_csrf`。 |
+| `POST /api/auth/reauthenticate`、`GET /api/auth/recent-password` | 分别发起和查看[本次登录的密码验证](password-evidence-contract.md)。 |
+| `POST /api/auth/logout` | 结束本地登录，303 跳转至 `logout-success-uri`（默认 `/signed-out`）。 |
+| `POST /api/auth/logout/global` | 需要当前身份。结束本地登录并转往 SSO，使用新的匿名会话保存退出事务。 |
+| `GET /logged-out?state=…` | 由 BFF 校验同一会话、43 字符 state 和期限，仅消费一次，随后 303 跳转到退出结果页。 |
+| `POST /internal/oidc/backchannel-logout` | 仅此签名退出通知使用专门的浏览器 CSRF／Origin 例外。验证签名、`sid` 和重放记录，成功返回 204。 |
 
-核对固定SDK后修正旧W03“logged-out为SPA”：edge须送Spring先于SPA。开发专用server middleware保留该精确root path/query，避免挂载Nitro空suffix额外`/`，静态产物不带生产proxy。
+边缘代理必须先将协议路径交给 Spring。**`/logged-out` 是后端回调，`/signed-out` 才是网页。** 网页重新检查会话，不能根据地址宣称退出成功。
 
-HttpSessionCsrfTokenRepository＋Spring masked handler，登录前proof不能用于登录后、另一session不能复用。浏览器不安全方法要求单一精确Origin，缺失/错误/重复/cross-site在副作用前拒绝；CSRF GET拒绝foreign/cross-site证据，不放宽CORS。前端每次退出新取proof，same-origin顶层POST form支持global OP跳转，不走fetch/CORS；global先确认，取proof失败不发送/不称成功，不自动重放。
+浏览器修改请求需要唯一且精确匹配的 `Origin` 和当前会话的 CSRF 证明。登录前或其他会话的证明不可复用；获取证明时也拒绝跨站来源。退出采用顶层表单，不通过跨域请求跟随 SSO 跳转。获取失败时不提交，不自动重放。
 
-错误采用安全LASLOG JSON：SESSION_EXPIRED401、AUTHENTICATION_STATE_UNAVAILABLE503、AUTHENTICATION_FAILED401、CSRF_INVALID/ORIGIN_INVALID403。成功auth/protocol不强套envelope，requestID/no-store/no-referrer，无原始OP error/Token/password展示；依赖失败（含JWKS不可用）独立于非法身份，其余默认拒绝。发起路径 `/oauth2/authorization/las-sso` 同样返回 `no-store`；可选配置 `laslog.bff.auth-failure-uri`（仅允许站内非协议路径）时，普通登录发起/回调的顶层浏览器导航失败以 `303` 跳转至 `<auth-failure-uri>?authError=failed|denied|unavailable&requestId=<id>`（不带原 `code`/`state`、`no-store`/`no-referrer`），非浏览器/JSON 请求、密码重认证失败或未配置该项时仍返回安全 JSON；后端日志仅记请求 ID、阶段与封闭失败类别。
+### 错误处理
 
-T21 same-complete-facts protected-query修复不改上述公开route／shape；仍fresh capture仅在完整locked state／epoch／effects eligibility及min(original,current)期限内可承受queryId-only提交替换；不同事实或proof未知仍safe SSO_STATE_UNAVAILABLE503，不伪logout／anonymous成功，不加authretry，见[SSO所属契约](sso-security-fence-contract.md)。
+认证响应禁止缓存。会话结束与认证失败返回 401，来源或 CSRF 错误返回 403，依赖暂时不可用返回 503。资格查询失败不能伪装为退出、匿名或成功，详见[账号状态核验](sso-security-fence-contract.md)。
 
+配置安全站内 `auth-failure-uri` 后，普通登录发起或回调的顶层导航失败可用 303 返回页面，只携带 `authError=failed|denied|unavailable` 和 `requestId`。不复制 code、state 或原始服务错误。未配置、非浏览器请求、JSON 请求和密码重认证失败仍返回安全 JSON。日志不记录凭据。
 
-## 4. 作业与验收范围
+<a name="v1-host-utc"></a>
 
-完整enabled后SecurityWorkScheduler单fixed-delay线程有限batch调用W02 worker，无重叠/命令重放/重试storm，DB lease/backoff/budget/秘密擦除仍W02。tick失败只固定warning、下interval继续持久作业，无session/refresh历史删除、死信admin工具、新schema或历史RT补偿。
+## 时间和后台作业
 
-**2026-10-11 历史证据，非 T06 新执行结果：**Java21/Docker：**普通89＋SDK105＋W04-A20＝214项，零失败/错误/跳过，182真实PG**；新增14PG/HTTP/MockMvc/Tomcat＋6policy/保管。当时元数据/POM、BFF opt-in build/关闭foundation通过，JAR仅旧 `-bff` 包含SDK/BFF，无test fixture。该打包模式已由§1取代；外部仅名template `config/bff.yml.example` 仍适用。
+单实例信任由 NTP 同步、进程外监控的宿主机 UTC。就绪探针不判断时钟健康，校时不锁住应用也不触发重启。[排查时钟故障](../../../docs/zh-CN/operations/runbook.md#排查就绪状态和时钟故障)。
 
-新增验证实际Code/PKCE/nonce/RS256/JWKS/callback/PG、错误nonce/重放、返回限制、browser快照隔离、会话CSRF轮换/Origin、普通global/并发state、已知worker ACK、签名sid退出、code超时无重试、关闭/缺参/基础产物拒绝、finite无重叠tick。实际随机Tomcat验ID轮换/listener/Secure/HttpOnly/Lax响应Cookie，但Java HTTP fixture手带Cookie走loopback，**不是浏览器TLS验收**。
+截止条件为 `now < expiresAt`，取所有适用截止中最早的一项。受保护事务在提交前复核，不能保证 JDBC 提交和时钟原子同步。HTTP 超时使用单调耗时；版本和因果次序不依赖 UTC 时间戳。回拨可能让仍存在的纯时间条件再次满足，前跳可能提前触发清理；两者都不能撤销已经提交的终止或一次性消费。记录实际时间，不改写审计。
 
-前端lint/type/static build、**24单元＋13浏览器/HTTP**零失败/跳过；actual proxy含logged-out、静态signed-out，proof/form/失败不发/global确认已验。fixture身份不表真实SSO/后端授权。
-
-以下为 T06 当前复现接口，不宣称已在本次文档更新中执行。标准 `build`／`check` 已包含 `verifySsoSessionAdapters`、`verifySsoBffRuntime`、`verifyHostTool`、`verifyApplicationDistribution`，这些任务也可单独运行以聚焦验证，并非标准构建之外的额外选项。分发检查针对实际应用与主机工具 JAR 的入口，核验应用包含 SDK／OAuth2／BFF、主机工具与其隔离，且不打入测试夹具或探针。具备 Java 21、Docker 及已评审外部 SDK 仓库后，在 `back-end/laslog-server/` 执行：
-
-```powershell
-.\gradlew.bat build --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
-.\gradlew.bat check --offline --no-daemon --console=plain -PlasSsoPomOnly=true -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
-.\gradlew.bat bootJar hostToolJar --offline --no-daemon --console=plain -PlasSsoArtifactRepository=file:///absolute/path/to/sdk/maven
-```
-
-运行 `java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-location=file:/absolute/path/to/reviewed-application.properties`；`bootRun` 使用相同外部配置与完整 classpath。主机工具只运行独立 `-host-tool.jar`，不启动网站、会话保管或 Flyway，也不改变既有 BFF 浏览器登录。
-
-## 5. 下一切片与真实验收
-
-W04-B现按[契约](password-evidence-contract.md)本地已验forced password/发起issuer-sub-sid-login事务/900秒一次证据/无普通login-refresh快捷/重启end-mismatch拒绝/显式重提，真实SSO/TLS另验，W05入站/主机恢复复用internal gate。
-
-SSO-05 仍需独立登记、公开 HTTPS、可达的接收端，以及已部署契约、资料和查询资格。真实双浏览器、重认证、刷新、退出、JWKS、重启及到期验收见运行手册的[隔离浏览器和 SSO 设置](../../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)。本切片未修改、启动或登录真实 SSO，也未用它撤销 Token。历史／运维／资格／入站按所属批次处理，W04-A 本地证据不是 M1 完成或上线批准。
+后台撤销按固定延迟分批执行，不重叠、不重放业务命令。故障时保留已接受的作业，按租约和退避规则处理。[真实进程重启](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)结束旧登录与密码证据，不重算原截止。历史测试范围见[验证记录](../implementation/web-security/history-through-v70.md)。

@@ -4,6 +4,12 @@
 
 **Boundary:** LASLOG exposes only `/actuator/health/liveness` and `/actuator/health/readiness` (no `/actuator/prometheus`, and `readiness` does not latch host clock steps). Host UTC synchronization, disk capacity, external HTTPS/TLS reachability, and alert delivery are operated **outside the application**. Templates live in [`deploy/monitoring/`](../../deploy/monitoring/); **committed templates do not mean a target deployment is installed or verified**.
 
+## If host time is wrong
+
+Check NTP on the application, database, SSO and gateway hosts before opening traffic. Readiness does not attest to clock accuracy. A clock step alone does not restart or lock LASLOG. If UTC is materially wrong, isolate affected traffic and pause affected jobs. Verify synchronization and review any early or delayed expiry and irreversible work before reopening.
+
+Committed revocations, consumed operations and closed records do not reopen. A real restart invalidates the previous generation of local logins and password proofs; it must not discard accepted security work. Stop the old writer before migrating: old binaries cannot publish SSO observations on the new schema. Do not roll back a binary alone or restore old security data to reopen traffic.
+
 ## 1. Repository Templates
 
 Copy the templates to a private operator directory outside the repository (for example `/srv/las-monitoring/`), replace placeholder hostnames, targets, and secret paths, and never commit real passwords, webhook tokens, production hostnames, or certificates:

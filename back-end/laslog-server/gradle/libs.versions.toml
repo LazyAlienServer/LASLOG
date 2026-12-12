@@ -8,6 +8,8 @@ las-sso-starter = "0.1.0-c2.3"
 mybatis-starter = "4.1.0"
 commonmark = "0.32.0"
 imageio-webp = "3.15.3"
+spotless = "8.10.3"
+google-java-format = "1.28.0"
 
 [libraries]
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
@@ -32,3 +34,4 @@ imageio-webp = { module = "com.twelvemonkeys.imageio:imageio-webp", version.ref 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

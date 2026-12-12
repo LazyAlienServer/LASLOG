@@ -39,7 +39,7 @@
 | [密码证据](web-security/password-evidence-contract.md) | 绑定发起登录的近期密码证据 |
 | [SSO 安全屏障](web-security/sso-security-fence-contract.md) | 状态观察、失效和登录／回调屏障 |
 | [SSO 对账](web-security/sso-reconciliation-contract.md) | 有界查询调度与非活跃主体对账 |
-| [身份与准入集成](web-security/identity-onboarding-contract.md) | 集成工作契约，区分提案和已实现行为 |
+| [登录与加入社区](web-security/identity-onboarding-contract.md) | 身份、账号资格、成员关系和业务权限的检查顺序 |
 | [工作区界面](web-security/workspace-ui-contract.md) | 导航、页面职责和浏览器交互 |
 
 ## 受管服务器
@@ -100,6 +100,8 @@
 | [作品管理](collaboration/work-management.md) | 归属、附件、署名和生命周期 |
 
 ## 工程与运维规则
+
+代码目录、格式和测试入口见[开发指南](../../docs/zh-CN/development/README.md)。
 
 | 契约 | 职责 |
 | --- | --- |
