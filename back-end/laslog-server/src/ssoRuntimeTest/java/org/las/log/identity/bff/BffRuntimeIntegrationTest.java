@@ -1,6 +1,8 @@
 package org.las.log.identity.bff;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.las.log.identity.bff.OidcTestSupport.query;
+import static org.las.log.identity.bff.OidcTestSupport.signed;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -16,8 +18,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import com.nimbusds.jose.*;
-import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.*;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.*;
@@ -117,7 +117,7 @@ class BffRuntimeIntegrationTest {
                             .claim("preferred_username", "Fixture").claim("nonce", wrongNonce ? "wrong" : NONCES.get(params.get("code")))
                             .claim("acr", "urn:las:loa:1").claim("amr", passwordFactor ? java.util.List.of("pwd") : java.util.List.of("other"));
                     if (passwordTime != null) claims.claim("auth_time", passwordTime);
-                    String id = signed(claims.build(), "JWT");
+                    String id = signed(KEY, claims.build(), "JWT");
                     byte[] body = ("{\"access_token\":\"fixture-access-"+params.get("code")+"\",\"refresh_token\":\"fixture-refresh-"+params.get("code")+"\",\"token_type\":\"Bearer\",\"expires_in\":900"
                             + (missingId ? "}" : ",\"id_token\":\"" + id + "\"}")).getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().set("Content-Type", "application/json"); exchange.sendResponseHeaders(200, body.length);
@@ -305,7 +305,7 @@ class BffRuntimeIntegrationTest {
     }
     @Test void signedBackchannelHasNarrowCsrfExceptionAndEndsCurrentLogin() throws Exception {
         var login = login(); Instant now = Instant.now();
-        String token = signed(new JWTClaimsSet.Builder().issuer(ISSUER).audience("laslog-fixture").issueTime(Date.from(now))
+        String token = signed(KEY, new JWTClaimsSet.Builder().issuer(ISSUER).audience("laslog-fixture").issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(120)))
                 .jwtID(UUID.randomUUID().toString()).claim("sid", currentSid)
                 .claim("events", Map.of("http://schemas.openid.net/event/backchannel-logout", Map.of())).build(), "logout+jwt");
@@ -426,7 +426,7 @@ class BffRuntimeIntegrationTest {
     }
     @Test void sidLogoutDuringPendingPasswordFlowCannotRepopulateEvidence() throws Exception {
         var login=login(); var pending=reauthorize(login.session); var now=Instant.now();
-        String token=signed(new JWTClaimsSet.Builder().issuer(ISSUER).audience("laslog-fixture").issueTime(Date.from(now))
+        String token=signed(KEY, new JWTClaimsSet.Builder().issuer(ISSUER).audience("laslog-fixture").issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(120))).jwtID(UUID.randomUUID().toString()).claim("sid",currentSid)
                 .claim("events",Map.of("http://schemas.openid.net/event/backchannel-logout",Map.of())).build(),"logout+jwt");
         mvc.perform(post("/internal/oidc/backchannel-logout").contentType("application/x-www-form-urlencoded").param("logout_token",token)).andExpect(status().isNoContent());
@@ -563,16 +563,4 @@ class BffRuntimeIntegrationTest {
     }
     private long count(String table) { return jdbc.sql("SELECT count(*) FROM laslog." + table).query(Long.class).single(); }
     private record Login(MockHttpSession session, String state, String code) { }
-    static Map<String,String> query(String text) {
-        var result = new java.util.HashMap<String,String>();
-        for (String pair : text.split("&")) {
-            var parts = pair.split("=", 2);
-            result.put(java.net.URLDecoder.decode(parts[0], StandardCharsets.UTF_8), java.net.URLDecoder.decode(parts.length == 2 ? parts[1] : "", StandardCharsets.UTF_8));
-        }
-        return result;
-    }
-    static String signed(JWTClaimsSet claims, String type) throws Exception {
-        var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).type(new JOSEObjectType(type)).build(), claims);
-        token.sign(new RSASSASigner(KEY)); return token.serialize();
-    }
 }

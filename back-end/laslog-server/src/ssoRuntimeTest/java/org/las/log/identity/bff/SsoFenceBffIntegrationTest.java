@@ -57,11 +57,11 @@ class SsoFenceBffIntegrationTest {
             OP.createContext("/jwks",exchange->{byte[] body=new JWKSet(KEY.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);exchange.close();});
             OP.createContext("/token",exchange->{try{
                 var entered=tokenEntered;var release=tokenRelease;if(entered!=null){entered.countDown();if(!release.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("fixture token wait timed out");}
-                var params=BffRuntimeIntegrationTest.query(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));var now=Instant.now();
+                var params=OidcTestSupport.query(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));var now=Instant.now();
                 var claims=new JWTClaimsSet.Builder().issuer(ISSUER).subject(SUBJECT.toString()).audience("fence-fixture").issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(900)))
                         .claim("sid",UUID.randomUUID().toString()).claim("nonce",NONCES.get(params.get("code"))).build();
-                var signed=new com.nimbusds.jwt.SignedJWT(new com.nimbusds.jose.JWSHeader.Builder(com.nimbusds.jose.JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(),claims);signed.sign(new com.nimbusds.jose.crypto.RSASSASigner(KEY));
-                byte[] body=("{\"access_token\":\"fixture-access-"+UUID.randomUUID()+"\",\"token_type\":\"Bearer\",\"expires_in\":900,\"scope\":\"openid\",\"id_token\":\""+signed.serialize()+"\"}").getBytes(StandardCharsets.UTF_8);
+                String idToken=OidcTestSupport.signed(KEY,claims,"JWT");
+                byte[] body=("{\"access_token\":\"fixture-access-"+UUID.randomUUID()+"\",\"token_type\":\"Bearer\",\"expires_in\":900,\"scope\":\"openid\",\"id_token\":\""+idToken+"\"}").getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);
             }catch(Exception failure){throw new RuntimeException(failure);}finally{exchange.close();}});
             OP.createContext("/revoke",exchange->{exchange.sendResponseHeaders(200,-1);exchange.close();});OP.start();
@@ -159,7 +159,7 @@ class SsoFenceBffIntegrationTest {
     private MockHttpSession login() throws Exception {var result=callback(authorize());assertThat(result.getResponse().getStatus()).isEqualTo(302);return (MockHttpSession)result.getRequest().getSession(false);}
     private Pending authorize() throws Exception{return authorize(new RetrySession());}
     private Pending authorize(MockHttpSession session) throws Exception {var result=mvc.perform(get("/oauth2/authorization/las-sso").session(session)).andExpect(status().is3xxRedirection()).andReturn();
-        var params=BffRuntimeIntegrationTest.query(URI.create(result.getResponse().getHeader("Location")).getRawQuery());String code=UUID.randomUUID().toString();NONCES.put(code,params.get("nonce"));return new Pending(session,params.get("state"),code);}
+        var params=OidcTestSupport.query(URI.create(result.getResponse().getHeader("Location")).getRawQuery());String code=UUID.randomUUID().toString();NONCES.put(code,params.get("nonce"));return new Pending(session,params.get("state"),code);}
     private org.springframework.test.web.servlet.MvcResult callback(Pending pending) throws Exception {return mvc.perform(get("/login/oauth2/code/las-sso").session(pending.session).param("state",pending.state).param("code",pending.code)).andReturn();}
     private long count(String table){return jdbc.sql("SELECT count(*) FROM laslog."+table).query(Long.class).single();}
     record Pending(MockHttpSession session,String state,String code){}

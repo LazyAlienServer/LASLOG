@@ -156,6 +156,33 @@ class ProjectGovernanceBffIntegrationTest {
         mvc.perform(command(recipient,base()+"/role-assignments",assignment(recipientId,role),UUID.randomUUID().toString(),etag())).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/projects/"+foreign+"/roles").session(recipient.session)).andExpect(status().isNotFound());
     }
+    @Test
+    void projectRoleStatementFailureReturnsUnavailableWithoutConsumingTheKey() throws Exception {
+        String path = base() + "/roles";
+        String body = "{\"name\":\"Atomic work role\",\"administratorAssignable\":true,\"capabilities\":[\"project.work.edit\"]," + guard() + "}";
+        String key = "role-write-" + UUID.randomUUID();
+        String version = etag();
+        String fault = "role_intent_" + UUID.randomUUID().toString().replace("-", "");
+        String outbox = "laslog.platform_notification_outbox";
+        jdbc.sql("CREATE FUNCTION laslog." + fault + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+                + "RAISE EXCEPTION 'required role intent failure'; END $$").update();
+        try {
+            jdbc.sql("CREATE TRIGGER " + fault + " BEFORE INSERT ON " + outbox + " FOR EACH ROW "
+                    + "WHEN (NEW.kind='PROJECT_ROLE_CHANGED' AND NEW.recipient_id='" + ownerId + "'::uuid) "
+                    + "EXECUTE FUNCTION laslog." + fault + "()").update();
+            mvc.perform(command(owner, path, body, key, version)).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE"));
+        } finally {
+            jdbc.sql("DROP TRIGGER IF EXISTS " + fault + " ON " + outbox).update();
+            jdbc.sql("DROP FUNCTION laslog." + fault + "()").update();
+        }
+
+        mvc.perform(get("/api/v1/me/project-operations/by-key").session(owner.session).header("Idempotency-Key", key))
+                .andExpect(status().isNotFound());
+        mvc.perform(command(owner, path, body, key, version)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.repeated").value(false));
+    }
+
     @Test void projectIntentSurvivesPersistentInboxDeliveryFailureAndExplicitRetryDeliversOnlyOnce()throws Exception{
         jdbc.sql("INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:p,true,now())").param("p",recipientId).update();
         String key="delivery-failure-"+UUID.randomUUID();var original=issue(key);

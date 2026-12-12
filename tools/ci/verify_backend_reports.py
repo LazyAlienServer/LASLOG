@@ -6,14 +6,17 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-# A real database sentinel for each standard Test task. Missing reports and any skips fail
+# Real database sentinels for standard Test tasks. Missing reports and any skips fail
 # even when Gradle exits zero (e.g. @Testcontainers(disabledWithoutDocker = true)).
 REQUIRED = {
-    'test': 'org.las.log.FoundationDatabaseIntegrationTest',
-    'verifySsoSessionAdapters': 'org.las.log.identity.session.sdk.CustodySdkBackChannelIntegrationTest',
-    'verifySsoBffRuntime': 'org.las.log.identity.bff.BffRuntimeIntegrationTest',
-    'verifyHostTool': 'org.las.log.platform.recovery.host.PlatformHostContextIntegrationTest',
-    'verifyApplicationStartup': 'org.las.log.distribution.ApplicationDistributionTest',
+    'test': ('org.las.log.FoundationDatabaseIntegrationTest',),
+    'verifySsoSessionAdapters': ('org.las.log.identity.session.sdk.CustodySdkBackChannelIntegrationTest',),
+    'verifySsoBffRuntime': (
+        'org.las.log.identity.bff.BffRuntimeIntegrationTest',
+        'org.las.log.identity.bff.IndependentBffRuntimeIntegrationTest',
+    ),
+    'verifyHostTool': ('org.las.log.platform.recovery.host.PlatformHostContextIntegrationTest',),
+    'verifyApplicationStartup': ('org.las.log.distribution.ApplicationDistributionTest',),
 }
 COUNTS = ('tests', 'failures', 'errors', 'skipped')
 
@@ -40,10 +43,11 @@ def verify(root):
     total = 0
     annotations = 10 if os.environ.get('GITHUB_ACTIONS') == 'true' else 0
     problems = []
-    for task, sentinel in REQUIRED.items():
+    for task, sentinels in REQUIRED.items():
         reports = sorted((root / task).glob('TEST-*.xml'))
-        if not (root / task / f'TEST-{sentinel}.xml').is_file():
-            problems.append(f'{task}: required PostgreSQL suite {sentinel} is missing')
+        missing = [suite for suite in sentinels if not (root / task / f'TEST-{suite}.xml').is_file()]
+        for suite in missing:
+            problems.append(f'{task}: required PostgreSQL suite {suite} is missing')
         count = 0
         invalid = False
         for report in reports:
@@ -59,8 +63,8 @@ def verify(root):
                 problems.append(f'{task}/{report.name}: invalid, empty, failed, or skipped tests '
                                 f'(tests={tests}, failures={failures}, errors={errors}, skipped={skipped})')
             count += tests
-        if not invalid and (root / task / f'TEST-{sentinel}.xml').is_file():
-            print(f'{task}: {count} executed tests; required PostgreSQL suite passed; no failures, errors, or skips')
+        if not invalid and not missing:
+            print(f'{task}: {count} executed tests; required PostgreSQL suites passed; no failures, errors, or skips')
         total += count
     if problems:
         raise ValueError('; '.join(problems))
