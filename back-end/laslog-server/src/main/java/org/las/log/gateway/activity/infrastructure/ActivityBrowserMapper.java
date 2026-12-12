@@ -15,7 +15,6 @@ public interface ActivityBrowserMapper {
     record HistoryRow(Instant at, String status, Double count, Integer peak, int complete, int expected) { }
     record TimeRow(int scope, UUID serverId, String serverName, String mode, UUID minecraftId, String name, long micros) { }
     record Ranked(long ordinal, UUID principal, long micros) { }
-    record RankName(UUID principal, String name) { }
     record RankKey(UUID process, String issuer, UUID server, LocalDate businessDay, LocalDate start, LocalDate end) { }
 
     List<Server> servers();
@@ -29,5 +28,4 @@ public interface ActivityBrowserMapper {
     UUID openRank(@Param("key") RankKey key, @Param("now") Instant now);
     Instant shareRank(@Param("key") RankKey key, @Param("version") UUID version, @Param("now") Instant now);
     List<Ranked> rankPage(@Param("version") UUID version, @Param("after") long after, @Param("limit") int limit);
-    List<RankName> names(@Param("issuer") String issuer, @Param("ids") List<UUID> ids);
 }

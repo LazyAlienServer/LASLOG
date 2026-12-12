@@ -33,6 +33,8 @@ Personal playtime and leaderboards support `today` (default), `7d`, `30d`, `year
 
 A leaderboard name is a current label, not cached in the ranking snapshot. Only a locally active, initialized, entered person can have a name disclosed: prefer their LASLOG `displayName`, otherwise show their current `@handle`, never a UUID. Local suspension, terminal suppression and incomplete initialization hide the label (the score may remain). OP freeze or pending deletion is not by itself a reason to hide the label; the leaderboard does not query the OP for ranked people or require recent per-person SSO approval. Confirmed permanent deletion removes personal statistics and invalidates affected snapshots. This projection does not grant access to a profile or eligibility for a business action.
 
+If a profile is being updated and its current label cannot be read safely, that entry is anonymous for this read. Other rows, ranks and scores remain available. Reading the same snapshot again may show the updated name.
+
 ## Coverage and retention
 
 `COMPLETE` can show a measured zero. `PARTIAL` means only some of the expected observations were available. `UNAVAILABLE` means a missing observation; `NOT_CONFIGURED` means collection was not configured for the period or scope. Missing observations remain gaps, not zeros. Sample means and peaks exclude incomplete observations; the peak is sampled, not instantaneous.

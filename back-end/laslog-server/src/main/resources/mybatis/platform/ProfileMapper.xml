@@ -7,6 +7,9 @@
         <arg column="entered_at" javaType="java.time.Instant"/><arg column="profile_updated_at" javaType="java.time.Instant"/>
         <arg column="revision" javaType="_long"/><arg column="handle_changed_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
+    <resultMap id="communityName" type="org.las.log.platform.profile.infrastructure.ProfileMapper$CommunityName"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/>
+    </constructor></resultMap>
     <resultMap id="directoryRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$DirectoryRow"><constructor>
         <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
         <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
@@ -58,6 +61,13 @@
         WHERE i.issuer=#{filter.issuer} AND <include refid="communityTarget"/>
         <include refid="directoryFilters"/>
         ORDER BY p.principal_id LIMIT #{filter.limit}
+    </select>
+    <select id="communityNames" resultMap="communityName" useCache="false" flushCache="true">
+        SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name
+        <include refid="communityFrom"/>
+        WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>
+            AND p.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY p.principal_id FOR SHARE OF p SKIP LOCKED
     </select>
     <select id="communityDetail" resultMap="detail" useCache="false">
         SELECT <include refid="directoryFields"/>,p.bio,q.qq

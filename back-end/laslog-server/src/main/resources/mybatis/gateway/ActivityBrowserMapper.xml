@@ -24,9 +24,6 @@
         <arg column="ordinal" javaType="_long"/><arg column="principal_id" javaType="java.util.UUID"/>
         <arg column="duration_us" javaType="_long"/>
     </constructor></resultMap>
-    <resultMap id="rankName" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$RankName"><constructor>
-        <arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/>
-    </constructor></resultMap>
 
     <select id="servers" resultMap="server">
         SELECT server_id,name FROM laslog.activity_visible_servers ORDER BY name,server_id
@@ -123,12 +120,5 @@
     <select id="rankPage" resultMap="rank">
         SELECT ordinal,principal_id,duration_us FROM laslog.activity_rank_scores
         WHERE snapshot_id=#{version} AND ordinal>#{after} ORDER BY ordinal LIMIT #{limit}
-    </select>
-    <select id="names" resultMap="rankName" useCache="false" flushCache="true">
-        SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name
-        <include refid="org.las.log.platform.profile.infrastructure.ProfileMapper.communityFrom"/>
-        WHERE i.issuer=#{issuer} AND <include refid="org.las.log.platform.profile.infrastructure.ProfileMapper.communityTarget"/>
-            AND p.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-        ORDER BY p.principal_id FOR SHARE OF p SKIP LOCKED
     </select>
 </mapper>

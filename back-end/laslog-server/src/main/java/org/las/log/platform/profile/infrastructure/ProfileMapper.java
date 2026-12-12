@@ -17,6 +17,7 @@ public interface ProfileMapper {
         @Override public String toString(){return "OwnProfileDetails[REDACTED]";}
     }
     record Target(UUID id,String issuer,UUID subject,boolean member) { }
+    record CommunityName(UUID principal,String name) { }
     record DirectoryRow(UUID id,String handle,String displayName,boolean member,boolean administrator,boolean hasAvatar) { }
     record GovernanceRow(UUID id,String handle,String displayName,boolean member,boolean administrator,boolean hasAvatar,
                          boolean suspended,boolean ready) { }
@@ -27,6 +28,7 @@ public interface ProfileMapper {
     EntryMapper.Profile shareCallerProfile(@Param("id") UUID id);
     boolean callerReady(@Param("id") UUID id);
     List<DirectoryRow> community(@Param("filter") DirectoryFilter filter);
+    List<CommunityName> communityNames(@Param("issuer") String issuer,@Param("ids") List<UUID> ids);
     Detail communityDetail(@Param("issuer") String issuer,@Param("id") UUID id,@Param("handle") String handle);
     List<GovernanceRow> governance(@Param("filter") DirectoryFilter filter);
     String memberContact(@Param("issuer") String issuer,@Param("id") UUID id);

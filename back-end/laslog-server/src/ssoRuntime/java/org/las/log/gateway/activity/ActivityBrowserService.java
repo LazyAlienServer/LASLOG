@@ -14,6 +14,7 @@ import org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.profile.CommunityDisplayNames;
 import org.las.log.server.ServerAuthority;
 import org.las.log.server.ServerParticipationPolicy;
 import org.las.log.server.infrastructure.ServerMapper;
@@ -28,6 +29,7 @@ final class ActivityBrowserService {
     private static final int MICROS_PER_SECOND=1_000_000;
     private final ActivitySettings settings;
     private final ActivityBrowserMapper mapper;
+    private final CommunityDisplayNames displayNames;
     private final TimeAuthority time;
     private final EntryMapper entry;
     private final AuthorizationFactsMapper facts;
@@ -54,7 +56,8 @@ final class ActivityBrowserService {
 
     ActivityBrowserService(ActivitySettings settings,ActivityBrowserMapper mapper,TimeAuthority time,EntryMapper entry,
             AuthorizationFactsMapper facts,ServerParticipationPolicy participation,ServerAuthority serverAuthority,
-            ServerMapper servers,BrowserLoginAuthority browser,ProtectedCursor cursor,String issuer) {
+            ServerMapper servers,BrowserLoginAuthority browser,ProtectedCursor cursor,String issuer,CommunityDisplayNames displayNames) {
+        this.displayNames=displayNames;
         this.settings=settings;this.mapper=mapper;this.time=time;this.entry=entry;this.facts=facts;this.participation=participation;
         this.serverAuthority=serverAuthority;this.servers=servers;this.browser=browser;this.cursor=cursor;this.issuer=issuer;
     }
@@ -151,9 +154,7 @@ final class ActivityBrowserService {
             var next=rows.size()>PAGE_SIZE?cursor.next(binding,page,Long.toString(rows.get(PAGE_SIZE-1).ordinal()),version):null;
             if(next!=null)rows=rows.subList(0,PAGE_SIZE);
             // Scores stay fixed; labels follow current personnel-directory disclosure on each page.
-            var names=rows.isEmpty()?Map.<UUID,String>of():
-                mapper.names(issuer,rows.stream().map(ActivityBrowserMapper.Ranked::principal).toList()).stream()
-                    .collect(Collectors.toMap(ActivityBrowserMapper.RankName::principal,ActivityBrowserMapper.RankName::name));
+            var names=displayNames.visible(rows.stream().map(ActivityBrowserMapper.Ranked::principal).toList());
             requireRanking(viewer,server);
             requireUnexpiredAtCommit(expires);
             return new Leaderboard(rows.stream()
