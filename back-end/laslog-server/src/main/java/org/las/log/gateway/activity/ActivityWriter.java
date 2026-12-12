@@ -75,6 +75,8 @@ final class ActivityWriter {
             requireClock(session, acceptedAt);
             if (!acceptedAt.isBefore(deadline)) throw conflict();
             boolean allIncluded = store.acceptSnapshot(proof.gatewayId(), active, arrivals.size(), previous, acceptedAt, settings.staleSeconds());
+            // Deletion finds affected receipts through live arrivals; excluded entries have no such row.
+            // A partial success advances the session but is not replayable, even if the caller lost its reply.
             store.advance(proof.gatewayId(), sequence, next, allIncluded ? fingerprint : null, acceptedAt);
             time.before(deadline);
             return new Acknowledgement(next);
