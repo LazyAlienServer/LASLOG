@@ -49,7 +49,8 @@ function checkCoverage(spec, index) {
       const label = `${route.method} ${path}`;
       const key = `${route.method} ${normalize(path)}`;
       if (eligible.has(key)) throw new Error(`Ambiguous route index key: ${label}`);
-      eligible.set(key, label);
+      const source = route.line == null ? route.source : `${route.source}#L${route.line}`;
+      eligible.set(key, { label, source });
       uncovered.add(label);
     }
   }
@@ -65,7 +66,10 @@ function checkCoverage(spec, index) {
       const label = `${method.toUpperCase()} ${path}`;
       const route = eligible.get(`${method.toUpperCase()} ${normalize(path)}`);
       if (!route) throw new Error(`Operation is not an eligible browser JSON or private avatar route: ${label}`);
-      if (!uncovered.delete(route)) throw new Error(`Duplicate normalized operation: ${label}`);
+      if (!uncovered.delete(route.label)) throw new Error(`Duplicate normalized operation: ${label}`);
+      if (op['x-source'] !== route.source) {
+        throw new Error(`Stale x-source for ${label}: expected ${route.source}`);
+      }
       if (typeof op.operationId !== 'string' || !op.operationId || operationIds.has(op.operationId)) {
         throw new Error(`Missing or duplicate operationId: ${label}`);
       }

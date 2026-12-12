@@ -286,7 +286,7 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/SsoReconciliationStatusController.java",
-      "line": 24
+      "line": 44
     },
     {
       "method": "POST",
