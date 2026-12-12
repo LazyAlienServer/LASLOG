@@ -80,10 +80,10 @@ def main(login=False):
                 shared_core = core
             else:
                 require(core == shared_core, 'Gateway core bytes differ between artifacts')
-            migration = SERVER / 'src/main/resources/db/migration/V37__gateway_service_credentials.sql'
+            migration = SERVER / 'laslog-core/src/main/resources/db/migration/V37__gateway_service_credentials.sql'
             require(hashlib.sha256(jar.read('BOOT-INF/classes/db/migration/' + migration.name)).hexdigest() == digest(migration), 'Stale migration artifact')
             if login:
-                migration = SERVER / 'src/main/resources/db/migration/V38__gateway_login_attempts_and_connections.sql'
+                migration = SERVER / 'laslog-core/src/main/resources/db/migration/V38__gateway_login_attempts_and_connections.sql'
                 require(hashlib.sha256(jar.read('BOOT-INF/classes/db/migration/' + migration.name)).hexdigest() == digest(migration), 'V38 missing/stale')
                 require('BOOT-INF/classes/org/las/log/gateway/login/GatewayLoginService.class' in entries, 'Real login service missing')
                 require(not any('GatewayNativeFlowIntegrationTest' in entry for entry in entries), 'Native integration test leaked into artifact')
@@ -91,19 +91,19 @@ def main(login=False):
             require(b'w09-a1' in catalog and b'platform.gateway.manage' in catalog, 'Stale capability release')
         artifacts[path.name] = {'sha256': digest(path), 'gatewayCoreClassCount': len(core), 'ssoSdkIncluded': has_sdk}
     sources = {}
-    for folder in ('src/main/java/org/las/log/gateway', 'src/main/resources/mybatis/gateway', 'src/ssoRuntime/java/org/las/log/gateway', 'src/test/java/org/las/log/gateway'):
+    for folder in ('laslog-core/src/main/java/org/las/log/gateway', 'laslog-core/src/main/resources/mybatis/gateway', 'laslog-application/src/main/java/org/las/log/gateway', 'laslog-application/src/browser/java/org/las/log/gateway', 'src/test/java/org/las/log/gateway'):
         for path in sorted((SERVER / folder).rglob('*')):
             if path.is_file():
                 sources[path] = digest(path)
-    for relative in ('src/main/java/org/las/log/config/GatewaySecurityConfiguration.java', 'src/main/java/org/las/log/authorization/CapabilityCatalog.java',
-                     'src/main/resources/db/migration/V37__gateway_service_credentials.sql', 'src/main/resources/application.yml',
-                     'src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java',
-                     'src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', 'config/gateway.yml.example'):
+    for relative in ('laslog-application/src/main/java/org/las/log/config/GatewaySecurityConfiguration.java', 'laslog-core/src/main/java/org/las/log/authorization/CapabilityCatalog.java',
+                     'laslog-core/src/main/resources/db/migration/V37__gateway_service_credentials.sql', 'laslog-core/src/main/resources/application.yml',
+                     'laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java',
+                     'laslog-application/src/ssoRuntimeTest/java/org/las/log/platform/entry/EntryBffIntegrationTest.java', 'config/gateway.yml.example'):
         path = SERVER / relative
         sources[path] = digest(path)
     hashes = {}
     if login:
-        for relative in ('src/main/resources/db/migration/V38__gateway_login_attempts_and_connections.sql', 'src/main/java/org/las/log/config/GatewayLoginConfiguration.java',
+        for relative in ('laslog-core/src/main/resources/db/migration/V38__gateway_login_attempts_and_connections.sql', 'laslog-core/src/main/java/org/las/log/config/GatewayLoginConfiguration.java',
                          'src/gatewayNativeTest/java/org/las/log/gateway/login/GatewayNativeFlowIntegrationTest.java', 'config/gateway-login.yml.example'):
             path = SERVER / relative
             sources[path] = digest(path)

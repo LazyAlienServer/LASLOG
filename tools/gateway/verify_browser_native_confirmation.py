@@ -68,12 +68,13 @@ def main(plugin, path, direct):
         *plugin.glob('tools/w09-login/*.py'), *plugin.glob('tools/w09-login/*.java')]
     extra_reports = []
     if direct:
-        sources += list((ROOT / 'back-end/laslog-server/src/main/java/org/las/log/gateway/admission').rglob('*.java'))
-        sources += [ROOT / 'back-end/laslog-server/src/main/resources/mybatis/gateway/GatewayAdmissionMapper.xml',
-            ROOT / 'back-end/laslog-server/src/main/resources/db/migration/V40__direct_gateway_admission.sql',
-            ROOT / 'back-end/laslog-server/src/main/java/org/las/log/config/GatewayAdmissionConfiguration.java',
-            ROOT / 'back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginService.java',
-            ROOT / 'back-end/laslog-server/src/main/resources/mybatis/gateway/GatewayLoginMapper.xml',
+        sources += list((ROOT / 'back-end/laslog-server/laslog-core/src/main/java/org/las/log/gateway/admission').rglob('*.java'))
+        sources += list((ROOT / 'back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/admission').rglob('*.java'))
+        sources += [ROOT / 'back-end/laslog-server/laslog-core/src/main/resources/mybatis/gateway/GatewayAdmissionMapper.xml',
+            ROOT / 'back-end/laslog-server/laslog-core/src/main/resources/db/migration/V40__direct_gateway_admission.sql',
+            ROOT / 'back-end/laslog-server/laslog-core/src/main/java/org/las/log/config/GatewayAdmissionConfiguration.java',
+            ROOT / 'back-end/laslog-server/laslog-core/src/main/java/org/las/log/gateway/login/GatewayLoginService.java',
+            ROOT / 'back-end/laslog-server/laslog-core/src/main/resources/mybatis/gateway/GatewayLoginMapper.xml',
             ROOT / 'back-end/laslog-server/src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java',
             plugin / 'src/main/kotlin/com/LZAlien/lASVCPlugin/gateway/LasLogAdmissionClient.kt']
         extra_reports = list((ROOT / 'back-end/laslog-server/build/test-results/test').glob('TEST-*.xml'))

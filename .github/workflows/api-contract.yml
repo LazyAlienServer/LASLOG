@@ -8,7 +8,8 @@ on:
       - 'specs/api/controller-routes-v71.json'
       - 'specs/api/openapi-v71.json'
       - 'specs/zh-CN/web-security/bff-runtime-contract.md'
-      - 'back-end/laslog-server/**'
+      - 'back-end/laslog-server/laslog-core/**'
+      - 'back-end/laslog-server/laslog-application/**'
   push:
     paths: *contract_paths
   workflow_dispatch:

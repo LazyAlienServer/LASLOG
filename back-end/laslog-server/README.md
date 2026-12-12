@@ -6,13 +6,13 @@
 
 ## 应用与主机工具
 
-常规 `bootJar` 和 `bootRun` 将现有核心、`src/ssoAdapters`、`src/ssoRuntime` 和固定版本的外部 SSO SDK 组装在**同一 LASLOG 进程**中。BFF 不是第二个后端服务，SSO 仍独立维护。没有 `lasSsoBffRuntime` 构建开关、`-bff.jar`、`gradle-bff.lockfile`，也没有 SDK 源码或复合构建模式。固定的外部依赖图由 `gradle.lockfile` 管理。
+`laslog-application` 与 `laslog-host-tool` 分别依赖 `laslog-core`，两者不互相依赖。常规 `bootJar` 和 `bootRun` 将核心、应用的 `src/main`、`src/browser` 和固定版本的外部 SSO SDK 组装在**同一 LASLOG 进程**中。BFF 不是第二个后端服务，SSO 仍独立维护。没有 `lasSsoBffRuntime` 构建开关、`-bff.jar`、`gradle-bff.lockfile`，也没有 SDK 源码或复合构建模式。固定的外部依赖图由根项目和各模块的 `gradle.lockfile` 分别管理。
 
 | 任务／`build/libs/` 中的产物 | 用途 |
 | --- | --- |
 | `bootJar` → `laslog-server-0.1.0-c2.4.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
 | `jar` → `laslog-server-0.1.0-c2.4-core.jar` | 核心库，不是可执行网站 |
-| `hostToolJar` → `laslog-server-0.1.0-c2.4-host-tool.jar` | 独立的非 Web 主机工具，不含 SSO starter、OAuth2 或 BFF |
+| `hostToolJar` → `laslog-server-0.1.0-c2.4-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
@@ -67,7 +67,7 @@ java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-loc
 
 数据库测试启动自己的 PostgreSQL Testcontainer，不使用 Compose。该测试使用 `disabledWithoutDocker`：在声称启动或迁移已经验证前，应查看跳过数量并在有 Docker 的环境中重跑。不得用 H2 或共享开发数据库替代。MVC 切片测试无需 Docker，可验证失败时默认拒绝的安全行为。改动 C2 启动或浏览器会话时，从[开发指南](../../docs/zh-CN/development/README.md#选择回归测试)运行定向回归，另按[C2 部署闸门](../../docs/zh-CN/operations/independent-browser-sessions.md#4-开放前验证)验证已登记的隔离环境。旧 HTTP OP 的匿名探测不能替代 C2 验收。
 
-依赖已锁定。确需更新时，用 `.\gradlew.bat dependencies --write-locks` 重新生成锁文件并检查差异。仓库声明置于 `settings.gradle.kts`，版本置于 `gradle/libs.versions.toml`。版本化 SQL 由 Flyway 管理，ORM 不会自动更新架构。
+依赖已锁定。确需更新时，使用已核验的 SDK 仓库，运行 `.\gradlew.bat :dependencies :laslog-core:dependencies :laslog-application:dependencies :laslog-host-tool:dependencies --write-locks "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"` 重新生成并核对四份锁文件。仓库声明置于 `settings.gradle.kts`，版本置于 `gradle/libs.versions.toml`。版本化 SQL 由 Flyway 管理，ORM 不会自动更新架构。
 
 <a name="plain-mybatis-persistence-baseline--2026-10-09"></a>
 

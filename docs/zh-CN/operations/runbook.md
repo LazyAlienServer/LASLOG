@@ -8,7 +8,7 @@
 
 1. 选用可执行应用 JAR，而非 core 库或独立非 Web 宿主工具。BFF 在同一进程内；旧的构建开关与 `-bff.jar` 已停用。通过后端模块说明选用已审 SDK 仓库和对应启动方式。
 2. 配置业务数据库和[独立删除台账](recovery.md#配置独立台账)。在源码、静态文件和构建产物之外提供数据库及所选功能的必要配置。保留私有存储 UUID、标记及单写入者边界，使用实际的绝对私有存储根，不用共享构建目录。
-3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
+3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/laslog-core/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
 4. 检查 `/actuator/health/liveness` 和 `/actuator/health/readiness`，仅这两个健康探针公开。就绪包含数据库及所需私有存储检查，不证明宿主机 UTC 可信、备份最新性、适用提供者、容量或放行。在获准身份验证前先检查匿名会话传输及保护路径拒绝。
 5. 单实例 LASLOG 启动前，独立确认宿主机已通过 NTP 与经审定的时间源同步，并分别核对数据库、SSO 和网关所在主机。用进程外监控告警同步丢失或陈旧、偏差过大及大幅跳调，指定阈值和值班收件人；确认故障主机失联时告警仍能送达，参见[监控和告警指南](monitoring.md)与 [`deploy/monitoring/`](../../../deploy/monitoring/)。LASLOG 不做时钟采样、不锁住就绪，也不自动重启。
 6. 开启 BFF 即启用 C2 独立会话，没有会话模式开关。按 [C2 部署与恢复](independent-browser-sessions.md)核对配对版本、受众登记、正式流、两项期限及回退边界。缺少正式流、发行方或受众不匹配，或仍配置 `legacy`，都会拒绝启动；不能从样例推定部署值。

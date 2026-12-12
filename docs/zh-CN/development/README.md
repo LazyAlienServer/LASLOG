@@ -6,10 +6,10 @@
 
 | 改动 | 生产代码 | 最近的验证入口 |
 | --- | --- | --- |
-| 项目、服务器、平台或网关的业务规则 | 后端 `src/main/java/org/las/log/` 下的所属领域；SQL 映射在 `src/main/resources/mybatis/` 或 Mapper 中 | `src/test` → `test` |
-| 登录状态与固定 SSO SDK 之间的适配 | `src/ssoAdapters` | `src/ssoAdapterTest` → `verifySsoSessionAdapters` |
-| 浏览器 API、登录回调和 Spring 安全链 | `src/ssoRuntime` 下对应的领域包；这里不只放登录代码 | `src/ssoRuntimeTest` → `verifySsoBffRuntime` |
-| 主机初始化或恢复命令 | `src/hostTool` | `src/hostToolTest` → `verifyHostTool` |
+| 项目、服务器、平台或网关的业务规则 | 后端 `laslog-core/src/main/java/org/las/log/` 下的所属领域；SQL 映射在 `laslog-core/src/main/resources/mybatis/` 或 Mapper 中 | `laslog-core/src/unitTest` → `unitTest`；根 `src/test` → `:test` |
+| 登录状态与固定 SSO SDK 之间的适配 | `laslog-application/src/browser/java/org/las/log/identity/session/sdk` | `laslog-application/src/ssoAdapterTest` → `verifySsoSessionAdapters` |
+| 浏览器 API、登录回调和 Spring 安全链 | `laslog-application/src/browser` 下对应的领域包；机器 API 在应用的 `src/main` | `laslog-application/src/ssoRuntimeTest` → `verifySsoBffRuntime` |
+| 主机初始化或恢复命令 | `laslog-host-tool/src/main` | `laslog-host-tool/src/hostToolTest` → `verifyHostTool` |
 | 启动参数、依赖和打包 | 后端 `build.gradle.kts`、`gradle/` 和配置模板 | `verifyApplicationDistribution` 检查包内容；`src/distributionTest` → `verifyApplicationStartup` 启动实际应用 |
 | 页面交互或响应解析 | `front-end/app/pages`、`components`、`utils` | `tests/unit` → Vitest；`tests/browser` → Playwright |
 
@@ -17,12 +17,12 @@
 
 `src` 是源码根，不是生产包。`src/main` 和 `src/test` 是 Gradle 的常规约定。其他目录由[构建脚本](../../../back-end/laslog-server/build.gradle.kts)分别编译，避免测试夹具、登录依赖或维护工具进入错误的产物。目录名不表示独立进程，也不一定是独立 Gradle 模块。
 
-- **应用：**`main` 不依赖 SSO Starter。`ssoAdapters` 依赖核心和固定 SDK；`ssoRuntime` 组合三者。浏览器端传来的主体或权限不能代替业务服务的授权判断。
+- **应用：**`laslog-core` 不依赖 Web 或 SSO Starter。`laslog-application` 分别编译基础入口、SDK 适配器和浏览器链。统计查询和端点管理在核心，不改变机器上报和浏览器查询各自的启用条件。浏览器端传来的主体或权限不能代替业务服务的授权判断。
 - **主机工具：**只依赖核心及其运行库。不引入 BFF、Starter、OAuth2 或自动迁移。工具和网站有不同的入口。
-- **共享测试代码：**`testSupport/java` 放业务数据准备，`testSupport/browser/java` 从已验证身份开始建立测试登录，`testSupport/tls/java` 为协议和发行测试提供回环证书。各验收任务只编译需要的部分，不进入运行包。`ssoSdkProbe` 验证固定 SDK 的公开接口，不能替代登录行为测试。
+- **共享测试代码：**`testSupport/java` 放业务数据准备，`testSupport/browser/java` 从已验证身份开始建立测试登录，`testSupport/tls/java` 为协议和发行测试提供回环证书。业务与回环 TLS 夹具由核心的 `testFixtures` 编译；浏览器夹具由应用的 `browserSupport` 编译，不进入运行包。`ssoSdkProbe` 验证固定 SDK 的公开接口，不能替代登录行为测试。
 - **可选验收：**`humanBrowserTest` 验证真实业务 HTTP 和静态页面；`gatewayBrowserTest`、`gatewayNativeTest` 还需要指定的提供者与环境。它们不属于普通 `check`。当前官方 Velocity 组合见[隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)。
 
-例如，修改项目成员资格时，应先找 `main` 下的 `project`，而不是修改 BFF 的登录过滤器。新增浏览器路由还要同步安全链和 [API 清单](../../../specs/zh-CN/api/README.md)。清单记录控制器的源文件及行号；移动或重新排版控制器后也要核对。
+例如，修改项目成员资格时，应先找 `laslog-core/src/main` 下的 `project`，而不是修改 BFF 的登录过滤器。新增浏览器路由还要同步安全链和 [API 清单](../../../specs/zh-CN/api/README.md)。清单记录控制器的源文件及行号；移动或重新排版控制器后也要核对。
 
 - Mapper 和跨域接口共用的记录或枚举放在所属领域，不引用具体 Service 的嵌套类型。移动查询投影时，同步修改 MyBatis XML 的 `resultMap`，保留构造参数的顺序和类型。
 - 普通浏览器接口在原有校验位置调用 `BrowserSessionAccess.actor(request, authentication)`，从已通过 SDK 准入的当前请求取得 `EntryActor`。这一步不授予业务权限；服务仍须在事务中核验登录、平台状态和领域权限。密码回调预检、定向会话撤销、机器请求以及文件流接管后的异常处理沿用各自路径。
@@ -38,7 +38,7 @@
 Java 使用与 LAS SSO 一致的 Spotless 和 Google Java Format（AOSP）。现有源码按文件整理，格式检查与默认 `check` 分开。以下 PowerShell 命令从 `back-end/laslog-server` 运行。`laslogFormatFiles` 接收逗号分隔的源码路径，不是正则表达式。**省略该参数会选中所有 Java 源码**，不要对整个仓库批量排版。
 
 ```powershell
-$source = 'src/main/java/org/las/log/project/ProjectRoleService.java'
+$source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java'
 .\gradlew.bat spotlessJavaApply "-PlaslogFormatFiles=$source"
 .\gradlew.bat spotlessJavaCheck "-PlaslogFormatFiles=$source"
 ```
@@ -47,7 +47,7 @@ $source = 'src/main/java/org/las/log/project/ProjectRoleService.java'
 
 ## 选择回归测试
 
-准备好 [Java 21、Docker 和已核验的 SDK 仓库](../../../back-end/laslog-server/README.md#获取固定-sdk)。从后端目录运行，例如：
+准备好 [Java 21、Docker 和已核验的 SDK 仓库](../../../back-end/laslog-server/README.md#获取固定-sdk)。从后端目录运行。`unitTest` 只运行无外部服务的核心单测，`:test` 同时运行这些单测和基础集成测试。应用、主机的专项验收和发行启动测试由 `check` 汇总；浏览器与游戏端到端任务必须单独指定。例如：
 
 ```powershell
 .\gradlew.bat test --tests '*ProjectRoleIntegrationTest'

@@ -1,5 +1,5 @@
 rootProject.name = "laslog-server"
-
+include("laslog-core", "laslog-application", "laslog-host-tool")
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)

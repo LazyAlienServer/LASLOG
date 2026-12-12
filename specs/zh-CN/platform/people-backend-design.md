@@ -12,7 +12,7 @@
 
 ## 2. 持久化与事务
 
-以 [V71 资料迁移](../../../back-end/laslog-server/src/main/resources/db/migration/V71__member_profiles.sql)与 [ProfileMapper](../../../back-end/laslog-server/src/main/resources/mybatis/platform/ProfileMapper.xml) 为基线；复用 `platform_profiles.revision` 和 `profile_contacts`，不复制 QQ 到目录或搜索表。
+以 [V71 资料迁移](../../../back-end/laslog-server/laslog-core/src/main/resources/db/migration/V71__member_profiles.sql)与 [ProfileMapper](../../../back-end/laslog-server/laslog-core/src/main/resources/mybatis/platform/ProfileMapper.xml) 为基线；复用 `platform_profiles.revision` 和 `profile_contacts`，不复制 QQ 到目录或搜索表。
 
 | 变更 | 键与约束 | 读写语义 |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 
 **终态与恢复。** 扩展 `erase_suppressed_profile` 的删除与末尾断言：清 current/history、变更时间、昵称、简介、QQ、两种头像和派生索引；新 claim 写守卫与现有资料共用 `profile_is_suppressed` 和门闩顺序。新字段置空不能反被防复活守卫挡住。可信删除与备份恢复的 `PRINCIPAL_WORKS` 重放执行同一擦除，包括重复重放，无新 HMAC 或永久名称占位。新主体以后可注册旧名；历史项目／审计仍指原 `principalId`。不把该谓词传播为其他业务域的通用删除决定。
 
-**删除发现。** 在 [ReconciliationMapper.sources](../../../back-end/laslog-server/src/main/resources/mybatis/identity/ReconciliationMapper.xml) 第一支本地主体来源，按该主体的已核验终态抑制排除，位置在 UNION、去重和 `LIMIT maxKnown+1` **之前**。保持登录／在线游戏活跃来源、lease generation、`stopAbsent` 的完整扫描前提和终态任务证据；不为腾容量删除历史任务或屏蔽仍需安全处理的活跃连接。暂停、待初始化、久未登录不能漏扫。生产启用本设计前必须有实际运行、可诊断且满足容量条件的后台对账；SSO 故障／积压时不承诺固定的删除发现上界。
+**删除发现。** 在 [ReconciliationMapper.sources](../../../back-end/laslog-server/laslog-core/src/main/resources/mybatis/identity/ReconciliationMapper.xml) 第一支本地主体来源，按该主体的已核验终态抑制排除，位置在 UNION、去重和 `LIMIT maxKnown+1` **之前**。保持登录／在线游戏活跃来源、lease generation、`stopAbsent` 的完整扫描前提和终态任务证据；不为腾容量删除历史任务或屏蔽仍需安全处理的活跃连接。暂停、待初始化、久未登录不能漏扫。生产启用本设计前必须有实际运行、可诊断且满足容量条件的后台对账；SSO 故障／积压时不承诺固定的删除发现上界。
 
 ## 3. 授权：中央就绪门禁，资源仍由所属服务核权
 
@@ -66,7 +66,7 @@
 | `GET /profiles/{principalId}/avatar`、`GET /profiles/{principalId}/thumbnail`；`GET /works/{workId}/people/{principalId}/avatar` 等所属入口 | 前两者成员场景标准图／缩略图；本人仍有 `/me/profile/avatar`。业务路径固定返回缩略图，不接受客户端传“目录用途”降级。返回 `image/png`、`private, no-store`、`nosniff`、`Cross-Origin-Resource-Policy: same-origin`；不开放静态公网 URL |
 | 既有 `/projects/{id}/member-targets`、`/role-assignment-targets`（项目子路径）、`/servers/{id}/entitlements/targets`、`/works/{id}/attribution-targets` | 所属能力和候选谓词先行。项目邀请剔除已是成员等不可邀请者；角色分配只选原范围内的合资格成员；首次白名单不要求对方已有权益。新资格候选过滤 pending，提交时在所属写事务重核。项目名单、服管／白名单／封禁／申诉、作品署名、公告确认、具名结果按页批量投影；原有治理、调查、匿名和删除边界不扩大 |
 
-**查询细节。** `q` 可缺省，最大 64 码点；可用 `@` 限定当前 handle 前缀，否则搜当前 handle 或规范化昵称前缀。SQL 参数化并转义 LIKE 的 `%`、`_` 和转义符，不把历史名、QQ、SSO subject 纳入搜索。同 issuer 先过滤准入、目标、成员／访客或治理状态，再 `ORDER BY principal_id`、`LIMIT limit+1`；对前缀匹配可用 current 部分索引及 `lower(display_name) text_pattern_ops`，以真实查询计划决定是否建昵称索引。复用 [ProtectedCursor](../../../back-end/laslog-server/src/main/java/org/las/log/api/pagination/ProtectedCursor.java)：`scope` 绑定入口和资源，`filter` 绑定规范化筛选／查询摘要，`purpose/order/limit/actor/login/generation` 一致；按不可变 `lastId` 继续，`lastTime` 使用固定排序标记。默认 20、最大 100、五分钟有效；无全量计数。每页按当时可见性读取，不承诺跨页快照；名称或资格变化不会授予持旧游标者额外权利。关联模块优先 join 或一次按本页 distinct ID 投影；无头像时只给 `hasAvatar:false`。缺资料不丢原业务行，已注销匿名关联不重新构建。
+**查询细节。** `q` 可缺省，最大 64 码点；可用 `@` 限定当前 handle 前缀，否则搜当前 handle 或规范化昵称前缀。SQL 参数化并转义 LIKE 的 `%`、`_` 和转义符，不把历史名、QQ、SSO subject 纳入搜索。同 issuer 先过滤准入、目标、成员／访客或治理状态，再 `ORDER BY principal_id`、`LIMIT limit+1`；对前缀匹配可用 current 部分索引及 `lower(display_name) text_pattern_ops`，以真实查询计划决定是否建昵称索引。复用 [ProtectedCursor](../../../back-end/laslog-server/laslog-core/src/main/java/org/las/log/api/pagination/ProtectedCursor.java)：`scope` 绑定入口和资源，`filter` 绑定规范化筛选／查询摘要，`purpose/order/limit/actor/login/generation` 一致；按不可变 `lastId` 继续，`lastTime` 使用固定排序标记。默认 20、最大 100、五分钟有效；无全量计数。每页按当时可见性读取，不承诺跨页快照；名称或资格变化不会授予持旧游标者额外权利。关联模块优先 join 或一次按本页 distinct ID 投影；无头像时只给 `hasAvatar:false`。缺资料不丢原业务行，已注销匿名关联不重新构建。
 
 **失败语义。** `401` 表示未认证或会话结束；`403 PROFILE_INITIALIZATION_REQUIRED` 是调用者就绪拒绝，不销毁健康会话。调用者校验先于目标；可进入口中的不可披露目标折叠为 404。目标从候选变为不就绪时，提交可返回 409 `STATE_CONFLICT`。本人资料 `If-Match` 缺失 428、陈旧 412 `VERSION_CONFLICT`；名称占用和改名冷却分别为 `HANDLE_UNAVAILABLE`、`HANDLE_CHANGE_COOLDOWN`，不泄露归属主体。普通详情和搜索不缓存，命令保留各自 Origin／CSRF、幂等、审计及版本约束。
 
@@ -94,13 +94,13 @@
 
 **封存授权，不持续代理。** A 验证本地不可变签发记录与封存配置（邀请 ID、种类、原签发者、适用目标、精确项键／范围／绝对期限）、本人已提交回执、该回执的 PENDING 及精确同意；查当前接受者及原所属资源限制。签发者正常卸任、改角色、登出或会话到期不是取消，也不新增签发者 SSO 查询；新签发仍查当前权限。判断安全失效只能使用可机验的持久精确证据：受权命令按邀请键关闭包；所属域已提交的安全撤销／可信删除或其他明确撤销待授资格的变更，按精确接受者、来源或快照 scope 命中受影响包（一项命中关全组）。在同一写事务关闭，或凭同事务持久化且激活锁后必读的确切终态事实阻断，不能等异步扫描。恢复或再任命不能撤销 CLOSED；若 seal／来源证据缺失或不一致，拒绝授予并隔离诊断，不凭读取失败认定已撤销。可归为持久终态的接受者退出／降级也须实际撤销该包的资格；不能从一次检查失败推断。原已授来源及 Minecraft 连接处理不改。
 
-验证须匹配 R 接受时的原项数和完整规范键集合（可记录原规范集合摘要）。例如 [V52 作品根清理](../../../back-end/laslog-server/src/main/resources/db/migration/V52__work_roots_and_retention.sql)会移除匹配快照行，不能把剩余行当成原包子集授予，也不能仅靠只更新 ACTIVE 的旧清理 SQL 阻断耗尽邀请的待办。授权证据不用自由文本理由；[V36](../../../back-end/laslog-server/src/main/resources/db/migration/V36__business_text_retention.sql) 的 `member_invitation_text_until` 在尚无已授来源时仍可使理由到期。维持原保留／擦除边界，正常擦除不阻断全无限期包，也不恢复或另存理由。
+验证须匹配 R 接受时的原项数和完整规范键集合（可记录原规范集合摘要）。例如 [V52 作品根清理](../../../back-end/laslog-server/laslog-core/src/main/resources/db/migration/V52__work_roots_and_retention.sql)会移除匹配快照行，不能把剩余行当成原包子集授予，也不能仅靠只更新 ACTIVE 的旧清理 SQL 阻断耗尽邀请的待办。授权证据不用自由文本理由；[V36](../../../back-end/laslog-server/laslog-core/src/main/resources/db/migration/V36__business_text_retention.sql) 的 `member_invitation_text_until` 在尚无已授来源时仍可使理由到期。维持原保留／擦除边界，正常擦除不阻断全无限期包，也不恢复或另存理由。
 
 **区分当下不可授和永久失效。** 暂停、暂时无有效会话／SSO、暂时不可分配、当前封禁或待审冲突等在线谓词不通过时不授；除非另有上述作用域明确的持久终止事实，不转 CLOSED。待审结束、解封、恢复或依赖恢复后仍须重新核权。检测到不可用时不热循环；如既有归档操作明示撤销该范围的待授权利，必须依其可核验的持久范围证据关闭，而非拿通用 `INVITATION_UNAVAILABLE` 当永久原因。
 
 **只重确认变化的同意。** 作用域包无重选能力／范围／期限入口，精确快照不可改。服务器元组任一 `rulesId / rulesVersion / serverRevision` 与同一封存服务器当前版本不符，即使仅非规则编辑，留 `PENDING / CONSENT_STALE`，自动授予暂停，按回执同意版本去重提示。仅在本人可披露的范围显示失配项；提交须带预期回执版本及当前精确变化项。锁后重算变化集合；拒绝缺项、额外项、改变 serverId、过期回执版本或展示后再次变化。以 CAS 将本人刚确认的变化项与仍匹配的原项合并为一个完整向量，保留未变项原同意证据；原子推进版本，不写半个向量或授予分项。保存后自动走同一 A，再核全组；CAS 失败重读，不能自动接受新版。本人不操作则保持待办，直至真实截止或明确终止。
 
-**重复、故障与补偿。** A 锁定回执行并以 `WHERE state='PENDING' AND revision=:expected` 提交；[V17](../../../back-end/laslog-server/src/main/resources/db/migration/V17__scoped_invitation_snapshots.sql) 的 `(invitation_id,principal_id,position)` 和 [V32](../../../back-end/laslog-server/src/main/resources/db/migration/V32__member_invitation_entitlements.sql) 的 `(invitation_id,principal_id,server_id)` 是来源唯一约束。第 N 项或必需审计失败回滚整笔 A，I/R 不动。结果未知先重读：APPLIED 只回原结果，即使权益后来移除；CLOSED 不复开；仅 PENDING 且精确来源历史证实尚无授予才重试，不能用「查不到当前有效权益」替代。来源不一致隔离诊断。回滚后的退避／失败诊断也只在仍为 PENDING 且同一预期版本时更新；不得覆盖已提交结果或新同意。
+**重复、故障与补偿。** A 锁定回执行并以 `WHERE state='PENDING' AND revision=:expected` 提交；[V17](../../../back-end/laslog-server/laslog-core/src/main/resources/db/migration/V17__scoped_invitation_snapshots.sql) 的 `(invitation_id,principal_id,position)` 和 [V32](../../../back-end/laslog-server/laslog-core/src/main/resources/db/migration/V32__member_invitation_entitlements.sql) 的 `(invitation_id,principal_id,server_id)` 是来源唯一约束。第 N 项或必需审计失败回滚整笔 A，I/R 不动。结果未知先重读：APPLIED 只回原结果，即使权益后来移除；CLOSED 不复开；仅 PENDING 且精确来源历史证实尚无授予才重试，不能用「查不到当前有效权益」替代。来源不一致隔离诊断。回滚后的退避／失败诊断也只在仍为 PENDING 且同一预期版本时更新；不得覆盖已提交结果或新同意。
 
 补偿仅处理邀请域 PENDING：按主体和尝试时间做有界扫描／批量，瞬时失败用封顶退避；约束阻断只作有界重检或等合法唤醒，失配包不自动授予。漏唤醒、重启或离线后，在同主体合法登录完成或本人受保护写入成功后拾取到期尝试，不重放兑换或初始化、不要求再次点击。无真实有效接受者上下文不执行 A；后台维护仅按确定的截止／终态关闭并报告积压，普通 GET 不改变状态。全部无截止的包同样受这些事件与有界处理约束，不因沉默或重试次数转 CLOSED。不会创建通用领取系统。
 
@@ -108,7 +108,7 @@
 
 ## 5. 资源控制：一套头像读取，不占连接等待网络
 
-用一个进程内 `AvatarBudget`，借鉴 [ContentStorageCoordinator 的可关闭许可](../../../back-end/laslog-server/src/main/java/org/las/log/work/ContentStorageCoordinator.java)，不与作品传输共用槽，不新增 DataSource、Redis、策略引擎或监控平台。所有入口（本人、社区、业务头像、回填）都走同一实现；只有所属资源授权回调不同。
+用一个进程内 `AvatarBudget`，借鉴 [ContentStorageCoordinator 的可关闭许可](../../../back-end/laslog-server/laslog-core/src/main/java/org/las/log/work/ContentStorageCoordinator.java)，不与作品传输共用槽，不新增 DataSource、Redis、策略引擎或监控平台。所有入口（本人、社区、业务头像、回填）都走同一实现；只有所属资源授权回调不同。
 
 | 阶段 | 何时取得／释放 | 硬约束 |
 | --- | --- | --- |

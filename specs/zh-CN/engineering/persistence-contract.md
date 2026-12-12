@@ -45,7 +45,7 @@ B2026-10-12 V9/PasswordEvidenceMapper XML沿REQUIRES_NEW marker→sid→login→
 
 ## 1. 结构和所有权
 
-Mapper接口位于所属域`infrastructure.persistence`，XML放`src/main/resources/mybatis/<domain>/...Mapper.xml`，定义明确row/projection类型和应用/接口DTO。扫描要求`@Mapper`，namespace匹配接口全名，不将所有接口扫描成mapper，不把实体/mapper直接作为HTTP输入输出。
+Mapper接口位于所属域`infrastructure.persistence`，XML放`laslog-core/src/main/resources/mybatis/<domain>/...Mapper.xml`，定义明确row/projection类型和应用/接口DTO。扫描要求`@Mapper`，namespace匹配接口全名，不将所有接口扫描成mapper，不把实体/mapper直接作为HTTP输入输出。
 
 应用服务协调命令/事务，Mapper不提供业务授权、审计或自动完整回滚；有实际边界价值时Repository组合Mapper。避免隐藏lifecycle/scope/version检查的generic CRUD service。Flyway是schema权威，不引入Plus自动DDL或逻辑删除政策。
 
@@ -75,6 +75,6 @@ Mapper与JdbcClient使用同一Spring DataSource/PlatformTransactionManager；�
 
 ## 5. 本轮接入证据
 
-runtime starter 4.1.0/core 3.5.19/MyBatis-Spring 4.1.0由Catalog/锁固定并对齐Boot 4.1.1；配置为`MyBatisPersistenceConfiguration`及`src/main/resources/application.yml`，handlers在`persistence.mybatis`。初次仅接入基础时6项真实PG fixture使后端53项零失败/错误/跳过并通过SDK验证，当时无生产Mapper；见[ADR-0025](../adr/0025-use-plain-mybatis-for-domain-persistence.md#后果与证据)。
+runtime starter 4.1.0/core 3.5.19/MyBatis-Spring 4.1.0由Catalog/锁固定并对齐Boot 4.1.1；配置为`MyBatisPersistenceConfiguration`及`laslog-core/src/main/resources/application.yml`，handlers在`persistence.mybatis`。初次仅接入基础时6项真实PG fixture使后端53项零失败/错误/跳过并通过SDK验证，当时无生产Mapper；见[ADR-0025](../adr/0025-use-plain-mybatis-for-domain-persistence.md#后果与证据)。
 
 随后[W02-A/B](../web-security/security-state-contract.md)提供生产内部`SessionCustodyMapper`/XML及V4–V6保管、刷新意图和回执表。W02-A新增18项、W02-B新增17项，使实际后端88项零失败/错误/跳过（63PG），SDK验证通过。保管默认关闭、使用独立REQUIRES_NEW安全接受事务，不是通用领域事务或已运行OIDC/浏览器功能；业务路由仍拒绝，现D1-A JDBC保留。

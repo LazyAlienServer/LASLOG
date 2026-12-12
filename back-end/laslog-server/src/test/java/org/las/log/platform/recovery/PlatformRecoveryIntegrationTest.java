@@ -54,6 +54,7 @@ class PlatformRecoveryIntegrationTest {
     SsoAccessObservationService access;
     String issuerEpoch="recovery-epoch";
     PlatformRecoveryService service;
+    HostPlatformRecoveryService hostService;
     final Map<UUID,SsoAccessState.Reason> reasons=new java.util.concurrent.ConcurrentHashMap<>();
     static final String OPERATOR="S-1-5-21-1|fixture-operator";
     final HostSecurityAudit os=evidence->"fixture-os:"+evidence.operationId();
@@ -74,7 +75,8 @@ class PlatformRecoveryIntegrationTest {
         passwords=new PasswordEvidenceCustody(sessions,passwordMapper,new org.las.log.time.TimeAuthority(clock,()->clock.nanos));
         access=new SsoAccessObservationService(subject->{var reason=reasons.getOrDefault(subject,SsoAccessState.Reason.ACTIVE);if(reason==SsoAccessState.Reason.ACCOUNT_STATE_INVALID)throw new SsoStateUnavailableException();
             return new SsoAccessState(issuerEpoch,reason==SsoAccessState.Reason.ACTIVE?SsoAccessState.Decision.ALLOWED:SsoAccessState.Decision.DENIED,reason,reason.ordinal()+1L,Instant.parse("2026-10-12T00:00:00Z"));},observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
-        service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
+        service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example");
+        hostService=new HostPlatformRecoveryService(mapper,entry,access,keys,clock,"https://auth.example",transactions);
         governance=new org.las.log.platform.governance.PlatformAdministratorService(governanceMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,new org.las.log.platform.governance.PlatformResponsibilityRegistry(governanceMapper,java.util.List.of(new org.las.log.project.ProjectResponsibilityParticipant(projectAccounts))));
         notifications=new org.las.log.platform.notification.PlatformNotificationService(notificationMapper,entry,access,sessions,clock,"https://auth.example",transactions);
         var avatars=new org.las.log.platform.profile.AvatarBudget(16,4,2,8,2,1,150994944,134217728,5000);
@@ -82,40 +84,40 @@ class PlatformRecoveryIntegrationTest {
         profiles=new org.las.log.platform.profile.PlatformProfileService(profileMapper,entry,access,sessions,passwords,clock,"https://auth.example",transactions,event->{},avatars,cursors);
     }
     @Test void firstAdministratorRequiresBrowserPasswordHostConfirmationAndDualEvidence() {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);
         assertThat(count("platform_profiles")).isZero();assertThat(count("platform_administrators")).isZero();
         assertThat(service.bind(actor,issued.token()).state()).isEqualTo("BOUND");
         assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(ApiException.class);
         assertThat(mapper.claim(issued.claimId()).state()).isEqualTo("BOUND");
-        service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         assertThat(count("platform_administrators")).isZero();assertThat(service.activate(actor,issued.claimId()).state()).isEqualTo("CLOSED");
         assertThat(count("platform_profiles")).isOne();assertThat(count("platform_administrators")).isOne();
         assertThat(jdbc.sql("SELECT initialized FROM laslog.platform_authority_gate").query(Boolean.class).single()).isTrue();
         assertThat(jdbc.sql("SELECT count(*) FROM laslog.platform_host_security_audit WHERE phase='HOST_CONFIRMED' AND host_receipt IS NOT NULL").query(Long.class).single()).isOne();
         assertThat(count("platform_notification_outbox")).isPositive();
         service.activate(actor,issued.claimId());assertThat(count("platform_administrators")).isOne();
-        assertThatThrownBy(()->service.issue("BOOTSTRAP",OPERATOR)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->hostService.issue("BOOTSTRAP",OPERATOR)).isInstanceOf(ApiException.class);
     }
     @Test void noPasswordOtherBrowserWrongSubjectAndTamperedSecretNeverBind() {
-        var issued=service.issue("BOOTSTRAP",OPERATOR);var actor=actor(false);
+        var issued=hostService.issue("BOOTSTRAP",OPERATOR);var actor=actor(false);
         assertThatThrownBy(()->service.bind(actor,issued.token())).isInstanceOfSatisfying(ApiException.class,e->assertThat(e.code()).isEqualTo(org.las.log.api.ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED));
         var owner=actor(true);assertThatThrownBy(()->service.bind(owner,issued.claimId()+"."+"A".repeat(43))).isInstanceOf(ApiException.class);service.bind(owner,issued.token());
         assertThatThrownBy(()->service.bind(actor(true),issued.token())).isInstanceOf(ApiException.class);
-        assertThatThrownBy(()->service.confirmHost(issued.claimId(),owner.issuer(),UUID.randomUUID(),OPERATOR,os)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->hostService.confirmHost(issued.claimId(),owner.issuer(),UUID.randomUUID(),OPERATOR,os)).isInstanceOf(ApiException.class);
         assertThat(count("platform_administrators")).isZero();
     }
     @Test void osLogFailureAndPostLogDatabaseFailureNeverActivateAuthorityAndRetryCorrelates() {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());
-        assertThatThrownBy(()->service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,evidence->{throw new IllegalStateException("fixture OS down");})).isInstanceOf(IllegalStateException.class);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());
+        assertThatThrownBy(()->hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,evidence->{throw new IllegalStateException("fixture OS down");})).isInstanceOf(IllegalStateException.class);
         assertThat(mapper.claim(issued.claimId()).state()).isEqualTo("BOUND");
         jdbc.sql("ALTER TABLE laslog.platform_host_claims ADD CONSTRAINT fixture_no_confirm CHECK(state<>'HOST_CONFIRMED')").update();
-        try {assertThatThrownBy(()->service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os)).isInstanceOf(org.springframework.dao.DataAccessException.class);}
+        try {assertThatThrownBy(()->hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os)).isInstanceOf(org.springframework.dao.DataAccessException.class);}
         finally{jdbc.sql("ALTER TABLE laslog.platform_host_claims DROP CONSTRAINT fixture_no_confirm").update();}
-        assertThat(count("platform_administrators")).isZero();service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        assertThat(count("platform_administrators")).isZero();hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         service.activate(actor,issued.claimId());assertThat(count("platform_administrators")).isOne();
     }
     @Test void exactClaimDeadlineAfterDatabaseLockWaitAndExpiredEvidenceCannotGrant() throws Exception {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         try(var connection=POSTGRES.createConnection("")) {
             connection.setAutoCommit(false);connection.createStatement().executeQuery("SELECT singleton FROM laslog.platform_authority_gate FOR UPDATE");
             try(var executor=java.util.concurrent.Executors.newSingleThreadExecutor()) {
@@ -127,7 +129,7 @@ class PlatformRecoveryIntegrationTest {
         assertThat(count("platform_administrators")).isZero();
     }
     @Test void simultaneousActivationEstablishesOneAdministratorAndPermanentlyClosesBootstrap() throws Exception {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         var start=new java.util.concurrent.CountDownLatch(1);
         try(var executor=java.util.concurrent.Executors.newFixedThreadPool(2)) {
             java.util.concurrent.Callable<Boolean> activate=()->{start.await();try{service.activate(actor,issued.claimId());return true;}catch(ApiException rejected){return false;}};
@@ -137,17 +139,17 @@ class PlatformRecoveryIntegrationTest {
     }
     @Test void recoveryRefusesUsableAdministratorOrUncertainQueryAndCreatesNoOrdinaryAuthority() {
         var admin=actor(true);
-        var bootstrap=service.issue("BOOTSTRAP",OPERATOR);
+        var bootstrap=hostService.issue("BOOTSTRAP",OPERATOR);
         service.bind(admin,bootstrap.token());
-        service.confirmHost(bootstrap.claimId(),admin.issuer(),admin.subject(),OPERATOR,os);
+        hostService.confirmHost(bootstrap.claimId(),admin.issuer(),admin.subject(),OPERATOR,os);
         service.activate(admin,bootstrap.claimId());
         assertThatThrownBy(()->governance.overview(admin)).isInstanceOfSatisfying(ApiException.class,
                 e->assertThat(e.code()).isEqualTo(org.las.log.api.ApiErrorCode.PROFILE_INITIALIZATION_REQUIRED));
-        assertThatThrownBy(()->service.issue("RECOVERY",OPERATOR)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(()->hostService.issue("RECOVERY",OPERATOR)).isInstanceOf(ApiException.class);
         reasons.put(admin.subject(),SsoAccessState.Reason.ACCOUNT_STATE_INVALID);clock.advance(61);
-        assertThatThrownBy(()->service.issue("RECOVERY",OPERATOR)).isInstanceOf(SsoStateUnavailableException.class);
-        reasons.put(admin.subject(),SsoAccessState.Reason.ACCOUNT_FROZEN);var recovery=actor(true);var claim=service.issue("RECOVERY",OPERATOR);
-        service.bind(recovery,claim.token());service.confirmHost(claim.claimId(),recovery.issuer(),recovery.subject(),OPERATOR,os);var active=service.activate(recovery,claim.claimId());
+        assertThatThrownBy(()->hostService.issue("RECOVERY",OPERATOR)).isInstanceOf(SsoStateUnavailableException.class);
+        reasons.put(admin.subject(),SsoAccessState.Reason.ACCOUNT_FROZEN);var recovery=actor(true);var claim=hostService.issue("RECOVERY",OPERATOR);
+        service.bind(recovery,claim.token());hostService.confirmHost(claim.claimId(),recovery.issuer(),recovery.subject(),OPERATOR,os);var active=service.activate(recovery,claim.claimId());
         assertThat(active.recoveryExpiresAt()).isEqualTo(clock.time.plusSeconds(3600));
         assertThat(entry.findPrincipal(recovery.issuer(),recovery.subject())).isNull();assertThat(count("platform_administrators")).isOne();
         assertThat(service.administrators(recovery,claim.claimId()).getFirst().usable()).isFalse();
@@ -157,10 +159,10 @@ class PlatformRecoveryIntegrationTest {
         var recovery=actor(true);var active=recovery(recovery);UUID target=mapper.administrators().getFirst().id();
         var suspend=service.prepare(recovery,active,"SUSPEND_ADMIN",target,"inaccessible administrator");
         assertThatThrownBy(()->service.apply(recovery,suspend.id())).isInstanceOf(ApiException.class);
-        service.confirmOperation(suspend.id(),OPERATOR,os);service.apply(recovery,suspend.id());assertThat(mapper.administrators().getFirst().active()).isFalse();
+        hostService.confirmOperation(suspend.id(),OPERATOR,os);service.apply(recovery,suspend.id());assertThat(mapper.administrators().getFirst().active()).isFalse();
         assertThatThrownBy(()->service.prepare(recovery,active,"GRANT_BUSINESS",null,"not allowed")).isInstanceOf(ApiException.class);
         var establish=service.prepare(recovery,active,"ESTABLISH_SELF",null,"restore usable administration");
-        service.confirmOperation(establish.id(),OPERATOR,os);assertThat(service.apply(recovery,establish.id()).state()).isEqualTo("CLOSED");
+        hostService.confirmOperation(establish.id(),OPERATOR,os);assertThat(service.apply(recovery,establish.id()).state()).isEqualTo("CLOSED");
         assertThat(mapper.administrators()).hasSize(2);assertThat(mapper.administrators().stream().filter(RecoveryMapper.Administrator::active).count()).isOne();
         assertThatThrownBy(()->service.administrators(recovery,active)).isInstanceOf(ApiException.class);
         assertThatThrownBy(()->service.prepare(recovery,active,"ESTABLISH_SELF",null,"second formal admin")).isInstanceOf(ApiException.class);
@@ -172,7 +174,7 @@ class PlatformRecoveryIntegrationTest {
         assertThatThrownBy(()->service.prepare(recovery,claim,"EXTEND",null,"extend")).isInstanceOf(ApiException.class);
     }
     @Test void logoutCannotActivateHostConfirmedOldLogin() {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         sessions.end(actor.login());assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(SecurityStateException.class);
         assertThat(count("platform_administrators")).isZero();
     }
@@ -185,7 +187,7 @@ class PlatformRecoveryIntegrationTest {
         access.reconcileEpoch(actor.subject(),blocked.generation(),issuerEpoch);
     }
     @Test void restartAndChangedEpochNeverReuseConfirmedClaimBinding() {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         reconcileNewEpoch(actor);
         assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(SecurityStateException.class);
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
@@ -198,9 +200,9 @@ class PlatformRecoveryIntegrationTest {
         var actor=actor(true);var claim=recovery(actor);var operation=service.prepare(actor,claim,"ESTABLISH_SELF",null,"restore administrator");
         assertThat(service.pending(actor,claim).id()).isEqualTo(operation.id());
         assertThatThrownBy(()->service.prepare(actor,claim,"CLOSE_RECOVERY",null,"second operation")).isInstanceOf(ApiException.class);
-        assertThatThrownBy(()->service.confirmOperation(operation.id(),OPERATOR,evidence->{throw new IllegalStateException("OS log down");})).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->hostService.confirmOperation(operation.id(),OPERATOR,evidence->{throw new IllegalStateException("OS log down");})).isInstanceOf(IllegalStateException.class);
         assertThat(mapper.operation(operation.id()).state()).isEqualTo("PREPARED");
-        service.confirmOperation(operation.id(),OPERATOR,os);
+        hostService.confirmOperation(operation.id(),OPERATOR,os);
         jdbc.sql("ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT fixture_no_recovery_notify CHECK(kind<>'RECOVERY_OPERATION')").update();
         try{assertThatThrownBy(()->service.apply(actor,operation.id())).isInstanceOf(org.springframework.dao.DataAccessException.class);}
         finally{jdbc.sql("ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT fixture_no_recovery_notify").update();}
@@ -208,7 +210,8 @@ class PlatformRecoveryIntegrationTest {
         // A restored SSO account needs a greater same-epoch version, not a fixture version regression.
         access=new SsoAccessObservationService(subject->new SsoAccessState("recovery-epoch",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,100,clock.instant()),observations,"https://auth.example",new org.las.log.time.TimeAuthority(clock,()->clock.nanos),null);
         var keys=new SecurityStateProperties(true,"fixture",Map.of("fixture","AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
-        service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example",transactions);
+        service=new PlatformRecoveryService(mapper,entry,access,sessions,passwords,keys,clock,"https://auth.example");
+        hostService=new HostPlatformRecoveryService(mapper,entry,access,keys,clock,"https://auth.example",transactions);
         assertThatThrownBy(()->service.apply(actor,operation.id())).isInstanceOf(ApiException.class);assertThat(count("platform_administrators")).isOne();
     }
     @Test void actualV10UpgradePreservesInitializedAuthorityAndCreatesNoClaimOrRecoveryGrant() throws Exception {
@@ -226,7 +229,7 @@ class PlatformRecoveryIntegrationTest {
         }finally{try(var connection=POSTGRES.createConnection("")){connection.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
     @Test void activationAuditOrNotificationFailureRollsBackAllAuthorityAndClaimConsumption() {
-        var actor=actor(true);var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
+        var actor=actor(true);var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);
         jdbc.sql("ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT fixture_reject_host_notify CHECK(kind<>'HOST_ADMIN_ESTABLISHED')").update();
         try{assertThatThrownBy(()->service.activate(actor,issued.claimId())).isInstanceOf(org.springframework.dao.DataAccessException.class);}
         finally{jdbc.sql("ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT fixture_reject_host_notify").update();}
@@ -234,7 +237,7 @@ class PlatformRecoveryIntegrationTest {
         service.activate(actor,issued.claimId());assertThat(count("platform_administrators")).isOne();
     }
     @Test void hostCancelPreservesIndependentAuditAndMakesBearerUnusable() {
-        var issued=service.issue("BOOTSTRAP",OPERATOR);service.closeHost(issued.claimId(),OPERATOR,os);
+        var issued=hostService.issue("BOOTSTRAP",OPERATOR);hostService.closeHost(issued.claimId(),OPERATOR,os);
         assertThatThrownBy(()->service.bind(actor(true),issued.token())).isInstanceOf(ApiException.class);
         assertThatThrownBy(()->jdbc.sql("DELETE FROM laslog.platform_host_security_audit").update()).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(mapper.auditFor(issued.claimId())).allSatisfy(row->assertThat(row.toString()).doesNotContain(issued.token()));
@@ -737,8 +740,8 @@ class PlatformRecoveryIntegrationTest {
         }finally{try(var connection=POSTGRES.createConnection("")){connection.createStatement().execute("DROP DATABASE "+database+" WITH (FORCE)");}}
     }
     private UUID businessProfile(EntryActor actor,boolean member){UUID id=UUID.randomUUID();entry.ensurePrincipal(new EntryMapper.Principal(id,actor.issuer(),actor.subject(),false));entry.insertProfile(id,clock.instant(),member);org.las.log.test.PeopleFixtures.ready(jdbc,id);return id;}
-    private UUID recovery(EntryActor actor){var issued=service.issue("RECOVERY",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());return issued.claimId();}
-    private void bootstrap(EntryActor actor){var issued=service.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());service.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());org.las.log.test.PeopleFixtures.ready(jdbc,entry.findPrincipal(actor.issuer(),actor.subject()).id());}
+    private UUID recovery(EntryActor actor){var issued=hostService.issue("RECOVERY",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());return issued.claimId();}
+    private void bootstrap(EntryActor actor){var issued=hostService.issue("BOOTSTRAP",OPERATOR);service.bind(actor,issued.token());hostService.confirmHost(issued.claimId(),actor.issuer(),actor.subject(),OPERATOR,os);service.activate(actor,issued.claimId());org.las.log.test.PeopleFixtures.ready(jdbc,entry.findPrincipal(actor.issuer(),actor.subject()).id());}
     private EntryActor actor(boolean recent){UUID subject=UUID.randomUUID();var handle=sessions.establishInitial(UUID.randomUUID().toString(),"https://auth.example",subject,"sid-"+subject,clock.time.plusSeconds(7200),clock.time.plusSeconds(14400),"las-sso","fixture",
             new TokenSnapshot(new TokenSnapshot.Token("fixture-access",clock.time,clock.time.plusSeconds(7200)),null,Set.of()));var actor=new EntryActor("https://auth.example",subject,handle);if(recent)refreshPassword(actor);return actor;}
     private void refreshPassword(EntryActor actor){var pending=passwords.begin(actor.login(),"/workspace");String state=UUID.randomUUID().toString();passwords.bind(actor.login(),pending.id(),state);

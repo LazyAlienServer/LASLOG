@@ -74,17 +74,17 @@ def main(plugin):
     sources = [pathlib.Path(__file__), ROOT / 'tools/gateway/browser-native-worker.mjs', BACKEND / 'build.gradle.kts',
                BACKEND / 'config/access-expiry.yml.example',
                BACKEND / 'src/gatewayBrowserTest/java/org/las/log/gateway/binding/GatewayBrowserNativeFlowIntegrationTest.java',
-               BACKEND / 'src/main/java/org/las/log/server/WhitelistEntitlementLifecycle.java',
-               BACKEND / 'src/main/java/org/las/log/platform/visitor/VisitorAssignmentService.java',
+               BACKEND / 'laslog-core/src/main/java/org/las/log/server/WhitelistEntitlementLifecycle.java',
+               BACKEND / 'laslog-core/src/main/java/org/las/log/platform/visitor/VisitorAssignmentService.java',
                BACKEND / 'src/test/java/org/las/log/gateway/admission/GatewayAdmissionIntegrationTest.java',
-               BACKEND / 'src/ssoRuntime/java/org/las/log/server/WhitelistReviewRuntimeConfiguration.java',
-               BACKEND / 'src/ssoRuntime/java/org/las/log/platform/visitor/VisitorRuntimeConfiguration.java',
-               BACKEND / 'src/main/resources/db/migration/V41__gateway_execution_commands.sql',
+               BACKEND / 'laslog-application/src/browser/java/org/las/log/server/WhitelistReviewRuntimeConfiguration.java',
+               BACKEND / 'laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorRuntimeConfiguration.java',
+               BACKEND / 'laslog-core/src/main/resources/db/migration/V41__gateway_execution_commands.sql',
                plugin / 'tools/w09-login/run_real_transfer.py', plugin / 'tools/w09-login/transfer-client.cjs']
-    for pattern in ('src/ssoRuntime/java/org/las/log/server/*Expir*.java',
-                    'src/ssoRuntime/java/org/las/log/platform/visitor/VisitorExpiryScheduler.java',
-                    'src/ssoRuntimeTest/java/org/las/log/server/*Expir*.java',
-                    'src/ssoRuntimeTest/java/org/las/log/platform/visitor/VisitorExpirySchedulerTest.java'):
+    for pattern in ('laslog-application/src/browser/java/org/las/log/server/*Expir*.java',
+                    'laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorExpiryScheduler.java',
+                    'laslog-application/src/ssoRuntimeTest/java/org/las/log/server/*Expir*.java',
+                    'laslog-application/src/ssoRuntimeTest/java/org/las/log/platform/visitor/VisitorExpirySchedulerTest.java'):
         sources.extend(BACKEND.glob(pattern))
     hashes = {}
     for source in sorted(set(sources)):

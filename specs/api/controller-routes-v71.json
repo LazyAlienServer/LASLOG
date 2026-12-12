@@ -1,6 +1,6 @@
 {
   "version": "V71",
-  "scope": "Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
+  "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
     "annotated": 370,
     "protocol": 10,
@@ -19,7 +19,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/CsrfController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/CsrfController.java",
       "line": 13
     },
     {
@@ -28,7 +28,7 @@
       "channel": "browser",
       "transport": "form-redirect",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
       "line": 24
     },
     {
@@ -37,7 +37,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
       "line": 36
     },
     {
@@ -46,7 +46,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java",
       "line": 21
     },
     {
@@ -55,7 +55,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java",
       "line": 23
     },
     {
@@ -64,7 +64,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java",
       "line": 25
     },
     {
@@ -73,7 +73,7 @@
       "channel": "browser",
       "transport": "csv",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/retention/RetentionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/RetentionController.java",
       "line": 19
     },
     {
@@ -82,7 +82,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java",
       "line": 19
     },
     {
@@ -91,7 +91,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 22
     },
     {
@@ -100,7 +100,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 27
     },
     {
@@ -109,7 +109,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 23
     },
     {
@@ -118,7 +118,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 36
     },
     {
@@ -127,7 +127,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 31
     },
     {
@@ -136,7 +136,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 32
     },
     {
@@ -145,7 +145,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 48
     },
     {
@@ -154,7 +154,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 40
     },
     {
@@ -163,7 +163,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/GatewayManagementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java",
       "line": 44
     },
     {
@@ -172,7 +172,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 47
     },
     {
@@ -181,7 +181,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 73
     },
     {
@@ -190,7 +190,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 77
     },
     {
@@ -199,7 +199,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 131,
       "methodConditions": {
         "consumes": [
@@ -213,7 +213,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java",
       "line": 31
     },
     {
@@ -222,7 +222,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 108
     },
     {
@@ -231,7 +231,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java",
       "line": 34
     },
     {
@@ -240,7 +240,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java",
       "line": 39
     },
     {
@@ -249,7 +249,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/governance/AdministratorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java",
       "line": 30
     },
     {
@@ -258,7 +258,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/retention/RetentionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/RetentionController.java",
       "line": 18
     },
     {
@@ -267,7 +267,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 31
     },
     {
@@ -276,7 +276,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 32
     },
     {
@@ -285,7 +285,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/SsoReconciliationStatusController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/SsoReconciliationStatusController.java",
       "line": 24
     },
     {
@@ -294,7 +294,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 26
     },
     {
@@ -303,7 +303,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 22
     },
     {
@@ -312,7 +312,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 30
     },
     {
@@ -321,7 +321,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 36
     },
     {
@@ -330,7 +330,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 33
     },
     {
@@ -339,7 +339,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 19
     },
     {
@@ -348,7 +348,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 20,
       "methodConditions": {
         "consumes": [
@@ -362,7 +362,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 16
     },
     {
@@ -371,7 +371,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 29
     },
     {
@@ -380,7 +380,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 22,
       "methodConditions": {
         "consumes": [
@@ -394,7 +394,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 26
     },
     {
@@ -403,7 +403,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 17
     },
     {
@@ -412,7 +412,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -426,7 +426,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 27,
       "methodConditions": {
         "consumes": [
@@ -440,7 +440,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 18
     },
     {
@@ -449,7 +449,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 28,
       "methodConditions": {
         "consumes": [
@@ -463,7 +463,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 30
     },
     {
@@ -472,7 +472,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 31
     },
     {
@@ -481,7 +481,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 32
     },
     {
@@ -490,7 +490,7 @@
       "channel": "browser",
       "transport": "binary-headers",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 33
     },
     {
@@ -499,7 +499,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 23,
       "methodConditions": {
         "consumes": [
@@ -513,7 +513,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java",
       "line": 17
     },
     {
@@ -522,7 +522,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 27
     },
     {
@@ -531,7 +531,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/activity/ActivityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/activity/ActivityController.java",
       "line": 57
     },
     {
@@ -540,7 +540,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/activity/ActivityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/activity/ActivityController.java",
       "line": 50
     },
     {
@@ -549,7 +549,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 34
     },
     {
@@ -558,7 +558,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 40
     },
     {
@@ -567,7 +567,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/admission/GatewayAdmissionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/admission/GatewayAdmissionController.java",
       "line": 20
     },
     {
@@ -576,7 +576,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/binding/MinecraftChallengeController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/binding/MinecraftChallengeController.java",
       "line": 18
     },
     {
@@ -585,7 +585,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 43
     },
     {
@@ -594,7 +594,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
       "line": 17
     },
     {
@@ -603,7 +603,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/GatewayEndpointController.java",
       "line": 18
     },
     {
@@ -612,7 +612,7 @@
       "channel": "machine",
       "transport": "json-long-poll",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
       "line": 21
     },
     {
@@ -621,7 +621,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
       "line": 27
     },
     {
@@ -630,7 +630,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/GatewayExecutionController.java",
       "line": 28
     },
     {
@@ -639,7 +639,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 26
     },
     {
@@ -648,7 +648,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/source/NetworkSourceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java",
       "line": 7
     },
     {
@@ -657,7 +657,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 31
     },
     {
@@ -666,7 +666,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 22
     },
     {
@@ -675,7 +675,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/login/GatewayLoginController.java",
       "line": 46
     },
     {
@@ -684,7 +684,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
       "line": 8
     },
     {
@@ -693,7 +693,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
       "line": 9
     },
     {
@@ -702,7 +702,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
       "line": 10
     },
     {
@@ -711,7 +711,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/execution/ScopedEndMachineController.java",
       "line": 11
     },
     {
@@ -720,7 +720,7 @@
       "channel": "machine",
       "transport": "json",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/main/java/org/las/log/gateway/GatewayServiceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/main/java/org/las/log/gateway/GatewayServiceController.java",
       "line": 15
     },
     {
@@ -729,7 +729,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 27
     },
     {
@@ -738,7 +738,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 29
     },
     {
@@ -747,7 +747,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 31
     },
     {
@@ -756,7 +756,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 31,
       "methodConditions": {
         "consumes": [
@@ -770,7 +770,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 38,
       "methodConditions": {
         "consumes": [
@@ -784,7 +784,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 25
     },
     {
@@ -793,7 +793,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 24
     },
     {
@@ -802,7 +802,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/authorization/AuthorizationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java",
       "line": 18
     },
     {
@@ -811,7 +811,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java",
       "line": 19
     },
     {
@@ -820,7 +820,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java",
       "line": 21
     },
     {
@@ -829,7 +829,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 81
     },
     {
@@ -838,7 +838,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/entry/EntryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java",
       "line": 85,
       "methodConditions": {
         "consumes": [
@@ -852,7 +852,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/OwnSecurityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java",
       "line": 20
     },
     {
@@ -861,7 +861,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OwnConnectionEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java",
       "line": 25
     },
     {
@@ -870,7 +870,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OwnConnectionEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java",
       "line": 26
     },
     {
@@ -879,7 +879,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java",
       "line": 18
     },
     {
@@ -888,7 +888,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java",
       "line": 19
     },
     {
@@ -897,7 +897,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OwnConnectionEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java",
       "line": 20
     },
     {
@@ -906,7 +906,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java",
       "line": 25
     },
     {
@@ -915,7 +915,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java",
       "line": 26
     },
     {
@@ -924,7 +924,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
       "line": 20
     },
     {
@@ -933,7 +933,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
       "line": 21
     },
     {
@@ -942,7 +942,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java",
       "line": 26
     },
     {
@@ -951,7 +951,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java",
       "line": 26
     },
     {
@@ -960,7 +960,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java",
       "line": 27
     },
     {
@@ -969,7 +969,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
       "line": 20
     },
     {
@@ -978,7 +978,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
       "line": 21
     },
     {
@@ -987,7 +987,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
       "line": 26
     },
     {
@@ -996,7 +996,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java",
       "line": 27
     },
     {
@@ -1005,7 +1005,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java",
       "line": 23
     },
     {
@@ -1014,7 +1014,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java",
       "line": 25
     },
     {
@@ -1023,7 +1023,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java",
       "line": 21
     },
     {
@@ -1032,7 +1032,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/notification/NotificationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java",
       "line": 33
     },
     {
@@ -1041,7 +1041,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 27
     },
     {
@@ -1050,7 +1050,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java",
       "line": 43
     },
     {
@@ -1059,7 +1059,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 17
     },
     {
@@ -1068,7 +1068,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 16
     },
     {
@@ -1077,7 +1077,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 41
     },
     {
@@ -1086,7 +1086,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 43
     },
     {
@@ -1095,7 +1095,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 87,
       "methodConditions": {
         "consumes": [
@@ -1109,7 +1109,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 60
     },
     {
@@ -1118,7 +1118,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 70,
       "methodConditions": {
         "consumes": [
@@ -1132,7 +1132,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 52,
       "methodConditions": {
         "consumes": [
@@ -1146,7 +1146,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 31,
       "methodConditions": {
         "consumes": [
@@ -1160,7 +1160,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 23,
       "methodConditions": {
         "consumes": [
@@ -1174,7 +1174,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 65
     },
     {
@@ -1183,7 +1183,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 22
     },
     {
@@ -1192,7 +1192,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 18
     },
     {
@@ -1201,7 +1201,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 20
     },
     {
@@ -1210,7 +1210,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 22
     },
     {
@@ -1219,7 +1219,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 29
     },
     {
@@ -1228,7 +1228,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 30
     },
     {
@@ -1237,7 +1237,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 24
     },
     {
@@ -1246,7 +1246,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 37
     },
     {
@@ -1255,7 +1255,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 23
     },
     {
@@ -1264,7 +1264,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 24
     },
     {
@@ -1273,7 +1273,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 24
     },
     {
@@ -1282,7 +1282,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 25
     },
     {
@@ -1291,7 +1291,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java",
       "line": 37
     },
     {
@@ -1300,7 +1300,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java",
       "line": 31
     },
     {
@@ -1309,7 +1309,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/MinecraftBrowserController.java",
       "line": 20
     },
     {
@@ -1318,7 +1318,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/MinecraftBrowserController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/MinecraftBrowserController.java",
       "line": 19
     },
     {
@@ -1327,7 +1327,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/activity/ActivityBrowserController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java",
       "line": 49
     },
     {
@@ -1336,7 +1336,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 96
     },
     {
@@ -1345,7 +1345,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 20,
       "methodConditions": {
         "consumes": [
@@ -1359,7 +1359,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -1373,7 +1373,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 27,
       "methodConditions": {
         "consumes": [
@@ -1387,7 +1387,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 28,
       "methodConditions": {
         "consumes": [
@@ -1401,7 +1401,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 31
     },
     {
@@ -1410,7 +1410,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/announcement/AnnouncementController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
       "line": 23,
       "methodConditions": {
         "consumes": [
@@ -1424,7 +1424,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java",
       "line": 16,
       "methodConditions": {
         "consumes": [
@@ -1438,7 +1438,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java",
       "line": 17,
       "methodConditions": {
         "consumes": [
@@ -1452,7 +1452,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java",
       "line": 20
     },
     {
@@ -1461,7 +1461,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java",
       "line": 21
     },
     {
@@ -1470,7 +1470,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/PlatformConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java",
       "line": 22
     },
     {
@@ -1479,7 +1479,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/source/NetworkSourceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java",
       "line": 9
     },
     {
@@ -1488,7 +1488,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java",
       "line": 19
     },
     {
@@ -1497,7 +1497,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/LegacyRouteController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java",
       "line": 20
     },
     {
@@ -1506,7 +1506,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 18,
       "methodConditions": {
         "consumes": [
@@ -1520,7 +1520,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -1534,7 +1534,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 29,
       "methodConditions": {
         "consumes": [
@@ -1548,7 +1548,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 28,
       "methodConditions": {
         "consumes": [
@@ -1562,7 +1562,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 13
     },
     {
@@ -1571,7 +1571,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -1585,7 +1585,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/ContentInvestigationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java",
       "line": 15,
       "methodConditions": {
         "consumes": [
@@ -1599,7 +1599,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 23
     },
     {
@@ -1608,7 +1608,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 29
     },
     {
@@ -1617,7 +1617,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 25
     },
     {
@@ -1626,7 +1626,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 24
     },
     {
@@ -1635,7 +1635,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 23
     },
     {
@@ -1644,7 +1644,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 32
     },
     {
@@ -1653,7 +1653,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 23
     },
     {
@@ -1662,7 +1662,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 22
     },
     {
@@ -1671,7 +1671,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java",
       "line": 21
     },
     {
@@ -1680,7 +1680,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java",
       "line": 26
     },
     {
@@ -1689,7 +1689,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMemberInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java",
       "line": 32
     },
     {
@@ -1698,7 +1698,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 26
     },
     {
@@ -1707,7 +1707,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 25
     },
     {
@@ -1716,7 +1716,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
       "line": 21
     },
     {
@@ -1725,7 +1725,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 33
     },
     {
@@ -1734,7 +1734,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 20
     },
     {
@@ -1743,7 +1743,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 22
     },
     {
@@ -1752,7 +1752,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 21
     },
     {
@@ -1761,7 +1761,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 30
     },
     {
@@ -1770,7 +1770,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 31
     },
     {
@@ -1779,7 +1779,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 24
     },
     {
@@ -1788,7 +1788,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 26
     },
     {
@@ -1797,7 +1797,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleInterventionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java",
       "line": 25
     },
     {
@@ -1806,7 +1806,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 21
     },
     {
@@ -1815,7 +1815,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 28
     },
     {
@@ -1824,7 +1824,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 19
     },
     {
@@ -1833,7 +1833,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 16,
       "methodConditions": {
         "consumes": [
@@ -1847,7 +1847,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 18,
       "methodConditions": {
         "consumes": [
@@ -1861,7 +1861,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 18,
       "methodConditions": {
         "consumes": [
@@ -1875,7 +1875,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -1889,7 +1889,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 22,
       "methodConditions": {
         "consumes": [
@@ -1903,7 +1903,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 20,
       "methodConditions": {
         "consumes": [
@@ -1917,7 +1917,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 15,
       "methodConditions": {
         "consumes": [
@@ -1931,7 +1931,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 17,
       "methodConditions": {
         "consumes": [
@@ -1945,7 +1945,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 14,
       "methodConditions": {
         "consumes": [
@@ -1959,7 +1959,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 28,
       "methodConditions": {
         "consumes": [
@@ -1973,7 +1973,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 21
     },
     {
@@ -1982,7 +1982,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 29,
       "methodConditions": {
         "consumes": [
@@ -1996,7 +1996,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -2010,7 +2010,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 22,
       "methodConditions": {
         "consumes": [
@@ -2024,7 +2024,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 23,
       "methodConditions": {
         "consumes": [
@@ -2038,7 +2038,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 25
     },
     {
@@ -2047,7 +2047,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 18,
       "methodConditions": {
         "consumes": [
@@ -2061,7 +2061,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 19
     },
     {
@@ -2070,7 +2070,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 20
     },
     {
@@ -2079,7 +2079,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 22,
       "methodConditions": {
         "consumes": [
@@ -2093,7 +2093,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 26
     },
     {
@@ -2102,7 +2102,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 23
     },
     {
@@ -2111,7 +2111,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -2125,7 +2125,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 29,
       "methodConditions": {
         "consumes": [
@@ -2139,7 +2139,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 28,
       "methodConditions": {
         "consumes": [
@@ -2153,7 +2153,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 12
     },
     {
@@ -2162,7 +2162,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 13
     },
     {
@@ -2171,7 +2171,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -2185,7 +2185,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 19
     },
     {
@@ -2194,7 +2194,7 @@
       "channel": "browser",
       "transport": "binary-headers",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
       "line": 20
     },
     {
@@ -2203,7 +2203,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/poll/PollController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
       "line": 24
     },
     {
@@ -2212,7 +2212,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ScopedAvatarController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ScopedAvatarController.java",
       "line": 46
     },
     {
@@ -2221,7 +2221,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 121
     },
     {
@@ -2230,7 +2230,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 126
     },
     {
@@ -2239,7 +2239,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java",
       "line": 104
     },
     {
@@ -2248,7 +2248,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java",
       "line": 17
     },
     {
@@ -2257,7 +2257,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
       "line": 18
     },
     {
@@ -2266,7 +2266,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
       "line": 19
     },
     {
@@ -2275,7 +2275,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 27
     },
     {
@@ -2284,7 +2284,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 28
     },
     {
@@ -2293,7 +2293,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 26
     },
     {
@@ -2302,7 +2302,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectAuditController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectAuditController.java",
       "line": 17
     },
     {
@@ -2311,7 +2311,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java",
       "line": 19
     },
     {
@@ -2320,7 +2320,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 20
     },
     {
@@ -2329,7 +2329,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 21
     },
     {
@@ -2338,7 +2338,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 18
     },
     {
@@ -2347,7 +2347,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java",
       "line": 20
     },
     {
@@ -2356,7 +2356,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java",
       "line": 18
     },
     {
@@ -2365,7 +2365,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectAuditController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectAuditController.java",
       "line": 18
     },
     {
@@ -2374,7 +2374,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 17
     },
     {
@@ -2383,7 +2383,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 21
     },
     {
@@ -2392,7 +2392,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 23
     },
     {
@@ -2401,7 +2401,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 19
     },
     {
@@ -2410,7 +2410,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 28
     },
     {
@@ -2419,7 +2419,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java",
       "line": 20
     },
     {
@@ -2428,7 +2428,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 27
     },
     {
@@ -2437,7 +2437,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 24
     },
     {
@@ -2446,7 +2446,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 26
     },
     {
@@ -2455,7 +2455,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectMembershipController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java",
       "line": 25
     },
     {
@@ -2464,7 +2464,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 24
     },
     {
@@ -2473,7 +2473,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 19
     },
     {
@@ -2482,7 +2482,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 21
     },
     {
@@ -2491,7 +2491,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 23
     },
     {
@@ -2500,7 +2500,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 20
     },
     {
@@ -2509,7 +2509,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 22
     },
     {
@@ -2518,7 +2518,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectOwnerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java",
       "line": 18
     },
     {
@@ -2527,7 +2527,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectProfileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
       "line": 20
     },
     {
@@ -2536,7 +2536,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 27
     },
     {
@@ -2545,7 +2545,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 22
     },
     {
@@ -2554,7 +2554,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 21
     },
     {
@@ -2563,7 +2563,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 24
     },
     {
@@ -2572,7 +2572,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 26
     },
     {
@@ -2581,7 +2581,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 23
     },
     {
@@ -2590,7 +2590,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 25
     },
     {
@@ -2599,7 +2599,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 19
     },
     {
@@ -2608,7 +2608,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 24
     },
     {
@@ -2617,7 +2617,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 20
     },
     {
@@ -2626,7 +2626,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectVisibilityController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java",
       "line": 25
     },
     {
@@ -2635,7 +2635,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 29
     },
     {
@@ -2644,7 +2644,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 31
     },
     {
@@ -2653,7 +2653,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 33
     },
     {
@@ -2662,7 +2662,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 30
     },
     {
@@ -2671,7 +2671,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/project/ProjectRoleController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java",
       "line": 32
     },
     {
@@ -2680,7 +2680,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 41
     },
     {
@@ -2689,7 +2689,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 33
     },
     {
@@ -2698,7 +2698,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 35
     },
     {
@@ -2707,7 +2707,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 37
     },
     {
@@ -2716,7 +2716,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/recovery/RecoveryController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java",
       "line": 39
     },
     {
@@ -2725,7 +2725,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 20
     },
     {
@@ -2734,7 +2734,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 21
     },
     {
@@ -2743,7 +2743,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
       "line": 18
     },
     {
@@ -2752,7 +2752,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 22
     },
     {
@@ -2761,7 +2761,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 27
     },
     {
@@ -2770,7 +2770,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 30
     },
     {
@@ -2779,7 +2779,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 32
     },
     {
@@ -2788,7 +2788,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 33
     },
     {
@@ -2797,7 +2797,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 24
     },
     {
@@ -2806,7 +2806,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 26
     },
     {
@@ -2815,7 +2815,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 31
     },
     {
@@ -2824,7 +2824,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 23
     },
     {
@@ -2833,7 +2833,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
       "line": 19
     },
     {
@@ -2842,7 +2842,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 29
     },
     {
@@ -2851,7 +2851,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 25
     },
     {
@@ -2860,7 +2860,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
       "line": 20
     },
     {
@@ -2869,7 +2869,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerRulesAcceptanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
       "line": 21
     },
     {
@@ -2878,7 +2878,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
       "line": 28
     },
     {
@@ -2887,7 +2887,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 28
     },
     {
@@ -2896,7 +2896,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 29
     },
     {
@@ -2905,7 +2905,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 30
     },
     {
@@ -2914,7 +2914,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 32
     },
     {
@@ -2923,7 +2923,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 31
     },
     {
@@ -2932,7 +2932,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java",
       "line": 20
     },
     {
@@ -2941,7 +2941,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java",
       "line": 18
     },
     {
@@ -2950,7 +2950,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java",
       "line": 19
     },
     {
@@ -2959,7 +2959,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java",
       "line": 19
     },
     {
@@ -2968,7 +2968,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java",
       "line": 21
     },
     {
@@ -2977,7 +2977,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java",
       "line": 20
     },
     {
@@ -2986,7 +2986,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java",
       "line": 21
     },
     {
@@ -2995,7 +2995,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 22
     },
     {
@@ -3004,7 +3004,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 20
     },
     {
@@ -3013,7 +3013,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 19
     },
     {
@@ -3022,7 +3022,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 21
     },
     {
@@ -3031,7 +3031,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 27
     },
     {
@@ -3040,7 +3040,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 26
     },
     {
@@ -3049,7 +3049,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 23
     },
     {
@@ -3058,7 +3058,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 24
     },
     {
@@ -3067,7 +3067,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/BanController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java",
       "line": 25
     },
     {
@@ -3076,7 +3076,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java",
       "line": 11
     },
     {
@@ -3085,7 +3085,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java",
       "line": 12
     },
     {
@@ -3094,7 +3094,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java",
       "line": 20
     },
     {
@@ -3103,7 +3103,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java",
       "line": 21
     },
     {
@@ -3112,7 +3112,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java",
       "line": 10
     },
     {
@@ -3121,7 +3121,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/ScopedEndController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java",
       "line": 9
     },
     {
@@ -3130,7 +3130,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/source/NetworkSourceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java",
       "line": 8
     },
     {
@@ -3139,7 +3139,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java",
       "line": 18
     },
     {
@@ -3148,7 +3148,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java",
       "line": 20
     },
     {
@@ -3157,7 +3157,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/ServerDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java",
       "line": 19
     },
     {
@@ -3166,7 +3166,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 23
     },
     {
@@ -3175,7 +3175,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistReviewController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java",
       "line": 25
     },
     {
@@ -3184,7 +3184,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 20
     },
     {
@@ -3193,7 +3193,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/gateway/HumanConnectionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java",
       "line": 22
     },
     {
@@ -3202,7 +3202,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 19
     },
     {
@@ -3211,7 +3211,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 21
     },
     {
@@ -3220,7 +3220,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 26
     },
     {
@@ -3229,7 +3229,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 27
     },
     {
@@ -3238,7 +3238,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 30
     },
     {
@@ -3247,7 +3247,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 28
     },
     {
@@ -3256,7 +3256,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 29
     },
     {
@@ -3265,7 +3265,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 22
     },
     {
@@ -3274,7 +3274,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 24
     },
     {
@@ -3283,7 +3283,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/WhitelistApplicationController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java",
       "line": 22
     },
     {
@@ -3292,7 +3292,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/server/EntitlementGovernanceController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
       "line": 25
     },
     {
@@ -3301,7 +3301,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/visitor/VisitorController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java",
       "line": 20
     },
     {
@@ -3310,7 +3310,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 17
     },
     {
@@ -3319,7 +3319,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 15,
       "methodConditions": {
         "consumes": [
@@ -3333,7 +3333,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/platform/profile/ScopedAvatarController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ScopedAvatarController.java",
       "line": 33
     },
     {
@@ -3342,7 +3342,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 14,
       "methodConditions": {
         "consumes": [
@@ -3356,7 +3356,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 18
     },
     {
@@ -3365,7 +3365,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 17
     },
     {
@@ -3374,7 +3374,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 18,
       "methodConditions": {
         "consumes": [
@@ -3388,7 +3388,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -3402,7 +3402,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 19
     },
     {
@@ -3411,7 +3411,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 20,
       "methodConditions": {
         "consumes": [
@@ -3425,7 +3425,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 16
     },
     {
@@ -3434,7 +3434,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 14
     },
     {
@@ -3443,7 +3443,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 22,
       "methodConditions": {
         "consumes": [
@@ -3457,7 +3457,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkAttributionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
       "line": 15
     },
     {
@@ -3466,7 +3466,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 14
     },
     {
@@ -3475,7 +3475,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 19
     },
     {
@@ -3484,7 +3484,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 20,
       "methodConditions": {
         "consumes": [
@@ -3498,7 +3498,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 15,
       "methodConditions": {
         "consumes": [
@@ -3512,7 +3512,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 16
     },
     {
@@ -3521,7 +3521,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkDeletionController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java",
       "line": 17,
       "methodConditions": {
         "consumes": [
@@ -3535,7 +3535,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 28,
       "methodConditions": {
         "consumes": [
@@ -3549,7 +3549,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 18
     },
     {
@@ -3558,7 +3558,7 @@
       "channel": "browser",
       "transport": "binary-upload",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 21
     },
     {
@@ -3567,7 +3567,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 19
     },
     {
@@ -3576,7 +3576,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 29,
       "methodConditions": {
         "consumes": [
@@ -3590,7 +3590,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 20
     },
     {
@@ -3599,7 +3599,7 @@
       "channel": "browser",
       "transport": "binary-download",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 30
     },
     {
@@ -3608,7 +3608,7 @@
       "channel": "browser",
       "transport": "binary-headers",
       "typedEligible": false,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkFileController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
       "line": 35
     },
     {
@@ -3617,7 +3617,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 21,
       "methodConditions": {
         "consumes": [
@@ -3631,7 +3631,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 22,
       "methodConditions": {
         "consumes": [
@@ -3645,7 +3645,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/work/WorkController.java",
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
       "line": 23,
       "methodConditions": {
         "consumes": [
@@ -3662,8 +3662,8 @@
       "transport": "health-probe",
       "typedEligible": false,
       "owner": "Spring Boot Actuator",
-      "source": "back-end/laslog-server/src/main/resources/application.yml",
-      "configuration": "back-end/laslog-server/src/main/resources/application.yml"
+      "source": "back-end/laslog-server/laslog-core/src/main/resources/application.yml",
+      "configuration": "back-end/laslog-server/laslog-core/src/main/resources/application.yml"
     },
     {
       "method": "GET",
@@ -3672,8 +3672,8 @@
       "transport": "health-probe",
       "typedEligible": false,
       "owner": "Spring Boot Actuator",
-      "source": "back-end/laslog-server/src/main/resources/application.yml",
-      "configuration": "back-end/laslog-server/src/main/resources/application.yml"
+      "source": "back-end/laslog-server/laslog-core/src/main/resources/application.yml",
+      "configuration": "back-end/laslog-server/laslog-core/src/main/resources/application.yml"
     },
     {
       "method": "GET",
@@ -3683,7 +3683,7 @@
       "typedEligible": false,
       "owner": "LAS SSO SDK LasSsoSessionController.login",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "POST",
@@ -3693,7 +3693,7 @@
       "typedEligible": false,
       "owner": "LAS SSO SDK LasSsoSecurityConfigurer → Spring Security LogoutFilter",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "POST",
@@ -3703,7 +3703,7 @@
       "typedEligible": false,
       "owner": "LAS SSO SDK LasSsoGlobalLogoutController",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "GET",
@@ -3713,7 +3713,7 @@
       "typedEligible": true,
       "owner": "LAS SSO SDK LasSsoSessionController.session",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "POST",
@@ -3723,7 +3723,7 @@
       "typedEligible": false,
       "owner": "LAS SSO SDK",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "GET",
@@ -3733,7 +3733,7 @@
       "typedEligible": false,
       "owner": "LAS SSO SDK logout callback",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "GET",
@@ -3743,7 +3743,7 @@
       "typedEligible": false,
       "owner": "Spring Security OAuth2 callback",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     },
     {
       "method": "GET",
@@ -3753,7 +3753,7 @@
       "typedEligible": false,
       "owner": "Spring Security OAuth2 client / LAS SSO SDK",
       "source": "specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf",
-      "configuration": "back-end/laslog-server/src/ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
+      "configuration": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java"
     }
   ]
 }

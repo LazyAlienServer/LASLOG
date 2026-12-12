@@ -4,7 +4,7 @@
 
 ## 范围与含义
 
-后端[能力定义](../../../back-end/laslog-server/src/main/java/org/las/log/authorization/CapabilityCatalog.java)拥有稳定键、来源与作用域、访客可授予性、委派、实现路径、依赖和剩余检查。权限矩阵及所属领域契约决定谁可操作。已有接线包括本人及平台、受管服务器、项目、作品路径，以及由各自资源所有者实现的访客键。可授予的访客键、已实现的定义、当前可用的所有者是不同概念。
+后端[能力定义](../../../back-end/laslog-server/laslog-core/src/main/java/org/las/log/authorization/CapabilityCatalog.java)拥有稳定键、来源与作用域、访客可授予性、委派、实现路径、依赖和剩余检查。权限矩阵及所属领域契约决定谁可操作。已有接线包括本人及平台、受管服务器、项目、作品路径，以及由各自资源所有者实现的访客键。可授予的访客键、已实现的定义、当前可用的所有者是不同概念。
 
 `implemented: false` 表示定义尚不可用（如 `platform.content.read`），不是拒绝某用户。运行时 `ownerAvailable` 仍依赖所属资源和配置。比如 `server.session.end` 已定义并实现 `SERVER_ADMIN` 路径，但关闭后端开关时所有者不可用。只读来源调查有独立开关；任一启用都不证明提供者验收。目录元数据、令牌、页面控件和资源 ID 均不授权限。
 

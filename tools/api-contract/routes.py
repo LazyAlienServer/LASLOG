@@ -10,7 +10,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path('back-end/laslog-server')
-JAVA = APP / 'src'
+CORE = APP / 'laslog-core/src/main/java'
+APPLICATION = APP / 'laslog-application'
+SOURCE_ROOTS = (
+    ('laslog-core', CORE),
+    ('laslog-application/src/main', APPLICATION / 'src/main/java'),
+    ('laslog-application/src/browser', APPLICATION / 'src/browser/java'),
+)
 INDEX = ROOT / 'specs/api/controller-routes-v71.json'
 MAPPINGS = {'RequestMapping': None, **{
     verb.title() + 'Mapping': verb for verb in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH')
@@ -19,8 +25,8 @@ ANNOTATION = re.compile(r'@(?:[\w.]+\.)?(?:' + '|'.join(MAPPINGS) + r')\b')
 VERBS = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE')
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[\w$]+|[^\s]', re.S)
 DELIMITERS = {'(': ')', '{': '}', '[': ']'}
-BFF = (JAVA / 'ssoRuntime/java/org/las/log/identity/bff/BffRuntimeConfiguration.java').as_posix()
-CONFIG = (JAVA / 'main/resources/application.yml').as_posix()
+BFF = (APPLICATION / 'src/browser/java/org/las/log/identity/bff/BffRuntimeConfiguration.java').as_posix()
+CONFIG = (APP / 'laslog-core/src/main/resources/application.yml').as_posix()
 PROTOCOL = 'specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf'
 
 # Entries with application annotations are indexed by the scanner, not repeated here.
@@ -176,18 +182,21 @@ def transport(method, path):
 
 def generate():
     routes = []
-    for tree in ('main', 'ssoRuntime'):
-        for path in sorted((ROOT / JAVA / tree / 'java').rglob('*.java')):
+    for tree, relative_root in SOURCE_ROOTS:
+        source_root = ROOT / relative_root
+        if not source_root.is_dir():
+            raise FileNotFoundError(f'Required production Java source root is missing: {source_root}')
+        for path in sorted(source_root.rglob('*.java')):
             text = path.read_text(encoding='utf-8')
             if not ANNOTATION.search(text):
                 continue
             source = path.relative_to(ROOT).as_posix()
             try:
                 for method, route, line, class_conditions, conditions in scan(text):
-                    # GatewaySecurityConfiguration owns this namespace even for controllers in ssoRuntime.
+                    # GatewaySecurityConfiguration owns this namespace even for controllers in the browser source set.
                     if route.startswith('/api/v1/gateway/'):
                         channel = 'machine'
-                    elif tree == 'ssoRuntime' and route.startswith(('/api/v1/', '/api/auth/')):
+                    elif tree == 'laslog-application/src/browser' and route.startswith(('/api/v1/', '/api/auth/')):
                         channel = 'browser'
                     else:
                         raise ValueError(f'Unclassified route {method} {route}')
@@ -209,7 +218,7 @@ def generate():
     if any(count > 1 for count in keys.values()):
         raise ValueError(f'Duplicate route keys: {[key for key, count in keys.items() if count > 1]}')
     key = lambda row: (row['path'], row['method'])
-    return dict(version='V71', scope='Production main and ssoRuntime declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
+    return dict(version='V71', scope='Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
                 counts=dict(annotated=len(routes), protocol=len(protocol), total=len(routes) + len(protocol),
                             byChannel=dict(sorted(Counter(row['channel'] for row in routes + protocol).items())),
                             typedEligible=sum(row['typedEligible'] for row in routes + protocol)),

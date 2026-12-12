@@ -50,12 +50,12 @@ def main(plugin):
             assert 'BOOT-INF/classes/db/migration/V45__gateway_connection_endpoints.sql' in jar.namelist()
             assert ('BOOT-INF/classes/org/las/log/gateway/GatewayEndpointManagement.class' in jar.namelist()) == (classifier == '-bff')
         artifacts[path.name] = digest(path)
-    sources = [BACKEND / 'src/main/resources/db/migration/V45__gateway_connection_endpoints.sql',
-               BACKEND / 'src/main/java/org/las/log/gateway/GatewayEndpointService.java',
-               BACKEND / 'src/main/java/org/las/log/gateway/GatewayEndpointController.java',
-               BACKEND / 'src/main/java/org/las/log/gateway/admission/GatewayAdmissionService.java',
-               BACKEND / 'src/ssoRuntime/java/org/las/log/gateway/GatewayEndpointManagement.java',
-               BACKEND / 'src/main/resources/mybatis/gateway/GatewayEndpointMapper.xml',
+    sources = [BACKEND / 'laslog-core/src/main/resources/db/migration/V45__gateway_connection_endpoints.sql',
+               BACKEND / 'laslog-core/src/main/java/org/las/log/gateway/GatewayEndpointService.java',
+               BACKEND / 'laslog-application/src/main/java/org/las/log/gateway/GatewayEndpointController.java',
+               BACKEND / 'laslog-core/src/main/java/org/las/log/gateway/admission/GatewayAdmissionService.java',
+               BACKEND / 'laslog-core/src/main/java/org/las/log/gateway/GatewayEndpointManagement.java',
+               BACKEND / 'laslog-core/src/main/resources/mybatis/gateway/GatewayEndpointMapper.xml',
                plugin / 'config/gateway.properties.example', plugin / 'tools/w09-login/run_real_transfer.py',
                ROOT / 'front-end/app/components/GatewayEndpointPanel.vue', ROOT / 'front-end/app/components/GatewayRegistrationPanel.vue',
                ROOT / 'front-end/app/pages/admin/gateways.vue', ROOT / 'front-end/app/utils/gateways.ts',
