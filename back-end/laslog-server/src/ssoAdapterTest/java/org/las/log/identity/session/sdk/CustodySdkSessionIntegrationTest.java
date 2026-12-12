@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -511,8 +510,8 @@ class CustodySdkSessionIntegrationTest {
     }
 
     private CustodyAuthorizedClientRepository repository(SessionTokenCustody store) {
-        return new CustodyAuthorizedClientRepository(store, registrations, "las-sso",
-                new CustodySessionAdapterProperties(true, Duration.ofSeconds(60), Duration.ofSeconds(180)), clock);
+        return new CustodyAuthorizedClientRepository(store, registrations, sdk.registrationId(),
+                context.getBean(CustodySessionAdapterProperties.class), false, sdk.independentSessions());
     }
     private OAuth2AuthenticationToken authentication(UUID subject, String sid) {
         var token = new OidcIdToken("fixture-id-token", clock.time, clock.time.plusSeconds(900),

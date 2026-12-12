@@ -199,7 +199,7 @@ class CustodySdkBackChannelIntegrationTest {
     }
     @Test void pendingRefreshReturnedAfterBackChannelCannotReopenLogin() {
         var local = login("refresh", UUID.randomUUID());
-        var attempt = clients.beginRefresh(clients.refreshHandle(local.auth, local.request));
+        var attempt = clients.beginRefresh(clients.currentLogin(local.auth, local.request));
         sessions.invalidate("refresh", local.auth.getName());
         var previous = attempt.previous();
         var result = new TokenSnapshot(new TokenSnapshot.Token("late-access", clock.time, clock.time.plusSeconds(300)),
