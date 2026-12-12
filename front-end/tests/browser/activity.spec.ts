@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { principalId, serverId } from '../fixtures/servers'
 
 // Exercise the production client against controlled RP responses, not the Nuxt dev client.
-const activity = 'http://127.0.0.1:18091/activity'
+const activity = `http://127.0.0.1:${process.env.LASLOG_STATIC_TEST_PORT ?? '18091'}/activity`
 const leaderboard = '**/api/v1/minecraft/playtime/leaderboard?*'
 const overview = '**/api/v1/minecraft/activity/overview'
 const history = '**/api/v1/minecraft/activity/history?*'

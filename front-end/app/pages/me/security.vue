@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { BrowserSessionEndCommand } from '~/utils/browser-sessions'
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '会话与安全 · LAS LOG' })
 const session = useSession()
 const sessionNotice = ref('')
 const browserSnapshot = ref(0)
 const identitySnapshot = ref(0)
+const recovery = useBrowserCommandRecovery<BrowserSessionEndCommand>()
+function invalidateBrowser() { recovery.clear(); browserSnapshot.value++ }
 let live = true
 onBeforeUnmount(() => { live = false })
 
@@ -26,8 +29,8 @@ async function recheckCurrent(message: string) {
           <WorkspaceCard title="安全验证" icon="shield"><RecentPasswordPanel return-to="/me/security" /></WorkspaceCard>
           <WorkspaceCard title="当前登录" icon="user"><template v-if="session.state.value.status === 'authenticated'"><h3>{{ session.state.value.user.username }}</h3><p class="mono-value">{{ session.state.value.user.sub }}</p></template><p>本地退出只结束此浏览器；退出 SSO 会话会前往 SSO，不等于结束已建立的 Minecraft 连接。</p><LogoutActions /></WorkspaceCard>
         </div>
-        <WorkspaceCard title="本人浏览器登录清单" icon="shield"><SessionManagementPanel :key="browserSnapshot" @recheck-current="recheckCurrent" @invalidate-sibling="identitySnapshot++" /></WorkspaceCard>
-        <WorkspaceCard title="本人游戏身份" icon="user"><MinecraftIdentityPanel :key="identitySnapshot" @recheck-current="recheckCurrent" @invalidate-sibling="browserSnapshot++" /></WorkspaceCard>
+        <WorkspaceCard title="本人浏览器登录清单" icon="shield"><SessionManagementPanel :key="browserSnapshot" :recovery="recovery" @recheck-current="recheckCurrent" @invalidate-sibling="identitySnapshot++" /></WorkspaceCard>
+        <WorkspaceCard title="本人游戏身份" icon="user"><MinecraftIdentityPanel :key="identitySnapshot" @recheck-current="recheckCurrent" @invalidate-sibling="invalidateBrowser" /></WorkspaceCard>
       </div>
     </PersonalArea>
   </div>

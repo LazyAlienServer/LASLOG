@@ -1,0 +1,25 @@
+import { defineConfig } from '@playwright/test'
+
+const baseURL = `http://127.0.0.1:${process.env.LASLOG_STATIC_TEST_PORT ?? '18091'}`
+
+// Unlike the dev and Minecraft-only configs, all API responses in this group
+// are intercepted by the specs. Start only the generated site, not Nuxt or the BFF.
+export default defineConfig({
+  testDir: './browser',
+  outputDir: '../test-results/static',
+  testMatch: ['activity.spec.ts', 'minecraft-confirmation.spec.ts', 'session-management.spec.ts', 'project-creation.spec.ts'],
+  use: {
+    baseURL,
+    browserName: 'chromium',
+    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : {},
+    trace: 'retain-on-failure',
+  },
+  webServer: {
+    command: `${JSON.stringify(process.execPath)} tests/fixtures/static.mjs --isolated`,
+    cwd: '..',
+    url: baseURL,
+    reuseExistingServer: false,
+  },
+})

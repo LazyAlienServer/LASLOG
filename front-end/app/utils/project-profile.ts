@@ -1,4 +1,5 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
+import type { CsrfProof } from './api'
 import { fetchProof } from './csrf'
 import { pageInstant } from './protected-page'
 import { normalizeServerText } from './servers'
@@ -6,6 +7,7 @@ import type { ProjectGovernance } from './projects'
 import type { InterventionContext } from './project-owners'
 export interface ProjectProfile { projectId: string, name: string, summary: string | null, revision: string }
 export interface ProjectProfileReceipt { operationId: string, projectId: string, action: 'PROJECT_CREATED' | 'PROJECT_PROFILE_CHANGED', targetId: string, outcome: 'SUCCEEDED', acceptedAt: string, repeated: boolean, notificationStatus: 'INTENT_RECORDED' }
+export interface ProjectCreateCommand { name: string, summary: string | null, key: string }
 export interface ProfileIntervention { context: InterventionContext, reason: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const revision = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
@@ -29,9 +31,9 @@ function receipt(value: unknown, action: ProjectProfileReceipt['action'], projec
   if (!isRecord(value) || typeof value.operationId !== 'string' || !uuid.test(value.operationId) || typeof value.projectId !== 'string' || !uuid.test(value.projectId) || (projectId !== undefined && value.projectId !== ref(projectId)) || value.action !== action || value.targetId !== value.projectId || value.outcome !== 'SUCCEEDED' || !pageInstant(value.acceptedAt) || typeof value.repeated !== 'boolean' || value.notificationStatus !== 'INTENT_RECORDED') throw new Error('Invalid original project profile receipt')
   return { operationId: ref(value.operationId), projectId: ref(value.projectId), action, targetId: ref(value.projectId), outcome: 'SUCCEEDED', acceptedAt: value.acceptedAt, repeated: value.repeated, notificationStatus: 'INTENT_RECORDED' }
 }
-export async function createProject(name: string, summary: string | null, key: string) {
+export function createProject({ name, summary, key }: ProjectCreateCommand, csrf: CsrfProof) {
   const body = { ...projectProfileText(name, summary), confirmed: true }
-  return requestJson('/api/v1/projects', decodeEnvelope(value => receipt(value, 'PROJECT_CREATED')), { method: 'POST', csrf: await fetchProof(), headers: { 'Idempotency-Key': key }, body })
+  return requestJson('/api/v1/projects', decodeEnvelope(value => receipt(value, 'PROJECT_CREATED')), { method: 'POST', csrf, headers: { 'Idempotency-Key': key }, body })
 }
 export async function updateProjectProfile(checked: ProjectProfile, governance: ProjectGovernance, name: string, summary: string | null, key: string, intervention?: ProfileIntervention) {
   if (checked.projectId !== governance.projectId || checked.revision !== governance.managementVersion || !revision(checked.revision) || !revision(governance.ownerSetVersion)) throw new Error('Mismatched current project profile inspection')

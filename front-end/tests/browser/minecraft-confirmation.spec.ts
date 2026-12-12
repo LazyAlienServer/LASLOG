@@ -18,12 +18,32 @@ test('opening and inspecting never bind and explicit checkbox confirms only once
   await expect(page.getByText('身份绑定或当前所有者确认已完成。', { exact: false })).toBeVisible(); expect(confirm).toBe(1)
   expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
 })
-test('owner conflict and lost confirmation reply cannot become successful binding or automatic replay', async ({ page }) => {
+test('explicit owner conflict is shown as a refusal, not successful binding', async ({ page }) => {
   await setup(page); let confirms = 0
   await page.route('**/api/v1/minecraft/challenges/inspect', route => route.fulfill({ json: { data: inspected() } }))
   await page.route('**/api/v1/minecraft/challenges/confirm', route => { confirms++; return route.fulfill({ status: 409, json: { error: { code: 'IDENTITY_UNAVAILABLE' } } }) })
   await page.goto(`/minecraft-confirm#token=${token}`); await page.getByRole('button', { name: '检查连接信息' }).click(); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: '明确确认这条连接' }).click()
   await expect(page.getByRole('alert')).toContainText('当前绑定者'); await expect(page.getByRole('button', { name: '明确确认这条连接' })).toHaveCount(0); expect(confirms).toBe(1)
+})
+test('an interrupted confirmation reply requires a fresh inspection and confirmation', async ({ page }) => {
+  await setup(page)
+  let inspections = 0; let confirmations = 0
+  const inspect = page.getByRole('button', { name: '检查连接信息' })
+  const confirm = page.getByRole('button', { name: '明确确认这条连接' })
+  const acknowledged = page.getByRole('checkbox', { name: /我确认这是我正在使用的游戏连接/ })
+  await page.route('**/api/v1/minecraft/challenges/inspect', route => { inspections++; return route.fulfill({ json: { data: inspected() } }) })
+  await page.route('**/api/v1/minecraft/challenges/confirm', route => { confirmations++; return route.abort('connectionreset') })
+  await page.goto(`/minecraft-confirm#token=${token}`)
+  await inspect.click(); await acknowledged.check(); await confirm.click()
+  await expect(page.getByRole('alert')).toContainText('本次结果尚未确认')
+  await expect(page.getByText(/身份绑定或当前所有者确认已完成/)).toHaveCount(0)
+  await expect(acknowledged).toHaveCount(0)
+  await expect(confirm).toHaveCount(0)
+  expect({ inspections, confirmations }).toEqual({ inspections: 1, confirmations: 1 })
+  await inspect.click()
+  await expect(acknowledged).not.toBeChecked()
+  await expect(confirm).toBeDisabled()
+  expect({ inspections, confirmations }).toEqual({ inspections: 2, confirmations: 1 })
 })
 test('confirmation remains keyboard readable at mobile large text and landscape', async ({ page }) => {
   await setup(page); await page.route('**/api/v1/minecraft/challenges/inspect', route => route.fulfill({ json: { data: inspected() } }))

@@ -35,3 +35,9 @@ jobs:
       - run: yarn lint
       - run: yarn test
       - run: yarn build
+      - name: Install Chromium for browser regressions
+        run: yarn playwright install --with-deps chromium
+      - name: Run Chromium regressions against the generated site
+        env:
+          LASLOG_STATIC_TEST_PORT: '18092'
+        run: yarn test:browser --config tests/playwright.static.config.ts --workers=2

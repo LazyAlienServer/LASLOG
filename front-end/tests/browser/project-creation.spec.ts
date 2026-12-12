@@ -1,0 +1,184 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { browserLoginFixture, captureCommand, holdReply, lostLoginCases, newLoginRef, pauseTabRecheck, restoreFixtureLogin } from '../fixtures/browser-login'
+import type { CapturedCommand } from '../fixtures/browser-login'
+
+const projectId = '019a0000-0000-7000-8000-000000000024'
+const operationId = '019a0000-0000-7000-8000-000000000025'
+const project = { name: '仅原登录可恢复的项目 🌱', summary: '原简介\n第二行', confirmed: true }
+const until = '2027-01-12T00:00:00Z'
+const receipt = { operationId, projectId, targetId: projectId, action: 'PROJECT_CREATED', outcome: 'SUCCEEDED', acceptedAt: '2026-11-14T12:00:00Z', repeated: true, notificationStatus: 'INTENT_RECORDED' }
+const eligibilityLabel = '检查本人项目创建资格'
+const createLabel = '明确创建项目'
+const retryLabel = '明确重试原项目创建'
+const lookupLabel = '按原操作键只读检查创建结果'
+const projectNameLabel = /项目名称（必填/
+
+async function enter(page: Page) {
+  const login = await browserLoginFixture(page)
+  const activity = { eligibility: 'open' as 'open' | 'suspended' | 'unavailable', checks: 0, firstReply: undefined as Promise<void> | undefined, receiptAvailable: false }
+  const writes: CapturedCommand[] = []
+  const lookups: (string | undefined)[] = []
+  await page.route('**/api/v1/me/project-creation', (route) => {
+    activity.checks++
+    if (activity.eligibility === 'unavailable') return route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } })
+    const suspended = activity.eligibility === 'suspended'
+    return route.fulfill({ json: { data: { member: true, creationSuspended: suspended, restrictionUntil: suspended ? until : null } } })
+  })
+  await page.route('**/api/v1/projects', async (route) => {
+    writes.push(captureCommand(route))
+    if (writes.length === 1) {
+      await activity.firstReply
+      return route.abort('connectionreset')
+    }
+    return route.fulfill({ json: { data: receipt } })
+  })
+  await page.route('**/api/v1/me/project-operations/by-key', (route) => {
+    lookups.push(route.request().headers()['idempotency-key'])
+    if (activity.receiptAvailable) return route.fulfill({ json: { data: receipt } })
+    return route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
+  })
+  await page.goto('/projects')
+  return { login, activity, writes, lookups }
+}
+
+async function confirmCreation(page: Page) {
+  const eligibility = page.getByRole('button', { name: eligibilityLabel, exact: true })
+  await expect(eligibility).toHaveCount(1)
+  await eligibility.click()
+  await page.getByLabel(projectNameLabel).fill(project.name)
+  await page.getByLabel(/项目简介（可选/).fill(project.summary)
+  await page.getByRole('checkbox', { name: /确认创建独立项目/ }).check()
+}
+
+test('returning as the same login keeps an in-flight creation recoverable by its original key', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  const { login, activity, writes, lookups } = await enter(page)
+  const initialReply = holdReply()
+  activity.firstReply = initialReply.wait
+  await confirmCreation(page)
+  await page.getByRole('button', { name: createLabel, exact: true }).click()
+  await expect.poll(() => writes.length).toBe(1)
+  const [first] = writes
+  expect(first).toEqual({ path: '/api/v1/projects', body: project, key: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+  expect(activity.checks).toBe(1)
+
+  const resumeAuth = await pauseTabRecheck(page, login)
+  const proofReply = holdReply()
+  login.inventoryReply = proofReply.wait
+  const restart = page.getByRole('button', { name: retryLabel })
+  const readReceipt = page.getByRole('button', { name: lookupLabel })
+  await expect(page.getByText(project.name, { exact: false })).toHaveCount(0)
+  resumeAuth()
+  await expect(page.getByText('正在只读确认是否仍是原浏览器登录。')).toBeVisible()
+  await expect(page.getByText(project.name, { exact: false })).toHaveCount(0)
+  await expect(page.getByLabel(projectNameLabel)).toHaveCount(0)
+  await expect(restart).toHaveCount(0)
+  expect(writes).toEqual([first]); expect(lookups).toEqual([])
+  proofReply.release()
+
+  await expect(page.getByText(project.name, { exact: false })).toBeVisible()
+  await expect(restart).toBeDisabled()
+  initialReply.release()
+  await page.screenshot({ path: testInfo.outputPath('project-recovery-mobile.png'), fullPage: true })
+  await readReceipt.click()
+  await expect(page.getByRole('alert')).toContainText('尚未取得原创建回执')
+  expect(lookups).toEqual([first!.key]); expect(writes).toEqual([first])
+  await expect(restart).toBeDisabled()
+  await page.getByRole('checkbox', { name: /确认只重试同一原名称、简介和操作键/ }).check()
+  await restart.click()
+  await expect(page.getByRole('link', { name: '查看已创建项目当前资料' })).toHaveAttribute('href', `/projects/${projectId}`)
+  expect(writes).toEqual([first, first])
+})
+
+test('a recovered creation receipt is looked up explicitly without a second write', async ({ page }) => {
+  const { login, activity, writes, lookups } = await enter(page)
+  activity.receiptAvailable = true
+  await confirmCreation(page)
+  await page.getByRole('button', { name: createLabel, exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('项目创建结果未确认')
+  const resume = await pauseTabRecheck(page, login)
+  resume()
+  const lookup = page.getByRole('button', { name: lookupLabel })
+  await expect(lookup).toBeEnabled()
+  expect(lookups).toEqual([])
+  await lookup.click()
+  await expect(page.getByRole('link', { name: '查看已创建项目当前资料' })).toHaveAttribute('href', `/projects/${projectId}`)
+  expect(lookups).toEqual([writes[0]!.key]); expect(writes).toHaveLength(1)
+})
+
+for (const { label, change } of lostLoginCases) {
+  test(`an interrupted project command is erased on ${label}`, async ({ page }) => {
+    const { login, writes, lookups } = await enter(page)
+    await confirmCreation(page)
+    await page.getByRole('button', { name: createLabel, exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText('项目创建结果未确认')
+    const original = page.getByText(project.name, { exact: false })
+    const lookup = page.getByRole('button', { name: lookupLabel })
+    const eligibility = page.getByRole('button', { name: eligibilityLabel })
+    await expect(original).toBeVisible()
+    const resume = await pauseTabRecheck(page, login)
+    Object.assign(login, change)
+    await expect(original).toHaveCount(0)
+    resume()
+    if (login.expired) await expect(page.getByRole('heading', { name: '当前登录已失效' })).toBeVisible()
+    else await expect(eligibility).toBeEnabled()
+    await expect(lookup).toHaveCount(0)
+    await expect(original).toHaveCount(0)
+
+    await restoreFixtureLogin(page, login)
+    await expect(eligibility).toBeEnabled()
+    await expect(page.getByLabel(projectNameLabel)).toHaveValue('')
+    await expect(lookup).toHaveCount(0)
+    await expect(page.getByRole('button', { name: retryLabel })).toHaveCount(0)
+    expect(writes).toHaveLength(1); expect(lookups).toEqual([])
+  })
+}
+
+test('creation refuses to send a form checked under a replaced login', async ({ page }) => {
+  const { login, writes } = await enter(page)
+  await confirmCreation(page)
+  login.reference = newLoginRef
+  await page.getByRole('button', { name: createLabel, exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('无法确认仍是原浏览器登录')
+  await expect(page.getByLabel(projectNameLabel)).toHaveValue('')
+  await expect(page.getByRole('button', { name: createLabel, exact: true })).toBeDisabled()
+  expect(writes).toEqual([])
+})
+
+test('creation shows the restriction deadline and a failed eligibility read cannot submit', async ({ page }, testInfo) => {
+  const { activity, writes } = await enter(page)
+  const eligibility = page.getByRole('button', { name: eligibilityLabel, exact: true })
+  const create = page.getByRole('button', { name: createLabel, exact: true })
+  const confirm = page.getByRole('checkbox', { name: /确认创建独立项目/ })
+  await page.getByLabel(projectNameLabel).fill(project.name)
+  activity.eligibility = 'suspended'
+  await expect(eligibility).toHaveCount(1)
+  await eligibility.click()
+  await expect(page.getByText(`限制原到期 ${until}`, { exact: false })).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  await expect(create).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('project-restriction-desktop.png'), fullPage: true })
+
+  activity.eligibility = 'unavailable'
+  await eligibility.click()
+  await expect(page.getByRole('alert')).toContainText('当前项目创建资格尚未确认')
+  await expect(page.getByText(until, { exact: false })).toHaveCount(0)
+  await expect(confirm).toBeDisabled()
+  await expect(create).toBeDisabled()
+  expect(writes).toEqual([])
+})
+
+test('project management still opens a selected manageable project without a creation check', async ({ page }) => {
+  const { activity } = await enter(page)
+  await page.route('**/api/v1/projects?*', (route) => {
+    expect(new URL(route.request().url()).searchParams.get('relationship')).toBe('MANAGEABLE')
+    return route.fulfill({ json: { data: { items: [{ projectId, name: '可管理项目', summary: null, lifecycle: 'ACTIVE', visibility: 'PROJECT_PRIVATE', createdAt: '2026-11-14T12:00:00Z' }], nextCursor: null } } })
+  })
+  await page.getByRole('link', { name: '项目管理', exact: true }).click()
+  await page.getByRole('button', { name: '读取项目第一页' }).click()
+  await page.getByRole('button', { name: `选择项目 ${projectId}` }).click()
+  await expect(page.getByRole('button', { name: '检查所选项目治理与当前权限' })).toBeVisible()
+  await expect(page.getByRole('button', { name: eligibilityLabel, exact: true })).toHaveCount(0)
+  expect(activity.checks).toBe(0)
+})
