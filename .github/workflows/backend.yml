@@ -96,20 +96,34 @@ jobs:
           java-version: '21'
       - name: Require a working Docker engine for PostgreSQL tests
         run: docker info --format '{{.ServerVersion}}'
+      - name: Resolve the Java formatting baseline
+        id: format
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The repository default branch has a separate history from LASLOG development.
+          if [[ -n "$PR_BASE" ]]; then
+            target="$PR_BASE"
+          elif [[ "$GITHUB_REF" != refs/heads/develop ]]; then
+            target=refs/remotes/origin/develop
+          elif [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]]; then
+            target="$BEFORE"
+          else
+            target=HEAD^
+          fi
+          if ! base=$(git merge-base HEAD "$target"); then
+            echo "::error::Cannot establish a Java formatting baseline against $target"
+            exit 1
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Build once with reviewed SDK and standard tests
         id: gradle
         working-directory: back-end/laslog-server
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_SHA: ${{ steps.format.outputs.base }}
         run: |
-          # New branches and manual runs have no previous push SHA.
-          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BASE_SHA^{commit}"; then
-            BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT_BRANCH")
-            if [[ "$BASE_SHA" == "$(git rev-parse HEAD)" ]]; then
-              BASE_SHA=$(git rev-parse HEAD^)
-            fi
-          fi
           ./gradlew clean spotlessJavaCheck build \
             :integration-tests:compileGatewayNativeTestJava :integration-tests:compileGatewayBrowserTestJava \
             :integration-tests:compileHumanBrowserTestJava --no-daemon --no-build-cache --console=plain \

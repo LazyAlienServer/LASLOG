@@ -91,7 +91,7 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 
 ## 持续检查
 
-- **后端：**CI 在一次 Gradle 调用中检查变更的 Java 文件并构建。PR 对比目标提交，普通推送对比推送前的提交。新分支或手动运行取与默认分支的共同祖先；若就是当前提交，则对比父提交。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产编译与运行依赖；`verifyApplicationDistribution` 另查实际打包内容。
+- **后端：**CI 在一次 Gradle 调用中检查变更的 Java 文件并构建。PR 取与目标提交的共同祖先；其他开发分支每次都取与 `develop` 的共同祖先，覆盖分支上的全部改动，不依赖历史独立的默认分支。`develop` 推送以推送前的提交为比较点，手动运行或首次推送时取父提交。无法确定共同祖先时，CI 在构建前明确报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产编译与运行依赖；`verifyApplicationDistribution` 另查实际打包内容。
 - **测试报告：**从仓库根运行 `python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results`，要求同一次标准构建的五组报告覆盖相应源码目录下的 `*Test.java`，保留关键数据库用例检查。包名与目录对应，公共夹具不要命名为 `*Test`。过滤用例后不要混用旧报告，也不要把两轮重叠的测试数相加。
 - **前端：**CI 只生成一次站点。Vitest 和静态 Chromium 报告不得为空、失败或跳过；不允许 `.only`。静态浏览器组覆盖入站、人员、资料、服务器及原有的会话、项目、游戏确认和活动流程。
 - **跨端契约：**从仓库根运行 `npm --prefix tools/api-contract ci --ignore-scripts` 和 `npm --prefix tools/api-contract run check`。除路由及 OpenAPI 外，检查[浏览器消费类型](../../../tools/api-contract/browser.ts)能否接收入站、兑换、本人资料、初始化、社区与治理目录、他人资料响应，以及兑换必填字段与服务器同意项是否兼容。类型在临时目录生成，不要求安装 Nuxt 依赖。类型检查不验证实际 JSON、权限、字段间约束或所有页面，仍需解码测试与真实 HTTP 联调。
