@@ -15,7 +15,7 @@ plugins {
 val catalog = libs
 allprojects {
     group = "org.las.log"
-    version = "0.1.0-c2.4"
+    version = "0.1.0-c2.5"
     if (this != rootProject && name != "integration-tests") apply(plugin = "java")
     else apply(plugin = "java-base")
     if (this != rootProject) apply(plugin = "io.spring.dependency-management")
@@ -57,6 +57,7 @@ allprojects {
 // One formatter accepts paths relative to the server root, also across module boundaries.
 spotless {
     isEnforceCheck = false
+    providers.gradleProperty("laslogFormatBase").orNull?.let { ratchetFrom(it) }
     java {
         val sources = fileTree(projectDir) {
             include("integration-tests/src/*/java/**/*.java", "laslog-*/src/*/java/**/*.java")
@@ -94,6 +95,37 @@ fun verifyProductionEntries(jar: JarFile) {
         val type = it.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class")
         check(!type.endsWith("Test") && type !in fixtures && "/__fixture/" !in it.name && "/w08login/" !in it.name) {
             "Test/probe fixture leaked into ${jar.name}: ${it.name}"
+        }
+    }
+}
+
+// Check compile-only and transitive edges invisible in the JARs. Browser code inherits the adapter classpath.
+val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
+    group = "verification"
+    description = "Keep production classpaths independent of integration tests and sibling entry points"
+    doLast {
+        val webGroups = setOf("org.springframework.security", "org.apache.tomcat.embed", "jakarta.servlet", "org.flywaydb")
+        for (module in listOf(":laslog-core", ":laslog-host-tool", ":laslog-application")) {
+            val application = module == ":laslog-application"
+            val scopes = mutableListOf("compileClasspath", "runtimeClasspath")
+            if (application) scopes.addAll(listOf("adaptersCompileClasspath", "adaptersRuntimeClasspath",
+                "browserCompileClasspath", "browserRuntimeClasspath"))
+            for (scope in scopes) {
+                val graph = rootProject.project(module).configurations.getByName(scope).incoming.resolutionResult
+                for (component in graph.allComponents) {
+                    val allowed = when (val id = component.id) {
+                        is ProjectComponentIdentifier -> id.projectPath == module || id.projectPath == ":laslog-core"
+                        is ModuleComponentIdentifier -> when {
+                            id.group == "org.las" && id.module == "las-sso-spring-boot-starter" -> scope.startsWith("adapters")
+                            id.group in webGroups || id.module.startsWith("spring-web") ||
+                                id.module.startsWith("spring-boot-web") || id.module.startsWith("spring-boot-starter-web") -> application
+                            else -> true
+                        }
+                        else -> true
+                    }
+                    check(allowed) { "Forbidden dependency on $module:$scope: ${component.id.displayName}" }
+                }
+            }
         }
     }
 }
@@ -145,7 +177,7 @@ tasks.register<Test>("test") {
 
 tasks.named("assemble") { dependsOn(":laslog-application:bootJar", ":laslog-host-tool:hostToolJar") }
 tasks.named("check") {
-    dependsOn(":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
+    dependsOn(verifyModuleBoundaries, ":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
         ":laslog-host-tool:verifyHostTool", "verifyApplicationDistribution", ":integration-tests:verifyApplicationStartup")
 }
 

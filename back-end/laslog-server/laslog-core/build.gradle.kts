@@ -13,7 +13,7 @@ dependencies {
     runtimeOnly(libs.postgresql)
 }
 
-val unitTest by sourceSets.creating {
+val unitTest = sourceSets.create("unitTest") {
     compileClasspath += sourceSets.test.get().compileClasspath
     runtimeClasspath += sourceSets.test.get().runtimeClasspath
 }

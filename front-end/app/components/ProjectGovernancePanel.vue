@@ -3,41 +3,90 @@ import { personName } from '~/utils/known-principals'
 import { ApiFailure } from '~/utils/api'
 import { fetchProjectAuthority, fetchProjectGovernance, fetchProjectMembers } from '~/utils/projects'
 import type { ProjectAuthority, ProjectGovernance, ProjectMembers, ProjectMember } from '~/utils/projects'
+
 const props = defineProps<{ projectId: string }>()
 const governance = shallowRef<ProjectGovernance | null>(null)
 const authority = shallowRef<ProjectAuthority | null>(null)
 const members = shallowRef<ProjectMembers | null>(null)
 const removalTarget = shallowRef<ProjectMember | null>(null)
-const busy = ref(false); const error = ref(''); let generation = 0
+const busy = ref(false)
+const error = ref('')
+let generation = 0
 const needsInspection = ref(false)
-function changed() { needsInspection.value = true }
-function clear() { generation++; governance.value = null; authority.value = null; members.value = null; removalTarget.value = null; error.value = ''; busy.value = false }
-function fail(value: unknown) {
-  governance.value = null; authority.value = null; members.value = null
-  error.value = value instanceof ApiFailure && value.status === 404 ? '项目已不可访问，未确认删除状态；旧治理和成员信息已清除。' : value instanceof ApiFailure && value.code === 'INVALID_REQUEST' ? '续页凭据无效或过期，请明确重新检查项目后从第一页读取。' : '当前项目权限或服务尚未确认。不可用不代表没有成员，请明确重查。'
+
+function changed() {
+  needsInspection.value = true
 }
+
+function clear() {
+  generation++
+  governance.value = null
+  authority.value = null
+  members.value = null
+  removalTarget.value = null
+  error.value = ''
+  busy.value = false
+}
+
+function fail(value: unknown) {
+  governance.value = null
+  authority.value = null
+  members.value = null
+  error.value =
+    value instanceof ApiFailure && value.status === 404
+      ? '项目已不可访问，未确认删除状态；旧治理和成员信息已清除。'
+      : value instanceof ApiFailure && value.code === 'INVALID_REQUEST'
+        ? '续页凭据无效或过期，请明确重新检查项目后从第一页读取。'
+        : '当前项目权限或服务尚未确认。不可用不代表没有成员，请明确重查。'
+}
+
 async function inspect() {
   if (busy.value) return
-  clear(); const current = generation; busy.value = true
+  clear()
+  const current = generation
+  busy.value = true
   try {
     const checked = await fetchProjectGovernance(props.projectId)
     const own = await fetchProjectAuthority(props.projectId)
     if (current !== generation) return
-    if (checked.managementVersion !== own.managementVersion || checked.ownerSetVersion !== own.ownerSetVersion) throw new Error('Project changed during inspection')
-    governance.value = checked; authority.value = own
+    if (checked.managementVersion !== own.managementVersion || checked.ownerSetVersion !== own.ownerSetVersion)
+      throw new Error('Project changed during inspection')
+    governance.value = checked
+    authority.value = own
     needsInspection.value = false
+  } catch (value) {
+    if (current === generation) fail(value)
+  } finally {
+    if (current === generation) busy.value = false
   }
-  catch (value) { if (current === generation) fail(value) }
-  finally { if (current === generation) busy.value = false }
 }
+
 async function loadMembers(next = false) {
-  if (busy.value || needsInspection.value || !authority.value || !(authority.value.memberManage || authority.value.platformReview) || !governance.value || (next && !members.value?.nextCursor)) return
-  const current = ++generation; const cursor = next ? members.value!.nextCursor : null
-  members.value = null; removalTarget.value = null; busy.value = true; error.value = ''
-  try { const result = await fetchProjectMembers(props.projectId, cursor); if (current === generation) members.value = result }
-  catch (value) { if (current === generation) fail(value) }
-  finally { if (current === generation) busy.value = false }
+  if (
+    busy.value ||
+    needsInspection.value ||
+    !authority.value ||
+    !(authority.value.memberManage || authority.value.platformReview) ||
+    !governance.value ||
+    (next && !members.value?.nextCursor)
+  )
+    return
+  const current = ++generation
+  const cursor = next ? members.value!.nextCursor : null
+  members.value = null
+  removalTarget.value = null
+  busy.value = true
+  error.value = ''
+  try {
+    const result = await fetchProjectMembers(props.projectId, cursor)
+    if (current === generation) members.value = result
+  } catch (value) {
+    if (current === generation) fail(value)
+  } finally {
+    if (current === generation) busy.value = false
+  }
 }
+
 watch(() => props.projectId, clear, { flush: 'sync' })
 onBeforeUnmount(clear)
 </script>
@@ -59,27 +108,118 @@ onBeforeUnmount(clear)
         <button class="button secondary" :disabled="busy || needsInspection" @click="loadMembers()">读取所选项目成员第一页</button>
         <div v-if="members && !needsInspection" class="entry-confirm">
           <p v-if="!members.items.length">当前授权查询没有成员，不提供隐藏范围计数。</p>
-          <div v-for="member in members.items" :key="member.membershipId"><p>{{ personName(member) }}<template v-if="member.displayName && member.handle"> · @{{ member.handle }}</template></p><p>加入时间 {{ member.joinedAt }}</p><button v-if="(authority.memberManage && authority.mutable && !authority.platformReview) || authority.platformReview" class="button secondary" :disabled="busy || needsInspection" @click="removalTarget = member">选择移除成员 {{ personName(member) }}</button></div>
-          <button v-if="members.nextCursor" class="button secondary" :disabled="busy || needsInspection" @click="loadMembers(true)">读取所选项目下一页成员</button>
+          <div v-for="member in members.items" :key="member.membershipId">
+            <p>{{ personName(member) }}<template v-if="member.displayName && member.handle"> · @{{ member.handle }}</template>
+            </p>
+            <p>加入时间 {{ member.joinedAt }}</p>
+            <button
+              v-if="(authority.memberManage && authority.mutable && !authority.platformReview) || authority.platformReview"
+              class="button secondary"
+              :disabled="busy || needsInspection"
+              @click="removalTarget = member"
+            >选择移除成员 {{ personName(member) }}</button>
+          </div>
+          <button
+            v-if="members.nextCursor"
+            class="button secondary"
+            :disabled="busy || needsInspection"
+            @click="loadMembers(true)"
+          >读取所选项目下一页成员</button>
           <p v-else>已到本次成员查询末页，无全量计数。</p>
         </div>
       </template>
       <p v-else>当前未取得成员管理或平台审阅路径，不读取或展示成员名册。</p>
-      <ProjectProfileEditor v-if="authority.profileUpdate || authority.platformReview" :governance="governance" :disabled="needsInspection" :read-only="!authority.mutable && !authority.platformReview" :intervention="authority.platformReview && !authority.profileUpdate" @changed="changed" />
-      <ProjectInvitationPanel :project-id="projectId" :writable="(authority.memberManage && authority.mutable && !authority.platformReview || authority.platformReview) && !needsInspection" :intervention-governance="authority.platformReview && !authority.owner ? governance : undefined" @changed="changed" />
-      <ProjectInvitationIssuePanel v-if="authority.memberManage && authority.mutable && !authority.platformReview || authority.platformReview" :checked="governance" :disabled="needsInspection" :intervention="authority.platformReview && !authority.owner" @changed="changed" />
-      <ProjectMemberRemovalPanel v-if="removalTarget && (authority.memberManage && authority.mutable && !authority.platformReview || authority.platformReview)" :key="removalTarget.membershipId" :checked="governance" :authority="authority" :member="removalTarget" :disabled="needsInspection" :intervention="authority.platformReview && !authority.owner" @changed="changed" />
-      <ProjectOwnerPanel v-if="authority.owner" :checked="governance" :disabled="needsInspection" :read-only="!authority.mutable" @changed="changed" />
-      <ProjectRolePanel v-if="authority.owner || (authority.relationship === 'ADMINISTRATOR' && !authority.platformReview)" :checked="governance" :owner="authority.owner" :disabled="needsInspection" :read-only="!authority.mutable" @changed="changed" />
-      <ProjectRolePanel v-if="authority.platformReview && !authority.owner" :checked="governance" :owner="false" :disabled="needsInspection" intervention @changed="changed" />
-      <ProjectOwnerInterventionPanel v-if="authority.platformReview" :checked="governance" :disabled="needsInspection" @changed="changed" />
-      <ProjectSettingsPanel v-if="authority.owner" :checked="governance" :disabled="needsInspection" @changed="changed" />
-      <ProjectSettingsPanel v-if="authority.platformReview && !authority.owner" :checked="governance" :disabled="needsInspection" intervention @changed="changed" />
-      <ProjectPlatformSettingsPanel v-if="authority.platformReview" :project-id="projectId" :disabled="needsInspection" @changed="changed" />
-      <ProjectDeletionPanel v-if="authority.owner || authority.platformReview" :project-id="projectId" :owner="authority.owner" :platform-review="authority.platformReview" :disabled="needsInspection" @changed="changed" />
+      <ProjectProfileEditor
+        v-if="authority.profileUpdate || authority.platformReview"
+        :governance="governance"
+        :disabled="needsInspection"
+        :read-only="!authority.mutable && !authority.platformReview"
+        :intervention="authority.platformReview && !authority.profileUpdate"
+        @changed="changed"
+      />
+      <ProjectInvitationPanel
+        :project-id="projectId"
+        :writable="(authority.memberManage && authority.mutable && !authority.platformReview || authority.platformReview) && !needsInspection"
+        :intervention-governance="authority.platformReview && !authority.owner ? governance : undefined"
+        @changed="changed"
+      />
+      <ProjectInvitationIssuePanel
+        v-if="authority.memberManage && authority.mutable && !authority.platformReview || authority.platformReview"
+        :checked="governance"
+        :disabled="needsInspection"
+        :intervention="authority.platformReview && !authority.owner"
+        @changed="changed"
+      />
+      <ProjectMemberRemovalPanel
+        v-if="removalTarget && (authority.memberManage && authority.mutable && !authority.platformReview || authority.platformReview)"
+        :key="removalTarget.membershipId"
+        :checked="governance"
+        :authority="authority"
+        :member="removalTarget"
+        :disabled="needsInspection"
+        :intervention="authority.platformReview && !authority.owner"
+        @changed="changed"
+      />
+      <ProjectOwnerPanel
+        v-if="authority.owner"
+        :checked="governance"
+        :disabled="needsInspection"
+        :read-only="!authority.mutable"
+        @changed="changed"
+      />
+      <ProjectRolePanel
+        v-if="authority.owner || (authority.relationship === 'ADMINISTRATOR' && !authority.platformReview)"
+        :checked="governance"
+        :owner="authority.owner"
+        :disabled="needsInspection"
+        :read-only="!authority.mutable"
+        @changed="changed"
+      />
+      <ProjectRolePanel
+        v-if="authority.platformReview && !authority.owner"
+        :checked="governance"
+        :owner="false"
+        :disabled="needsInspection"
+        intervention
+        @changed="changed"
+      />
+      <ProjectOwnerInterventionPanel
+        v-if="authority.platformReview"
+        :checked="governance"
+        :disabled="needsInspection"
+        @changed="changed"
+      />
+      <ProjectSettingsPanel
+        v-if="authority.owner"
+        :checked="governance"
+        :disabled="needsInspection"
+        @changed="changed"
+      />
+      <ProjectSettingsPanel
+        v-if="authority.platformReview && !authority.owner"
+        :checked="governance"
+        :disabled="needsInspection"
+        intervention
+        @changed="changed"
+      />
+      <ProjectPlatformSettingsPanel
+        v-if="authority.platformReview"
+        :project-id="projectId"
+        :disabled="needsInspection"
+        @changed="changed"
+      />
+      <ProjectDeletionPanel
+        v-if="authority.owner || authority.platformReview"
+        :project-id="projectId"
+        :owner="authority.owner"
+        :platform-review="authority.platformReview"
+        :disabled="needsInspection"
+        @changed="changed"
+      />
       <ProjectHistoryPanel :project-id="projectId" :general-audit="authority.owner || authority.platformReview" />
       <p v-if="needsInspection" role="status">成员／邀请已提交，旧治理检查不再用于新命令。请重新检查所选项目后继续；原回执不是当前详情。</p>
     </div>
-    <p v-if="busy" role="status">正在核验当前项目，请等待。</p><p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="busy" role="status">正在核验当前项目，请等待。</p>
+    <p v-if="error" role="alert">{{ error }}</p>
   </section>
 </template>

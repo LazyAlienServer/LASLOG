@@ -8,11 +8,11 @@ status: accepted
 
 ## 背景
 
-既有 LASLOG 缺少统一的人员身份初始化、社区人员查询与一致的资料披露契约：
+在引入人员目录之前，旧实现存在以下问题。这些例子不是现行 API：
 
 1. LASLOG 后端仅持有不可变 `principalId` UUID、可空且可重名的 `displayName` 及独立 `profile_contacts(qq)`，缺少必要、人类可读且唯一的站内身份标识；多处界面与选人流程直接暴露或要求输入 `principalId`，或以 `LASSSO` 的认证登录名（`/api/auth/session` 的 `user.username`）代替社区身份。
 2. 成员联络 QQ 既在 `POST /api/v1/invitations/redeem` 成员邀请兑换时采集，又在 `/api/v1/me/profile/contact` 补填，若再分散设置 `@handle` 与昵称，将形成多次碎片化填写；且 QQ 按仅管理员可见的高敏信息处理，与熟人社区成员内部联络需求不符。
-3. 现行 V71 `GET /api/v1/profiles/{principalId}` 与 `/api/v1/profiles/{principalId}/avatar` 允许任意已入站访客仅凭知晓 `principalId` 探测存在性并下载任意主体头像，而 `WorkAttributionService` 等业务接口又已向授权访客返回 `displayName`，存在权限边界割裂与凭 ID 越权读头像风险。
+3. 当时的 `GET /api/v1/profiles/{principalId}` 与 `/api/v1/profiles/{principalId}/avatar` 允许任意已入站访客仅凭知晓 `principalId` 探测存在性并下载任意主体头像，而 `WorkAttributionService` 等业务接口又已向授权访客返回 `displayName`，存在权限边界割裂与凭 ID 越权读头像风险。
 4. 资料、头像与 `memberContact` 读取路径逐目标同步查询 SSO `service-access`，头像下载共享硬编码全进程 `Semaphore(8)` 且未区分缩略图与预算预留，后台对账 `ReconciliationMapper` 仅过滤 `NOT p.terminal` 导致已确认终态删除主体持续占用 `maxKnown` 容量。
 
 ## 决定
@@ -36,7 +36,7 @@ status: accepted
    - 保留 **Discoverability（可发现性）**、**Visibility（资料可见性）** 与 **Eligibility（业务资格）** 三个逻辑维度指导接口审查与权限判定，但不为此拆建三套独立服务或复杂的通用策略引擎；四类查询场景的字段差异仅体现查询目的与投影不同，不建设四套独立人员资料体系。
 
 3. **资料披露、QQ 成员可见与访客／`principalId` 权限收紧**
-   - **本地状态核验目标**：社区目录、单人详细资料、头像／缩略图、业务人员摘要与治理联络查阅均移除目标主体实时 SSO `service-access` 查询，改为基于 LASLOG 本地状态核验；SSO `ACCOUNT_FROZEN` 与 `DELETION_PENDING` 不直接导致社区资料、联络信息或业务记录消失。调用者自身认证、入站、权限、暂停、未初始化或 60 秒 SSO 观察不可用错误一律在查目标前按真实状态码（401／403／503）返回，仅将目标缺失、跨 issuer、已暂停、待初始化或终态抑制等状态按入口规则折叠或拒绝。
+   - **本地状态核验目标**：社区目录、单人详细资料、头像／缩略图、业务人员摘要与治理联络查阅均移除目标主体实时 SSO `service-access` 查询，改为基于 LASLOG 本地状态核验；SSO `ACCOUNT_FROZEN` 与 `DELETION_PENDING` 不直接导致社区资料、联络信息或业务记录消失。调用者自身认证、入站、权限、暂停、未初始化或[该操作所需的当前 SSO 资格](../web-security/independent-browser-session-contract.md#状态撤销与权限)不可用错误一律在查目标前按真实状态码（401／403／503）返回，仅将目标缺失、跨 issuer、已暂停、待初始化或终态抑制等状态按入口规则折叠或拒绝。
    - **本地平台管理员标签**：允许在社区目录与成员视角的个人详细资料中向合资格正式成员展示本地有效任命的平台管理员身份标签（仅反映 `platform_administrators.active && member && !suspended && !profile_is_suppressed`，排除 `Recovery Administrator`、服务器管理员与项目管理员）；不代表实时可用权限，不公开 `issuer`、`subject`、`usable`、任免记录或审计。
    - **QQ 调整为社区内部成员可见联络资料**：已初始化的合资格正式成员查看本地正常、已初始化的正式成员个人详细资料时可直接读取 QQ，**不再要求近期密码验证、查阅理由或专门治理审计**；社区目录、业务摘要及访客（含降级成员）的普通资料不披露 QQ。保留仅面向成员目标的特殊治理查阅（如已暂停或待初始化但已登记号码的成员），继续要求 `platform.membership.manage`、发起登录内近期密码、单行非空理由、明确确认与 `MEMBER_CONTACT_READ` 最小审计；不扩大到访客。
    - **严禁将「知道 `principalId`」等同于取得访问授权**：通过 `principalId` 或 `@handle` 直接读取他人详细资料及直接读取他人社区头像均归属社区人员查询，仅向已初始化的合资格正式成员开放；访客调用社区目录、按 `@handle` 查人或凭 `principalId` 直接读取他人资料／头像一律返回 `403 ACCESS_DENIED`（本人仍通过 `/api/v1/me/profile` 与 `/api/v1/me/profile/avatar` 读取自身资料）。

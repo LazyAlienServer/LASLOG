@@ -25,7 +25,7 @@ corepack yarn test:browser --config tests/playwright.static.config.ts --workers=
 
 | 要验证什么 | 入口与依赖 |
 | --- | --- |
-| 生成页面上的会话、项目、Minecraft 确认和活动 | 上述静态配置与 CI 一致。仅启动静态服务器，测试拦截 API，未拦截的业务请求不会转发给真实后端。 |
+| 生成页面上的入站、人员、资料、服务器、会话、项目、Minecraft 确认和活动 | 上述静态配置与 CI 一致。仅启动静态服务器，测试拦截 API，未拦截的业务请求不会转发给真实后端。 |
 | 常规开发和代理场景 | `yarn test:browser` 使用默认配置，需隔离端口 13000、18090 和 18091。 |
 | 只测 Minecraft 确认 | `yarn test:browser --config playwright.minecraft.config.ts --workers=1` 使用 18091，不能和默认配置并行。 |
 | 验证真实业务 HTTP、数据库和网关 | 后端 `verifyGatewayBrowserNativeFlow` 需要配套的隔离 HTTPS 边缘、提供者和 PostgreSQL，不拦截业务响应。 |
@@ -33,10 +33,10 @@ corepack yarn test:browser --config tests/playwright.static.config.ts --workers=
 ## 路由与浏览器状态
 
 - `/`：公开概览和当前会话。
-- `/login`：检查会话；仅在明确判定为匿名后，才顶层导航至 `/api/auth/login?returnTo=...`。
+- `/login`：检查会话；明确为匿名后，由用户发起顶层登录导航。页面默认勾选「在此浏览器保持登录」，勾选时发送 `persist=true`，不延长服务端的绝对期限。
 - `/workspace`：本人的摘要和任务链接；匿名用户转到登录页，检查失败时阻止继续并显示重试入口。身份不等同于成员资格或权限。
 - `/me/profile`、`/me/access`、`/me/security`：个人资料、本人访问权限说明，以及会话、密码和退出操作。
-- `/profiles/<UUID>`：在会话内私下展示已知目标的资料；持有链接不代表拥有权限。
+- `/people`：已完成初始化的正式成员可搜索社区成员和访客。`/profiles/<UUID>` 和 `/profiles/@<handle>` 打开同一类受保护的详情；页面参数 `principalId` 可以是本地主体 UUID 或当前 `@handle`。访客不能通过详情链接直接读取他人资料或头像。
 - `/onboarding`、`/notifications`、`/setup`：接受邀请、查看本人收件箱及偏好，以及经主机确认的设置和恢复。
 - `/projects`、`/me/projects`、`/manage/projects`：浏览与创建项目、处理本人邀请、管理有权限的项目。
 - `/activity`：查看 Minecraft 在线人数、本人观测时长和有权查看的排行。
@@ -60,6 +60,11 @@ Nitro 的 `devProxy` 会去掉挂载前缀。`config/proxy.ts` 在上游基址�
 
 普通页面及边缘采用 `strict-origin-when-cross-origin`，以保留同源顶层表单的 `Origin`。`/minecraft-confirm` 使用 `no-referrer` 并清除片段中的凭据。无扩展名的动态路由可回退至 SPA；缺失的静态资源仍返回 404。登录和密码流程的返回地址只允许符合前后端规则的站内页面，不带查询字符串或片段，也不继续执行原命令。
 
-[个人资料契约](../specs/zh-CN/platform/profile-contract.md)要求文字、图片与 QQ 分开编辑，编辑状态留在组件内存中并共用同一强 ETag。查看其他主体的资料时始终不披露 QQ；访客视图还隐藏文字。显式查询联系方式需要契约规定的成员权限、理由、确认，以及发起操作的登录会话近期完成的密码验证。不要将联系方式或质询写入浏览器存储。从密码流程返回或发生版本冲突时，不重放命令；必须重新读取并显式确认后再提交。
+## 入站、资料与权限
+
+- [检查和兑换邀请](../specs/zh-CN/platform/entry-invitation-contract.md)不提交 `qq`，包括 `null`。`entry-state` 分别返回关系与初始化状态。待初始化时去 `/me/profile` 补齐缺项；`PENDING` 表示附带权益尚未生效，读取本人回执不会激活权益。
+- [本人资料](../specs/zh-CN/platform/profile-contract.md)首次设置 `handle`、补齐 QQ 用 `PUT /api/v1/me/profile/initialization`。已设置的 handle、文字、已有联系方式和头像分开编辑，共用同一强 ETag。版本冲突时保留本地草稿，重新读取后重新确认；不自动重放。
+- 已初始化的合资格正式成员能在正常、已初始化正式成员的详情看到 QQ。目录、业务摘要和访客详情不返回 QQ。管理员特殊查阅是另一项操作，须具备对应权限、发起登录内近期密码、理由和确认，并记录审计。不要把资料、QQ、凭据或质询写入浏览器持久存储或日志。
+- 项目命令和表单草稿归发起操作的组件所有。切换服务器分区不丢弃配置草稿；明确重读服务器详情时重新装载保存值。对失效请求丢弃迟到结果，结果未知时先查询原回执，只有用户明确确认后才能按约定原样重试。见[开发指南](../docs/zh-CN/development/README.md)。
 
 在 Windows 上，静态生成可能出现来自上游 Nitro 的文件 URL 缓存驱动警告；应检查实际生成的页面，不能把警告本身视为成功或失败的依据。不得改用 Nitro 运行时来替代已审查的静态边缘配置。

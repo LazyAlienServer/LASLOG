@@ -1,14 +1,25 @@
 <script setup lang="ts">
-import { activityDateTime, activityMean, activityNumber, activityShortTime, activityStatuses } from '~/utils/activity-display'
+import {
+  activityDateTime,
+  activityMean,
+  activityNumber,
+  activityShortTime,
+  activityStatuses,
+} from '~/utils/activity-display'
 import type { ActivityPoint } from '~/utils/minecraft-activity'
 
-const props = defineProps<{ points: readonly ActivityPoint[], daily: boolean }>()
+const props = defineProps<{ points: readonly ActivityPoint[]; daily: boolean }>()
 const id = useId()
 const tableOpen = ref(false)
 const tablePage = ref(0)
 const rowsPerPage = 24
 const rows = computed(() => props.points.slice(tablePage.value * rowsPerPage, (tablePage.value + 1) * rowsPerPage))
-watch(() => props.points, () => { tablePage.value = 0 })
+watch(
+  () => props.points,
+  () => {
+    tablePage.value = 0
+  },
+)
 
 const chart = computed(() => {
   let complete = 0
@@ -36,8 +47,8 @@ const chart = computed(() => {
         continuing = false
         continue
       }
-      const x = span ? (Date.parse(point.at) - startTime) / span * 1000 : 500
-      const y = 100 - value / (step * 3) * 100
+      const x = span ? ((Date.parse(point.at) - startTime) / span) * 1000 : 500
+      const y = 100 - (value / (step * 3)) * 100
       path += `${continuing ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`
       const next = props.points[index + 1]
       if (!continuing && (!next || next.status !== 'COMPLETE' || next[key] === null)) path += 'h0.01'
@@ -45,14 +56,22 @@ const chart = computed(() => {
     }
     return path
   }
-  return { mean: seriesPath('count'), peak: seriesPath('peak'), ticks: [3, 2, 1, 0].map(value => value * step), complete, expected, gapCount }
+  return {
+    mean: seriesPath('count'),
+    peak: seriesPath('peak'),
+    ticks: [3, 2, 1, 0].map(value => value * step),
+    complete,
+    expected,
+    gapCount,
+  }
 })
 const timeLabels = computed(() => {
   const first = props.points[0]
   const last = props.points.length > 1 ? props.points[props.points.length - 1] : undefined
-  const mid = first && last && props.points.length > 2
-    ? new Date((Date.parse(first.at) + Date.parse(last.at)) / 2).toISOString()
-    : undefined
+  const mid =
+    first && last && props.points.length > 2
+      ? new Date((Date.parse(first.at) + Date.parse(last.at)) / 2).toISOString()
+      : undefined
   return { first: first?.at, middle: mid, last: last?.at }
 })
 </script>
@@ -71,26 +90,55 @@ const timeLabels = computed(() => {
         </figcaption>
         <template v-if="chart.mean || chart.peak">
           <ul class="history-legend">
-            <li v-if="chart.mean && chart.mean === chart.peak"><span aria-hidden="true" class="legend-line" />采样平均人数与峰值重合</li>
+            <li v-if="chart.mean && chart.mean === chart.peak">
+              <span aria-hidden="true" class="legend-line" />采样平均人数与峰值重合</li>
             <template v-else>
-              <li v-if="chart.mean"><span aria-hidden="true" class="legend-line" />采样平均人数</li>
-              <li v-if="chart.peak"><span aria-hidden="true" class="legend-line peak" />采样峰值</li>
+              <li v-if="chart.mean">
+                <span aria-hidden="true" class="legend-line" />采样平均人数</li>
+              <li v-if="chart.peak">
+                <span aria-hidden="true" class="legend-line peak" />采样峰值</li>
             </template>
           </ul>
           <div class="history-plot">
             <span class="axis-unit" aria-hidden="true">人</span>
-            <div class="axis-numbers" aria-hidden="true"><span v-for="tick in chart.ticks" :key="tick">{{ activityNumber(tick) }}</span></div>
-            <svg :aria-labelledby="`${id}-chart-title ${id}-chart-desc`" role="img" viewBox="0 -2 1000 104" preserveAspectRatio="none">
+            <div class="axis-numbers" aria-hidden="true">
+              <span v-for="tick in chart.ticks" :key="tick">{{ activityNumber(tick) }}</span>
+            </div>
+            <svg
+              :aria-labelledby="`${id}-chart-title ${id}-chart-desc`"
+              role="img"
+              viewBox="0 -2 1000 104"
+              preserveAspectRatio="none"
+            >
               <title :id="`${id}-chart-title`">历史在线人数折线图</title>
               <desc :id="`${id}-chart-desc`">{{ chart.mean && chart.mean === chart.peak ? '采样平均人数与峰值重合。' : '实线是采样平均人数，虚线是采样峰值。' }}缺少完整观测时断开。下方可按时段查看采样明细。</desc>
-              <path class="plot-grid" d="M0 0H1000M0 33.333H1000M0 66.667H1000M0 100H1000" vector-effect="non-scaling-stroke" />
-              <path v-if="chart.peak && chart.peak !== chart.mean" class="plot-series peak" :d="chart.peak" vector-effect="non-scaling-stroke" />
+              <path
+                class="plot-grid"
+                d="M0 0H1000M0 33.333H1000M0 66.667H1000M0 100H1000"
+                vector-effect="non-scaling-stroke"
+              />
+              <path
+                v-if="chart.peak && chart.peak !== chart.mean"
+                class="plot-series peak"
+                :d="chart.peak"
+                vector-effect="non-scaling-stroke"
+              />
               <path v-if="chart.mean" class="plot-series" :d="chart.mean" vector-effect="non-scaling-stroke" />
             </svg>
             <div aria-hidden="true" class="axis-times" :class="{ 'single-time': !timeLabels.last }">
-              <time v-if="timeLabels.first" :datetime="timeLabels.first">{{ activityShortTime(timeLabels.first, !daily) }}</time>
-              <time v-if="timeLabels.middle" class="axis-middle" :datetime="timeLabels.middle">{{ activityShortTime(timeLabels.middle, !daily) }}</time>
-              <time v-if="timeLabels.last" :datetime="timeLabels.last">{{ activityShortTime(timeLabels.last, !daily) }}</time>
+              <time
+                v-if="timeLabels.first"
+                :datetime="timeLabels.first"
+              >{{ activityShortTime(timeLabels.first, !daily) }}</time>
+              <time
+                v-if="timeLabels.middle"
+                class="axis-middle"
+                :datetime="timeLabels.middle"
+              >{{ activityShortTime(timeLabels.middle, !daily) }}</time>
+              <time
+                v-if="timeLabels.last"
+                :datetime="timeLabels.last"
+              >{{ activityShortTime(timeLabels.last, !daily) }}</time>
             </div>
           </div>
         </template>
@@ -103,11 +151,19 @@ const timeLabels = computed(() => {
             <table>
               <caption>在线历史采样明细（上海时间）</caption>
               <thead>
-                <tr><th scope="col">时段起点</th><th scope="col">观测状态</th><th scope="col">平均／已观测人数</th><th scope="col">采样峰值</th><th scope="col">完整／预期采样</th></tr>
+                <tr>
+                  <th scope="col">时段起点</th>
+                  <th scope="col">观测状态</th>
+                  <th scope="col">平均／已观测人数</th>
+                  <th scope="col">采样峰值</th>
+                  <th scope="col">完整／预期采样</th>
+                </tr>
               </thead>
               <tbody>
                 <tr v-for="point in rows" :key="point.at">
-                  <th scope="row"><time :datetime="point.at">{{ activityDateTime(point.at) }}</time></th>
+                  <th scope="row">
+                    <time :datetime="point.at">{{ activityDateTime(point.at) }}</time>
+                  </th>
                   <td>{{ activityStatuses[point.status] }}</td>
                   <td>{{ point.count === null ? '未知' : point.completeSamples ? activityMean(point.count) : `${activityNumber(point.count)}（已观测）` }}</td>
                   <td>{{ point.peak !== null ? activityNumber(point.peak) : '未知' }}</td>
@@ -117,9 +173,22 @@ const timeLabels = computed(() => {
             </table>
           </div>
           <div v-if="points.length > rowsPerPage" class="actions">
-            <button class="button secondary" type="button" :disabled="tablePage === 0" @click="tablePage--">上一页采样</button>
-            <button class="button secondary" type="button" :disabled="(tablePage + 1) * rowsPerPage >= points.length" @click="tablePage++">下一页采样</button>
-            <p class="activity-note" role="status">明细第 {{ tablePage + 1 }} / {{ Math.ceil(points.length / rowsPerPage) }} 页</p>
+            <button
+              class="button secondary"
+              type="button"
+              :disabled="tablePage === 0"
+              @click="tablePage--"
+            >上一页采样</button>
+            <button
+              class="button secondary"
+              type="button"
+              :disabled="(tablePage + 1) * rowsPerPage >= points.length"
+              @click="tablePage++"
+            >下一页采样</button>
+            <p
+              class="activity-note"
+              role="status"
+            >明细第 {{ tablePage + 1 }} / {{ Math.ceil(points.length / rowsPerPage) }} 页</p>
           </div>
         </template>
       </details>

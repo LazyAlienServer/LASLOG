@@ -1,8 +1,17 @@
-# 配置和运行 LASLOG 后端
+# 部署与运行 LASLOG 后端
 
 [后端模块](../../../back-end/laslog-server/README.md) · [监控和告警](monitoring.md) · [备份和恢复](recovery.md)
 
 **适用人员：** 已授权的运维或接入维护者。**开始前：** 明确确切源检出、固定依赖与制品、获准目标、独立台账／WAL 证据、密钥保管和各方负责人。不要使用他人运行服务或既有私有配置。按真实环境制定部署拓扑、TLS、阈值、容量和值班办法。
+
+## 启动前先确定场景
+
+| 场景 | 先做什么 | 常见误判 |
+| --- | --- | --- |
+| 首次建站 | 准备独立删除台账和业务库，登记 C2 接入，再按[主机确认流程](#首位管理员与受限恢复)建立首位管理员 | SSO 管理员自动成为 LASLOG 管理员 |
+| 版本升级 | 核对[制品及迁移历史](independent-browser-sessions.md#1-核对制品和数据库)，停止旧写入者，同批切换网页与应用 | 相同版本号等于相同制品或数据库历史 |
+| 数据恢复 | 先隔离流量，按[配对备份与恢复](recovery.md#核对配对备份并恢复)核实抑制重放、撤销进度和头像数据 | 恢复旧库或换回旧 JAR 就能安全回退 |
+| 开启统计 | 先验证网关、插件、准入和页面，按下文单独开启 | 安装插件或完成迁移即开始采集 |
 
 ## 配置应用
 
@@ -15,12 +24,22 @@
 
 **失败时：** 配置、身份有误或无法分清信任边界时停住。不要替换成旧环境、关闭就绪检查或扩大应用台账权限。
 
+## 首位管理员与受限恢复
+
+在 `/setup` 操作前，先区分三种情况：
+
+- **从未初始化且没有管理员记录**：用独立的非 Web 主机工具签发 `BOOTSTRAP`。操作者在原浏览器登录内完成近期密码验证并明确绑定，主机侧核对绑定的主体并完成确认，最后回到同一登录明确激活。全程共用原 10 分钟期限，页面、绑定或主机确认本身都不授权。激活后刷新入站状态，在 `/me/profile` 补齐资料再做普通治理。
+- **已初始化且确认没有可用管理员**：不能再用 `BOOTSTRAP`。按[受限恢复契约](../../../specs/zh-CN/platform/host-recovery-contract.md)使用 `RECOVERY`。激活只给原登录一小时的受限操作窗口，不直接任命管理员。每项操作还要准备、主机确认、浏览器明确执行。
+- **管理员仅缺少资料，或无法确认账号状态**：缺资料时先自助补齐；状态未知时先恢复资格核验。两者都不能作为「无可用管理员」的证据。
+
+主机和浏览器分别使用受保护的配置。领取凭据只交付一次，不放进 URL、命令行或日志。主机和系统日志的证据要求见[主机确认契约](../../../specs/zh-CN/platform/host-recovery-contract.md)。数据库回档另按[备份恢复流程](recovery.md)处理。
+
 ## 隔离浏览器和 SSO 设置
 
 1. 从 SSO 所属方取得批准的专用 FIRST_PARTY 注册。使用 code/PKCE S256、`openid profile`、LASLOG 资源受众和服务端 `client_secret_basic`；源码外保管密钥、会话托管密钥及证书。真实 issuer、用户、服务器和可测试操作另行授权。
 2. 登记实际 HTTPS 来源的 `/login/oauth2/code/las-sso` 与 `/logged-out`。将签名的 `/internal/oidc/backchannel-logout` 路由到已批准可达地址。在同一浏览器来源下操作，保留 OIDC 和 `/api/v1` 路径，不能走 SPA 兜底。裸前端开发来源不是安全 OIDC 入口。
 3. 即使仅用于本地联调，也要使用已登记、可通过 HTTPS 访问的 C2 OP。按 [BFF 模板](../../../back-end/laslog-server/config/bff.yml.example)提供受保护的外部配置；正式流输入须由登记方提供，不能用旧 OAuth 凭据充当机器凭据，也不能猜测 `epoch`。
-4. 可用仓内[本地 HTTPS 边缘工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[匿名工作台探测](../../../tools/gateway/check-local-workspace.mjs)仅适用于其固定回环地址上的获准实例，不能验证正式流或真人登录。初始业务管理员应走[宿主确认治理](../administration/platform-governance.md)，不能从 SSO 声明直接获得或靠植入用户。
+4. 可用仓内[本地 HTTPS 边缘工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[匿名工作台探测](../../../tools/gateway/check-local-workspace.mjs)仅适用于其固定回环地址上的获准实例，不能验证正式流或真人登录。初始业务管理员应走[主机确认流程](#首位管理员与受限恢复)，不能从 SSO 声明直接获得或靠植入用户。
 
 [旧配置生成器](../../../tools/gateway/prepare-local-sso.py)、[旧启动器](../../../tools/gateway/start-local-services.py)和[固定 HTTP OP 探测](../../../tools/gateway/check-local-sso.mjs)只兼容旧版回环 HTTP OP 与 C2 之前的 LASLOG，不能用于新版验收。前两个工具要求 `--legacy-op`，使用后端私有目录 `build/local-sso-legacy/`，仅供获准的隔离旧版复现。保留已有私有配置，不要把旧工具生成的文件复制给当前应用。
 

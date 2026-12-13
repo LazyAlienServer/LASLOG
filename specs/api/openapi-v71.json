@@ -231,7 +231,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L21"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L41"
       }
     },
     "/api/v1/admin/administrators/{id}/assignment": {
@@ -334,7 +334,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L53",
         "security": [
           {
             "SessionCookie": [],
@@ -424,7 +424,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L47"
       }
     },
     "/api/v1/admin/authorization/explain": {
@@ -510,7 +510,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java#L48",
         "security": [
           {
             "SessionCookie": [],
@@ -588,7 +588,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L22"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L33"
       },
       "post": {
         "operationId": "createManagedGateway",
@@ -680,7 +680,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L48",
         "security": [
           {
             "SessionCookie": [],
@@ -785,7 +785,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L38"
       }
     },
     "/api/v1/admin/gateways/{id}/credentials/rotate": {
@@ -896,7 +896,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L36",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L98",
         "security": [
           {
             "SessionCookie": [],
@@ -982,7 +982,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L31"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L69"
       }
     },
     "/api/v1/admin/gateways/{id}/endpoints/{name}/binding": {
@@ -1154,7 +1154,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L75",
         "security": [
           {
             "SessionCookie": [],
@@ -1240,7 +1240,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L48"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L162"
       }
     },
     "/api/v1/admin/gateways/{id}/revoke": {
@@ -1406,7 +1406,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L40",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L119",
         "security": [
           {
             "SessionCookie": [],
@@ -1578,7 +1578,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L44",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java#L140",
         "security": [
           {
             "SessionCookie": [],
@@ -1683,7 +1683,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L47",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L90",
         "security": [
           {
             "SessionCookie": [],
@@ -1770,7 +1770,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L73"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L103"
       }
     },
     "/api/v1/admin/invitations/{id}/revoke": {
@@ -1839,7 +1839,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L77",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L112",
         "security": [
           {
             "SessionCookie": [],
@@ -1867,7 +1867,7 @@
           "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L131"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L342"
       }
     },
     "/api/v1/admin/notifications/status": {
@@ -1931,7 +1931,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L31"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L79"
       }
     },
     "/api/v1/admin/platform-access/{id}": {
@@ -2091,7 +2091,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L34",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L83",
         "security": [
           {
             "SessionCookie": [],
@@ -2181,7 +2181,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L39"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L103"
       }
     },
     "/api/v1/admin/platform-access/{id}/impact": {
@@ -2274,7 +2274,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L30"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java#L73"
       }
     },
     "/api/v1/admin/people": {
@@ -2305,7 +2305,7 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L108"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L265"
       }
     },
     "/api/v1/admin/retention/status": {
@@ -2369,7 +2369,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/RetentionController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/RetentionController.java#L32"
       }
     },
     "/api/v1/admin/servers/{server}/cooldowns/targets/{principal}": {
@@ -2467,7 +2467,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L31"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L211"
       }
     },
     "/api/v1/admin/servers/{server}/cooldowns/targets/{principal}/end": {
@@ -2613,7 +2613,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L221",
         "security": [
           {
             "SessionCookie": [],
@@ -2773,7 +2773,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L52",
         "security": [
           {
             "SessionCookie": [],
@@ -2943,7 +2943,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L30",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L78",
         "security": [
           {
             "SessionCookie": [],
@@ -3030,7 +3030,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L36"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L115"
       }
     },
     "/api/v1/admin/visitor-assignments/{id}/revoke": {
@@ -3189,7 +3189,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L33",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L97",
         "security": [
           {
             "SessionCookie": [],
@@ -3276,7 +3276,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L22"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L40"
       }
     },
     "/api/v1/announcements": {
@@ -3419,7 +3419,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L54"
       },
       "post": {
         "tags": [
@@ -3529,7 +3529,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L69",
         "security": [
           {
             "SessionCookie": [],
@@ -3642,7 +3642,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L16",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L30",
         "description": "Get current announcement detail Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -3763,7 +3763,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L167",
         "security": [
           {
             "SessionCookie": [],
@@ -3891,7 +3891,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L29"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L315"
       }
     },
     "/api/v1/announcements/{id}/acknowledgements/self": {
@@ -3973,7 +3973,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L239",
         "description": "Get own acknowledgement of the current required revision Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -4053,7 +4053,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L17",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L41",
         "description": "Get current announcement management availability Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -4183,7 +4183,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L105",
         "security": [
           {
             "SessionCookie": [],
@@ -4276,7 +4276,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L48"
       },
       "delete": {
         "tags": [
@@ -4403,7 +4403,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L245",
         "security": [
           {
             "SessionCookie": [],
@@ -4538,7 +4538,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L279",
         "security": [
           {
             "SessionCookie": [],
@@ -4636,7 +4636,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L30",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L323",
         "description": "List current announcement attachment descriptors Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -4766,7 +4766,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L188",
         "security": [
           {
             "SessionCookie": [],
@@ -4836,7 +4836,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java#L31"
       }
     },
     "/api/v1/entry-state": {
@@ -4900,7 +4900,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L27"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L36"
       }
     },
     "/api/v1/host-claims/{id}": {
@@ -4981,7 +4981,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L29"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L55"
       }
     },
     "/api/v1/host-claims/{id}/activate": {
@@ -5078,7 +5078,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L61",
         "security": [
           {
             "SessionCookie": [],
@@ -5171,7 +5171,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L48",
         "security": [
           {
             "SessionCookie": [],
@@ -5271,7 +5271,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L44",
         "security": [
           {
             "SessionCookie": [],
@@ -5379,7 +5379,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L38",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L62",
         "security": [
           {
             "SessionCookie": [],
@@ -5470,7 +5470,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L227"
       }
     },
     "/api/v1/me/announcement-operations/by-key": {
@@ -5545,7 +5545,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L25"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L233"
       }
     },
     "/api/v1/me/authorization/explain": {
@@ -5631,7 +5631,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/authorization/AuthorizationController.java#L36",
         "security": [
           {
             "SessionCookie": [],
@@ -5735,7 +5735,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java#L36"
       }
     },
     "/api/v1/me/browser-sessions/{reference}/end": {
@@ -5842,7 +5842,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java#L54",
         "security": [
           {
             "SessionCookie": [],
@@ -5941,7 +5941,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java#L45"
       }
     },
     "/api/v1/me/minecraft/connection-end-operations/{operation}": {
@@ -6022,7 +6022,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java#L74"
       }
     },
     "/api/v1/me/minecraft/connection-end-operations/by-key": {
@@ -6099,7 +6099,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java#L25"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java#L68"
       }
     },
     "/api/v1/me/minecraft/connections": {
@@ -6192,7 +6192,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L32"
       }
     },
     "/api/v1/me/minecraft/connections/{connection}": {
@@ -6273,7 +6273,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L40"
       }
     },
     "/api/v1/me/minecraft/connections/{connection}/end": {
@@ -6431,7 +6431,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OwnConnectionEndController.java#L34",
         "security": [
           {
             "SessionCookie": [],
@@ -6517,7 +6517,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L96"
       }
     },
     "/api/v1/me/minecraft/legacy-route-operations/by-key": {
@@ -6595,7 +6595,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L25"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L90"
       }
     },
     "/api/v1/me/minecraft/offline-identities/{identity}": {
@@ -6676,7 +6676,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java#L34"
       }
     },
     "/api/v1/me/minecraft/offline-identities/{link}/release": {
@@ -6834,7 +6834,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java#L42",
         "security": [
           {
             "SessionCookie": [],
@@ -6921,7 +6921,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/OfflineIdentityReleaseController.java#L81"
       }
     },
     "/api/v1/me/minecraft/platform-connection-end-operations/{operation}": {
@@ -7004,7 +7004,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L27"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L105"
       }
     },
     "/api/v1/me/minecraft/platform-connection-end-operations/by-key": {
@@ -7083,7 +7083,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L99"
       }
     },
     "/api/v1/me/minecraft/premium-identities/{identity}": {
@@ -7164,7 +7164,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L34"
       }
     },
     "/api/v1/me/minecraft/premium-identities/{link}/release": {
@@ -7322,7 +7322,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L42",
         "security": [
           {
             "SessionCookie": [],
@@ -7409,7 +7409,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L27"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L82"
       }
     },
     "/api/v1/me/minecraft/premium-unlink-operations/by-key": {
@@ -7486,7 +7486,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java#L76"
       }
     },
     "/api/v1/me/invitation-redemptions/{id}": {
@@ -7503,7 +7503,7 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L81"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L119"
       }
     },
     "/api/v1/me/invitation-redemptions/{id}/server-consents": {
@@ -7524,7 +7524,7 @@
           "415": { "$ref": "#/components/responses/UnsupportedMediaType" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L85"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java#L127"
       }
     },
     "/api/v1/me/notification-preferences": {
@@ -7622,7 +7622,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L42"
       },
       "put": {
         "tags": [
@@ -7718,7 +7718,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L48",
         "security": [
           {
             "SessionCookie": [],
@@ -7792,7 +7792,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L21"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L34"
       }
     },
     "/api/v1/me/notifications/{id}/read": {
@@ -7869,7 +7869,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L33",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java#L87",
         "security": [
           {
             "SessionCookie": [],
@@ -7985,7 +7985,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L27"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L166"
       }
     },
     "/api/v1/me/playtime": {
@@ -8092,7 +8092,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L16"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L26"
       }
     },
     "/api/v1/me/poll-operations/by-key": {
@@ -8167,7 +8167,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L32"
       }
     },
     "/api/v1/me/profile": {
@@ -8265,7 +8265,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L41"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L84"
       },
       "put": {
         "tags": [
@@ -8365,7 +8365,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L43",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L90",
         "security": [
           {
             "SessionCookie": [],
@@ -8384,7 +8384,7 @@
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" } },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L60"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L135"
       },
       "put": {
         "operationId": "replaceOwnProfileAvatar",
@@ -8404,7 +8404,7 @@
           "428": { "$ref": "#/components/responses/PreconditionRequired" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L70"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L169"
       },
       "delete": {
         "operationId": "clearOwnProfileAvatar",
@@ -8423,7 +8423,7 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L87"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L210"
       }
     },
     "/api/v1/me/profile/contact": {
@@ -8444,7 +8444,7 @@
           "428": { "$ref": "#/components/responses/PreconditionRequired" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L52"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L118"
       }
     },
     "/api/v1/me/profile/handle": {
@@ -8465,7 +8465,7 @@
           "428": { "$ref": "#/components/responses/PreconditionRequired" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L31"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L51"
       }
     },
     "/api/v1/me/profile/initialization": {
@@ -8486,7 +8486,7 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L28"
       }
     },
     "/api/v1/me/profile/thumbnail": {
@@ -8501,7 +8501,7 @@
           "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L65"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L152"
       }
     },
     "/api/v1/me/project-creation": {
@@ -8569,7 +8569,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L22"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L57"
       }
     },
     "/api/v1/me/project-invitations": {
@@ -8665,7 +8665,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L35"
       }
     },
     "/api/v1/me/project-invitations/{invitation}": {
@@ -8747,7 +8747,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L51"
       }
     },
     "/api/v1/me/project-invitations/{invitation}/response": {
@@ -8962,7 +8962,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L84",
         "security": [
           {
             "SessionCookie": [],
@@ -9050,7 +9050,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L30"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L219"
       }
     },
     "/api/v1/me/project-operations/by-key": {
@@ -9126,7 +9126,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L29"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L212"
       }
     },
     "/api/v1/me/visitor-assignments": {
@@ -9194,7 +9194,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L46"
       }
     },
     "/api/v1/me/visitor-assignments/{id}/execution": {
@@ -9275,7 +9275,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L37"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L122"
       }
     },
     "/api/v1/me/work-attribution-requests": {
@@ -9402,7 +9402,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L190"
       }
     },
     "/api/v1/me/work-attributions": {
@@ -9534,7 +9534,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L202"
       }
     },
     "/api/v1/me/work-operations/{operation}": {
@@ -9614,7 +9614,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L25"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L236"
       }
     },
     "/api/v1/me/work-operations/by-key": {
@@ -9689,7 +9689,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L230"
       }
     },
     "/api/v1/minecraft/activity/history": {
@@ -9857,7 +9857,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/MinecraftBrowserController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/MinecraftBrowserController.java#L39",
         "security": [
           {
             "SessionCookie": [],
@@ -9969,7 +9969,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/MinecraftBrowserController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/MinecraftBrowserController.java#L32",
         "security": [
           {
             "SessionCookie": [],
@@ -10118,7 +10118,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L69",
         "security": [
           {
             "SessionCookie": [],
@@ -10253,7 +10253,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L105",
         "security": [
           {
             "SessionCookie": [],
@@ -10388,7 +10388,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L245",
         "security": [
           {
             "SessionCookie": [],
@@ -10523,7 +10523,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L279",
         "security": [
           {
             "SessionCookie": [],
@@ -10658,7 +10658,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java#L188",
         "security": [
           {
             "SessionCookie": [],
@@ -10778,7 +10778,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java#L16",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java#L52",
         "security": [
           {
             "SessionCookie": [],
@@ -10887,7 +10887,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L37"
       }
     },
     "/api/v1/platform/gateways/{gateway}/minecraft/connections/{connection}": {
@@ -10980,7 +10980,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L21"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L47"
       }
     },
     "/api/v1/platform/gateways/{gateway}/minecraft/connections/{connection}/end": {
@@ -11150,7 +11150,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PlatformConnectionController.java#L60",
         "security": [
           {
             "SessionCookie": [],
@@ -11256,7 +11256,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java#L9",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java#L61",
         "security": [
           {
             "SessionCookie": [],
@@ -11343,7 +11343,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L32"
       }
     },
     "/api/v1/platform/minecraft/legacy-routes/{name}/commands": {
@@ -11446,7 +11446,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/LegacyRouteController.java#L39",
         "security": [
           {
             "SessionCookie": [],
@@ -11546,7 +11546,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L38",
         "security": [
           {
             "SessionCookie": [],
@@ -11663,7 +11663,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L66",
         "security": [
           {
             "SessionCookie": [],
@@ -11780,7 +11780,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L172",
         "security": [
           {
             "SessionCookie": [],
@@ -11895,7 +11895,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L194",
         "security": [
           {
             "SessionCookie": [],
@@ -12020,7 +12020,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java#L89",
         "security": [
           {
             "SessionCookie": [],
@@ -12181,7 +12181,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java#L15",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java#L29",
         "security": [
           {
             "SessionCookie": [],
@@ -12305,7 +12305,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L63"
       },
       "put": {
         "tags": [
@@ -12551,7 +12551,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L194",
         "security": [
           {
             "SessionCookie": [],
@@ -12677,7 +12677,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L16",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L56",
         "security": [
           {
             "SessionCookie": [],
@@ -12875,7 +12875,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L135",
         "security": [
           {
             "SessionCookie": [],
@@ -13071,7 +13071,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L144",
         "security": [
           {
             "SessionCookie": [],
@@ -13279,7 +13279,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L127",
         "security": [
           {
             "SessionCookie": [],
@@ -13496,7 +13496,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L149",
         "security": [
           {
             "SessionCookie": [],
@@ -13693,7 +13693,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L173",
         "security": [
           {
             "SessionCookie": [],
@@ -13904,7 +13904,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L102",
         "security": [
           {
             "SessionCookie": [],
@@ -14094,7 +14094,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L279",
         "security": [
           {
             "SessionCookie": [],
@@ -14284,7 +14284,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L91",
         "security": [
           {
             "SessionCookie": [],
@@ -14480,7 +14480,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L112",
         "security": [
           {
             "SessionCookie": [],
@@ -14674,7 +14674,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java#L33",
         "security": [
           {
             "SessionCookie": [],
@@ -14880,7 +14880,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java#L62",
         "security": [
           {
             "SessionCookie": [],
@@ -15083,7 +15083,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMemberInterventionController.java#L96",
         "security": [
           {
             "SessionCookie": [],
@@ -15277,7 +15277,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L181",
         "security": [
           {
             "SessionCookie": [],
@@ -15483,7 +15483,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L151",
         "security": [
           {
             "SessionCookie": [],
@@ -15691,7 +15691,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L80",
         "security": [
           {
             "SessionCookie": [],
@@ -15881,7 +15881,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L33",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L300",
         "security": [
           {
             "SessionCookie": [],
@@ -16093,7 +16093,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L127",
         "security": [
           {
             "SessionCookie": [],
@@ -16314,7 +16314,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L149",
         "security": [
           {
             "SessionCookie": [],
@@ -16511,7 +16511,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L173",
         "security": [
           {
             "SessionCookie": [],
@@ -16727,7 +16727,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L40",
         "security": [
           {
             "SessionCookie": [],
@@ -16952,7 +16952,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L59",
         "security": [
           {
             "SessionCookie": [],
@@ -17149,7 +17149,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java#L80",
         "security": [
           {
             "SessionCookie": [],
@@ -17352,7 +17352,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L30",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L217",
         "security": [
           {
             "SessionCookie": [],
@@ -17550,7 +17550,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L248",
         "security": [
           {
             "SessionCookie": [],
@@ -17674,7 +17674,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L21"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L49"
       },
       "put": {
         "tags": [
@@ -17935,7 +17935,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L163",
         "security": [
           {
             "SessionCookie": [],
@@ -18023,7 +18023,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L43"
       }
     },
     "/api/v1/platform/works/{w}/deletion-requests/{r}/hold": {
@@ -18160,7 +18160,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L110",
         "security": [
           {
             "SessionCookie": [],
@@ -18295,7 +18295,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L68",
         "security": [
           {
             "SessionCookie": [],
@@ -18438,7 +18438,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L134",
         "security": [
           {
             "SessionCookie": [],
@@ -18581,7 +18581,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L162",
         "security": [
           {
             "SessionCookie": [],
@@ -18734,7 +18734,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L116",
         "security": [
           {
             "SessionCookie": [],
@@ -18869,7 +18869,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L15",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L46",
         "security": [
           {
             "SessionCookie": [],
@@ -19012,7 +19012,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L17",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L80",
         "security": [
           {
             "SessionCookie": [],
@@ -19147,7 +19147,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L14",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L23",
         "security": [
           {
             "SessionCookie": [],
@@ -19300,7 +19300,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L102",
         "security": [
           {
             "SessionCookie": [],
@@ -19443,7 +19443,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L139",
         "security": [
           {
             "SessionCookie": [],
@@ -19578,7 +19578,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L146",
         "security": [
           {
             "SessionCookie": [],
@@ -19713,7 +19713,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L174",
         "security": [
           {
             "SessionCookie": [],
@@ -19848,7 +19848,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L202",
         "security": [
           {
             "SessionCookie": [],
@@ -19881,7 +19881,7 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L96"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L228"
       }
     },
     "/api/v1/polls": {
@@ -20024,7 +20024,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L25"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L145"
       },
       "post": {
         "tags": [
@@ -20134,7 +20134,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L38",
         "security": [
           {
             "SessionCookie": [],
@@ -20248,7 +20248,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L50"
       }
     },
     "/api/v1/polls/{id}/authority": {
@@ -20327,7 +20327,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L60",
         "description": "Get current poll management and intervention availability Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -20448,7 +20448,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L111",
         "security": [
           {
             "SessionCookie": [],
@@ -20575,7 +20575,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L160"
       }
     },
     "/api/v1/polls/{pollId}/ballots/named/people/{principalId}/avatar": {
@@ -20673,7 +20673,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L133",
         "description": "Get the caller’s current retained ballot Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -20803,7 +20803,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L66",
         "security": [
           {
             "SessionCookie": [],
@@ -20920,7 +20920,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L172",
         "security": [
           {
             "SessionCookie": [],
@@ -21035,7 +21035,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L194",
         "security": [
           {
             "SessionCookie": [],
@@ -21123,7 +21123,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java#L12",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java#L22",
         "description": "List current poll attachment descriptors Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -21243,7 +21243,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java#L89",
         "security": [
           {
             "SessionCookie": [],
@@ -21329,7 +21329,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java#L139"
       }
     },
     "/api/v1/profiles/{principalId}/avatar": {
@@ -21343,7 +21343,7 @@
           "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" } },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L121"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L300"
       }
     },
     "/api/v1/profiles/{principalId}/thumbnail": {
@@ -21359,7 +21359,7 @@
           "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L126"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L321"
       }
     },
     "/api/v1/profiles/{selector}": {
@@ -21383,7 +21383,7 @@
           "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-required-properties": ["laslog.bff.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L104"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java#L253"
       }
     },
     "/api/v1/projects": {
@@ -21494,7 +21494,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L31"
       },
       "post": {
         "tags": [
@@ -21648,7 +21648,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L32",
         "security": [
           {
             "SessionCookie": [],
@@ -21772,7 +21772,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L48"
       }
     },
     "/api/v1/projects/{project}/administrator-assignments": {
@@ -21880,7 +21880,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L29"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L177"
       },
       "post": {
         "tags": [
@@ -22063,7 +22063,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L211",
         "security": [
           {
             "SessionCookie": [],
@@ -22196,7 +22196,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L30"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L194"
       },
       "put": {
         "tags": [
@@ -22388,7 +22388,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L232",
         "security": [
           {
             "SessionCookie": [],
@@ -22568,7 +22568,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L33",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L255",
         "security": [
           {
             "SessionCookie": [],
@@ -22692,7 +22692,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L27"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L145"
       },
       "put": {
         "tags": [
@@ -22878,7 +22878,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L153",
         "security": [
           {
             "SessionCookie": [],
@@ -23051,7 +23051,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L125",
         "security": [
           {
             "SessionCookie": [],
@@ -23165,7 +23165,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectAuditController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectAuditController.java#L31"
       }
     },
     "/api/v1/projects/{project}/authority": {
@@ -23247,7 +23247,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L54"
       }
     },
     "/api/v1/projects/{project}/capabilities": {
@@ -23332,7 +23332,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L40"
       }
     },
     "/api/v1/projects/{project}/deletion": {
@@ -23450,7 +23450,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L32"
       },
       "post": {
         "tags": [
@@ -23615,7 +23615,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L51",
         "security": [
           {
             "SessionCookie": [],
@@ -23794,7 +23794,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java#L70",
         "security": [
           {
             "SessionCookie": [],
@@ -23918,7 +23918,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L43"
       }
     },
     "/api/v1/projects/{project}/history": {
@@ -24053,7 +24053,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectAuditController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectAuditController.java#L46"
       }
     },
     "/api/v1/projects/{project}/member-invitations": {
@@ -24161,7 +24161,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L27"
       },
       "post": {
         "tags": [
@@ -24330,7 +24330,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L57",
         "security": [
           {
             "SessionCookie": [],
@@ -24427,7 +24427,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L41"
       },
       "delete": {
         "tags": [
@@ -24597,7 +24597,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L106",
         "security": [
           {
             "SessionCookie": [],
@@ -24715,7 +24715,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L28"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L198"
       }
     },
     "/api/v1/projects/{project}/members": {
@@ -24823,7 +24823,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java#L62"
       }
     },
     "/api/v1/projects/{project}/members/{principal}": {
@@ -25015,7 +25015,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L167",
         "security": [
           {
             "SessionCookie": [],
@@ -25112,7 +25112,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L129"
       }
     },
     "/api/v1/projects/{project}/membership-exit": {
@@ -25273,7 +25273,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L146",
         "security": [
           {
             "SessionCookie": [],
@@ -25361,7 +25361,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L25"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java#L139"
       }
     },
     "/api/v1/projects/{project}/owner-exit": {
@@ -25528,7 +25528,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L132",
         "security": [
           {
             "SessionCookie": [],
@@ -25642,7 +25642,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L42"
       },
       "post": {
         "tags": [
@@ -25811,7 +25811,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L67",
         "security": [
           {
             "SessionCookie": [],
@@ -25944,7 +25944,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L52"
       },
       "delete": {
         "tags": [
@@ -26122,7 +26122,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L110",
         "security": [
           {
             "SessionCookie": [],
@@ -26364,7 +26364,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L87",
         "security": [
           {
             "SessionCookie": [],
@@ -26478,7 +26478,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java#L32"
       }
     },
     "/api/v1/projects/{project}/profile": {
@@ -26663,7 +26663,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java#L59",
         "security": [
           {
             "SessionCookie": [],
@@ -26836,7 +26836,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L144",
         "security": [
           {
             "SessionCookie": [],
@@ -26954,7 +26954,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L22"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L61"
       }
     },
     "/api/v1/projects/{project}/role-assignments": {
@@ -27062,7 +27062,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L29"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L177"
       },
       "post": {
         "tags": [
@@ -27249,7 +27249,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L211",
         "security": [
           {
             "SessionCookie": [],
@@ -27385,7 +27385,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L30"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L194"
       },
       "put": {
         "tags": [
@@ -27581,7 +27581,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L232",
         "security": [
           {
             "SessionCookie": [],
@@ -27761,7 +27761,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L33",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L255",
         "security": [
           {
             "SessionCookie": [],
@@ -27875,7 +27875,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L21"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L48"
       },
       "post": {
         "tags": [
@@ -28066,7 +28066,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L86",
         "security": [
           {
             "SessionCookie": [],
@@ -28199,7 +28199,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L75"
       },
       "put": {
         "tags": [
@@ -28399,7 +28399,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L104",
         "security": [
           {
             "SessionCookie": [],
@@ -28579,7 +28579,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java#L124",
         "security": [
           {
             "SessionCookie": [],
@@ -28703,7 +28703,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L33"
       },
       "put": {
         "tags": [
@@ -28881,7 +28881,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L71",
         "security": [
           {
             "SessionCookie": [],
@@ -29005,7 +29005,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L41"
       },
       "put": {
         "tags": [
@@ -29178,7 +29178,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java#L98",
         "security": [
           {
             "SessionCookie": [],
@@ -29269,7 +29269,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L33"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L71"
       }
     },
     "/api/v1/recovery/{id}/audit": {
@@ -29354,7 +29354,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L35"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L77"
       }
     },
     "/api/v1/recovery/{id}/operation": {
@@ -29442,7 +29442,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L37"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L83"
       }
     },
     "/api/v1/recovery/{id}/operations": {
@@ -29539,7 +29539,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L39",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L89",
         "security": [
           {
             "SessionCookie": [],
@@ -29642,7 +29642,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L41",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/recovery/RecoveryController.java#L106",
         "security": [
           {
             "SessionCookie": [],
@@ -29720,7 +29720,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L51"
       },
       "post": {
         "operationId": "createManagedServer",
@@ -29814,7 +29814,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L56",
         "security": [
           {
             "SessionCookie": [],
@@ -29935,7 +29935,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L74",
         "description": "Read managed server details Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       },
       "put": {
@@ -30043,7 +30043,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L133",
         "security": [
           {
             "SessionCookie": [],
@@ -30138,7 +30138,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L30",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L195",
         "description": "List server administrator assignments Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       },
       "post": {
@@ -30252,7 +30252,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L220",
         "security": [
           {
             "SessionCookie": [],
@@ -30382,7 +30382,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L33",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L241",
         "security": [
           {
             "SessionCookie": [],
@@ -30587,7 +30587,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L86",
         "security": [
           {
             "SessionCookie": [],
@@ -30682,7 +30682,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L126"
       }
     },
     "/api/v1/servers/{id}/intake": {
@@ -30817,7 +30817,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L201",
         "security": [
           {
             "SessionCookie": [],
@@ -30915,7 +30915,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L80",
         "description": "Read server archive and restore history Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -31035,7 +31035,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L48",
         "description": "Preview an available server and its rules Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -31163,7 +31163,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L170",
         "security": [
           {
             "SessionCookie": [],
@@ -31369,7 +31369,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L106",
         "security": [
           {
             "SessionCookie": [],
@@ -31463,7 +31463,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L58",
         "description": "Read own status for the current server rules Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       },
       "post": {
@@ -31601,7 +31601,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L64",
         "security": [
           {
             "SessionCookie": [],
@@ -31733,7 +31733,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java#L152",
         "security": [
           {
             "SessionCookie": [],
@@ -31864,7 +31864,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L169",
         "description": "Read a managed server ban appeal Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -31989,7 +31989,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L30",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L182",
         "description": "Read an own server ban appeal Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -32116,7 +32116,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L32",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L214",
         "security": [
           {
             "SessionCookie": [],
@@ -32246,7 +32246,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L31",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L195",
         "security": [
           {
             "SessionCookie": [],
@@ -32353,7 +32353,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L163",
         "description": "List submitted server ban appeals for review Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -32472,7 +32472,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L66",
         "security": [
           {
             "SessionCookie": [],
@@ -32602,7 +32602,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L49",
         "description": "Read an own whitelist application Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -32728,7 +32728,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L71",
         "security": [
           {
             "SessionCookie": [],
@@ -32863,7 +32863,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L53"
       }
     },
     "/api/v1/servers/{server}/applications/{application}/withdraw": {
@@ -32987,7 +32987,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L89",
         "security": [
           {
             "SessionCookie": [],
@@ -33081,7 +33081,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L43",
         "description": "Read own whitelist application overview Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -33174,7 +33174,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L47",
         "description": "List submitted whitelist applications for review Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -33351,7 +33351,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L70",
         "security": [
           {
             "SessionCookie": [],
@@ -33481,7 +33481,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L57",
         "description": "Read a managed server ban Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -33609,7 +33609,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L27",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L141",
         "security": [
           {
             "SessionCookie": [],
@@ -33708,7 +33708,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L26",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L132",
         "description": "Read own appeals for an exact ban Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -33803,7 +33803,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L23"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L92"
       }
     },
     "/api/v1/servers/{server}/bans/{ban}/execution/me": {
@@ -33897,7 +33897,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L24"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L102"
       }
     },
     "/api/v1/servers/{server}/bans/{ban}/lift": {
@@ -34021,7 +34021,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L112",
         "security": [
           {
             "SessionCookie": [],
@@ -34115,7 +34115,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L51",
         "description": "Read own bans for a server Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -34209,7 +34209,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java#L42",
         "description": "Inspect a known server ban target and history Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -34304,7 +34304,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L12"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L84"
       }
     },
     "/api/v1/servers/{server}/connection-end-operations/by-key": {
@@ -34394,7 +34394,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L11"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L75"
       }
     },
     "/api/v1/servers/{server}/connections": {
@@ -34495,7 +34495,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L49"
       }
     },
     "/api/v1/servers/{server}/connections/{connection}": {
@@ -34584,7 +34584,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L21"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L59"
       }
     },
     "/api/v1/servers/{server}/connections/{connection}/end": {
@@ -34700,7 +34700,7 @@
             }
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L10",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L42",
         "security": [
           {
             "SessionCookie": [],
@@ -34800,7 +34800,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L9"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ScopedEndController.java#L30"
       }
     },
     "/api/v1/servers/{server}/connections/{connection}/source": {
@@ -34894,7 +34894,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java#L8"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java#L51"
       }
     },
     "/api/v1/servers/{server}/deletion": {
@@ -34980,7 +34980,7 @@
           "laslog.onboarding.enabled",
           "laslog.server-deletion.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java#L43"
       },
       "post": {
         "operationId": "changeManagedServerDeletion",
@@ -35142,7 +35142,7 @@
           "laslog.onboarding.enabled",
           "laslog.server-deletion.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java#L55",
         "security": [
           {
             "SessionCookie": [],
@@ -35238,7 +35238,7 @@
           "laslog.onboarding.enabled",
           "laslog.server-deletion.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java#L49"
       }
     },
     "/api/v1/servers/{server}/entitlements": {
@@ -35356,7 +35356,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L78",
         "security": [
           {
             "SessionCookie": [],
@@ -35490,7 +35490,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L60",
         "description": "Read a managed whitelist entitlement source Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -35589,7 +35589,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L26"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L142"
       }
     },
     "/api/v1/servers/{server}/entitlements/{entitlement}/execution/me": {
@@ -35683,7 +35683,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L27"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L154"
       }
     },
     "/api/v1/servers/{server}/entitlements/{entitlement}/extend": {
@@ -35838,7 +35838,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L30",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L189",
         "security": [
           {
             "SessionCookie": [],
@@ -35945,7 +35945,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L166",
         "description": "List managed entitlement extensions Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -36043,7 +36043,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L178",
         "description": "List own entitlement extensions Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -36168,7 +36168,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L69",
         "description": "Read an own whitelist entitlement source Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -36351,7 +36351,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L24",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L101",
         "security": [
           {
             "SessionCookie": [],
@@ -36485,7 +36485,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistApplicationController.java#L109",
         "security": [
           {
             "SessionCookie": [],
@@ -36673,7 +36673,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L122",
         "security": [
           {
             "SessionCookie": [],
@@ -36771,7 +36771,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L25",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/WhitelistReviewController.java#L108",
         "description": "List own whitelist entitlement sources Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -36861,7 +36861,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L54"
       }
     },
     "/api/v1/servers/{server}/entitlements/targets": {
@@ -36995,7 +36995,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L22"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/HumanConnectionController.java#L72"
       }
     },
     "/api/v1/servers/{server}/entitlements/targets/{principal}": {
@@ -37092,7 +37092,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L19",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java#L44",
         "description": "Inspect a known principal for an entitlement grant Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -37164,7 +37164,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java#L43",
         "description": "List servers available for participation Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -37235,7 +37235,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java#L34"
       }
     },
     "/api/v1/works": {
@@ -37399,7 +37399,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L84"
       },
       "post": {
         "tags": [
@@ -37509,7 +37509,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L15",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L35",
         "security": [
           {
             "SessionCookie": [],
@@ -37623,7 +37623,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L101"
       },
       "delete": {
         "tags": [
@@ -37750,7 +37750,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L14",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L23",
         "security": [
           {
             "SessionCookie": [],
@@ -37877,7 +37877,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L17"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L58"
       },
       "post": {
         "tags": [
@@ -38004,7 +38004,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L18",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L68",
         "security": [
           {
             "SessionCookie": [],
@@ -38126,7 +38126,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L97"
       },
       "delete": {
         "tags": [
@@ -38261,7 +38261,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L134",
         "security": [
           {
             "SessionCookie": [],
@@ -38404,7 +38404,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L108",
         "security": [
           {
             "SessionCookie": [],
@@ -38532,7 +38532,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L16",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L44",
         "description": "List initialized local principals within the work attribution management scope, without contact or SSO identity. Enabled with BFF and onboarding."
       }
     },
@@ -38653,7 +38653,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L14",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L23",
         "description": "List current work attributions Enabled when laslog.bff.enabled=true, laslog.onboarding.enabled=true."
       }
     },
@@ -38770,7 +38770,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L15"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L33"
       },
       "delete": {
         "tags": [
@@ -38905,7 +38905,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java#L162",
         "security": [
           {
             "SessionCookie": [],
@@ -39032,7 +39032,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L14"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L25"
       }
     },
     "/api/v1/works/{w}/authority": {
@@ -39112,7 +39112,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L109"
       }
     },
     "/api/v1/works/{w}/content": {
@@ -39259,7 +39259,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L20",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L116",
         "security": [
           {
             "SessionCookie": [],
@@ -39394,7 +39394,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L15",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L46",
         "security": [
           {
             "SessionCookie": [],
@@ -39537,7 +39537,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L17",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L80",
         "security": [
           {
             "SessionCookie": [],
@@ -39651,7 +39651,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L16"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkDeletionController.java#L72"
       }
     },
     "/api/v1/works/{w}/file-uses": {
@@ -39798,7 +39798,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L28",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L102",
         "security": [
           {
             "SessionCookie": [],
@@ -39968,7 +39968,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L18"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L26"
       }
     },
     "/api/v1/works/{w}/files/{f}": {
@@ -40084,7 +40084,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L20"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L50"
       },
       "delete": {
         "tags": [
@@ -40219,7 +40219,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L29",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L139",
         "security": [
           {
             "SessionCookie": [],
@@ -40305,7 +40305,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L19"
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java#L43"
       }
     },
     "/api/v1/works/{w}/lifecycle": {
@@ -40434,7 +40434,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L21",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L146",
         "security": [
           {
             "SessionCookie": [],
@@ -40588,7 +40588,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L22",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L174",
         "security": [
           {
             "SessionCookie": [],
@@ -40723,7 +40723,7 @@
           "laslog.bff.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L23",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java#L202",
         "security": [
           {
             "SessionCookie": [],

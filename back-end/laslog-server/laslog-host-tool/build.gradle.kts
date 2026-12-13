@@ -9,7 +9,7 @@ dependencies {
     testImplementation(libs.flyway.postgresql)
 }
 
-val hostToolTest by sourceSets.creating {
+val hostToolTest = sourceSets.create("hostToolTest") {
     compileClasspath += sourceSets.test.get().compileClasspath
     runtimeClasspath += sourceSets.test.get().runtimeClasspath
 }
@@ -20,7 +20,7 @@ tasks.register<Test>("verifyHostTool") {
     classpath = hostToolTest.runtimeClasspath
 }
 tasks.jar { enabled = false }
-val hostToolJar by tasks.registering(BootJar::class) {
+val hostToolJar = tasks.register<BootJar>("hostToolJar") {
     group = "build"
     description = "Package the non-Web maintenance entrypoint"
     archiveBaseName.set(rootProject.name)

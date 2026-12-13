@@ -6,7 +6,7 @@
 
 - [后端 V71 构建和合成恢复](backend/v71-local-verification.md)
 - [平台 T07 时钟权威（2026-11-05）](platform/v62-time-authority.md)
-- [平台权限、主体和恢复](platform/history-through-v70.md)
+- [平台权限、主体、邀请和恢复](platform/history-through-v70.md)
 - [服务器规则、权益与邀请](servers/history-through-v70.md)
 - [Minecraft 准入、连接和旧版原生验收](minecraft-gateway/history-through-v70.md)
 - [项目与协作](collaboration/history-through-v70.md)

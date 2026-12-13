@@ -28,6 +28,24 @@
 - Mapper 和跨域接口共用的记录或枚举放在所属领域，不引用具体 Service 的嵌套类型。移动查询投影时，同步修改 MyBatis XML 的 `resultMap`，保留构造参数的顺序和类型。
 - 普通浏览器接口在原有校验位置调用 `BrowserSessionAccess.actor(request, authentication)`，从已通过 SDK 准入的当前请求取得 `EntryActor`。这一步不授予业务权限；服务仍须在事务中核验登录、平台状态和领域权限。密码回调预检、定向会话撤销、机器请求以及文件流接管后的异常处理沿用各自路径。
 
+## 模块依赖
+
+箭头从使用方指向依赖方。应用和主机工具是不同的入口，测试代码不随运行包发布。[运行拓扑](../../../specs/zh-CN/engineering/v1-technical-implementation.md)另列浏览器、身份服务和游戏网关。
+
+```mermaid
+flowchart TD
+    App[laslog-application] --> Core[laslog-core]
+    App --> SDK[LAS SSO Starter]
+    Host[laslog-host-tool] --> Core
+    Integration[integration-tests] --> App
+    Integration -.-> Fixtures[core testFixtures]
+    Integration -.-> Support[application browserSupport]
+```
+
+- **查业务权限**：从 `laslog-core` 的资源所属服务开始。以白名单为例，`WhitelistAccess` 负责登录和资料保护，`WhitelistReviewService` 在事务中检查当前申请、资格及截止。列表曾经可见不是写入许可。
+- **查邀请回执**：`EntryController` 校验 HTTP 输入，`PlatformEntryService` 处理兑换与回执，`DeferredInvitationActivation` 在另一次受保护操作中尝试激活。见[邀请时序](../../../specs/zh-CN/platform/entry-invitation-contract.md#兑换与激活)。
+- **查页面状态**：在 [Nuxt 组合函数](../../../front-end/app/composables/)中，`usePanelRequest` 处理请求失效，`useProjectCommand` 管理原命令与回执。区分重新读取、确认后原样重试和发起新命令；权限仍由后端判定。
+
 ## 格式与命名
 
 以仓库根目录的 [EditorConfig](../../../.editorconfig) 为基础：UTF-8、空格缩进、通常使用 LF。Java 和 Gradle Kotlin 脚本缩进 4 个空格，Vue、TypeScript 和样式缩进 2 个空格。以 120 字符为换行参考，不为凑行宽改动协议字符串。
@@ -48,6 +66,16 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 
 ## 选择回归测试
 
+| 要证明什么 | 对应检查 | 不能替代 |
+| --- | --- | --- |
+| 排版符合约定、Java 或 TypeScript 能编译 | Spotless、Gradle 编译、`yarn typecheck` | 测试实际执行 |
+| 输入与状态转换正确 | `:laslog-core:unitTest`、Vitest | 真实 SQL、事务回滚和并发 |
+| PostgreSQL 上的权限、时限和原子提交 | `:test` 中的集成用例 | HTTP 状态、Cookie 和页面交互 |
+| BFF 的请求契约、登录与拒绝路径 | `verifySsoBffRuntime` | 真实 OP 登记、生产 TLS |
+| 页面在成功、响应迟到或结果未知时的操作 | Playwright，注明开发服务器或生成站点、是否拦截 API | 后端已授权或游戏已执行 |
+
+复用准备数据时，让具体测试类继承不含 `@Test` 的夹具，例如 `ProjectReadFixture`。不要继承已有用例的测试类。对回滚同时检查拒绝原因和未提交的业务效果；到期用例在读取证据后推进时钟，不依赖某个 Mapper 的名字。
+
 准备好 [Java 21、Docker 和已核验的 SDK 仓库](../../../back-end/laslog-server/README.md#获取固定-sdk)。从后端目录运行。`:laslog-core:unitTest` 只运行无外部服务的核心单测，`:test` 同时运行这些单测和基础集成测试。应用、主机的专项验收和发行启动测试由 `check` 汇总；浏览器与游戏端到端任务必须单独指定。例如：
 
 ```powershell
@@ -58,3 +86,12 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 命令中的 `LASLOG_SDK_REPOSITORY` 是你在当前终端设置的 Maven 目录，不是应用配置。查看 `build/test-results/<任务名>/`，确认目标用例实际执行。Docker 不可用时部分数据库用例会跳过；跳过不等于验证通过。不要连接开发者正在使用的数据库。
 
 前端在安装锁定依赖后运行 `yarn test tests/unit/session.spec.ts`。浏览器回归先执行 `yarn build` 和 `yarn playwright install chromium`，再执行 `yarn test:browser --config tests/playwright.static.config.ts --workers=2`。拦截 API 的浏览器测试只证明页面如何处理响应，不能证明后端已授权或玩家已到服。端口和真实联调的区别见[前端说明](../../../front-end/README.md)。
+
+从 `front-end` 运行 `yarn test:browser tests/browser/people.spec.ts tests/browser/profile.spec.ts tests/browser/servers.spec.ts --workers=2` 可定向检查目录与项目角色、头像确认及服务器配置草稿。默认开发服务器配置与[静态配置](../../../front-end/tests/playwright.static.config.ts)选择的用例不同。生成站点验证不能靠只看 `yarn build` 是否成功。
+
+## 持续检查
+
+- **后端：**CI 在一次 Gradle 调用中检查变更的 Java 文件并构建。PR 对比目标提交，普通推送对比推送前的提交。新分支或手动运行取与默认分支的共同祖先；若就是当前提交，则对比父提交。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产编译与运行依赖；`verifyApplicationDistribution` 另查实际打包内容。
+- **测试报告：**从仓库根运行 `python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results`，要求同一次标准构建的五组报告覆盖相应源码目录下的 `*Test.java`，保留关键数据库用例检查。包名与目录对应，公共夹具不要命名为 `*Test`。过滤用例后不要混用旧报告，也不要把两轮重叠的测试数相加。
+- **前端：**CI 只生成一次站点。Vitest 和静态 Chromium 报告不得为空、失败或跳过；不允许 `.only`。静态浏览器组覆盖入站、人员、资料、服务器及原有的会话、项目、游戏确认和活动流程。
+- **跨端契约：**从仓库根运行 `npm --prefix tools/api-contract ci --ignore-scripts` 和 `npm --prefix tools/api-contract run check`。除路由及 OpenAPI 外，检查[浏览器消费类型](../../../tools/api-contract/browser.ts)能否接收入站、兑换、本人资料、初始化、社区与治理目录、他人资料响应，以及兑换必填字段与服务器同意项是否兼容。类型在临时目录生成，不要求安装 Nuxt 依赖。类型检查不验证实际 JSON、权限、字段间约束或所有页面，仍需解码测试与真实 HTTP 联调。

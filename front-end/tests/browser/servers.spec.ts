@@ -80,3 +80,28 @@ test('password confirmation keeps a fixed local server return path and never exe
   await page.route('**/api/v1/servers', route => { if (route.request().method() !== 'GET') commands++; return route.fulfill({ json: { data: managedFixture() } }) })
   await page.goto('/manage/servers'); await page.getByRole('button', { name: '前往 SSO 验证密码' }).click(); await expect(page.getByText('Fixture password confirmation', { exact: true })).toBeVisible(); expect(confirmations).toBe(1); expect(commands).toBe(0)
 })
+
+test('server settings keep an unsaved edit across tabs until an explicit detail reread', async ({ page }) => {
+  await identity(page)
+  let reads = 0
+  await page.route(`**/api/v1/servers/${serverId}`, route => {
+    expect(route.request().method()).toBe('GET')
+    const revision = String(reads++)
+    return route.fulfill({ headers: { ETag: `"v${revision}"` }, json: serverFixture(revision) })
+  })
+  await page.goto('/manage/servers')
+  await inspect(page)
+  const name = page.getByLabel('服务器名称（1–64字符）', { exact: true })
+  await name.fill('未保存的编辑')
+  await page.getByRole('button', { name: '申请审核', exact: true }).click()
+  await expect(name).toBeHidden()
+  await page.getByRole('button', { name: '配置与管理员', exact: true }).click()
+  await expect(name).toHaveValue('未保存的编辑')
+  expect(reads).toBe(1)
+  await page.getByRole('checkbox', { name: /确认将所选操作/ }).check()
+  await page.getByRole('button', { name: '明确读取服务器详情' }).click()
+  await expect(page.getByText(/服务器引用：.*已检查版本 1/)).toBeVisible()
+  await expect(name).toHaveValue('Managed')
+  await expect(page.getByRole('button', { name: '明确保存服务器配置' })).toBeDisabled()
+  expect(reads).toBe(2)
+})

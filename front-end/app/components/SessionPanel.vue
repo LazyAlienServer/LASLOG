@@ -19,13 +19,15 @@ const persistLogin = ref(true)
         <span class="status-tag warning">会话暂不可用</span>
         <h2 id="session-title">暂时无法确认登录状态</h2>
         <p>会话服务未就绪或请求失败。请稍后重试。</p>
-        <p v-if="state.error.status" class="technical-note">HTTP {{ state.error.status }}<span v-if="state.error.code"> · {{ state.error.code }}</span></p>
+        <p v-if="state.error.status" class="technical-note">HTTP {{ state.error.status }}<span v-if="state.error.code"> · {{ state.error.code }}</span>
+        </p>
       </template>
       <template v-else-if="state.status === 'expired'">
         <span class="status-tag warning">会话已过期</span>
         <h2 id="session-title">当前登录已失效</h2>
         <p>请使用 SSO 重新登录以建立新的本地会话。</p>
-        <p v-if="state.error.status" class="technical-note">HTTP {{ state.error.status }}<span v-if="state.error.code"> · {{ state.error.code }}</span></p>
+        <p v-if="state.error.status" class="technical-note">HTTP {{ state.error.status }}<span v-if="state.error.code"> · {{ state.error.code }}</span>
+        </p>
       </template>
       <template v-else-if="state.status === 'anonymous'">
         <span class="status-tag">未登录</span>
@@ -38,15 +40,33 @@ const persistLogin = ref(true)
         <p>当前浏览器已登录。成员资格与具体操作权限由 LAS LOG 分别确认。</p>
       </template>
     </div>
-    <label v-if="state.status === 'anonymous' || state.status === 'expired'" class="checkbox-label persist-login-option">
+    <label
+      v-if="state.status === 'anonymous' || state.status === 'expired'"
+      class="checkbox-label persist-login-option"
+    >
       <input v-model="persistLogin" type="checkbox" />
       <span>在此浏览器保持登录（最多至当前会话期限；公用设备请取消勾选或及时退出）</span>
     </label>
     <div class="actions">
-      <a v-if="state.status === 'anonymous' || state.status === 'expired'" class="button primary" :href="loginHref(returnTo, persistLogin)">使用 SSO 登录 <span aria-hidden="true">↗</span></a>
-      <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" to="/workspace">进入工作台 <span aria-hidden="true">→</span></NuxtLink>
-      <button v-else class="button primary" :disabled="state.status === 'checking'" @click="session.check()">重新检查</button>
-      <button v-if="state.status === 'anonymous' || state.status === 'expired' || state.status === 'authenticated'" class="button secondary" @click="session.check()">刷新会话</button>
+      <a
+        v-if="state.status === 'anonymous' || state.status === 'expired'"
+        class="button primary"
+        :href="loginHref(returnTo, persistLogin)"
+      >使用 SSO 登录 <span aria-hidden="true">↗</span>
+      </a>
+      <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" to="/workspace">进入工作台 <span aria-hidden="true">→</span>
+      </NuxtLink>
+      <button
+        v-else
+        class="button primary"
+        :disabled="state.status === 'checking'"
+        @click="session.check()"
+      >重新检查</button>
+      <button
+        v-if="state.status === 'anonymous' || state.status === 'expired' || state.status === 'authenticated'"
+        class="button secondary"
+        @click="session.check()"
+      >刷新会话</button>
     </div>
     <LogoutActions v-if="state.status === 'authenticated'" />
     <p class="caption">账号与密码由 SSO 管理。此页面不收集密码。</p>

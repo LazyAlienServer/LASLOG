@@ -60,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -98,7 +99,21 @@ jobs:
       - name: Build once with reviewed SDK and standard tests
         id: gradle
         working-directory: back-end/laslog-server
-        run: ./gradlew clean build :integration-tests:compileGatewayNativeTestJava :integration-tests:compileGatewayBrowserTestJava :integration-tests:compileHumanBrowserTestJava --no-daemon --no-build-cache --console=plain "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # New branches and manual runs have no previous push SHA.
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BASE_SHA^{commit}"; then
+            BASE_SHA=$(git merge-base HEAD "origin/$DEFAULT_BRANCH")
+            if [[ "$BASE_SHA" == "$(git rev-parse HEAD)" ]]; then
+              BASE_SHA=$(git rev-parse HEAD^)
+            fi
+          fi
+          ./gradlew clean spotlessJavaCheck build \
+            :integration-tests:compileGatewayNativeTestJava :integration-tests:compileGatewayBrowserTestJava \
+            :integration-tests:compileHumanBrowserTestJava --no-daemon --no-build-cache --console=plain \
+            "-PlaslogFormatBase=$BASE_SHA" "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven"
       - name: Require executed PostgreSQL tests even if Gradle skipped them
         if: ${{ !cancelled() && (steps.gradle.outcome == 'success' || steps.gradle.outcome == 'failure') }}
         shell: bash
@@ -107,7 +122,7 @@ jobs:
         working-directory: back-end/laslog-server/build/libs
         run: |
           mkdir "$RUNNER_TEMP/laslog-backend"
-          for artifact in laslog-server-0.1.0-c2.4{,-core,-host-tool}.jar; do
+          for artifact in laslog-server-0.1.0-c2.5{,-core,-host-tool}.jar; do
             cp -- "$artifact" "$RUNNER_TEMP/laslog-backend/"
           done
           cp -- "$RUNNER_TEMP/backend-test-summary.txt" "$RUNNER_TEMP/laslog-backend/TEST-SUMMARY.txt"

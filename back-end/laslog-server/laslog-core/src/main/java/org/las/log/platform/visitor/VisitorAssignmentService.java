@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.las.log.api.*;
+import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
@@ -17,13 +18,27 @@ import org.las.log.platform.visitor.infrastructure.VisitorMapper;
 import org.las.log.platform.visitor.infrastructure.VisitorMapper.Row;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.las.log.gateway.execution.GameExecutionStatus;
 
-/** Scoped support is independent from membership and is consumed only with current resource-owned admission. */
+/**
+ * Scoped support is independent from membership and is consumed only with current resource-owned
+ * admission.
+ */
 public final class VisitorAssignmentService {
-    public record Capability(String key,String scopeType,boolean ownerAvailable) { }
-    public record Overview(UUID principalId,String issuer,UUID subject,String revision,List<VisitorAssignment> assignments) { }
-    public record AuthorityProof(boolean candidate,VisitorResourceOwner.Resource resource,VisitorResourceOwner.Resource readable,Instant supportUntil) { }
+    public record Capability(String key, String scopeType, boolean ownerAvailable) {}
+
+    public record Overview(
+            UUID principalId,
+            String issuer,
+            UUID subject,
+            String revision,
+            List<VisitorAssignment> assignments) {}
+
+    public record AuthorityProof(
+            boolean candidate,
+            VisitorResourceOwner.Resource resource,
+            VisitorResourceOwner.Resource readable,
+            Instant supportUntil) {}
+
     private final VisitorMapper mapper;
     private final EntryMapper entry;
     private final GovernanceMapper governance;
@@ -36,208 +51,853 @@ public final class VisitorAssignmentService {
     private final TransactionTemplate tx;
     private final TransactionTemplate auditTx;
 
-    public VisitorAssignmentService(VisitorMapper mapper,EntryMapper entry,GovernanceMapper governance,VisitorResourceRegistry resources,
-            SsoAccessObservationService access,SessionTokenCustody sessions,PasswordEvidenceCustody passwords,Clock clock,String issuer,PlatformTransactionManager transactions) {
-        this.mapper=mapper;this.entry=entry;this.governance=governance;this.resources=resources;this.access=access;this.sessions=sessions;this.passwords=passwords;this.clock=clock;this.issuer=issuer;
-        tx=new TransactionTemplate(transactions);tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        auditTx=new TransactionTemplate(transactions);auditTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    }
-    public List<Capability> catalog(EntryActor actor){return browser(actor,List.of(),true,false,()->java.util.Arrays.stream(VisitorCapability.values())
-            .map(c->new Capability(c.key(),c.scopeType().name(),resources.available(c))).toList());}
-    public Overview target(EntryActor actor,UUID principal){return browser(actor,List.of(),true,false,()->{
-        var target=targetProfile(principal,false);return new Overview(principal,target.issuer(),target.subject(),Long.toString(governance.lockGate().revision()),views(bounded(principal)));});}
-    public List<VisitorAssignment> own(EntryActor actor){return browser(actor,List.of(),false,false,()->views(bounded(principal(actor).id())));}
-
-    public VisitorAssignment create(EntryActor actor,UUID principal,String key,UUID scopeId,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
-        return mutation(actor,null,requestId,()->{
-            var capability=VisitorCapability.from(key);validate(reason,confirmed,expected);if(principal==null || scopeId==null)invalid();
-            preflight(actor);var target=targetProfile(principal,true);var observed=access.current(target.subject());
-            return browser(actor,List.of(observed),true,true,()->{
-                requireExpected(expected);var current=targetProfile(principal,true);
-                if(!current.equals(target))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                var scope=resources.scope(capability,scopeId);if(!scope.assignable())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                org.las.log.authorization.PeopleAdmission.requireTarget(entry.profileWithReadiness(principal).ready());
-                reconcile(principal,capability,scope);scope=resources.scope(capability,scopeId);if(bounded(principal).size()>=100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                Instant time=now();future(expires,time);var row=new Row(BusinessIds.at(time),principal,key,capability.scopeType().name(),scopeId,time,precision(expires),"ACTIVE",0,null);
-                require(mapper.insert(row));scope=resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
-                record(actor,row,"CREATED",null,row.expiresAt(),reason,requestId);future(row.expiresAt(),now());
-                if(!resources.scope(capability,scopeId).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                return view(row);
-            });
-        });
-    }
-    public VisitorAssignment changeExpiry(EntryActor actor,UUID id,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
-        return changeExpiryOutcome(actor,id,expires,reason,confirmed,expected,requestId).data();
-    }
-    public GameExecutionStatus.Outcome<VisitorAssignment> changeExpiryOutcome(EntryActor actor,UUID id,Instant expires,String reason,boolean confirmed,String expected,String requestId) {
-        return mutation(actor,id,requestId,()->{
-            validate(reason,confirmed,expected);preflight(actor);
-            return browser(actor,List.of(),true,true,()->{
-                requireExpected(expected);var row=existing(id);targetProfile(row.principalId(),false);active(row);
-                var capability=VisitorCapability.from(row.capability());var scope=resources.scope(capability,row.scopeId());
-                if(!scope.assignable())throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                future(expires,now());future(expires,row.createdAt());
-                if(Objects.equals(row.expiresAt(),precision(expires)))return ended(row);
-                if(expands(row.expiresAt(),precision(expires))){org.las.log.authorization.PeopleAdmission.requireTarget(entry.profileWithReadiness(row.principalId()).ready());}
-                reconcile(row.principalId(),capability,scope);scope=resources.scope(capability,row.scopeId());
-                require(mapper.expiry(id,precision(expires)));var updated=mapper.find(id);
-                scope=resources.changed(row.principalId(),capability,scope,effective(row.principalId(),capability,row.scopeId()));
-                record(actor,updated,"EXPIRY_CHANGED",row.expiresAt(),updated.expiresAt(),reason,requestId);active(updated);
-                if(!resources.scope(capability,row.scopeId()).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                return ended(updated);
-            });
-        });
+    public VisitorAssignmentService(
+            VisitorMapper mapper,
+            EntryMapper entry,
+            GovernanceMapper governance,
+            VisitorResourceRegistry resources,
+            SsoAccessObservationService access,
+            SessionTokenCustody sessions,
+            PasswordEvidenceCustody passwords,
+            Clock clock,
+            String issuer,
+            PlatformTransactionManager transactions) {
+        this.mapper = mapper;
+        this.entry = entry;
+        this.governance = governance;
+        this.resources = resources;
+        this.access = access;
+        this.sessions = sessions;
+        this.passwords = passwords;
+        this.clock = clock;
+        this.issuer = issuer;
+        tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        auditTx = new TransactionTemplate(transactions);
+        auditTx.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** Trusted immutable invitation grant, in the already authenticated redemption transaction; no nested SSO/browser transaction. */
-    public VisitorAssignment fromInvitation(EntryActor accepting,UUID principal,UUID invitation,String key,UUID scopeId,Instant expires,String requestId) {
-        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        var source=entry.invitation(invitation);var identity=entry.findPrincipal(accepting.issuer(),accepting.subject());
-        if(source==null || !source.kind().equals("SCOPED_VISITOR") || identity==null || !identity.id().equals(principal)
-                || entry.redemption(invitation,principal)==null || !entry.invitationGrantMatches(invitation,key,scopeId,precision(expires)))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        principal(accepting);var capability=VisitorCapability.from(key);var scope=resources.scope(capability,scopeId);
-        if(!scope.assignable())throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
-        reconcile(principal,capability,scope);scope=resources.scope(capability,scopeId);if(bounded(principal).size()>=100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        Instant time=now();future(expires,time);var row=new Row(BusinessIds.at(time),principal,key,capability.scopeType().name(),scopeId,time,precision(expires),"ACTIVE",0,null);
-        require(mapper.insert(row));scope=resources.changed(principal,capability,scope,effective(principal,capability,scopeId));
-        record(accepting,row,"CREATED",null,row.expiresAt(),"INVITATION_ACCEPTED:"+invitation,requestId);future(row.expiresAt(),now());
-        if(!resources.scope(capability,scopeId).equals(scope))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    public List<Capability> catalog(EntryActor actor) {
+        return browser(
+                actor,
+                List.of(),
+                true,
+                false,
+                () ->
+                        java.util.Arrays.stream(VisitorCapability.values())
+                                .map(
+                                        c ->
+                                                new Capability(
+                                                        c.key(),
+                                                        c.scopeType().name(),
+                                                        resources.available(c)))
+                                .toList());
+    }
+
+    public Overview target(EntryActor actor, UUID principal) {
+        return browser(
+                actor,
+                List.of(),
+                true,
+                false,
+                () -> {
+                    var target = targetProfile(principal, false);
+                    return new Overview(
+                            principal,
+                            target.issuer(),
+                            target.subject(),
+                            Long.toString(governance.lockGate().revision()),
+                            views(bounded(principal)));
+                });
+    }
+
+    public List<VisitorAssignment> own(EntryActor actor) {
+        return browser(actor, List.of(), false, false, () -> views(bounded(principal(actor).id())));
+    }
+
+    public VisitorAssignment create(
+            EntryActor actor,
+            UUID principal,
+            String key,
+            UUID scopeId,
+            Instant expires,
+            String reason,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return mutation(
+                actor,
+                null,
+                requestId,
+                () -> {
+                    var capability = VisitorCapability.from(key);
+                    validate(reason, confirmed, expected);
+                    if (principal == null || scopeId == null) invalid();
+                    preflight(actor);
+                    var target = targetProfile(principal, true);
+                    var observed = access.current(target.subject());
+                    return browser(
+                            actor,
+                            List.of(observed),
+                            true,
+                            true,
+                            () -> {
+                                requireExpected(expected);
+                                var current = targetProfile(principal, true);
+                                if (!current.equals(target))
+                                    throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                if (observed.state().decision() != SsoAccessState.Decision.ALLOWED)
+                                    throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                var scope = resources.scope(capability, scopeId);
+                                if (!scope.assignable())
+                                    throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                org.las.log.authorization.PeopleAdmission.requireTarget(
+                                        entry.profileWithReadiness(principal).ready());
+                                reconcile(principal, capability, scope);
+                                scope = resources.scope(capability, scopeId);
+                                if (bounded(principal).size() >= 100)
+                                    throw new ApiException(
+                                            ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                                Instant time = now();
+                                future(expires, time);
+                                var row =
+                                        new Row(
+                                                BusinessIds.at(time),
+                                                principal,
+                                                key,
+                                                capability.scopeType().name(),
+                                                scopeId,
+                                                time,
+                                                precision(expires),
+                                                "ACTIVE",
+                                                0,
+                                                null);
+                                require(mapper.insert(row));
+                                scope =
+                                        resources.changed(
+                                                principal,
+                                                capability,
+                                                scope,
+                                                effective(principal, capability, scopeId));
+                                record(
+                                        actor,
+                                        row,
+                                        "CREATED",
+                                        null,
+                                        row.expiresAt(),
+                                        reason,
+                                        requestId);
+                                future(row.expiresAt(), now());
+                                if (!resources.scope(capability, scopeId).equals(scope))
+                                    throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                return view(row);
+                            });
+                });
+    }
+
+    public VisitorAssignment changeExpiry(
+            EntryActor actor,
+            UUID id,
+            Instant expires,
+            String reason,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return changeExpiryOutcome(actor, id, expires, reason, confirmed, expected, requestId)
+                .data();
+    }
+
+    public GameExecutionStatus.Outcome<VisitorAssignment> changeExpiryOutcome(
+            EntryActor actor,
+            UUID id,
+            Instant expires,
+            String reason,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return mutation(
+                actor,
+                id,
+                requestId,
+                () -> {
+                    validate(reason, confirmed, expected);
+                    preflight(actor);
+                    return browser(
+                            actor,
+                            List.of(),
+                            true,
+                            true,
+                            () -> {
+                                requireExpected(expected);
+                                var row = existing(id);
+                                targetProfile(row.principalId(), false);
+                                active(row);
+                                var capability = VisitorCapability.from(row.capability());
+                                var scope = resources.scope(capability, row.scopeId());
+                                if (!scope.assignable())
+                                    throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                future(expires, now());
+                                future(expires, row.createdAt());
+                                if (Objects.equals(row.expiresAt(), precision(expires)))
+                                    return ended(row);
+                                if (expands(row.expiresAt(), precision(expires))) {
+                                    org.las.log.authorization.PeopleAdmission.requireTarget(
+                                            entry.profileWithReadiness(row.principalId()).ready());
+                                }
+                                reconcile(row.principalId(), capability, scope);
+                                scope = resources.scope(capability, row.scopeId());
+                                require(mapper.expiry(id, precision(expires)));
+                                var updated = mapper.find(id);
+                                scope =
+                                        resources.changed(
+                                                row.principalId(),
+                                                capability,
+                                                scope,
+                                                effective(
+                                                        row.principalId(),
+                                                        capability,
+                                                        row.scopeId()));
+                                record(
+                                        actor,
+                                        updated,
+                                        "EXPIRY_CHANGED",
+                                        row.expiresAt(),
+                                        updated.expiresAt(),
+                                        reason,
+                                        requestId);
+                                active(updated);
+                                if (!resources.scope(capability, row.scopeId()).equals(scope))
+                                    throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                return ended(updated);
+                            });
+                });
+    }
+
+    /**
+     * Trusted immutable invitation grant, in the already authenticated redemption transaction; no
+     * nested SSO/browser transaction.
+     */
+    public VisitorAssignment fromInvitation(
+            EntryActor accepting,
+            UUID principal,
+            UUID invitation,
+            String key,
+            UUID scopeId,
+            Instant expires,
+            String requestId) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                .isActualTransactionActive())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        var source = entry.invitation(invitation);
+        var identity = entry.findPrincipal(accepting.issuer(), accepting.subject());
+        if (source == null
+                || !source.kind().equals("SCOPED_VISITOR")
+                || identity == null
+                || !identity.id().equals(principal)
+                || entry.redemption(invitation, principal) == null
+                || !entry.invitationGrantMatches(invitation, key, scopeId, precision(expires)))
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        principal(accepting);
+        var capability = VisitorCapability.from(key);
+        var scope = resources.scope(capability, scopeId);
+        if (!scope.assignable()) throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
+        reconcile(principal, capability, scope);
+        scope = resources.scope(capability, scopeId);
+        if (bounded(principal).size() >= 100)
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        Instant time = now();
+        future(expires, time);
+        var row =
+                new Row(
+                        BusinessIds.at(time),
+                        principal,
+                        key,
+                        capability.scopeType().name(),
+                        scopeId,
+                        time,
+                        precision(expires),
+                        "ACTIVE",
+                        0,
+                        null);
+        require(mapper.insert(row));
+        scope =
+                resources.changed(
+                        principal, capability, scope, effective(principal, capability, scopeId));
+        record(
+                accepting,
+                row,
+                "CREATED",
+                null,
+                row.expiresAt(),
+                "INVITATION_ACCEPTED:" + invitation,
+                requestId);
+        future(row.expiresAt(), now());
+        if (!resources.scope(capability, scopeId).equals(scope))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         return view(row);
     }
-    public void preflightInvitationCapacity(EntryActor actor,UUID expected,int additions) {
-        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
-                || !principal(actor).id().equals(expected) || bounded(expected).size()+additions>100)
+
+    public void preflightInvitationCapacity(EntryActor actor, UUID expected, int additions) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive()
+                || !principal(actor).id().equals(expected)
+                || bounded(expected).size() + additions > 100)
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
-    public VisitorAssignment revoke(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
-        return revokeOutcome(actor,id,reason,confirmed,expected,requestId).data();
-    }
-    public GameExecutionStatus.Outcome<VisitorAssignment> revokeOutcome(EntryActor actor,UUID id,String reason,boolean confirmed,String expected,String requestId) {
-        return mutation(actor,id,requestId,()->{
-            validate(reason,confirmed,expected);preflight(actor);
-            return browser(actor,List.of(),true,true,()->{
-                requireExpected(expected);var row=existing(id);targetProfile(row.principalId(),false);
-                if(row.state().equals("REVOKED"))return ended(row);active(row);
-                var capability=VisitorCapability.from(row.capability());var scope=resources.scope(capability,row.scopeId());
-                reconcile(row.principalId(),capability,scope);require(mapper.end(id,"REVOKED",now()));var ended=mapper.find(id);
-                resources.changed(row.principalId(),capability,scope,effective(row.principalId(),capability,row.scopeId()));
-                record(actor,ended,"REVOKED",row.expiresAt(),row.expiresAt(),reason,requestId);resources.changed(row.principalId(),capability,scope,effective(row.principalId(),capability,row.scopeId()));return ended(ended);
-            });
-        });
-    }
-    private GameExecutionStatus.Outcome<VisitorAssignment> ended(Row row){return new GameExecutionStatus.Outcome<>(view(row),GameExecutionStatus.forMutation(mapper.gameExecutionCounts(row.scopeType().equals("SERVER")?"PRINCIPAL_TARGET":"PRINCIPAL",row.principalId(),row.scopeId())));}
-    private GameExecutionStatus execution(Row row){return GameExecutionStatus.from(mapper.gameExecutionCounts(row.scopeType().equals("SERVER")?"PRINCIPAL_TARGET":"PRINCIPAL",row.principalId(),row.scopeId()));}
-    public GameExecutionStatus executionStatus(EntryActor actor,UUID id,boolean own){return browser(actor,List.of(),!own,false,()->{var row=existing(id);if(own && !row.principalId().equals(principal(actor).id()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return execution(row);});}
 
-    /** Owning domain operation remains in the same fresh identity/resource/assignment transaction, never reuses a detached ALLOW. */
-    public <T>T withVisitorAccess(EntryActor actor,ScopeType resourceType,UUID resourceId,String key,Supplier<T> operation) {
-        var capability=VisitorCapability.from(key);
-        return browser(actor,List.of(),false,false,()->{
-            var principal=principal(actor);var resource=resources.resource(resourceType,resourceId,capability);
-            check(principal.id(),resource,capability);
-            VisitorResourceOwner.Resource readable=capability==VisitorCapability.POLL_VOTE?resources.resource(resourceType,resourceId,VisitorCapability.POLL_READ):null;
-            if(readable!=null)check(principal.id(),readable,VisitorCapability.POLL_READ);
-            T result=operation.get();check(principal.id(),resource,capability);
-            if(!resource.equals(resources.resource(resourceType,resourceId,capability)))throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-            if(readable!=null){check(principal.id(),readable,VisitorCapability.POLL_READ);
-                if(!readable.equals(resources.resource(resourceType,resourceId,VisitorCapability.POLL_READ)))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
-            return result;
-        });
+    public VisitorAssignment revoke(
+            EntryActor actor,
+            UUID id,
+            String reason,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return revokeOutcome(actor, id, reason, confirmed, expected, requestId).data();
     }
-    public int reconcileExpiredBatch(int limit){if(limit<1 || limit>100)throw new IllegalArgumentException("Invalid visitor expiry batch");return tx.execute(status->{
-        governance.lockGate();var due=mapper.due(now(),limit);int changed=0;
-        for(var row:due) {if(changed>=limit)break;var capability=VisitorCapability.from(row.capability());var scope=resources.scope(capability,row.scopeId());
-            changed+=reconcile(row.principalId(),capability,scope,limit-changed);}
-        return changed;
-    });}
-    /** Owning command already pins its browser/authority and commits the actual reduction outcome. */
-    public void reconcileScope(UUID principal,VisitorCapability capability,UUID scopeId){
-        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        governance.lockGate();var scope=resources.scope(capability,scopeId);int changed=reconcile(principal,capability,scope);
-        if(changed==0 && effective(principal,capability,scopeId).isEmpty())resources.changed(principal,capability,scope,List.of());
+
+    public GameExecutionStatus.Outcome<VisitorAssignment> revokeOutcome(
+            EntryActor actor,
+            UUID id,
+            String reason,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return mutation(
+                actor,
+                id,
+                requestId,
+                () -> {
+                    validate(reason, confirmed, expected);
+                    preflight(actor);
+                    return browser(
+                            actor,
+                            List.of(),
+                            true,
+                            true,
+                            () -> {
+                                requireExpected(expected);
+                                var row = existing(id);
+                                targetProfile(row.principalId(), false);
+                                if (row.state().equals("REVOKED")) return ended(row);
+                                active(row);
+                                var capability = VisitorCapability.from(row.capability());
+                                var scope = resources.scope(capability, row.scopeId());
+                                reconcile(row.principalId(), capability, scope);
+                                require(mapper.end(id, "REVOKED", now()));
+                                var ended = mapper.find(id);
+                                resources.changed(
+                                        row.principalId(),
+                                        capability,
+                                        scope,
+                                        effective(row.principalId(), capability, row.scopeId()));
+                                record(
+                                        actor,
+                                        ended,
+                                        "REVOKED",
+                                        row.expiresAt(),
+                                        row.expiresAt(),
+                                        reason,
+                                        requestId);
+                                resources.changed(
+                                        row.principalId(),
+                                        capability,
+                                        scope,
+                                        effective(row.principalId(), capability, row.scopeId()));
+                                return ended(ended);
+                            });
+                });
     }
-    private int reconcile(UUID principal,VisitorCapability capability,VisitorResourceOwner.Scope scope) {
-        return reconcile(principal,capability,scope,100);
+
+    private GameExecutionStatus.Outcome<VisitorAssignment> ended(Row row) {
+        return new GameExecutionStatus.Outcome<>(
+                view(row),
+                GameExecutionStatus.forMutation(
+                        mapper.gameExecutionCounts(
+                                row.scopeType().equals("SERVER") ? "PRINCIPAL_TARGET" : "PRINCIPAL",
+                                row.principalId(),
+                                row.scopeId())));
     }
-    private int reconcile(UUID principal,VisitorCapability capability,VisitorResourceOwner.Scope scope,int maximum) {
-        int changed=0;
-        for(var row:mapper.scope(principal,capability.key(),scope.id())) {
-            if(changed>=maximum)break;
-            if(row.state().equals("ACTIVE") && row.expiresAt()!=null && !now().isBefore(row.expiresAt())) {
-                require(mapper.end(row.id(),"EXPIRED",now()));record(null,mapper.find(row.id()),"EXPIRED",row.expiresAt(),row.expiresAt(),"EXPIRATION",row.id().toString());changed++;
+
+    private GameExecutionStatus execution(Row row) {
+        return GameExecutionStatus.from(
+                mapper.gameExecutionCounts(
+                        row.scopeType().equals("SERVER") ? "PRINCIPAL_TARGET" : "PRINCIPAL",
+                        row.principalId(),
+                        row.scopeId()));
+    }
+
+    public GameExecutionStatus executionStatus(EntryActor actor, UUID id, boolean own) {
+        return browser(
+                actor,
+                List.of(),
+                !own,
+                false,
+                () -> {
+                    var row = existing(id);
+                    if (own && !row.principalId().equals(principal(actor).id()))
+                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    return execution(row);
+                });
+    }
+
+    /**
+     * Owning domain operation remains in the same fresh identity/resource/assignment transaction,
+     * never reuses a detached ALLOW.
+     */
+    public <T> T withVisitorAccess(
+            EntryActor actor,
+            ScopeType resourceType,
+            UUID resourceId,
+            String key,
+            Supplier<T> operation) {
+        var capability = VisitorCapability.from(key);
+        return browser(
+                actor,
+                List.of(),
+                false,
+                false,
+                () -> {
+                    var principal = principal(actor);
+                    var resource = resources.resource(resourceType, resourceId, capability);
+                    check(principal.id(), resource, capability);
+                    VisitorResourceOwner.Resource readable =
+                            capability == VisitorCapability.POLL_VOTE
+                                    ? resources.resource(
+                                            resourceType, resourceId, VisitorCapability.POLL_READ)
+                                    : null;
+                    if (readable != null)
+                        check(principal.id(), readable, VisitorCapability.POLL_READ);
+                    T result = operation.get();
+                    check(principal.id(), resource, capability);
+                    if (!resource.equals(resources.resource(resourceType, resourceId, capability)))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    if (readable != null) {
+                        check(principal.id(), readable, VisitorCapability.POLL_READ);
+                        if (!readable.equals(
+                                resources.resource(
+                                        resourceType, resourceId, VisitorCapability.POLL_READ)))
+                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    }
+                    return result;
+                });
+    }
+
+    public int reconcileExpiredBatch(int limit) {
+        if (limit < 1 || limit > 100)
+            throw new IllegalArgumentException("Invalid visitor expiry batch");
+        return tx.execute(
+                status -> {
+                    governance.lockGate();
+                    var due = mapper.due(now(), limit);
+                    int changed = 0;
+                    for (var row : due) {
+                        if (changed >= limit) break;
+                        var capability = VisitorCapability.from(row.capability());
+                        var scope = resources.scope(capability, row.scopeId());
+                        changed += reconcile(row.principalId(), capability, scope, limit - changed);
+                    }
+                    return changed;
+                });
+    }
+
+    /**
+     * Owning command already pins its browser/authority and commits the actual reduction outcome.
+     */
+    public void reconcileScope(UUID principal, VisitorCapability capability, UUID scopeId) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                .isActualTransactionActive())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        governance.lockGate();
+        var scope = resources.scope(capability, scopeId);
+        int changed = reconcile(principal, capability, scope);
+        if (changed == 0 && effective(principal, capability, scopeId).isEmpty())
+            resources.changed(principal, capability, scope, List.of());
+    }
+
+    private int reconcile(
+            UUID principal, VisitorCapability capability, VisitorResourceOwner.Scope scope) {
+        return reconcile(principal, capability, scope, 100);
+    }
+
+    private int reconcile(
+            UUID principal,
+            VisitorCapability capability,
+            VisitorResourceOwner.Scope scope,
+            int maximum) {
+        int changed = 0;
+        for (var row : mapper.scope(principal, capability.key(), scope.id())) {
+            if (changed >= maximum) break;
+            if (row.state().equals("ACTIVE")
+                    && row.expiresAt() != null
+                    && !now().isBefore(row.expiresAt())) {
+                require(mapper.end(row.id(), "EXPIRED", now()));
+                record(
+                        null,
+                        mapper.find(row.id()),
+                        "EXPIRED",
+                        row.expiresAt(),
+                        row.expiresAt(),
+                        "EXPIRATION",
+                        row.id().toString());
+                changed++;
             }
         }
-        if(changed>0)resources.changed(principal,capability,scope,effective(principal,capability,scope.id()));
+        if (changed > 0)
+            resources.changed(
+                    principal, capability, scope, effective(principal, capability, scope.id()));
         return changed;
     }
-    private void check(UUID principal,VisitorResourceOwner.Resource resource,VisitorCapability capability) {
-        if(!eligible(principal,resource,capability))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+
+    private void check(
+            UUID principal, VisitorResourceOwner.Resource resource, VisitorCapability capability) {
+        if (!eligible(principal, resource, capability))
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
     }
-    private boolean eligible(UUID principal,VisitorResourceOwner.Resource resource,VisitorCapability capability){return resource.usable()
-        && (capability==VisitorCapability.SERVER_ACCESS_QUALIFY || resource.visitorAdmitted()) && !effective(principal,capability,resource.scope().id()).isEmpty();}
-    /** Same visitor predicate as enforcement; caller pins identity/platform/profile before resolving private resources. */
-    public AuthorityProof authorityProof(UUID principal,ScopeType type,UUID resourceId,String key){
-        if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        var capability=VisitorCapability.from(key);var resource=resources.resource(type,resourceId,capability);
-        var readable=capability==VisitorCapability.POLL_VOTE?resources.resource(type,resourceId,VisitorCapability.POLL_READ):null;
-        boolean candidate=eligible(principal,resource,capability) && (readable==null || eligible(principal,readable,VisitorCapability.POLL_READ));
-        Instant until=candidate?unionUntil(effective(principal,capability,resource.scope().id())):null;
-        if(candidate && readable!=null){Instant readUntil=unionUntil(effective(principal,VisitorCapability.POLL_READ,readable.scope().id()));if(until==null || (readUntil!=null && readUntil.isBefore(until)))until=readUntil;}
-        return new AuthorityProof(candidate,resource,readable,until);
+
+    private boolean eligible(
+            UUID principal, VisitorResourceOwner.Resource resource, VisitorCapability capability) {
+        return resource.usable()
+                && (capability == VisitorCapability.SERVER_ACCESS_QUALIFY
+                        || resource.visitorAdmitted())
+                && !effective(principal, capability, resource.scope().id()).isEmpty();
     }
-    public void recheckAuthorityProof(UUID principal,ScopeType type,UUID id,String key,AuthorityProof original){var current=authorityProof(principal,type,id,key);
-        if(!current.candidate() || !current.resource().equals(original.resource()) || !Objects.equals(current.readable(),original.readable()))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
-    private static Instant unionUntil(List<VisitorAssignment> assignments){return assignments.stream().anyMatch(a->a.expiresAt()==null)?null:assignments.stream().map(VisitorAssignment::expiresAt).max(Instant::compareTo).orElse(null);}
-    private List<VisitorAssignment> effective(UUID principal,VisitorCapability capability,UUID scope) {
-        return mapper.scope(principal,capability.key(),scope).stream().filter(this::current).map(this::view).toList();
+
+    /**
+     * Same visitor predicate as enforcement; caller pins identity/platform/profile before resolving
+     * private resources.
+     */
+    public AuthorityProof authorityProof(
+            UUID principal, ScopeType type, UUID resourceId, String key) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                .isActualTransactionActive())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        var capability = VisitorCapability.from(key);
+        var resource = resources.resource(type, resourceId, capability);
+        var readable =
+                capability == VisitorCapability.POLL_VOTE
+                        ? resources.resource(type, resourceId, VisitorCapability.POLL_READ)
+                        : null;
+        boolean candidate =
+                eligible(principal, resource, capability)
+                        && (readable == null
+                                || eligible(principal, readable, VisitorCapability.POLL_READ));
+        Instant until =
+                candidate
+                        ? unionUntil(effective(principal, capability, resource.scope().id()))
+                        : null;
+        if (candidate && readable != null) {
+            Instant readUntil =
+                    unionUntil(
+                            effective(
+                                    principal, VisitorCapability.POLL_READ, readable.scope().id()));
+            if (until == null || (readUntil != null && readUntil.isBefore(until)))
+                until = readUntil;
+        }
+        return new AuthorityProof(candidate, resource, readable, until);
     }
-    private boolean current(Row row){return row.state().equals("ACTIVE") && !now().isBefore(row.createdAt()) && (row.expiresAt()==null || now().isBefore(row.expiresAt()));}
-    private void active(Row row){if(!current(row))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
-    private Row existing(UUID id){var row=id==null?null:mapper.lock(id);if(row==null)throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);return row;}
-    private List<Row> bounded(UUID principal){var rows=mapper.list(principal);if(rows.size()>100)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return rows;}
-    private List<VisitorAssignment> views(List<Row> rows){return rows.stream().map(this::view).toList();}
-    private VisitorAssignment view(Row row){return new VisitorAssignment(row.id(),row.capability(),row.scopeType(),row.scopeId(),row.state().equals("ACTIVE")&&!current(row)?"EXPIRED":row.state(),row.expiresAt(),Long.toString(row.revision()),resources.available(VisitorCapability.from(row.capability())));}
-    private <T>T browser(EntryActor actor,List<SsoAccessObservation> other,boolean admin,boolean recent,Supplier<T> work) {
-        var observed=access.current(actor.subject());if(!issuer.equals(actor.issuer()) || !issuer.equals(observed.issuer()))throw new SsoStateUnavailableException();
-        if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-        var evidence=new java.util.ArrayList<>(other);evidence.add(observed);
-        return access.withCurrentAll(evidence,()->sessions.withCurrentLogin(actor.login(),login->{
-            if(!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
-            if(observed.state().decision()!=SsoAccessState.Decision.ALLOWED)throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-            if(entry.pinLoginEpoch(login.loginId(),login.processGeneration(),observed.state().stateEpoch())!=1)throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
-            Supplier<T> command=()->{if(admin)governance.lockGate();else if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                var principal=principal(actor);
-                if(!admin && !entry.shareProfile(principal.id()))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                var profile=entry.profileWithReadiness(principal.id());
-                if(admin)org.las.log.authorization.PlatformAuthority.require("platform.visitor_access.manage",principal,profile==null?null:profile.base(),entry.activeAdministrator(principal.id()));
-                org.las.log.authorization.PeopleAdmission.requireCaller(profile.ready());return work.get();};
-            if(!recent)return command.get();
-            try{return passwords.withRecent(actor.login(),command);}catch(SecurityStateException expired){throw new ApiException(ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);}
-        }));
+
+    public void recheckAuthorityProof(
+            UUID principal, ScopeType type, UUID id, String key, AuthorityProof original) {
+        var current = authorityProof(principal, type, id, key);
+        if (!current.candidate()
+                || !current.resource().equals(original.resource())
+                || !Objects.equals(current.readable(), original.readable()))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
-    private void preflight(EntryActor actor){browser(actor,List.of(),true,false,()->null);}
-    private EntryMapper.Principal principal(EntryActor actor){var principal=entry.findPrincipal(actor.issuer(),actor.subject());if(principal==null || principal.terminal())throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-        var profile=entry.profile(principal.id());if(profile==null)throw new ApiException(ApiErrorCode.ACCESS_DENIED);if(profile.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);return principal;}
-    private GovernanceMapper.Profile targetProfile(UUID id,boolean usable){var target=id==null?null:governance.profile(id);if(target==null || target.terminal())throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-        if(!issuer.equals(target.issuer()))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);if(usable && target.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);return target;}
-    private void requireExpected(String expected){if(!Long.toString(governance.lockGate().revision()).equals(expected))throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);}
-    private void record(EntryActor actor,Row row,String action,Instant before,Instant after,String reason,String requestId) {
-        require(governance.advanceGate());long revision=governance.lockGate().revision();Instant time=now();UUID event=BusinessIds.at(time);
-        var change=new VisitorMapper.Change(event,row.id(),row.principalId(),issuer,actor==null?null:actor.subject(),action,before,after,reason,revision,time,time.atOffset(java.time.ZoneOffset.UTC).plusYears(2).toInstant());require(mapper.change(change));
-        if(actor==null)require(mapper.systemAudit(change));else require(entry.audit(new EntryMapper.Audit(event,actor.issuer(),actor.subject(),"VISITOR_ASSIGNMENT_"+action,row.id(),"SUCCEEDED",reason.startsWith("INVITATION_ACCEPTED:")?"INVITATION_ACCEPTED":"CHANGE_CONFIRMED",null,null,requestId,time,change.retainUntil())));
-        var recipients=new java.util.TreeSet<UUID>();recipients.add(row.principalId());governance.administrators().forEach(a->recipients.add(a.id()));
-        for(UUID recipient:recipients)require(entry.notify(event,recipient,"VISITOR_ASSIGNMENT_CHANGED",time));
+
+    private static Instant unionUntil(List<VisitorAssignment> assignments) {
+        return assignments.stream().anyMatch(a -> a.expiresAt() == null)
+                ? null
+                : assignments.stream()
+                        .map(VisitorAssignment::expiresAt)
+                        .max(Instant::compareTo)
+                        .orElse(null);
     }
-    private <T>T mutation(EntryActor actor,UUID target,String requestId,Supplier<T> work){try{return work.get();}
-        catch(ApiException denied){failure(actor,target,requestId,"DENIED",denied.code().name());throw denied;}
-        catch(SecurityStateException ended){failure(actor,target,requestId,"DENIED","SESSION_EXPIRED");throw ended;}
-        catch(SsoStateUnavailableException unavailable){failure(actor,target,requestId,"UNAVAILABLE","SSO_STATE_UNAVAILABLE");throw unavailable;}
-        catch(RuntimeException failure){failure(actor,target,requestId,"UNAVAILABLE","AUTHORIZATION_STATE_UNAVAILABLE");throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}}
-    private void failure(EntryActor actor,UUID target,String requestId,String outcome,String reason){try{auditTx.execute(status->{Instant time=now();require(entry.audit(new EntryMapper.Audit(BusinessIds.at(time),actor.issuer(),actor.subject(),"VISITOR_ASSIGNMENT_ATTEMPT",target,outcome,reason,null,null,requestId,time,time.plusSeconds(90*86400L))));return null;});}catch(RuntimeException unavailable){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}}
-    private static void validate(String reason,boolean confirmed,String expected){if(!confirmed || reason==null || reason.isBlank() || reason.length()>512 || reason.chars().anyMatch(Character::isISOControl) || expected==null || !expected.matches("0|[1-9][0-9]{0,18}"))invalid();try{Long.parseLong(expected);}catch(NumberFormatException invalid){invalid();}}
-    private static void future(Instant expires,Instant lower){if(expires!=null && !precision(expires).isAfter(lower))throw new ApiException(ApiErrorCode.STATE_CONFLICT);}
-    private static boolean expands(Instant current,Instant requested){return current!=null && (requested==null || requested.isAfter(current));}
-    private Instant now(){return precision(clock.instant());}private static Instant precision(Instant instant){return instant==null?null:instant.truncatedTo(java.time.temporal.ChronoUnit.MICROS);}
-    private static void require(int count){if(count!=1)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}private static void invalid(){throw new ApiException(ApiErrorCode.INVALID_REQUEST);}
+
+    private List<VisitorAssignment> effective(
+            UUID principal, VisitorCapability capability, UUID scope) {
+        return mapper.scope(principal, capability.key(), scope).stream()
+                .filter(this::current)
+                .map(this::view)
+                .toList();
+    }
+
+    private boolean current(Row row) {
+        return row.state().equals("ACTIVE")
+                && !now().isBefore(row.createdAt())
+                && (row.expiresAt() == null || now().isBefore(row.expiresAt()));
+    }
+
+    private void active(Row row) {
+        if (!current(row)) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    private Row existing(UUID id) {
+        var row = id == null ? null : mapper.lock(id);
+        if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+        return row;
+    }
+
+    private List<Row> bounded(UUID principal) {
+        var rows = mapper.list(principal);
+        if (rows.size() > 100) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        return rows;
+    }
+
+    private List<VisitorAssignment> views(List<Row> rows) {
+        return rows.stream().map(this::view).toList();
+    }
+
+    private VisitorAssignment view(Row row) {
+        return new VisitorAssignment(
+                row.id(),
+                row.capability(),
+                row.scopeType(),
+                row.scopeId(),
+                row.state().equals("ACTIVE") && !current(row) ? "EXPIRED" : row.state(),
+                row.expiresAt(),
+                Long.toString(row.revision()),
+                resources.available(VisitorCapability.from(row.capability())));
+    }
+
+    private <T> T browser(
+            EntryActor actor,
+            List<SsoAccessObservation> other,
+            boolean admin,
+            boolean recent,
+            Supplier<T> work) {
+        var observed = access.current(actor.subject());
+        if (!issuer.equals(actor.issuer()) || !issuer.equals(observed.issuer()))
+            throw new SsoStateUnavailableException();
+        if (observed.state().decision() != SsoAccessState.Decision.ALLOWED)
+            throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+        var evidence = new java.util.ArrayList<>(other);
+        evidence.add(observed);
+        return access.withCurrentAll(
+                evidence,
+                () ->
+                        sessions.withCurrentLogin(
+                                actor.login(),
+                                login -> {
+                                    if (!login.issuer().equals(actor.issuer())
+                                            || !login.subject().equals(actor.subject()))
+                                        throw new ApiException(
+                                                ApiErrorCode.AUTHENTICATION_REQUIRED);
+                                    if (observed.state().decision()
+                                            != SsoAccessState.Decision.ALLOWED)
+                                        throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+                                    if (entry.pinLoginEpoch(
+                                                    login.loginId(),
+                                                    login.processGeneration(),
+                                                    observed.state().stateEpoch())
+                                            != 1)
+                                        throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+                                    Supplier<T> command =
+                                            () -> {
+                                                if (admin) governance.lockGate();
+                                                else if (!entry.shareGate())
+                                                    throw new ApiException(
+                                                            ApiErrorCode
+                                                                    .AUTHORIZATION_STATE_UNAVAILABLE);
+                                                var principal = principal(actor);
+                                                if (!admin && !entry.shareProfile(principal.id()))
+                                                    throw new ApiException(
+                                                            ApiErrorCode
+                                                                    .AUTHORIZATION_STATE_UNAVAILABLE);
+                                                var profile =
+                                                        entry.profileWithReadiness(principal.id());
+                                                if (admin)
+                                                    org.las.log.authorization.PlatformAuthority
+                                                            .require(
+                                                                    "platform.visitor_access.manage",
+                                                                    principal,
+                                                                    profile == null
+                                                                            ? null
+                                                                            : profile.base(),
+                                                                    entry.activeAdministrator(
+                                                                            principal.id()));
+                                                org.las.log.authorization.PeopleAdmission
+                                                        .requireCaller(profile.ready());
+                                                return work.get();
+                                            };
+                                    if (!recent) return command.get();
+                                    try {
+                                        return passwords.withRecent(actor.login(), command);
+                                    } catch (SecurityStateException expired) {
+                                        throw new ApiException(
+                                                ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);
+                                    }
+                                }));
+    }
+
+    private void preflight(EntryActor actor) {
+        browser(actor, List.of(), true, false, () -> null);
+    }
+
+    private EntryMapper.Principal principal(EntryActor actor) {
+        var principal = entry.findPrincipal(actor.issuer(), actor.subject());
+        if (principal == null || principal.terminal())
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        var profile = entry.profile(principal.id());
+        if (profile == null) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        if (profile.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
+        return principal;
+    }
+
+    private GovernanceMapper.Profile targetProfile(UUID id, boolean usable) {
+        var target = id == null ? null : governance.profile(id);
+        if (target == null || target.terminal())
+            throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+        if (!issuer.equals(target.issuer()))
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if (usable && target.suspended())
+            throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
+        return target;
+    }
+
+    private void requireExpected(String expected) {
+        if (!Long.toString(governance.lockGate().revision()).equals(expected))
+            throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+    }
+
+    private void record(
+            EntryActor actor,
+            Row row,
+            String action,
+            Instant before,
+            Instant after,
+            String reason,
+            String requestId) {
+        require(governance.advanceGate());
+        long revision = governance.lockGate().revision();
+        Instant time = now();
+        UUID event = BusinessIds.at(time);
+        var change =
+                new VisitorMapper.Change(
+                        event,
+                        row.id(),
+                        row.principalId(),
+                        issuer,
+                        actor == null ? null : actor.subject(),
+                        action,
+                        before,
+                        after,
+                        reason,
+                        revision,
+                        time,
+                        time.atOffset(java.time.ZoneOffset.UTC).plusYears(2).toInstant());
+        require(mapper.change(change));
+        if (actor == null) require(mapper.systemAudit(change));
+        else
+            require(
+                    entry.audit(
+                            new EntryMapper.Audit(
+                                    event,
+                                    actor.issuer(),
+                                    actor.subject(),
+                                    "VISITOR_ASSIGNMENT_" + action,
+                                    row.id(),
+                                    "SUCCEEDED",
+                                    reason.startsWith("INVITATION_ACCEPTED:")
+                                            ? "INVITATION_ACCEPTED"
+                                            : "CHANGE_CONFIRMED",
+                                    null,
+                                    null,
+                                    requestId,
+                                    time,
+                                    change.retainUntil())));
+        var recipients = new java.util.TreeSet<UUID>();
+        recipients.add(row.principalId());
+        governance.administrators().forEach(a -> recipients.add(a.id()));
+        for (UUID recipient : recipients)
+            require(entry.notify(event, recipient, "VISITOR_ASSIGNMENT_CHANGED", time));
+    }
+
+    private <T> T mutation(EntryActor actor, UUID target, String requestId, Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (ApiException denied) {
+            failure(actor, target, requestId, "DENIED", denied.code().name());
+            throw denied;
+        } catch (SecurityStateException ended) {
+            failure(actor, target, requestId, "DENIED", "SESSION_EXPIRED");
+            throw ended;
+        } catch (SsoStateUnavailableException unavailable) {
+            failure(actor, target, requestId, "UNAVAILABLE", "SSO_STATE_UNAVAILABLE");
+            throw unavailable;
+        } catch (RuntimeException failure) {
+            failure(actor, target, requestId, "UNAVAILABLE", "AUTHORIZATION_STATE_UNAVAILABLE");
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        }
+    }
+
+    private void failure(
+            EntryActor actor, UUID target, String requestId, String outcome, String reason) {
+        try {
+            auditTx.execute(
+                    status -> {
+                        Instant time = now();
+                        require(
+                                entry.audit(
+                                        new EntryMapper.Audit(
+                                                BusinessIds.at(time),
+                                                actor.issuer(),
+                                                actor.subject(),
+                                                "VISITOR_ASSIGNMENT_ATTEMPT",
+                                                target,
+                                                outcome,
+                                                reason,
+                                                null,
+                                                null,
+                                                requestId,
+                                                time,
+                                                time.plusSeconds(90 * 86400L))));
+                        return null;
+                    });
+        } catch (RuntimeException unavailable) {
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        }
+    }
+
+    private static void validate(String reason, boolean confirmed, String expected) {
+        if (!confirmed
+                || reason == null
+                || reason.isBlank()
+                || reason.length() > 512
+                || reason.chars().anyMatch(Character::isISOControl)
+                || expected == null
+                || !expected.matches("0|[1-9][0-9]{0,18}")) invalid();
+        try {
+            Long.parseLong(expected);
+        } catch (NumberFormatException invalid) {
+            invalid();
+        }
+    }
+
+    private static void future(Instant expires, Instant lower) {
+        if (expires != null && !precision(expires).isAfter(lower))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    private static boolean expands(Instant current, Instant requested) {
+        return current != null && (requested == null || requested.isAfter(current));
+    }
+
+    private Instant now() {
+        return precision(clock.instant());
+    }
+
+    private static Instant precision(Instant instant) {
+        return instant == null ? null : instant.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    }
+
+    private static void require(int count) {
+        if (count != 1) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+    }
+
+    private static void invalid() {
+        throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+    }
 }

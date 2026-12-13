@@ -2,7 +2,9 @@
 
 独立的 Java 21／Spring Boot 4.1.1／Gradle 9.6.1 应用，使用 PostgreSQL 18.4 和 Flyway。参见[技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md)、[V71 HTTP API](../../specs/zh-CN/api/README.md)和[运维手册](../../docs/zh-CN/operations/runbook.md)。
 
-[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [版本配对和升级前提](../../docs/releases/0.1.0-c2.4.md)
+[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [候选版本与发布记录](../../docs/README.md)
+
+当前构建版本为 `0.1.0-c2.5`，不是已发布的制品。沿用 [C2.4 的配套依赖和升级前提](../../docs/releases/0.1.0-c2.4.md)，不得沿用其 JAR 摘要或覆盖其归档。
 
 ## 应用与主机工具
 
@@ -10,9 +12,9 @@
 
 | 任务／`build/libs/` 中的产物 | 用途 |
 | --- | --- |
-| `bootJar` → `laslog-server-0.1.0-c2.4.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
-| `jar` → `laslog-server-0.1.0-c2.4-core.jar` | 核心库，不是可执行网站 |
-| `hostToolJar` → `laslog-server-0.1.0-c2.4-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
+| `bootJar` → `laslog-server-0.1.0-c2.5.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
+| `jar` → `laslog-server-0.1.0-c2.5-core.jar` | 核心库，不是可执行网站 |
+| `hostToolJar` → `laslog-server-0.1.0-c2.5-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
@@ -45,7 +47,7 @@ PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密
 ```powershell
 .\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.config.additional-location=file:<protected-application-config>"
 .\gradlew.bat bootJar --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-java -jar build/libs/laslog-server-0.1.0-c2.4.jar --spring.config.additional-location=file:<protected-application-config>
+java -jar build/libs/laslog-server-0.1.0-c2.5.jar --spring.config.additional-location=file:<protected-application-config>
 ```
 
 

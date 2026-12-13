@@ -1,13 +1,80 @@
 package org.las.log.work;
+
 import java.time.*;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
-public final class WorkMaintenanceScheduler implements SmartLifecycle,DisposableBean {
- private final WorkAttributionService attributions;private final WorkFileService files;private final Duration worker;private final WorkProperties properties;private final ThreadPoolTaskScheduler scheduler=new ThreadPoolTaskScheduler();private volatile boolean running;private final org.las.log.announcement.AnnouncementMaintenance announcements;private final org.las.log.poll.PollMaintenance polls;
- public WorkMaintenanceScheduler(WorkAttributionService attributions,WorkFileService files,Duration worker,WorkProperties properties,org.las.log.announcement.AnnouncementMaintenance announcements,org.las.log.poll.PollMaintenance polls){this.attributions=attributions;this.files=files;this.worker=worker;this.properties=properties;this.announcements=announcements;this.polls=polls;}
- public void start(){if(running)return;scheduler.setPoolSize(1);scheduler.setThreadNamePrefix("laslog-work-maintenance-");scheduler.setWaitForTasksToCompleteOnShutdown(true);scheduler.initialize();running=true;scheduler.scheduleWithFixedDelay(()->run(()->{polls.reconcileOverdue(Math.min(100,properties.cleanup().batch()));attributions.expireDueBatch(Math.min(100,properties.cleanup().batch()));announcements.expire(Math.min(100,properties.cleanup().batch()));}),Instant.now().plus(worker),worker);scheduler.scheduleWithFixedDelay(()->run(files::cleanup),Instant.now().plus(properties.cleanup().interval()),properties.cleanup().interval());}
- private static void run(Runnable work){try{work.run();}catch(RuntimeException failure){org.slf4j.LoggerFactory.getLogger(WorkMaintenanceScheduler.class).warn("Work maintenance pending; required state unavailable");}}
- public void stop(){running=false;scheduler.shutdown();}public boolean isRunning(){return running;}public void destroy(){stop();}
+public final class WorkMaintenanceScheduler implements SmartLifecycle, DisposableBean {
+    private final WorkAttributionService attributions;
+    private final WorkFileService files;
+    private final Duration worker;
+    private final WorkProperties properties;
+    private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+    private volatile boolean running;
+    private final org.las.log.announcement.AnnouncementMaintenance announcements;
+    private final org.las.log.poll.PollMaintenance polls;
+
+    public WorkMaintenanceScheduler(
+            WorkAttributionService attributions,
+            WorkFileService files,
+            Duration worker,
+            WorkProperties properties,
+            org.las.log.announcement.AnnouncementMaintenance announcements,
+            org.las.log.poll.PollMaintenance polls) {
+        this.attributions = attributions;
+        this.files = files;
+        this.worker = worker;
+        this.properties = properties;
+        this.announcements = announcements;
+        this.polls = polls;
+    }
+
+    public void start() {
+        if (running) return;
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("laslog-work-maintenance-");
+        scheduler.setWaitForTasksToCompleteOnShutdown(true);
+        scheduler.initialize();
+        running = true;
+        scheduler.scheduleWithFixedDelay(
+                () ->
+                        run(
+                                () -> {
+                                    polls.reconcileOverdue(
+                                            Math.min(100, properties.cleanup().batch()));
+                                    attributions.expireDueBatch(
+                                            Math.min(100, properties.cleanup().batch()));
+                                    announcements.expire(
+                                            Math.min(100, properties.cleanup().batch()));
+                                }),
+                Instant.now().plus(worker),
+                worker);
+        scheduler.scheduleWithFixedDelay(
+                () -> run(files::cleanup),
+                Instant.now().plus(properties.cleanup().interval()),
+                properties.cleanup().interval());
+    }
+
+    private static void run(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException failure) {
+            org.slf4j.LoggerFactory.getLogger(WorkMaintenanceScheduler.class)
+                    .warn("Work maintenance pending; required state unavailable");
+        }
+    }
+
+    public void stop() {
+        running = false;
+        scheduler.shutdown();
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    public void destroy() {
+        stop();
+    }
 }

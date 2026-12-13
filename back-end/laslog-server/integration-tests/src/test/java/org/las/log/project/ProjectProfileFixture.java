@@ -1,0 +1,152 @@
+package org.las.log.project;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.las.log.LasLogApplication;
+import org.las.log.api.*;
+import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.identity.access.*;
+import org.las.log.identity.session.*;
+import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
+import org.las.log.platform.entry.EntryActor;
+import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.time.TimeAuthority;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.*;
+
+/** Public production services against PostgreSQL; no project is seeded for creation. */
+@SpringBootTest(classes = LasLogApplication.class)
+@org.springframework.test.annotation.DirtiesContext(
+        classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
+@Testcontainers
+abstract class ProjectProfileFixture {
+    static final String ISSUER = "https://auth.example";
+
+    @Container @ServiceConnection
+    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:18.4-alpine");
+
+    @Autowired JdbcClient jdbc;
+    @Autowired EntryMapper entry;
+    @Autowired AuthorizationFactsMapper facts;
+    @Autowired SessionCustodyMapper custody;
+    @Autowired JdbcSsoAccessObservationRepository observations;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired ProjectMembershipMapper members;
+    @Autowired ProjectMapper projects;
+    @Autowired ProjectProfileMapper profiles;
+    ProjectProfileService service;
+    ProjectQueryService queries;
+    ProjectMembershipService membership;
+    SsoAccessObservationService access;
+    SessionTokenCustody sessions;
+    ProjectCommitClock wall;
+    TimeAuthority time;
+    Instant at;
+    EntryActor owner, other, admin;
+
+    @BeforeEach
+    void setup() {
+        wall = new ProjectCommitClock();
+        time = new TimeAuthority(wall, () -> Duration.between(wall.origin, wall.current).toNanos());
+        at = time.instant();
+        var keys =
+                new SecurityStateProperties(
+                        true,
+                        "fixture",
+                        Map.of("fixture", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
+        sessions = new SessionTokenCustody(custody, keys.cipher(), transactions, time);
+        sessions.start();
+        owner = actor();
+        other = actor();
+        admin = actor();
+        jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true").update();
+        jdbc.sql(
+                        "INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:u,true,:at)")
+                .param("u", id(admin))
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .update();
+        access =
+                new SsoAccessObservationService(
+                        s ->
+                                new SsoAccessState(
+                                        "profile-test",
+                                        SsoAccessState.Decision.ALLOWED,
+                                        SsoAccessState.Reason.ACTIVE,
+                                        1,
+                                        at),
+                        observations,
+                        ISSUER,
+                        time,
+                        null);
+        service =
+                new ProjectProfileService(
+                        profiles, members, projects, entry, facts, sessions, access, time, ISSUER);
+        queries =
+                new ProjectQueryService(
+                        projects,
+                        entry,
+                        facts,
+                        sessions,
+                        access,
+                        time,
+                        new ProtectedCursor(keys, time),
+                        ISSUER);
+        membership =
+                new ProjectMembershipService(
+                        members,
+                        projects,
+                        entry,
+                        facts,
+                        sessions,
+                        access,
+                        time,
+                        new ProtectedCursor(keys, time),
+                        ISSUER);
+    }
+
+    EntryActor actor() {
+        UUID principal = UUID.randomUUID(), subject = UUID.randomUUID();
+        entry.ensurePrincipal(new EntryMapper.Principal(principal, ISSUER, subject, false));
+        entry.insertProfile(principal, at, true);
+        org.las.log.test.PeopleFixtures.ready(jdbc, principal);
+        var login =
+                sessions.establishInitial(
+                        UUID.randomUUID().toString(),
+                        ISSUER,
+                        subject,
+                        "sid-" + subject,
+                        at.plusSeconds(172800),
+                        at.plusSeconds(259200),
+                        "las-sso",
+                        "fixture",
+                        new TokenSnapshot(
+                                new TokenSnapshot.Token("access", at, at.plusSeconds(172800)),
+                                null,
+                                Set.of()));
+        return new EntryActor(ISSUER, subject, login);
+    }
+
+    UUID id(EntryActor actor) {
+        return entry.findPrincipal(ISSUER, actor.subject()).id();
+    }
+
+    static String key() {
+        return UUID.randomUUID().toString();
+    }
+
+    static void code(
+            org.assertj.core.api.ThrowableAssert.ThrowingCallable work, ApiErrorCode expected) {
+        assertThatThrownBy(work)
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).code()).isEqualTo(expected));
+    }
+}

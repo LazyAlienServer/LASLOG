@@ -19,7 +19,7 @@ dependencies {
 
 // Keep foundation and adapter-only verification independent of the full browser chain.
 val foundation = sourceSets.main.get()
-val adapters by sourceSets.creating {
+val adapters = sourceSets.create("adapters") {
     java.srcDir("src/browser/java")
     java.include("org/las/log/identity/session/sdk/**")
     compileClasspath += foundation.output
@@ -31,12 +31,14 @@ dependencies {
     add(adapters.implementationConfigurationName, platform("org.springframework.security:spring-security-bom:${libs.versions.spring.security.get()}"))
     add(adapters.implementationConfigurationName, "org.las:las-sso-spring-boot-starter:${libs.versions.las.sso.starter.get()}")
 }
-val browser by sourceSets.creating {
+val browser = sourceSets.create("browser") {
     java.exclude("org/las/log/identity/session/sdk/**")
     compileClasspath += adapters.runtimeClasspath
     runtimeClasspath += adapters.runtimeClasspath
 }
-val ssoSdkProbe by sourceSets.creating { compileClasspath += configurations[adapters.runtimeClasspathConfigurationName] }
+val ssoSdkProbe = sourceSets.create("ssoSdkProbe") {
+    compileClasspath += configurations[adapters.runtimeClasspathConfigurationName]
+}
 val sdkGraph = configurations[adapters.runtimeClasspathConfigurationName]
 
 tasks.register("verifySsoStarterDependency") {
@@ -72,7 +74,7 @@ tasks.register("verifySsoStarterDependency") {
 }
 
 val entrypoint = "org.las.log.LasLogApplication"
-val bootJar by tasks.registering(BootJar::class) {
+val bootJar = tasks.register<BootJar>("bootJar") {
     group = "build"
     dependsOn("verifySsoStarterDependency")
     archiveBaseName.set(rootProject.name)
@@ -91,7 +93,7 @@ tasks.register<BootRun>("bootRun") {
 tasks.assemble { dependsOn(bootJar) }
 
 // Compile the verified-callback fixture once and share it only among the browser suites.
-val browserSupport by sourceSets.creating {
+val browserSupport = sourceSets.create("browserSupport") {
     compileClasspath += browser.runtimeClasspath + configurations.testCompileClasspath.get()
 }
 fun suite(name: String, layer: SourceSet, includeBrowserFixture: Boolean = false): SourceSet =

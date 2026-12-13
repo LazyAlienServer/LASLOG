@@ -1,26 +1,65 @@
 package org.las.log.work;
+
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.util.*;
 import java.util.regex.Pattern;
-import jakarta.servlet.*;
-import jakarta.servlet.http.*;
 import org.las.log.time.TimeAuthority;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 public final class WorkFileReadScopeFilter extends OncePerRequestFilter {
- private static final Pattern CONTENT=Pattern.compile("/api/v1/(?:works|announcements|polls)/[0-9a-fA-F-]{36}/files/[0-9a-fA-F-]{36}/content");
- private static final Pattern INVESTIGATION=Pattern.compile("/api/v1/platform/announcements/[0-9a-fA-F-]{36}/investigations/files/[0-9a-fA-F-]{36}/content");
- private final WorkProperties properties;private final ContentStorageCoordinator coordinator;private final TimeAuthority time;
- public WorkFileReadScopeFilter(WorkProperties properties,ContentStorageCoordinator coordinator,TimeAuthority time){this.properties=properties;this.coordinator=coordinator;this.time=time;}
- protected boolean shouldNotFilter(HttpServletRequest request){return !((request.getMethod().equals("GET")||request.getMethod().equals("HEAD"))&&CONTENT.matcher(request.getRequestURI()).matches()||request.getMethod().equals("POST")&&INVESTIGATION.matcher(request.getRequestURI()).matches());}
- protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain)throws ServletException,IOException{
-  try(var scope=new WorkFileReadScope(properties,coordinator,time)){
-   request.setAttribute(WorkFileReadScope.ATTRIBUTE,scope);
-   var wrapper=new HttpServletRequestWrapper(request){
-    public String getHeader(String name){return scope.suppressRange()&&name.equalsIgnoreCase("Range")?null:super.getHeader(name);}
-    public Enumeration<String> getHeaders(String name){return scope.suppressRange()&&name.equalsIgnoreCase("Range")?Collections.emptyEnumeration():super.getHeaders(name);}
-    public Enumeration<String> getHeaderNames(){var names=Collections.list(super.getHeaderNames());if(scope.suppressRange())names.removeIf(name->name.equalsIgnoreCase("Range"));return Collections.enumeration(names);}
-   };chain.doFilter(wrapper,response);
-  }
- }
+    private static final Pattern CONTENT =
+            Pattern.compile(
+                    "/api/v1/(?:works|announcements|polls)/[0-9a-fA-F-]{36}/files/[0-9a-fA-F-]{36}/content");
+    private static final Pattern INVESTIGATION =
+            Pattern.compile(
+                    "/api/v1/platform/announcements/[0-9a-fA-F-]{36}/investigations/files/[0-9a-fA-F-]{36}/content");
+    private final WorkProperties properties;
+    private final ContentStorageCoordinator coordinator;
+    private final TimeAuthority time;
+
+    public WorkFileReadScopeFilter(
+            WorkProperties properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
+        this.properties = properties;
+        this.coordinator = coordinator;
+        this.time = time;
+    }
+
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !((request.getMethod().equals("GET") || request.getMethod().equals("HEAD"))
+                        && CONTENT.matcher(request.getRequestURI()).matches()
+                || request.getMethod().equals("POST")
+                        && INVESTIGATION.matcher(request.getRequestURI()).matches());
+    }
+
+    protected void doFilterInternal(
+            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        try (var scope = new WorkFileReadScope(properties, coordinator, time)) {
+            request.setAttribute(WorkFileReadScope.ATTRIBUTE, scope);
+            var wrapper =
+                    new HttpServletRequestWrapper(request) {
+                        public String getHeader(String name) {
+                            return scope.suppressRange() && name.equalsIgnoreCase("Range")
+                                    ? null
+                                    : super.getHeader(name);
+                        }
+
+                        public Enumeration<String> getHeaders(String name) {
+                            return scope.suppressRange() && name.equalsIgnoreCase("Range")
+                                    ? Collections.emptyEnumeration()
+                                    : super.getHeaders(name);
+                        }
+
+                        public Enumeration<String> getHeaderNames() {
+                            var names = Collections.list(super.getHeaderNames());
+                            if (scope.suppressRange())
+                                names.removeIf(name -> name.equalsIgnoreCase("Range"));
+                            return Collections.enumeration(names);
+                        }
+                    };
+            chain.doFilter(wrapper, response);
+        }
+    }
 }

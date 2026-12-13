@@ -29,4 +29,28 @@ flowchart LR
 | LASVCPlugin 和[网关](../../../docs/zh-CN/integration/gateway-api.md) | 单一 Velocity 入口负责原生生命周期和确切目标执行。客户端 UUID 提示只分流，不证明身份。连接确认后逐目标重新判断，无独立 Join Pass。LASLOG 失联保留既有健康游戏连接，拒绝依赖当前权限的新入服及转服。 |
 | [运维及恢复](../../../docs/zh-CN/operations/recovery.md) | 私有存储单写入者、配对业务库和完整私有卷、独立管理的抑制台账。旧备份不能证明最新性。主机初始化／恢复工具独立且非 Web，并非第二个网站。 |
 
+## 一次读请求在哪里核权？
+
+```mermaid
+sequenceDiagram
+    participant Client as Nuxt 页面
+    participant Web as Spring BFF
+    participant Service as 资源所属服务
+    participant DB as 业务 PostgreSQL
+    Client->>Web: 同源请求与会话 Cookie
+    Web->>DB: 认证原登录，核对代次、撤销和截止
+    Web->>Service: 传入已认证主体与请求范围
+    Service->>DB: 在受保护事务中复核登录、权限和资源状态
+    alt 证据有效且可以披露
+        DB-->>Service: 当前允许的字段
+        Service-->>Web: 事务完成后返回结果
+        Web-->>Client: 返回获准的数据
+    else 未获授权或证据不可用
+        Service-->>Web: 拒绝或报告不可用
+        Web-->>Client: 返回对应错误，不伪造空结果
+    end
+```
+
+图示为已登录的普通读取，如社区目录。不是所有操作都只查本地库：治理、邀请与游戏准入保留各自的当前资格要求。见 [C2 操作分类](../web-security/independent-browser-session-contract.md#状态撤销与权限)、[邀请兑换时序](../platform/entry-invitation-contract.md#兑换与激活)和[模块依赖图](../../../docs/zh-CN/development/README.md#模块依赖)。
+
 制品与配置见[后端指南](../../../back-end/laslog-server/README.md)和[前端指南](../../../front-end/README.md)；业务及接口见 [V1 范围](v1-scope.md)、[权限矩阵](../platform/permission-matrix.md)和 [V71 API](../api/README.md)。

@@ -137,3 +137,45 @@ test('new visitor identifies a replacement handle after a collision without repl
   await expect(page.getByText(/当前 handle：@new-handle/)).toBeVisible()
   expect(commands).toBe(2)
 })
+
+test('rereading the profile keeps the local avatar but requires consent for the new revision', async ({ page }) => {
+  await identity(page)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const profile = { ...profileBase, displayName: null, bio: null, updatedAt: null }
+  let revision = '0'
+  const uploads: string[] = []
+  await page.route('**/api/v1/me/profile', route => route.fulfill({
+    headers: { ETag: `"v${revision}"` }, json: { data: { ...profile, revision } },
+  }))
+  await page.route('**/api/v1/me/profile/avatar**', route => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ contentType: 'image/png', body: png })
+    expect(request.method()).toBe('PUT')
+    expect(request.postDataBuffer()).toEqual(png)
+    uploads.push(request.headers()['if-match'] ?? '')
+    return route.fulfill({ headers: { ETag: '"v2"' }, json: { data: { ...profile, revision: '2', hasAvatar: true } } })
+  })
+  await page.goto('/me/profile')
+  const load = page.getByRole('button', { name: '明确读取本人资料' })
+  await load.click()
+  await page.getByLabel('选择头像图片').setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: png })
+  const preview = page.getByAltText('所选头像的本地预览')
+  await expect(preview).toHaveJSProperty('naturalWidth', 1)
+  const confirm = page.getByRole('checkbox', { name: /确认用所选图片设置头像/ })
+  const upload = page.getByRole('button', { name: '上传头像' })
+  await confirm.check()
+  await expect(upload).toBeEnabled()
+  revision = '1'
+  await load.click()
+  await expect(page.getByText(/本人资料引用：.*已检查版本 1/)).toBeVisible()
+  await expect(preview).toHaveJSProperty('naturalWidth', 1)
+  await expect(confirm).not.toBeChecked()
+  await expect(upload).toBeDisabled()
+  expect(uploads).toEqual([])
+  await confirm.check()
+  await upload.click()
+  await expect(page.getByText('头像已保存。', { exact: true })).toBeVisible()
+  await expect(preview).toHaveCount(0)
+  await expect(page.getByAltText('已保存头像')).toHaveJSProperty('naturalWidth', 1)
+  expect(uploads).toEqual(['"v1"'])
+})

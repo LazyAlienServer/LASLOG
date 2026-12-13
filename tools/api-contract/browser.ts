@@ -1,0 +1,31 @@
+// The contract job supplies this module in a temporary directory. No Nuxt build required.
+import type { paths } from 'laslog-openapi';
+import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
+import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
+import type { fetchGovernancePeople, fetchPeople, fetchProfilePresentation } from '../../front-end/app/utils/people';
+
+type Data<Operation extends { responses: { 200: { content: { 'application/json': { data: unknown } } } } }> =
+  Operation['responses'][200]['content']['application/json']['data'];
+type Client<F extends (...args: never[]) => unknown> = Awaited<ReturnType<F>>;
+
+// Server responses must fit the corresponding client projection. For inputs the direction reverses.
+type Fits<Expected, Actual extends Expected> = Actual;
+type Entry = Client<typeof fetchEntry>;
+// The decoder additionally checks the state/missing correlation; OpenAPI describes an array, not tuples.
+type EntryShape = Omit<Entry, 'initialization'> & {
+  initialization: { state: Entry['initialization']['state']; missing: Entry['initialization']['missing'][number][] };
+};
+type Redeem = paths['/api/v1/invitations/redeem']['post'];
+type Command = Redeem['requestBody']['content']['application/json'];
+
+export type BrowserContract = [
+  Fits<EntryShape, Data<paths['/api/v1/entry-state']['get']>>,
+  Fits<Client<typeof redeemInvitation>, Data<Redeem>>,
+  Fits<Command, { token: Parameters<typeof redeemInvitation>[0]; confirmed: true }>,
+  Fits<NonNullable<Command['serverConsents']>, Parameters<typeof redeemInvitation>[2]>,
+  Fits<Client<typeof fetchOwnProfile>, Data<paths['/api/v1/me/profile']['get']>>,
+  Fits<Client<typeof initializeOwnProfile>, Data<paths['/api/v1/me/profile/initialization']['put']>>,
+  Fits<Client<typeof fetchPeople>, Data<paths['/api/v1/people']['get']>>,
+  Fits<Client<typeof fetchGovernancePeople>, Data<paths['/api/v1/admin/people']['get']>>,
+  Fits<Client<typeof fetchProfilePresentation>, Data<paths['/api/v1/profiles/{selector}']['get']>>,
+];

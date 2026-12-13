@@ -1,22 +1,93 @@
 package org.las.log.work;
+
+import static org.las.log.work.WorkCommands.*;
+
 import java.io.IOException;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
-import static org.las.log.work.WorkCommands.*;
 
-/** Authorized short pin acquisition, header I/O outside transactions, final immutable-fact cache. */
+/**
+ * Authorized short pin acquisition, header I/O outside transactions, final immutable-fact cache.
+ */
 public final class WorkImages {
- private final WorkAccess access;private final WorkAuthority authority;private final WorkFileMapper files;private final ContentFileStore store;private final WorkImageInspector inspector;
- public WorkImages(WorkAccess access,WorkAuthority authority,WorkFileMapper files,ContentFileStore store,WorkImageInspector inspector){this.access=access;this.authority=authority;this.files=files;this.store=store;this.inspector=inspector;}
- public Map<UUID,WorkImageInspector.ImageInfo> prepare(EntryActor actor,UUID work,Set<UUID> ids,InterventionContext intervention){
-  if(ids.isEmpty())return Map.of();var leases=new LinkedHashMap<UUID,ContentFileStore.FileReadLease>();var result=new HashMap<UUID,WorkImageInspector.ImageInfo>();
-  try{
-   access.withContentCaller(actor,intervention,c->{authority.write(c.caller(),work,"work.edit",false,intervention);var rows=files.lock(work,ids.stream().sorted().toList());if(rows.size()!=ids.size())missing();for(var row:rows){active(row);if(row.imageMediaType()!=null)result.put(row.fileId(),new WorkImageInspector.ImageInfo(row.imageMediaType(),row.imageWidth(),row.imageHeight()));else leases.put(row.fileId(),store.pinRead(row.fileId(),row.size(),row.sha256()));}return null;});
-   for(var entry:leases.entrySet())result.put(entry.getKey(),inspector.inspect(entry.getValue()));return Map.copyOf(result);
-  }finally{for(var lease:leases.values())try{lease.close();}catch(IOException failure){throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);}}
- }
- public void lockAndCache(UUID work,Set<UUID> ids,Map<UUID,WorkImageInspector.ImageInfo> prepared){if(ids.isEmpty())return;var rows=files.lock(work,ids.stream().sorted().toList());if(rows.size()!=ids.size())missing();for(var row:rows){active(row);var info=prepared.get(row.fileId());if(info==null)throw new ApiException(ApiErrorCode.IMAGE_NOT_DISPLAYABLE);if(row.imageMediaType()==null)required(files.image(row.fileId(),info.mediaType(),info.width(),info.height()));}}
- public static void active(WorkFileMapper.File row){if(row==null||!row.state().equals("ACTIVE"))missing();}
+    private final WorkAccess access;
+    private final WorkAuthority authority;
+    private final WorkFileMapper files;
+    private final ContentFileStore store;
+    private final WorkImageInspector inspector;
+
+    public WorkImages(
+            WorkAccess access,
+            WorkAuthority authority,
+            WorkFileMapper files,
+            ContentFileStore store,
+            WorkImageInspector inspector) {
+        this.access = access;
+        this.authority = authority;
+        this.files = files;
+        this.store = store;
+        this.inspector = inspector;
+    }
+
+    public Map<UUID, WorkImageInspector.ImageInfo> prepare(
+            EntryActor actor, UUID work, Set<UUID> ids, InterventionContext intervention) {
+        if (ids.isEmpty()) return Map.of();
+        var leases = new LinkedHashMap<UUID, ContentFileStore.FileReadLease>();
+        var result = new HashMap<UUID, WorkImageInspector.ImageInfo>();
+        try {
+            access.withContentCaller(
+                    actor,
+                    intervention,
+                    c -> {
+                        authority.write(c.caller(), work, "work.edit", false, intervention);
+                        var rows = files.lock(work, ids.stream().sorted().toList());
+                        if (rows.size() != ids.size()) missing();
+                        for (var row : rows) {
+                            active(row);
+                            if (row.imageMediaType() != null)
+                                result.put(
+                                        row.fileId(),
+                                        new WorkImageInspector.ImageInfo(
+                                                row.imageMediaType(),
+                                                row.imageWidth(),
+                                                row.imageHeight()));
+                            else
+                                leases.put(
+                                        row.fileId(),
+                                        store.pinRead(row.fileId(), row.size(), row.sha256()));
+                        }
+                        return null;
+                    });
+            for (var entry : leases.entrySet())
+                result.put(entry.getKey(), inspector.inspect(entry.getValue()));
+            return Map.copyOf(result);
+        } finally {
+            for (var lease : leases.values())
+                try {
+                    lease.close();
+                } catch (IOException failure) {
+                    throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
+                }
+        }
+    }
+
+    public void lockAndCache(
+            UUID work, Set<UUID> ids, Map<UUID, WorkImageInspector.ImageInfo> prepared) {
+        if (ids.isEmpty()) return;
+        var rows = files.lock(work, ids.stream().sorted().toList());
+        if (rows.size() != ids.size()) missing();
+        for (var row : rows) {
+            active(row);
+            var info = prepared.get(row.fileId());
+            if (info == null) throw new ApiException(ApiErrorCode.IMAGE_NOT_DISPLAYABLE);
+            if (row.imageMediaType() == null)
+                required(files.image(row.fileId(), info.mediaType(), info.width(), info.height()));
+        }
+    }
+
+    public static void active(WorkFileMapper.File row) {
+        if (row == null || !row.state().equals("ACTIVE")) missing();
+    }
 }

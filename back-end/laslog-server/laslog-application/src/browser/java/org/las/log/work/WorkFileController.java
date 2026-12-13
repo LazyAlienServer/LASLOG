@@ -1,39 +1,234 @@
 package org.las.log.work;
+
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import jakarta.servlet.http.HttpServletRequest;
-import tools.jackson.databind.JsonNode;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.JsonNode;
 
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name={"laslog.onboarding.enabled","laslog.bff.enabled"},havingValue="true")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        name = {"laslog.onboarding.enabled", "laslog.bff.enabled"},
+        havingValue = "true")
 @RestController
 public final class WorkFileController extends WorkHttp {
- private final WorkFileService service;
- public WorkFileController(WorkFileService service,BrowserSessionAccess browserSession){super(browserSession);this.service=service;}
- @GetMapping("/api/v1/works/{w}/files") ResponseEntity<?> list(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request,"view","purpose","usage","limit","cursor");return response(request,service.list(actor(request,auth),uuid(w),new WorkFileService.FileQuery(query(request,"view"),query(request,"purpose"),query(request,"usage"),limit(request),query(request,"cursor"))));}
- @GetMapping("/api/v1/works/{w}/files/summary") ResponseEntity<?> summary(@PathVariable String w,HttpServletRequest request,Authentication auth){queries(request);return response(request,service.summary(actor(request,auth),uuid(w)));}
- @GetMapping("/api/v1/works/{w}/files/{f}") ResponseEntity<?> detail(@PathVariable String w,@PathVariable String f,HttpServletRequest request,Authentication auth){queries(request);var result=service.detail(actor(request,auth),uuid(w),uuid(f));return versioned(result.value(),Long.toString(result.version()));}
- @PostMapping(value={"/api/v1/works/{w}/files","/api/v1/platform/works/{w}/interventions/files"}) ResponseEntity<?> upload(@PathVariable String w,HttpServletRequest request,Authentication auth)throws IOException{
-  try{var media=MediaType.parseMediaType(request.getContentType()==null?"":request.getContentType());if(!media.getType().equals("application")||!media.getSubtype().equals("octet-stream"))throw new org.las.log.api.ApiException(org.las.log.api.ApiErrorCode.UNSUPPORTED_MEDIA_TYPE);}catch(InvalidMediaTypeException invalid){throw new org.las.log.api.ApiException(org.las.log.api.ApiErrorCode.UNSUPPORTED_MEDIA_TYPE);}
-  if(platform(request))queries(request,"fileName","size","confirmed","context","reason");else queries(request,"fileName","size","confirmed");
-  if(!"true".equals(requiredQuery(request,"confirmed")))invalid();long size=decimal(requiredQuery(request,"size"));String length=header(request,"Content-Length",false);if(length!=null&&decimal(length)!=size)invalid();
-  InterventionContext intervention=platform(request)?new InterventionContext(requiredQuery(request,"context"),requiredQuery(request,"reason")):null;
-  return created(request,service.upload(actor(request,auth),uuid(w),new WorkFileService.Upload(requiredQuery(request,"fileName"),size),request.getInputStream(),key(request),requestId(request),intervention));
- }
- @PostMapping(value={"/api/v1/works/{w}/file-uses","/api/v1/platform/works/{w}/interventions/file-uses"},consumes="application/json") ResponseEntity<?> uses(@PathVariable String w,@RequestBody JsonNode body,HttpServletRequest request,Authentication auth){queries(request);fields(body,platform(request),"version","addDownloadFileIds","removeDownloadFileIds","coverFileId","confirmed");return response(request,service.uses(actor(request,auth),uuid(w),new WorkFileService.UseChanges(version(body,"version"),ids(body,"addDownloadFileIds"),ids(body,"removeDownloadFileIds"),nullableId(body,"coverFileId"),bool(body,"confirmed")),match(request),key(request),requestId(request),intervention(body,platform(request))));}
- @DeleteMapping(value={"/api/v1/works/{w}/files/{f}","/api/v1/platform/works/{w}/interventions/files/{f}"},consumes="application/json") ResponseEntity<?> delete(@PathVariable String w,@PathVariable String f,@RequestBody JsonNode body,HttpServletRequest request,Authentication auth){queries(request);fields(body,platform(request),"filesVersion","confirmed");return response(request,service.delete(actor(request,auth),uuid(w),uuid(f),new WorkFileService.Delete(version(body,"filesVersion"),bool(body,"confirmed")),match(request),key(request),requestId(request),intervention(body,platform(request))));}
- @GetMapping("/api/v1/works/{w}/files/{f}/content") ResponseEntity<Resource> content(@PathVariable String w,@PathVariable String f,HttpServletRequest request,Authentication auth){
-  var opened=open(w,f,request,auth);var scope=WorkFileReadScope.current(request);String etag=etag(opened);
-  String ifRange=header(request,"If-Range",false);if(ifRange!=null&&!ifRange.equals(etag))scope.suppressRange(true);
-  scope.binaryHandoff();return ResponseEntity.ok().headers(headers(opened,request)).body(opened.resource());
- }
- @RequestMapping(value="/api/v1/works/{w}/files/{f}/content",method=RequestMethod.HEAD) ResponseEntity<Void> head(@PathVariable String w,@PathVariable String f,HttpServletRequest request,Authentication auth){var opened=open(w,f,request,auth);var headers=headers(opened,request);headers.setContentLength(opened.size());WorkFileReadScope.current(request).binaryHandoff();return ResponseEntity.ok().headers(headers).build();}
- private WorkFileService.OpenedFile open(String work,String file,HttpServletRequest request,Authentication auth){queries(request,"disposition");String disposition=query(request,"disposition");if(disposition!=null&&!disposition.equals("attachment")&&!disposition.equals("inline"))invalid();return service.open(actor(request,auth),uuid(work),uuid(file),"inline".equals(disposition)?WorkFileService.ReadMode.INLINE:WorkFileService.ReadMode.ATTACHMENT,WorkFileReadScope.current(request));}
- private static String etag(WorkFileService.OpenedFile file){return "\""+file.sha256()+"\"";}
- private static HttpHeaders headers(WorkFileService.OpenedFile file,HttpServletRequest request){var headers=new HttpHeaders();headers.setCacheControl("no-store");headers.set("X-Content-Type-Options","nosniff");headers.set("X-Request-Id",requestId(request));headers.setETag(etag(file));headers.set(HttpHeaders.ACCEPT_RANGES,"bytes");headers.setContentType(MediaType.parseMediaType(file.mediaType()));headers.setContentDisposition(ContentDisposition.builder(file.mode()==WorkFileService.ReadMode.INLINE?"inline":"attachment").filename(file.name(),StandardCharsets.UTF_8).build());return headers;}
+    private final WorkFileService service;
+
+    public WorkFileController(WorkFileService service, BrowserSessionAccess browserSession) {
+        super(browserSession);
+        this.service = service;
+    }
+
+    @GetMapping("/api/v1/works/{w}/files")
+    ResponseEntity<?> list(
+            @PathVariable String w, HttpServletRequest request, Authentication auth) {
+        queries(request, "view", "purpose", "usage", "limit", "cursor");
+        return response(
+                request,
+                service.list(
+                        actor(request, auth),
+                        uuid(w),
+                        new WorkFileService.FileQuery(
+                                query(request, "view"),
+                                query(request, "purpose"),
+                                query(request, "usage"),
+                                limit(request),
+                                query(request, "cursor"))));
+    }
+
+    @GetMapping("/api/v1/works/{w}/files/summary")
+    ResponseEntity<?> summary(
+            @PathVariable String w, HttpServletRequest request, Authentication auth) {
+        queries(request);
+        return response(request, service.summary(actor(request, auth), uuid(w)));
+    }
+
+    @GetMapping("/api/v1/works/{w}/files/{f}")
+    ResponseEntity<?> detail(
+            @PathVariable String w,
+            @PathVariable String f,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        var result = service.detail(actor(request, auth), uuid(w), uuid(f));
+        return versioned(result.value(), Long.toString(result.version()));
+    }
+
+    @PostMapping(
+            value = {"/api/v1/works/{w}/files", "/api/v1/platform/works/{w}/interventions/files"})
+    ResponseEntity<?> upload(
+            @PathVariable String w, HttpServletRequest request, Authentication auth)
+            throws IOException {
+        try {
+            var media =
+                    MediaType.parseMediaType(
+                            request.getContentType() == null ? "" : request.getContentType());
+            if (!media.getType().equals("application")
+                    || !media.getSubtype().equals("octet-stream"))
+                throw new org.las.log.api.ApiException(
+                        org.las.log.api.ApiErrorCode.UNSUPPORTED_MEDIA_TYPE);
+        } catch (InvalidMediaTypeException invalid) {
+            throw new org.las.log.api.ApiException(
+                    org.las.log.api.ApiErrorCode.UNSUPPORTED_MEDIA_TYPE);
+        }
+        if (platform(request))
+            queries(request, "fileName", "size", "confirmed", "context", "reason");
+        else queries(request, "fileName", "size", "confirmed");
+        if (!"true".equals(requiredQuery(request, "confirmed"))) invalid();
+        long size = decimal(requiredQuery(request, "size"));
+        String length = header(request, "Content-Length", false);
+        if (length != null && decimal(length) != size) invalid();
+        InterventionContext intervention =
+                platform(request)
+                        ? new InterventionContext(
+                                requiredQuery(request, "context"), requiredQuery(request, "reason"))
+                        : null;
+        return created(
+                request,
+                service.upload(
+                        actor(request, auth),
+                        uuid(w),
+                        new WorkFileService.Upload(requiredQuery(request, "fileName"), size),
+                        request.getInputStream(),
+                        key(request),
+                        requestId(request),
+                        intervention));
+    }
+
+    @PostMapping(
+            value = {
+                "/api/v1/works/{w}/file-uses",
+                "/api/v1/platform/works/{w}/interventions/file-uses"
+            },
+            consumes = "application/json")
+    ResponseEntity<?> uses(
+            @PathVariable String w,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        fields(
+                body,
+                platform(request),
+                "version",
+                "addDownloadFileIds",
+                "removeDownloadFileIds",
+                "coverFileId",
+                "confirmed");
+        return response(
+                request,
+                service.uses(
+                        actor(request, auth),
+                        uuid(w),
+                        new WorkFileService.UseChanges(
+                                version(body, "version"),
+                                ids(body, "addDownloadFileIds"),
+                                ids(body, "removeDownloadFileIds"),
+                                nullableId(body, "coverFileId"),
+                                bool(body, "confirmed")),
+                        match(request),
+                        key(request),
+                        requestId(request),
+                        intervention(body, platform(request))));
+    }
+
+    @DeleteMapping(
+            value = {
+                "/api/v1/works/{w}/files/{f}",
+                "/api/v1/platform/works/{w}/interventions/files/{f}"
+            },
+            consumes = "application/json")
+    ResponseEntity<?> delete(
+            @PathVariable String w,
+            @PathVariable String f,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        fields(body, platform(request), "filesVersion", "confirmed");
+        return response(
+                request,
+                service.delete(
+                        actor(request, auth),
+                        uuid(w),
+                        uuid(f),
+                        new WorkFileService.Delete(
+                                version(body, "filesVersion"), bool(body, "confirmed")),
+                        match(request),
+                        key(request),
+                        requestId(request),
+                        intervention(body, platform(request))));
+    }
+
+    @GetMapping("/api/v1/works/{w}/files/{f}/content")
+    ResponseEntity<Resource> content(
+            @PathVariable String w,
+            @PathVariable String f,
+            HttpServletRequest request,
+            Authentication auth) {
+        var opened = open(w, f, request, auth);
+        var scope = WorkFileReadScope.current(request);
+        String etag = etag(opened);
+        String ifRange = header(request, "If-Range", false);
+        if (ifRange != null && !ifRange.equals(etag)) scope.suppressRange(true);
+        scope.binaryHandoff();
+        return ResponseEntity.ok().headers(headers(opened, request)).body(opened.resource());
+    }
+
+    @RequestMapping(value = "/api/v1/works/{w}/files/{f}/content", method = RequestMethod.HEAD)
+    ResponseEntity<Void> head(
+            @PathVariable String w,
+            @PathVariable String f,
+            HttpServletRequest request,
+            Authentication auth) {
+        var opened = open(w, f, request, auth);
+        var headers = headers(opened, request);
+        headers.setContentLength(opened.size());
+        WorkFileReadScope.current(request).binaryHandoff();
+        return ResponseEntity.ok().headers(headers).build();
+    }
+
+    private WorkFileService.OpenedFile open(
+            String work, String file, HttpServletRequest request, Authentication auth) {
+        queries(request, "disposition");
+        String disposition = query(request, "disposition");
+        if (disposition != null
+                && !disposition.equals("attachment")
+                && !disposition.equals("inline")) invalid();
+        return service.open(
+                actor(request, auth),
+                uuid(work),
+                uuid(file),
+                "inline".equals(disposition)
+                        ? WorkFileService.ReadMode.INLINE
+                        : WorkFileService.ReadMode.ATTACHMENT,
+                WorkFileReadScope.current(request));
+    }
+
+    private static String etag(WorkFileService.OpenedFile file) {
+        return "\"" + file.sha256() + "\"";
+    }
+
+    private static HttpHeaders headers(
+            WorkFileService.OpenedFile file, HttpServletRequest request) {
+        var headers = new HttpHeaders();
+        headers.setCacheControl("no-store");
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("X-Request-Id", requestId(request));
+        headers.setETag(etag(file));
+        headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
+        headers.setContentType(MediaType.parseMediaType(file.mediaType()));
+        headers.setContentDisposition(
+                ContentDisposition.builder(
+                                file.mode() == WorkFileService.ReadMode.INLINE
+                                        ? "inline"
+                                        : "attachment")
+                        .filename(file.name(), StandardCharsets.UTF_8)
+                        .build());
+        return headers;
+    }
 }

@@ -1,4 +1,5 @@
 package org.las.log.work;
+
 import jakarta.servlet.DispatcherType;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
@@ -14,24 +15,221 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.*;
 import org.springframework.transaction.PlatformTransactionManager;
 
-@Configuration(proxyBeanMethods=false)
-@ConditionalOnProperty(name={"laslog.onboarding.enabled","laslog.bff.enabled"},havingValue="true")
-@Import({WorkController.class,WorkFileController.class,WorkAttributionController.class,WorkFileRangeResponseAdvice.class})
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(
+        name = {"laslog.onboarding.enabled", "laslog.bff.enabled"},
+        havingValue = "true")
+@Import({
+    WorkController.class,
+    WorkFileController.class,
+    WorkAttributionController.class,
+    WorkFileRangeResponseAdvice.class
+})
 public class WorkRuntimeConfiguration {
- @Bean WorkAccess workAccess(EntryMapper entry,AuthorizationFactsMapper facts,SessionTokenCustody sessions,SsoAccessObservationService access,TimeAuthority time,SsoAccessProperties query){return new WorkAccess(entry,facts,sessions,access,time,query.issuer());}
- @Bean WorkCommands workCommands(WorkOperationMapper operations,WorkAuditMapper audit,WorkMapper works,EntryMapper entry,TimeAuthority time,PlatformTransactionManager transactions){return new WorkCommands(operations,audit,works,entry,time,transactions);}
- @Bean WorkImageReferences workImageReferences(BffProperties bff){return new WorkImageReferences(bff.publicOrigin());}
- @Bean ContentStorageCoordinator workStorageCoordinator(WorkProperties properties){return new ContentStorageCoordinator(properties);}
- @Bean(destroyMethod="close") ContentFileStore workFileStore(WorkProperties properties,ContentStorageCoordinator coordinator,WorkFileMapper files,PlatformTransactionManager transactions,TimeAuthority time){return new ContentFileStore(properties,coordinator,time);}
- @Bean WorkImageInspector workImageInspector(WorkProperties properties){return new WorkImageInspector(properties);}
- @Bean WorkImages workImages(WorkAccess access,WorkAuthority authority,WorkFileMapper files,ContentFileStore store,WorkImageInspector inspector){return new WorkImages(access,authority,files,store,inspector);}
- @Bean WorkService workService(WorkAccess access,WorkAuthority authority,ProjectAuthority projects,WorkMapper works,WorkAttributionMapper attributions,WorkFileMapper files,WorkCommands commands,WorkText text,WorkImageReferences refs,WorkImages images,ProtectedCursor cursors){return new WorkService(access,authority,projects,works,attributions,files,commands,text,refs,images,cursors);}
- @Bean WorkFileService workFileService(WorkAccess access,WorkAuthority authority,WorkMapper works,WorkFileMapper files,WorkCommands commands,WorkProperties properties,WorkText text,ContentFileStore store,ContentStorageCoordinator coordinator,WorkImages images,WorkImageInspector inspector,ProtectedCursor cursors,PlatformTransactionManager transactions){return new WorkFileService(access,authority,works,files,commands,properties,text,store,coordinator,images,inspector,cursors,transactions);}
- @Bean WorkAttributionService workAttributions(WorkAccess access,WorkAuthority authority,ProjectAuthority projects,WorkMapper works,WorkAttributionMapper mapper,WorkAuditMapper audit,WorkCommands commands,AuthorizationFactsMapper facts,ProtectedCursor cursors,TimeAuthority time,PlatformTransactionManager transactions,SsoAccessProperties query){return new WorkAttributionService(access,authority,projects,works,mapper,audit,commands,facts,cursors,time,transactions,query.issuer());}
- @Bean WorkStorageRecovery workStorageRecovery(ContentFileStore store,WorkMapper works,WorkFileMapper files,ContentFileMapper catalog,WorkImageReferences refs,WorkProperties properties,PlatformTransactionManager transactions){return new WorkStorageRecovery(store,works,files,catalog,refs,properties,transactions);}
- @Bean WorkAuditService workAudit(WorkAccess access,WorkAuthority authority,WorkMapper works,WorkDeletionMapper deletions,WorkAuditMapper audit,ProtectedCursor cursors,TimeAuthority time){return new WorkAuditService(access,authority,works,deletions,audit,cursors,time);}
- @Bean WorkMaintenanceScheduler workMaintenance(WorkAttributionService attributions,WorkFileService files,BffProperties bff,WorkProperties properties,org.las.log.announcement.AnnouncementMaintenance announcements,org.las.log.poll.PollMaintenance polls){return new WorkMaintenanceScheduler(attributions,files,bff.workerInterval(),properties,announcements,polls);}
- // REQUEST-only content filters are synchronous, but must not disable async for unrelated routes.
- @Bean FilterRegistrationBean<WorkFileReadScopeFilter> workFileReadScopeFilter(WorkProperties properties,ContentStorageCoordinator coordinator,TimeAuthority time){var bean=new FilterRegistrationBean<>(new WorkFileReadScopeFilter(properties,coordinator,time));bean.setName("work-file-read-scope");bean.setDispatcherTypes(DispatcherType.REQUEST);bean.setAsyncSupported(true);bean.setOrder(org.springframework.core.Ordered.LOWEST_PRECEDENCE-20);return bean;}
- @Bean FilterRegistrationBean<WorkJsonLimitFilter> workJsonLimitFilter(WorkProperties properties,ApiErrorWriter errors){var bean=new FilterRegistrationBean<>(new WorkJsonLimitFilter(properties,errors));bean.setName("work-json-limit");bean.setDispatcherTypes(DispatcherType.REQUEST);bean.setAsyncSupported(true);bean.setOrder(org.springframework.core.Ordered.LOWEST_PRECEDENCE-10);return bean;}
+    @Bean
+    WorkAccess workAccess(
+            EntryMapper entry,
+            AuthorizationFactsMapper facts,
+            SessionTokenCustody sessions,
+            SsoAccessObservationService access,
+            TimeAuthority time,
+            SsoAccessProperties query) {
+        return new WorkAccess(entry, facts, sessions, access, time, query.issuer());
+    }
+
+    @Bean
+    WorkCommands workCommands(
+            WorkOperationMapper operations,
+            WorkAuditMapper audit,
+            WorkMapper works,
+            EntryMapper entry,
+            TimeAuthority time,
+            PlatformTransactionManager transactions) {
+        return new WorkCommands(operations, audit, works, entry, time, transactions);
+    }
+
+    @Bean
+    WorkImageReferences workImageReferences(BffProperties bff) {
+        return new WorkImageReferences(bff.publicOrigin());
+    }
+
+    @Bean
+    ContentStorageCoordinator workStorageCoordinator(WorkProperties properties) {
+        return new ContentStorageCoordinator(properties);
+    }
+
+    @Bean(destroyMethod = "close")
+    ContentFileStore workFileStore(
+            WorkProperties properties,
+            ContentStorageCoordinator coordinator,
+            WorkFileMapper files,
+            PlatformTransactionManager transactions,
+            TimeAuthority time) {
+        return new ContentFileStore(properties, coordinator, time);
+    }
+
+    @Bean
+    WorkImageInspector workImageInspector(WorkProperties properties) {
+        return new WorkImageInspector(properties);
+    }
+
+    @Bean
+    WorkImages workImages(
+            WorkAccess access,
+            WorkAuthority authority,
+            WorkFileMapper files,
+            ContentFileStore store,
+            WorkImageInspector inspector) {
+        return new WorkImages(access, authority, files, store, inspector);
+    }
+
+    @Bean
+    WorkService workService(
+            WorkAccess access,
+            WorkAuthority authority,
+            ProjectAuthority projects,
+            WorkMapper works,
+            WorkAttributionMapper attributions,
+            WorkFileMapper files,
+            WorkCommands commands,
+            WorkText text,
+            WorkImageReferences refs,
+            WorkImages images,
+            ProtectedCursor cursors) {
+        return new WorkService(
+                access,
+                authority,
+                projects,
+                works,
+                attributions,
+                files,
+                commands,
+                text,
+                refs,
+                images,
+                cursors);
+    }
+
+    @Bean
+    WorkFileService workFileService(
+            WorkAccess access,
+            WorkAuthority authority,
+            WorkMapper works,
+            WorkFileMapper files,
+            WorkCommands commands,
+            WorkProperties properties,
+            WorkText text,
+            ContentFileStore store,
+            ContentStorageCoordinator coordinator,
+            WorkImages images,
+            WorkImageInspector inspector,
+            ProtectedCursor cursors,
+            PlatformTransactionManager transactions) {
+        return new WorkFileService(
+                access,
+                authority,
+                works,
+                files,
+                commands,
+                properties,
+                text,
+                store,
+                coordinator,
+                images,
+                inspector,
+                cursors,
+                transactions);
+    }
+
+    @Bean
+    WorkAttributionService workAttributions(
+            WorkAccess access,
+            WorkAuthority authority,
+            ProjectAuthority projects,
+            WorkMapper works,
+            WorkAttributionMapper mapper,
+            WorkAuditMapper audit,
+            WorkCommands commands,
+            AuthorizationFactsMapper facts,
+            ProtectedCursor cursors,
+            TimeAuthority time,
+            PlatformTransactionManager transactions,
+            SsoAccessProperties query) {
+        return new WorkAttributionService(
+                access,
+                authority,
+                projects,
+                works,
+                mapper,
+                audit,
+                commands,
+                facts,
+                cursors,
+                time,
+                transactions,
+                query.issuer());
+    }
+
+    @Bean
+    WorkStorageRecovery workStorageRecovery(
+            ContentFileStore store,
+            WorkMapper works,
+            WorkFileMapper files,
+            ContentFileMapper catalog,
+            WorkImageReferences refs,
+            WorkProperties properties,
+            PlatformTransactionManager transactions) {
+        return new WorkStorageRecovery(
+                store, works, files, catalog, refs, properties, transactions);
+    }
+
+    @Bean
+    WorkAuditService workAudit(
+            WorkAccess access,
+            WorkAuthority authority,
+            WorkMapper works,
+            WorkDeletionMapper deletions,
+            WorkAuditMapper audit,
+            ProtectedCursor cursors,
+            TimeAuthority time) {
+        return new WorkAuditService(access, authority, works, deletions, audit, cursors, time);
+    }
+
+    @Bean
+    WorkMaintenanceScheduler workMaintenance(
+            WorkAttributionService attributions,
+            WorkFileService files,
+            BffProperties bff,
+            WorkProperties properties,
+            org.las.log.announcement.AnnouncementMaintenance announcements,
+            org.las.log.poll.PollMaintenance polls) {
+        return new WorkMaintenanceScheduler(
+                attributions, files, bff.workerInterval(), properties, announcements, polls);
+    }
+
+    // REQUEST-only content filters are synchronous, but must not disable async for unrelated
+    // routes.
+    @Bean
+    FilterRegistrationBean<WorkFileReadScopeFilter> workFileReadScopeFilter(
+            WorkProperties properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
+        var bean =
+                new FilterRegistrationBean<>(
+                        new WorkFileReadScopeFilter(properties, coordinator, time));
+        bean.setName("work-file-read-scope");
+        bean.setDispatcherTypes(DispatcherType.REQUEST);
+        bean.setAsyncSupported(true);
+        bean.setOrder(org.springframework.core.Ordered.LOWEST_PRECEDENCE - 20);
+        return bean;
+    }
+
+    @Bean
+    FilterRegistrationBean<WorkJsonLimitFilter> workJsonLimitFilter(
+            WorkProperties properties, ApiErrorWriter errors) {
+        var bean = new FilterRegistrationBean<>(new WorkJsonLimitFilter(properties, errors));
+        bean.setName("work-json-limit");
+        bean.setDispatcherTypes(DispatcherType.REQUEST);
+        bean.setAsyncSupported(true);
+        bean.setOrder(org.springframework.core.Ordered.LOWEST_PRECEDENCE - 10);
+        return bean;
+    }
 }

@@ -1,7 +1,5 @@
 package org.las.log.project;
 
-import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.sql.SQLException;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
@@ -16,7 +14,6 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
@@ -95,19 +92,6 @@ public final class ProjectRoleService {
                     "project.work.archive",
                     "project.work.attribution.manage",
                     "project.work.draft.delete");
-    private static final Set<String> ADMINISTRATOR_CAPABILITIES =
-            Set.of(
-                    "project.announcement.manage",
-                    "project.poll.manage",
-                    "project.member.manage",
-                    "project.role_assignment.manage",
-                    "project.profile.update",
-                    "project.work.create",
-                    "project.work.edit",
-                    "project.work.publish",
-                    "project.work.archive",
-                    "project.work.attribution.manage",
-                    "project.work.draft.delete");
     private static final List<String> OWNER_CAPABILITIES =
             List.of(
                     "project.role_definition.manage",
@@ -172,7 +156,7 @@ public final class ProjectRoleService {
                                         org.las.log.authorization.CapabilityCatalog.require(key)
                                                 .implemented(),
                                         false));
-                    for (String key : ADMINISTRATOR_CAPABILITIES)
+                    for (String key : ProjectRoleWriteRules.ADMINISTRATOR_CAPABILITIES)
                         result.add(
                                 new Capability(
                                         key,
@@ -385,9 +369,9 @@ public final class ProjectRoleService {
             String expected,
             String key,
             String requestId) {
-        var guard = guard(command);
-        String name = ServerText.text(command.name(), 64, true, false);
-        var capabilities = capabilities(command.capabilities(), false);
+        var guard = ProjectRoleWriteRules.guard(command);
+        String name = ProjectRoleWriteRules.roleName(command.name());
+        var capabilities = ProjectRoleWriteRules.capabilities(command.capabilities(), false);
         return mutate(
                 actor,
                 project,
@@ -410,7 +394,7 @@ public final class ProjectRoleService {
                                             command.administratorAssignable(),
                                             false,
                                             0)));
-                    replaceCapabilities(project, id, capabilities);
+                    replaceCapabilities(roles, project, id, capabilities);
                     return id;
                 });
     }
@@ -423,9 +407,9 @@ public final class ProjectRoleService {
             String expected,
             String key,
             String requestId) {
-        var guard = guard(command);
-        String name = ServerText.text(command.name(), 64, true, false);
-        var capabilities = capabilities(command.capabilities(), false);
+        var guard = ProjectRoleWriteRules.guard(command);
+        String name = ProjectRoleWriteRules.roleName(command.name());
+        var capabilities = ProjectRoleWriteRules.capabilities(command.capabilities(), false);
         return mutate(
                 actor,
                 project,
@@ -450,7 +434,7 @@ public final class ProjectRoleService {
                                             command.administratorAssignable(),
                                             false,
                                             row.revision())));
-                    replaceCapabilities(project, id, capabilities);
+                    replaceCapabilities(roles, project, id, capabilities);
                     return id;
                 });
     }
@@ -517,7 +501,7 @@ public final class ProjectRoleService {
                         command.confirmed(),
                         command.managementVersion(),
                         command.ownerSetVersion());
-        var capabilities = capabilities(command.capabilities(), true);
+        var capabilities = ProjectRoleWriteRules.capabilities(command.capabilities(), true);
         return mutate(
                 actor,
                 project,
@@ -530,7 +514,7 @@ public final class ProjectRoleService {
                 List.of(),
                 List.of(capabilities),
                 (c, scope) -> {
-                    replaceCapabilities(project, null, capabilities);
+                    replaceCapabilities(roles, project, null, capabilities);
                     return project;
                 });
     }
@@ -543,10 +527,19 @@ public final class ProjectRoleService {
             String expected,
             String key,
             String requestId) {
-        assignmentCommand(command, administrator);
+        var guard = ProjectRoleWriteRules.assignmentCommand(command, administrator);
+        var fields = ProjectRoleFingerprint.assignment(command);
         String action = administrator ? "PROJECT_ADMINISTRATOR_APPOINTED" : "PROJECT_ROLE_ASSIGNED";
         var replay =
-                grantReplay(actor, project, action, command.principalId(), command, expected, key);
+                grantReplay(
+                        actor,
+                        project,
+                        action,
+                        command.principalId(),
+                        guard,
+                        fields,
+                        expected,
+                        key);
         if (replay != null) return replay;
         var target =
                 target(
@@ -562,12 +555,12 @@ public final class ProjectRoleService {
                 project,
                 action,
                 command.principalId(),
-                guard(command),
+                guard,
                 expected,
                 key,
                 requestId,
                 List.of(target.observation()),
-                assignmentFingerprint(command),
+                fields,
                 (c, scope) -> {
                     assignmentTarget(
                             c, scope, command.principalId(), command.roleId(), administrator);
@@ -607,12 +600,13 @@ public final class ProjectRoleService {
             String expected,
             String key,
             String requestId) {
-        assignmentCommand(command, administrator);
+        var guard = ProjectRoleWriteRules.assignmentCommand(command, administrator);
+        var fields = ProjectRoleFingerprint.assignment(command);
         String action =
                 administrator
                         ? "PROJECT_ADMINISTRATOR_EXTENDED"
                         : "PROJECT_ROLE_ASSIGNMENT_EXTENDED";
-        var replay = grantReplay(actor, project, action, id, command, expected, key);
+        var replay = grantReplay(actor, project, action, id, guard, fields, expected, key);
         if (replay != null) return replay;
         var target =
                 target(actor, project, administrator, command.principalId(), command.roleId(), id);
@@ -622,12 +616,12 @@ public final class ProjectRoleService {
                 project,
                 action,
                 id,
-                guard(command),
+                guard,
                 expected,
                 key,
                 requestId,
                 List.of(target.observation()),
-                assignmentFingerprint(command),
+                fields,
                 (c, scope) -> {
                     var row = assignment(project, id, administrator);
                     if (!row.principalId().equals(command.principalId())
@@ -689,9 +683,11 @@ public final class ProjectRoleService {
             List<SsoAccessObservation> observations,
             List<?> payload,
             BiFunction<Context, ProjectMapper.Access, UUID> work) {
-        validate(guard);
-        if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-        String fingerprint = fingerprint(project, action, target, guard, expected, payload);
+        ProjectRoleWriteRules.validate(guard);
+        ProjectRoleWriteRules.validKey(key);
+        String fingerprint =
+                ProjectRoleFingerprint.governance(
+                        project, action, target, guard, expected, payload);
         return writeBrowser(
                 actor,
                 observations,
@@ -785,15 +781,13 @@ public final class ProjectRoleService {
             UUID project,
             String action,
             UUID target,
-            AssignmentCommand command,
+            Guard guard,
+            List<String> fields,
             String expected,
             String key) {
-        var guard = guard(command);
-        validate(guard);
-        if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
+        ProjectRoleWriteRules.validKey(key);
         String fingerprint =
-                fingerprint(
-                        project, action, target, guard, expected, assignmentFingerprint(command));
+                ProjectRoleFingerprint.governance(project, action, target, guard, expected, fields);
         return writeBrowser(
                 actor,
                 List.of(),
@@ -1017,10 +1011,12 @@ public final class ProjectRoleService {
             require(entry.notify(event, principal, "PROJECT_ROLE_CHANGED", at));
     }
 
-    private void replaceCapabilities(UUID project, UUID role, List<String> values) {
-        int count = roles.capabilities(project, role).size();
+    static void replaceCapabilities(
+            ProjectRoleMapper roles, UUID project, UUID role, List<String> values) {
+        int count = roles.capabilityCount(project, role);
         if (roles.clearCapabilities(project, role) != count) unavailable();
-        for (String capability : values) require(roles.insertCapability(project, role, capability));
+        if (!values.isEmpty() && roles.insertCapabilities(project, role, values) != values.size())
+            unavailable();
     }
 
     private Role view(ProjectRoleMapper.Role row) {
@@ -1087,15 +1083,6 @@ public final class ProjectRoleService {
                 limit);
     }
 
-    private static List<String> capabilities(List<String> values, boolean administrator) {
-        if (values == null
-                || values.stream().anyMatch(Objects::isNull)
-                || new HashSet<>(values).size() != values.size()) invalid();
-        if (!(administrator ? ADMINISTRATOR_CAPABILITIES : WORK_CAPABILITIES).containsAll(values))
-            invalid();
-        return values.stream().sorted().toList();
-    }
-
     private static boolean implemented(String key) {
         return switch (key) {
             case "project.role_definition.manage",
@@ -1112,92 +1099,6 @@ public final class ProjectRoleService {
                     org.las.log.authorization.CapabilityCatalog.require(key).implemented();
             default -> false;
         };
-    }
-
-    private static Guard guard(RoleCommand command) {
-        if (command == null) invalid();
-        return new Guard(
-                command.confirmed(), command.managementVersion(), command.ownerSetVersion());
-    }
-
-    private static Guard guard(AssignmentCommand command) {
-        if (command == null) invalid();
-        return new Guard(
-                command.confirmed(), command.managementVersion(), command.ownerSetVersion());
-    }
-
-    private static void assignmentCommand(AssignmentCommand command, boolean administrator) {
-        if (command == null
-                || command.principalId() == null
-                || (administrator ? command.roleId() != null : command.roleId() == null)) invalid();
-        validate(guard(command));
-    }
-
-    private static List<String> assignmentFingerprint(AssignmentCommand command) {
-        return Arrays.asList(
-                command.principalId().toString(),
-                Objects.toString(command.roleId(), null),
-                Objects.toString(precision(command.expiresAt()), null));
-    }
-
-    private static void validate(Guard guard) {
-        if (guard == null
-                || !guard.confirmed()
-                || !decimal(guard.managementVersion())
-                || !decimal(guard.ownerSetVersion())) invalid();
-    }
-
-    private static boolean decimal(String value) {
-        if (value == null || !value.matches("0|[1-9][0-9]{0,18}")) return false;
-        try {
-            return Long.parseLong(value) >= 0;
-        } catch (NumberFormatException invalid) {
-            return false;
-        }
-    }
-
-    private static String fingerprint(
-            UUID project,
-            String action,
-            UUID target,
-            Guard guard,
-            String expected,
-            List<?> payload) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            fingerprintPart(
-                    digest,
-                    Arrays.asList(
-                            project,
-                            action,
-                            target,
-                            guard.managementVersion(),
-                            guard.ownerSetVersion(),
-                            expected,
-                            payload));
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
-    private static void fingerprintPart(MessageDigest digest, Object value) {
-        if (value instanceof List<?> list) {
-            digest.update((byte) 1);
-            for (Object part : list) fingerprintPart(digest, part);
-            digest.update((byte) 2);
-        } else {
-            digest.update((byte) (value == null ? 3 : 4));
-            if (value != null) {
-                byte[] bytes = value.toString().getBytes(StandardCharsets.UTF_8);
-                int length = bytes.length;
-                digest.update((byte) (length >>> 24));
-                digest.update((byte) (length >>> 16));
-                digest.update((byte) (length >>> 8));
-                digest.update((byte) length);
-                digest.update(bytes);
-            }
-        }
     }
 
     private static void version(long revision, String expected) {

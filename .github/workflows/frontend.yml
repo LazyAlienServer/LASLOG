@@ -4,6 +4,7 @@ on:
   pull_request:
     paths: &frontend_paths
       - '.github/workflows/frontend.yml'
+      - 'tools/ci/verify_frontend_reports.py'
       - 'front-end/**'
       - '!front-end/**/*.md'
   push:
@@ -32,12 +33,19 @@ jobs:
           npm install --global corepack@0.34.0 --no-audit --no-fund
           corepack enable
           yarn install --immutable
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
       - run: yarn lint
-      - run: yarn test
+      - name: Run unit tests without focused suites
+        run: yarn test --no-allowOnly --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/unit.xml"
       - run: yarn build
       - name: Install Chromium for browser regressions
         run: yarn playwright install --with-deps chromium
       - name: Run Chromium regressions against the generated site
         env:
           LASLOG_STATIC_TEST_PORT: '18092'
-        run: yarn test:browser --config tests/playwright.static.config.ts --workers=2
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/static.xml
+        run: yarn test:browser --config tests/playwright.static.config.ts --workers=2 --forbid-only --fail-on-flaky-tests --reporter=list,junit
+      - name: Require executed unit and static browser tests
+        run: python ../tools/ci/verify_frontend_reports.py "$RUNNER_TEMP/unit.xml" "$RUNNER_TEMP/static.xml"

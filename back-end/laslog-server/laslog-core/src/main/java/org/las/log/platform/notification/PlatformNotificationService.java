@@ -17,11 +17,24 @@ import org.las.log.platform.notification.infrastructure.NotificationMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Local durable notification delivery. It exposes only safe fixed kinds, never audit reasons or protected bodies. */
+/**
+ * Local durable notification delivery. It exposes only safe fixed kinds, never audit reasons or
+ * protected bodies.
+ */
 public final class PlatformNotificationService {
-    public record Notice(UUID id,UUID eventId,String kind,Instant createdAt,Instant readAt,NotificationMapper.Reminder reminder) { }
-    public record Preference(boolean whitelistRemindersEnabled,String revision,Instant updatedAt) { }
-    public record DeliveryStatus(String pending,String delivered,Instant oldestPendingAt) { }
+    public record Notice(
+            UUID id,
+            UUID eventId,
+            String kind,
+            Instant createdAt,
+            Instant readAt,
+            NotificationMapper.Reminder reminder) {}
+
+    public record Preference(
+            boolean whitelistRemindersEnabled, String revision, Instant updatedAt) {}
+
+    public record DeliveryStatus(String pending, String delivered, Instant oldestPendingAt) {}
+
     private final NotificationMapper mapper;
     private final EntryMapper entry;
     private final BrowserLoginAuthority browser;
@@ -29,98 +42,252 @@ public final class PlatformNotificationService {
     private final String issuer;
     private final TransactionTemplate tx;
 
-    public PlatformNotificationService(NotificationMapper mapper,EntryMapper entry,SsoAccessObservationService access,SessionTokenCustody sessions,
-            Clock clock,String issuer,PlatformTransactionManager transactions) {
-        this.mapper=mapper;this.entry=entry;this.browser=new BrowserLoginAuthority(entry,sessions,access,issuer);this.clock=clock;this.issuer=issuer;
-        tx=new TransactionTemplate(transactions);
-        tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    public PlatformNotificationService(
+            NotificationMapper mapper,
+            EntryMapper entry,
+            SsoAccessObservationService access,
+            SessionTokenCustody sessions,
+            Clock clock,
+            String issuer,
+            PlatformTransactionManager transactions) {
+        this.mapper = mapper;
+        this.entry = entry;
+        this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);
+        this.clock = clock;
+        this.issuer = issuer;
+        tx = new TransactionTemplate(transactions);
+        tx.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public int deliverBatch(int limit) {
-        if(limit<1 || limit>100)throw new IllegalArgumentException("Invalid notification batch");
-        return tx.execute(status->{
-            int delivered=0;
-            for(var row:mapper.pending(limit)) {
-                var notice=new NotificationMapper.Notice(BusinessIds.at(now()),row.eventId(),safeKind(row.kind()),row.createdAt(),null);
-                int inserted=mapper.insert(notice,row.recipientId());
-                if(inserted==0) {
-                    var existing=mapper.find(row.eventId(),row.recipientId());
-                    if(existing==null || !existing.kind().equals(notice.kind()) || !existing.createdAt().equals(notice.createdAt()))
-                        throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                } else require(inserted);
-                require(mapper.deliver(row.eventId(),row.recipientId()));require(mapper.anchor(row.eventId(),row.recipientId(),now()));delivered++;
-            }
-            return delivered;
-        });
+        if (limit < 1 || limit > 100)
+            throw new IllegalArgumentException("Invalid notification batch");
+        return tx.execute(
+                status -> {
+                    int delivered = 0;
+                    for (var row : mapper.pending(limit)) {
+                        var notice =
+                                new NotificationMapper.Notice(
+                                        BusinessIds.at(now()),
+                                        row.eventId(),
+                                        safeKind(row.kind()),
+                                        row.createdAt(),
+                                        null);
+                        int inserted = mapper.insert(notice, row.recipientId());
+                        if (inserted == 0) {
+                            var existing = mapper.find(row.eventId(), row.recipientId());
+                            if (existing == null
+                                    || !existing.kind().equals(notice.kind())
+                                    || !existing.createdAt().equals(notice.createdAt()))
+                                throw new ApiException(
+                                        ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                        } else require(inserted);
+                        require(mapper.deliver(row.eventId(), row.recipientId()));
+                        require(mapper.anchor(row.eventId(), row.recipientId(), now()));
+                        delivered++;
+                    }
+                    return delivered;
+                });
     }
 
     public List<Notice> list(EntryActor actor) {
-        return protectedOp(actor,()->{var id=principal(actor).id();var rows=mapper.listAt(id,now());var views=rows.stream().map(row->new Notice(row.id(),row.eventId(),safeKind(row.kind()),row.createdAt(),row.readAt(),mapper.reminder(row.eventId(),id))).toList();Instant completed=now();var result=new java.util.ArrayList<Notice>();for(int i=0;i<rows.size();i++)if(rows.get(i).retentionAnchorAt()==null || completed.isBefore(rows.get(i).retentionAnchorAt().plusSeconds(90*86400L)))result.add(views.get(i));return List.copyOf(result);});
+        return protectedOp(
+                actor,
+                () -> {
+                    var id = principal(actor).id();
+                    var rows = mapper.listAt(id, now());
+                    var views =
+                            rows.stream()
+                                    .map(
+                                            row ->
+                                                    new Notice(
+                                                            row.id(),
+                                                            row.eventId(),
+                                                            safeKind(row.kind()),
+                                                            row.createdAt(),
+                                                            row.readAt(),
+                                                            mapper.reminder(row.eventId(), id)))
+                                    .toList();
+                    Instant completed = now();
+                    var result = new java.util.ArrayList<Notice>();
+                    for (int i = 0; i < rows.size(); i++)
+                        if (rows.get(i).retentionAnchorAt() == null
+                                || completed.isBefore(
+                                        rows.get(i).retentionAnchorAt().plusSeconds(90 * 86400L)))
+                            result.add(views.get(i));
+                    return List.copyOf(result);
+                });
     }
 
-    public Preference preference(EntryActor actor){return protectedOp(actor,()->preference(principal(actor).id()));}
-    public Preference updatePreference(EntryActor actor,boolean enabled,boolean confirmed,String expected,String requestId){
-        try{
-            if(!confirmed)throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-            return protectedOp(actor,()->{
-                var principal=principal(actor);org.las.log.authorization.PlatformAuthority.require("notification.self.preferences.update",principal,entry.profile(principal.id()),false);
-                if(entry.lockPrincipal(actor.issuer(),actor.subject())==null)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                var current=preference(principal.id());long revision=Long.parseLong(current.revision());new org.las.log.api.ResourceVersion(revision).requireIfMatch(expected);
-                if(current.whitelistRemindersEnabled()==enabled)return current;
-                if(revision==Long.MAX_VALUE)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                require(mapper.savePreference(principal.id(),enabled,revision,now()));auditPreference(actor,principal.id(),requestId,"SUCCEEDED","PREFERENCE_UPDATED");
-                return preference(principal.id());
-            });
-        }catch(ApiException denied){preferenceFailure(actor,requestId,"DENIED",denied.code().name());throw denied;}
-        catch(org.las.log.identity.session.SecurityStateException ended){preferenceFailure(actor,requestId,"DENIED","SESSION_EXPIRED");throw ended;}
-        catch(org.las.log.identity.access.SsoStateUnavailableException unavailable){preferenceFailure(actor,requestId,"UNAVAILABLE","SSO_STATE_UNAVAILABLE");throw unavailable;}
-        catch(RuntimeException unavailable){preferenceFailure(actor,requestId,"UNAVAILABLE","AUTHORIZATION_STATE_UNAVAILABLE");throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
+    public Preference preference(EntryActor actor) {
+        return protectedOp(actor, () -> preference(principal(actor).id()));
     }
-    private Preference preference(UUID principal){var row=mapper.preference(principal);return row==null?new Preference(true,"0",null):new Preference(row.whitelistRemindersEnabled(),Long.toString(row.revision()),row.updatedAt());}
-    private void auditPreference(EntryActor actor,UUID principal,String requestId,String outcome,String reason){Instant time=now();require(entry.audit(new EntryMapper.Audit(BusinessIds.at(time),actor.issuer(),actor.subject(),"NOTIFICATION_PREFERENCE_UPDATE",principal,outcome,reason,null,null,requestId,time,time.plusSeconds(90*86400L))));}
-    private void preferenceFailure(EntryActor actor,String requestId,String outcome,String reason){try{tx.execute(status->{auditPreference(actor,null,requestId,outcome,reason);return null;});}catch(RuntimeException unavailable){throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}}
 
-    public void read(EntryActor actor,UUID id) {
-        protectedOp(actor,()->{
-            var recipient=principal(actor).id();if(id==null || mapper.read(id,recipient,now())!=1 || !mapper.readable(id,recipient,now()))throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-            return null;
-        });
+    public Preference updatePreference(
+            EntryActor actor,
+            boolean enabled,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        try {
+            if (!confirmed) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+            return protectedOp(
+                    actor,
+                    () -> {
+                        var principal = principal(actor);
+                        org.las.log.authorization.PlatformAuthority.require(
+                                "notification.self.preferences.update",
+                                principal,
+                                entry.profile(principal.id()),
+                                false);
+                        if (entry.lockPrincipal(actor.issuer(), actor.subject()) == null)
+                            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                        var current = preference(principal.id());
+                        long revision = Long.parseLong(current.revision());
+                        new org.las.log.api.ResourceVersion(revision).requireIfMatch(expected);
+                        if (current.whitelistRemindersEnabled() == enabled) return current;
+                        if (revision == Long.MAX_VALUE)
+                            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                        require(mapper.savePreference(principal.id(), enabled, revision, now()));
+                        auditPreference(
+                                actor,
+                                principal.id(),
+                                requestId,
+                                "SUCCEEDED",
+                                "PREFERENCE_UPDATED");
+                        return preference(principal.id());
+                    });
+        } catch (ApiException denied) {
+            preferenceFailure(actor, requestId, "DENIED", denied.code().name());
+            throw denied;
+        } catch (org.las.log.identity.session.SecurityStateException ended) {
+            preferenceFailure(actor, requestId, "DENIED", "SESSION_EXPIRED");
+            throw ended;
+        } catch (org.las.log.identity.access.SsoStateUnavailableException unavailable) {
+            preferenceFailure(actor, requestId, "UNAVAILABLE", "SSO_STATE_UNAVAILABLE");
+            throw unavailable;
+        } catch (RuntimeException unavailable) {
+            preferenceFailure(actor, requestId, "UNAVAILABLE", "AUTHORIZATION_STATE_UNAVAILABLE");
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        }
+    }
+
+    private Preference preference(UUID principal) {
+        var row = mapper.preference(principal);
+        return row == null
+                ? new Preference(true, "0", null)
+                : new Preference(
+                        row.whitelistRemindersEnabled(),
+                        Long.toString(row.revision()),
+                        row.updatedAt());
+    }
+
+    private void auditPreference(
+            EntryActor actor, UUID principal, String requestId, String outcome, String reason) {
+        Instant time = now();
+        require(
+                entry.audit(
+                        new EntryMapper.Audit(
+                                BusinessIds.at(time),
+                                actor.issuer(),
+                                actor.subject(),
+                                "NOTIFICATION_PREFERENCE_UPDATE",
+                                principal,
+                                outcome,
+                                reason,
+                                null,
+                                null,
+                                requestId,
+                                time,
+                                time.plusSeconds(90 * 86400L))));
+    }
+
+    private void preferenceFailure(
+            EntryActor actor, String requestId, String outcome, String reason) {
+        try {
+            tx.execute(
+                    status -> {
+                        auditPreference(actor, null, requestId, outcome, reason);
+                        return null;
+                    });
+        } catch (RuntimeException unavailable) {
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        }
+    }
+
+    public void read(EntryActor actor, UUID id) {
+        protectedOp(
+                actor,
+                () -> {
+                    var recipient = principal(actor).id();
+                    if (id == null
+                            || mapper.read(id, recipient, now()) != 1
+                            || !mapper.readable(id, recipient, now()))
+                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    return null;
+                });
     }
 
     public DeliveryStatus status(EntryActor actor) {
-        return withLogin(actor,true,()->{
-            var principal=principal(actor);
-            if(!entry.activeAdministrator(principal.id()))throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-            if(!entry.shareProfile(principal.id()))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            org.las.log.authorization.PeopleAdmission.requireCaller(entry.profileWithReadiness(principal.id()).ready());
-            var status=mapper.statusAt(now());
-            return new DeliveryStatus(Long.toString(status.pending()),Long.toString(status.delivered()),status.oldestPendingAt());
-        });
+        return withLogin(
+                actor,
+                true,
+                () -> {
+                    var principal = principal(actor);
+                    if (!entry.activeAdministrator(principal.id()))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!entry.shareProfile(principal.id()))
+                        throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                    org.las.log.authorization.PeopleAdmission.requireCaller(
+                            entry.profileWithReadiness(principal.id()).ready());
+                    var status = mapper.statusAt(now());
+                    return new DeliveryStatus(
+                            Long.toString(status.pending()),
+                            Long.toString(status.delivered()),
+                            status.oldestPendingAt());
+                });
     }
 
-    private <T>T protectedOp(EntryActor actor,Supplier<T> work) {
-        return withLogin(actor,false,work);
+    private <T> T protectedOp(EntryActor actor, Supplier<T> work) {
+        return withLogin(actor, false, work);
     }
 
-    private <T>T withLogin(EntryActor actor,boolean governance,Supplier<T> work) {
-        Supplier<T> operation=()->{
-            if(!entry.shareGate())throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            return work.get();
-        };
-        return governance?browser.qualified(actor,operation):browser.ordinary(actor,operation);
+    private <T> T withLogin(EntryActor actor, boolean governance, Supplier<T> work) {
+        Supplier<T> operation =
+                () -> {
+                    if (!entry.shareGate())
+                        throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+                    return work.get();
+                };
+        return governance
+                ? browser.qualified(actor, operation)
+                : browser.ordinary(actor, operation);
     }
 
     private EntryMapper.Principal principal(EntryActor actor) {
-        var principal=entry.findPrincipal(actor.issuer(),actor.subject());
-        if(principal==null || principal.terminal())throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-        var profile=entry.profile(principal.id());
-        if(profile==null)throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-        if(profile.suspended())throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-        org.las.log.authorization.PlatformAuthority.require("notification.self.read",principal,profile,false);
+        var principal = entry.findPrincipal(actor.issuer(), actor.subject());
+        if (principal == null || principal.terminal())
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        var profile = entry.profile(principal.id());
+        if (profile == null) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        if (profile.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
+        org.las.log.authorization.PlatformAuthority.require(
+                "notification.self.read", principal, profile, false);
         return principal;
     }
 
-    private static String safeKind(String kind){if(kind==null || !kind.matches("[A-Z][A-Z0-9_]{1,47}"))throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);return kind;}
-    private Instant now(){return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);}
-    private static void require(int count){if(count!=1)throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);}
+    private static String safeKind(String kind) {
+        if (kind == null || !kind.matches("[A-Z][A-Z0-9_]{1,47}"))
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        return kind;
+    }
+
+    private Instant now() {
+        return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    }
+
+    private static void require(int count) {
+        if (count != 1) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+    }
 }

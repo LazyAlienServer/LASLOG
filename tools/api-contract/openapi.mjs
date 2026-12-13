@@ -1,5 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 
@@ -103,9 +106,33 @@ function checkCoverage(spec, index) {
   }));
 }
 
+async function checkBrowser(declarations) {
+  const directory = await mkdtemp(resolve(tmpdir(), 'laslog-openapi-'));
+  try {
+    const generated = resolve(directory, 'openapi.d.ts');
+    await writeFile(generated, declarations);
+    const source = fileURLToPath(new URL('./browser.ts', import.meta.url));
+    const program = ts.createProgram([source], {
+      strict: true, noUncheckedIndexedAccess: true, noEmit: true, types: [],
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.Preserve,
+      paths: { 'laslog-openapi': [generated] },
+    });
+    const diagnostics = ts.getPreEmitDiagnostics(program);
+    if (diagnostics.length) throw new Error(ts.formatDiagnostics(diagnostics, {
+      getCanonicalFileName: name => name,
+      getCurrentDirectory: process.cwd,
+      getNewLine: () => '\n',
+    }));
+    console.log('Browser projections and invitation inputs match the generated API types');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 async function main() {
-  if (process.argv.length > 3 || (process.argv[2] && !process.argv[2].endsWith('.d.ts'))) {
-    throw new Error('Usage: node openapi.mjs [output.d.ts]');
+  const output = process.argv[2];
+  if (process.argv.length > 3 || (output && output !== '--check-browser' && !output.endsWith('.d.ts'))) {
+    throw new Error('Usage: node openapi.mjs [--check-browser | output.d.ts]');
   }
   const spec = JSON.parse(await readFile(new URL('openapi-v71.json', api), 'utf8'));
   const index = JSON.parse(await readFile(new URL('controller-routes-v71.json', api), 'utf8'));
@@ -117,7 +144,8 @@ async function main() {
   checkCoverage(parsed, index);
   // Type generation uses original references for reusable named component types.
   const declarations = astToString(await openapiTS(spec));
-  if (process.argv[2]) await writeFile(resolve(process.argv[2]), declarations, { encoding: 'utf8', flag: 'wx' });
+  if (output === '--check-browser') await checkBrowser(declarations);
+  else if (output) await writeFile(resolve(output), declarations, { encoding: 'utf8', flag: 'wx' });
 }
 
 try {

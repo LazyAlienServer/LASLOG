@@ -20,9 +20,24 @@ onMounted(() => { void session.check() })
 
 <template>
   <div class="auth-page">
-    <div class="auth-art" aria-hidden="true"><span class="auth-art-brand">LAS / LOG</span><div class="block-world"><i /><i /><i /><i /><i /></div><p>每一个世界，<br />都有共同建设的人。</p><span class="auth-art-note">BUILD TOGETHER. CONNECT WITH TRUST.</span></div>
+    <div class="auth-art" aria-hidden="true">
+      <span class="auth-art-brand">LAS / LOG</span>
+      <div class="block-world">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <p>每一个世界，<br />都有共同建设的人。</p>
+      <span class="auth-art-note">BUILD TOGETHER. CONNECT WITH TRUST.</span>
+    </div>
     <div class="auth-content">
-      <div class="page-intro"><p class="eyebrow">WELCOME BACK / 欢迎回来</p><h1>继续你的协作</h1><p>使用 SSO 账号登录 LAS LOG。</p></div>
+      <div class="page-intro">
+        <p class="eyebrow">WELCOME BACK / 欢迎回来</p>
+        <h1>继续你的协作</h1>
+        <p>使用 SSO 账号登录 LAS LOG。</p>
+      </div>
       <section v-if="failureCopy" class="auth-failure-banner" role="alert" aria-live="assertive">
         <span class="status-tag warning">{{ failureCopy.tag }}</span>
         <h2>{{ failureCopy.title }}</h2>
@@ -30,7 +45,8 @@ onMounted(() => { void session.check() })
         <p v-if="authFailure?.requestId" class="technical-note">请求编号 · {{ authFailure.requestId }}</p>
       </section>
       <SessionPanel :return-to="returnTo" />
-      <NuxtLink class="text-link" to="/">返回概览<AppIcon name="arrow" :size="18" /></NuxtLink>
+      <NuxtLink class="text-link" to="/">返回概览<AppIcon name="arrow" :size="18" />
+      </NuxtLink>
     </div>
   </div>
 </template>

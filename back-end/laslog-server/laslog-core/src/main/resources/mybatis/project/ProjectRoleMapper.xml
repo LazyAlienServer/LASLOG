@@ -8,12 +8,39 @@
     <sql id="assignmentTable"><choose><when test="administrator">laslog.project_administrator_assignments</when><otherwise>laslog.project_role_assignments</otherwise></choose></sql>
     <select id="role" resultMap="role" useCache="false">SELECT * FROM laslog.project_roles WHERE project_id=#{project} AND role_id=#{id}</select>
     <select id="roles" resultMap="role" useCache="false">SELECT * FROM laslog.project_roles WHERE project_id=#{project}<if test="delegated"> AND administrator_assignable AND NOT retired</if><if test="after != null"> AND role_id&gt;#{after}</if> ORDER BY role_id LIMIT #{limit}</select>
-    <select id="capabilities" resultType="string" useCache="false"><choose><when test="role != null">SELECT c.capability FROM laslog.project_role_capabilities c JOIN laslog.project_roles r USING(role_id) WHERE r.project_id=#{project} AND c.role_id=#{role}</when><otherwise>SELECT capability FROM laslog.project_administrator_capabilities WHERE project_id=#{project}</otherwise></choose> ORDER BY capability</select>
+    <sql id="capabilitySource">
+        <choose>
+            <when test="role != null">
+                FROM laslog.project_role_capabilities c JOIN laslog.project_roles r USING(role_id)
+                WHERE r.project_id=#{project} AND c.role_id=#{role}
+            </when>
+            <otherwise>FROM laslog.project_administrator_capabilities WHERE project_id=#{project}</otherwise>
+        </choose>
+    </sql>
+    <select id="capabilities" resultType="string" useCache="false">
+        SELECT capability <include refid="capabilitySource"/> ORDER BY capability
+    </select>
+    <select id="capabilityCount" resultType="int" useCache="false">
+        SELECT count(*) <include refid="capabilitySource"/>
+    </select>
     <select id="pageCapabilities" resultMap="roleCapability" useCache="false">SELECT c.role_id,c.capability FROM laslog.project_role_capabilities c JOIN laslog.project_roles r USING(role_id) WHERE r.project_id=#{project} AND c.role_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach> ORDER BY c.role_id,c.capability</select>
     <insert id="insertRole">INSERT INTO laslog.project_roles(role_id,project_id,name,administrator_assignable,retired,revision) VALUES(#{roleId},#{projectId},#{name},#{administratorAssignable},#{retired},#{revision})</insert>
     <update id="updateRole">UPDATE laslog.project_roles SET name=#{name},administrator_assignable=#{administratorAssignable},retired=#{retired},revision=revision+1 WHERE role_id=#{roleId} AND project_id=#{projectId} AND revision=#{revision} AND NOT retired AND revision&lt;9223372036854775807</update>
     <delete id="clearCapabilities"><choose><when test="role != null">DELETE FROM laslog.project_role_capabilities WHERE role_id=#{role} AND EXISTS(SELECT 1 FROM laslog.project_roles WHERE role_id=#{role} AND project_id=#{project})</when><otherwise>DELETE FROM laslog.project_administrator_capabilities WHERE project_id=#{project}</otherwise></choose></delete>
-    <insert id="insertCapability"><choose><when test="role != null">INSERT INTO laslog.project_role_capabilities(role_id,capability) SELECT role_id,#{capability} FROM laslog.project_roles WHERE role_id=#{role} AND project_id=#{project} AND NOT retired</when><otherwise>INSERT INTO laslog.project_administrator_capabilities(project_id,capability) VALUES(#{project},#{capability})</otherwise></choose></insert>
+    <insert id="insertCapabilities">
+        <choose>
+            <when test="role != null">
+                INSERT INTO laslog.project_role_capabilities(role_id,capability)
+                SELECT r.role_id, requested.capability FROM laslog.project_roles r
+                CROSS JOIN (VALUES <foreach collection="capabilities" item="value" separator=",">(#{value})</foreach>) AS requested(capability)
+                WHERE r.role_id=#{role} AND r.project_id=#{project} AND NOT r.retired
+            </when>
+            <otherwise>
+                INSERT INTO laslog.project_administrator_capabilities(project_id,capability) VALUES
+                <foreach collection="capabilities" item="value" separator=",">(#{project},#{value})</foreach>
+            </otherwise>
+        </choose>
+    </insert>
     <select id="delegated" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_administrator_assignments a JOIN laslog.project_administrator_capabilities c USING(project_id) JOIN laslog.project_memberships m USING(project_id,principal_id) WHERE a.project_id=#{project} AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at}) AND m.ended_at IS NULL AND c.capability='project.role_assignment.manage')</select>
     <select id="member" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_memberships WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL)</select>
     <select id="privileged" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_owners WHERE project_id=#{project} AND principal_id=#{principal}) OR EXISTS(SELECT 1 FROM laslog.project_administrator_assignments WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL AND (expires_at IS NULL OR expires_at&gt;#{at}))</select>

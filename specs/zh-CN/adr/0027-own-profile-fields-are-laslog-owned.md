@@ -5,6 +5,8 @@ LASLOG 独立持有可选显示名（64 个 Unicode 码点）、纯文本简介�
 
 ## 后果
 
+> 以下为原决策的历史边界。资料归 LASLOG 持有这一点不变；人员初始化、QQ 披露和访客头像规则已由 [ADR-0039](0039-laslog-people-directory-handles-and-local-profile-disclosure.md) 修订。当前实现请查[资料契约](../platform/profile-contract.md)。
+
 - 空值归null、首尾Unicode空白清理、简介换行统一LF。拒不成对surrogate/禁止控制字符/超长；HTML/Markdown不执行。
 - 当前身份、登录、epoch、SSO 资格有效且平台未暂停才可使用。已入站成员按已知 LASLOG 主体引用查看合资格资料的显示名、简介和头像；已入站访客仅可看他人头像。无匿名资料或隐藏简介开关。本人修改不追加近期密码，不能替他人编辑、改身份或角色。
 - strong ETag/If-Match及共享profile revision防丢写，与治理变更冲突。stale不自动覆盖/重试，用户重查review。
@@ -21,5 +23,5 @@ LASLOG 独立持有可选显示名（64 个 Unicode 码点）、纯文本简介�
 
 - **必要 `@handle` 与统一人员初始化**：LASLOG 自管 `@handle`（同 `issuer` 大小写不敏感唯一、首次设置后不可清空、30 天冷却、存活期历史归属锁定且允许本人重用、可信终态彻底擦除）。昵称（`displayName`）选填、可清空，未设时显示 `@handle`；头像与简介仍选填。QQ 的初次采集只在统一初始化，正式成员必填，访客选填。初始化是普通业务操作前置条件，不撤销既有关系、角色或授权。
 - **成员 QQ 与特殊治理查阅**：仅合资格且已初始化的正式成员在个人详细资料读取本地正常、已初始化的正式成员 QQ，无额外近期密码、理由或专门治理审计；目录、业务摘要与普通访客／降级资料不披露 QQ。暂停、待初始化等普通详情不可读的成员联络保留原有特殊治理边界（`platform.membership.manage`、近期密码、理由、确认与最小审计），不扩大至访客。
-- **访客与 `principalId` 权限收紧**：社区目录、`GET /api/v1/profiles/@{handle}`、`GET /api/v1/profiles/{principalId}` 与社区头像直读均仅向已初始化的合资格正式成员开放。本人仍走 `/api/v1/me/profile` 及其 `/avatar`。访客仅在已获双侧授权的业务场景读取业务人员摘要和作用域缩略头像；后者须在同一授权快照验证当前资源读权和人员关联。
+- **访客与 `principalId` 权限收紧**：社区目录、`GET /api/v1/profiles/{selector}`（`selector` 为当前 `@handle` 或本地 `principalId`） 与社区头像直读均仅向已初始化的合资格正式成员开放。本人仍走 `/api/v1/me/profile` 及其 `/avatar`。访客仅在已获双侧授权的业务场景读取业务人员摘要和作用域缩略头像；后者须在同一授权快照验证当前资源读权和人员关联。
 - **目标本地化核验与双规格头像**：移除社区人员查询、头像与治理联络查阅的目标主体实时 SSO 核验，改为 LASLOG 本地状态核验（生产环境强制启用 SSO 后台对账并修复终态主体占用容量）；`profile_avatars` 同表存储 256×256 标准图与 64×64 缩略图，先完成存量缩略图回填再开放读取（不设长期回退），内存与并发预算须在资源分配前取得。详见[人员身份、目录与资料披露契约](../platform/people-directory-and-handle-contract.md)。

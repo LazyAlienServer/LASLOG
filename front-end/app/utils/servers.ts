@@ -69,12 +69,21 @@ export async function editServer(checked: ServerDetail, operation: 'PROFILE' | '
   const body = operation === 'PROFILE' ? { name: normalizeServerText(name, 64, true, false), summary: normalizeServerText(summary, 500, false, true), confirmed: true } : operation === 'RULES' ? { text: normalizeServerText(rules, 10000, true, true), confirmed: true } : { links: normalizeServerLinks(links), confirmed: true }
   return requestJson(`${path(checked.serverId)}${operation === 'PROFILE' ? '' : operation === 'RULES' ? '/rules' : '/resources'}`, detailFor(checked.serverId), { method: operation === 'RULES' ? 'POST' : 'PUT', body, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
 }
+export function validServerReason(reason: string) {
+  return !!reason.trim() && reason.length <= 512 && ![...reason].some(char => {
+    const code = char.codePointAt(0)!
+    return code < 32 || (code >= 127 && code <= 159)
+  })
+}
+export function validServerAppointment(principal: string, expires: string) {
+  return uuid.test(principal) && (!expires || (instant(expires) && Date.parse(expires) > Date.now()))
+}
 export async function changeServerRole(checked: ServerDetail, principal: string, expires: string, reason: string, assignment: string | null) {
-  if (!uuid.test(principal) || (assignment !== null && !uuid.test(assignment)) || (expires && (!instant(expires) || Date.parse(expires) <= Date.now())) || !reason.trim() || reason.length > 512 || [...reason].some(char => { const code = char.codePointAt(0)!; return code < 32 || (code >= 127 && code <= 159) })) throw new Error('Invalid role change')
+  if (!validServerAppointment(principal, expires) || (assignment !== null && !uuid.test(assignment)) || !validServerReason(reason)) throw new Error('Invalid role change')
   const body = assignment === null ? { principalId: principal, expiresAt: expires || null, reason, confirmed: true } : { reason, confirmed: true }
   return requestJson(`${path(checked.serverId)}/administrators${assignment === null ? '' : `/${assignment}/revoke`}`, decodeEnvelope(decodeServerRole), { method: 'POST', body, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
 }
 export async function changeServerIntake(checked: ServerDetail, intake: 'OPEN' | 'PAUSED', reason: string) {
-  if (!reason.trim() || reason.length > 512 || [...reason].some(char => { const code = char.codePointAt(0)!; return code < 32 || (code >= 127 && code <= 159) }) || (intake === 'OPEN' && !checked.rules)) throw new Error('Invalid intake change')
+  if (!validServerReason(reason) || (intake === 'OPEN' && !checked.rules)) throw new Error('Invalid intake change')
   return requestJson(`${path(checked.serverId)}/intake`, detailFor(checked.serverId), { method: 'PUT', body: { intake, reason, confirmed: true }, csrf: await fetchProof(), headers: { 'If-Match': profileEtag(checked.revision) } })
 }

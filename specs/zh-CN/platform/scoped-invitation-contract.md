@@ -1,43 +1,28 @@
-# W05-H 访客邀请授权快照与原子兑换
+# 访客邀请的授权快照
 
-- 日期：2026-10-13
-- 状态：V17 快照/原子兑换、opt-in BFF 和 Nuxt 流程已本地验证；真实资源领域与外部验收仍待完成
-- 依据：A邀请/Gassignment/ADR0017-18
+[入站与兑换](entry-invitation-contract.md) · [访客分配](visitor-assignment-contract.md) · [双侧授权](../adr/0018-require-two-sided-visitor-content-authorization.md)
 
 ## 范围
 
-新增`SCOPED_VISITOR`配置非角色/preset/member，admin提供1–10固定catalog `{capability,scopeId,expiresAt:null|UTC}`，type由key导/actualowner验证。重复key-scope拒绝、canonical排序/微秒UTC绑定idempotency。grant期限为绝对deadline、独立invite默认7/max30day；issue与首次redeem均须future，可晚于link、linkexpiry-revoke不截grant；null无限期，无新relative/default。
+只有 `SCOPED_VISITOR` 携带访客 `grants`。`BASIC_VISITOR` 只提供自助基线；成员邀请的[服务器权益](../servers/member-invitation-entitlements-contract.md)使用独立的 `serverEntitlements`，不能用访客申请资格代替。
 
-MEMBER/BASIC不带visitorgrant，memberinvite服务器权益需未来owner rulesacceptance，不用serverqualify冒充。actualdomain未交，production scopedissue不可用，testresource仅协议证据。
+每份快照包含 1–10 项 `{capability, scopeId, expiresAt}`。能力须在可授予访客的目录内，范围类型由能力键决定，资源由所属服务核验。拒绝同一能力与范围的重复项。先按规范顺序排列并把 UTC 时间规范到微秒，再绑定幂等指纹。`expiresAt` 为空表示该项无固定期限，非空时在签发与首次兑换时都须尚未到期，可以晚于链接到期时间。
 
-## API确认
+## API 确认
 
-POST admin/invitations保kind-target-capacity-life/Idempotency-Key，SCOPED加grants/confirmed:true、ordinaryadmin原login近期pwd。旧basic/member不改。inspect/detail新增bounded snapshot `{capability,scopeType,scopeId,expiresAt}`，无target/redeemer/extra凭据/ALLOW。redeem仍明确POST currentSSO-login-Origin-CSRF-target-platformgate，访客接收trustedgrant不需新pwdstepup。
-
-issue keyed首次bearer+全snapshot+receiptfingerprint+audit同commit；replay重新授权token:null、conflict拒。inspect/detail无名额/entry/grantsideeffect。快照创建起immutable无edit接口；首次redeem资源/deadline不再可用整个reject，不能drop部分entry。
+1. 普通平台管理员在 `POST /api/v1/admin/invitations` 提交 `kind`、`grants`、`confirmed: true`、适用的目标、容量和期限，并发送 `Idempotency-Key`。须具备当前邀请管理权限和发起登录内的近期密码证明。签发、快照、幂等回执和审计同事务提交。重放时重新授权，只返回元数据，不重发秘密。
+2. 邀请检查和管理详情返回封存的能力、范围类型、范围 ID 与截止时间，不披露目标、其他兑换者或凭据。查看不占名额，不授予业务资格。签发后没有快照编辑接口；更改草稿时清除旧凭据与操作键。
+3. 兑换者确认当前账号和完整范围。`POST /api/v1/invitations/redeem` 仅提交凭据及本人确认，不接受替换项、扩大范围或延期，不额外要求接收者验证密码。身份、会话、Origin、CSRF、平台状态及目标校验不变。
 
 ## 原子事务与非复活
 
-exactSSO/BFFmarker-sid-login-epoch→exclusiveplatformgate→invite→principal/profile→ownerscope→unique receipt/grant/source→capacity-audit-outbox，无HTTP。exclusive防share升级死锁且与减权expiry串行。scopeissuerpwd/ownerdeadline commit重查，redeem在全部工作（含最终 audit/outbox SQL）后重查；grant-hook-source/audit-notify-freshness失败整体rollback profile/member/capacity/receipt。必需通知插入须恰好影响一行；签发人与接受者相同只提交一条去重兑换意图，不重复尝试插入。
+- 兑换事务核对登录、代次与资格，取得平台独占门闩，再锁定邀请和主体，按所属资源规则校验完整快照。任一项无效、已过期或无法验证时，首次兑换整体拒绝，不能删掉失败项后继续。提交前复核必要期限和证据。
+- **已就绪**：同一事务建立或保留关系、写入每项独立分配和来源、唯一回执、名额、审计和通知意图。**待初始化**：同一事务保存关系、已接受的封存范围和待激活记录，不发放权限。必要写入须影响预期行数，签发和接收为同一人时只写一条通知意图；失败整体回滚。
+- 资料初始化独立提交后，后端按原范围重新核当前资格和资源条件，自动尝试整组激活，不回滚资料，不要求再领取。每个接收者独立留存来源，以邀请、主体和项位置去重，保留原签发者与接受者归因。已有授权不因新来源缩短或被替换，已结束的旧授权不会复活。
+- 每项发放后仍受资源侧和人员侧当前条件限制。回执不是权限。重放不会重新授权、延期或恢复降级前的关系。来源历史按两年规则及适用的保留、删除要求处理，不保存原始秘密。
 
-每acceptor独立assignment、unique(invite,principal,position) source；旧grant不改、只加support不缩短移除，G pre-grant expiry防旧entitlementrevival。existingvisitor/member关系保，firstentry visitor非member/admin。重复只originalreceipt、不新grant续期、之后revoked-expired不复活/demoted不恢复。linkrevoke-expiry-exhaust只阻新兑换，旧grant独立。
-
-V17 snapshot/source表无legacycredential-role/resource seed。sourcehistory两年，接受actor+trustedinviteRef非假visitoradminpermission；invite-grant-audit-safeoutbox同tx，bearer不进日志记录。retention/full account-resource deletion所属。
-
-## 页面与后续
-
-admin draft添加删除最多10行、humanlabel+exactkey/type/resource/optionalUTC，owner不可用禁用，scoped明确confirm说明无member-admin-game。draft变重置key-secret。inspect展示immutable scope-deadline+当前账号接受，无autoGET/storage/retry，repeated为history非复活。
-
-actualowner-contentadmission/eligibility/memberinvite-serverrules/gameACK/pre-firstedit/historyretention-lifecycle/真实SSO-TLS待。snapshotrecord非ALLOW。
+链接自然到期或耗尽仅阻止新兑换。待激活组须在最早的非空权益截止前激活；全部未设截止时，不另设过期时间。激活后每项仍按封存绝对期限和所属域限制独立使用。即使链接已过期或耗尽，若明确撤销先于激活提交，仍关闭待激活组。有确切持久安全终止证据时同理。签发人正常离任、会话变化或暂时无法分配不视为终态。重试不延长期限、不复活终态，见[后端设计](people-backend-design.md#三只时钟撤销与权威证据)。
 
 ## 已执行证据——2026-10-13
 
-已执行验证与局限见[阶段实现记录](../implementation/platform/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
-
-## 阶段一附件激活（ADR-0039）
-
-[人员身份契约](people-directory-and-handle-contract.md)将入站关系与新增作用域权利分开。待初始化主体仍可检查、明确同意并兑换作用域访客邀请；合法兑换不因初始化缺项停建关系，也不令附加权利生效。已就绪接受者保持上文原子兑换行为，存量已提交分配不因引入门禁被撤销。
-
-本人原同意覆盖不可变 `capability/scopeId/expiresAt` 快照；不允许换项、换范围或延期。资料提交后后端独立重核当前资格与所属资源约束，自动整组建立有效分配、来源与必需证据；失败无部分授予，不回滚初始化，不要求再次领取。
-
-链接自然到期／耗尽仅阻止新兑换；延后整组须在最早非空附件截止前激活，全空则无时间上界或独立 TTL。激活后每项仍按封存绝对期限和所属域限制独立使用。即使链接已过期／耗尽，明确撤销先提交仍关闭待激活组；有确切持久安全终止证据时同理。正常签发人离任／会话变化和暂不可分配不当作终态。重试不延长期限、不复活终态，见[后端设计](people-backend-design.md#三只时钟撤销与权威证据)。
+早期 V17 的验证范围见[历史记录](../implementation/platform/history-through-v70.md)，不证明当前资源配置或部署状态。

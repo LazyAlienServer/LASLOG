@@ -25,6 +25,15 @@ REQUIRED = {
     'verifyHostTool': ('org.las.log.platform.recovery.host.PlatformHostContextIntegrationTest',),
     'verifyApplicationStartup': ('org.las.log.distribution.ApplicationDistributionTest',),
 }
+# :test runs both source sets. The optional real browser/gateway suites are separate.
+SOURCES = {
+    'test': ('laslog-core/src/unitTest', 'integration-tests/src/test'),
+    'verifySsoSessionAdapters': ('laslog-application/src/ssoAdapterTest',),
+    'verifySsoBffRuntime': ('laslog-application/src/ssoRuntimeTest',),
+    'verifyHostTool': ('laslog-host-tool/src/hostToolTest',),
+    'verifyApplicationStartup': ('integration-tests/src/distributionTest',),
+}
+SERVER = Path(__file__).resolve().parents[2] / 'back-end' / 'laslog-server'
 COUNTS = ('tests', 'failures', 'errors', 'skipped')
 
 
@@ -46,15 +55,26 @@ def annotate_failures(task, cases, remaining):
     return remaining
 
 
+def expected_suites(task):
+    expected = set(REQUIRED[task])
+    for source in SOURCES[task]:
+        base = SERVER / source / 'java'
+        suites = {'.'.join(path.relative_to(base).with_suffix('').parts) for path in base.rglob('*Test.java')}
+        if not suites:
+            raise ValueError(f'{task}: no test classes in {source}')
+        expected.update(suites)
+    return expected
+
+
 def verify(root):
     total = 0
     annotations = 10 if os.environ.get('GITHUB_ACTIONS') == 'true' else 0
     problems = []
-    for task, sentinels in REQUIRED.items():
+    for task in SOURCES:
         reports = sorted((root / task).glob('TEST-*.xml'))
-        missing = [suite for suite in sentinels if not (root / task / f'TEST-{suite}.xml').is_file()]
-        for suite in missing:
-            problems.append(f'{task}: required PostgreSQL suite {suite} is missing')
+        missing = expected_suites(task) - {report.name[5:-4] for report in reports}
+        for suite in sorted(missing):
+            problems.append(f'{task}: required suite {suite} is missing')
         count = 0
         invalid = False
         for report in reports:
@@ -71,7 +91,7 @@ def verify(root):
                                 f'(tests={tests}, failures={failures}, errors={errors}, skipped={skipped})')
             count += tests
         if not invalid and not missing:
-            print(f'{task}: {count} executed tests; required PostgreSQL suites passed; no failures, errors, or skips')
+            print(f'{task}: {count} executed tests; all standard suites present; no failures, errors, or skips')
         total += count
     if problems:
         raise ValueError('; '.join(problems))

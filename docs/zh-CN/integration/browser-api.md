@@ -11,10 +11,16 @@
 3. 按确切方法读取响应：常规业务 JSON 成功为 `{requestId,data}`；强 ETag 响应包装省略响应体中的 `requestId`；部分响应（网关详情、三个身份引导响应）无包装。用 `X-Request-Id` 关联。联系信息、完整来源地址、会话凭据、验证链接片段及秘密不可进入日志、URL 或客户端存储。
 4. 对带版本写操作，先查看确切资源。原样传递不透明游标、原筛选与同页大小、十进制字符串版本；如要求强 ETag，则发送确切标签。缺前置条件为 428，陈旧标签 412，单纯请求体版本冲突可能为 409。近期密码是同一次发起的 LASLOG 登录内真实 SSO 密码证明，距认证时刻最多 15 分钟，不授业务权限。本人连接结束无额外密码要求，平台／服管断开、关系解绑和网关凭据操作按各自门槛。
 5. 确认并只提交一次。结果未知时，只能按所属操作查询有权读取的确切结果，或依据声明，用原幂等键调用 `/by-key`。CSRF、鉴权、版本、密码失败后不自动重放。新键不是重试；一次性秘密不会重放。游戏处置见[连接状态指南](../gateway/manage-game-connections.md)：HTTP 200 也可能仍待执行。
-6. 人员契约切换时，不发送 `redeem.qq`（包括 `null`）；使用本人资料初始化接口补缺项。`403 PROFILE_INITIALIZATION_REQUIRED` 指向初始化，不表示退出登录。只在本人回执中查看附件结果；`PENDING` 不是已授权益。社区详情 selector 接受本地 UUID 或当前 `@handle`；社区头像使用 UUID，访客必须读取已授权资源下的作用域缩略图。参见[人员领域契约](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
+6. `POST /api/v1/invitations/redeem` 只接收 `token`、`confirmed` 和适用的 `serverConsents`，拒绝 `qq`（含 `null`）。`403 PROFILE_INITIALIZATION_REQUIRED` 表示去本人资料补齐缺项，不是注销。提交 `PUT /api/v1/me/profile/initialization` 后，用 `GET /api/v1/me/invitation-redemptions/{id}` 查实际结果；`PENDING` 不是已授予，读回执不触发重试。见[入站邀请](../../../specs/zh-CN/platform/entry-invitation-contract.md)。
 7. [Minecraft 活动接口](../../../specs/zh-CN/minecraft-gateway/activity-contract.md)要求当前入站及资料初始化。访客没有全服统计或榜单。部分覆盖、无观测与未配置分别展示；不要把 401、403、404 或 503 映射为零人或零时长。榜单姓名可空；不从内部 ID 拼姓名，不用游标跨登录或筛选重读。
 
 **成功：** 已配置的同源入口返回预期结构，调用者只能查看当前有权访问的对象。**失败时：** 按 HTTP 状态与公开 `error.code` 分支；区分 401 登录、403 权限或来源／证明、412 重读对象、503 依赖。不要解析错误文案、绕过 404 披露边界或放宽权限以通过测试。
+
+## 目录、详情和选人
+
+`GET /api/v1/people` 按 `@handle` 或昵称搜索。`GET /api/v1/profiles/{selector}` 接受本地 UUID 或当前 `@handle`，社区头像路径只接受 UUID。两类读取均限合资格且已初始化的正式成员。只有单人详情可以返回正常、已初始化成员的 QQ；不要从列表推断它是否存在。
+
+治理查询使用 `GET /api/v1/admin/people`。业务选人使用该操作自己的候选接口，分页沿用原搜索条件。选中后按接口提交 `principalId`，不再按可变名称解析。访客仅通过已有读权的业务取得摘要，以及同一资源下经授权的缩略图。见[人员领域契约](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
 
 ## 处理非 JSON 操作
 

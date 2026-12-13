@@ -14,7 +14,26 @@
         <arg column="result_revision" javaType="_long"/><arg column="result_generation" javaType="_long"/><arg column="expires_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
     <sql id="columns">gateway_id,name,state,revision,credential_generation,digest_key_id,credential_digest,created_at,updated_at,revoked_at</sql>
-    <select id="list" resultMap="row" useCache="false">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals ORDER BY gateway_id LIMIT 101</select>
+    <resultMap id="summary" type="org.las.log.gateway.infrastructure.GatewayMapper$Summary"><constructor>
+        <arg column="gateway_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
+        <arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
+        <arg column="credential_generation" javaType="_long"/>
+    </constructor></resultMap>
+    <resultMap id="scope" type="org.las.log.gateway.infrastructure.GatewayMapper$Scope"><constructor>
+        <arg column="gateway_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/>
+    </constructor></resultMap>
+    <select id="list" resultMap="summary" useCache="false">
+        SELECT gateway_id,name,state,revision,credential_generation
+        FROM laslog.gateway_service_principals ORDER BY gateway_id LIMIT 101
+    </select>
+    <select id="listScopes" resultMap="scope" useCache="false">
+        SELECT gateway_id,server_id FROM laslog.gateway_server_scopes WHERE gateway_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY gateway_id,server_id
+    </select>
+    <select id="atLimit" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.gateway_service_principals OFFSET (#{limit} - 1))
+    </select>
     <select id="get" resultMap="row" useCache="false">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals WHERE gateway_id=#{id}</select>
     <select id="share" resultMap="row" useCache="false" flushCache="true">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals WHERE gateway_id=#{id} FOR SHARE</select>
     <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT <include refid="columns"/> FROM laslog.gateway_service_principals WHERE gateway_id=#{id} FOR UPDATE</select>
@@ -24,6 +43,10 @@
     <update id="advance">UPDATE laslog.gateway_service_principals SET revision=revision+1,updated_at=#{time} WHERE gateway_id=#{id} AND state='ACTIVE' AND revision&lt;9223372036854775807</update>
     <select id="scopes" resultType="java.util.UUID" useCache="false">SELECT server_id FROM laslog.gateway_server_scopes WHERE gateway_id=#{id} ORDER BY server_id</select>
     <insert id="addScope">INSERT INTO laslog.gateway_server_scopes(gateway_id,server_id) VALUES(#{id},#{server})</insert>
+    <insert id="addScopes">
+        INSERT INTO laslog.gateway_server_scopes(gateway_id,server_id) VALUES
+        <foreach collection="servers" item="server" separator=",">(#{id},#{server})</foreach>
+    </insert>
     <delete id="clearScopes">DELETE FROM laslog.gateway_server_scopes WHERE gateway_id=#{id}</delete>
     <select id="lockKey" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended(#{key},0))) locked</select>
     <select id="receipt" resultMap="receipt" useCache="false">SELECT fingerprint,gateway_id,result_revision,result_generation,expires_at FROM laslog.gateway_mutation_receipts WHERE actor_id=#{actor} AND operation=#{operation} AND resource_id=#{resource} AND idempotency_key=#{key}</select>

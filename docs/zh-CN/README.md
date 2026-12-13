@@ -1,12 +1,12 @@
 # LASLOG 使用指南
 
-第一次使用？先[兑换邀请](getting-started/join-laslog.md)。如果你在搭建新站点，还没有管理员，请从[首次设置和恢复](operations/recovery.md)开始。
+第一次使用？先[兑换邀请](getting-started/join-laslog.md)。如果你在搭建新站点，还没有管理员，请从[首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复)开始。
 
 ## 成员、访客和玩家
 
 | 我想…… | 操作指南 |
 | --- | --- |
-| 设置社区用户名、头像、联系方式和通知 | [管理个人资料和通知](account/profile-and-notifications.md) |
+| 设置站内名和头像、查找成员或访客、确认谁能看到我的 QQ | [管理个人资料和通知](account/profile-and-notifications.md) |
 | 查看其他登录、退出或确认游戏身份 | [保护账号与确认 Minecraft 身份](account/security-and-minecraft.md) |
 | 不再使用某个离线身份 | [释放离线 Minecraft 身份](account/release-offline-identity.md) |
 | 进入服务器、续期或申诉 | [规则、白名单和封禁](servers/player-access.md) |

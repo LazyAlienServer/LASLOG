@@ -12,14 +12,26 @@ const receiptRef = ref('')
 const confirmed = ref(false)
 const serverAgreements = ref<Record<string, boolean>>({})
 const offers = computed(() => invitation.value?.memberServers ?? [])
-const serversReady = computed(() => offers.value.every(server => server.usable && serverAgreements.value[server.serverId]
-  && (!server.expiresAt || Date.parse(server.expiresAt) > Date.now())))
+const serversReady = computed(() =>
+  offers.value.every(
+    server =>
+      server.usable &&
+      serverAgreements.value[server.serverId] &&
+      (!server.expiresAt || Date.parse(server.expiresAt) > Date.now()),
+  ),
+)
 const busy = ref(false)
 const error = ref('')
 const message = ref('')
 const session = useSession()
 let live = true
-const label = computed(() => entry.value?.relationship === 'MEMBER' ? '平台成员' : entry.value?.relationship === 'VISITOR' ? '平台访客' : '尚未入站')
+const label = computed(() =>
+  entry.value?.relationship === 'MEMBER'
+    ? '平台成员'
+    : entry.value?.relationship === 'VISITOR'
+      ? '平台访客'
+      : '尚未入站',
+)
 
 function resetPreview() {
   invitation.value = null
@@ -36,29 +48,45 @@ function report(failure: unknown) {
     receiptRef.value = ''
     resetPreview()
   }
-  error.value = code === 'SSO_ACCESS_DENIED' ? 'SSO 账号当前无法使用此服务，请重新检查会话。'
-    : code === 'SESSION_EXPIRED' ? '浏览器会话已结束。请重新登录。'
-      : code === 'PLATFORM_ACCESS_SUSPENDED' ? 'LAS LOG 平台访问已暂停。'
-        : code === 'INVITATION_EXPIRED' ? '邀请已过期，请联系签发者获取新的邀请。'
-          : code === 'INVITATION_UNAVAILABLE' ? '此邀请不可用于当前账号。'
-            : ['VERSION_CONFLICT', 'CURRENT_RULES_ACCEPTANCE_REQUIRED', 'PRECONDITION_FAILED'].includes(code ?? '') ? '暂时无法确认入站或邀请状态：附加服务器版本或规则已变化，请重新检查邀请并逐服确认；不会自动重试。'
-              : code === 'SERVER_BANNED' ? '某附加服务器存在当前封禁，整次邀请未兑换、名额未消耗。请检查本人封禁状态。'
-                : code === 'APPLICATION_ALREADY_PENDING' ? '某附加服务器已有待审申请，不能通过邀请绕过审核；整次邀请未兑换。'
-                  : '暂时无法确认入站或邀请状态。如已提交兑换，请先读取本人回执，不会自动再次兑换。'
+  error.value =
+    code === 'SSO_ACCESS_DENIED'
+      ? 'SSO 账号当前无法使用此服务，请重新检查会话。'
+      : code === 'SESSION_EXPIRED'
+        ? '浏览器会话已结束。请重新登录。'
+        : code === 'PLATFORM_ACCESS_SUSPENDED'
+          ? 'LAS LOG 平台访问已暂停。'
+          : code === 'INVITATION_EXPIRED'
+            ? '邀请已过期，请联系签发者获取新的邀请。'
+            : code === 'INVITATION_UNAVAILABLE'
+              ? '此邀请不可用于当前账号。'
+              : ['VERSION_CONFLICT', 'CURRENT_RULES_ACCEPTANCE_REQUIRED', 'PRECONDITION_FAILED'].includes(code ?? '')
+                ? '暂时无法确认入站或邀请状态：附加服务器版本或规则已变化，请重新检查邀请并逐服确认；不会自动重试。'
+                : code === 'SERVER_BANNED'
+                  ? '某附加服务器存在当前封禁，整次邀请未兑换、名额未消耗。请检查本人封禁状态。'
+                  : code === 'APPLICATION_ALREADY_PENDING'
+                    ? '某附加服务器已有待审申请，不能通过邀请绕过审核；整次邀请未兑换。'
+                    : '暂时无法确认入站或邀请状态。如已提交兑换，请先读取本人回执，不会自动再次兑换。'
 }
 
 async function readEntry() {
   entry.value = null
-  try { const result = await fetchEntry(); if (live) entry.value = result }
-  catch (failure) { report(failure) }
+  try {
+    const result = await fetchEntry()
+    if (live) entry.value = result
+  } catch (failure) {
+    report(failure)
+  }
 }
 
 async function refresh() {
   if (busy.value) return
   busy.value = true
   error.value = ''
-  try { await readEntry() }
-  finally { busy.value = false }
+  try {
+    await readEntry()
+  } finally {
+    busy.value = false
+  }
 }
 
 async function inspect() {
@@ -74,61 +102,97 @@ async function inspect() {
       token.value = ''
       receiptRef.value = result.invitationId
       message.value = '此账号已兑换过该邀请。请读取本人兑换回执；不会重复兑换。'
-    }
-    else invitation.value = result
+    } else invitation.value = result
+  } catch (failure) {
+    report(failure)
+  } finally {
+    busy.value = false
   }
-  catch (failure) { report(failure) }
-  finally { busy.value = false }
 }
 
 async function redeem() {
   const checked = invitation.value
-  if (busy.value || !confirmed.value || !checked || checked.alreadyMember || checked.alreadyRedeemed || checked.state !== 'ACTIVE' || !serversReady.value) return
+  if (
+    busy.value ||
+    !confirmed.value ||
+    !checked ||
+    checked.alreadyMember ||
+    checked.alreadyRedeemed ||
+    checked.state !== 'ACTIVE' ||
+    !serversReady.value
+  )
+    return
   busy.value = true
   error.value = ''
   message.value = ''
   // The checked reference is not the invitation credential; it can be used for read-only recovery if the response is lost.
   receiptRef.value = checked.invitationId
   try {
-    const result = await redeemInvitation(token.value.trim(), checked.invitationId, memberConsents(checked.memberServers))
+    const result = await redeemInvitation(
+      token.value.trim(),
+      checked.invitationId,
+      memberConsents(checked.memberServers),
+    )
     if (!live) return
     token.value = ''
     if (result.redeemedAt === null) {
       receiptRef.value = ''
       message.value = '此账号已经是成员，未消耗邀请名额，没有新的兑换回执。'
-    }
-    else {
-      message.value = result.repeated ? '先前兑换已确认，未再次消耗名额。'
-        : result.relationship === 'MEMBER' ? '已确认平台成员关系。' : '已确认平台访客关系。'
+    } else {
+      message.value = result.repeated
+        ? '先前兑换已确认，未再次消耗名额。'
+        : result.relationship === 'MEMBER'
+          ? '已确认平台成员关系。'
+          : '已确认平台访客关系。'
       if (result.deferredState === 'PENDING') message.value += '附带权益待激活，请单独读取本人兑换回执。'
       else if (result.deferredState === 'CLOSED') message.value += '附带权益已关闭，请读取本人兑换回执查看原因。'
       else if (result.deferredState === 'APPLIED') message.value += '附带权益已激活，原访客来源未转换或覆盖。'
-      if (result.entitlementIds.length) message.value += ` 独立权益引用：${result.entitlementIds.join('、')}。记录不是游戏准入回执。`
+      if (result.entitlementIds.length)
+        message.value += ` 独立权益引用：${result.entitlementIds.join('、')}。记录不是游戏准入回执。`
     }
     await readEntry()
+  } catch (failure) {
+    report(failure)
+  } finally {
+    resetPreview()
+    busy.value = false
   }
-  catch (failure) { report(failure) }
-  finally { resetPreview(); busy.value = false }
 }
 
 watch(token, resetPreview, { flush: 'sync' })
-watch(serverAgreements, () => { confirmed.value = false }, { deep: true, flush: 'sync' })
-watch(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null, () => {
+watch(
+  serverAgreements,
+  () => {
+    confirmed.value = false
+  },
+  { deep: true, flush: 'sync' },
+)
+watch(
+  () => (session.state.value.status === 'authenticated' ? session.state.value.user.sub : null),
+  () => {
+    live = false
+    token.value = ''
+    receiptRef.value = ''
+    entry.value = null
+    message.value = ''
+    resetPreview()
+  },
+  { flush: 'sync' },
+)
+onMounted(refresh)
+onBeforeUnmount(() => {
   live = false
   token.value = ''
-  receiptRef.value = ''
-  entry.value = null
-  message.value = ''
   resetPreview()
-}, { flush: 'sync' })
-onMounted(refresh)
-onBeforeUnmount(() => { live = false; token.value = ''; resetPreview() })
+})
 </script>
 
 <template>
   <section class="entry-panel" aria-labelledby="entry-heading" :aria-busy="busy">
     <h3 id="entry-heading">平台入站</h3>
-    <p v-if="entry"><span class="status-tag">{{ label }}</span> <span v-if="entry.administrator" class="status-tag positive">平台管理员</span></p>
+    <p v-if="entry">
+      <span class="status-tag">{{ label }}</span> <span v-if="entry.administrator" class="status-tag positive">平台管理员</span>
+    </p>
     <p v-else-if="busy" role="status">正在确认当前账号的入站状态。</p>
     <p v-else>入站状态尚未确认。</p>
     <p v-if="entry?.initialization.state === 'PENDING_INITIALIZATION'" class="notice">
@@ -139,7 +203,15 @@ onBeforeUnmount(() => { live = false; token.value = ''; resetPreview() })
     <p class="caption">SSO 登录不自动建立成员关系。已是访客也可以用成员邀请升级；原访客授权与权益不会被转换或覆盖。</p>
     <form class="entry-form" @submit.prevent="inspect">
       <label for="invitation-token">邀请凭据</label>
-      <input id="invitation-token" v-model="token" type="text" autocomplete="off" spellcheck="false" :disabled="busy" placeholder="粘贴签发者提供的邀请凭据" />
+      <input
+        id="invitation-token"
+        v-model="token"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        :disabled="busy"
+        placeholder="粘贴签发者提供的邀请凭据"
+      />
       <button class="button secondary" :disabled="busy || !token.trim()">检查邀请</button>
     </form>
     <div v-if="invitation" class="entry-confirm">
@@ -147,19 +219,26 @@ onBeforeUnmount(() => { live = false; token.value = ''; resetPreview() })
       <p>有效至：{{ invitation.expiresAt }} · 剩余名额：{{ invitation.remaining }}</p>
       <p v-if="invitation.alreadyMember">当前已是成员，此成员邀请不会被消耗，不会新建附带权益。</p>
       <template v-else-if="invitation.state === 'ACTIVE'">
-        <ul v-if="invitation.grants.length"><li v-for="grant in invitation.grants" :key="`${grant.capability}:${grant.scopeId}`">{{ visitorLabel(grant.capability) }} · {{ grant.capability }} · {{ grant.scopeType }} / {{ grant.scopeId }} · 授权截止 {{ grant.expiresAt ?? '无限期' }}</li></ul>
+        <ul v-if="invitation.grants.length">
+          <li
+            v-for="grant in invitation.grants"
+            :key="`${grant.capability}:${grant.scopeId}`"
+          >{{ visitorLabel(grant.capability) }} · {{ grant.capability }} · {{ grant.scopeType }} / {{ grant.scopeId }} · 授权截止 {{ grant.expiresAt ?? '无限期' }}</li>
+        </ul>
         <div v-for="server in offers" :key="server.serverId" class="entry-confirm">
           <p>成员邀请附加服务器：{{ server.name ?? '当前不可用' }} · {{ server.serverId }} · 独立权益截止 {{ server.expiresAt ?? '无限期' }}</p>
           <p v-if="!server.usable">此附加服务器或期限当前不可用，不能部分兑换。请联系签发者并重新检查。</p>
           <template v-else>
             <p>当前服务器版本 {{ server.serverRevision }} · 当前规则版本 {{ server.rulesVersion }}</p>
             <p class="member-rules">{{ server.rules }}</p>
-            <label class="checkbox-label"><input v-model="serverAgreements[server.serverId]" type="checkbox" :disabled="busy" />我已阅读并接受 {{ server.name }} 当前规则版本 {{ server.rulesVersion }}，明确新增这份独立成员权益。</label>
+            <label class="checkbox-label">
+              <input v-model="serverAgreements[server.serverId]" type="checkbox" :disabled="busy" />我已阅读并接受 {{ server.name }} 当前规则版本 {{ server.rulesVersion }}，明确新增这份独立成员权益。</label>
           </template>
         </div>
         <p v-if="invitation.grants.length || offers.length">附带权益必须整组通过检查。资料尚未就绪时，兑换只建立关系和待激活回执；初始化后服务会重新核验并尝试激活，不会转换或延长旧权益。</p>
         <p class="caption">如需更换 SSO 账号，请先退出当前浏览器会话，再以正确账号登录并重新检查邀请。</p>
-        <label class="checkbox-label"><input v-model="confirmed" type="checkbox" :disabled="busy" />确认以当前 SSO 账号 {{ session.state.value.status === 'authenticated' ? session.state.value.user.username : '' }} 接受；成功结果不能转移。</label>
+        <label class="checkbox-label">
+          <input v-model="confirmed" type="checkbox" :disabled="busy" />确认以当前 SSO 账号 {{ session.state.value.status === 'authenticated' ? session.state.value.user.username : '' }} 接受；成功结果不能转移。</label>
         <button class="button primary" :disabled="busy || !confirmed || !serversReady" @click="redeem">确认兑换</button>
       </template>
       <p v-else>当前邀请不可兑换。</p>

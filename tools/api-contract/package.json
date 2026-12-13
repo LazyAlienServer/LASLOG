@@ -3,7 +3,7 @@
   "private": true,
   "engines": { "node": ">=22.12.0", "npm": ">=10" },
   "scripts": {
-    "check": "python routes.py --check && node openapi.mjs",
+    "check": "python routes.py --check && node openapi.mjs --check-browser",
     "types": "node openapi.mjs"
   },
   "devDependencies": {
