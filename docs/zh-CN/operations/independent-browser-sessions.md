@@ -1,6 +1,6 @@
 # 独立浏览器登录：部署与恢复
 
-[English](../../operations/independent-browser-sessions.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [版本配对](../../releases/0.1.0-c2.4.md)
+[English](../../operations/independent-browser-sessions.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [版本配对](../../releases/0.1.0-rc.1.md)
 
 **启用 LASLOG BFF 即使用 C2 独立会话。** 不配置 `las.sso.client.session-mode`；旧值 `legacy` 会使已启用 BFF 的应用拒绝启动。有效登录在身份服务短暂失联时仍可办理普通业务。新登录、近期密码验证，以及要求当前 SSO 资格的治理和游戏操作仍各有前提。
 
@@ -10,7 +10,7 @@
 
 ### 1. 核对制品和数据库
 
-- LASLOG 候选应用 `0.1.0-c2.5` 须核对本版制品摘要。[C2.4 配套前提](../../releases/0.1.0-c2.4.md)仍适用：OP 和固定 SDK 为 `0.1.0-c2.3`，OP 库至 V20，业务库至 V88。请先核对目标库的 Flyway 历史并停止旧写入者。V71 是 HTTP 清单名。若 V79/V80 是早期统计实验而非人员目录和邀请权益，停止升级并保留现场，不得修订校验和或执行 `repair`。不要将 OP 或参考 BFF 的迁移用于 LASLOG。
+- LASLOG 候选应用 `0.1.0-rc.1` 须核对本版制品摘要。[配套版本](../../releases/0.1.0-rc.1.md)：OP 和固定 SDK 为 `0.1.0-rc.3`，OP 库至 V20，业务库至 V88。请先核对目标库的 Flyway 历史并停止旧写入者。V71 是 HTTP 清单名。若 V79/V80 是早期统计实验而非人员目录和邀请权益，停止升级并保留现场，不得修订校验和或执行 `repair`。不要将 OP 或参考 BFF 的迁移用于 LASLOG。
 - 首次从 C2 之前升级：LASLOG V82 建立新的正式进度。不可使用影子 ACK 或转换旧 Cookie。已经运行的正式流须保留已提交进度。
 - 同批切换前端和后端。旧客户端若仍在兑换时提交 `qq`（即使为 `null`），严格后端会拒绝请求。开放前按[恢复手册](recovery.md#阶段一人员资料与邀请权益)核对独立抑制重放、两种头像规格及对账任务。
 

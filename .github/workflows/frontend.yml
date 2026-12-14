@@ -8,8 +8,14 @@ on:
       - 'front-end/**'
       - '!front-end/**/*.md'
   push:
+    branches-ignore: ['release/**']
     paths: *frontend_paths
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload-site:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,4 +55,19 @@ jobs:
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/static.xml
         run: yarn test:browser --config tests/playwright.static.config.ts --workers=2 --forbid-only --fail-on-flaky-tests --reporter=list,junit
       - name: Require executed unit and static browser tests
-        run: python ../tools/ci/verify_frontend_reports.py "$RUNNER_TEMP/unit.xml" "$RUNNER_TEMP/static.xml"
+        shell: bash
+        run: |
+          python ../tools/ci/verify_frontend_reports.py "$RUNNER_TEMP/unit.xml" "$RUNNER_TEMP/static.xml" | tee "$RUNNER_TEMP/TEST-SUMMARY.txt"
+      - name: Stage the browser-tested static files
+        if: inputs.upload-site
+        run: |
+          mkdir "$RUNNER_TEMP/frontend"
+          cp "$RUNNER_TEMP/TEST-SUMMARY.txt" "$RUNNER_TEMP/frontend/"
+          mv .output/public "$RUNNER_TEMP/frontend/web-dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.upload-site
+        with:
+          name: laslog-web-${{ github.sha }}
+          path: ${{ runner.temp }}/frontend/
+          if-no-files-found: error
+          retention-days: 14

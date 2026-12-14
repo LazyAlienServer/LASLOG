@@ -12,8 +12,10 @@ on:
       - 'back-end/laslog-server/laslog-core/**'
       - 'back-end/laslog-server/laslog-application/**'
   push:
+    branches-ignore: ['release/**']
     paths: *contract_paths
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

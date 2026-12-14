@@ -61,7 +61,7 @@ LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecr
 
 ## 启用 Minecraft 活动统计
 
-统计默认关闭。使用当前应用并按 [0.1.0-c2.4 发布记录](../../releases/0.1.0-c2.4.md)核对配套插件与迁移基线，先停旧写入者，再迁移 LASLOG 至 V88。只在已启用网关、连接上报、绑定和直接准入的获批环境设置 `laslog.activity.enabled=true`；浏览器查询另需 C2 BFF 和平台入站。插件使用同一网关凭据和服务端给出的心跳间隔，无独立配置。修改 `laslog.activity.heartbeat-seconds`（默认 60，30–60 整秒）或 `laslog.activity.sample-minutes`（默认 5，允许 1、5、10、15）后重启；历史不重算。
+统计默认关闭。使用当前应用并按 [0.1.0-rc.1 发布记录](../../releases/0.1.0-rc.1.md)核对配套插件与迁移基线，先停旧写入者，再迁移 LASLOG 至 V88。只在已启用网关、连接上报、绑定和直接准入的获批环境设置 `laslog.activity.enabled=true`；浏览器查询另需 C2 BFF 和平台入站。插件使用同一网关凭据和服务端给出的心跳间隔，无独立配置。修改 `laslog.activity.heartbeat-seconds`（默认 60，30–60 整秒）或 `laslog.activity.sample-minutes`（默认 5，允许 1、5、10、15）后重启；历史不重算。
 
 排查先区分未启用、网关缺观测及浏览器资格不可用。超过三倍心跳间隔就不能再显示为当前完整观测，恢复不补记断点。OP 暂时不可用时，仍有效的 C2 独立登录可按当前本地权限读取统计，不能据此放行新游戏连接。停采时关闭 `laslog.activity.enabled` 后重启，不回滚安全状态。参见[活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md)。
 
@@ -76,4 +76,4 @@ LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecr
 
 - [BFF 运行时](../../../specs/zh-CN/web-security/bff-runtime-contract.md)、[前端边界](../../../specs/zh-CN/web-security/frontend-foundation-contract.md)、[宿主恢复](../../../specs/zh-CN/platform/host-recovery-contract.md)
 - [限定范围执行](../../../specs/zh-CN/minecraft-gateway/scoped-connection-end-contract.md)、[来源上报](../../../specs/zh-CN/minecraft-gateway/minecraft-network-source-contract.md)、[提供者边界](../../../specs/zh-CN/minecraft-gateway/configured-plugin-entry-contract.md)、[失联策略](../../../specs/zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)
-- [HTTP 契约](../../../specs/zh-CN/api/README.md)、[数据生命周期](../../../specs/zh-CN/engineering/operations-and-data-lifecycle.md)、[发布记录](../../releases/0.1.0-c2.4.md)
+- [HTTP 契约](../../../specs/zh-CN/api/README.md)、[数据生命周期](../../../specs/zh-CN/engineering/operations-and-data-lifecycle.md)、[发布记录](../../releases/0.1.0-rc.1.md)

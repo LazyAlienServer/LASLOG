@@ -33,4 +33,4 @@
 
 ## 开发与接入
 
-[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [配对版本](../releases/0.1.0-c2.4.md)
+[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [配对版本](../releases/0.1.0-rc.1.md)

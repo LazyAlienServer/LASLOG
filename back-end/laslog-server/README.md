@@ -4,7 +4,7 @@
 
 [代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [候选版本与发布记录](../../docs/README.md)
 
-当前构建版本为 `0.1.0-c2.5`，不是已发布的制品。沿用 [C2.4 的配套依赖和升级前提](../../docs/releases/0.1.0-c2.4.md)，不得沿用其 JAR 摘要或覆盖其归档。
+当前构建为 [0.1.0-rc.1 预发布候选](../../docs/releases/0.1.0-rc.1.md)，不得沿用旧制品摘要或覆盖旧归档。
 
 ## 应用与主机工具
 
@@ -12,9 +12,9 @@
 
 | 任务／`build/libs/` 中的产物 | 用途 |
 | --- | --- |
-| `bootJar` → `laslog-server-0.1.0-c2.5.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
-| `jar` → `laslog-server-0.1.0-c2.5-core.jar` | 核心库，不是可执行网站 |
-| `hostToolJar` → `laslog-server-0.1.0-c2.5-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
+| `bootJar` → `laslog-server-0.1.0-rc.1.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
+| `jar` → `laslog-server-0.1.0-rc.1-core.jar` | 核心库，不是可执行网站 |
+| `hostToolJar` → `laslog-server-0.1.0-rc.1-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
@@ -22,12 +22,12 @@
 
 ## 获取固定 SDK
 
-外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-c2.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
+外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-rc.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
 
 [后端 CI](../../.github/workflows/backend.yml) 有两种取得同一 SDK 的方式：
 
-- 若已配置 `LASLOG_SSO_SDK_URL`，必须通过无凭据的 HTTPS 地址下载已审 `las-sso-sdk-0.1.0-c2.3.zip`，下载或摘要不符直接失败，不改走其他来源。
-- 未配置时，独立 Windows 任务从固定 [SSO 提交](https://github.com/LazyAlienServer/LASSO/commit/956a92db336975abee483f97327aefb5086eb389) 仅发布 Starter。原始 POM 和 JAR 资源含 Windows 换行，生产任务复用该次编译环境。Linux 消费任务只接收 Maven 版本目录，按原始顺序和固定时间恢复 ZIP；不依赖相邻源码、运行中的 SSO 或预热缓存。该任务不创建正式发行。
+- 若已配置 `LASLOG_SSO_SDK_URL`，必须通过无凭据的 HTTPS 地址下载已审 `las-sso-sdk-0.1.0-rc.3.zip`，下载或摘要不符直接失败，不改走其他来源。
+- 未配置时，独立 Windows 任务从固定 [SSO 提交](https://github.com/LazyAlienServer/LASSO/commit/dbc0478c50988ce84170831b9775e9975ede8fd3) 仅发布 Starter。原始 POM 和 JAR 资源含 Windows 换行，生产任务复用该次编译环境。Linux 消费任务只接收 Maven 版本目录，按原始顺序和固定时间恢复 ZIP；不依赖相邻源码、运行中的 SSO 或预热缓存。该任务不创建正式发行。
 
 从仓库根用 `python tools/ci/prepare_sso_sdk.py <ZIP> <新仓库目录>`，或 `python tools/ci/prepare_sso_sdk.py --from-publication <包含JAR、POM、module及其校验文件的版本目录> <新仓库目录>`。两者都必须通过同一完整 ZIP 和嵌套 JAR 的 SHA-256 校验，再将新仓库目录传给 `-PlasSsoArtifactRepository`。若重建结果不同，应复核源提交和构建输入，而不是用本次计算的摘要覆盖固定值。
 
@@ -47,7 +47,7 @@ PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密
 ```powershell
 .\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.config.additional-location=file:<protected-application-config>"
 .\gradlew.bat bootJar --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-java -jar build/libs/laslog-server-0.1.0-c2.5.jar --spring.config.additional-location=file:<protected-application-config>
+java -jar build/libs/laslog-server-0.1.0-rc.1.jar --spring.config.additional-location=file:<protected-application-config>
 ```
 
 

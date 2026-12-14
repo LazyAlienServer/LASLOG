@@ -17,7 +17,7 @@
 
 [契约规范](../specs/README.md)描述系统必须如何工作。[历史验证记录](../specs/zh-CN/implementation/README.md)说明当时验证了什么，不能证明某个站点已安装或启用这些功能。
 
-当前[后端构建](../back-end/laslog-server/README.md)为 `0.1.0-c2.5` 候选，沿用 [C2.4 的配套要求](releases/0.1.0-c2.4.md)：[身份服务与 SDK](releases/0.1.0-c2.3.md) 为 `0.1.0-c2.3`，LASLOG 迁移至 V88。候选制品须独立核对摘要；这不是生产放行记录。
+[0.1.0-rc.1 预发布包](releases/0.1.0-rc.1.md)包含同一提交的[后端](../back-end/laslog-server/README.md)和静态前端，配套 LAS SSO 与 Starter `0.1.0-rc.3`、LASVCPlugin `1.1.0-rc.1`。LASLOG 迁移至 V88。候选制品须独立核对摘要；这不是生产放行记录。
 
 ## English references
 
@@ -29,4 +29,4 @@
 
 - [Monitoring and host time](operations/monitoring.md) · [Independent login: deployment and recovery](operations/independent-browser-sessions.md)
 - [Browser session contract](../specs/browser-session.md) · [Minecraft population and playtime](../specs/activity-contract.md)
-- The `0.1.0-c2.5` backend candidate keeps the [C2.4 dependencies and migration prerequisites](releases/0.1.0-c2.4.md). Verify its own checksums; this is not a production approval.
+- The [0.1.0-rc.1 candidate](releases/0.1.0-rc.1.md) pairs backend and static site with LAS SSO 0.1.0-rc.3 and LASVCPlugin 1.1.0-rc.1. Verify its checksums; this is not production approval.

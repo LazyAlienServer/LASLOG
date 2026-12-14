@@ -10,15 +10,17 @@ on:
       - 'back-end/laslog-server/**'
       - '!back-end/laslog-server/**/*.md'
   push:
+    branches-ignore: ['release/**']
     paths: *backend_paths
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  # C2.3 has no hosted release. Reproduce its Windows publication on a
-  # separate runner; never put the SSO source on the LASLOG classpath.
+  # Before the immutable SDK asset is hosted, reproduce the same publication
+  # on a separate runner. Only the verified Maven files go to the consumer.
   sdk:
     if: vars.LASLOG_SSO_SDK_URL == ''
     runs-on: windows-latest
@@ -34,7 +36,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'true'
         with:
           repository: LazyAlienServer/LASSO
-          ref: 956a92db336975abee483f97327aefb5086eb389
+          ref: dbc0478c50988ce84170831b9775e9975ede8fd3
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -49,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: starter-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/sdk/org/las/las-sso-spring-boot-starter/0.1.0-c2.3/
+          path: ${{ runner.temp }}/sdk/org/las/las-sso-spring-boot-starter/0.1.0-rc.3/
           if-no-files-found: error
           retention-days: 1
 
@@ -138,7 +140,7 @@ jobs:
         working-directory: back-end/laslog-server/build/libs
         run: |
           mkdir "$RUNNER_TEMP/laslog-backend"
-          for artifact in laslog-server-0.1.0-c2.5{,-core,-host-tool}.jar; do
+          for artifact in laslog-server-0.1.0-rc.1{,-core,-host-tool}.jar; do
             cp -- "$artifact" "$RUNNER_TEMP/laslog-backend/"
           done
           cp -- "$RUNNER_TEMP/backend-test-summary.txt" "$RUNNER_TEMP/laslog-backend/TEST-SUMMARY.txt"

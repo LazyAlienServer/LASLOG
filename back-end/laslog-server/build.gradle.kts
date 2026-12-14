@@ -15,7 +15,7 @@ plugins {
 val catalog = libs
 allprojects {
     group = "org.las.log"
-    version = "0.1.0-c2.5"
+    version = "0.1.0-rc.1"
     if (this != rootProject && name != "integration-tests") apply(plugin = "java")
     else apply(plugin = "java-base")
     if (this != rootProject) apply(plugin = "io.spring.dependency-management")

@@ -8,14 +8,14 @@ import shutil
 import stat
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-VERSION = '0.1.0-c2.3'
-ARCHIVE_SHA256 = '62c922d08e10d50064e71e49560a65c7f36beee863b3b5e38d31d0c39dad78f8'
+VERSION = '0.1.0-rc.3'
+ARCHIVE_SHA256 = 'b52f697bbc310a510d1bb4e51ab03e2a54a7a162750bcfe49829781c54113527'
 ARTIFACT = 'las-sso-spring-boot-starter'
 REPOSITORY = f'{VERSION}/sdk/maven/'
 MODULE = Path('org', 'las', ARTIFACT, VERSION)
 ARTIFACT_SHA256 = '453cae09ecae9a309a053d0f416824112b573e050766f85da78d469459ecbc21'
 PREFIX = REPOSITORY + MODULE.as_posix() + '/'
-# The frozen C2.3 ZIP uses publication order (not alphabetical) and DOS headers.
+# Match the standalone SDK produced by LAS SSO: publication order and DOS headers.
 FILES = tuple(f'{ARTIFACT}-{VERSION}.{extension}{suffix}'
               for extension in ('jar', 'pom', 'module')
               for suffix in ('', '.md5', '.sha1', '.sha256', '.sha512'))
