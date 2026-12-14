@@ -43,6 +43,10 @@ allprojects {
             mavenBom("org.springframework.security:spring-security-bom:${catalog.versions.spring.security.get()}")
             mavenBom("tools.jackson:jackson-bom:${catalog.versions.jackson.get()}")
         }
+        dependencies {
+            // MyBatis shades OGNL, so a separate OGNL dependency cannot patch its bundled copy.
+            dependency("org.mybatis:mybatis:${catalog.versions.mybatis.engine.get()}")
+        }
     }
     dependencyLocking { lockAllConfigurations() }
     dependencies {

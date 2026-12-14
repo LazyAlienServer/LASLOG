@@ -36,7 +36,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'true'
         with:
           repository: LazyAlienServer/LASSO
-          ref: dbc0478c50988ce84170831b9775e9975ede8fd3
+          ref: f54473ac178d05adbbb4bd2bd092b8c7dd9103d4
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:

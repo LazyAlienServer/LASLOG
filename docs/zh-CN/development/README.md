@@ -91,6 +91,8 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 
 ## 持续检查
 
+前端构建链的 `@vercel/nft` 引入 `@mapbox/node-pre-gyp` 和 `tar` 7.x。后者仍有高危告警，8.x 已取消上游所用的回调和 Node 流接口，不能强制替换。构建须使用隔离环境和固定输入，不处理外来归档。发布站点只取实际通过浏览器测试的 `.output/public/`，不分发 `node_modules` 或运行 Nitro 服务。正式放行前须复审该工具链。
+
 推送 `release/**` 分支时，[候选工作流](../../../.github/workflows/candidate.yml)调用同一套后端、前端和契约检查，全部通过后用本次验证的 JAR 和静态文件组装 ZIP，另附 SHA-256。浏览器测试后不重新构建网页。CI 仅生成候选制品，不自动创建标签、Release 或部署。
 
 - **后端：**CI 在一次 Gradle 调用中检查变更的 Java 文件并构建。PR 取与目标提交的共同祖先；其他开发分支每次都取与 `develop` 的共同祖先，覆盖分支上的全部改动，不依赖历史独立的默认分支。`develop` 推送以推送前的提交为比较点，手动运行或首次推送时取父提交。无法确定共同祖先时，CI 在构建前明确报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产编译与运行依赖；`verifyApplicationDistribution` 另查实际打包内容。

@@ -27,7 +27,7 @@
 [后端 CI](../../.github/workflows/backend.yml) 有两种取得同一 SDK 的方式：
 
 - 若已配置 `LASLOG_SSO_SDK_URL`，必须通过无凭据的 HTTPS 地址下载已审 `las-sso-sdk-0.1.0-rc.3.zip`，下载或摘要不符直接失败，不改走其他来源。
-- 未配置时，独立 Windows 任务从固定 [SSO 提交](https://github.com/LazyAlienServer/LASSO/commit/dbc0478c50988ce84170831b9775e9975ede8fd3) 仅发布 Starter。原始 POM 和 JAR 资源含 Windows 换行，生产任务复用该次编译环境。Linux 消费任务只接收 Maven 版本目录，按原始顺序和固定时间恢复 ZIP；不依赖相邻源码、运行中的 SSO 或预热缓存。该任务不创建正式发行。
+- 未配置时，独立 Windows 任务从固定 [SSO 提交](https://github.com/LazyAlienServer/LASSO/commit/f54473ac178d05adbbb4bd2bd092b8c7dd9103d4) 仅发布 Starter。原始 POM 和 JAR 资源含 Windows 换行，生产任务复用该次编译环境。Linux 消费任务只接收 Maven 版本目录，按原始顺序和固定时间恢复 ZIP；不依赖相邻源码、运行中的 SSO 或预热缓存。该任务不创建正式发行。
 
 从仓库根用 `python tools/ci/prepare_sso_sdk.py <ZIP> <新仓库目录>`，或 `python tools/ci/prepare_sso_sdk.py --from-publication <包含JAR、POM、module及其校验文件的版本目录> <新仓库目录>`。两者都必须通过同一完整 ZIP 和嵌套 JAR 的 SHA-256 校验，再将新仓库目录传给 `-PlasSsoArtifactRepository`。若重建结果不同，应复核源提交和构建输入，而不是用本次计算的摘要覆盖固定值。
 
