@@ -72,21 +72,19 @@ final class OidcTestSupport {
         configureTomcat(registry, tls);
         registry.add("server.address", () -> "127.0.0.1");
         registry.add("server.ssl.enabled", () -> true);
-        registry.add("laslog.bff.public-origin", () -> ORIGIN);
-        registry.add("laslog.bff.issuer", () -> issuer);
-        registry.add("laslog.bff.client-id", () -> client);
-        registry.add("laslog.bff.authorization-uri", () -> issuer + "/authorize");
-        registry.add("laslog.bff.token-uri", () -> issuer + "/token");
-        registry.add("laslog.bff.jwk-set-uri", () -> issuer + "/jwks");
-        registry.add("laslog.bff.end-session-uri", () -> issuer + "/logout");
-        registry.add("laslog.bff.revocation-uri", () -> issuer + "/revoke");
-        registry.add("laslog.formal-stream.issuer", () -> issuer);
-        registry.add("laslog.formal-stream.recipient", () -> client);
-        registry.add("laslog.formal-stream.machine-id", () -> "formal-protocol-fixture");
+        registry.add("laslog.sso.public-origin", () -> ORIGIN);
+        registry.add("laslog.sso.issuer", () -> issuer);
+        registry.add("laslog.sso.client-id", () -> client);
+        registry.add("laslog.sso.authorization-uri", () -> issuer + "/authorize");
+        registry.add("laslog.sso.token-uri", () -> issuer + "/token");
+        registry.add("laslog.sso.jwk-set-uri", () -> issuer + "/jwks");
+        registry.add("laslog.sso.end-session-uri", () -> issuer + "/logout");
+        registry.add("laslog.sso.revocation-uri", () -> issuer + "/revoke");
+        registry.add("laslog.sso.revocation-sync.client-id", () -> "formal-protocol-fixture");
         registry.add(
-                "laslog.formal-stream.machine-secret",
+                "laslog.sso.revocation-sync.client-secret",
                 () -> "dedicated-formal-protocol-fixture-secret");
-        registry.add("laslog.formal-stream.baseline-epoch", () -> epoch);
+        registry.add("laslog.sso.revocation-sync.security-epoch", () -> epoch);
     }
 
     static void initializePrefix(

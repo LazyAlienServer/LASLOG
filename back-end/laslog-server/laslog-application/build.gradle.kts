@@ -117,5 +117,5 @@ fun verify(name: String, tests: SourceSet, purpose: String) =
     }
 
 verify("verifySsoSessionAdapters", suite("ssoAdapterTest", adapters), "Verify SDK adapters with PostgreSQL")
-verify("verifySsoBffRuntime", suite("ssoRuntimeTest", browser, true), "Verify the browser runtime and C2 flows")
+verify("verifySsoBffRuntime", suite("ssoRuntimeTest", browser, true), "Verify browser login and independent sessions")
 tasks.check { dependsOn("verifySsoSessionAdapters", "verifySsoBffRuntime") }

@@ -7,16 +7,17 @@
 laslog:
   host-tool:
     enabled: true
-  sso-access:
-    enabled: true
-    issuer: ${LASLOG_SSO_ISSUER}
-    query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI}
-    client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID}
-    client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET}
-    timeout: ${LASLOG_SSO_ACCESS_TIMEOUT}
-  security-state:
-    enabled: false
-    active-key-id: ${LASLOG_CUSTODY_ACTIVE_KEY_ID}
-    token-keys:
-      current: ${LASLOG_CUSTODY_CURRENT_KEY}
-      # Match the BFF's active ID and retained keys externally.
+  sso:
+    access:
+      enabled: true
+      issuer: ${LASLOG_SSO_ISSUER}
+      query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI}
+      client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID}
+      client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET}
+      timeout: ${LASLOG_SSO_ACCESS_TIMEOUT}
+    security-state:
+      enabled: false
+      active-key-id: ${LASLOG_SSO_SECURITY_STATE_ACTIVE_KEY_ID}
+      token-keys:
+        current: ${LASLOG_SSO_SECURITY_STATE_CURRENT_KEY}
+        # Match the browser deployment's active ID and retained keys.

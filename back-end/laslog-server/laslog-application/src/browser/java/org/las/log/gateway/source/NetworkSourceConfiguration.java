@@ -21,7 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
             "laslog.gateway.enabled",
             "laslog.gateway.login.enabled",
             "laslog.onboarding.enabled",
-            "laslog.bff.enabled"
+            "laslog.sso.enabled"
         },
         havingValue = "true")
 public class NetworkSourceConfiguration {

@@ -63,9 +63,9 @@ public final class IndependentBrowserFixture {
         this.stream = stream;
         scope =
                 new FormalStreamStore.Scope(
-                        properties.getRequiredProperty("laslog.formal-stream.issuer"),
-                        properties.getRequiredProperty("laslog.formal-stream.recipient"));
-        epoch = properties.getRequiredProperty("laslog.formal-stream.baseline-epoch");
+                        properties.getRequiredProperty("laslog.sso.issuer"),
+                        properties.getRequiredProperty("laslog.sso.client-id"));
+        epoch = properties.getRequiredProperty("laslog.sso.revocation-sync.security-epoch");
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
         signer = new MACSigner(key);

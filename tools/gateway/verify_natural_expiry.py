@@ -1,4 +1,4 @@
-"""Capture scheduled support expiry through actual online native/Paper closure and ACK."""
+"""Historical proof capture for scheduled support expiry through online native/Paper closure and ACK."""
 import argparse
 import json
 import pathlib

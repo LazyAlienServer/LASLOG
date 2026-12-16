@@ -32,7 +32,7 @@ class BffPolicyTest {
     void enablingWithoutCompleteReviewedInputsFailsStartupWithoutDefaultClient() {
         new ApplicationContextRunner()
                 .withUserConfiguration(BffRuntimeConfiguration.class)
-                .withPropertyValues("laslog.bff.enabled=true")
+                .withPropertyValues("laslog.sso.enabled=true")
                 .run(context -> assertThat(context).hasFailed());
     }
 
@@ -44,7 +44,7 @@ class BffPolicyTest {
         new ApplicationContextRunner()
                 .withClassLoader(loader)
                 .withUserConfiguration(org.las.log.config.BffArtifactGuard.class)
-                .withPropertyValues("laslog.bff.enabled=true")
+                .withPropertyValues("laslog.sso.enabled=true")
                 .run(context -> assertThat(context).hasFailed());
     }
 

@@ -57,19 +57,19 @@ laslog:
     sample-minutes: ${LASLOG_ACTIVITY_SAMPLE_MINUTES:5}
   onboarding:
     enabled: ${LASLOG_ONBOARDING_ENABLED:false}
-  bff:
-    enabled: ${LASLOG_BFF_ENABLED:false}
-  security-state:
-    enabled: ${LASLOG_SECURITY_STATE_ENABLED:false}
-  sso-access:
-    enabled: ${LASLOG_SSO_ACCESS_ENABLED:false}
-    issuer: ${LASLOG_SSO_ISSUER:}
-    query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI:}
-    client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID:}
-    client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET:}
-    timeout: PT2S
-  sso-reconciliation:
-    enabled: ${LASLOG_SSO_RECONCILIATION_ENABLED:false}
+  sso:
+    enabled: ${LASLOG_SSO_ENABLED:false}
+    security-state:
+      enabled: ${LASLOG_SSO_SECURITY_STATE_ENABLED:false}
+    access:
+      enabled: ${LASLOG_SSO_ACCESS_ENABLED:false}
+      issuer: ${LASLOG_SSO_ISSUER:}
+      query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI:}
+      client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID:}
+      client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET:}
+      timeout: PT2S
+    reconciliation:
+      enabled: ${LASLOG_SSO_RECONCILIATION_ENABLED:false}
 
 management:
   endpoints:

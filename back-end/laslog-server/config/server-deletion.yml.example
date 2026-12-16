@@ -1,4 +1,4 @@
-# Merge only with the approved explicit BFF/onboarding configuration.
+# Merge only with approved browser SSO and onboarding configuration.
 # Provision tools/deletion-ledger/schema.sql in a DIFFERENT database, not through business Flyway.
 # The ledger must NOT be rolled back with the ordinary business database.
 laslog:

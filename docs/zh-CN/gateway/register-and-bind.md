@@ -1,16 +1,16 @@
 # 登记网关并绑定端点
 
-LAS LOG 内的变更需要当前平台管理员；插件、秘密及存储由代理运维人员负责。实例须运行支持端点发现的后端及对应的 Web 应用。受管服务器是业务记录；创建记录或绑定代理端点都不会部署 Minecraft 服务。
+LASLOG 平台管理员负责登记和绑定，代理运维人员负责安装和保管凭据。当前说明适用于 [LASLOG `0.1.0-rc.2` 本地候选](../../releases/0.1.0-rc.2.md)。运维先按[运行手册](../operations/runbook.md)确认网页与后端配套，再启用[网关身份、登录、绑定和准入](../operations/configuration.md#minecraft-网关与活动统计)。仍运行已发布 RC1 的站点请使用[该版本的网关手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/zh-CN/gateway/register-and-bind.md)。在网页创建服务器记录或绑定端点并不会部署 Minecraft 服务。
 
 ## 登记并发现端点
 
 1. 在 `/manage/servers` 创建或找到目标启用业务服务器，另行核对规则、白名单与封禁策略。开启白名单申请入口需要已发布的规则，也是独立操作；暂停入口会阻止新申请，本身不会结束正在进行的游戏。见[服务器管理](../servers/manage-servers.md)。
 2. 在**网关管理**（`/admin/gateways`）到 SSO 完成近期密码验证，再填写网关名称、原因并明确确认提交。此时登记的是空网关，无需服务器 UUID 或手工目标映射。
-3. 立即安全保存一次性交付的服务凭据。通过运维管理的秘密存储将其放入代理进程的指定环境变量；不要写入配置文件、聊天或日志。刷新或重放不能恢复秘密。登记响应不确定时先读取列表，不要直接再登记一个网关。
-4. 安装官方 Velocity 4.1.0 build 22、固定 LimboAPI 和 `LASVCPlugin-1.1.0-rc.1-stock-all.jar`。只加载已验证不干扰身份或准入的代理插件。按所用 LASVCPlugin 版本的配置样例填写 `plugins/lasvcplugin/gateway.properties`：`login-ingress=direct`、网关 HTTPS API 根路径、第一方确认来源、凭据环境变量名、`endpoint-interval` 及明确时限和容量。新版自动使用包内唯一适配器，不再配置 `provider`。预建受保护的 journal；不因启动失败重置。LimboAPI 的 `main.pre-limbo-profile-request-plugins` 包含 `lasvcplugin`，不设置外部 `waiting-server`、`target.*`、`initial-target` 或 `auto-enter`。
+3. 立即安全保存一次性交付的服务凭据。通过运维管理的秘密存储，将凭据原值注入插件 `credential-environment` 指定的 Velocity 进程环境变量（样例为 `LASLOG_GATEWAY_CREDENTIAL`）。不要添加 `Bearer ` 前缀，也不要写入配置文件、聊天或日志。刷新或重放不能恢复秘密。登记响应不确定时先读取列表，不要直接再登记一个网关。
+4. 已发布的插件仍可配对：按 [LASVCPlugin `1.1.0-rc.1` 安装与配置](https://github.com/LazyAlienServer/LASVCPlugin/blob/v1.1.0-rc.1/docs/zh-CN/operations/configuration.md)使用官方 Velocity 4.1.0 build 22 和 `LASVCPlugin-1.1.0-rc.1-stock-all.jar`。若在隔离环境使用开发中的插件 `1.1.0-rc.2`，使用其同批制品和样例，不把 RC1 下载当作 RC2。`plugins/lasvcplugin/gateway.properties` 的 `backend-uri` 指向 LASLOG 的 HTTPS 网关 API（如 `https://log.example.com/api/v1/gateway/`），不是 SSO。默认使用固定 LimboAPI；也可显式指定 `waiting-server`，指向受限的专用等候服。不要将等候服或其别名绑定为业务服。两种方式不自动回退。启动前预建 `journal-directory` 指定的受保护日志目录，故障时不要重置。
 5. 启动已配置的代理。插件会上报实际 Velocity 目标名称及连接地址。回到 `/admin/gateways` 读取列表，检查指定网关，再读取端点和可绑定服务器。发现过程不会自动创建业务服务器或建立绑定。
 
-LASLOG 后端只配置一个浏览器入口 `laslog.bff.public-origin`；SSO 回调和 Minecraft 确认链接都使用它。升级后删除后端旧的 `laslog.gateway.binding.confirmation-origin`。Velocity 插件的 `confirmation-origin` 仍需独立配置为同一 HTTPS 来源，用于校验收到的链接。
+当前 LASLOG 后端只配置一个浏览器入口 `laslog.sso.public-origin`（模板用 `LASLOG_SSO_PUBLIC_ORIGIN`）；SSO 回调和 Minecraft 确认链接都使用它。RC1 升级按[会话配置迁移](../operations/independent-browser-sessions.md#从-rc1-迁移-sso-配置)移动旧浏览器来源。若更早的后端配置仍有 `laslog.gateway.binding.confirmation-origin`，不要带入。Velocity 插件的 `confirmation-origin` 则仍须设置为同一 HTTPS 来源，用来校验收到的确认链接。
 
 可选的 [Minecraft 活动统计](../operations/runbook.md#启用-minecraft-活动统计)默认关闭，由配对的 LASLOG 后端启用。插件沿用当前网关凭据和 HTTPS 入口，不另设心跳配置；采集状态不改变准入结果。
 
@@ -18,7 +18,7 @@ LASLOG 后端只配置一个浏览器入口 `laslog.bff.public-origin`；SSO 回
 
 选择已发现的端点和目标启用服务器，填写原因并明确确认绑定。回读绑定，检查目标及上报的存在状态。每个端点至多绑定一个业务服务器，同一业务服务器可绑定多个端点。Velocity 名称变更会产生新的未绑定端点。缺席端点可保留旧绑定，但不能用于准入；已上报存在不表示实际可达。需要解绑时明确操作；如变更仍待处理，分别检查执行状态和玩家实际结果。
 
-验证时分别观察浏览器确认、对所选端点的准入和客户端实际可交互。玩家在 Limbo 明确确认后，同一连接恢复 Velocity 原先选中的游戏路由；后续 `/server <服务器>` 仍受代理命令权限和当前目标白名单约束。确认、发现及绑定都不授准入；平台管理员角色不等于白名单。另见[账号安全与 Minecraft](../account/security-and-minecraft.md)。
+验证时分别观察浏览器确认、对所选端点的准入和客户端实际可交互。使用默认 Limbo 时，玩家明确确认后在同一连接恢复原先选中的游戏路由。使用专用等候服时，玩家确认后仍留在等候服，须重新发起 `/server <服务器>` 请求。两种方式都受代理命令权限和当前目标白名单约束。确认、发现及绑定都不授准入；平台管理员角色不等于白名单。另见[账号安全与 Minecraft](../account/security-and-minecraft.md)。
 
 ## 轮换凭据或终态撤销网关
 

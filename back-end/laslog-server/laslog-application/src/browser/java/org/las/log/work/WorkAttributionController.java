@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
-        name = {"laslog.onboarding.enabled", "laslog.bff.enabled"},
+        name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 @RestController
 public final class WorkAttributionController extends WorkHttp {

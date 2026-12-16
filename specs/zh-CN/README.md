@@ -2,7 +2,7 @@
 
 [使用指南](../../docs/zh-CN/README.md)
 
-阅读各领域的业务、授权和工程契约。需要操作步骤时从上方使用指南进入；路由与规范均不代表部署或生产验收。
+这里描述各领域的业务、授权和工程契约，不是安装手册。部署当前源码请查[运行手册](../../docs/zh-CN/operations/runbook.md)；已发布版本与本地候选见[版本记录](../../CHANGELOG.md)。路由与规范均不代表部署或生产验收。
 
 - [HTTP 契约与路由](api/README.md)
 - [架构和组件边界](engineering/v1-technical-implementation.md)与 [V1 范围](engineering/v1-scope.md)
@@ -30,12 +30,14 @@
 
 ## Web 安全
 
+当前候选用 `laslog.sso` 配置浏览器登录；独立会话的两项期限和撤销同步设置见[配置参考](../../docs/zh-CN/operations/configuration.md#浏览器入口与身份服务)及[部署、迁移和恢复指南](../../docs/zh-CN/operations/independent-browser-sessions.md)。配置迁移不改变下列授权与安全契约。
+
 | 契约 | 职责 |
 | --- | --- |
 | [安全状态](web-security/security-state-contract.md) | 本地浏览器会话与令牌保管 |
 | [前端基础](web-security/frontend-foundation-contract.md) | 静态前端、代理接入与注册约束 |
 | [BFF 运行时](web-security/bff-runtime-contract.md) | BFF 分发、配置、路由、CSRF 和后台作业 |
-| [C2 独立浏览器会话](web-security/independent-browser-session-contract.md) | 活动、双截止、状态撤销与业务权限边界 |
+| [独立浏览器会话](web-security/independent-browser-session-contract.md) | 活动、双截止、状态撤销与业务权限边界 |
 | [密码证据](web-security/password-evidence-contract.md) | 绑定发起登录的近期密码证据 |
 | [SSO 安全屏障](web-security/sso-security-fence-contract.md) | 状态观察、失效和登录／回调屏障 |
 | [SSO 对账](web-security/sso-reconciliation-contract.md) | 有界查询调度与非活跃主体对账 |

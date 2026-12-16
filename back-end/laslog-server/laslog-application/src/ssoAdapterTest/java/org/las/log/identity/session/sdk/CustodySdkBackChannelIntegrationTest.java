@@ -45,9 +45,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(
         classes = {IndependentSdkFixture.Context.class, IndependentPgFixture.Beans.class},
         properties = {
-            "laslog.bff.enabled=true",
-            "laslog.sso-backchannel.enabled=true",
-            "laslog.sso-backchannel.replay-retention=PT10M"
+            "laslog.sso.enabled=true",
+            "laslog.sso.backchannel.enabled=true",
+            "laslog.sso.backchannel.replay-retention=PT10M"
         },
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Testcontainers(disabledWithoutDocker = true)

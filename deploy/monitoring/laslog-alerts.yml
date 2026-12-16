@@ -172,7 +172,7 @@ groups:
           severity: critical
         annotations:
           summary: Public TLS certificate expires within 7 days
-          description: Renew and reload the public TLS certificate immediately to prevent login and BFF outage.
+          description: Renew and reload the public TLS certificate immediately to keep browser sign-in and HTTPS access available.
 
       # Single-instance completeness guard; multi-instance deployments should assert per expected stable instance label.
       - alert: LasSsoTargetMissing

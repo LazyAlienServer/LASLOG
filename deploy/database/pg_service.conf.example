@@ -1,0 +1,32 @@
+# Copy outside the release tree and protect the copy and its passfile with OS permissions.
+# Use only explicitly provisioned, isolated PostgreSQL 18.4 targets. Replace ports and names.
+# The loopback ports are examples, not default destinations. Do not add password= here.
+[laslog_business]
+host=127.0.0.1
+port=55432
+dbname=laslog_business
+user=laslog_app
+# passfile=/absolute/protected/path/pgpass
+
+[laslog_ledger]
+host=127.0.0.1
+port=55433
+dbname=laslog_deletion_ledger
+user=laslog_ledger_app
+# passfile=/absolute/protected/path/pgpass
+
+# Clean install only. This separate login must be able to SET ROLE laslog_ledger_owner.
+[laslog_ledger_admin]
+host=127.0.0.1
+port=55433
+dbname=laslog_deletion_ledger
+user=laslog_ledger_admin
+# passfile=/absolute/protected/path/pgpass
+
+# Optional, only for reviewed offline formal epoch rotation.
+[laslog_business_recovery]
+host=127.0.0.1
+port=55432
+dbname=laslog_business
+user=laslog_recovery
+# passfile=/absolute/protected/path/pgpass

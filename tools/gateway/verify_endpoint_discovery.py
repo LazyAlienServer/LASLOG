@@ -1,4 +1,4 @@
-"""Capture endpoint discovery/binding tests and exact configured-native artifact provenance."""
+"""Historical proof capture for endpoint discovery, binding and the configured-native artifacts."""
 import argparse
 import json
 import pathlib

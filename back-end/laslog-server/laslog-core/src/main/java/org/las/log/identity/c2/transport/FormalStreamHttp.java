@@ -26,11 +26,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLParameters;
-
 import org.las.log.identity.c2.FormalStreamStore;
 import org.las.log.identity.c2.FormalStreamStore.Event;
 import org.las.log.identity.c2.FormalStreamStore.Head;
 import org.las.log.identity.c2.FormalStreamStore.Kind;
+import org.las.log.identity.c2.FormalStreamStore.Scope;
 import org.las.log.identity.c2.FormalStreamStore.SnapshotAck;
 import org.las.log.identity.c2.FormalStreamStore.SnapshotEntry;
 import org.springframework.util.MimeType;
@@ -48,26 +48,57 @@ final class FormalStreamHttp implements AutoCloseable {
     private static final String PREFIX = "/.well-known/las-revocation-stream/v2/";
     private static final int HEAD_BYTES = 4 * 1024;
     private static final int PAGE_BYTES = 128 * 1024;
-    private static final Set<String> HEAD = Set.of("issuer", "recipient", "epoch", "oldest", "through");
-    private static final Set<String> PAGE = Set.of("issuer", "recipient", "epoch", "after", "through", "next", "events");
-    private static final Set<String> EVENT = Set.of("sequence", "eventId", "kind", "scopeRef", "authoritativeVersion");
-    private static final Set<String> SNAPSHOT = Set.of("issuer", "recipient", "epoch", "snapshotId", "cut",
-            "after", "next", "total", "digest", "entries");
-    private static final Set<String> SNAPSHOT_ENTRY = Set.of("kind", "scopeRef", "authoritativeVersion");
-    private static final Pattern UUID_TEXT = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    private static final Set<String> HEAD =
+            Set.of("issuer", "recipient", "epoch", "oldest", "through");
+    private static final Set<String> PAGE =
+            Set.of("issuer", "recipient", "epoch", "after", "through", "next", "events");
+    private static final Set<String> EVENT =
+            Set.of("sequence", "eventId", "kind", "scopeRef", "authoritativeVersion");
+    private static final Set<String> SNAPSHOT =
+            Set.of(
+                    "issuer",
+                    "recipient",
+                    "epoch",
+                    "snapshotId",
+                    "cut",
+                    "after",
+                    "next",
+                    "total",
+                    "digest",
+                    "entries");
+    private static final Set<String> SNAPSHOT_ENTRY =
+            Set.of("kind", "scopeRef", "authoritativeVersion");
+    private static final Pattern UUID_TEXT =
+            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
-    private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
-            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(5).maxStringLength(2048)
-                    .maxNumberLength(20).build())
-            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+    private static final JsonMapper JSON =
+            JsonMapper.builder(
+                            JsonFactory.builder()
+                                    .streamReadConstraints(
+                                            StreamReadConstraints.builder()
+                                                    .maxNestingDepth(5)
+                                                    .maxStringLength(2048)
+                                                    .maxNumberLength(20)
+                                                    .build())
+                                    .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                                    .build())
+                    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .build();
 
     enum Failure {
-        AUTHENTICATION, RATE_LIMITED, UNAVAILABLE, TIMEOUT, INVALID_RESPONSE, CONTRADICTION,
-        EPOCH_MISMATCH, PAGE_RANGE_UNAVAILABLE, SNAPSHOT_UNAVAILABLE
+        AUTHENTICATION,
+        RATE_LIMITED,
+        UNAVAILABLE,
+        TIMEOUT,
+        INVALID_RESPONSE,
+        CONTRADICTION,
+        EPOCH_MISMATCH,
+        PAGE_RANGE_UNAVAILABLE,
+        SNAPSHOT_UNAVAILABLE
     }
 
-    record SnapshotPage(UUID id, long cut, int total, String digest, int next, List<SnapshotEntry> entries) {}
+    record SnapshotPage(
+            UUID id, long cut, int total, String digest, int next, List<SnapshotEntry> entries) {}
 
     static final class WireFailure extends RuntimeException {
         final Failure kind;
@@ -88,16 +119,27 @@ final class FormalStreamHttp implements AutoCloseable {
     private final URI endpoint;
     private final FormalTransportProperties properties;
     private final String authorization;
+    private final Scope scope;
 
-    FormalStreamHttp(FormalTransportProperties properties) {
+    FormalStreamHttp(FormalTransportProperties properties, Scope scope) {
         this.properties = properties;
-        this.endpoint = properties.origin().resolve(PREFIX);
+        this.scope = scope;
+        this.endpoint = FormalTransportProperties.origin(scope).resolve(PREFIX);
         var tls = new SSLParameters();
         tls.setEndpointIdentificationAlgorithm("HTTPS");
-        this.http = HttpClient.newBuilder().sslParameters(tls).connectTimeout(properties.timeout())
-                .proxy(ProxySelector.of(null)).followRedirects(HttpClient.Redirect.NEVER).build();
-        this.authorization = "Basic " + Base64.getEncoder().encodeToString(
-                (properties.machineId() + ":" + properties.machineSecret()).getBytes(StandardCharsets.US_ASCII));
+        this.http =
+                HttpClient.newBuilder()
+                        .sslParameters(tls)
+                        .connectTimeout(properties.timeout())
+                        .proxy(ProxySelector.of(null))
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build();
+        this.authorization =
+                "Basic "
+                        + Base64.getEncoder()
+                                .encodeToString(
+                                        (properties.clientId() + ":" + properties.clientSecret())
+                                                .getBytes(StandardCharsets.US_ASCII));
     }
 
     Head head() {
@@ -105,29 +147,46 @@ final class FormalStreamHttp implements AutoCloseable {
         String epoch = bind(body);
         long oldest = number(body, "oldest", 1);
         long through = number(body, "through", 0);
-        if (through == Long.MAX_VALUE || oldest - 1 > through) throw new WireFailure(Failure.CONTRADICTION);
+        if (through == Long.MAX_VALUE || oldest - 1 > through)
+            throw new WireFailure(Failure.CONTRADICTION);
         return new Head(epoch, oldest, through);
     }
 
     List<Event> page(String epoch, long after, long through, int limit) {
-        JsonNode body = object(exchange("page", Map.of("epoch", epoch, "after", after, "through", through,
-                "limit", limit), 200, PAGE_BYTES), PAGE);
+        JsonNode body =
+                object(
+                        exchange(
+                                "page",
+                                Map.of(
+                                        "epoch", epoch, "after", after, "through", through, "limit",
+                                        limit),
+                                200,
+                                PAGE_BYTES),
+                        PAGE);
         checkEpoch(body, epoch);
         if (number(body, "after", 0) != after || number(body, "through", 0) != through) {
             throw new WireFailure(Failure.CONTRADICTION);
         }
         JsonNode entries = body.get("events");
-        if (!entries.isArray() || entries.size() > limit) throw new WireFailure(Failure.INVALID_RESPONSE);
-        if (entries.size() != Math.min(through - after, limit)) throw new WireFailure(Failure.CONTRADICTION);
+        if (!entries.isArray() || entries.size() > limit)
+            throw new WireFailure(Failure.INVALID_RESPONSE);
+        if (entries.size() != Math.min(through - after, limit))
+            throw new WireFailure(Failure.CONTRADICTION);
         var events = new ArrayList<Event>(entries.size());
         long next = after;
         for (JsonNode entry : entries) {
             checkFields(entry, EVENT);
-            if (number(entry, "sequence", 1) != ++next) throw new WireFailure(Failure.CONTRADICTION);
+            if (number(entry, "sequence", 1) != ++next)
+                throw new WireFailure(Failure.CONTRADICTION);
             var kind = kind(entry);
             if (kind == Kind.PARTICIPATION_ACTIVE) throw new WireFailure(Failure.INVALID_RESPONSE);
-            events.add(new Event(next, matching(entry, "eventId", UUID_TEXT, 36), kind,
-                    matching(entry, "scopeRef", UUID_TEXT, 36), number(entry, "authoritativeVersion", 1)));
+            events.add(
+                    new Event(
+                            next,
+                            matching(entry, "eventId", UUID_TEXT, 36),
+                            kind,
+                            matching(entry, "scopeRef", UUID_TEXT, 36),
+                            number(entry, "authoritativeVersion", 1)));
         }
         if (number(body, "next", 0) != next) throw new WireFailure(Failure.CONTRADICTION);
         return events;
@@ -135,8 +194,10 @@ final class FormalStreamHttp implements AutoCloseable {
 
     SnapshotPage snapshot(String epoch, UUID id, int after) {
         int limit = FormalTransportProperties.MAX_PAGE_SIZE;
-        Map<String, ?> request = id == null ? Map.of("epoch", epoch, "limit", limit)
-                : Map.of("epoch", epoch, "snapshotId", id, "after", after, "limit", limit);
+        Map<String, ?> request =
+                id == null
+                        ? Map.of("epoch", epoch, "limit", limit)
+                        : Map.of("epoch", epoch, "snapshotId", id, "after", after, "limit", limit);
         JsonNode body = object(exchange("snapshot", request, 200, PAGE_BYTES), SNAPSHOT);
         checkEpoch(body, epoch);
         UUID returned = UUID.fromString(matching(body, "snapshotId", UUID_TEXT, 36));
@@ -145,17 +206,24 @@ final class FormalStreamHttp implements AutoCloseable {
         long next = number(body, "next", 0);
         String digest = matching(body, "digest", DIGEST, 64);
         JsonNode entries = body.get("entries");
-        if ((id != null && !id.equals(returned)) || cut == Long.MAX_VALUE
-                || total > FormalStreamStore.MAX_SNAPSHOT_ENTRIES || after > total
-                || number(body, "after", 0) != after || !entries.isArray()
-                || entries.size() != Math.min(total - after, limit) || next != after + entries.size()) {
+        if ((id != null && !id.equals(returned))
+                || cut == Long.MAX_VALUE
+                || total > FormalStreamStore.MAX_SNAPSHOT_ENTRIES
+                || after > total
+                || number(body, "after", 0) != after
+                || !entries.isArray()
+                || entries.size() != Math.min(total - after, limit)
+                || next != after + entries.size()) {
             throw new WireFailure(Failure.INVALID_RESPONSE);
         }
         var facts = new ArrayList<SnapshotEntry>(entries.size());
         for (JsonNode entry : entries) {
             checkFields(entry, SNAPSHOT_ENTRY);
-            facts.add(new SnapshotEntry(kind(entry), matching(entry, "scopeRef", UUID_TEXT, 36),
-                    number(entry, "authoritativeVersion", 1)));
+            facts.add(
+                    new SnapshotEntry(
+                            kind(entry),
+                            matching(entry, "scopeRef", UUID_TEXT, 36),
+                            number(entry, "authoritativeVersion", 1)));
         }
         return new SnapshotPage(returned, cut, (int) total, digest, (int) next, facts);
     }
@@ -165,12 +233,22 @@ final class FormalStreamHttp implements AutoCloseable {
     }
 
     void acknowledgeSnapshot(String epoch, SnapshotAck snapshot) {
-        exchange("ack", Map.of("epoch", epoch, "appliedThrough", snapshot.cut(), "snapshotId", snapshot.id()), 204, 0);
+        exchange(
+                "ack",
+                Map.of(
+                        "epoch",
+                        epoch,
+                        "appliedThrough",
+                        snapshot.cut(),
+                        "snapshotId",
+                        snapshot.id()),
+                204,
+                0);
     }
 
     private String bind(JsonNode body) {
-        if (!properties.issuer().equals(token(body, "issuer", 512))
-                || !properties.recipient().equals(token(body, "recipient", 100))) {
+        if (!scope.issuer().equals(token(body, "issuer", 512))
+                || !scope.recipient().equals(token(body, "recipient", 100))) {
             throw new WireFailure(Failure.INVALID_RESPONSE);
         }
         return matching(body, "epoch", FormalTransportProperties.EPOCH, 64);
@@ -188,19 +266,35 @@ final class FormalStreamHttp implements AutoCloseable {
         }
     }
 
-    private byte[] exchange(String operation, Map<String, ?> payload, int expectedStatus, int maxBytes) {
-        var request = HttpRequest.newBuilder(endpoint.resolve(operation))
-                .timeout(properties.timeout()).header("Authorization", authorization)
-                .header("Content-Type", "application/json").header("Accept", "application/json, application/problem+json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(payload))).build();
-        var pending = http.sendAsync(request, info -> new BoundedBody(
-                info.statusCode() == expectedStatus ? maxBytes : HEAD_BYTES));
+    private byte[] exchange(
+            String operation, Map<String, ?> payload, int expectedStatus, int maxBytes) {
+        var request =
+                HttpRequest.newBuilder(endpoint.resolve(operation))
+                        .timeout(properties.timeout())
+                        .header("Authorization", authorization)
+                        .header("Content-Type", "application/json")
+                        .header("Accept", "application/json, application/problem+json")
+                        .POST(
+                                HttpRequest.BodyPublishers.ofByteArray(
+                                        JSON.writeValueAsBytes(payload)))
+                        .build();
+        var pending =
+                http.sendAsync(
+                        request,
+                        info ->
+                                new BoundedBody(
+                                        info.statusCode() == expectedStatus
+                                                ? maxBytes
+                                                : HEAD_BYTES));
         try {
             // A request timeout alone does not bound a peer that stalls after sending headers.
-            HttpResponse<byte[]> response = pending.get(properties.timeout().toNanos(), TimeUnit.NANOSECONDS);
+            HttpResponse<byte[]> response =
+                    pending.get(properties.timeout().toNanos(), TimeUnit.NANOSECONDS);
             int status = response.statusCode();
             if (status == 401 || status == 403) throw new WireFailure(Failure.AUTHENTICATION);
-            if (status == 429 || (status == 503 && response.headers().firstValue("Retry-After").isPresent())) {
+            if (status == 429
+                    || (status == 503
+                            && response.headers().firstValue("Retry-After").isPresent())) {
                 throw new WireFailure(Failure.RATE_LIMITED, retryAfter(response));
             }
             if (status >= 500) throw new WireFailure(Failure.UNAVAILABLE);
@@ -209,7 +303,8 @@ final class FormalStreamHttp implements AutoCloseable {
             if (expectedStatus == 200) {
                 checkJsonHeaders(response, "json");
             } else if (!response.headers().allValues("Transfer-Encoding").isEmpty()
-                    || response.headers().allValues("Content-Length").stream().anyMatch(length -> !"0".equals(length))) {
+                    || response.headers().allValues("Content-Length").stream()
+                            .anyMatch(length -> !"0".equals(length))) {
                 throw new WireFailure(Failure.INVALID_RESPONSE);
             }
             return response.body();
@@ -221,7 +316,8 @@ final class FormalStreamHttp implements AutoCloseable {
         } catch (ExecutionException failure) {
             Throwable cause = failure.getCause();
             if (cause instanceof OversizedBody) throw new WireFailure(Failure.INVALID_RESPONSE);
-            if (cause instanceof java.net.http.HttpTimeoutException) throw new WireFailure(Failure.TIMEOUT);
+            if (cause instanceof java.net.http.HttpTimeoutException)
+                throw new WireFailure(Failure.TIMEOUT);
             throw new WireFailure(Failure.UNAVAILABLE);
         } finally {
             if (!pending.isDone()) pending.cancel(true);
@@ -231,37 +327,54 @@ final class FormalStreamHttp implements AutoCloseable {
     private static WireFailure conflict(String operation, HttpResponse<byte[]> response) {
         checkJsonHeaders(response, "problem+json");
         JsonNode body = json(response.body());
-        if (body == null || !body.isObject() || !body.has("code") || !body.has("status")
-                || !body.path("type").isString() || !body.path("title").isString()
-                || !body.has("requestId") || number(body, "status", 409) != 409) {
+        if (body == null
+                || !body.isObject()
+                || !body.has("code")
+                || !body.has("status")
+                || !body.path("type").isString()
+                || !body.path("title").isString()
+                || !body.has("requestId")
+                || number(body, "status", 409) != 409) {
             return new WireFailure(Failure.INVALID_RESPONSE);
         }
         matching(body, "requestId", UUID_TEXT, 36);
         String code = token(body, "code", 64);
-        return new WireFailure(switch (operation) {
-            case "page" -> switch (code) {
-                case "EPOCH_MISMATCH" -> Failure.EPOCH_MISMATCH;
-                case "PAGE_RANGE_UNAVAILABLE" -> Failure.PAGE_RANGE_UNAVAILABLE;
-                case "LEDGER_NOT_CONTIGUOUS" -> Failure.CONTRADICTION;
-                default -> Failure.INVALID_RESPONSE;
-            };
-            case "snapshot", "ack" -> switch (code) {
-                case "EPOCH_MISMATCH" -> Failure.EPOCH_MISMATCH;
-                case "ACK_PREFIX_NOT_DELIVERED" -> operation.equals("ack")
-                        ? Failure.CONTRADICTION : Failure.INVALID_RESPONSE;
-                case "SNAPSHOT_UNAVAILABLE", "SNAPSHOT_NOT_VERIFIED", "SNAPSHOT_RANGE_UNAVAILABLE" ->
-                        Failure.SNAPSHOT_UNAVAILABLE;
-                default -> Failure.INVALID_RESPONSE;
-            };
-            default -> Failure.INVALID_RESPONSE;
-        });
+        return new WireFailure(
+                switch (operation) {
+                    case "page" ->
+                            switch (code) {
+                                case "EPOCH_MISMATCH" -> Failure.EPOCH_MISMATCH;
+                                case "PAGE_RANGE_UNAVAILABLE" -> Failure.PAGE_RANGE_UNAVAILABLE;
+                                case "LEDGER_NOT_CONTIGUOUS" -> Failure.CONTRADICTION;
+                                default -> Failure.INVALID_RESPONSE;
+                            };
+                    case "snapshot", "ack" ->
+                            switch (code) {
+                                case "EPOCH_MISMATCH" -> Failure.EPOCH_MISMATCH;
+                                case "ACK_PREFIX_NOT_DELIVERED" ->
+                                        operation.equals("ack")
+                                                ? Failure.CONTRADICTION
+                                                : Failure.INVALID_RESPONSE;
+                                case "SNAPSHOT_UNAVAILABLE",
+                                        "SNAPSHOT_NOT_VERIFIED",
+                                        "SNAPSHOT_RANGE_UNAVAILABLE" ->
+                                        Failure.SNAPSHOT_UNAVAILABLE;
+                                default -> Failure.INVALID_RESPONSE;
+                            };
+                    default -> Failure.INVALID_RESPONSE;
+                });
     }
 
     private static Duration retryAfter(HttpResponse<?> response) {
         try {
             String value = response.headers().firstValue("Retry-After").orElse("1");
-            Duration delay = value.matches("[0-9]{1,9}") ? Duration.ofSeconds(Long.parseLong(value))
-                    : Duration.between(Instant.now(), ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant());
+            Duration delay =
+                    value.matches("[0-9]{1,9}")
+                            ? Duration.ofSeconds(Long.parseLong(value))
+                            : Duration.between(
+                                    Instant.now(),
+                                    ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME)
+                                            .toInstant());
             if (delay.compareTo(Duration.ofSeconds(1)) < 0) return Duration.ofSeconds(1);
             return delay.compareTo(Duration.ofHours(24)) > 0 ? Duration.ofHours(24) : delay;
         } catch (IllegalArgumentException | java.time.DateTimeException invalid) {
@@ -272,13 +385,17 @@ final class FormalStreamHttp implements AutoCloseable {
     private static void checkJsonHeaders(HttpResponse<?> response, String subtype) {
         try {
             var headers = response.headers().allValues("Content-Type");
-            if (headers.size() != 1 || !response.headers().allValues("Content-Encoding").isEmpty()) {
+            if (headers.size() != 1
+                    || !response.headers().allValues("Content-Encoding").isEmpty()) {
                 throw new WireFailure(Failure.INVALID_RESPONSE);
             }
             MimeType type = MimeTypeUtils.parseMimeType(headers.getFirst());
-            if (!"application".equalsIgnoreCase(type.getType()) || !subtype.equalsIgnoreCase(type.getSubtype())
-                    || type.getParameters().keySet().stream().anyMatch(p -> !"charset".equalsIgnoreCase(p))
-                    || (type.getCharset() != null && !StandardCharsets.UTF_8.equals(type.getCharset()))) {
+            if (!"application".equalsIgnoreCase(type.getType())
+                    || !subtype.equalsIgnoreCase(type.getSubtype())
+                    || type.getParameters().keySet().stream()
+                            .anyMatch(p -> !"charset".equalsIgnoreCase(p))
+                    || (type.getCharset() != null
+                            && !StandardCharsets.UTF_8.equals(type.getCharset()))) {
                 throw new WireFailure(Failure.INVALID_RESPONSE);
             }
         } catch (IllegalArgumentException invalid) {
@@ -294,7 +411,8 @@ final class FormalStreamHttp implements AutoCloseable {
 
     private static JsonNode json(byte[] body) {
         try {
-            return JSON.readTree(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString());
+            return JSON.readTree(
+                    StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(body)).toString());
         } catch (CharacterCodingException | JacksonException invalid) {
             throw new WireFailure(Failure.INVALID_RESPONSE);
         }
@@ -308,7 +426,8 @@ final class FormalStreamHttp implements AutoCloseable {
 
     private static String token(JsonNode node, String field, int maximumLength) {
         JsonNode value = node.get(field);
-        if (!value.isString() || !FormalTransportProperties.visibleAscii(value.stringValue(), maximumLength)) {
+        if (!value.isString()
+                || !FormalTransportProperties.visibleAscii(value.stringValue(), maximumLength)) {
             throw new WireFailure(Failure.INVALID_RESPONSE);
         }
         return value.stringValue();
@@ -328,14 +447,16 @@ final class FormalStreamHttp implements AutoCloseable {
         return value.longValue();
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         http.shutdownNow();
     }
 
-    private static final class OversizedBody extends IOException { }
+    private static final class OversizedBody extends IOException {}
 
     private static final class BoundedBody implements HttpResponse.BodySubscriber<byte[]> {
-        private final HttpResponse.BodySubscriber<byte[]> delegate = HttpResponse.BodySubscribers.ofByteArray();
+        private final HttpResponse.BodySubscriber<byte[]> delegate =
+                HttpResponse.BodySubscribers.ofByteArray();
         private final int maxBytes;
         private Flow.Subscription subscription;
         private int received;
@@ -344,12 +465,19 @@ final class FormalStreamHttp implements AutoCloseable {
             this.maxBytes = maxBytes;
         }
 
-        @Override public CompletionStage<byte[]> getBody() { return delegate.getBody(); }
-        @Override public void onSubscribe(Flow.Subscription incoming) {
+        @Override
+        public CompletionStage<byte[]> getBody() {
+            return delegate.getBody();
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription incoming) {
             subscription = incoming;
             delegate.onSubscribe(incoming);
         }
-        @Override public void onNext(List<ByteBuffer> buffers) {
+
+        @Override
+        public void onNext(List<ByteBuffer> buffers) {
             for (ByteBuffer buffer : buffers) {
                 if (buffer.remaining() > maxBytes - received) {
                     subscription.cancel();
@@ -360,7 +488,15 @@ final class FormalStreamHttp implements AutoCloseable {
             }
             delegate.onNext(buffers);
         }
-        @Override public void onError(Throwable failure) { delegate.onError(failure); }
-        @Override public void onComplete() { delegate.onComplete(); }
+
+        @Override
+        public void onError(Throwable failure) {
+            delegate.onError(failure);
+        }
+
+        @Override
+        public void onComplete() {
+            delegate.onComplete();
+        }
     }
 }

@@ -1,4 +1,4 @@
-# Explicit policy inputs for the default-disabled W09-B slice. Review lifetimes for your runtime.
+# Minecraft login attempts and pending connections are off by default. Review lifetimes before enabling.
 # No example timeout is a selected production default. Combine with gateway.yml.example.
 laslog:
   gateway:

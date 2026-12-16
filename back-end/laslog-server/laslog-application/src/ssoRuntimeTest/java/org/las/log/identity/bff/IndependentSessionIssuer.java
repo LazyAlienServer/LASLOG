@@ -73,24 +73,22 @@ final class IndependentSessionIssuer implements AutoCloseable {
 
     void configure(DynamicPropertyRegistry registry) {
         OidcTestSupport.configureTomcat(registry, tls);
-        registry.add("laslog.bff.public-origin", () -> ORIGIN);
-        registry.add("laslog.bff.issuer", () -> issuer);
-        registry.add("laslog.bff.client-id", () -> CLIENT);
-        registry.add("laslog.bff.client-secret", () -> CLIENT_SECRET);
-        registry.add("laslog.bff.authorization-uri", () -> issuer + "/authorize");
-        registry.add("laslog.bff.token-uri", () -> issuer + "/token");
-        registry.add("laslog.bff.jwk-set-uri", () -> issuer + "/jwks");
-        registry.add("laslog.bff.end-session-uri", () -> issuer + "/logout");
-        registry.add("laslog.bff.revocation-uri", () -> issuer + "/revoke");
-        registry.add("laslog.formal-stream.issuer", () -> issuer);
-        registry.add("laslog.formal-stream.recipient", () -> CLIENT);
-        registry.add("laslog.formal-stream.machine-id", () -> STREAM_CLIENT);
-        registry.add("laslog.formal-stream.machine-secret", () -> STREAM_SECRET);
-        registry.add("laslog.formal-stream.baseline-epoch", () -> EPOCH);
-        registry.add("laslog.sso-access.issuer", () -> issuer);
-        registry.add("laslog.sso-access.query-base-uri", () -> issuer);
-        registry.add("laslog.sso-access.client-id", () -> ACCESS_CLIENT);
-        registry.add("laslog.sso-access.client-secret", () -> ACCESS_SECRET);
+        registry.add("laslog.sso.public-origin", () -> ORIGIN);
+        registry.add("laslog.sso.issuer", () -> issuer);
+        registry.add("laslog.sso.client-id", () -> CLIENT);
+        registry.add("laslog.sso.client-secret", () -> CLIENT_SECRET);
+        registry.add("laslog.sso.authorization-uri", () -> issuer + "/authorize");
+        registry.add("laslog.sso.token-uri", () -> issuer + "/token");
+        registry.add("laslog.sso.jwk-set-uri", () -> issuer + "/jwks");
+        registry.add("laslog.sso.end-session-uri", () -> issuer + "/logout");
+        registry.add("laslog.sso.revocation-uri", () -> issuer + "/revoke");
+        registry.add("laslog.sso.revocation-sync.client-id", () -> STREAM_CLIENT);
+        registry.add("laslog.sso.revocation-sync.client-secret", () -> STREAM_SECRET);
+        registry.add("laslog.sso.revocation-sync.security-epoch", () -> EPOCH);
+        registry.add("laslog.sso.access.issuer", () -> issuer);
+        registry.add("laslog.sso.access.query-base-uri", () -> issuer);
+        registry.add("laslog.sso.access.client-id", () -> ACCESS_CLIENT);
+        registry.add("laslog.sso.access.client-secret", () -> ACCESS_SECRET);
     }
 
     SSLContext trust() {

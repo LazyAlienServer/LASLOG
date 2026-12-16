@@ -1,0 +1,27 @@
+# Linux host networking: the app and both PostgreSQL endpoints use host loopback.
+# Set these variables in a private, operator-owned file outside the release.
+services:
+  laslog:
+    image: ${LASLOG_IMAGE:?Set the reviewed LASLOG image ID or repository digest}
+    pull_policy: never
+    user: "${LASLOG_UID:?Set the unprivileged deployment UID}:${LASLOG_GID:?Set the deployment GID}"
+    network_mode: host
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    volumes:
+      - type: bind
+        source: ${LASLOG_CONFIG_DIR:?Set the private configuration directory}/application.yml
+        target: /etc/laslog/application.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LASLOG_STORAGE:?Set the private volume path}
+        target: ${LASLOG_STORAGE}
+        bind:
+          create_host_path: false
+    stop_grace_period: 60s

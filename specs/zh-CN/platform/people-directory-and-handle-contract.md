@@ -177,7 +177,7 @@
 
 | 观察对象 | 阶段一核验方式 | SSO 不可用时行为 |
 | --- | --- | --- |
-| **调用者本人** | 按 [C2 契约](../web-security/independent-browser-session-contract.md)核验当前登录和业务权威；要求当前 SSO 资格的操作另核该资格 | 必需资格不可用则拒绝；无需该资格的普通操作仍受本地状态与原截止约束 |
+| **调用者本人** | 按[独立浏览器会话契约](../web-security/independent-browser-session-contract.md)核验当前登录和业务权威；要求当前 SSO 资格的操作另核该资格 | 必需资格不可用则拒绝；无需该资格的普通操作仍受本地状态与原截止约束 |
 | **社区人员查询（目录与单人详细资料）目标** | 仅 LASLOG 本地状态（已初始化、未暂停、未命中资料终态抑制） | 不因缺少目标实时 SSO 观察而拒绝 |
 | **头像（标准图／缩略图）与业务摘要目标** | 仅 LASLOG 本地状态 | 不因缺少目标实时 SSO 观察而拒绝 |
 | **特殊治理 QQ 查阅目标** | 仅 LASLOG 本地成员与未终态抑制状态 | 不因缺少目标实时 SSO 观察而拒绝 |
@@ -270,7 +270,7 @@
 
 ### 明确排除出阶段一
 
-- 独立登录、正式撤销流与跨仓保留承诺由 [C2 会话契约](../web-security/independent-browser-session-contract.md)规定；人员就绪不替代会话或安全屏障。
+- 独立浏览器会话、会话撤销同步与两端的保留承诺由[会话契约](../web-security/independent-browser-session-contract.md)规定；人员就绪不替代会话或安全屏障。
 - `MinecraftBrowserConfirmation`、任何 Minecraft 身份绑定、网关入服／转服准入、在线游戏机制和最后一名可用管理员实时保护逻辑的变更。
 - 独立通用人员摘要 API、三套独立策略引擎、通用资源治理框架及 Prometheus 监控建设。
 - 未经逐域审查将人员资料终态抑制谓词扩大至其他业务域。

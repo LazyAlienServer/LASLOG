@@ -1,79 +1,127 @@
-# 部署与运行 LASLOG 后端
+# 部署与运行 LASLOG
 
-[后端模块](../../../back-end/laslog-server/README.md) · [监控和告警](monitoring.md) · [备份和恢复](recovery.md)
-
-**适用人员：** 已授权的运维或接入维护者。**开始前：** 明确确切源检出、固定依赖与制品、获准目标、独立台账／WAL 证据、密钥保管和各方负责人。不要使用他人运行服务或既有私有配置。按真实环境制定部署拓扑、TLS、阈值、容量和值班办法。
+适用 [LASLOG 0.1.0-rc.2](../../releases/0.1.0-rc.2.md)。以下 Bash 命令从**发行 ZIP 解压根目录**执行。使用专用 Linux 主机、单个写实例、本机 Nginx 和本机回环数据库端点。SSO、LASLOG、游戏代理可以分机，代理只连接 LASLOG 的 HTTPS 入口。只公开 `web-dist/`。
 
 ## 启动前先确定场景
 
-| 场景 | 先做什么 | 常见误判 |
+| 场景 | 起点 | 什么时候不能继续 |
 | --- | --- | --- |
-| 首次建站 | 准备独立删除台账和业务库，登记 C2 接入，再按[主机确认流程](#首位管理员与受限恢复)建立首位管理员 | SSO 管理员自动成为 LASLOG 管理员 |
-| 版本升级 | 核对[制品及迁移历史](independent-browser-sessions.md#1-核对制品和数据库)，停止旧写入者，同批切换网页与应用 | 相同版本号等于相同制品或数据库历史 |
-| 数据恢复 | 先隔离流量，按[配对备份与恢复](recovery.md#核对配对备份并恢复)核实抑制重放、撤销进度和头像数据 | 恢复旧库或换回旧 JAR 就能安全回退 |
-| 开启统计 | 先验证网关、插件、准入和页面，按下文单独开启 | 安装插件或完成迁移即开始采集 |
+| 空白站点 | [配置应用](#配置应用) → [首位管理员](#首位管理员与受限恢复) | 缺少独立删除台账、私有存储或 SSO 登记 |
+| 已有站点升级 | [核对制品和迁移](independent-browser-sessions.md#1-核对制品和数据库) → 验证备份 → 停旧写入者 | 迁移历史不符、未验证恢复或无法同批切换网页与后端 |
+| 数据库或存储回档 | 先隔离入口，按[配对备份与恢复](recovery.md#核对配对备份并恢复)操作 | 无法确认删除记录、会话撤销进度或网关状态仍是最新的 |
+| 管理员无法登录 | 先查账号资格和资料，再判断是否满足[受限恢复](#首位管理员与受限恢复) | 未知状态不能当作无人可管理，也不要重新初始化 |
 
 ## 配置应用
 
-1. 选用可执行应用 JAR，而非 core 库或独立非 Web 宿主工具。BFF 在同一进程内；旧的构建开关与 `-bff.jar` 已停用。通过后端模块说明选用已审 SDK 仓库和对应启动方式。
-2. 配置业务数据库和[独立删除台账](recovery.md#配置独立台账)。在源码、静态文件和构建产物之外提供数据库及所选功能的必要配置。保留私有存储 UUID、标记及单写入者边界，使用实际的绝对私有存储根，不用共享构建目录。
-3. 检查 [BFF 样例](../../../back-end/laslog-server/config/bff.yml.example)、[网关样例](../../../back-end/laslog-server/config/gateway.yml.example)、[台账样例](../../../back-end/laslog-server/config/server-deletion.yml.example)和[应用默认配置](../../../back-end/laslog-server/laslog-core/src/main/resources/application.yml)。只启用批准的开关；环境配置名称或可执行 JAR 本身不会启用业务。
-4. 检查 `/actuator/health/liveness` 和 `/actuator/health/readiness`，仅这两个健康探针公开。就绪包含数据库及所需私有存储检查，不证明宿主机 UTC 可信、备份最新性、适用提供者、容量或放行。在获准身份验证前先检查匿名会话传输及保护路径拒绝。
-5. 单实例 LASLOG 启动前，独立确认宿主机已通过 NTP 与经审定的时间源同步，并分别核对数据库、SSO 和网关所在主机。用进程外监控告警同步丢失或陈旧、偏差过大及大幅跳调，指定阈值和值班收件人；确认故障主机失联时告警仍能送达，参见[监控和告警指南](monitoring.md)与 [`deploy/monitoring/`](../../../deploy/monitoring/)。LASLOG 不做时钟采样、不锁住就绪，也不自动重启。
-6. 开启 BFF 即启用 C2 独立会话，没有会话模式开关。按 [C2 部署与恢复](independent-browser-sessions.md)核对配对版本、受众登记、正式流、两项期限及回退边界。缺少正式流、发行方或受众不匹配，或仍配置 `legacy`，都会拒绝启动；不能从样例推定部署值。
+### 1. 核验制品，准备数据库和登录登记
 
-**失败时：** 配置、身份有误或无法分清信任边界时停住。不要替换成旧环境、关闭就绪检查或扩大应用台账权限。
+使用 Python 3.11+、Java 21 和 PostgreSQL 18.4。先在独立可信渠道核对 ZIP 的 SHA-256，再干净解压，运行 `python3 -B deploy/laslog.py verify`。核对 `provenance/release.json` 的源码、版本和测试范围，不要混用批次。
+
+按[数据库安装与预检](recovery.md#配置独立台账)准备业务库和独立删除台账。**只有新站**执行台账 `install`，业务库由应用首次启动迁移。先保持停写，记下 `$SERVICE_FILE` 和台账 `$LEDGER_ID`。自动配置要求两个运行角色各自用独立 `passfile`，每个文件仅一条精确 `主机:端口:库名:用户名:密码` 记录，不用通配符。安装账号及其密码不交给应用。
+
+按[身份服务接入](independent-browser-sessions.md#2-配置身份来源和会话撤销同步)完成登记，核对[会话保留期限](independent-browser-sessions.md#3-先确认-op-能覆盖期限再放行新登录)。`$HANDOFF` 是私密的 `laslog-sso.json`：由 SSO 负责人用实际读回的**登录、资格查询、会话撤销同步**三套凭据和独立核验的安全代次生成，不是登记计划。没有交接文件或使用自定义配置时，改按[配置参考](configuration.md)手动合并 `config/bff.yml.example`、`config/server-deletion.yml.example` 并单独准备主机配置，不运行下述托管配置命令。
+
+### 2. 生成或核对站点配置
+
+使用非 root 部署账号。路径均为仓库和解压目录外的绝对路径，不用符号链接、空格或共享盘。私有目录 `0700`、文件 `0600`，由该账号持有。`$SITE` 是配置目录，其父目录也须私有。`$STORE` 为另一个已存在的作品卷目录。新站要求 `$SITE` 尚不存在、卷为空。
+
+```bash
+set -euo pipefail
+umask 077
+PSQL=$(realpath "$(command -v psql)")
+site_args=(--config "$SITE" --storage "$STORE" --handoff "$HANDOFF"
+           --service-file "$SERVICE_FILE" --psql "$PSQL" --ledger-id "$LEDGER_ID")
+```
+
+**仅新站**执行：
+
+```bash
+python3 -B deploy/laslog.py init --confirm new-site "${site_args[@]}"
+python3 -B deploy/laslog.py preflight --mode first-start "${site_args[@]}"
+```
+
+生成的 `application.yml` 和 `host-tool.yml` 使用 YAML 兼容的 JSON 写法，已开启登录、资格查询和入站。首次启动前加密保全配置、令牌密钥、台账及存储 UUID。不要用 `init` 修复失败的启动。网关及活动统计默认关闭；启用另按下文操作。对时、备份和[监控告警](monitoring.md)须单独验收。
+
+**已有站点**先隔离入口，验证配对备份，停旧写入者，按[升级预检](recovery.md#只读升级预检)核对迁移历史。RC1 按[配置迁移](independent-browser-sessions.md#从-rc1-迁移-sso-配置)迁移，保留原密钥、卷标记、登记、代次和游标。仅符合上述托管配置的站点再运行：
+
+```bash
+python3 -B deploy/laslog.py preflight --mode upgrade "${site_args[@]}"
+```
+
+它只读核对 V88 历史、台账重放位置、卷和登录范围，并比对两份配置；不证明密钥历史正确或线上授权有效。自定义配置须人工逐项核对，不能通过重建配置、删除卷标记或重置游标绕过失败。
+
+### 3. 只选一种方式启动
+
+**主机 JAR**（独立终端）：
+
+```bash
+java -jar backend/laslog-server-0.1.0-rc.2.jar --spring.config.additional-location="file:$SITE/application.yml"
+```
+
+**或 Docker Compose v2**：在解压根目录使用已核验的同批镜像，或按以下示例从已验 JAR 构建。镜像需要受信任的更新源，使用前审查扫描结果。示例使用 Linux 主机网络；不要与不受信任的本机进程或容器共享回环信任边界。只挂载应用配置及作品卷，不挂载主机工具配置。
+
+```bash
+docker build -f deploy/Dockerfile --build-arg JAR_SHA256="$(sha256sum backend/laslog-server-0.1.0-rc.2.jar | cut -d' ' -f1)" -t laslog:0.1.0-rc.2 .
+LASLOG_IMAGE=$(docker image inspect --format '{{.Id}}' laslog:0.1.0-rc.2)
+export LASLOG_IMAGE LASLOG_UID="$(id -u)" LASLOG_GID="$(id -g)" LASLOG_CONFIG_DIR="$SITE" LASLOG_STORAGE="$STORE"
+docker compose --env-file /dev/null -p laslog -f deploy/compose.yml up -d --wait
+```
+
+在主机另开终端运行 `python3 -B deploy/laslog.py health`，要求存活与就绪均为 `UP`。切换后端和同批网页前保持入口受限。按 `deploy/nginx.conf.example` 替换域名、证书及静态根路径，检查 `nginx -t` 后再加载。示例只适用标准 HTTPS 443、单层反代，覆盖外部转发头。错误 Host 应为 421，公网 `/actuator/` 应为 404。
+
+同一 HTTPS 来源下，**先转发后端路径，再做网页回退**：
+
+| 入口 | 交给谁 |
+| --- | --- |
+| `/api/`、`/oauth2/authorization/`、`/login/oauth2/`、`/internal/oidc/` 前缀和精确路径 `/logged-out` | 原路径交给后端；只放行登记所需的内部通知入口，不暴露整个 `/internal/` |
+| `/login`、`/signed-out`、`/setup` 及普通网页 | 静态根 `web-dist/`，支持页面直达和刷新 |
+
+在受限入口打开 `/login`，从 SSO 返回后检查当前账号和 `/onboarding`。**成功标志：**登录返回同一站点；未加入的账号得到入站提示而非管理员权限。若接口返回网页或不断跳转，先查转发、来源和回调地址，不要重放旧回调。这样验证的是登录，不是人员目录、游戏或生产放行。
 
 ## 首位管理员与受限恢复
 
-在 `/setup` 操作前，先区分三种情况：
+**首次建站**只适用于从未初始化且没有管理员记录的站点。SSO 管理员没有自动授权。网站先完成迁移。使用授权的交互控制台，把同批 `host-tool.yml` 安全交给操作员，存入操作员持有的独立 `0700` 目录 `$HOST_SITE`，文件权限 `0600`。按[主机配置模板](../../../back-end/laslog-server/config/host-tool.yml.example)预配 `LASLOG_HOST_AUDIT_PATH`（规范绝对路径，root 持有的仅追加常规文件，`0600` 或 `root:laslog-recovery` 的 `0660`）。工具本身不迁移数据库。
 
-- **从未初始化且没有管理员记录**：用独立的非 Web 主机工具签发 `BOOTSTRAP`。操作者在原浏览器登录内完成近期密码验证并明确绑定，主机侧核对绑定的主体并完成确认，最后回到同一登录明确激活。全程共用原 10 分钟期限，页面、绑定或主机确认本身都不授权。激活后刷新入站状态，在 `/me/profile` 补齐资料再做普通治理。
-- **已初始化且确认没有可用管理员**：不能再用 `BOOTSTRAP`。按[受限恢复契约](../../../specs/zh-CN/platform/host-recovery-contract.md)使用 `RECOVERY`。激活只给原登录一小时的受限操作窗口，不直接任命管理员。每项操作还要准备、主机确认、浏览器明确执行。
-- **管理员仅缺少资料，或无法确认账号状态**：缺资料时先自助补齐；状态未知时先恢复资格核验。两者都不能作为「无可用管理员」的证据。
+1. 拟任管理员在 `/setup` 核对登录账号，先完成近期密码验证，保留这个浏览器登录。
+2. 操作员在**单独的主机终端**设置配置文件位置，签发一次性领取凭据：
 
-主机和浏览器分别使用受保护的配置。领取凭据只交付一次，不放进 URL、命令行或日志。主机和系统日志的证据要求见[主机确认契约](../../../specs/zh-CN/platform/host-recovery-contract.md)。数据库回档另按[备份恢复流程](recovery.md)处理。
+   ```sh
+   export LASLOG_HOST_AUDIT_PATH
+   python3 -B deploy/laslog.py host --config "$HOST_SITE" bootstrap
+   ```
+
+3. 操作员记下 `Claim reference`，通过受保护渠道交付 `One-delivery claim`。浏览器在 `/setup` 绑定后应显示「等待主机确认」。**不要**把领取凭据写入命令、URL、聊天或日志。
+4. 在同一主机终端输入**领取引用**，再核对签发方和拟任管理员的主体。只有一致时才在工具提示下输入核实过的主体 UUID。两处编号用途不同。
+
+   ```sh
+   read -r claim_id
+   python3 -B deploy/laslog.py host --config "$HOST_SITE" confirm "$claim_id"
+   ```
+
+5. 浏览器重新读取状态，看到「主机已确认，等待你激活」后明确激活。刷新入站状态，去 `/me/profile` 补齐资料，再到 `/admin/administrators` 核对任命。只有完成激活才授予权限。
+
+**失败时：**签发起十分钟内必须完成绑定、确认和激活。未绑定先回到浏览器；过期须重新签发并绑定。主体不符立即停止。回复丢失先读取原状态，不重复授予。审计不可写时先修复主机条件。
+
+**已有站点**只有在已确认没有可用管理员时，才按[受限恢复契约](../../../specs/zh-CN/platform/host-recovery-contract.md)把 `bootstrap` 换为 `recovery`。激活只给原登录一小时的受限窗口；每次操作仍须网页准备、主机 `confirm-operation` 确认操作引用、网页明确执行。缺资料先补齐，资格查询不可用先修复查询。
 
 ## 隔离浏览器和 SSO 设置
 
-1. 从 SSO 所属方取得批准的专用 FIRST_PARTY 注册。使用 code/PKCE S256、`openid profile`、LASLOG 资源受众和服务端 `client_secret_basic`；源码外保管密钥、会话托管密钥及证书。真实 issuer、用户、服务器和可测试操作另行授权。
-2. 登记实际 HTTPS 来源的 `/login/oauth2/code/las-sso` 与 `/logged-out`。将签名的 `/internal/oidc/backchannel-logout` 路由到已批准可达地址。在同一浏览器来源下操作，保留 OIDC 和 `/api/v1` 路径，不能走 SPA 兜底。裸前端开发来源不是安全 OIDC 入口。
-3. 即使仅用于本地联调，也要使用已登记、可通过 HTTPS 访问的 C2 OP。按 [BFF 模板](../../../back-end/laslog-server/config/bff.yml.example)提供受保护的外部配置；正式流输入须由登记方提供，不能用旧 OAuth 凭据充当机器凭据，也不能猜测 `epoch`。
-4. 可用仓内[本地 HTTPS 边缘工具](../../../tools/gateway/local-https-edge.mjs)加外置边缘配置、生成的静态文件和回环上游；它不是生产反代。[匿名工作台探测](../../../tools/gateway/check-local-workspace.mjs)仅适用于其固定回环地址上的获准实例，不能验证正式流或真人登录。初始业务管理员应走[主机确认流程](#首位管理员与受限恢复)，不能从 SSO 声明直接获得或靠植入用户。
-
-[旧配置生成器](../../../tools/gateway/prepare-local-sso.py)、[旧启动器](../../../tools/gateway/start-local-services.py)和[固定 HTTP OP 探测](../../../tools/gateway/check-local-sso.mjs)只兼容旧版回环 HTTP OP 与 C2 之前的 LASLOG，不能用于新版验收。前两个工具要求 `--legacy-op`，使用后端私有目录 `build/local-sso-legacy/`，仅供获准的隔离旧版复现。保留已有私有配置，不要把旧工具生成的文件复制给当前应用。
-
-LASLOG 的浏览器入口只在后端 `laslog.bff.public-origin` 配置，Minecraft 确认链接沿用此值，不需另设绑定来源。Velocity 仍在自己的 `gateway.properties` 设置 `confirmation-origin`，以独立校验链接。
-
-**成功：** 确切来源的匿名／保护／表单传输检查通过；另行获准的用户实际验证登录和同次登录的密码流程。**失败时：** 分开调查 OIDC 注册／issuer／转发、身份认证与业务拒绝，仅保留安全关联信息。匿名流程不证明真人登录、密码证据或 Minecraft 准入。
-
-## 显式在开发会话启用限定范围 END
-
-生产及未配置时仍默认关闭。仅为选定的开发会话，在 LASLOG 仓库根的 PowerShell 中执行：
-
-~~~powershell
-& .\back-end\laslog-server\config\gateway-development.ps1
-~~~
-
-[开发脚本](../../../back-end/laslog-server/config/gateway-development.ps1)不会启动进程。它仅在变量未设置时给后端 `LASLOG_GATEWAY_SCOPED_END_ENABLED` 和插件 `LASLOG_SCOPED_END_ENABLED` 设置默认值；可在调用前分别将任一设置为 `false`。把两个已配置的开发进程都作为同一 Shell 的子进程启动。后端还需参照[网关执行样例](../../../back-end/laslog-server/config/gateway-execution.yml.example)审查外置 YAML，由正常 Spring 配置导入或 `--spring.config.additional-location` 加载。插件仍需要自身已审配置、网关凭据和匹配提供者。它不设置来源上报、代理或全局执行默认值，也不启用生产环境。
-
-以上开关只适用于获批的历史原生开发会话；**不要为官方 Velocity 拓扑运行此脚本**。原版不启用限定范围 END 或来源上报，也不能降级为全局 END。新隔离原版环境见[网关登记](../gateway/register-and-bind.md)，不接受 HAProxy PROXY 协议或入站 Minecraft 翻译；进入游戏 Paper 不证明外部等候、现代协议或生产部署已验收。
+本地联调也需要独立登记的 HTTPS 身份服务。源码里的[回环边缘工具](../../../tools/gateway/local-https-edge.mjs)只供隔离验收，[匿名探测](../../../tools/gateway/check-local-workspace.mjs)不验证真人登录或撤销同步。旧版 HTTP 登录工具不适用于本版。不要将它们生成的配置复制给当前应用。
 
 ## 启用 Minecraft 活动统计
 
-统计默认关闭。使用当前应用并按 [0.1.0-rc.1 发布记录](../../releases/0.1.0-rc.1.md)核对配套插件与迁移基线，先停旧写入者，再迁移 LASLOG 至 V88。只在已启用网关、连接上报、绑定和直接准入的获批环境设置 `laslog.activity.enabled=true`；浏览器查询另需 C2 BFF 和平台入站。插件使用同一网关凭据和服务端给出的心跳间隔，无独立配置。修改 `laslog.activity.heartbeat-seconds`（默认 60，30–60 整秒）或 `laslog.activity.sample-minutes`（默认 5，允许 1、5、10、15）后重启；历史不重算。
-
-排查先区分未启用、网关缺观测及浏览器资格不可用。超过三倍心跳间隔就不能再显示为当前完整观测，恢复不补记断点。OP 暂时不可用时，仍有效的 C2 独立登录可按当前本地权限读取统计，不能据此放行新游戏连接。停采时关闭 `laslog.activity.enabled` 后重启，不回滚安全状态。参见[活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md)。
+1. 先[登记并绑定网关](../gateway/register-and-bind.md)，验明上报、直接准入和到服。只在已批准的站点启用 `laslog.activity.enabled=true` 后重启。默认关闭，插件不另配采集凭据。
+2. 让合资格成员到[活动页](../servers/minecraft-activity.md)核对人数和本人时长。超过三倍心跳间隔未更新的目标不能显示为完整观测；未知不等于零。时间参数见[配置参考](configuration.md)，修改后不重算历史。
+3. 暂停采集时关闭上述开关并重启，不回滚安全状态。统计失败、关闭或恢复均不决定入服权限。
 
 ## 排查就绪、状态和时钟故障
 
-1. 按当前操作者权限读 `/api/v1/admin/sso-reconciliation/status`、`/api/v1/admin/notifications/status`、`/api/v1/admin/retention/status`；执行状态按各领域特定权限。401／403／503 分别是未登录／拒绝／不可用，不是空队列，也不准冒用。仅记安全的请求 ID、错误码和时刻，不记录地址、QQ、令牌、Cookie 或私密请求响应。
-2. 区分确切操作和累计状态。202、数据库 END、FENCED、已排队或无响应时保留待执行／未知，不作物理成功报告。参见[连接管理](../gateway/manage-game-connections.md)。LASLOG 失联时保已有健康游戏会话，拒新的依赖性入服及转服；失联不承诺物理处置时限。
-3. 宿主机严重失步时，即使就绪探针仍为 200，也应按预演流程隔离流量，暂停受影响的授权处理和不可逆清理。错误 UTC 后退可让仅因时间被判过期的记录重新满足截止条件；前跳可能提前结束定时封禁或执行清理。独立确认可信 UTC 并核对已提交的影响后才恢复服务；纠正 UTC 不撤销已提交操作。保留数据库、台账、密钥及命令，不清除历史水位或安全记录，不放宽时差、不延长原截止。必要时仅重启获准的受影响进程；[真实重启仍结束旧本地登录](../../../specs/zh-CN/adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)，须重新建立所需登录、密码证明和挑战。告警有延迟，不能替代抗回拨保护；无法确认可信 UTC 时继续隔离。
-4. 单实例升级先停旧写者，再迁移、启动新版。旧制品不提供新观测所必需的顺序字段，不能直接回退制品继续对账，也不能通过还原旧数据库回退；遇到回执丢失、过期提交或终态复活，先隔离，再在保留当前安全数据的前提下前向修复。
+| 现象 | 先查什么 | 不能据此认定 |
+| --- | --- | --- |
+| 存活正常、就绪失败 | 业务库、迁移、台账、私有卷路径、UUID 和写锁。保持隔离，不靠扩大权限或清空台账重试 | 能登录或可以开放流量 |
+| 能登录但无法使用社区 | 入站开关、资格查询、本人资料和当前权限。拒绝、不可用和空列表要分开 | SSO 账号有问题或需要重建管理员 |
+| 后台任务异常 | 由获授权管理员在[执行与运行状态](../administration/platform-governance.md)查对账、通知和保留任务。只记录请求 ID、错误码和时刻 | 401、403、503 代表空队列 |
+| 玩家仍在原服 | 核对[目标连接与执行回执](../gateway/manage-game-connections.md)。失联时保留既有健康连接，拒绝新的依赖性准入和转服 | 已排队、已记录结束或状态未知等于实际断开 |
+| 主机时间失准 | 即使就绪为 200 也应按预案隔离，暂停相关授权和不可逆清理，确认可信 UTC 及已提交影响后再开放 | 校时能撤销已提交操作；重启会恢复旧登录 |
 
-## 相关契约
-
-- [BFF 运行时](../../../specs/zh-CN/web-security/bff-runtime-contract.md)、[前端边界](../../../specs/zh-CN/web-security/frontend-foundation-contract.md)、[宿主恢复](../../../specs/zh-CN/platform/host-recovery-contract.md)
-- [限定范围执行](../../../specs/zh-CN/minecraft-gateway/scoped-connection-end-contract.md)、[来源上报](../../../specs/zh-CN/minecraft-gateway/minecraft-network-source-contract.md)、[提供者边界](../../../specs/zh-CN/minecraft-gateway/configured-plugin-entry-contract.md)、[失联策略](../../../specs/zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)
-- [HTTP 契约](../../../specs/zh-CN/api/README.md)、[数据生命周期](../../../specs/zh-CN/engineering/operations-and-data-lifecycle.md)、[发布记录](../../releases/0.1.0-rc.1.md)
+遇到结果不明、删除信息复活或旧进程仍在写入，先停流量并保全证据。按[恢复手册](recovery.md)及[会话恢复](independent-browser-sessions.md#恢复与回退)处理，不能单独换回旧 JAR 或回档旧库。

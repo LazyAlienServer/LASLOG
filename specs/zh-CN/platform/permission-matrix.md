@@ -8,7 +8,7 @@
 
 下表定义业务权限，不代表接口已开放。[授权目录契约](authorization-catalog-contract.md)说明判定解释，[V71 后端 API 入口](../api/README.md)列出接口及运行门槛。解释只给候选来源、已验证版本和复查期限，不是可复用的 ALLOW。查看他人解释须当前 `platform.authorization.explain`，并保留最小 90 天访问审计，不披露私文、会话或密码证据。
 
-- **登录与二次认证。** 身份、会话、SSO／管理员令牌、CSRF 证明、导航、ID、版本、游标和回执均不能替代当前业务授权。开启 [BFF](../web-security/bff-runtime-contract.md)只支持 C2，缺少或错配正式流拒绝启动。普通操作核当前登录、正式撤销状态和所属域的当前权限；初登、治理、邀请、平台继承、敏感资料及游戏操作保留各自的[当前资格检查](../web-security/independent-browser-session-contract.md#状态撤销与权限)。不能把普通读取的失联规则用于绕过资格检查。二次认证使用[发起登录内的近期 SSO 密码证据](../web-security/password-evidence-contract.md)，从认证时起最多 15 分钟；V1 不要求 MFA（[ADR-0023](../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)）。进程重启终止旧本地登录及近期密码证据（[ADR-0024](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)）。未知 epoch 保持适用范围封闭，直到经核验恢复；相同事实替换也不能复用旧 ALLOW。`sid` 退出不等于账号资格或游戏连接结束。[SSO 对账](../web-security/sso-reconciliation-contract.md)是内部操作，仅普通平台管理员可查汇总状态，不披露主体或凭据。OAuth 结果只用于[已知令牌清理](../web-security/security-state-contract.md)，本地拒绝不等待远端撤销回执。
+- **登录与二次认证。** 身份、会话、SSO／管理员令牌、CSRF 证明、导航、ID、版本、游标和回执均不能替代当前业务授权。启用[浏览器登录](../web-security/bff-runtime-contract.md)时使用独立浏览器会话，缺少或错配撤销同步配置时拒绝启动。普通操作核当前登录、已同步的撤销状态和所属域的当前权限；初登、治理、邀请、平台继承、敏感资料及游戏操作保留各自的[当前资格检查](../web-security/independent-browser-session-contract.md#状态撤销与权限)。不能把普通读取的失联规则用于绕过资格检查。二次认证使用[发起登录内的近期 SSO 密码证据](../web-security/password-evidence-contract.md)，从认证时起最多 15 分钟；V1 不要求 MFA（[ADR-0023](../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)）。进程重启终止旧本地登录及近期密码证据（[ADR-0024](../adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)）。未知 epoch 保持适用范围封闭，直到经核验恢复；相同事实替换也不能复用旧 ALLOW。`sid` 退出不等于账号资格或游戏连接结束。[SSO 对账](../web-security/sso-reconciliation-contract.md)是内部操作，仅普通平台管理员可查汇总状态，不披露主体或凭据。OAuth 结果只用于[已知令牌清理](../web-security/security-state-contract.md)，本地拒绝不等待远端撤销回执。
 - **入站与分配。** [邀请兑换](entry-invitation-contract.md)建立或保留本人接受的关系，不授管理权。[作用域访客邀请](scoped-invitation-contract.md)和[附权益成员邀请](../servers/member-invitation-entitlements-contract.md)只允许按目的检查封存内容。已就绪者整组授予，待初始化者先保存待激活组；自然到期不取消已接受的组，明确撤销可关闭待激活组，重放不续期。附带服务器权益的签发需要发起登录内近期密码、理由、确认和服务器版本，接收时逐服明确同意。
 - **治理与资料。** [管理员治理](administrator-governance-contract.md)和[访问治理](access-governance-contract.md)保护最后一名可用管理员；降级按领域清理依赖，暂停保留关系，恢复只解除限制。[本人资料](profile-contract.md)的文字、站内名、头像与联系方式共享强 ETag，不可代改。社区目录、单人详情、治理查询和特殊联络查阅按下表分别授权。
 - **通知。** [通知](notification-contract.md)限收件人，GET 不确认，其他收件人的 ID 返回 404；管理汇总不授收件箱权，[普通提醒](../servers/whitelist-reminders-contract.md)开关不影响安全或生命周期通知。
@@ -57,7 +57,7 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 
 ### 阶段一人员身份初始化、查询与资料披露（ADR-0039）
 
-本节的人员门禁与披露条件适用于上表列出的能力，不新增授权。见[人员身份契约](people-directory-and-handle-contract.md)及 [C2 独立会话权限边界](../web-security/independent-browser-session-contract.md#状态撤销与权限)。
+本节的人员门禁与披露条件适用于上表列出的能力，不新增授权。见[人员身份契约](people-directory-and-handle-contract.md)及[独立浏览器会话权限边界](../web-security/independent-browser-session-contract.md#状态撤销与权限)。
 
 - **集中操作门禁，不隐式撤权**：初始化要求必要唯一 `@handle`，正式成员另须有效 QQ；访客 QQ 选填。`displayName` 可选、可清空，未设时显示 `@handle`。普通业务读取、参与和治理（含普通平台管理员）要求调用者已初始化；不按 `SYSTEM_ROLE` 整体豁免。待初始化返回 `403 PROFILE_INITIALIZATION_REQUIRED`，不改变原成员／访客关系、角色、白名单、访客分配、归属或历史。
 - **门禁只消费事实**：按操作复用当前本地入站、成员及最少存在性信息；不为此装载 QQ 正文，不给所有请求加门禁，不授予或缓存权限。无需就绪的操作不触发门禁查询；本人状态可为解释缺项读取事实，不能反过来要求先就绪。
@@ -80,13 +80,13 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 | `server.lifecycle.archive/restore` | 均须原login近期密码／理由确认／server版本；归档关闭待审无新冷却，恢复仍PAUSED／不复活 |
 | `server.deletion.request/cancel/hold` | 仅平台管理员：归档后等待绝对30天；REQUEST／UNHOLD近期密码，CANCEL／HOLD无额外密码；全需理由确认和双版本，hold保原截止，EXECUTING不可取消，无人工执行绕过。 |
 | `server.administrator.manage` | 任命、到期或撤销指定服务器的固定服务器管理员 |
-| `platform.gateway.manage` | W09-A已实现gateway级凭据轮换／server范围管理，取代早期建议名`server.credential.rotate`，不另发布逐server credential key |
+| `platform.gateway.manage` | 网关凭据轮换与服务器作用域管理，不另提供逐服务器凭据权限 `server.credential.rotate` |
 
 删除等待期结束由受控保留流程执行，不设置人工“立即执行删除”权限。
 
 ## 服务器管理员（每台服务器固定作用域）
 
-服务器管理员可管理本服务器的普通资料、规则、资源、申请入口、白名单申请/授予/延长/移除、服务器封禁/申诉、连接、公告和投票。W07-K直接授予可新增独立来源，延长／移除仅精确一条；移除后的7d新申请冷却不取消其他有效来源，主体级禁入使用封禁。成员及合资格访客来源保持独立：
+服务器管理员可管理本服务器的普通资料、规则、资源、申请入口、白名单申请/授予/延长/移除、服务器封禁/申诉、连接、公告和投票。直接授予可新增独立来源，延长／移除仅精确一条；移除后的7d新申请冷却不取消其他有效来源，主体级禁入使用封禁。成员及合资格访客来源保持独立：
 
 `server.profile.update`、`server.rules.manage`、`server.resources.manage`、`server.application_intake.manage`、`server.whitelist_application.review`、`server.whitelist_entitlement.grant/extend/remove`、`server.ban.manage`、`server.ban_appeal.review`、`server.session.read/end`、`server.audit.read`、`server.announcement.manage`、`server.poll.manage`。
 
@@ -122,7 +122,7 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 | 本人时长与 Minecraft 账号明细 | 仅本人 | 仅本人 | 不接受指定他人；不可逆删除中的服务器分项立即隐藏 |
 | 时长排行榜 | 按当前作用域 | 否 | 含单服榜均仅成员，每页重新核权；本地正常且已初始化的上榜者显示昵称或 `@handle`，不返回内部主体 UUID 或 Minecraft 身份 |
 
-以上读取须当前登录、已入站并完成初始化。C2 独立登录下，OP 暂时不可用不撤销仍有效的本地普通读权；仅凭平台继承权限读取归档服仍需当前 SSO 资格。安全或授权状态无法确认则保留拒绝或不可用。机器上报仅写自己网关。统计结果不授资格、白名单、结束连接或治理权限；详见[活动统计契约](../minecraft-gateway/activity-contract.md)。
+以上读取须当前登录、已入站并完成初始化。使用独立浏览器会话时，OP 暂时不可用不撤销仍有效的本地普通读权；仅凭平台继承权限读取归档服仍需当前 SSO 资格。安全或授权状态无法确认则保留拒绝或不可用。机器上报仅写自己网关。统计结果不授资格、白名单、结束连接或治理权限；详见[活动统计契约](../minecraft-gateway/activity-contract.md)。
 
 ## Minecraft 网关服务权限
 
@@ -155,9 +155,9 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 
 普通成员准入仍须邀请并由当前有效平台成员接受，不能由管理者直接添加；受邀者失败不消耗或转让邀请，邀请原始有效期七天。唯一直接建立成员关系的窄例外是下述以特定唯一负责人丧失原因归档的零负责人恢复。普通成员退出结束依赖角色/管理员分配；负责人先走仅结束负责人关系的独立 owner-exit，再显式退出成员关系。普通成员移除不能悄悄改变负责人。
 
-### T09 已实现源码路径与审阅边界
+### 项目治理接口与审阅边界
 
-上表资料／创建政策现有真实已批准源码路径，未来内容所属仍不可用；当前 t09-a2 项目治理定义为：
+上表资料／创建政策现有真实已批准源码路径，未来内容所属仍不可用；当前项目治理接口如下：
 
 | 精确权限键 | 来源／PROJECT 路径 | 可委派 |
 |---|---|---|
@@ -175,7 +175,7 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 
 普通新增负责人要求候选人是已有合资格项目成员，在项目锁及 `ownerSetVersion` 下获所有当前负责人一致同意；提案无人工到期，集合变化使旧待决同意失效。主动退出/强制移除拒绝移走最后一人。只有 `SOLE_OWNER_DELETED` 或 `SOLE_OWNER_DEMOTED` 归档且零负责人时可显式原子创建新成员记录及 `PLATFORM_INTERVENTION_REPLACEMENT` 负责人，不复活记录、不自动恢复/解除暂停/重置删除/授其他角色。
 
-项目根删除仍按原两年期限保留必需最小不可变业务审计、可见性尝试和负责人同意证据，读取逻辑到期、由既有 BUSINESS 通道清理。已删除项目审计/历史及最小墓碑仅当前平台审阅可见，不是前负责人 ACL。本源码映射不声称最终测试、浏览器、部署或整个 T09 验收通过。
+项目根删除仍按原两年期限保留必需最小不可变业务审计、可见性尝试和负责人同意证据，读取逻辑到期、由既有 BUSINESS 通道清理。已删除项目审计/历史及最小墓碑仅当前平台审阅可见，不是前负责人 ACL。本源码映射不声称最终测试、浏览器或部署验收通过。
 
 
 ## 作品能力

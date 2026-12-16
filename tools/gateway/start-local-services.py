@@ -1,4 +1,7 @@
-"""Start retained pre-C2 local LASLOG BFF/HTTPS services for the legacy loopback OP only."""
+"""Start retained services for an old LASLOG release and its loopback HTTP SSO provider.
+
+Not supported with current LASLOG or independent browser sessions.
+"""
 import argparse
 import pathlib
 import socket
@@ -43,10 +46,10 @@ def start(name, executable, https_proxy=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('component', choices=('bff', 'edge'))
-    parser.add_argument('--legacy-op', action='store_true', help='Acknowledge this launcher uses the retained pre-C2 configuration')
+    parser.add_argument('--legacy-op', action='store_true', help='Acknowledge that this launcher is unsupported with current LASLOG')
     parser.add_argument('--executable', required=True, help='Java21 for BFF or compatible Node for edge')
     parser.add_argument('--https-proxy', help='Optional existing loopback HTTP proxy for BFF external HTTPS requests only')
     args = parser.parse_args()
     if not args.legacy_op:
-        parser.error('Historical pre-C2 only: use --legacy-op for the legacy loopback OP; use the current deployment guide for C2')
+        parser.error('Historical tool only: --legacy-op is required. For current LASLOG, follow the independent browser sessions deployment guide.')
     start(args.component, str(pathlib.Path(args.executable).resolve(strict=True)), args.https_proxy)

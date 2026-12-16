@@ -1,0 +1,47 @@
+# Include in nginx's http block after replacing the site name and absolute paths.
+# The site requires a dedicated HTTPS hostname. Install exactly web-dist/ as the root.
+server {
+    listen 443 ssl;
+    server_name community.example.org;
+    ssl_certificate /etc/laslog/tls/fullchain.pem;
+    ssl_certificate_key /etc/laslog/tls/privkey.pem;
+    if ($host != community.example.org) { return 421; }
+    root /srv/laslog/web-dist;
+    index index.html;
+    client_max_body_size 52m;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    # Never log OAuth codes, session hints, confirmation links or private request paths.
+    access_log off;
+    error_log /dev/null crit;
+
+    location = /actuator { return 404; }
+    location ^~ /actuator/ { return 404; }
+    location = /internal { return 404; }
+    location /internal/ { return 404; }
+    location = /internal/oidc/backchannel-logout {
+        if ($request_method != POST) { return 405; }
+        proxy_pass http://127.0.0.1:8090;
+    }
+    location ~ ^/(api(?:/|$)|oauth2/authorization/|login/oauth2/|logged-out$) {
+        proxy_pass http://127.0.0.1:8090;
+    }
+    # Never trust forwarding values sent by an Internet client.
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $server_name;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header X-Forwarded-Host $server_name;
+    proxy_set_header X-Forwarded-Prefix "";
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_redirect off;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_next_upstream off;
+
+    location ^~ /_nuxt/ { try_files $uri =404; }
+    location / { try_files $uri/index.html $uri /index.html; }
+}

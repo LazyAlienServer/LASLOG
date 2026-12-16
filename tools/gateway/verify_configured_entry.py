@@ -1,4 +1,4 @@
-"""Capture the complete configured native-cutover matrix and its exact inputs."""
+"""Historical proof capture for the configured native cutover and its exact inputs."""
 import argparse
 import json
 import pathlib

@@ -10,7 +10,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 
 /** Independent login custody is installed only with the BFF. */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(prefix = "laslog.bff", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "laslog.sso", name = "enabled", havingValue = "true")
 public class CustodySessionAdapterConfiguration {
     @Bean
     CustodyAuthorizedClientRepository custodyAuthorizedClientRepository(

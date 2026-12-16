@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Safe aggregate operations data, never a subject list or business permission claim. */
 @RestController
-@ConditionalOnProperty(prefix = "laslog.sso-reconciliation", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "laslog.sso.reconciliation", name = "enabled", havingValue = "true")
 public final class SsoReconciliationStatusController {
     private final SsoReconciliationService service;
     private final SsoAccessObservationService access;

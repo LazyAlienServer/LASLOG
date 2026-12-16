@@ -1,6 +1,7 @@
-"""Historical helper for the legacy loopback HTTP OP and pre-C2 LASLOG only.
+"""Historical helper for an old LASLOG release and its loopback HTTP SSO provider.
 
-Cannot provision C2. Does not modify or start SSO, create identities, or grant business authority.
+Not supported with current LASLOG; cannot provision independent browser sessions.
+Does not modify or start SSO, create identities, or grant business authority.
 """
 import argparse
 import base64
@@ -138,7 +139,7 @@ laslog.sso-reconciliation.max-active=100
 laslog.sso-reconciliation.max-known=1000
 '''
     config.write_text(text, encoding='utf-8')
-    host = f'''# Historical pre-C2 LASLOG only. Do not import into current LASLOG.
+    host = f'''# Historical LASLOG only. Current LASLOG does not support this configuration.
 spring.config.import=file:./build/local-sso-legacy/sso-client.properties
 spring.datasource.url=jdbc:postgresql://127.0.0.1:54330/laslog
 spring.datasource.username=laslog
@@ -165,7 +166,8 @@ def main(java_home):
     FOLDER.mkdir(exist_ok=True)
     credentials = FOLDER / 'sso-client.properties'
     if not credentials.exists():
-        credentials.write_text('# Replace these two values with the privately delivered dedicated FIRST_PARTY client.\n'
+        credentials.write_text('# Historical LASLOG only. Do not import into current LASLOG.\n'
+                               '# Replace these two values with the privately delivered dedicated FIRST_PARTY client.\n'
                                'laslog.bff.client-id=REPLACE_WITH_CLIENT_ID\n'
                                'laslog.bff.client-secret=REPLACE_WITH_CLIENT_SECRET\n', encoding='utf-8')
     secrets_path = FOLDER / 'local-keys.json'
@@ -185,7 +187,7 @@ def main(java_home):
             raise RuntimeError('Local HTTPS certificate generation failed')
     (FOLDER / 'edge.json').write_text(json.dumps(dict(origin='https://127.0.0.1:3443', backend='http://127.0.0.1:8090',
         staticRoot=str(ROOT / 'front-end/.output/public'), pfx=str(pfx), passphrase=keys['tlsPassword']), indent=2) + '\n', encoding='utf-8')
-    config = f'''# Historical pre-C2 LASLOG and loopback HTTP OP only. Not a current BFF configuration.
+    config = f'''# Historical LASLOG and loopback HTTP SSO provider only. Not supported with current LASLOG.
 # The local HTTPS edge is loopback-bound and overwrites forwarding metadata.
 spring.config.import=file:./build/local-sso-legacy/sso-client.properties
 spring.datasource.url=jdbc:postgresql://127.0.0.1:54330/laslog
@@ -246,8 +248,8 @@ laslog.sso-access.enabled=false
         application.write_text(config, encoding='utf-8')
     (FOLDER / 'SSO-CLIENT-REGISTRATION.md').write_text('''# Historical LASLOG local SSO registration
 
-For pre-C2 LASLOG and the legacy loopback HTTP OP only. Do not import these files
-into current LASLOG or treat this registration as a formal stream enrollment.
+For an old LASLOG release and its loopback HTTP SSO provider only. Current LASLOG
+cannot use these files, and this registration does not enroll revocation sync.
 Use the running SSO admin UI at http://127.0.0.1:9000/admin/clients.
 Do not reuse the historical sample8088 client or put secrets in chat/source.
 
@@ -263,8 +265,8 @@ Do not reuse the historical sample8088 client or put secrets in chat/source.
 
 Save the returned client ID/one-time secret only in sso-client.properties beside this file.
 Do not reuse your SSO account password as a client secret.
-Current files initially enable real OIDC only;business entry needs the same registered
-FIRST_PARTY client for service-access,independent suppression DB and host confirmation.
+The historical configuration initially enables OIDC only. For that release, business entry
+requires the registered FIRST_PARTY client, a separate suppression database and host confirmation.
 The self-signed HTTPS certificate is local development only;visit and trust/accept it
 in the testing browser before initiating OIDC. Do not change the SSO hostname mid-flow.
 ''', encoding='utf-8')
@@ -274,14 +276,14 @@ in the testing browser before initiating OIDC. Do not change the SSO hostname mi
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--legacy-op', action='store_true', help='Acknowledge this is a pre-C2 LASLOG and legacy OP setup')
+    parser.add_argument('--legacy-op', action='store_true', help='Acknowledge that this setup is unsupported with current LASLOG')
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--java-home', type=pathlib.Path)
     action.add_argument('--check-client', action='store_true')
     action.add_argument('--enable-business', action='store_true')
     args = parser.parse_args()
     if not args.legacy_op:
-        parser.error('Historical pre-C2 only: use --legacy-op for the legacy loopback OP; use the current deployment guide for C2')
+        parser.error('Historical tool only: --legacy-op is required. For current LASLOG, follow the independent browser sessions deployment guide.')
     if args.enable_business:
         enable_business()
     elif args.check_client:

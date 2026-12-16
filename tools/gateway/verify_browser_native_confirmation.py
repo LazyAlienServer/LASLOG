@@ -1,4 +1,4 @@
-"""Validate and capture the isolated W09-C browser/native confirmation evidence, without secret material."""
+"""Historical proof capture for isolated browser/native confirmation, without secret material."""
 import argparse
 import hashlib
 import json

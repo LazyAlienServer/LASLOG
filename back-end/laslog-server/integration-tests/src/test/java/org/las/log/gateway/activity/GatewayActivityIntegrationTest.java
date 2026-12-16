@@ -77,7 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
             "laslog.gateway.login.maintenance-interval=PT1H",
             "laslog.gateway.login.maintenance-batch=100",
             "laslog.gateway.binding.enabled=true",
-            "laslog.bff.public-origin=https://log.example",
+            "laslog.sso.public-origin=https://log.example",
             "laslog.gateway.binding.active-digest-key-id=fixture",
             "laslog.gateway.binding.digest-keys.fixture=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             "laslog.gateway.binding.minimum-replacement-interval=PT0.001S",

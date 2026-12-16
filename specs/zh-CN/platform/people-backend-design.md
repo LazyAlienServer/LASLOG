@@ -1,6 +1,6 @@
 # 阶段一：人员初始化、人员查询与资料披露的后端技术设计
 
-决策见 [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md)，字段和状态见[领域契约](people-directory-and-handle-contract.md)。浏览器接口均指 LASLOG BFF，方法及消息以 [HTTP 契约](../api/README.md)为准。人员就绪不进入游戏身份绑定、浏览器确认、准入或在线连接处理；独立认证见 [C2 契约](../web-security/independent-browser-session-contract.md)。
+决策见 [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md)，字段和状态见[领域契约](people-directory-and-handle-contract.md)。浏览器接口均指 LASLOG BFF，方法及消息以 [HTTP 契约](../api/README.md)为准。人员就绪不进入游戏身份绑定、浏览器确认、准入或在线连接处理；浏览器登录见[独立浏览器会话契约](../web-security/independent-browser-session-contract.md)。
 
 ## 1. 领域模型：关系、就绪与授予是三个事实
 

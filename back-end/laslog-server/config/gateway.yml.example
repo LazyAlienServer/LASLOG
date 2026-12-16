@@ -1,5 +1,5 @@
-# Explicit opt-in; combine with reviewed BFF/onboarding configuration for human management.
-# Supply an independent random 32-byte base64 digest key; never reuse the SSO client secret.
+# Explicit opt-in; combine with reviewed browser SSO and onboarding configuration for human management.
+# Supply an independent random 32-byte base64 digest key; never reuse an SSO client secret.
 laslog:
   gateway:
     enabled: true

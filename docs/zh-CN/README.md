@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-第一次使用？先[兑换邀请](getting-started/join-laslog.md)。如果你在搭建新站点，还没有管理员，请从[首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复)开始。
+第一次使用已有站点？先[兑换邀请](getting-started/join-laslog.md)，不用安装软件。自己建站时，[已发布的 RC1](../releases/0.1.0-rc.1.md)使用该版本的安装说明；[未发布的本地 RC2 候选](../releases/0.1.0-rc.2.md)使用当前[运行手册](operations/runbook.md)。
 
 ## 成员、访客和玩家
 
@@ -26,11 +26,9 @@
 
 ## 部署与值班
 
-1. [配置后端、身份服务与 HTTPS，排查启动问题](operations/runbook.md)
-2. [配置 C2 正式撤销流并核对浏览器登录期限](operations/independent-browser-sessions.md)
-3. [配置进程外监控和告警](operations/monitoring.md)
-4. [准备独立删除台账、备份与恢复演练](operations/recovery.md)
+- **当前候选的新装或升级：**[运行手册](operations/runbook.md) · [首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复) · [配置参数、默认值与样例](operations/configuration.md) · [独立会话、撤销同步和 RC1 配置迁移](operations/independent-browser-sessions.md)
+- **日常维护：**[监控和告警](operations/monitoring.md) · [删除台账、备份与恢复](operations/recovery.md) · [启动故障排查](operations/runbook.md#排查就绪状态和时钟故障)
 
 ## 开发与接入
 
-[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [配对版本](../releases/0.1.0-rc.1.md)
+[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [当前候选与配对版本](../releases/0.1.0-rc.2.md)

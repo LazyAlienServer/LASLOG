@@ -1,6 +1,6 @@
 # 白名单管理
 
-白名单管理 LAS LOG 账号在一台受管 Minecraft 服务器上的访问资格，不取代 Minecraft 身份绑定或认证。本地业务记录和待执行命令都不是实际入服或断开的证明；自然到期的定时执行见 [W09-I](../minecraft-gateway/natural-expiry-contract.md)。
+白名单管理 LAS LOG 账号在一台受管 Minecraft 服务器上的访问资格，不取代 Minecraft 身份绑定或认证。本地业务记录和待执行命令都不是实际入服或断开的证明；自然到期的定时执行见 [在线权益自然到期](../minecraft-gateway/natural-expiry-contract.md)。
 
 - [业务文字保留](../platform/business-text-retention-contract.md)（[ADR-0032](../adr/0032-retain-ended-business-text-for-two-years.md)）：申请与审核、权益、成员邀请以及封禁与申诉的适用文字，在记录结束且相关待办解决后保留两个日历年。受保护的权益可跨服保留共用的邀请理由。后台清理前，逻辑到期就会隐藏文字并变更当前 ETag；页面区分已到期清除和从未填写。数字修订号、决定、规则与来源引用、操作者、冷却和封禁事实不随文字一起删除。
 - [永久删除与恢复](server-deletion-contract.md)：受控执行只擦除相应服务器根及其依赖数据。现有 PostgreSQL 服务上的独立抑制台账单独恢复，启动时重放，避免旧业务备份复活已删服务器；无关来源和资料保留。
@@ -55,7 +55,7 @@
 用户确认W07-E密码政策（2026-10-15）：directgrant无额外密码要求；行政移除须发起browser/login最近15min SSO密码证据；本人surrender无额外pwd。currentauthority/资格/version/confirm/reason-audit仍按具体操作必须检查。
 
 - 白名单资格默认无限期，也可在授予时设置到期时间。
-- 单条来源一到截止时间即不可用，不依赖后台任务。其他独立有效来源仍可支持游戏连接；最后支持到期后，任务记录终态并为已入服连接排入精确执行者关闭命令，直至接受实际执行／关闭证据才结束待执行状态（[W09-I](../minecraft-gateway/natural-expiry-contract.md)）。自动到期和管理员移除在审计中区分。
+- 单条来源一到截止时间即不可用，不依赖后台任务。其他独立有效来源仍可支持游戏连接；最后支持到期后，任务记录终态并为已入服连接排入精确执行者关闭命令，直至接受实际执行／关闭证据才结束待执行状态（[在线权益自然到期](../minecraft-gateway/natural-expiry-contract.md)）。自动到期和管理员移除在审计中区分。
 - 服务器管理员或平台管理员可不经申请直接授予资格；需选择目标主体、理由和可选到期时间，来源记为 `DIRECT_GRANT`。
 - 若目标已有 `SUBMITTED` 申请，必须审核该申请，不能用直接授予绕过。
 - 给平台访客直接授予必须先有独立有效的 `server.access.qualify`；服务器管理员不能通过白名单操作本身扩大访客范围。

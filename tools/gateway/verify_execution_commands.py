@@ -1,4 +1,4 @@
-"""Capture current W09-F durable commands/native execution evidence without rewriting W09-E history."""
+"""Historical proof capture for durable gateway commands and native execution."""
 import argparse
 import hashlib
 import json

@@ -1,6 +1,6 @@
 # Minecraft 在线人数与观测时长
 
-[English](../../activity-contract.md) · [权限矩阵](../platform/permission-matrix.md) · [人员披露](../platform/people-directory-and-handle-contract.md) · [C2 独立浏览器登录](../web-security/independent-browser-session-contract.md) · [既有游戏连接失联规则](../adr/0037-preserve-established-gameplay-during-laslog-outages.md)
+[English](../../activity-contract.md) · [权限矩阵](../platform/permission-matrix.md) · [人员披露](../platform/people-directory-and-handle-contract.md) · [独立浏览器会话](../web-security/independent-browser-session-contract.md) · [既有游戏连接失联规则](../adr/0037-preserve-established-gameplay-during-laslog-outages.md)
 
 ## 统计口径
 
@@ -20,7 +20,7 @@
 
 ## 浏览器查询、资格和范围
 
-从工作台「常用入口」打开「Minecraft 活动」（`/activity`），不占用主导航。查看者须当前登录、已入站且完成资料初始化。这是 C2 普通业务读取：OP 暂时不可用本身不拒绝仍有效的本地登录；当前入站、初始化、暂停、终态和资源范围仍以 LASLOG 当下判定为准。登录失效、已知限制或安全／授权状态无法判定时，不返回匿名或空统计充当成功。
+从工作台「常用入口」打开「Minecraft 活动」（`/activity`），不占用主导航。查看者须当前登录、已入站且完成资料初始化。这是普通业务读取：OP 暂时不可用本身不拒绝仍有效的本地登录；当前入站、初始化、暂停、终态和资源范围仍以 LASLOG 当下判定为准。登录失效、已知限制或安全／授权状态无法判定时，不返回匿名或空统计充当成功。
 
 仅凭平台管理员继承权限读取归档服时，仍须核验当前 SSO 资格。平台管理员若已有普通本地读取权，不因其头衔而为一般查询额外联网校验。
 
