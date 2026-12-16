@@ -6,13 +6,14 @@ on:
       - '.github/workflows/api-contract.yml'
       - 'tools/api-contract/**'
       - 'front-end/app/utils/**/*.ts'
+      - 'front-end/.node-version'
       - 'specs/api/controller-routes-v71.json'
       - 'specs/api/openapi-v71.json'
       - 'specs/zh-CN/web-security/bff-runtime-contract.md'
       - 'back-end/laslog-server/laslog-core/**'
       - 'back-end/laslog-server/laslog-application/**'
   push:
-    branches-ignore: ['release/**']
+    branches: [develop, 'release/**']
     paths: *contract_paths
   workflow_dispatch:
   workflow_call:
@@ -27,10 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version-file: front-end/.node-version
           package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

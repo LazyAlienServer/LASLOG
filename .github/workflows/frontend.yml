@@ -8,7 +8,7 @@ on:
       - 'front-end/**'
       - '!front-end/**/*.md'
   push:
-    branches-ignore: ['release/**']
+    branches: [develop, 'release/**']
     paths: *frontend_paths
   workflow_dispatch:
   workflow_call:
@@ -16,6 +16,9 @@ on:
       upload-site:
         type: boolean
         default: false
+    outputs:
+      artifact-id:
+        value: ${{ jobs.verify.outputs.artifact-id }}
 
 permissions:
   contents: read
@@ -24,12 +27,15 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     defaults:
       run:
         working-directory: front-end
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -65,9 +71,11 @@ jobs:
           cp "$RUNNER_TEMP/TEST-SUMMARY.txt" "$RUNNER_TEMP/frontend/"
           mv .output/public "$RUNNER_TEMP/frontend/web-dist"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         if: inputs.upload-site
         with:
-          name: laslog-web-${{ github.sha }}
+          name: laslog-web-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/frontend/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
