@@ -93,11 +93,17 @@ jobs:
           python -B deploy/laslog.py verify
           jar_sha=$(sha256sum "backend/laslog-server-$VERSION.jar" | cut -d ' ' -f 1)
           docker build --file deploy/Dockerfile --tag "laslog:$VERSION" --build-arg "JAR_SHA256=$jar_sha" .
-          docker image inspect --format '{{.Id}}' "laslog:$VERSION" > "$candidate/laslog-$VERSION.image-id"
-          docker image save "laslog:$VERSION" | gzip -n > "$candidate/laslog-$VERSION.tar.gz"
+          # The daemon may identify the image by an OCI index, not its configuration.
+          docker image inspect --format '{{.Id}}' "laslog:$VERSION" > "$RUNNER_TEMP/runtime-id"
+          archive="$candidate/laslog-$VERSION.tar.gz"
+          docker image save "laslog:$VERSION" | gzip -n > "$archive"
+          tar -xOzf "$archive" manifest.json | jq -er '
+            select(length == 1) | .[0].Config
+            | capture("^(?:blobs/sha256/(?<blob>[a-f0-9]{64})|(?<legacy>[a-f0-9]{64})\\.json)$")
+            | "sha256:" + (.blob // .legacy)' > "$candidate/laslog-$VERSION.image-id"
           docker image rm "laslog:$VERSION"
-          docker image load --input "$candidate/laslog-$VERSION.tar.gz"
-          test "$(docker image inspect --format '{{.Id}}' "laslog:$VERSION")" = "$(<"$candidate/laslog-$VERSION.image-id")"
+          docker image load --input "$archive"
+          test "$(docker image inspect --format '{{.Id}}' "laslog:$VERSION")" = "$(<"$RUNNER_TEMP/runtime-id")"
           cd "$GITHUB_WORKSPACE"
           python -B tools/ci/package_candidate.py finish "$candidate" "$GITHUB_SHA" "$GITHUB_RUN_ID"
       - name: Scan the exact runtime image for high and critical vulnerabilities
@@ -107,7 +113,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir "$RUNNER_TEMP/image-scan"
-          bash tools/ci/scan_runtime_image.sh "$RUNNER_TEMP/candidate/laslog-$VERSION.image-id" \
+          bash tools/ci/scan_runtime_image.sh "$RUNNER_TEMP/runtime-id" \
             "$RUNNER_TEMP/image-scan"
       - name: Save the scan report on pass, findings or scanner failure
         if: ${{ !cancelled() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
