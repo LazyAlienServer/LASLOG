@@ -5,7 +5,7 @@ import java.time.Duration;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-@ConfigurationProperties("laslog.bff")
+@ConfigurationProperties("laslog.sso")
 public record BffProperties(
         boolean enabled,
         URI publicOrigin,

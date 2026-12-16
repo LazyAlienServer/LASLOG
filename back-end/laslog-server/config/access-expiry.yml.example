@@ -1,7 +1,7 @@
-# Optional overrides for the existing opt-in BFF/onboarding expiry workers.
-# Set both owners explicitly when online expiry latency must be independent of
-# unrelated BFF maintenance. No production timing/throughput SLA is supplied.
-# If omitted,each owner uses the configured BFF worker interval and capped batch.
+# Optional overrides for entitlement and visitor expiry workers.
+# Set both explicitly to keep online expiry independent of browser SSO maintenance.
+# Otherwise each uses laslog.sso.worker-interval and the capped laslog.sso.worker-batch.
+# No production timing or throughput SLA is supplied.
 laslog:
   access-expiry:
     entitlement:

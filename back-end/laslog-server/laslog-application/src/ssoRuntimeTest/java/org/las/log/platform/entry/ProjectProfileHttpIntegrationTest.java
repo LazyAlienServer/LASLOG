@@ -1,6 +1,7 @@
 package org.las.log.platform.entry;
 
 import static org.assertj.core.api.Assertions.*;
+
 import jakarta.servlet.http.*;
 import java.net.*;
 import java.net.http.*;
@@ -36,222 +37,923 @@ import org.testcontainers.junit.jupiter.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Actual socket HTTP/PG/BFF custody. Synthetic identities only; no browser/static/real SSO claim. */
-@SpringBootTest(classes={LasLogApplication.class,ProjectProfileHttpIntegrationTest.Fixture.class,IndependentBrowserFixture.Configuration.class},webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(locations="classpath:/human-browser.properties")
+/**
+ * Actual socket HTTP/PG/BFF custody. Synthetic identities only; no browser/static/real SSO claim.
+ */
+@SpringBootTest(
+        classes = {
+            LasLogApplication.class,
+            ProjectProfileHttpIntegrationTest.Fixture.class,
+            IndependentBrowserFixture.Configuration.class
+        },
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(locations = "classpath:/human-browser.properties")
 @Testcontainers
 class ProjectProfileHttpIntegrationTest {
-    static final String ISSUER="https://auth.example",ORIGIN="https://profile-http.invalid";
-    static final String KEY=randomKey();
-    @Container @ServiceConnection static final PostgreSQLContainer<?> PG=new PostgreSQLContainer<>("postgres:18.4-alpine");
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry properties){
-        IndependentLedgerFixture.configure(PG,properties);
-        properties.add("laslog.bff.public-origin",()->ORIGIN);
-        properties.add("laslog.gateway.login.profile-base-uri",()->"https://profile.invalid/");
+    static final String ISSUER = "https://auth.example", ORIGIN = "https://profile-http.invalid";
+    static final String KEY = randomKey();
+
+    @Container @ServiceConnection
+    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:18.4-alpine");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry properties) {
+        IndependentLedgerFixture.configure(PG, properties);
+        properties.add("laslog.sso.public-origin", () -> ORIGIN);
+        properties.add("laslog.gateway.login.profile-base-uri", () -> "https://profile.invalid/");
     }
-    static String randomKey(){byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
+
+    static String randomKey() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     @LocalServerPort int port;
-    @TestConfiguration(proxyBeanMethods=false) @Import(Identities.class)
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @Import(Identities.class)
     static class Fixture {
-        @Bean SsoAccessProperties profileQueryPolicy(){return new SsoAccessProperties(true,ISSUER,URI.create(ISSUER),"profile-http-fixture","fixture-secret",Duration.ofSeconds(2));}
-        @Bean SsoAccessObservationService profileAccess(JdbcSsoAccessObservationRepository repository,TimeAuthority time){
-            var state=new SsoAccessState("human-browser",SsoAccessState.Decision.ALLOWED,SsoAccessState.Reason.ACTIVE,1,time.instant());
-            return new SsoAccessObservationService(subject->state,repository,ISSUER,time,null);
+        @Bean
+        SsoAccessProperties profileQueryPolicy() {
+            return new SsoAccessProperties(
+                    true,
+                    ISSUER,
+                    URI.create(ISSUER),
+                    "profile-http-fixture",
+                    "fixture-secret",
+                    Duration.ofSeconds(2));
         }
-        @Bean @Order(-200) SecurityFilterChain profileIdentityChain(HttpSecurity http)throws Exception {
-            return http.securityMatcher("/__fixture/profile-http/**").securityContext(context->context.securityContextRepository(new HttpSessionSecurityContextRepository()))
-                    .csrf(csrf->csrf.disable()).authorizeHttpRequests(auth->auth.anyRequest().permitAll()).build();
+
+        @Bean
+        SsoAccessObservationService profileAccess(
+                JdbcSsoAccessObservationRepository repository, TimeAuthority time) {
+            var state =
+                    new SsoAccessState(
+                            "human-browser",
+                            SsoAccessState.Decision.ALLOWED,
+                            SsoAccessState.Reason.ACTIVE,
+                            1,
+                            time.instant());
+            return new SsoAccessObservationService(
+                    subject -> state, repository, ISSUER, time, null);
+        }
+
+        @Bean
+        @Order(-200)
+        SecurityFilterChain profileIdentityChain(HttpSecurity http) throws Exception {
+            return http.securityMatcher("/__fixture/profile-http/**")
+                    .securityContext(
+                            context ->
+                                    context.securityContextRepository(
+                                            new HttpSessionSecurityContextRepository()))
+                    .csrf(csrf -> csrf.disable())
+                    .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                    .build();
         }
     }
+
     @RestController
     static final class Identities {
-        final Map<String,UUID> principals=Map.of("owner",UUID.randomUUID(),"delegate",UUID.randomUUID(),"visitor",UUID.randomUUID(),"platform",UUID.randomUUID(),"wire",UUID.randomUUID());
-        final Map<String,UUID> subjects=Map.of("owner",UUID.randomUUID(),"delegate",UUID.randomUUID(),"visitor",UUID.randomUUID(),"platform",UUID.randomUUID(),"wire",UUID.randomUUID());
-        @Autowired EntryMapper entry;@Autowired JdbcClient jdbc;@Autowired PlatformTransactionManager transactions;@Autowired TimeAuthority time;
+        final Map<String, UUID> principals =
+                Map.of(
+                        "owner",
+                        UUID.randomUUID(),
+                        "delegate",
+                        UUID.randomUUID(),
+                        "visitor",
+                        UUID.randomUUID(),
+                        "platform",
+                        UUID.randomUUID(),
+                        "wire",
+                        UUID.randomUUID());
+        final Map<String, UUID> subjects =
+                Map.of(
+                        "owner",
+                        UUID.randomUUID(),
+                        "delegate",
+                        UUID.randomUUID(),
+                        "visitor",
+                        UUID.randomUUID(),
+                        "platform",
+                        UUID.randomUUID(),
+                        "wire",
+                        UUID.randomUUID());
+        @Autowired EntryMapper entry;
+        @Autowired JdbcClient jdbc;
+        @Autowired PlatformTransactionManager transactions;
+        @Autowired TimeAuthority time;
         @Autowired IndependentBrowserFixture browser;
         private boolean seeded;
-        synchronized void seed(){if(seeded)return;new TransactionTemplate(transactions).executeWithoutResult(status->{
-            if(!entry.exclusiveGate())throw new IllegalStateException("Fixture gate absent");
-            Instant now=time.instant();
-            for(String actor:principals.keySet()){
-                UUID principal=principals.get(actor);entry.ensurePrincipal(new EntryMapper.Principal(principal,ISSUER,subjects.get(actor),false));
-                required(entry.insertProfile(principal,now,!actor.equals("visitor")));org.las.log.test.PeopleFixtures.ready(jdbc,principal);
-                if(actor.equals("platform"))required(jdbc.sql("INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:id,true,:at)").param("id",principal).param("at",now.atOffset(ZoneOffset.UTC)).update());
-            }
-            required(jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true WHERE singleton").update());
-        });seeded=true;}
-        static void required(int count){if(count!=1)throw new IllegalStateException("Required identity fixture row absent");}
-        @PostMapping("/__fixture/profile-http/login/{actor}") ResponseEntity<?> login(@PathVariable String actor,HttpServletRequest request,HttpServletResponse response)throws Exception {
-            if(!"127.0.0.1".equals(request.getRemoteAddr()) || !Collections.list(request.getHeaders("X-Profile-Fixture")).equals(List.of(KEY)) || !ORIGIN.equals(request.getHeader("Origin")) || !subjects.containsKey(actor))return ResponseEntity.status(403).build();
-            browser.login(request,response,subjects.get(actor),"Profile fixture "+actor);
-            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(Map.of("current",true,"principalId",principals.get(actor)));
+
+        synchronized void seed() {
+            if (seeded) return;
+            new TransactionTemplate(transactions)
+                    .executeWithoutResult(
+                            status -> {
+                                if (!entry.exclusiveGate())
+                                    throw new IllegalStateException("Fixture gate absent");
+                                Instant now = time.instant();
+                                for (String actor : principals.keySet()) {
+                                    UUID principal = principals.get(actor);
+                                    entry.ensurePrincipal(
+                                            new EntryMapper.Principal(
+                                                    principal, ISSUER, subjects.get(actor), false));
+                                    required(
+                                            entry.insertProfile(
+                                                    principal, now, !actor.equals("visitor")));
+                                    org.las.log.test.PeopleFixtures.ready(jdbc, principal);
+                                    if (actor.equals("platform"))
+                                        required(
+                                                jdbc.sql(
+                                                                "INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:id,true,:at)")
+                                                        .param("id", principal)
+                                                        .param("at", now.atOffset(ZoneOffset.UTC))
+                                                        .update());
+                                }
+                                required(
+                                        jdbc.sql(
+                                                        "UPDATE laslog.platform_authority_gate SET initialized=true WHERE singleton")
+                                                .update());
+                            });
+            seeded = true;
+        }
+
+        static void required(int count) {
+            if (count != 1) throw new IllegalStateException("Required identity fixture row absent");
+        }
+
+        @PostMapping("/__fixture/profile-http/login/{actor}")
+        ResponseEntity<?> login(
+                @PathVariable String actor,
+                HttpServletRequest request,
+                HttpServletResponse response)
+                throws Exception {
+            if (!"127.0.0.1".equals(request.getRemoteAddr())
+                    || !Collections.list(request.getHeaders("X-Profile-Fixture"))
+                            .equals(List.of(KEY))
+                    || !ORIGIN.equals(request.getHeader("Origin"))
+                    || !subjects.containsKey(actor)) return ResponseEntity.status(403).build();
+            browser.login(request, response, subjects.get(actor), "Profile fixture " + actor);
+            return ResponseEntity.ok()
+                    .cacheControl(org.springframework.http.CacheControl.noStore())
+                    .body(Map.of("current", true, "principalId", principals.get(actor)));
         }
     }
+
     @Autowired Identities identities;
     @Autowired GatewayCredentials gatewayCredentials;
     @Autowired GatewayMapper gateways;
     @Autowired TimeAuthority time;
-    final JsonMapper json=JsonMapper.builder().build();
-    record Login(HttpClient client,String cookie) { }
-    record Reply(int status,JsonNode root,String etag) {JsonNode data(){return root.path("data");}}
-    HttpRequest.Builder request(String path){return HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+path)).timeout(Duration.ofSeconds(20)).header("X-Forwarded-Proto","https").header("X-Forwarded-Host","profile-http.invalid").header("X-Forwarded-Port","443");}
-    Login login(String actor)throws Exception {
-        var client=HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
-        var response=client.send(request("/__fixture/profile-http/login/"+actor).header("Origin",ORIGIN).header("X-Profile-Fixture",KEY).POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isEqualTo(200);
-        String cookie=response.headers().allValues("Set-Cookie").stream().filter(value->value.startsWith("__Host-laslog_session=")).map(value->value.substring(0,value.indexOf(';'))).findFirst().orElseThrow();
-        assertThat(response.headers().allValues("Set-Cookie")).anySatisfy(value->{assertThat(value).contains("Secure","HttpOnly","SameSite=Lax");});
-        return new Login(client,cookie);
-    }
-    Reply get(Login login,String path)throws Exception {return send(login,"GET",path,null,null,null);}
-    Reply send(Login login,String method,String path,Map<String,Object> body,String key,String match)throws Exception {
-        var builder=request(path).header("Cookie",login.cookie());
-        if(key!=null)builder.header("Idempotency-Key",key);if(match!=null)builder.header("If-Match",match);
-        if(body==null)builder.GET();else {
-            var proof=get(login,"/api/auth/csrf");assertThat(proof.status()).isEqualTo(200);assertThat(proof.root().path("headerName").stringValue()).isEqualTo("X-CSRF-TOKEN");
-            builder.header("Origin",ORIGIN).header("X-CSRF-TOKEN",proof.root().path("token").stringValue()).header("Content-Type","application/json").method(method,HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
-        }
-        var response=login.client().send(builder.build(),HttpResponse.BodyHandlers.ofString());
-        return new Reply(response.statusCode(),json.readTree(response.body()),response.headers().firstValue("ETag").orElse(null));
-    }
-    Reply raw(Login login,String method,String path,String content,String csrf,String origin,String match)throws Exception {
-        var builder=request(path).header("Cookie",login.cookie()).header("Content-Type","application/json").header("Idempotency-Key",key());
-        if(csrf!=null)builder.header("X-CSRF-TOKEN",csrf);if(origin!=null)builder.header("Origin",origin);if(match!=null)builder.header("If-Match",match);
-        var response=login.client().send(builder.method(method,HttpRequest.BodyPublishers.ofString(content)).build(),HttpResponse.BodyHandlers.ofString());
-        return new Reply(response.statusCode(),json.readTree(response.body()),response.headers().firstValue("ETag").orElse(null));
-    }
-    JsonNode explain(Login actor,String capability,String resourceType,String resourceId)throws Exception {return ok(send(actor,"POST","/api/v1/me/authorization/explain",body("capability",capability,"resourceType",resourceType,"resourceId",resourceId),null,null));}
-    Map<String,Object> body(Object... pairs){var body=new LinkedHashMap<String,Object>();for(int index=0;index<pairs.length;index+=2)body.put((String)pairs[index],pairs[index+1]);return body;}
-    String key(){return UUID.randomUUID().toString();}
-    JsonNode ok(Reply reply){assertThat(reply.status()).isEqualTo(200);return reply.data();}
-    void fields(JsonNode node,String... fields){var actual=new HashSet<String>();node.propertyNames().forEach(actual::add);assertThat(actual).containsExactlyInAnyOrder(fields);}
-    void receipt(JsonNode node,String action,String project){fields(node,"operationId","projectId","action","targetId","outcome","acceptedAt","repeated","notificationStatus");assertThat(node.path("action").stringValue()).isEqualTo(action);assertThat(node.path("projectId").stringValue()).isEqualTo(project);assertThat(node.path("targetId").stringValue()).isEqualTo(project);assertThat(node.path("outcome").stringValue()).isEqualTo("SUCCEEDED");assertThat(node.path("notificationStatus").stringValue()).isEqualTo("INTENT_RECORDED");}
-    Map<String,Object> guarded(Login actor,String base)throws Exception {var governance=ok(get(actor,base+"/governance"));return body("managementVersion",governance.path("managementVersion").stringValue(),"ownerSetVersion",governance.path("ownerSetVersion").stringValue(),"confirmed",true);}
-    Map<String,Object> profile(Login actor,String base,String name,String summary)throws Exception {var command=guarded(actor,base);command.put("name",name);command.put("summary",summary);return command;}
-    void current(Login actor,String base,String name,String summary)throws Exception {var result=get(actor,base);var data=ok(result);fields(data,"projectId","name","summary","revision");assertThat(data.path("name").stringValue()).isEqualTo(name);if(summary==null)assertThat(data.path("summary").isNull()).isTrue();else assertThat(data.path("summary").stringValue()).isEqualTo(summary);assertThat(result.etag()).isEqualTo("\"v"+data.path("revision").stringValue()+"\"");assertThat(result.root().has("requestId")).isFalse();}
+    final JsonMapper json = JsonMapper.builder().build();
 
-    @Test void gatewayLongPollCompletesOnTheFullRuntimeWithContentFilters() throws Exception {
-        var id=UUID.randomUUID();
-        var secret=gatewayCredentials.issue(id);
-        var now=time.instant();
-        gateways.insert(new GatewayMapper.Row(id,"Full runtime poll fixture","ACTIVE",0,1,
-                secret.keyId(),secret.digest(),now,now,null));
-        var path="/api/v1/gateway/execution-commands?waitMillis=500&limit=1";
-        try(var client=HttpClient.newHttpClient()) {
-            var response=client.send(request(path).header("Authorization","Bearer "+secret.token()).GET().build(),HttpResponse.BodyHandlers.ofString());
+    record Login(HttpClient client, String cookie) {}
+
+    record Reply(int status, JsonNode root, String etag) {
+        JsonNode data() {
+            return root.path("data");
+        }
+    }
+
+    HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(20))
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "profile-http.invalid")
+                .header("X-Forwarded-Port", "443");
+    }
+
+    Login login(String actor) throws Exception {
+        var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        var response =
+                client.send(
+                        request("/__fixture/profile-http/login/" + actor)
+                                .header("Origin", ORIGIN)
+                                .header("X-Profile-Fixture", KEY)
+                                .POST(HttpRequest.BodyPublishers.noBody())
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        String cookie =
+                response.headers().allValues("Set-Cookie").stream()
+                        .filter(value -> value.startsWith("__Host-laslog_session="))
+                        .map(value -> value.substring(0, value.indexOf(';')))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(response.headers().allValues("Set-Cookie"))
+                .anySatisfy(
+                        value -> {
+                            assertThat(value).contains("Secure", "HttpOnly", "SameSite=Lax");
+                        });
+        return new Login(client, cookie);
+    }
+
+    Reply get(Login login, String path) throws Exception {
+        return send(login, "GET", path, null, null, null);
+    }
+
+    Reply send(
+            Login login,
+            String method,
+            String path,
+            Map<String, Object> body,
+            String key,
+            String match)
+            throws Exception {
+        var builder = request(path).header("Cookie", login.cookie());
+        if (key != null) builder.header("Idempotency-Key", key);
+        if (match != null) builder.header("If-Match", match);
+        if (body == null) builder.GET();
+        else {
+            var proof = get(login, "/api/auth/csrf");
+            assertThat(proof.status()).isEqualTo(200);
+            assertThat(proof.root().path("headerName").stringValue()).isEqualTo("X-CSRF-TOKEN");
+            builder.header("Origin", ORIGIN)
+                    .header("X-CSRF-TOKEN", proof.root().path("token").stringValue())
+                    .header("Content-Type", "application/json")
+                    .method(
+                            method,
+                            HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        }
+        var response = login.client().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        return new Reply(
+                response.statusCode(),
+                json.readTree(response.body()),
+                response.headers().firstValue("ETag").orElse(null));
+    }
+
+    Reply raw(
+            Login login,
+            String method,
+            String path,
+            String content,
+            String csrf,
+            String origin,
+            String match)
+            throws Exception {
+        var builder =
+                request(path)
+                        .header("Cookie", login.cookie())
+                        .header("Content-Type", "application/json")
+                        .header("Idempotency-Key", key());
+        if (csrf != null) builder.header("X-CSRF-TOKEN", csrf);
+        if (origin != null) builder.header("Origin", origin);
+        if (match != null) builder.header("If-Match", match);
+        var response =
+                login.client()
+                        .send(
+                                builder.method(method, HttpRequest.BodyPublishers.ofString(content))
+                                        .build(),
+                                HttpResponse.BodyHandlers.ofString());
+        return new Reply(
+                response.statusCode(),
+                json.readTree(response.body()),
+                response.headers().firstValue("ETag").orElse(null));
+    }
+
+    JsonNode explain(Login actor, String capability, String resourceType, String resourceId)
+            throws Exception {
+        return ok(
+                send(
+                        actor,
+                        "POST",
+                        "/api/v1/me/authorization/explain",
+                        body(
+                                "capability",
+                                capability,
+                                "resourceType",
+                                resourceType,
+                                "resourceId",
+                                resourceId),
+                        null,
+                        null));
+    }
+
+    Map<String, Object> body(Object... pairs) {
+        var body = new LinkedHashMap<String, Object>();
+        for (int index = 0; index < pairs.length; index += 2)
+            body.put((String) pairs[index], pairs[index + 1]);
+        return body;
+    }
+
+    String key() {
+        return UUID.randomUUID().toString();
+    }
+
+    JsonNode ok(Reply reply) {
+        assertThat(reply.status()).isEqualTo(200);
+        return reply.data();
+    }
+
+    void fields(JsonNode node, String... fields) {
+        var actual = new HashSet<String>();
+        node.propertyNames().forEach(actual::add);
+        assertThat(actual).containsExactlyInAnyOrder(fields);
+    }
+
+    void receipt(JsonNode node, String action, String project) {
+        fields(
+                node,
+                "operationId",
+                "projectId",
+                "action",
+                "targetId",
+                "outcome",
+                "acceptedAt",
+                "repeated",
+                "notificationStatus");
+        assertThat(node.path("action").stringValue()).isEqualTo(action);
+        assertThat(node.path("projectId").stringValue()).isEqualTo(project);
+        assertThat(node.path("targetId").stringValue()).isEqualTo(project);
+        assertThat(node.path("outcome").stringValue()).isEqualTo("SUCCEEDED");
+        assertThat(node.path("notificationStatus").stringValue()).isEqualTo("INTENT_RECORDED");
+    }
+
+    Map<String, Object> guarded(Login actor, String base) throws Exception {
+        var governance = ok(get(actor, base + "/governance"));
+        return body(
+                "managementVersion",
+                governance.path("managementVersion").stringValue(),
+                "ownerSetVersion",
+                governance.path("ownerSetVersion").stringValue(),
+                "confirmed",
+                true);
+    }
+
+    Map<String, Object> profile(Login actor, String base, String name, String summary)
+            throws Exception {
+        var command = guarded(actor, base);
+        command.put("name", name);
+        command.put("summary", summary);
+        return command;
+    }
+
+    void current(Login actor, String base, String name, String summary) throws Exception {
+        var result = get(actor, base);
+        var data = ok(result);
+        fields(data, "projectId", "name", "summary", "revision");
+        assertThat(data.path("name").stringValue()).isEqualTo(name);
+        if (summary == null) assertThat(data.path("summary").isNull()).isTrue();
+        else assertThat(data.path("summary").stringValue()).isEqualTo(summary);
+        assertThat(result.etag()).isEqualTo("\"v" + data.path("revision").stringValue() + "\"");
+        assertThat(result.root().has("requestId")).isFalse();
+    }
+
+    @Test
+    void gatewayLongPollCompletesOnTheFullRuntimeWithContentFilters() throws Exception {
+        var id = UUID.randomUUID();
+        var secret = gatewayCredentials.issue(id);
+        var now = time.instant();
+        gateways.insert(
+                new GatewayMapper.Row(
+                        id,
+                        "Full runtime poll fixture",
+                        "ACTIVE",
+                        0,
+                        1,
+                        secret.keyId(),
+                        secret.digest(),
+                        now,
+                        now,
+                        null));
+        var path = "/api/v1/gateway/execution-commands?waitMillis=500&limit=1";
+        try (var client = HttpClient.newHttpClient()) {
+            var response =
+                    client.send(
+                            request(path)
+                                    .header("Authorization", "Bearer " + secret.token())
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
-            assertThat(json.readTree(response.body()).path("data").path("commands").toString()).isEqualTo("[]");
-            var anonymous=client.send(request(path).GET().build(),HttpResponse.BodyHandlers.discarding());
+            assertThat(json.readTree(response.body()).path("data").path("commands").toString())
+                    .isEqualTo("[]");
+            var anonymous =
+                    client.send(
+                            request(path).GET().build(), HttpResponse.BodyHandlers.discarding());
             assertThat(anonymous.statusCode()).isEqualTo(401);
         }
     }
 
-    @Test void actualSocketCreateProfileDelegationAndPlatformHistoryUseCurrentAuthorityAndOriginalKeys()throws Exception {
-        identities.seed();var owner=login("owner");var delegate=login("delegate");var visitor=login("visitor");var platform=login("platform");
-        assertThat(ok(get(owner,"/api/v1/projects?relationship=MINE&limit=100")).path("items").size()).isZero();
-        var forbidden=send(visitor,"POST","/api/v1/projects",body("name","Visitor cannot create","summary",null,"confirmed",true),key(),null);
-        assertThat(forbidden.status()).isEqualTo(403);assertThat(forbidden.root().path("error").path("code").stringValue()).isEqualTo("ACCESS_DENIED");
-        String name="星河🙂 <script> \"引号\"",summary="第一行🙂\n<script>not executable</script>";
-        var create=body("name","　"+name+"　","summary","　第一行🙂\r\n<script>not executable</script>　","confirmed",true);String originalKey=key();
-        // Discard the actual successful entity; recover only through the public original-key receipt route.
-        assertThat(send(owner,"POST","/api/v1/projects",create,originalKey,null).status()).isEqualTo(200);
-        var recovered=ok(send(owner,"GET","/api/v1/me/project-operations/by-key",null,originalKey,null));String project=recovered.path("projectId").stringValue(),base="/api/v1/projects/"+project;
-        receipt(recovered,"PROJECT_CREATED",project);assertThat(recovered.path("repeated").booleanValue()).isTrue();
-        var replay=ok(send(owner,"POST","/api/v1/projects",create,originalKey,null));assertThat(replay.path("operationId").stringValue()).isEqualTo(recovered.path("operationId").stringValue());
-        var conflict=body("name","Changed same-key command","summary",null,"confirmed",true);assertThat(send(owner,"POST","/api/v1/projects",conflict,originalKey,null).status()).isEqualTo(409);
-        current(owner,base,name,summary);assertThat(get(visitor,base).status()).isEqualTo(404);
-        var members=ok(get(owner,base+"/members?limit=100"));assertThat(members.path("items").size()).isEqualTo(1);assertThat(members.path("items").get(0).path("principalId").stringValue()).isEqualTo(identities.principals.get("owner").toString());
-        var owners=ok(get(owner,base+"/owners?limit=100"));assertThat(owners.path("items").size()).isEqualTo(1);assertThat(owners.path("items").get(0).path("source").stringValue()).isEqualTo("INITIAL_OWNER");
-        assertThat(ok(get(owner,base+"/administrator-assignments?limit=100")).path("items").size()).isZero();
-        var listed=ok(get(owner,"/api/v1/projects?relationship=MINE&limit=100")).path("items");assertThat(listed.size()).isEqualTo(1);assertThat(listed.get(0).path("name").stringValue()).isEqualTo(name);assertThat(listed.get(0).path("summary").stringValue()).isEqualTo(summary);
-        var checked=get(owner,base);var edit=profile(owner,base,"🙂".repeat(64),"界".repeat(500));
-        assertThat(send(owner,"PUT",base+"/profile",edit,key(),null).status()).isEqualTo(428);
-        assertThat(send(owner,"PUT",base+"/profile",edit,key(),"\"v999999\"").status()).isEqualTo(412);
-        String editKey=key();receipt(ok(send(owner,"PUT",base+"/profile",edit,editKey,checked.etag())),"PROJECT_PROFILE_CHANGED",project);
-        current(owner,base,"🙂".repeat(64),"界".repeat(500));
+    @Test
+    void actualSocketCreateProfileDelegationAndPlatformHistoryUseCurrentAuthorityAndOriginalKeys()
+            throws Exception {
+        identities.seed();
+        var owner = login("owner");
+        var delegate = login("delegate");
+        var visitor = login("visitor");
+        var platform = login("platform");
+        assertThat(
+                        ok(get(owner, "/api/v1/projects?relationship=MINE&limit=100"))
+                                .path("items")
+                                .size())
+                .isZero();
+        var forbidden =
+                send(
+                        visitor,
+                        "POST",
+                        "/api/v1/projects",
+                        body("name", "Visitor cannot create", "summary", null, "confirmed", true),
+                        key(),
+                        null);
+        assertThat(forbidden.status()).isEqualTo(403);
+        assertThat(forbidden.root().path("error").path("code").stringValue())
+                .isEqualTo("ACCESS_DENIED");
+        String name = "星河🙂 <script> \"引号\"", summary = "第一行🙂\n<script>not executable</script>";
+        var create =
+                body(
+                        "name",
+                        "　" + name + "　",
+                        "summary",
+                        "　第一行🙂\r\n<script>not executable</script>　",
+                        "confirmed",
+                        true);
+        String originalKey = key();
+        // Discard the actual successful entity; recover only through the public original-key
+        // receipt route.
+        assertThat(send(owner, "POST", "/api/v1/projects", create, originalKey, null).status())
+                .isEqualTo(200);
+        var recovered =
+                ok(
+                        send(
+                                owner,
+                                "GET",
+                                "/api/v1/me/project-operations/by-key",
+                                null,
+                                originalKey,
+                                null));
+        String project = recovered.path("projectId").stringValue(),
+                base = "/api/v1/projects/" + project;
+        receipt(recovered, "PROJECT_CREATED", project);
+        assertThat(recovered.path("repeated").booleanValue()).isTrue();
+        var replay = ok(send(owner, "POST", "/api/v1/projects", create, originalKey, null));
+        assertThat(replay.path("operationId").stringValue())
+                .isEqualTo(recovered.path("operationId").stringValue());
+        var conflict = body("name", "Changed same-key command", "summary", null, "confirmed", true);
+        assertThat(send(owner, "POST", "/api/v1/projects", conflict, originalKey, null).status())
+                .isEqualTo(409);
+        current(owner, base, name, summary);
+        assertThat(get(visitor, base).status()).isEqualTo(404);
+        var members = ok(get(owner, base + "/members?limit=100"));
+        assertThat(members.path("items").size()).isEqualTo(1);
+        assertThat(members.path("items").get(0).path("principalId").stringValue())
+                .isEqualTo(identities.principals.get("owner").toString());
+        var owners = ok(get(owner, base + "/owners?limit=100"));
+        assertThat(owners.path("items").size()).isEqualTo(1);
+        assertThat(owners.path("items").get(0).path("source").stringValue())
+                .isEqualTo("INITIAL_OWNER");
+        assertThat(
+                        ok(get(owner, base + "/administrator-assignments?limit=100"))
+                                .path("items")
+                                .size())
+                .isZero();
+        var listed = ok(get(owner, "/api/v1/projects?relationship=MINE&limit=100")).path("items");
+        assertThat(listed.size()).isEqualTo(1);
+        assertThat(listed.get(0).path("name").stringValue()).isEqualTo(name);
+        assertThat(listed.get(0).path("summary").stringValue()).isEqualTo(summary);
+        var checked = get(owner, base);
+        var edit = profile(owner, base, "🙂".repeat(64), "界".repeat(500));
+        assertThat(send(owner, "PUT", base + "/profile", edit, key(), null).status())
+                .isEqualTo(428);
+        assertThat(send(owner, "PUT", base + "/profile", edit, key(), "\"v999999\"").status())
+                .isEqualTo(412);
+        String editKey = key();
+        receipt(
+                ok(send(owner, "PUT", base + "/profile", edit, editKey, checked.etag())),
+                "PROJECT_PROFILE_CHANGED",
+                project);
+        current(owner, base, "🙂".repeat(64), "界".repeat(500));
         // Exact replay precedes newer project/version checks and never runs a second write.
-        assertThat(ok(send(owner,"PUT",base+"/profile",edit,editKey,checked.etag())).path("repeated").booleanValue()).isTrue();
-        assertThat(send(owner,"PUT",base+"/profile",edit,key(),checked.etag()).status()).isEqualTo(412);
-        var tooLong=profile(owner,base,"🙂".repeat(65),null);assertThat(send(owner,"PUT",base+"/profile",tooLong,key(),get(owner,base).etag()).status()).isEqualTo(400);
-        var summaryLong=profile(owner,base,"Summary overflow","界".repeat(501));assertThat(send(owner,"PUT",base+"/profile",summaryLong,key(),get(owner,base).etag()).status()).isEqualTo(400);
-        var clear=profile(owner,base,"Optional summary cleared","　\r\n　");assertThat(send(owner,"PUT",base+"/profile",clear,key(),get(owner,base).etag()).status()).isEqualTo(200);current(owner,base,"Optional summary cleared",null);
-        var unexpected=body("name","Not approved","summary",null,"confirmed",true,"url","https://invalid.example");assertThat(send(owner,"POST","/api/v1/projects",unexpected,key(),null).status()).isEqualTo(400);
-        var invitationGuard=guarded(owner,base);var invitation=body("expectedManagementVersion",invitationGuard.get("managementVersion"),"expectedOwnerSetVersion",invitationGuard.get("ownerSetVersion"),"principalId",identities.principals.get("delegate").toString(),"confirmed",true);
-        String invited=ok(send(owner,"POST",base+"/member-invitations",invitation,key(),get(owner,base+"/governance").etag())).path("targetId").stringValue();
-        var inspected=ok(get(delegate,"/api/v1/me/project-invitations/"+invited));
-        assertThat(send(delegate,"POST","/api/v1/me/project-invitations/"+invited+"/response",body("response","ACCEPT","expectedInvitationVersion",inspected.path("revision").stringValue(),"confirmed",true),key(),null).status()).isEqualTo(200);
-        assertThat(ok(get(delegate,base+"/authority")).path("profileUpdate").booleanValue()).isFalse();
-        assertThat(send(delegate,"PUT",base+"/profile",profile(owner,base,"Ordinary member denied",null),key(),get(owner,base).etag()).status()).isEqualTo(404);
-        var configuration=guarded(owner,base);configuration.put("capabilities",List.of("project.profile.update"));
-        assertThat(send(owner,"PUT",base+"/administrator-role",configuration,key(),get(owner,base+"/administrator-role").etag()).status()).isEqualTo(200);
-        var appointment=guarded(owner,base);appointment.put("principalId",identities.principals.get("delegate").toString());appointment.put("expiresAt",null);
-        String assignment=ok(send(owner,"POST",base+"/administrator-assignments",appointment,key(),get(owner,base+"/governance").etag())).path("targetId").stringValue();
-        assertThat(ok(get(delegate,base+"/authority")).path("profileUpdate").booleanValue()).isTrue();
-        var delegatedExplanation=explain(delegate,"project.profile.update","PROJECT",project);
-        assertThat(delegatedExplanation.path("decision").stringValue()).isEqualTo("CANDIDATE");assertThat(delegatedExplanation.path("evaluatedPath").stringValue()).isEqualTo("PROJECT_ADMIN");
-        assertThat(delegatedExplanation.path("sources").size()).isEqualTo(1);assertThat(delegatedExplanation.path("sources").get(0).stringValue()).isEqualTo("SCOPED_ASSIGNMENT");
-        assertThat(explain(delegate,"project.profile.update","PROJECT",UUID.randomUUID().toString()).path("decision").stringValue()).isEqualTo("DENIED");
-        var delegatedEdit=profile(owner,base,"Delegated 中文🙂 <script>","Literal <b>not markup</b>");
-        receipt(ok(send(delegate,"PUT",base+"/profile",delegatedEdit,key(),get(delegate,base).etag())),"PROJECT_PROFILE_CHANGED",project);
-        current(delegate,base,"Delegated 中文🙂 <script>","Literal <b>not markup</b>");
-        String historyPath=base+"/history?resourceType=PROFILE&resourceId="+project+"&limit=100";
-        var history=ok(get(delegate,historyPath));boolean delegatedEvent=false;
-        for(var event:history.path("items"))if(event.path("actor").path("principalId").stringValue().equals(identities.principals.get("delegate").toString())){delegatedEvent=true;assertThat(event.path("action").stringValue()).isEqualTo("PROJECT_PROFILE_CHANGED");}
-        assertThat(delegatedEvent).isTrue();assertThat(json.writeValueAsString(history)).doesNotContain("Delegated 中文🙂 <script>","Literal <b>not markup</b>");assertThat(get(delegate,base+"/audit").status()).isEqualTo(404);
-        var assigned=get(owner,base+"/administrator-assignments/"+assignment);assertThat(send(owner,"DELETE",base+"/administrator-assignments/"+assignment,guarded(owner,base),key(),assigned.etag()).status()).isEqualTo(200);
-        assertThat(ok(get(delegate,base+"/authority")).path("profileUpdate").booleanValue()).isFalse();assertThat(get(delegate,historyPath).status()).isEqualTo(404);
-        assertThat(send(delegate,"PUT",base+"/profile",profile(owner,base,"Lost delegation denied",null),key(),get(owner,base).etag()).status()).isEqualTo(404);
-        var platformAuthority=ok(get(platform,base+"/authority"));assertThat(platformAuthority.path("owner").booleanValue()).isFalse();assertThat(platformAuthority.path("profileUpdate").booleanValue()).isFalse();assertThat(platformAuthority.path("platformReview").booleanValue()).isTrue();
-        assertThat(send(platform,"PUT",base+"/profile",profile(platform,base,"No routine platform bypass",null),key(),get(platform,base).etag()).status()).isEqualTo(404);
-        var intervention=profile(platform,base,"平台明确修订🙂 <script>","Plain \"quoted\" summary");intervention.put("context","OWNER_REQUEST");intervention.put("reason","Reviewed explicit owner request for profile correction");
-        String interventionPath="/api/v1/platform/projects/"+project+"/interventions/profile",interventionKey=key();String interventionMatch=get(platform,base).etag();
-        receipt(ok(send(platform,"PUT",interventionPath,intervention,interventionKey,interventionMatch)),"PROJECT_PROFILE_CHANGED",project);
-        assertThat(ok(send(platform,"PUT",interventionPath,intervention,interventionKey,interventionMatch)).path("repeated").booleanValue()).isTrue();
-        current(owner,base,"平台明确修订🙂 <script>","Plain \"quoted\" summary");
-        var audit=ok(get(owner,base+"/audit?limit=100"));boolean platformEvent=false;
-        for(var event:audit.path("items"))if(event.path("actor").path("principalId").stringValue().equals(identities.principals.get("platform").toString()) && event.path("action").stringValue().equals("PROJECT_PROFILE_CHANGED")){platformEvent=true;assertThat(event.path("targetId").stringValue()).isEqualTo(project);}
-        assertThat(platformEvent).isTrue();assertThat(json.writeValueAsString(audit)).doesNotContain("平台明确修订🙂 <script>","Plain \\\"quoted\\\" summary");
-        assertThat(ok(get(owner,base+"/owners?limit=100"))).isEqualTo(owners);
-        String restrictionPath="/api/v1/platform/principals/"+identities.principals.get("owner")+"/project-creation-restriction";
-        var restriction=get(platform,restrictionPath);assertThat(send(platform,"PUT",restrictionPath,body("revision",ok(restriction).path("revision").stringValue(),"confirmed",true,"imposed",true,"until",null,"reason","Reviewed creation restriction"),key(),restriction.etag()).status()).isEqualTo(200);
-        var restricted=send(owner,"POST","/api/v1/projects",body("name","Restricted create","summary",null,"confirmed",true),key(),null);assertThat(restricted.status()).isEqualTo(409);assertThat(restricted.root().path("error").path("code").stringValue()).isEqualTo("PROJECT_CREATION_SUSPENDED");
-        assertThat(explain(owner,"project.create","PLATFORM",null).path("decision").stringValue()).isEqualTo("DENIED");
-        current(owner,base,"平台明确修订🙂 <script>","Plain \"quoted\" summary");
+        assertThat(
+                        ok(send(owner, "PUT", base + "/profile", edit, editKey, checked.etag()))
+                                .path("repeated")
+                                .booleanValue())
+                .isTrue();
+        assertThat(send(owner, "PUT", base + "/profile", edit, key(), checked.etag()).status())
+                .isEqualTo(412);
+        var tooLong = profile(owner, base, "🙂".repeat(65), null);
+        assertThat(
+                        send(
+                                        owner,
+                                        "PUT",
+                                        base + "/profile",
+                                        tooLong,
+                                        key(),
+                                        get(owner, base).etag())
+                                .status())
+                .isEqualTo(400);
+        var summaryLong = profile(owner, base, "Summary overflow", "界".repeat(501));
+        assertThat(
+                        send(
+                                        owner,
+                                        "PUT",
+                                        base + "/profile",
+                                        summaryLong,
+                                        key(),
+                                        get(owner, base).etag())
+                                .status())
+                .isEqualTo(400);
+        var clear = profile(owner, base, "Optional summary cleared", "　\r\n　");
+        assertThat(
+                        send(owner, "PUT", base + "/profile", clear, key(), get(owner, base).etag())
+                                .status())
+                .isEqualTo(200);
+        current(owner, base, "Optional summary cleared", null);
+        var unexpected =
+                body(
+                        "name",
+                        "Not approved",
+                        "summary",
+                        null,
+                        "confirmed",
+                        true,
+                        "url",
+                        "https://invalid.example");
+        assertThat(send(owner, "POST", "/api/v1/projects", unexpected, key(), null).status())
+                .isEqualTo(400);
+        var invitationGuard = guarded(owner, base);
+        var invitation =
+                body(
+                        "expectedManagementVersion",
+                        invitationGuard.get("managementVersion"),
+                        "expectedOwnerSetVersion",
+                        invitationGuard.get("ownerSetVersion"),
+                        "principalId",
+                        identities.principals.get("delegate").toString(),
+                        "confirmed",
+                        true);
+        String invited =
+                ok(send(
+                                owner,
+                                "POST",
+                                base + "/member-invitations",
+                                invitation,
+                                key(),
+                                get(owner, base + "/governance").etag()))
+                        .path("targetId")
+                        .stringValue();
+        var inspected = ok(get(delegate, "/api/v1/me/project-invitations/" + invited));
+        assertThat(
+                        send(
+                                        delegate,
+                                        "POST",
+                                        "/api/v1/me/project-invitations/" + invited + "/response",
+                                        body(
+                                                "response",
+                                                "ACCEPT",
+                                                "expectedInvitationVersion",
+                                                inspected.path("revision").stringValue(),
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        null)
+                                .status())
+                .isEqualTo(200);
+        assertThat(ok(get(delegate, base + "/authority")).path("profileUpdate").booleanValue())
+                .isFalse();
+        assertThat(
+                        send(
+                                        delegate,
+                                        "PUT",
+                                        base + "/profile",
+                                        profile(owner, base, "Ordinary member denied", null),
+                                        key(),
+                                        get(owner, base).etag())
+                                .status())
+                .isEqualTo(404);
+        var configuration = guarded(owner, base);
+        configuration.put("capabilities", List.of("project.profile.update"));
+        assertThat(
+                        send(
+                                        owner,
+                                        "PUT",
+                                        base + "/administrator-role",
+                                        configuration,
+                                        key(),
+                                        get(owner, base + "/administrator-role").etag())
+                                .status())
+                .isEqualTo(200);
+        var appointment = guarded(owner, base);
+        appointment.put("principalId", identities.principals.get("delegate").toString());
+        appointment.put("expiresAt", null);
+        String assignment =
+                ok(send(
+                                owner,
+                                "POST",
+                                base + "/administrator-assignments",
+                                appointment,
+                                key(),
+                                get(owner, base + "/governance").etag()))
+                        .path("targetId")
+                        .stringValue();
+        assertThat(ok(get(delegate, base + "/authority")).path("profileUpdate").booleanValue())
+                .isTrue();
+        var delegatedExplanation = explain(delegate, "project.profile.update", "PROJECT", project);
+        assertThat(delegatedExplanation.path("decision").stringValue()).isEqualTo("CANDIDATE");
+        assertThat(delegatedExplanation.path("evaluatedPath").stringValue())
+                .isEqualTo("PROJECT_ADMIN");
+        assertThat(delegatedExplanation.path("sources").size()).isEqualTo(1);
+        assertThat(delegatedExplanation.path("sources").get(0).stringValue())
+                .isEqualTo("SCOPED_ASSIGNMENT");
+        assertThat(
+                        explain(
+                                        delegate,
+                                        "project.profile.update",
+                                        "PROJECT",
+                                        UUID.randomUUID().toString())
+                                .path("decision")
+                                .stringValue())
+                .isEqualTo("DENIED");
+        var delegatedEdit =
+                profile(owner, base, "Delegated 中文🙂 <script>", "Literal <b>not markup</b>");
+        receipt(
+                ok(
+                        send(
+                                delegate,
+                                "PUT",
+                                base + "/profile",
+                                delegatedEdit,
+                                key(),
+                                get(delegate, base).etag())),
+                "PROJECT_PROFILE_CHANGED",
+                project);
+        current(delegate, base, "Delegated 中文🙂 <script>", "Literal <b>not markup</b>");
+        String historyPath =
+                base + "/history?resourceType=PROFILE&resourceId=" + project + "&limit=100";
+        var history = ok(get(delegate, historyPath));
+        boolean delegatedEvent = false;
+        for (var event : history.path("items"))
+            if (event.path("actor")
+                    .path("principalId")
+                    .stringValue()
+                    .equals(identities.principals.get("delegate").toString())) {
+                delegatedEvent = true;
+                assertThat(event.path("action").stringValue()).isEqualTo("PROJECT_PROFILE_CHANGED");
+            }
+        assertThat(delegatedEvent).isTrue();
+        assertThat(json.writeValueAsString(history))
+                .doesNotContain("Delegated 中文🙂 <script>", "Literal <b>not markup</b>");
+        assertThat(get(delegate, base + "/audit").status()).isEqualTo(404);
+        var assigned = get(owner, base + "/administrator-assignments/" + assignment);
+        assertThat(
+                        send(
+                                        owner,
+                                        "DELETE",
+                                        base + "/administrator-assignments/" + assignment,
+                                        guarded(owner, base),
+                                        key(),
+                                        assigned.etag())
+                                .status())
+                .isEqualTo(200);
+        assertThat(ok(get(delegate, base + "/authority")).path("profileUpdate").booleanValue())
+                .isFalse();
+        assertThat(get(delegate, historyPath).status()).isEqualTo(404);
+        assertThat(
+                        send(
+                                        delegate,
+                                        "PUT",
+                                        base + "/profile",
+                                        profile(owner, base, "Lost delegation denied", null),
+                                        key(),
+                                        get(owner, base).etag())
+                                .status())
+                .isEqualTo(404);
+        var platformAuthority = ok(get(platform, base + "/authority"));
+        assertThat(platformAuthority.path("owner").booleanValue()).isFalse();
+        assertThat(platformAuthority.path("profileUpdate").booleanValue()).isFalse();
+        assertThat(platformAuthority.path("platformReview").booleanValue()).isTrue();
+        assertThat(
+                        send(
+                                        platform,
+                                        "PUT",
+                                        base + "/profile",
+                                        profile(platform, base, "No routine platform bypass", null),
+                                        key(),
+                                        get(platform, base).etag())
+                                .status())
+                .isEqualTo(404);
+        var intervention = profile(platform, base, "平台明确修订🙂 <script>", "Plain \"quoted\" summary");
+        intervention.put("context", "OWNER_REQUEST");
+        intervention.put("reason", "Reviewed explicit owner request for profile correction");
+        String interventionPath = "/api/v1/platform/projects/" + project + "/interventions/profile",
+                interventionKey = key();
+        String interventionMatch = get(platform, base).etag();
+        receipt(
+                ok(
+                        send(
+                                platform,
+                                "PUT",
+                                interventionPath,
+                                intervention,
+                                interventionKey,
+                                interventionMatch)),
+                "PROJECT_PROFILE_CHANGED",
+                project);
+        assertThat(
+                        ok(send(
+                                        platform,
+                                        "PUT",
+                                        interventionPath,
+                                        intervention,
+                                        interventionKey,
+                                        interventionMatch))
+                                .path("repeated")
+                                .booleanValue())
+                .isTrue();
+        current(owner, base, "平台明确修订🙂 <script>", "Plain \"quoted\" summary");
+        var audit = ok(get(owner, base + "/audit?limit=100"));
+        boolean platformEvent = false;
+        for (var event : audit.path("items"))
+            if (event.path("actor")
+                            .path("principalId")
+                            .stringValue()
+                            .equals(identities.principals.get("platform").toString())
+                    && event.path("action").stringValue().equals("PROJECT_PROFILE_CHANGED")) {
+                platformEvent = true;
+                assertThat(event.path("targetId").stringValue()).isEqualTo(project);
+            }
+        assertThat(platformEvent).isTrue();
+        assertThat(json.writeValueAsString(audit))
+                .doesNotContain("平台明确修订🙂 <script>", "Plain \\\"quoted\\\" summary");
+        assertThat(ok(get(owner, base + "/owners?limit=100"))).isEqualTo(owners);
+        String restrictionPath =
+                "/api/v1/platform/principals/"
+                        + identities.principals.get("owner")
+                        + "/project-creation-restriction";
+        var restriction = get(platform, restrictionPath);
+        assertThat(
+                        send(
+                                        platform,
+                                        "PUT",
+                                        restrictionPath,
+                                        body(
+                                                "revision",
+                                                ok(restriction).path("revision").stringValue(),
+                                                "confirmed",
+                                                true,
+                                                "imposed",
+                                                true,
+                                                "until",
+                                                null,
+                                                "reason",
+                                                "Reviewed creation restriction"),
+                                        key(),
+                                        restriction.etag())
+                                .status())
+                .isEqualTo(200);
+        var restricted =
+                send(
+                        owner,
+                        "POST",
+                        "/api/v1/projects",
+                        body("name", "Restricted create", "summary", null, "confirmed", true),
+                        key(),
+                        null);
+        assertThat(restricted.status()).isEqualTo(409);
+        assertThat(restricted.root().path("error").path("code").stringValue())
+                .isEqualTo("PROJECT_CREATION_SUSPENDED");
+        assertThat(
+                        explain(owner, "project.create", "PLATFORM", null)
+                                .path("decision")
+                                .stringValue())
+                .isEqualTo("DENIED");
+        current(owner, base, "平台明确修订🙂 <script>", "Plain \"quoted\" summary");
     }
-    @Test void actualSocketProfileWireRejectsMalformedTextShapeCsrfOriginAndUnknownQueries()throws Exception {
-        identities.seed();var actor=login("wire");var visitor=login("visitor");
-        var createExplanation=explain(actor,"project.create","PLATFORM",null);
-        assertThat(createExplanation.path("decision").stringValue()).isEqualTo("CANDIDATE");assertThat(createExplanation.path("evaluatedPath").stringValue()).isEqualTo("PROJECT_CREATE");
-        assertThat(createExplanation.path("sources").get(0).stringValue()).isEqualTo("MEMBERSHIP");assertThat(explain(visitor,"project.create","PLATFORM",null).path("decision").stringValue()).isEqualTo("DENIED");
-        var catalog=ok(get(actor,"/api/v1/authorization/capabilities"));boolean createFound=false,profileFound=false;
-        String catalogRevision=catalog.path("catalogRevision").stringValue();
+
+    @Test
+    void actualSocketProfileWireRejectsMalformedTextShapeCsrfOriginAndUnknownQueries()
+            throws Exception {
+        identities.seed();
+        var actor = login("wire");
+        var visitor = login("visitor");
+        var createExplanation = explain(actor, "project.create", "PLATFORM", null);
+        assertThat(createExplanation.path("decision").stringValue()).isEqualTo("CANDIDATE");
+        assertThat(createExplanation.path("evaluatedPath").stringValue())
+                .isEqualTo("PROJECT_CREATE");
+        assertThat(createExplanation.path("sources").get(0).stringValue()).isEqualTo("MEMBERSHIP");
+        assertThat(
+                        explain(visitor, "project.create", "PLATFORM", null)
+                                .path("decision")
+                                .stringValue())
+                .isEqualTo("DENIED");
+        var catalog = ok(get(actor, "/api/v1/authorization/capabilities"));
+        boolean createFound = false, profileFound = false;
+        String catalogRevision = catalog.path("catalogRevision").stringValue();
         assertThat(catalog.path("protocolVersion").intValue()).isEqualTo(1);
         assertThat(catalogRevision).matches("[0-9a-f]{64}");
         assertThat(createExplanation.path("protocolVersion").intValue()).isEqualTo(1);
-        assertThat(createExplanation.path("catalogRevision").stringValue()).isEqualTo(catalogRevision);
+        assertThat(createExplanation.path("catalogRevision").stringValue())
+                .isEqualTo(catalogRevision);
         assertThat(catalog.has("catalogVersion")).isFalse();
         assertThat(createExplanation.has("catalogVersion")).isFalse();
-        for(var capability:catalog.path("capabilities")){
-            if(capability.path("key").stringValue().equals("project.create")){createFound=true;assertThat(capability.path("implemented").booleanValue()).isTrue();assertThat(capability.path("scopeType").stringValue()).isEqualTo("PLATFORM");assertThat(capability.path("path").stringValue()).isEqualTo("PROJECT_CREATE");assertThat(capability.path("source").stringValue()).isEqualTo("MEMBERSHIP");}
-            if(capability.path("key").stringValue().equals("project.profile.update")){profileFound=true;assertThat(capability.path("implemented").booleanValue()).isTrue();assertThat(capability.path("delegable").booleanValue()).isTrue();assertThat(capability.path("path").stringValue()).isEqualTo("PROJECT_ADMIN");}
+        for (var capability : catalog.path("capabilities")) {
+            if (capability.path("key").stringValue().equals("project.create")) {
+                createFound = true;
+                assertThat(capability.path("implemented").booleanValue()).isTrue();
+                assertThat(capability.path("scopeType").stringValue()).isEqualTo("PLATFORM");
+                assertThat(capability.path("path").stringValue()).isEqualTo("PROJECT_CREATE");
+                assertThat(capability.path("source").stringValue()).isEqualTo("MEMBERSHIP");
+            }
+            if (capability.path("key").stringValue().equals("project.profile.update")) {
+                profileFound = true;
+                assertThat(capability.path("implemented").booleanValue()).isTrue();
+                assertThat(capability.path("delegable").booleanValue()).isTrue();
+                assertThat(capability.path("path").stringValue()).isEqualTo("PROJECT_ADMIN");
+            }
         }
-        assertThat(createFound).isTrue();assertThat(profileFound).isTrue();
-        String csrf=get(actor,"/api/auth/csrf").root().path("token").stringValue();
-        String valid="{\"name\":\"Wire boundary project\",\"summary\":null,\"confirmed\":true}";
-        assertThat(raw(actor,"POST","/api/v1/projects",valid,null,ORIGIN,null).status()).isEqualTo(403);
-        assertThat(raw(actor,"POST","/api/v1/projects",valid,csrf,"https://foreign.invalid",null).status()).isEqualTo(403);
-        String slash="\\";
-        var invalidBodies=List.of("{\"name\":\""+slash+"uD800\",\"summary\":null,\"confirmed\":true}","{\"name\":\""+slash+"u2028project\",\"summary\":null,\"confirmed\":true}","{\"name\":\""+slash+"u00a0\",\"summary\":null,\"confirmed\":true}","{\"name\":\"Typed confirmation\",\"summary\":null,\"confirmed\":\"true\"}","{\"name\":");
-        for(String invalid:invalidBodies){var rejected=raw(actor,"POST","/api/v1/projects",invalid,csrf,ORIGIN,null);assertThat(rejected.status()).isEqualTo(400);assertThat(rejected.root().path("error").path("code").stringValue()).isEqualTo("INVALID_REQUEST");}
-        assertThat(raw(actor,"POST","/api/v1/projects?unknown=value",valid,csrf,ORIGIN,null).status()).isEqualTo(400);
-        String project=ok(raw(actor,"POST","/api/v1/projects",valid,csrf,ORIGIN,null)).path("projectId").stringValue(),base="/api/v1/projects/"+project;
-        assertThat(get(actor,base+"?unknown=value").status()).isEqualTo(400);
-        var checked=get(actor,base);var command=profile(actor,base,"Rejected edit",null);String edit=json.writeValueAsString(command);
-        assertThat(raw(actor,"PUT",base+"/profile",edit,null,ORIGIN,checked.etag()).status()).isEqualTo(403);
-        assertThat(raw(actor,"PUT",base+"/profile",edit,csrf,"https://foreign.invalid",checked.etag()).status()).isEqualTo(403);
-        String malformedEdit=edit.replace("Rejected edit",slash+"uD800");assertThat(raw(actor,"PUT",base+"/profile",malformedEdit,csrf,ORIGIN,checked.etag()).status()).isEqualTo(400);
-        assertThat(raw(actor,"PUT",base+"/profile?unknown=value",edit,csrf,ORIGIN,checked.etag()).status()).isEqualTo(400);
-        current(actor,base,"Wire boundary project",null);
+        assertThat(createFound).isTrue();
+        assertThat(profileFound).isTrue();
+        String csrf = get(actor, "/api/auth/csrf").root().path("token").stringValue();
+        String valid = "{\"name\":\"Wire boundary project\",\"summary\":null,\"confirmed\":true}";
+        assertThat(raw(actor, "POST", "/api/v1/projects", valid, null, ORIGIN, null).status())
+                .isEqualTo(403);
+        assertThat(
+                        raw(
+                                        actor,
+                                        "POST",
+                                        "/api/v1/projects",
+                                        valid,
+                                        csrf,
+                                        "https://foreign.invalid",
+                                        null)
+                                .status())
+                .isEqualTo(403);
+        String slash = "\\";
+        var invalidBodies =
+                List.of(
+                        "{\"name\":\"" + slash + "uD800\",\"summary\":null,\"confirmed\":true}",
+                        "{\"name\":\""
+                                + slash
+                                + "u2028project\",\"summary\":null,\"confirmed\":true}",
+                        "{\"name\":\"" + slash + "u00a0\",\"summary\":null,\"confirmed\":true}",
+                        "{\"name\":\"Typed confirmation\",\"summary\":null,\"confirmed\":\"true\"}",
+                        "{\"name\":");
+        for (String invalid : invalidBodies) {
+            var rejected = raw(actor, "POST", "/api/v1/projects", invalid, csrf, ORIGIN, null);
+            assertThat(rejected.status()).isEqualTo(400);
+            assertThat(rejected.root().path("error").path("code").stringValue())
+                    .isEqualTo("INVALID_REQUEST");
+        }
+        assertThat(
+                        raw(
+                                        actor,
+                                        "POST",
+                                        "/api/v1/projects?unknown=value",
+                                        valid,
+                                        csrf,
+                                        ORIGIN,
+                                        null)
+                                .status())
+                .isEqualTo(400);
+        String
+                project =
+                        ok(raw(actor, "POST", "/api/v1/projects", valid, csrf, ORIGIN, null))
+                                .path("projectId")
+                                .stringValue(),
+                base = "/api/v1/projects/" + project;
+        assertThat(get(actor, base + "?unknown=value").status()).isEqualTo(400);
+        var checked = get(actor, base);
+        var command = profile(actor, base, "Rejected edit", null);
+        String edit = json.writeValueAsString(command);
+        assertThat(
+                        raw(actor, "PUT", base + "/profile", edit, null, ORIGIN, checked.etag())
+                                .status())
+                .isEqualTo(403);
+        assertThat(
+                        raw(
+                                        actor,
+                                        "PUT",
+                                        base + "/profile",
+                                        edit,
+                                        csrf,
+                                        "https://foreign.invalid",
+                                        checked.etag())
+                                .status())
+                .isEqualTo(403);
+        String malformedEdit = edit.replace("Rejected edit", slash + "uD800");
+        assertThat(
+                        raw(
+                                        actor,
+                                        "PUT",
+                                        base + "/profile",
+                                        malformedEdit,
+                                        csrf,
+                                        ORIGIN,
+                                        checked.etag())
+                                .status())
+                .isEqualTo(400);
+        assertThat(
+                        raw(
+                                        actor,
+                                        "PUT",
+                                        base + "/profile?unknown=value",
+                                        edit,
+                                        csrf,
+                                        ORIGIN,
+                                        checked.etag())
+                                .status())
+                .isEqualTo(400);
+        current(actor, base, "Wire boundary project", null);
     }
 }

@@ -4,7 +4,7 @@
 
 [代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [候选版本与发布记录](../../docs/README.md)
 
-当前构建版本为 `0.1.0-c2.5`，不是已发布的制品。沿用 [C2.4 的配套依赖和升级前提](../../docs/releases/0.1.0-c2.4.md)，不得沿用其 JAR 摘要或覆盖其归档。
+**只想运行站点？** 本工作树面向尚未发布的 [RC2 安装包](../../docs/zh-CN/operations/runbook.md)，应用已内置 Starter。已下载 RC1 的读者请用 [RC1 安装手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/zh-CN/operations/runbook.md)，两版外部配置不通用。下文只针对源码构建和测试。
 
 ## 应用与主机工具
 
@@ -12,24 +12,21 @@
 
 | 任务／`build/libs/` 中的产物 | 用途 |
 | --- | --- |
-| `bootJar` → `laslog-server-0.1.0-c2.5.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
-| `jar` → `laslog-server-0.1.0-c2.5-core.jar` | 核心库，不是可执行网站 |
-| `hostToolJar` → `laslog-server-0.1.0-c2.5-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
+| `bootJar` → `laslog-server-0.1.0-rc.2.jar` | 完整应用，入口 `org.las.log.LasLogApplication`，含 SDK、适配器及 BFF |
+| `jar` → `laslog-server-0.1.0-rc.2-core.jar` | 核心库，不是可执行网站 |
+| `hostToolJar` → `laslog-server-0.1.0-rc.2-host-tool.jar` | 独立的非 Web 主机工具，不含 MVC、Servlet 容器、SSO Starter、OAuth2 或 BFF |
 
 主机工具保留独立类路径和入口点，不执行应用组件扫描，不启动浏览器 BFF、会话托管或安全工作进程，也不运行 Flyway 迁移。它使用已经迁移的数据库和受保护的外部主机配置；与应用一起打包既不会启动工具，也不授权主机操作。参见[主机恢复契约](../../specs/zh-CN/platform/host-recovery-contract.md)。
 
-**构建后仍需配置。** 浏览器登录、平台入站和网关需要分别启用。启用 BFF 固定使用 [C2 独立登录](../../docs/zh-CN/operations/independent-browser-sessions.md)，不填写会话模式。需要专用 SSO 客户端、与该发行方和客户端匹配的正式撤销流及独立机器凭据，并保留安全状态密钥、后通道退出和已知令牌撤销配置。缺少必需配置、正式流错配或配置 `legacy` 都会使应用拒绝启动。请按[运行手册](../../docs/zh-CN/operations/runbook.md)核对 HTTPS 来源和回调。
+构建不自动开放登录、社区或网关。按[独立会话接入](../../docs/zh-CN/operations/independent-browser-sessions.md)核对撤销同步和回调，按[配置参考](../../docs/zh-CN/operations/configuration.md)选择开关。
 
 ## 获取固定 SDK
 
-外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-c2.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
+先从 [SSO RC3](https://github.com/LazyAlienServer/LASSO/releases/tag/v0.1.0-rc.3) 下载 `las-sso-sdk-0.1.0-rc.3.zip`。外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-rc.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
 
-[后端 CI](../../.github/workflows/backend.yml) 有两种取得同一 SDK 的方式：
+[后端 CI](../../.github/workflows/backend.yml) 直接下载[已发布的 SDK ZIP](https://github.com/LazyAlienServer/LASSO/releases/download/v0.1.0-rc.3/las-sso-sdk-0.1.0-rc.3.zip)。`LASLOG_SSO_SDK_URL` 只用于指定同一制品的无凭据 HTTPS 镜像。下载失败、ZIP 或内嵌 JAR 的 SHA-256 不符均停止，不检出或重建 SSO 源码。
 
-- 若已配置 `LASLOG_SSO_SDK_URL`，必须通过无凭据的 HTTPS 地址下载已审 `las-sso-sdk-0.1.0-c2.3.zip`，下载或摘要不符直接失败，不改走其他来源。
-- 未配置时，独立 Windows 任务从固定 [SSO 提交](https://github.com/LazyAlienServer/LASSO/commit/956a92db336975abee483f97327aefb5086eb389) 仅发布 Starter。原始 POM 和 JAR 资源含 Windows 换行，生产任务复用该次编译环境。Linux 消费任务只接收 Maven 版本目录，按原始顺序和固定时间恢复 ZIP；不依赖相邻源码、运行中的 SSO 或预热缓存。该任务不创建正式发行。
-
-从仓库根用 `python tools/ci/prepare_sso_sdk.py <ZIP> <新仓库目录>`，或 `python tools/ci/prepare_sso_sdk.py --from-publication <包含JAR、POM、module及其校验文件的版本目录> <新仓库目录>`。两者都必须通过同一完整 ZIP 和嵌套 JAR 的 SHA-256 校验，再将新仓库目录传给 `-PlasSsoArtifactRepository`。若重建结果不同，应复核源提交和构建输入，而不是用本次计算的摘要覆盖固定值。
+本地从仓库根运行 `python tools/ci/prepare_sso_sdk.py <下载的ZIP> <新仓库目录>`（Python 3.11+），把新目录的绝对路径传给 `-PlasSsoArtifactRepository`。离线构建还需要 Gradle 自身与其他锁定依赖的缓存。不能用重新计算的摘要替换审核值。
 
 ## 本地设置
 
@@ -47,7 +44,7 @@ PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密
 ```powershell
 .\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.config.additional-location=file:<protected-application-config>"
 .\gradlew.bat bootJar --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-java -jar build/libs/laslog-server-0.1.0-c2.5.jar --spring.config.additional-location=file:<protected-application-config>
+java -jar build/libs/laslog-server-0.1.0-rc.2.jar --spring.config.additional-location=file:<protected-application-config>
 ```
 
 
@@ -67,7 +64,7 @@ java -jar build/libs/laslog-server-0.1.0-c2.5.jar --spring.config.additional-loc
 
 标准 `build`／`check` 包含 `verifySsoSessionAdapters`、`verifySsoBffRuntime`、`verifyHostTool`、`verifyApplicationDistribution` 和 `verifyApplicationStartup`。启动验收必须使用 Docker（不使用 `disabledWithoutDocker`）：它以一次性 PostgreSQL、独立删除抑制和外部夹具配置运行实际可执行应用及无构建开关的 `bootRun`，验证匿名身份、受保护资源拒绝访问和缺少输入时失败，然后停止子进程。它不证明浏览器、静态部署、`Origin`、真实 SSO 或原生流程通过验收。产物检查覆盖入口点、应用中 SDK／OAuth2／BFF 的收录与主机工具的隔离，并确认测试和探针不被打包。依赖具体环境的原生和浏览器测试套件仍须显式执行，不能由这些验收推定通过。
 
-数据库测试启动自己的 PostgreSQL Testcontainer，不使用 Compose。该测试使用 `disabledWithoutDocker`：在声称启动或迁移已经验证前，应查看跳过数量并在有 Docker 的环境中重跑。不得用 H2 或共享开发数据库替代。MVC 切片测试无需 Docker，可验证失败时默认拒绝的安全行为。改动 C2 启动或浏览器会话时，从[开发指南](../../docs/zh-CN/development/README.md#选择回归测试)运行定向回归，另按[C2 部署闸门](../../docs/zh-CN/operations/independent-browser-sessions.md#4-开放前验证)验证已登记的隔离环境。旧 HTTP OP 的匿名探测不能替代 C2 验收。
+数据库测试启动自己的 PostgreSQL Testcontainer，不使用 Compose。该测试使用 `disabledWithoutDocker`：在声称启动或迁移已经验证前，应查看跳过数量并在有 Docker 的环境中重跑。不得用 H2 或共享开发数据库替代。MVC 切片测试无需 Docker，可验证失败时默认拒绝的安全行为。改动登录配置或浏览器会话时，从[开发指南](../../docs/zh-CN/development/README.md#选择回归测试)运行定向回归，另按[开放前验证](../../docs/zh-CN/operations/independent-browser-sessions.md#4-开放前验证)验证已登记的隔离环境。旧 HTTP OP 的匿名探测不能替代独立登录验收。
 
 依赖已锁定。确需更新时，使用已核验的 SDK 仓库，运行 `.\gradlew.bat :laslog-core:dependencies :laslog-application:dependencies :laslog-host-tool:dependencies :integration-tests:dependencies --write-locks "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"` 重新生成并核对四份锁文件。仓库声明置于 `settings.gradle.kts`，版本置于 `gradle/libs.versions.toml`。版本化 SQL 由 Flyway 管理，ORM 不会自动更新架构。
 

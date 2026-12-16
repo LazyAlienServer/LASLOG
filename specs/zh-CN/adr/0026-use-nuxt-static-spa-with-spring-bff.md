@@ -9,7 +9,7 @@ V1 需要领域文件路由、共享布局和清晰的会话导航，采用 Nuxt
 
 ## 决定
 
-采用 Nuxt／Vue／TypeScript `front-end/`，`ssr:false` 静态生成。命名中间件检查会话和导航，遇到依赖故障时阻断，不负责业务授权。Spring 处理 OIDC、浏览器会话、CSRF、退出和逐请求领域门槛。开启 BFF 固定使用 [C2 独立会话及正式撤销流](../web-security/independent-browser-session-contract.md)；已知 OAuth 结果仅由服务端清理，不形成持续令牌托管。
+采用 Nuxt／Vue／TypeScript `front-end/`，`ssr:false` 静态生成。命名中间件检查会话和导航，遇到依赖故障时阻断，不负责业务授权。Spring 处理 OIDC、浏览器会话、CSRF、退出和逐请求领域门槛。启用浏览器登录即使用[独立浏览器会话及会话撤销同步](../web-security/independent-browser-session-contract.md)；已知 OAuth 结果仅由服务端清理，不形成持续令牌托管。
 
 保留API/协议path及中间授权重定向，只保留已验本会话展示；Token/fixture/`businessPermissions`不授成员/权限，不恢复归档auth/proxy。固定依赖/lock，验证兼容Node/actual proxy/生成静态。本地HTTP独立于HTTPS Cookie/独立登记/真实OIDC，批准地址后续确定。
 

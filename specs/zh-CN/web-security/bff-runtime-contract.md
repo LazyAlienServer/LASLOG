@@ -1,22 +1,20 @@
 # 浏览器登录和后端路由
 
-[部署手册](../../../docs/zh-CN/operations/runbook.md) · [C2 独立会话](independent-browser-session-contract.md) · [登录状态与令牌清理](security-state-contract.md) · [密码验证](password-evidence-contract.md)
+[部署手册](../../../docs/zh-CN/operations/runbook.md) · [独立浏览器会话](independent-browser-session-contract.md) · [登录状态与令牌清理](security-state-contract.md) · [密码验证](password-evidence-contract.md)
 
 浏览器只访问站点的同一 HTTPS 来源。LASLOG 后端作为机密客户端（BFF）完成 OIDC 登录，网页不接收 OAuth 访问令牌或刷新令牌。登录成功只确认身份，不创建成员关系，也不授予业务权限。
-
-<a name="1-t06-当前分发与显式配置门槛"></a>
 
 ## 1. 分发与启用
 
 `bootJar` 和 `bootRun` 将业务核心、SDK 适配器和浏览器 API 组合在一个进程中。使用[固定的外部 SDK](../../../back-end/laslog-server/README.md#获取固定-sdk)，不从相邻源码构建。`-core.jar` 不是网站；独立的 `-host-tool.jar` 不含 BFF、Starter 或 OAuth2，不启动会话作业，也不执行数据库迁移。
 
-`laslog.bff.enabled` 默认为 `false`。关闭时不注册 SDK 的浏览器入口，未开放的路径默认拒绝。启用时只使用 C2 独立登录；LASLOG 内部为固定 SDK 选定 `independent`，运维不填写 `las.sso.client.session-mode`，填写 `legacy` 拒绝启动。平台入站、网关和活动统计分别启用。
+`laslog.sso.enabled` 默认为 `false`。关闭时不注册 SDK 的浏览器入口，未开放的路径默认拒绝。启用时使用独立浏览器会话，自动启动会话撤销同步。LASLOG 在内部使用 SDK 的 `independent` 模式；运维不填写 SDK 会话模式，填写 `legacy` 拒绝启动。平台入站、网关和活动统计分别启用。
 
-必须启用 `laslog.formal-stream`，并提供与 BFF issuer 及公共 client ID 精确匹配的正式登记、专用机器凭据和已核验的基线代次。缺少必需的注册、安全或正式流配置，或正式流作用域错配，均拒绝启动。旧 Cookie 不转换；期限、签名覆盖和恢复条件见 [C2 部署与恢复](../../../docs/zh-CN/operations/independent-browser-sessions.md)。
+撤销同步以 `laslog.sso.issuer` 和 `laslog.sso.client-id` 自动匹配已登记的发行方和受众。在 `laslog.sso.revocation-sync` 下提供专用的 `client-id`、`client-secret` 及已核验的 `security-epoch`，不另设 `enabled`、`issuer` 或 `recipient`。缺少或错配必需的注册、安全或撤销同步配置时拒绝启动。旧 Cookie 不转换；期限、签名覆盖和恢复条件见[独立浏览器会话部署与恢复](../../../docs/zh-CN/operations/independent-browser-sessions.md)。
 
 ## 2. 配置与传输
 
-从[外部配置模板](../../../back-end/laslog-server/config/bff.yml.example)核对以下 `laslog.bff` 属性。不要把客户端密钥、令牌密钥或部署环境文件提交到仓库。
+从[外部配置模板](../../../back-end/laslog-server/config/bff.yml.example)核对以下 `laslog.sso` 属性。不要把客户端密钥、令牌密钥或部署环境文件提交到仓库。
 
 | 属性 | 要求 |
 | --- | --- |
@@ -26,10 +24,11 @@
 | `scopes` | 必须包含 `openid`，另可申请获批的 `profile`。 |
 | `http-timeout` | 100 毫秒至 30 秒，包含授权码兑换。 |
 | `logout-state-ttl`、`worker-interval`、`worker-batch` | 前两项各 1 秒至 5 分钟；每轮处理 1 至 100 项。 |
+| `session.idle-timeout`、`session.absolute-timeout` | 分别为空闲和绝对期限。省略时为 2 小时／24 小时；模板为 `P14D`／`P30D`，启用前须核实发行方的签名保留承诺。 |
 
 Cookie 必须为 `__Host-laslog_session`，带 `Secure`、`HttpOnly`、`SameSite=Lax` 和 `Path=/`，不设 `Domain`。应用使用根上下文。普通本地开发 Cookie 不满足这些条件。
 
-授权码通过 PKCE 和机密客户端认证兑换。令牌与 JWKS 响应各限 128 KiB，不自动重试授权码。验证签名、算法、发行方、受众、时间和 nonce；不调用 UserInfo 推导权限。保留安全状态、签名后通道退出及已知 OAuth 结果的撤销设置。LASLOG 不使用持续访问／刷新令牌，也不提供刷新配置。外部模板不需要旧会话和刷新配置。BFF 只连接 HTTPS 身份提供方，旧的 `allow-loopback-http` 不能开启 HTTP 登录。后通道退出只需要启用并设置 `replay-retention`（至少 3 分钟），不再配置 `lease` 或 `sid-retention`。远端令牌撤销作业的 `laslog.sso-revocation.lease` 仍然需要。
+授权码通过 PKCE 和机密客户端认证兑换。令牌与 JWKS 响应各限 128 KiB，不自动重试授权码。验证签名、算法、发行方、受众、时间和 nonce；不调用 UserInfo 推导权限。保留安全状态、签名后通道退出及已知 OAuth 结果的撤销设置。LASLOG 不使用持续访问／刷新令牌，也不提供刷新配置。外部模板不需要旧会话和刷新配置。BFF 只连接 HTTPS 身份提供方，旧的 `allow-loopback-http` 不能开启 HTTP 登录。后通道退出只需要启用并设置 `replay-retention`（至少 3 分钟），不再配置 `lease` 或 `sid-retention`。远端令牌撤销作业的 `laslog.sso.revocation.lease` 仍然需要。
 
 <a name="3-routes-and-csrf"></a>
 

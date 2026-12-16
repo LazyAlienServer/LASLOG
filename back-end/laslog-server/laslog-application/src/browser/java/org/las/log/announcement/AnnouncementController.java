@@ -12,7 +12,7 @@ import tools.jackson.databind.JsonNode;
 
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
-        name = {"laslog.onboarding.enabled", "laslog.bff.enabled"},
+        name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 public final class AnnouncementController extends WorkHttp {
     private final AnnouncementService service;

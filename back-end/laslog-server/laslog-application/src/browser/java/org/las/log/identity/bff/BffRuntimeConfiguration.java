@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.util.Map;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiErrorWriter;
+import org.las.log.identity.c2.FormalStreamStore.Scope;
+import org.las.log.identity.c2.transport.FormalTransportProperties;
 import org.las.log.identity.session.LogoutReplayCustody;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
@@ -20,7 +22,9 @@ import org.las.sso.client.LasSsoIndependentSession;
 import org.las.sso.client.LasSsoReturnToSuccessHandler;
 import org.las.sso.client.LasSsoSecurityConfigurer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.web.server.Cookie;
 import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.context.annotation.Bean;
@@ -53,9 +57,9 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 /** Explicit artifact + explicit enabled configuration. No default SDK chain or domain grants. */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
-@EnableConfigurationProperties(BffProperties.class)
+@EnableConfigurationProperties({BffProperties.class, BffRuntimeConfiguration.SessionTimeouts.class})
 @PropertySource("classpath:laslog-bff.properties")
-@ConditionalOnProperty(prefix = "laslog.bff", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "laslog.sso", name = "enabled", havingValue = "true")
 @Import({
     CsrfController.class,
     PasswordReauthenticationController.class,
@@ -144,36 +148,44 @@ public class BffRuntimeConfiguration {
                         .build());
     }
 
+    @Bean
+    Scope revocationSyncScope(
+            BffProperties login, FormalTransportProperties sync, Environment environment) {
+        if (environment.containsProperty("laslog.sso.revocation-sync.enabled")
+                || environment.containsProperty("laslog.sso.revocation-sync.issuer")
+                || environment.containsProperty("laslog.sso.revocation-sync.recipient")) {
+            throw new IllegalArgumentException(
+                    "LASLOG SSO derives revocation sync from the login registration; remove enabled, issuer and recipient under laslog.sso.revocation-sync");
+        }
+        // Compare configured credentials even when service-access queries are disabled.
+        var binder = Binder.get(environment);
+        if (sync.clientId().equals(login.clientId())
+                || sync.clientSecret().equals(login.clientSecret())
+                || sync.clientId()
+                        .equals(
+                                binder.bind("laslog.sso.access.client-id", String.class)
+                                        .orElse(null))
+                || sync.clientSecret()
+                        .equals(
+                                binder.bind("laslog.sso.access.client-secret", String.class)
+                                        .orElse(null))) {
+            throw new IllegalArgumentException(
+                    "laslog.sso.revocation-sync requires its own client ID and secret, separate from login and service access");
+        }
+        return new Scope(login.issuer().toString(), login.clientId());
+    }
+
+    @ConfigurationProperties(prefix = "laslog.sso.session", ignoreUnknownFields = false)
+    record SessionTimeouts(Duration idleTimeout, Duration absoluteTimeout) {}
+
     @Bean(name = "las.sso.client-org.las.sso.client.LasSsoClientProperties")
-    LasSsoClientProperties bffSdkPolicy(BffProperties policy, Environment environment) {
+    LasSsoClientProperties bffSdkPolicy(
+            BffProperties policy, SessionTimeouts session, Environment environment) {
         // The pinned starter selects its transaction adapter from the Environment, not this bean.
         if (!"independent"
                 .equalsIgnoreCase(environment.getProperty("las.sso.client.session-mode"))) {
             throw new IllegalArgumentException(
                     "LASLOG BFF only supports independent sessions; remove las.sso.client.session-mode");
-        }
-        var binder = org.springframework.boot.context.properties.bind.Binder.get(environment);
-        var idle = binder.bind("las.sso.client.session-idle-lifetime", Duration.class).orElse(null);
-        var absolute =
-                binder.bind("las.sso.client.session-absolute-lifetime", Duration.class)
-                        .orElse(null);
-        String formalMachineId = environment.getProperty("laslog.formal-stream.machine-id");
-        String formalMachineSecret = environment.getProperty("laslog.formal-stream.machine-secret");
-        if (!environment.getProperty("laslog.formal-stream.enabled", Boolean.class, false)
-                || !policy.issuer()
-                        .toString()
-                        .equals(environment.getProperty("laslog.formal-stream.issuer"))
-                || !policy.clientId()
-                        .equals(environment.getProperty("laslog.formal-stream.recipient"))
-                || formalMachineId == null
-                || formalMachineSecret == null
-                || formalMachineId.equals(policy.clientId())
-                || formalMachineSecret.equals(policy.clientSecret())
-                || formalMachineId.equals(environment.getProperty("laslog.sso-access.client-id"))
-                || formalMachineSecret.equals(
-                        environment.getProperty("laslog.sso-access.client-secret"))) {
-            throw new IllegalArgumentException(
-                    "LASLOG BFF requires a dedicated matching laslog.formal-stream");
         }
         return new LasSsoClientProperties(
                 "las-sso",
@@ -182,9 +194,9 @@ public class BffRuntimeConfiguration {
                 policy.logoutSuccessUri(),
                 policy.logoutStateTtl(),
                 "__Host-laslog_session",
-                absolute,
+                session.absoluteTimeout(),
                 LasSsoClientProperties.SessionMode.INDEPENDENT,
-                idle);
+                session.idleTimeout());
     }
 
     @Bean
@@ -192,9 +204,9 @@ public class BffRuntimeConfiguration {
             CustodyAuthorizedClientRepository clients,
             SessionTokenCustody custody,
             LogoutReplayCustody replay,
-            BffProperties policy) {
+            Scope scope) {
         return new IndependentBrowserSessionAdapter(
-                clients, custody, replay, policy.issuer().toString(), policy.clientId());
+                clients, custody, replay, scope.issuer(), scope.recipient());
     }
 
     @Bean
@@ -251,7 +263,7 @@ public class BffRuntimeConfiguration {
                 policy.workerInterval());
     }
 
-    /** Non-browser traffic cannot consume a C2 HttpSession identity even when sent its Cookie. */
+    /** Non-browser traffic cannot use a browser session even when sent its cookie. */
     @Bean
     @Order(-50)
     SecurityFilterChain nonBrowserChain(HttpSecurity http, ApiErrorWriter errors) throws Exception {
@@ -1002,7 +1014,7 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/admin/authorization/explain")
                                 .authenticated();
                         if (environment.getProperty(
-                                "laslog.sso-reconciliation.enabled", Boolean.class, false))
+                                "laslog.sso.reconciliation.enabled", Boolean.class, false))
                             authorize
                                     .requestMatchers(
                                             HttpMethod.GET,

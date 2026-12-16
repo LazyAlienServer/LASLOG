@@ -1,4 +1,4 @@
-# W09-A——网关服务身份与单密钥契约
+# 网关服务身份与单密钥契约
 
 [W09-G](game-reduction-reporting-contract.md)补scope／revoke202 pending及当前gateway管理execution状态，含REVOKED／已移除target mapping。scope替换保未变mapping，不删后重加；credential revoke仍立即401，不加cleanup认证例外，不将pending game command标applied。实际active scope移除物理终止／撤key pending已验。
 
@@ -51,7 +51,7 @@ root purge删除mapping时还将相关active gateway revision推进一次，mana
 
 `laslog.gateway.enabled`默认false；启用必须显式独立digest key ring及active ID，见`back-end/laslog-server/config/gateway.yml.example`。摘要密钥外部保管备份，不是gateway credential或SSO client secret。切active digest ID只影响新签gateway credential；当前记录仍引用的验证key须保留到对应gateway显式轮换，不表示同时接受两份gateway credential。
 
-现行人工管理由标准应用内的 BFF 提供，须配置 C2 正式流及网关／入站；独立主机工具仍不含 SDK 或浏览器 API。网关默认关闭，不授服务访问。现行操作见[网关登记与绑定](../../../docs/zh-CN/gateway/register-and-bind.md)。
+现行人工管理通过标准应用的独立浏览器会话进行，须配置会话撤销同步并启用网关和平台入站；独立主机工具仍不含 SDK 或浏览器 API。网关默认关闭，不授服务访问。现行操作见[网关登记与绑定](../../../docs/zh-CN/gateway/register-and-bind.md)。
 
 service chain同时显式null security-context repository及`NullAuthenticatedSessionStrategy`。只设STATELESS仍会让默认session-ID-change策略在有效service认证时更换携带的人工session ID。最小真实BFF／PG回归先红：HTTP session ID被换，后续CSRF503；显式noop策略修复，验证拒绝／成功service调用均保人工session ID／attribute／principal及后续CSRF。browser CSRF-Origin仍在独立BFF chain，未改SSO源码／交付物。
 

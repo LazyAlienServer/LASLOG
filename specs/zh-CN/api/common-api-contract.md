@@ -1,6 +1,6 @@
 # V1 公共 API 指南
 
-[V71 浏览器指南](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi-v71.json) · [完整路由索引](../../api/controller-routes-v71.json)
+[浏览器接入指南](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi-v71.json) · [完整路由索引](../../api/controller-routes-v71.json)
 
 浏览器接口声明的传输结构见 OpenAPI，其他传输见路由索引。实际行为、当前权限及运行门槛以实现和所属领域契约为准；索引列出接口不等于授予权限或保证部署可用。
 
@@ -8,7 +8,7 @@
 
 - 同源代理保留 `/api/v1/...`。普通业务 JSON 成功响应为 `{requestId, data}`；带强 ETag 的版本化包装为 `{data}`，保持表示字节稳定。网关详情及 `/api/auth/*` 引导响应等不包装。按各接口声明检查实际状态码、响应头、媒体类型及正文；`204` 无正文。
 - 使用服务端生成的 `X-Request-Id` 关联追踪；调用方提供的值不是权威 ID。JSON 错误工具返回 `{requestId, error: {code, message}}`，可含 `error.fields: [{field, code, message}]`。按 HTTP 状态及公开 `error.code` 分支，不解析提示文案。不得回显秘密输入或披露不可访问资源；所属接口可明确用 `404` 隐藏不可访问的对象。
-- 协议跳转／回调、浏览器认证表单、私有 PNG、附件流及审计 CSV 不自动包装为 JSON。见[浏览器传输例外](../../../docs/zh-CN/integration/browser-api.md#处理非-json-操作)及[网关 API](../../../docs/zh-CN/integration/gateway-api.md)。机器接口使用当前独立 Bearer 凭据，不用浏览器 cookie 或 CSRF 证明；网关指令长轮询为有界 HTTP，不是 SSE，异步重新分派按 [W09-F](../minecraft-gateway/gateway-execution-command-contract.md)重新认证。正常游戏策略拒绝可返回 HTTP `200` 和 `decision: DENY`；认证、输入及依赖故障与正常策略判定不同。
+- 协议跳转／回调、浏览器认证表单、私有 PNG、附件流及审计 CSV 不自动包装为 JSON。见[浏览器传输例外](../../../docs/zh-CN/integration/browser-api.md#处理非-json-操作)及[网关 API](../../../docs/zh-CN/integration/gateway-api.md)。机器接口使用当前独立 Bearer 凭据，不用浏览器 cookie 或 CSRF 证明；网关指令长轮询为有界 HTTP，不是 SSE，异步重新分派按[网关执行命令契约](../minecraft-gateway/gateway-execution-command-contract.md)重新认证。正常游戏策略拒绝可返回 HTTP `200` 和 `decision: DENY`；认证、输入及依赖故障与正常策略判定不同。
 
 ## 浏览器权限与二次认证
 
@@ -30,6 +30,6 @@
 
 ## 游戏缩权与执行状态
 
-- [W09-F](../minecraft-gateway/gateway-execution-command-contract.md)结束权益时 `data` 仍为原详情；[W09-G](../minecraft-gateway/game-reduction-reporting-contract.md)把同样报告扩展到声明的封禁、归档、平台访问、访客及网关变更，不替换原数据。此类接口的 `202` 搭配 `X-Game-Execution: ENFORCEMENT_PENDING` 表示待执行，`200` 可为 `APPLIED` 或 `NOT_REQUIRED`。稳定详情及其 ETag 与变化的执行状态分开。
-- W09-F 精确来源及 W09-G 作用域累计状态 GET 均复查**当前调用方**，返回 `200`、`Cache-Control: no-store`、无 ETag，指令计数为十进制字符串。累计 `APPLIED` 涵盖该作用域纳入的指令，不是特定变更的回执；旧的或级联未决事项可保持待执行。不可用／未知证据不算执行完毕。有精确操作查询时按授权读取；明确状态读取不重做变更。
+- [持久执行命令](../minecraft-gateway/gateway-execution-command-contract.md)适用于结束权益， `data` 仍为原详情；[游戏执行状态报告](../minecraft-gateway/game-reduction-reporting-contract.md)也适用于声明的封禁、归档、平台访问、访客及网关变更，均不替换原数据。此类接口的 `202` 搭配 `X-Game-Execution: ENFORCEMENT_PENDING` 表示待执行，`200` 可为 `APPLIED` 或 `NOT_REQUIRED`。稳定详情及其 ETag 与变化的执行状态分开。
+- 精确来源和作用域累计状态的 GET 均复查**当前调用方**，返回 `200`、`Cache-Control: no-store`、无 ETag，指令计数为十进制字符串。累计 `APPLIED` 涵盖该作用域纳入的指令，不是特定变更的回执；旧的或级联未决事项可保持待执行。不可用／未知证据不算执行完毕。有精确操作查询时按授权读取；明确状态读取不重做变更。
 - HTTP `200` 不通用地表示完成。[本人 END](../minecraft-gateway/own-minecraft-connection-end-contract.md)、[平台 END](../minecraft-gateway/platform-connection-end-contract.md)及身份释放可返回 `202` 待执行；[条件式服务器 END](../minecraft-gateway/scoped-connection-end-contract.md)即使待执行也返回 `200` 操作结果，不是无条件全局 END。逻辑 `ENDED`、排队／待执行、`APPLIED`、`NO_ACTION`、`UNCERTAIN`、未知和 `PHYSICAL_CLOSED` 不能互换。物理关闭只能由所属物理证据确立；失联、归属方不可用或截止已过既非证明，也不是固定时限承诺。

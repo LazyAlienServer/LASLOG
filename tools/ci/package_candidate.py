@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Assemble and verify one clean LASLOG candidate without rebuilding its application."""
+import argparse
+import hashlib
+import json
+import posixpath
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import subprocess
+import tarfile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+from prepare_sso_sdk import ARTIFACT, ARTIFACT_SHA256, VERSION as SDK_VERSION
+
+ROOT = Path(__file__).resolve().parents[2]
+GRADLE = ROOT / 'back-end/laslog-server/build.gradle.kts'
+NUMBER = r'(?:0|[1-9][0-9]*)'
+VERSION = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc\.{NUMBER})?')
+SHA = r'[0-9a-f]{64}'
+DEPLOYMENT = ('deploy/laslog.py', 'deploy/compose.yml', 'deploy/Dockerfile',
+              'deploy/Dockerfile.dockerignore', 'deploy/nginx.conf.example',
+              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example')
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def package_version():
+    versions = re.findall(r'^    version = "([^"\n]+)"$', GRADLE.read_text('utf-8'), re.M)
+    require(len(versions) == 1 and VERSION.fullmatch(versions[0]), 'Expected a canonical Gradle version')
+    return versions[0]
+
+
+def identity(commit, run_id):
+    require(re.fullmatch(r'[0-9a-f]{40}', commit) and re.fullmatch(r'[0-9]+', run_id),
+            'Expected a full GitHub commit SHA and numeric run ID')
+    return {'component': 'LASLOG', 'version': package_version(), 'commit': commit, 'runId': run_id}
+
+
+def checkout(receipt):
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    require(head == receipt['commit'], 'Checkout is not the requested commit')
+    require(not subprocess.check_output(['git', 'status', '--porcelain', '-z'], cwd=ROOT),
+            'Candidate packaging requires a clean checkout')
+
+
+def digest(stream):
+    return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def file_digest(path):
+    require(path.is_file() and not path.is_symlink(), f'Expected regular file: {path.name}')
+    with path.open('rb') as stream:
+        return digest(stream)
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+
+def render_guide(source, destination, paths, commit):
+    """Resolve checkout links against the smaller distribution layout."""
+    def link(match):
+        label, location = match.groups()
+        if location.startswith(('#', 'https://', 'http://', 'mailto:')):
+            return match.group()
+        name, sep, fragment = location.partition('#')
+        path = (source.parent / name).resolve()
+        require(path.exists() and path.is_relative_to(ROOT), f'Invalid guide link in {source.name}: {location}')
+        if path in paths:
+            target = posixpath.relpath(paths[path], posixpath.dirname(destination) or '.')
+        else:
+            relative = path.relative_to(ROOT).as_posix()
+            target = f'https://github.com/LazyAlienServer/LASLOG/blob/{commit}/{relative}'
+        return f'[{label}]({target}{sep}{fragment})'
+    return re.sub(r'\[([^\]\n]+)\]\(([^)\n ]+)\)', link, source.read_text('utf-8'))
+
+
+def jars(version):
+    return tuple(f'laslog-server-{version}{suffix}.jar' for suffix in ('', '-core', '-host-tool'))
+
+
+def assets(version):
+    return (f'laslog-{version}.zip', f'laslog-web-{version}.zip',
+            f'laslog-{version}.tar.gz', f'laslog-{version}.image-id', 'release.json')
+
+
+def write_sums(path, sums):
+    path.write_text(''.join(f'{value}  {name}\n' for name, value in sums.items()),
+                    encoding='utf-8', newline='\n')
+
+
+def read_sums(data):
+    require(data.endswith(b'\n'), 'Missing final LF in checksum manifest')
+    result = {}
+    for line in data.decode('utf-8').split('\n')[:-1]:
+        match = re.fullmatch(rf'({SHA})  (\S(?:[^\x00-\x1f\x7f]*\S)?)', line)
+        require(match, 'Malformed checksum line')
+        value, name = match.groups()
+        require(name not in result, f'Duplicate checksum entry: {name}')
+        result[name] = value
+    return result
+
+
+def verify_sums(data, expected):
+    require(read_sums(data) == expected, 'Missing, unexpected or mismatched checksum')
+
+
+def entry(path):
+    info = ZipInfo(path)
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    info.compress_type = ZIP_DEFLATED
+    return info
+
+
+def package(backend, frontend, output, receipt):
+    checkout(receipt)
+    version = receipt['version']
+    app, core, host = jars(version)
+    jar_hashes = {name: file_digest(backend / name) for name in (app, core, host)}
+    verify_sums((backend / 'SHA256SUMS').read_bytes(), jar_hashes)
+    for executable in (app, host):
+        with ZipFile(backend / executable) as jar:
+            with jar.open(f'BOOT-INF/lib/{core}') as embedded:
+                require(digest(embedded) == jar_hashes[core], 'Executable contains a different core JAR')
+            if executable == app:
+                with jar.open(f'BOOT-INF/lib/{ARTIFACT}-{SDK_VERSION}.jar') as starter:
+                    require(digest(starter) == ARTIFACT_SHA256, 'Unreviewed Starter in executable JAR')
+    files = {f'backend/{name}': backend / name for name in (app, core, host)}
+    for label, folder in [('backend', backend), ('frontend', frontend)]:
+        files[f'provenance/{label}-tests.txt'] = folder / 'TEST-SUMMARY.txt'
+    site = frontend / 'web-dist'
+    require((site / 'index.html').is_file() and any((site / '_nuxt').glob('*.js')),
+            'Expected the browser-tested site with client bundles')
+    for path in sorted(site.rglob('*')):
+        require(not path.is_symlink(), f'Unexpected site symlink: {path.name}')
+        if path.is_file():
+            files[path.relative_to(frontend).as_posix()] = path
+    # Package only versioned operational inputs, not arbitrary checkout files.
+    paths = subprocess.check_output([
+        'git', 'ls-files', '-z', '--', 'LICENSE', 'back-end/laslog-server/config/*.yml.example',
+        'tools/deletion-ledger/*.sql', 'tools/recovery/*.sql', 'deploy/monitoring',
+    ], cwd=ROOT).decode().split('\0')
+    for path in filter(None, paths):
+        files[path.removeprefix('back-end/laslog-server/')] = ROOT / path
+    for relative in DEPLOYMENT:
+        files[relative] = ROOT / relative
+    for guide in ('configuration', 'recovery', 'independent-browser-sessions', 'runbook', 'monitoring'):
+        files[f'guide/{guide}.md'] = ROOT / f'docs/zh-CN/operations/{guide}.md'
+    files['guide/browser-sessions.en.md'] = ROOT / 'docs/operations/independent-browser-sessions.md'
+    files['guide/gateway.md'] = ROOT / 'docs/zh-CN/gateway/register-and-bind.md'
+    files['README.md'] = ROOT / f'docs/releases/{version}.md'
+    paths = {source.resolve(): name for name, source in files.items()}
+    paths[(ROOT / 'deploy/monitoring').resolve()] = 'deploy/monitoring'
+    manifest = dict(receipt, sourceCommit=receipt['commit'], checkoutDirty=False,
+                    productionApproved=False, schemaVersion=88, minimumJava=21,
+                    starterVersion=SDK_VERSION, starterSha256=ARTIFACT_SHA256)
+    output.mkdir()
+    full_name, site_name, *_ = assets(version)
+    with ZipFile(output / full_name, 'x') as full:
+        for relative, source in sorted(files.items()):
+            require(source.is_file() and not source.is_symlink(), f'Expected regular file: {relative}')
+            if relative.startswith('guide/'):
+                full.writestr(entry(relative), render_guide(source, relative, paths, receipt['commit']))
+            else:
+                with source.open('rb') as data, full.open(entry(relative), 'w') as member:
+                    shutil.copyfileobj(data, member)
+        full.writestr(entry('provenance/release.json'), json.dumps(manifest, indent=2) + '\n')
+        sums = {}
+        for member in full.infolist():
+            with full.open(member) as stream:
+                sums[member.filename] = digest(stream)
+        full.writestr(entry('SHA256SUMS'), ''.join(f'{value}  {name}\n' for name, value in sums.items()))
+    # Copy only the exact, already packaged public files. No console or server settings.
+    with ZipFile(output / full_name) as full, ZipFile(output / site_name, 'x') as web:
+        for path in sums:
+            if path.startswith('web-dist/'):
+                with full.open(path) as src, web.open(entry(path), 'w') as dst:
+                    shutil.copyfileobj(src, dst)
+    write_json(output / 'release.json', receipt)
+
+
+def zip_hashes(archive):
+    result = {}
+    for member in archive.infolist():
+        name = member.filename
+        path = PurePosixPath(name)
+        require(name == member.orig_filename and path.as_posix() == name and not path.is_absolute()
+                and '..' not in path.parts and not set(name) & {'\\', ':', '\x00'}
+                and not member.is_dir() and stat.S_ISREG(member.external_attr >> 16)
+                and name not in result, f'Unexpected ZIP member: {name!r}')
+        with archive.open(member) as stream:
+            result[name] = digest(stream)
+    return result
+
+
+def verify_zips(output, receipt):
+    version = receipt['version']
+    full_name, web_name, *_ = assets(version)
+    with ZipFile(output / full_name) as full:
+        sums = zip_hashes(full)
+        del sums['SHA256SUMS']
+        verify_sums(full.read('SHA256SUMS'), sums)
+        embedded = json.loads(full.read('provenance/release.json').decode('utf-8'))
+        require(all(embedded.get(key) == value for key, value in receipt.items())
+                and embedded.get('checkoutDirty') is False and embedded.get('sourceCommit') == receipt['commit'],
+                'Distribution receipt is dirty or does not match the candidate')
+        require({*(f'backend/{name}' for name in jars(version)), *DEPLOYMENT,
+                 'provenance/backend-tests.txt', 'provenance/frontend-tests.txt'} <= sums.keys(),
+                'Incomplete distribution ZIP')
+    site = {name: value for name, value in sums.items() if name.startswith('web-dist/')}
+    with ZipFile(output / web_name) as web:
+        require('web-dist/index.html' in site and site == zip_hashes(web), 'Standalone site ZIP differs from full ZIP')
+    return sums[f'backend/{jars(version)[0]}']
+
+
+def verify_image(output, version, jar_digest):
+    _, _, tar_name, id_name, _ = assets(version)
+    image_id = (output / id_name).read_bytes().decode('ascii')
+    require(re.fullmatch(rf'sha256:{SHA}\n', image_id), 'Invalid image ID file')
+    config_sha = image_id.removeprefix('sha256:').strip()
+    manifest = config = None
+    config_name = None
+    members = set()
+    with tarfile.open(output / tar_name, 'r|gz') as archive:
+        for member in archive:
+            if member.isdir():
+                continue
+            name = member.name
+            require(member.isfile() and name not in members, f'Unexpected image archive entry: {name}')
+            members.add(name)
+            if name == 'manifest.json':
+                manifest = json.load(archive.extractfile(member))
+            if name in {f'{config_sha}.json', f'blobs/sha256/{config_sha}'}:
+                require(config is None, 'Multiple matching image configurations')
+                raw = archive.extractfile(member).read()
+                require(hashlib.sha256(raw).hexdigest() == config_sha, 'Image config differs from image ID')
+                config = json.loads(raw)
+                config_name = name
+    require(isinstance(manifest, list) and len(manifest) == 1 and config is not None,
+            'Expected a single complete Docker image archive')
+    image, = manifest
+    require(image['RepoTags'] == [f'laslog:{version}'] and image['Config'] == config_name
+            and image['Layers'] and set(image['Layers']) <= members, 'Wrong tag or incomplete Docker image')
+    labels = config['config']['Labels']
+    require(labels.get('org.opencontainers.image.version') == version
+            and labels.get('org.laslog.jar.sha256') == jar_digest,
+            'Docker image metadata does not match the packaged executable JAR')
+
+
+def finish(output, receipt):
+    require(json.loads((output / 'release.json').read_bytes().decode('utf-8')) == receipt,
+            'Candidate receipt does not match the requested version, commit and run')
+    version = receipt['version']
+    verify_image(output, version, verify_zips(output, receipt))
+    names = assets(version)
+    require({path.name for path in output.iterdir()} == set(names), 'Unexpected files in candidate staging')
+    hashes = {name: file_digest(output / name) for name in names}
+    write_sums(output / 'SHA256SUMS', hashes)
+    # Retain the compatibility checksums for CI consumers; GitHub Releases use SHA256SUMS.
+    for name in names[:2]:
+        write_sums(output / f'{name}.sha256', {name: hashes[name]})
+    write_sums(output / 'IMAGE-SHA256SUMS', {name: hashes[name] for name in names[2:4]})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest='mode', required=True)
+    modes.add_parser('version')
+    check = modes.add_parser('check-tag')
+    check.add_argument('tag')
+    check.add_argument('commit')
+    build = modes.add_parser('package')
+    build.add_argument('backend', type=Path)
+    build.add_argument('frontend', type=Path)
+    complete = modes.add_parser('finish')
+    for mode in (build, complete):
+        mode.add_argument('output', type=Path)
+        mode.add_argument('commit')
+        mode.add_argument('run_id')
+    args = parser.parse_args()
+    if args.mode == 'version':
+        print(package_version())
+    elif args.mode == 'check-tag':
+        version = package_version()
+        require(args.tag == f'v{version}', f'Tag must exactly match built-in version v{version}')
+        checkout({'commit': args.commit})
+        print(version)
+    elif args.mode == 'package':
+        package(args.backend, args.frontend, args.output, identity(args.commit, args.run_id))
+    else:
+        finish(args.output, identity(args.commit, args.run_id))
+
+
+if __name__ == '__main__':
+    main()

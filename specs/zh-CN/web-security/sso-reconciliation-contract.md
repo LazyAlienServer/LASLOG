@@ -1,4 +1,4 @@
-# W06-B 有界 SSO 周期查询与非活动主体对账
+# SSO 周期查询与非活跃主体对账
 
 - 日期：2026-10-13
 - 状态：V20持久queue/sharedbudget/worker/status API及本地100/1000验收已通过；部署SSO/game验收仍待
@@ -27,7 +27,7 @@ queue锁序workergeneration→task，与query应用的issuer/session/platform锁
 
 GET `/api/v1/admin/sso-reconciliation/status`须currentSSO/login/epoch及platformgate下usable普通admin。精确十进制string计数`active,inactive,dueActive,dueInactive,leased,terminal,stopped,overdueActive,overdueInactive,unavailable,budgetDeferred`，可空`lastDiscoveredAt`与boolean `capacityExceeded,epochBlocked,rateLimited,discoveryUnavailable`。无subjectlist/credential/可复用ALLOW，GET不运行对账，也不报告宿主机 UTC 健康。缺失/过期source对账及故障不变为成功空结果；只有启reconciliation才注册/放行route。attempt/fixed outcome是operationalmetadata非权限。production enable仍需支持的SSO吞吐/dedicatedregistration及可达domain-game执行，本地fixture负载不代表SSO吞吐承诺。
 
-启用用`laslog.sso-reconciliation.enabled`（默认false），须approved BFF/onboarding/同queryissuer及完整显式policy。外部setting见`back-end/laslog-server/config/bff.yml.example`。测试输入：15秒active/20小时staggeredinactive/1秒source tick，12active+1inactive+3foregroundslot，qps8/1/3，2秒querytimeout、1秒applicationreserve、4秒margin、10秒lease、1秒→30秒backoff；保守预算active60秒、inactive21小时6分45秒。这些是已审定fixture运行输入，非runtime硬默认或已验deploymentconfig；actualsource/app latency及依赖不可达仍需测量/运维处理。
+`laslog.sso.reconciliation.enabled` 默认为 `false`，启用时须配置获准的浏览器登录、平台入站以及完整的对账策略。资格查询的 `laslog.sso.access.issuer` 须匹配登录发行方；[SSO 外部配置样例](../../../back-end/laslog-server/config/bff.yml.example)用同一 `LASLOG_SSO_ISSUER` 设置两者。测试输入：15秒active/20小时staggeredinactive/1秒source tick，12active+1inactive+3foregroundslot，qps8/1/3，2秒querytimeout、1秒applicationreserve、4秒margin、10秒lease、1秒→30秒backoff；保守预算active60秒、inactive21小时6分45秒。这些是已审定fixture运行输入，非runtime硬默认或已验deploymentconfig；actualsource/app latency及依赖不可达仍需测量/运维处理。
 
 验realPG dedup/activity变化/source隔离/expiry/拿锁后leaseCAS-reclaim-restart/epochblocked/rollback-retry/inactive发现与全会话失效；HTTP429/bodytimeout/sharedquota；100active/1000known有界负载fairness；worker隔离/nonoverlap及V19升级。完整lifecycle-retention/liveSSO-TLS/game时限仍所属gate。
 
@@ -39,4 +39,4 @@ GET `/api/v1/admin/sso-reconciliation/status`须currentSSO/login/epoch及platfor
 
 - [ADR-0039](../adr/0039-laslog-people-directory-handles-and-local-profile-disclosure.md)确认社区人员查询、头像、业务摘要与特殊治理成员 QQ 查阅不再逐目标实时查询 SSO `service-access`。生产开放前仍须验证对账实际可用，覆盖非活跃、待初始化及已暂停主体，发现可信 `ACCOUNT_DELETED`，驱动资料、`@handle`、双尺寸头像与 QQ 的幂等擦除。
 - 非活跃来源在去重及分页前排除资料终态抑制对象，避免持续占用 `maxKnown = 1000`；不替换其他域的终态判断或活跃来源谓词。
-- 在线 Minecraft 连接维持独立的 60 秒对账边界。普通独立登录与状态撤销见 [C2 会话契约](independent-browser-session-contract.md)；治理和当前 SSO 资格仍走各自契约。
+- 在线 Minecraft 连接维持独立的 60 秒对账边界。普通独立登录与状态撤销见 [独立浏览器会话契约](independent-browser-session-contract.md)；治理和当前 SSO 资格仍走各自契约。

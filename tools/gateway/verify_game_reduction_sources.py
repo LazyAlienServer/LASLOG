@@ -1,4 +1,4 @@
-"""Capture W09-G source-wide status/native termination evidence;keep the earlier F capture intact."""
+"""Historical proof capture for source-wide game restrictions and native termination."""
 import argparse
 import json
 import pathlib

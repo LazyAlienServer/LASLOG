@@ -15,7 +15,7 @@ import org.springframework.context.annotation.*;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(
-        name = {"laslog.onboarding.enabled", "laslog.bff.enabled"},
+        name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 @Import(AnnouncementController.class)
 public class AnnouncementRuntimeConfiguration {

@@ -1,8 +1,8 @@
 # LAS LOG 网页端：工作区界面
 
-基于 Nuxt 4／Vue 3／TypeScript 的静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF，启用时只使用 [C2 独立登录](../specs/zh-CN/web-security/independent-browser-session-contract.md)。网页不配置会话模式、不刷新 OAuth 令牌，也不保存令牌、密码或客户端密钥。参见[工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md)、[V71 浏览器 API 指南](../docs/zh-CN/integration/browser-api.md)和[中文文档](../docs/zh-CN/README.md)。
+基于 Nuxt 4／Vue 3／TypeScript 的静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF，启用时只使用 [独立浏览器登录](../specs/zh-CN/web-security/independent-browser-session-contract.md)。网页不配置会话模式、不刷新 OAuth 令牌，也不保存令牌、密码或客户端密钥。参见[工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md)、[V71 浏览器 API 指南](../docs/zh-CN/integration/browser-api.md)和[中文文档](../docs/zh-CN/README.md)。
 
-[工程结构与测试选择](../docs/zh-CN/development/README.md) · [浏览器接口](../docs/zh-CN/integration/browser-api.md)
+[工程结构与测试选择](../docs/zh-CN/development/README.md) · [浏览器接口](../docs/zh-CN/integration/browser-api.md) · [部署运行手册](../docs/zh-CN/operations/runbook.md)
 
 ## 运行与验证
 
@@ -54,7 +54,7 @@ JSON 请求只发往同源，禁止缓存和重定向，超时为八秒。客户
 
 ## 代理与静态部署
 
-Nitro 的 `devProxy` 会去掉挂载前缀。`config/proxy.ts` 在上游基址中恢复 `/api/`、`/oauth2/authorization/`、`/login/oauth2/` 和 `/internal/oidc/`。开发代理保留 `Host`，不额外信任转发头。公开来源必须由后端显式配置。
+Nitro 的 `devProxy` 会去掉挂载前缀。`config/proxy.ts` 在上游基址中恢复 `/api/`、`/oauth2/authorization/`、`/login/oauth2/` 和 `/internal/oidc/`。开发代理保留 `Host`，不额外信任转发头。当前 [RC2 本地候选](../docs/releases/0.1.0-rc.2.md)由后端的 `laslog.sso.public-origin` 显式设置公开 HTTPS 来源；不要用前端的 `LASLOG_DEV_BFF_TARGET` 代替。登录期限和撤销同步也由[后端](../docs/zh-CN/operations/independent-browser-sessions.md)配置。安装已发布的 RC1 请用[该版本的部署说明](../docs/releases/0.1.0-rc.1.md)和同包网页、后端，不混用当前源码输出。
 
 静态部署在 SPA 回退之前，将 BFF 路径前缀和精确路径 `/logged-out` 交给 Spring；`/signed-out` 仍由 SPA 处理。仅开发环境使用的中间件保留精确的根级回调路径，因为挂载式 Nitro 代理会额外加上尾部斜杠。API 或协议失败绝不能回退到 `200.html`。在边缘核查 HTTPS、安全的仅主机 Cookie、回调、退出和后通道可达性；本机 HTTP 界面或传输不构成浏览器认证验收。
 

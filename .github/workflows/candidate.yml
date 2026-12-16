@@ -1,0 +1,175 @@
+name: LASLOG candidate and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laslog-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    if: >-
+      (github.event_name == 'push' && !github.event.deleted)
+      || (github.event_name == 'workflow_dispatch' &&
+          (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/release/')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Resolve built-in version and require an exact tag match
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version=$(python -B tools/ci/package_candidate.py check-tag "$GITHUB_REF_NAME" "$GITHUB_SHA")
+            if [[ "$version" == *-rc.* ]]; then channel=rc; else channel=stable; fi
+          else
+            version=$(python -B tools/ci/package_candidate.py version)
+            channel=candidate
+          fi
+          printf 'version=%s\nchannel=%s\n' "$version" "$channel" >> "$GITHUB_OUTPUT"
+  backend:
+    needs: source
+    uses: ./.github/workflows/backend.yml
+    with:
+      upload-binaries: true
+  frontend:
+    needs: source
+    uses: ./.github/workflows/frontend.yml
+    with:
+      upload-site: true
+  contract:
+    needs: source
+    uses: ./.github/workflows/api-contract.yml
+  package:
+    needs: [source, backend, frontend, contract]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.backend.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/backend
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.frontend.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/frontend
+      - name: Package and verify the tested binaries and site; build the runtime image once
+        shell: bash
+        run: |
+          candidate="$RUNNER_TEMP/candidate"
+          python -B tools/ci/package_candidate.py package "$RUNNER_TEMP/backend" "$RUNNER_TEMP/frontend" \
+            "$candidate" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          unzip -q "$candidate/laslog-$VERSION.zip" -d "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked"
+          python -B deploy/laslog.py verify
+          jar_sha=$(sha256sum "backend/laslog-server-$VERSION.jar" | cut -d ' ' -f 1)
+          docker build --file deploy/Dockerfile --tag "laslog:$VERSION" --build-arg "JAR_SHA256=$jar_sha" .
+          docker image inspect --format '{{.Id}}' "laslog:$VERSION" > "$candidate/laslog-$VERSION.image-id"
+          docker image save "laslog:$VERSION" | gzip -n > "$candidate/laslog-$VERSION.tar.gz"
+          docker image rm "laslog:$VERSION"
+          docker image load --input "$candidate/laslog-$VERSION.tar.gz"
+          test "$(docker image inspect --format '{{.Id}}' "laslog:$VERSION")" = "$(<"$candidate/laslog-$VERSION.image-id")"
+          cd "$GITHUB_WORKSPACE"
+          python -B tools/ci/package_candidate.py finish "$candidate" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: Scan the exact runtime image for high and critical vulnerabilities
+        id: scan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/image-scan"
+          bash tools/ci/scan_runtime_image.sh "$RUNNER_TEMP/candidate/laslog-$VERSION.image-id" \
+            "$RUNNER_TEMP/image-scan"
+      - name: Save the scan report on pass, findings or scanner failure
+        if: ${{ !cancelled() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laslog-image-scan-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/image-scan/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: laslog-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+  publish-rc:
+    needs: [source, package]
+    if: github.event_name == 'push' && needs.source.outputs.channel == 'rc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Publish a GitHub prerelease from the verified candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.source.outputs.version }}
+        shell: bash
+        run: bash tools/ci/publish_release.sh "$VERSION" rc "$RUNNER_TEMP/candidate"
+  publish-stable:
+    needs: [source, package]
+    if: github.event_name == 'push' && needs.source.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production-release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Require independent approval and publish the verified candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.source.outputs.version }}
+        shell: bash
+        run: bash tools/ci/publish_release.sh "$VERSION" stable "$RUNNER_TEMP/candidate"

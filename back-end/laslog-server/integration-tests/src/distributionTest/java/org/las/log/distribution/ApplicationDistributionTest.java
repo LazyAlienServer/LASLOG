@@ -66,22 +66,21 @@ class ApplicationDistributionTest {
         config.setProperty("spring.datasource.password", POSTGRES.getPassword());
         config.setProperty("server.port", "0");
         config.setProperty("server.forward-headers-strategy", "none");
-        config.setProperty("laslog.bff.public-origin", "https://distribution.example");
+        config.setProperty("laslog.sso.public-origin", "https://distribution.example");
         config.setProperty("laslog.gateway.login.profile-base-uri", "https://profile.invalid/");
-        config.setProperty("laslog.sso-access.enabled", "true");
-        config.setProperty("laslog.sso-access.issuer", issuer.origin());
-        config.setProperty("laslog.sso-access.query-base-uri", issuer.origin());
-        config.setProperty("laslog.bff.issuer", issuer.origin());
+        config.setProperty("laslog.sso.access.enabled", "true");
+        config.setProperty("laslog.sso.access.issuer", issuer.origin());
+        config.setProperty("laslog.sso.access.query-base-uri", issuer.origin());
+        config.setProperty("laslog.sso.issuer", issuer.origin());
         for (String endpoint :
                 List.of("authorization", "token", "jwk-set", "end-session", "revocation")) {
-            config.setProperty("laslog.bff." + endpoint + "-uri", issuer.origin() + "/" + endpoint);
+            config.setProperty("laslog.sso." + endpoint + "-uri", issuer.origin() + "/" + endpoint);
         }
-        config.setProperty("laslog.formal-stream.issuer", issuer.origin());
-        config.setProperty("laslog.formal-stream.poll-interval", "PT1S");
+        config.setProperty("laslog.sso.revocation-sync.poll-interval", "PT1S");
         String machine =
-                config.getProperty("laslog.formal-stream.machine-id")
+                config.getProperty("laslog.sso.revocation-sync.client-id")
                         + ":"
-                        + config.getProperty("laslog.formal-stream.machine-secret");
+                        + config.getProperty("laslog.sso.revocation-sync.client-secret");
         String basic =
                 "Basic "
                         + Base64.getEncoder()
@@ -96,9 +95,10 @@ class ApplicationDistributionTest {
                                         "issuer",
                                         issuer.origin(),
                                         "recipient",
-                                        config.getProperty("laslog.bff.client-id"),
+                                        config.getProperty("laslog.sso.client-id"),
                                         "epoch",
-                                        config.getProperty("laslog.formal-stream.baseline-epoch"),
+                                        config.getProperty(
+                                                "laslog.sso.revocation-sync.security-epoch"),
                                         "oldest",
                                         1,
                                         "through",
@@ -122,8 +122,8 @@ class ApplicationDistributionTest {
                             }
                         });
         issuer.start();
-        config.setProperty("laslog.sso-access.client-id", "distribution-fixture");
-        config.setProperty("laslog.sso-access.client-secret", "disposable-fixture-only");
+        config.setProperty("laslog.sso.access.client-id", "distribution-fixture");
+        config.setProperty("laslog.sso.access.client-secret", "disposable-fixture-only");
         config.setProperty("laslog.server-deletion.enabled", "true");
         config.setProperty("laslog.server-deletion.ledger.id", LEDGER_ID.toString());
         config.setProperty("laslog.server-deletion.ledger.url", jdbc("independent_suppression"));
@@ -171,35 +171,41 @@ class ApplicationDistributionTest {
         rejectConfiguration(
                 location,
                 "no-stream",
-                "laslog.formal-stream.enabled=false",
-                "LASLOG BFF requires a dedicated matching laslog.formal-stream");
+                "laslog.sso.revocation-sync.enabled=false",
+                "LASLOG SSO derives revocation sync from the login registration");
         rejectConfiguration(
                 location,
                 "wrong-recipient",
-                "laslog.formal-stream.recipient=another-rp",
-                "LASLOG BFF requires a dedicated matching laslog.formal-stream");
-        config.remove("laslog.bff.client-secret");
+                "laslog.sso.revocation-sync.recipient=another-rp",
+                "LASLOG SSO derives revocation sync from the login registration");
+        config.remove("laslog.sso.client-secret");
         try (var writer = Files.newBufferedWriter(file)) {
             config.store(writer, "Deliberately incomplete fixture");
         }
-        runRefused(
-                "missing-enabled-bff-input",
-                List.of(java(), "-jar", System.getProperty("laslog.distribution.jar"), location));
+        assertThat(
+                        runRefused(
+                                "missing-enabled-bff-input",
+                                List.of(
+                                        java(),
+                                        "-jar",
+                                        System.getProperty("laslog.distribution.jar"),
+                                        location)))
+                .contains("Invalid LASLOG BFF configuration");
     }
 
     private void rejectConfiguration(String location, String label, String property, String reason)
             throws Exception {
-        runRefused(
-                label,
-                List.of(
-                        java(),
-                        "-jar",
-                        System.getProperty("laslog.distribution.jar"),
-                        location,
-                        "--" + property));
-        assertThat(Files.readString(output.resolve(label + ".log")).contains(reason))
+        assertThat(
+                        runRefused(
+                                label,
+                                List.of(
+                                        java(),
+                                        "-jar",
+                                        System.getProperty("laslog.distribution.jar"),
+                                        location,
+                                        "--" + property)))
                 .as(label)
-                .isTrue();
+                .contains(reason);
     }
 
     static final UUID LEDGER_ID = UUID.randomUUID();
@@ -412,7 +418,7 @@ class ApplicationDistributionTest {
                 HttpResponse.BodyHandlers.ofString());
     }
 
-    void runRefused(String label, List<String> command) throws Exception {
+    String runRefused(String label, List<String> command) throws Exception {
         var process = start(label, command);
         try {
             assertThat(process.waitFor(90, TimeUnit.SECONDS)).isTrue();
@@ -421,6 +427,7 @@ class ApplicationDistributionTest {
             assertThat(log)
                     .containsAnyOf("Application run failed", "APPLICATION FAILED TO START")
                     .doesNotContain("Started LasLogApplication");
+            return log;
         } finally {
             stop(process);
         }

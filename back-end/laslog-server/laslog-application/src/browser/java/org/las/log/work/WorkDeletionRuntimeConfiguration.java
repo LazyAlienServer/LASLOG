@@ -19,7 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(
-        name = {"laslog.onboarding.enabled", "laslog.bff.enabled"},
+        name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 @Import(WorkDeletionController.class)
 public class WorkDeletionRuntimeConfiguration {

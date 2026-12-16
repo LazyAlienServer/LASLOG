@@ -1,4 +1,4 @@
-"""Capture W09-A test counts, migration/source hashes and ordinary/host/BFF artifact isolation.
+"""Historical proof capture for gateway credentials and login, including artifact isolation.
 
 Run only after the relevant Gradle test tasks and all three artifacts have succeeded.
 This never provisions a credential, starts SSO or deploys a backend.

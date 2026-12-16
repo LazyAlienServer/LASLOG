@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(CustodyBackChannelProperties.class)
-@ConditionalOnProperty(prefix = "laslog.sso-backchannel", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "laslog.sso.backchannel", name = "enabled", havingValue = "true")
 public class CustodyBackChannelConfiguration {
     @Bean
     LogoutReplayCustody logoutReplayCustody(

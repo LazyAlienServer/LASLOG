@@ -2,6 +2,15 @@
 
 [系统架构](../../../specs/zh-CN/engineering/v1-technical-implementation.md) · [后端构建](../../../back-end/laslog-server/README.md) · [前端构建](../../../front-end/README.md) · [HTTP API](../../../specs/zh-CN/api/README.md)
 
+## 开工与交接
+
+先读[当前版本目标](../../../ROADMAP.md)和本次任务的验收条件。开发者与 AI 使用同一条任务记录，不另建一份平行待办。
+
+1. 记录基线提交、允许改动的模块、用户可以观察到的结果、必须拒绝的情形和明确不做的事项。出现新的业务取舍时先确认，不借重构变更授权。
+2. 按下表找到最小范围。术语查 [CONTEXT](../../../CONTEXT.md)，规则查相应领域契约，历史试验只用来解释旧行为。改变业务规则时同步中英文契约、相关决策和权限矩阵。
+3. 只运行覆盖改动及直接调用方的检查，说明跳过和未验证的边界。复用已有证据前核对提交、制品 SHA-256、配置和测试输入；仅名称相同不够。不要用生产库、用户凭据或现有游戏世界做测试。
+4. 在原任务补一条交接：`实际改动｜验证及证据｜剩余风险或下一步`。验收满足即停止；新需求另开任务。发布说明只记用户能感知的变化，合并、发版和部署分别授权。
+
 ## 从哪里改起？
 
 | 改动 | 生产代码 | 最近的验证入口 |
@@ -90,6 +99,10 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 从 `front-end` 运行 `yarn test:browser tests/browser/people.spec.ts tests/browser/profile.spec.ts tests/browser/servers.spec.ts --workers=2` 可定向检查目录与项目角色、头像确认及服务器配置草稿。默认开发服务器配置与[静态配置](../../../front-end/tests/playwright.static.config.ts)选择的用例不同。生成站点验证不能靠只看 `yarn build` 是否成功。
 
 ## 持续检查
+
+前端构建链的 `@vercel/nft` 引入 `@mapbox/node-pre-gyp` 和 `tar` 7.x。后者仍有高危告警，8.x 已取消上游所用的回调和 Node 流接口，不能强制替换。构建须使用隔离环境和固定输入，不处理外来归档。发布站点只取实际通过浏览器测试的 `.output/public/`，不分发 `node_modules` 或运行 Nitro 服务。正式放行前须复审该工具链。
+
+推送 `release/**` 分支时，[候选工作流](../../../.github/workflows/candidate.yml)调用同一套后端、前端和契约检查，全部通过后用本次验证的 JAR 和静态文件组装 ZIP，另附 SHA-256。浏览器测试后不重新构建网页。CI 仅生成候选制品，不自动创建标签、Release 或部署。
 
 - **后端：**CI 在一次 Gradle 调用中检查变更的 Java 文件并构建。PR 取与目标提交的共同祖先；其他开发分支每次都取与 `develop` 的共同祖先，覆盖分支上的全部改动，不依赖历史独立的默认分支。`develop` 推送以推送前的提交为比较点，手动运行或首次推送时取父提交。无法确定共同祖先时，CI 在构建前明确报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产编译与运行依赖；`verifyApplicationDistribution` 另查实际打包内容。
 - **测试报告：**从仓库根运行 `python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results`，要求同一次标准构建的五组报告覆盖相应源码目录下的 `*Test.java`，保留关键数据库用例检查。包名与目录对应，公共夹具不要命名为 `*Test`。过滤用例后不要混用旧报告，也不要把两轮重叠的测试数相加。

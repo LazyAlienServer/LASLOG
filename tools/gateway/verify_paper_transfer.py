@@ -1,4 +1,4 @@
-"""Capture actual W09-E Paper arrival evidence and preserve the explicitly unclosed R11 gap."""
+"""Historical proof capture for Paper arrival; it does not establish production transfer readiness."""
 import argparse
 import hashlib
 import json

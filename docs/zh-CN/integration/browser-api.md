@@ -1,12 +1,12 @@
 # 将浏览器客户端接入 LASLOG
 
-[后端运行手册](../operations/runbook.md)
+[后端运行手册](../operations/runbook.md) · [独立浏览器会话的部署与恢复](../operations/independent-browser-sessions.md)
 
-**适用人员：** Nuxt SPA 或经批准的第一方客户端维护者。**开始前：** 准备获准的 HTTPS 来源以及已配置的隔离 BFF。前端调用模块、源码路由或匿名请求成功，均不代表页面已经交付，也不代表已登录用户有权操作。
+**适用人员：** Nuxt SPA 或经批准的第一方客户端维护者。**开始前：** 使用同一构建的网页和后端，并在获准的隔离 HTTPS 来源上配置 BFF。当前 [RC2 本地候选](../../releases/0.1.0-rc.2.md)由后端的 `laslog.sso.enabled` 启用登录与会话撤销同步，`laslog.sso.public-origin` 指定浏览器入口；前端不配置 SSO 机器凭据或会话期限。已发布的 RC1 使用[自己的配置与安装说明](../../releases/0.1.0-rc.1.md)。前端调用模块、源码路由或匿名请求成功，均不代表页面已经交付，也不代表已登录用户有权操作。
 
 ## 接入浏览器
 
-1. 使用同源凭据。保留浏览器导航和表单 POST 的声明路径，OIDC 回调不能交给 SPA 兜底。BFF 只提供 [C2 浏览器会话](../../../specs/zh-CN/web-security/independent-browser-session-contract.md)；仅限当前主机的安全 Cookie 不是服务 Bearer。客户端不得读取、保存或刷新 OAuth 凭据。
+1. 使用同源凭据。保留浏览器导航和表单 POST 的声明路径，OIDC 回调不能交给 SPA 兜底。BFF 只提供 [独立浏览器会话](../../../specs/zh-CN/web-security/independent-browser-session-contract.md)；仅限当前主机的安全 Cookie 不是服务 Bearer。客户端不得读取、保存或刷新 OAuth 凭据。
 2. 读取 `GET /api/auth/session`。匿名也可返回 200，须看响应体。每次不安全浏览器 JSON 请求同时携带当前 Cookie 和 `GET /api/auth/csrf` 返回的掩码证明，按其 `headerName`（当前 `X-CSRF-TOKEN`）传递；`_csrf` 用于表单。确切 Origin 由浏览器发送，不能伪造；登录轮换后丢弃旧证明。
 3. 按确切方法读取响应：常规业务 JSON 成功为 `{requestId,data}`；强 ETag 响应包装省略响应体中的 `requestId`；部分响应（网关详情、三个身份引导响应）无包装。用 `X-Request-Id` 关联。联系信息、完整来源地址、会话凭据、验证链接片段及秘密不可进入日志、URL 或客户端存储。
 4. 对带版本写操作，先查看确切资源。原样传递不透明游标、原筛选与同页大小、十进制字符串版本；如要求强 ETag，则发送确切标签。缺前置条件为 428，陈旧标签 412，单纯请求体版本冲突可能为 409。近期密码是同一次发起的 LASLOG 登录内真实 SSO 密码证明，距认证时刻最多 15 分钟，不授业务权限。本人连接结束无额外密码要求，平台／服管断开、关系解绑和网关凭据操作按各自门槛。

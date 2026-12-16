@@ -6,78 +6,45 @@ on:
       - '.github/workflows/backend.yml'
       - 'tools/ci/prepare_sso_sdk.py'
       - 'tools/ci/verify_backend_reports.py'
+      - 'tools/ci/package_candidate.py'
       - 'tools/deletion-ledger/**/*.sql'
       - 'back-end/laslog-server/**'
       - '!back-end/laslog-server/**/*.md'
   push:
+    branches: [develop, 'release/**']
     paths: *backend_paths
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload-binaries:
+        type: boolean
+        default: false
+    outputs:
+      artifact-id:
+        value: ${{ jobs.verify.outputs.artifact-id }}
 
 permissions:
   contents: read
 
 jobs:
-  # C2.3 has no hosted release. Reproduce its Windows publication on a
-  # separate runner; never put the SSO source on the LASLOG classpath.
-  sdk:
-    if: vars.LASLOG_SSO_SDK_URL == ''
-    runs-on: windows-latest
-    timeout-minutes: 15
-    outputs:
-      publication: starter-${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        env:
-          # The reviewed JAR contains a CRLF AutoConfiguration.imports resource.
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: core.autocrlf
-          GIT_CONFIG_VALUE_0: 'true'
-        with:
-          repository: LazyAlienServer/LASSO
-          ref: 956a92db336975abee483f97327aefb5086eb389
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: zulu
-          java-version: '21.0.2+13'
-          problem-matcher: true
-      - name: Publish only the pinned Starter to a fresh Maven directory
-        working-directory: las-sso-server
-        shell: pwsh
-        run: |
-          .\gradlew.bat :las-sso-spring-boot-starter:publishStarterPublicationToLasSsoRepository --no-daemon --no-build-cache --console=plain "-PlasSsoPublishRepository=$env:RUNNER_TEMP\sdk"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: starter-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/sdk/org/las/las-sso-spring-boot-starter/0.1.0-c2.3/
-          if-no-files-found: error
-          retention-days: 1
-
   verify:
-    needs: sdk
-    if: ${{ !cancelled() && (needs.sdk.result == 'success' || (needs.sdk.result == 'skipped' && vars.LASLOG_SSO_SDK_URL != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.sdk.result == 'success'
-        with:
-          name: ${{ needs.sdk.outputs.publication }}
-          path: ${{ runner.temp }}/starter
-      - name: Verify and extract the reviewed SDK
+      - name: Verify and extract the published Starter SDK
         env:
-          SDK_URL: ${{ vars.LASLOG_SSO_SDK_URL }}
+          SDK_URL: ${{ vars.LASLOG_SSO_SDK_URL || 'https://github.com/LazyAlienServer/LASSO/releases/download/v0.1.0-rc.3/las-sso-sdk-0.1.0-rc.3.zip' }}
         run: |
-          if [[ -z "$SDK_URL" ]]; then
-            exec python tools/ci/prepare_sso_sdk.py --from-publication "$RUNNER_TEMP/starter" "$RUNNER_TEMP/las-sso-maven"
-          fi
           python - <<'PY'
           import os
           from urllib.parse import urlsplit
@@ -89,7 +56,7 @@ jobs:
           PY
           curl --disable --fail --silent --show-error --globoff --location --max-redirs 5 \
             --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
-            --max-filesize 71186939 --output "$RUNNER_TEMP/las-sso.zip" -- "$SDK_URL"
+            --max-filesize 4194304 --output "$RUNNER_TEMP/las-sso.zip" -- "$SDK_URL"
           python tools/ci/prepare_sso_sdk.py "$RUNNER_TEMP/las-sso.zip" "$RUNNER_TEMP/las-sso-maven"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -135,18 +102,21 @@ jobs:
         shell: bash
         run: python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results | tee "$RUNNER_TEMP/backend-test-summary.txt"
       - name: Package verified outputs and SHA-256 checksums
-        working-directory: back-end/laslog-server/build/libs
+        if: inputs.upload-binaries
         run: |
+          version=$(python -B tools/ci/package_candidate.py version)
           mkdir "$RUNNER_TEMP/laslog-backend"
-          for artifact in laslog-server-0.1.0-c2.5{,-core,-host-tool}.jar; do
-            cp -- "$artifact" "$RUNNER_TEMP/laslog-backend/"
+          for artifact in laslog-server-"$version"{,-core,-host-tool}.jar; do
+            cp -- "back-end/laslog-server/build/libs/$artifact" "$RUNNER_TEMP/laslog-backend/"
           done
           cp -- "$RUNNER_TEMP/backend-test-summary.txt" "$RUNNER_TEMP/laslog-backend/TEST-SUMMARY.txt"
           cd "$RUNNER_TEMP/laslog-backend"
           sha256sum -- *.jar > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: inputs.upload-binaries
         with:
-          name: laslog-backend-${{ github.sha }}
+          name: laslog-backend-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/laslog-backend/
           if-no-files-found: error
           retention-days: 14

@@ -1,100 +1,97 @@
 # External configuration template only. Copy to a protected deployment location,
 # review values, then supply through SPRING_CONFIG_ADDITIONAL_LOCATION.
-# LASLOG only accepts independent browser sessions. No operator mode switch is needed.
-# Before using the suggested lifetimes, register matching participation coverage at the OP.
-las:
-  sso:
-    client:
-      session-idle-lifetime: ${LASLOG_BFF_IDLE_LIFETIME:P14D}
-      session-absolute-lifetime: ${LASLOG_BFF_ABSOLUTE_LIFETIME:P30D}
 laslog:
-  onboarding:
-    # Enable only when dedicated service-access query configuration is approved.
-    enabled: ${LASLOG_ONBOARDING_ENABLED:false}
-  sso-access:
-    enabled: ${LASLOG_SSO_ACCESS_ENABLED:false}
-    issuer: ${LASLOG_SSO_ISSUER}
-    query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI}
-    client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID}
-    client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET}
-    timeout: ${LASLOG_SSO_ACCESS_TIMEOUT}
-  sso-reconciliation:
-    # Optional W06-B. Explicit budgets must satisfy the confirmed100/1000 and60s/24h goals.
-    enabled: ${LASLOG_SSO_RECONCILIATION_ENABLED:false}
-    max-active: ${LASLOG_SSO_RECONCILIATION_MAX_ACTIVE}
-    max-known: ${LASLOG_SSO_RECONCILIATION_MAX_KNOWN}
-    active-interval: ${LASLOG_SSO_RECONCILIATION_ACTIVE_INTERVAL}
-    inactive-interval: ${LASLOG_SSO_RECONCILIATION_INACTIVE_INTERVAL}
-    tick-interval: ${LASLOG_SSO_RECONCILIATION_TICK_INTERVAL}
-    active-workers: ${LASLOG_SSO_RECONCILIATION_ACTIVE_WORKERS}
-    inactive-workers: ${LASLOG_SSO_RECONCILIATION_INACTIVE_WORKERS}
-    active-queries-per-second: ${LASLOG_SSO_RECONCILIATION_ACTIVE_QPS}
-    inactive-queries-per-second: ${LASLOG_SSO_RECONCILIATION_INACTIVE_QPS}
-    foreground-queries-per-second: ${LASLOG_SSO_RECONCILIATION_FOREGROUND_QPS}
-    max-query-concurrency: ${LASLOG_SSO_RECONCILIATION_MAX_CONCURRENCY}
-    application-reserve: ${LASLOG_SSO_RECONCILIATION_APPLICATION_RESERVE}
-    margin: ${LASLOG_SSO_RECONCILIATION_MARGIN}
-    lease: ${LASLOG_SSO_RECONCILIATION_LEASE}
-    backoff: ${LASLOG_SSO_RECONCILIATION_BACKOFF}
-    max-backoff: ${LASLOG_SSO_RECONCILIATION_MAX_BACKOFF}
-  formal-stream:
-    # Required with the BFF. The issuer and recipient must match its OIDC registration.
-    enabled: true
-    # Exact trusted HTTPS issuer; operation paths are fixed at that origin and redirects are refused.
-    issuer: ${LASLOG_FORMAL_STREAM_ISSUER}
-    # The OP maps the dedicated Basic machine identity to this recipient; the client pins the reply binding.
-    recipient: ${LASLOG_FORMAL_STREAM_RECIPIENT}
-    # Never reuse browser, service-access, frozen stream, or game credentials.
-    machine-id: ${LASLOG_FORMAL_STREAM_MACHINE_ID}
-    machine-secret: ${LASLOG_FORMAL_STREAM_MACHINE_SECRET}
-    # Independently verified initial epoch; a fresh scope always starts at zero.
-    # An observed different epoch fences the scope; editing this value cannot adopt it.
-    baseline-epoch: ${LASLOG_FORMAL_STREAM_BASELINE_EPOCH}
-    timeout: ${LASLOG_FORMAL_STREAM_TIMEOUT:3s}
-    poll-interval: ${LASLOG_FORMAL_STREAM_POLL_INTERVAL:15s}
-    page-size: ${LASLOG_FORMAL_STREAM_PAGE_SIZE:64}
-    pages-per-poll: ${LASLOG_FORMAL_STREAM_PAGES_PER_POLL:4}
-  bff:
+  sso:
     enabled: true
     # Browser-facing HTTPS origin (without a trailing slash); also used to issue Minecraft confirmation links.
-    public-origin: ${LASLOG_BFF_PUBLIC_ORIGIN}
+    public-origin: ${LASLOG_SSO_PUBLIC_ORIGIN}
     issuer: ${LASLOG_SSO_ISSUER}
-    client-id: ${LASLOG_BFF_CLIENT_ID}
-    client-secret: ${LASLOG_BFF_CLIENT_SECRET}
-    authorization-uri: ${LASLOG_BFF_AUTHORIZATION_URI}
-    token-uri: ${LASLOG_BFF_TOKEN_URI}
-    jwk-set-uri: ${LASLOG_BFF_JWK_SET_URI}
-    end-session-uri: ${LASLOG_BFF_END_SESSION_URI}
-    revocation-uri: ${LASLOG_BFF_REVOCATION_URI}
-    scopes: ${LASLOG_BFF_SCOPES}
-    http-timeout: ${LASLOG_BFF_HTTP_TIMEOUT}
-    logout-state-ttl: ${LASLOG_BFF_LOGOUT_STATE_TTL}
-    worker-interval: ${LASLOG_BFF_WORKER_INTERVAL}
-    worker-batch: ${LASLOG_BFF_WORKER_BATCH}
-    # Optional local UI paths for BFF redirects. Must be canonical local non-protocol paths (no /api, /oauth2, /login/oauth2, /logged-out, /internal, or /actuator).
-    default-return-uri: ${LASLOG_BFF_DEFAULT_RETURN_URI:/workspace}
-    logout-success-uri: ${LASLOG_BFF_LOGOUT_SUCCESS_URI:/signed-out}
-    # Leave empty to return JSON error responses directly instead of redirecting browser auth failures.
-    auth-failure-uri: ${LASLOG_BFF_AUTH_FAILURE_URI:}
-  security-state:
-    enabled: true
-    active-key-id: ${LASLOG_CUSTODY_ACTIVE_KEY_ID}
-    token-keys:
-      current: ${LASLOG_CUSTODY_CURRENT_KEY}
-      # Add retained old key entries externally; active-key-id must match a key.
-  sso-backchannel:
-    enabled: true
-    replay-retention: ${LASLOG_BACKCHANNEL_REPLAY_RETENTION}
-  sso-revocation:
-    enabled: true
-    timeout: ${LASLOG_REVOCATION_HTTP_TIMEOUT}
-    lease: ${LASLOG_REVOCATION_LEASE}
-    max-attempts: ${LASLOG_REVOCATION_MAX_ATTEMPTS}
-    backoff: ${LASLOG_REVOCATION_BACKOFF}
-    max-backoff: ${LASLOG_REVOCATION_MAX_BACKOFF}
-    receipt-retention: ${LASLOG_REVOCATION_RECEIPT_RETENTION}
-    failed-secret-retention: ${LASLOG_REVOCATION_FAILED_SECRET_RETENTION}
-    cleanup-batch: ${LASLOG_REVOCATION_CLEANUP_BATCH}
+    client-id: ${LASLOG_SSO_CLIENT_ID}
+    client-secret: ${LASLOG_SSO_CLIENT_SECRET}
+    authorization-uri: ${LASLOG_SSO_AUTHORIZATION_URI}
+    token-uri: ${LASLOG_SSO_TOKEN_URI}
+    jwk-set-uri: ${LASLOG_SSO_JWK_SET_URI}
+    end-session-uri: ${LASLOG_SSO_END_SESSION_URI}
+    revocation-uri: ${LASLOG_SSO_REVOCATION_URI}
+    scopes: ${LASLOG_SSO_SCOPES}
+    http-timeout: ${LASLOG_SSO_HTTP_TIMEOUT}
+    logout-state-ttl: ${LASLOG_SSO_LOGOUT_STATE_TTL}
+    worker-interval: ${LASLOG_SSO_WORKER_INTERVAL}
+    worker-batch: ${LASLOG_SSO_WORKER_BATCH}
+    # Optional UI redirects must be canonical local paths outside /api, /oauth2, /login/oauth2,
+    # /logged-out, /internal and /actuator.
+    default-return-uri: ${LASLOG_SSO_DEFAULT_RETURN_URI:/workspace}
+    logout-success-uri: ${LASLOG_SSO_LOGOUT_SUCCESS_URI:/signed-out}
+    # Leave empty to return JSON errors instead of redirecting browser authentication failures.
+    auth-failure-uri: ${LASLOG_SSO_AUTH_FAILURE_URI:}
+    session:
+      # LASLOG only accepts independent browser sessions. Register matching session coverage at the issuer.
+      # Omitting the keys entirely uses the 2h idle and 24h absolute defaults.
+      idle-timeout: ${LASLOG_SSO_SESSION_IDLE_TIMEOUT:P14D}
+      absolute-timeout: ${LASLOG_SSO_SESSION_ABSOLUTE_TIMEOUT:P30D}
+    revocation-sync:
+      # Runs automatically when laslog.sso.enabled is true. Uses laslog.sso.issuer and
+      # the browser client ID (laslog.sso.client-id) as the recipient. Do not set them here.
+      # Use the dedicated revocation-sync client ID and secret issued for that recipient.
+      # Never reuse browser, service-access, frozen stream, or game credentials.
+      client-id: ${LASLOG_SSO_REVOCATION_SYNC_CLIENT_ID}
+      client-secret: ${LASLOG_SSO_REVOCATION_SYNC_CLIENT_SECRET}
+      # Independently verify the initial epoch; a fresh scope always starts at zero.
+      # A different observed epoch fences the scope. Editing this value cannot adopt it.
+      security-epoch: ${LASLOG_SSO_REVOCATION_SYNC_SECURITY_EPOCH}
+      timeout: ${LASLOG_SSO_REVOCATION_SYNC_TIMEOUT:3s}
+      poll-interval: ${LASLOG_SSO_REVOCATION_SYNC_POLL_INTERVAL:15s}
+      page-size: ${LASLOG_SSO_REVOCATION_SYNC_PAGE_SIZE:64}
+      pages-per-poll: ${LASLOG_SSO_REVOCATION_SYNC_PAGES_PER_POLL:4}
+    security-state:
+      enabled: true
+      active-key-id: ${LASLOG_SSO_SECURITY_STATE_ACTIVE_KEY_ID}
+      token-keys:
+        current: ${LASLOG_SSO_SECURITY_STATE_CURRENT_KEY}
+        # Add retained old key entries externally; active-key-id must match a key.
+    backchannel:
+      enabled: true
+      replay-retention: ${LASLOG_SSO_BACKCHANNEL_REPLAY_RETENTION}
+    revocation:
+      enabled: true
+      timeout: ${LASLOG_SSO_REVOCATION_HTTP_TIMEOUT}
+      lease: ${LASLOG_SSO_REVOCATION_LEASE}
+      max-attempts: ${LASLOG_SSO_REVOCATION_MAX_ATTEMPTS}
+      backoff: ${LASLOG_SSO_REVOCATION_BACKOFF}
+      max-backoff: ${LASLOG_SSO_REVOCATION_MAX_BACKOFF}
+      receipt-retention: ${LASLOG_SSO_REVOCATION_RECEIPT_RETENTION}
+      failed-secret-retention: ${LASLOG_SSO_REVOCATION_FAILED_SECRET_RETENTION}
+      cleanup-batch: ${LASLOG_SSO_REVOCATION_CLEANUP_BATCH}
+    access:
+      enabled: ${LASLOG_SSO_ACCESS_ENABLED:false}
+      issuer: ${LASLOG_SSO_ISSUER}
+      query-base-uri: ${LASLOG_SSO_ACCESS_QUERY_BASE_URI}
+      client-id: ${LASLOG_SSO_ACCESS_CLIENT_ID}
+      client-secret: ${LASLOG_SSO_ACCESS_CLIENT_SECRET}
+      timeout: ${LASLOG_SSO_ACCESS_TIMEOUT}
+    reconciliation:
+      # Optional background eligibility checks. Budget for 100 active subjects within 60s
+      # and 1,000 known subjects within 24h.
+      enabled: ${LASLOG_SSO_RECONCILIATION_ENABLED:false}
+      max-active: ${LASLOG_SSO_RECONCILIATION_MAX_ACTIVE}
+      max-known: ${LASLOG_SSO_RECONCILIATION_MAX_KNOWN}
+      active-interval: ${LASLOG_SSO_RECONCILIATION_ACTIVE_INTERVAL}
+      inactive-interval: ${LASLOG_SSO_RECONCILIATION_INACTIVE_INTERVAL}
+      tick-interval: ${LASLOG_SSO_RECONCILIATION_TICK_INTERVAL}
+      active-workers: ${LASLOG_SSO_RECONCILIATION_ACTIVE_WORKERS}
+      inactive-workers: ${LASLOG_SSO_RECONCILIATION_INACTIVE_WORKERS}
+      active-queries-per-second: ${LASLOG_SSO_RECONCILIATION_ACTIVE_QPS}
+      inactive-queries-per-second: ${LASLOG_SSO_RECONCILIATION_INACTIVE_QPS}
+      foreground-queries-per-second: ${LASLOG_SSO_RECONCILIATION_FOREGROUND_QPS}
+      max-query-concurrency: ${LASLOG_SSO_RECONCILIATION_MAX_CONCURRENCY}
+      application-reserve: ${LASLOG_SSO_RECONCILIATION_APPLICATION_RESERVE}
+      margin: ${LASLOG_SSO_RECONCILIATION_MARGIN}
+      lease: ${LASLOG_SSO_RECONCILIATION_LEASE}
+      backoff: ${LASLOG_SSO_RECONCILIATION_BACKOFF}
+      max-backoff: ${LASLOG_SSO_RECONCILIATION_MAX_BACKOFF}
+  onboarding:
+    # Requires approved service-access configuration and the independent ledger in server-deletion.yml.example.
+    enabled: ${LASLOG_ONBOARDING_ENABLED:false}
 server:
   forward-headers-strategy: none
   servlet:
@@ -105,5 +102,3 @@ server:
         http-only: true
         secure: true
         same-site: lax
-# V34 onboarding also requires the independent ledger settings in server-deletion.yml.example.
-# Provision its separate database/roles explicitly; never restore it with the ordinary business backup.

@@ -1,32 +1,24 @@
 # LASLOG 文档
 
-[中文使用指南](zh-CN/README.md) · [开发与验证](zh-CN/development/README.md) · [English references](#english-references)
-
-| 读者 | 先看这里 | 需要深入时 |
-| --- | --- | --- |
-| 成员或访客 | [用邀请加入](zh-CN/getting-started/join-laslog.md) | [目录与 QQ 可见范围](zh-CN/account/profile-and-notifications.md) · [会话与游戏身份](zh-CN/account/security-and-minecraft.md) |
-| 管理员 | [管理社区访问](zh-CN/administration/platform-governance.md) | [服务器](zh-CN/servers/manage-servers.md) · [项目](zh-CN/collaboration/manage-projects.md) |
-| 部署和值班人员 | [部署前选择场景](zh-CN/operations/runbook.md) | [首次建站](zh-CN/operations/runbook.md#首位管理员与受限恢复) · [从备份恢复](zh-CN/operations/recovery.md) |
-| 开发者 | [模块依赖与测试](zh-CN/development/README.md) | [浏览器接入](zh-CN/integration/browser-api.md) · [网关接入](zh-CN/integration/gateway-api.md) · [领域规范](../specs/zh-CN/README.md) |
+**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**先区分 [已发布的 RC1](releases/0.1.0-rc.1.md) 和 [当前 RC2 源码候选（未发布）](releases/0.1.0-rc.2.md)。RC1 使用其发行文档；RC2 从[部署运行手册](zh-CN/operations/runbook.md)开始。[English references](#english-references)
 
 ## 登录后仍然不能操作？
 
-先在 `/onboarding` 核对社区关系。尚未加入时需要邀请，已加入但待初始化时只需[补齐资料](zh-CN/account/profile-and-notifications.md)。如果只是进不了游戏，另查[服务器规则与白名单](zh-CN/servers/player-access.md)。
+在 `/onboarding` 查看入站状态。尚未加入时需要[邀请](zh-CN/getting-started/join-laslog.md)，已加入但待初始化时只需[补齐资料](zh-CN/account/profile-and-notifications.md)。只有游戏进不去时，另查[服务器规则与白名单](zh-CN/servers/player-access.md)。
 
 ## 查规则还是查版本？
 
-[契约规范](../specs/README.md)描述系统必须如何工作。[历史验证记录](../specs/zh-CN/implementation/README.md)说明当时验证了什么，不能证明某个站点已安装或启用这些功能。
-
-当前[后端构建](../back-end/laslog-server/README.md)为 `0.1.0-c2.5` 候选，沿用 [C2.4 的配套要求](releases/0.1.0-c2.4.md)：[身份服务与 SDK](releases/0.1.0-c2.3.md) 为 `0.1.0-c2.3`，LASLOG 迁移至 V88。候选制品须独立核对摘要；这不是生产放行记录。
+| 问题 | 依据 |
+| --- | --- |
+| 这一版交付了什么？ | [版本变化](../CHANGELOG.md)区分已发布版本与本地候选。已发布制品以对应 Release 的摘要和 `verification-*.json` 为准。 |
+| 当前候选的配置应该填在哪里？ | [配置参考](zh-CN/operations/configuration.md)解释必填条件和样例；[独立浏览器会话](zh-CN/operations/independent-browser-sessions.md)说明 SSO 登记、期限、撤销同步及 RC1 配置迁移。 |
+| 某项操作应该允许吗？ | [权限矩阵](../specs/zh-CN/platform/permission-matrix.md)及[领域规范](../specs/README.md)。导航可见不等于已获授权。 |
+| 改哪个模块、跑什么检查？ | [开发与验证](zh-CN/development/README.md)。[历史验证记录](../specs/zh-CN/implementation/README.md)只证明当时的范围，不代表今日部署。 |
 
 ## English references
 
-**Joining and finding people.** Signing in does not join the community. Inspect and redeem an invitation at `/onboarding` without a `qq` field. Set your unique handle in `/me/profile`; members also need a QQ number, visitors do not. Read the original receipt after setup: activation is automatic but not guaranteed. A receipt is not a current game admission decision.
-
-**Visibility.** Eligible members who have completed setup can find members and visitors at `/people`. A member’s QQ number appears only on an eligible member’s individual profile, never in a directory or business summary. Visitors cannot use shared profile or avatar links to bypass this rule. Exceptional administrative contact reads require a separate permission, recent password proof, a reason, confirmation and an audit record.
-
-**Development.** The web application and the non-web host tool depend on the core library, not on each other. Cross-module checks live in `integration-tests`. See the [module diagram and test commands (Chinese)](zh-CN/development/README.md) and the [HTTP contract index](../specs/zh-CN/api/README.md).
-
-- [Monitoring and host time](operations/monitoring.md) · [Independent login: deployment and recovery](operations/independent-browser-sessions.md)
-- [Browser session contract](../specs/browser-session.md) · [Minecraft population and playtime](../specs/activity-contract.md)
-- The `0.1.0-c2.5` backend candidate keeps the [C2.4 dependencies and migration prerequisites](releases/0.1.0-c2.4.md). Verify its own checksums; this is not a production approval.
+- The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
+- [RC2](releases/0.1.0-rc.2.md) is an unpublished local candidate. See the [runbook (Chinese)](zh-CN/operations/runbook.md) and [independent browser sessions and RC1 configuration migration](operations/independent-browser-sessions.md). The current `laslog.sso` template is not for RC1. LAS SSO `0.1.0-rc.3` and LASVCPlugin `1.1.0-rc.1` remain compatible; plugin `1.1.0-rc.2` is in development.
+- [Monitoring and host time](operations/monitoring.md) · [Browser session contract](../specs/browser-session.md) · [Minecraft activity](../specs/activity-contract.md)
+- Signing in does not grant membership. Redeem the invitation at `/onboarding`, set your handle at `/me/profile` and return to the receipt. Members must provide a QQ number; visitors need not. The directory never lists QQ numbers. A receipt does not prove current game access.
+- [Development and checks (Chinese)](zh-CN/development/README.md) · [HTTP contracts](../specs/zh-CN/api/README.md)

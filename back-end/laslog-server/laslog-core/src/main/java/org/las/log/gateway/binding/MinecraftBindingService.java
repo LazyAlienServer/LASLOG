@@ -53,7 +53,7 @@ public final class MinecraftBindingService {
                 || publicOrigin.getRawFragment() != null
                 || !"".equals(publicOrigin.getRawPath()))
             throw new IllegalArgumentException(
-                    "laslog.bff.public-origin must be an HTTPS origin without a path");
+                    "laslog.sso.public-origin must be an HTTPS origin without a path");
         confirmationLinkPrefix = publicOrigin + "/minecraft-confirm#token=";
         secrets =
                 new InvitationSecrets(

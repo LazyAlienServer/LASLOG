@@ -1,4 +1,5 @@
-// Anonymous browser readiness probe only;never submits an SSO password or creates business authority.
+// Historical anonymous browser probe for the loopback HTTP SSO provider only.
+// Not a readiness check for current LASLOG or independent browser sessions.
 import assert from 'node:assert/strict'
 import { chromium } from '../../front-end/node_modules/playwright/index.mjs'
 

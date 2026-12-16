@@ -1,6 +1,6 @@
 # Minecraft population and observed playtime
 
-[Canonical Chinese contract](zh-CN/minecraft-gateway/activity-contract.md) · [Permission matrix](zh-CN/platform/permission-matrix.md) · [People disclosure](zh-CN/platform/people-directory-and-handle-contract.md) · [C2 browser sessions](browser-session.md) · [Established gameplay during outages](zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)
+[Canonical Chinese contract](zh-CN/minecraft-gateway/activity-contract.md) · [Permission matrix](zh-CN/platform/permission-matrix.md) · [People disclosure](zh-CN/platform/people-directory-and-handle-contract.md) · [Independent browser sessions](browser-session.md) · [Established gameplay during outages](zh-CN/adr/0037-preserve-established-gameplay-during-laslog-outages.md)
 
 ## What counts
 
@@ -20,7 +20,7 @@ At settlement, exclude individually verified arrivals that have since been retir
 
 ## Browser reads and limits
 
-Open **Minecraft activity** from the workspace shortcuts (`/activity`); it is not a primary navigation tab. The viewer needs a current browser login, platform entry and completed profile initialization. These are ordinary C2 reads: temporary OP unavailability alone does not deny a valid login with current local permission. An ended login, a locally known restriction, or an unavailable security or authorization check does not degrade to anonymous or empty results.
+Open **Minecraft activity** from the workspace shortcuts (`/activity`); it is not a primary navigation tab. The viewer needs a current browser login, platform entry and completed profile initialization. These are ordinary reads: temporary OP unavailability alone does not deny a valid login with current local permission. An ended login, a locally known restriction, or an unavailable security or authorization check does not degrade to anonymous or empty results.
 
 An archived server visible only through inherited platform administration still requires current SSO authority. Having a platform administrator title does not impose that requirement on ordinary reads that are already authorized without the inherited grant.
 

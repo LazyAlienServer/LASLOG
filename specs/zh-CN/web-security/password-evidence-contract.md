@@ -11,7 +11,7 @@
 | `POST /api/auth/reauthenticate` | 需要当前身份、精确 `Origin` 和当前会话的 CSRF 证明。建立验证事务，303 跳转到 `/oauth2/authorization/las-sso`。 |
 | `GET /api/auth/recent-password` | 仅查询当前登录。返回不缓存的 `{recent,authTime,expiresAt}`；`recent=false` 时两个时间均为 `null`。 |
 
-`returnTo` 只接受不超过 256 字符的规范站内页面路径；不能带查询、片段或外部地址，不能指向 `/api`、`/oauth2`、`/login`、`/logged-out`、`/internal`、`/actuator`、`/minecraft-confirm` 及其下级路径。未传时使用 `laslog.bff.default-return-uri`。请求不接受账号选择、密码、主体或原业务命令。
+`returnTo` 只接受不超过 256 字符的规范站内页面路径；不能带查询、片段或外部地址，不能指向 `/api`、`/oauth2`、`/login`、`/logged-out`、`/internal`、`/actuator`、`/minecraft-confirm` 及其下级路径。未传时使用 `laslog.sso.default-return-uri`。请求不接受账号选择、密码、主体或原业务命令。
 
 ## 只有原登录能完成验证
 

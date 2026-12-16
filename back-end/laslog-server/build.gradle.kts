@@ -15,7 +15,7 @@ plugins {
 val catalog = libs
 allprojects {
     group = "org.las.log"
-    version = "0.1.0-c2.5"
+    version = "0.1.0-rc.2"
     if (this != rootProject && name != "integration-tests") apply(plugin = "java")
     else apply(plugin = "java-base")
     if (this != rootProject) apply(plugin = "io.spring.dependency-management")
@@ -42,6 +42,10 @@ allprojects {
             }
             mavenBom("org.springframework.security:spring-security-bom:${catalog.versions.spring.security.get()}")
             mavenBom("tools.jackson:jackson-bom:${catalog.versions.jackson.get()}")
+        }
+        dependencies {
+            // MyBatis shades OGNL, so a separate OGNL dependency cannot patch its bundled copy.
+            dependency("org.mybatis:mybatis:${catalog.versions.mybatis.engine.get()}")
         }
     }
     dependencyLocking { lockAllConfigurations() }

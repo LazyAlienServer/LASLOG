@@ -1,4 +1,5 @@
-// Explicit isolated integration worker: real static artifact + HTTPS edge + Chromium + actual BFF HTTP.
+// Isolated browser confirmation fixture: static artifact, HTTPS edge, Chromium and LASLOG HTTP.
+// The LASLOG_W09_* variables below are test-harness inputs, not deployment settings.
 // JSON control uses stdin/stdout; challenge secrets are never written to evidence, traces or screenshots.
 import { createServer } from 'node:https'
 import { request as upstreamRequest } from 'node:http'

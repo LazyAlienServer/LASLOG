@@ -16,7 +16,7 @@
 
 **访客可以被发现，但不能直接查询社区目录、他人资料或社区头像。** 访问自己的资料用本人入口。调用者认证、资格、未初始化或依赖故障按真实原因返回 401、403 或 503；只有目标不可披露（含旧名称、跨发行方、暂停、待初始化及终态抑制）才在社区详情返回 404。
 
-普通资料、社区查询与治理操作按 [C2 操作分类](../web-security/independent-browser-session-contract.md#状态撤销与权限)核验调用者。以上读取不逐目标查询 SSO；目标 `ACCOUNT_FROZEN`、`DELETION_PENDING` 不直接隐藏资料，也不证明本人仍可登录。生产必须运行[后台对账](../web-security/sso-reconciliation-contract.md)，覆盖非活跃主体并排除已终态主体。
+普通资料、社区查询与治理操作按[独立浏览器会话的操作分类](../web-security/independent-browser-session-contract.md#状态撤销与权限)核验调用者。以上读取不逐目标查询 SSO；目标 `ACCOUNT_FROZEN`、`DELETION_PENDING` 不直接隐藏资料，也不证明本人仍可登录。生产必须运行[后台对账](../web-security/sso-reconciliation-contract.md)，覆盖非活跃主体并排除已终态主体。
 
 ## 所有权、字段与 API
 

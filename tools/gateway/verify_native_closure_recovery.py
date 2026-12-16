@@ -1,4 +1,4 @@
-"""Capture W09-H exact physical-close recovery and the accepted no-kick-on-outage policy."""
+"""Historical proof capture for physical-close recovery and the no-kick-on-outage policy."""
 import argparse
 import json
 import pathlib

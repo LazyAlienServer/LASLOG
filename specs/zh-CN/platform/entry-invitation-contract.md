@@ -6,7 +6,7 @@
 
 ## 现行入口
 
-应用启用 [C2 BFF](../web-security/independent-browser-session-contract.md) 与 `laslog.onboarding.enabled`，使用匹配的正式流、发行方资格服务和外部密钥。见[运行手册](../../../docs/zh-CN/operations/runbook.md)。普通用户在 `/onboarding` 操作。管理入口 `/admin/invitations` 要求已初始化的普通平台管理员具备 `platform.invitation.manage`；恢复管理员、服务器管理员和项目角色不因此获权。
+应用启用[浏览器登录](../web-security/independent-browser-session-contract.md) （`laslog.sso.enabled`）和平台入站（`laslog.onboarding.enabled`），使用匹配的会话撤销同步、发行方资格服务和外部密钥。见[运行手册](../../../docs/zh-CN/operations/runbook.md)。普通用户在 `/onboarding` 操作。管理入口 `/admin/invitations` 要求已初始化的普通平台管理员具备 `platform.invitation.manage`；恢复管理员、服务器管理员和项目角色不因此获权。
 
 | 邀请类型 | 关系变化 | 可以附带什么 |
 | --- | --- | --- |

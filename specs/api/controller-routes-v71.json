@@ -20,7 +20,7 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/CsrfController.java",
-      "line": 13
+      "line": 16
     },
     {
       "method": "POST",
@@ -29,7 +29,7 @@
       "transport": "form-redirect",
       "typedEligible": false,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
-      "line": 24
+      "line": 33
     },
     {
       "method": "GET",
@@ -38,7 +38,7 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/PasswordReauthenticationController.java",
-      "line": 36
+      "line": 51
     },
     {
       "method": "GET",
@@ -2213,7 +2213,7 @@
       "transport": "binary-download",
       "typedEligible": false,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ScopedAvatarController.java",
-      "line": 46
+      "line": 77
     },
     {
       "method": "GET",
@@ -3334,7 +3334,7 @@
       "transport": "binary-download",
       "typedEligible": false,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ScopedAvatarController.java",
-      "line": 33
+      "line": 45
     },
     {
       "method": "DELETE",

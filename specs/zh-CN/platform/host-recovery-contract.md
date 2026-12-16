@@ -1,8 +1,8 @@
-# W05-B 主机确认初始化与受限恢复
+# 主机确认初始化与受限恢复
 
 - 日期：2026-10-12
 - 状态：本地持久化、BFF/网页、隔离主机上下文与Linux原生日志已验；Windows保护日志及目标部署/真实SSO待验
-- 依据：[ADR-0014](../adr/0014-use-a-constrained-recovery-administrator.md)、[ADR-0023](../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)、[权限矩阵](permission-matrix.md)、[W05-A](entry-invitation-contract.md)、[W04-B](../web-security/password-evidence-contract.md)
+- 依据：[ADR-0014](../adr/0014-use-a-constrained-recovery-administrator.md)、[ADR-0023](../adr/0023-use-password-reauthentication-without-mfa-in-v1.md)、[权限矩阵](permission-matrix.md)、[平台准入与邀请](entry-invitation-contract.md)、[近期密码验证](../web-security/password-evidence-contract.md)
 
 ### 主机控制台到期提示——2026-11-01
 
@@ -32,7 +32,7 @@
 
 ## 3. API 与网页
 
-浏览器入口须显式启用入站及 [C2 BFF](../web-security/bff-runtime-contract.md)，提供匹配的正式流、发行方对应的资格查询和外部密钥；默认关闭。业务 JSON 为 `{requestId,data}`，错误安全且不缓存；POST 检查精确 Origin 和本会话 CSRF，拒绝未知字段。
+浏览器入口须显式启用平台入站及[浏览器登录](../web-security/bff-runtime-contract.md)，提供匹配的会话撤销同步、发行方对应的资格查询和外部密钥；默认关闭。业务 JSON 为 `{requestId,data}`，错误安全且不缓存；POST 检查精确 Origin 和本会话 CSRF，拒绝未知字段。
 
 | 方法/路径 | 输入/结果 |
 | --- | --- |

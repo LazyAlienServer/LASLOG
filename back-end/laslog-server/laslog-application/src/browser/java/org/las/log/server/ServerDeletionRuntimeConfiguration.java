@@ -102,7 +102,7 @@ public class ServerDeletionRuntimeConfiguration {
             org.las.log.platform.entry.PlatformEntryService entry) {
         return () -> {
             if (!environment.getProperty("laslog.onboarding.enabled", Boolean.class, false)
-                    || !environment.getProperty("laslog.bff.enabled", Boolean.class, false))
+                    || !environment.getProperty("laslog.sso.enabled", Boolean.class, false))
                 throw new IllegalStateException(
                         "Deletion requires explicit BFF/onboarding runtime");
             if (business.sql("SELECT current_database()")
