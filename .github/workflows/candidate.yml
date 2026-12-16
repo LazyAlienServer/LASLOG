@@ -109,8 +109,6 @@ jobs:
       - name: Scan the exact runtime image for high and critical vulnerabilities
         id: scan
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir "$RUNNER_TEMP/image-scan"
           bash tools/ci/scan_runtime_image.sh "$RUNNER_TEMP/runtime-id" \
