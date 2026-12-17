@@ -6,34 +6,19 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-# Real database sentinels for standard Test tasks. Missing reports and any skips fail
-# even when Gradle exits zero (e.g. @Testcontainers(disabledWithoutDocker = true)).
-REQUIRED = {
-    'test': (
-        'org.las.log.FoundationDatabaseIntegrationTest',
-        'org.las.log.identity.session.TokenSnapshotCipherTest',
-    ),
-    'verifySsoSessionAdapters': (
-        'org.las.log.identity.session.sdk.CustodySdkBackChannelIntegrationTest',
-        'org.las.log.identity.session.sdk.CustodySdkSessionIntegrationTest',
-        'org.las.log.identity.session.sdk.CustodySdkRevocationIntegrationTest',
-    ),
-    'verifySsoBffRuntime': (
-        'org.las.log.identity.bff.BffRuntimeIntegrationTest',
-        'org.las.log.identity.bff.IndependentBffRuntimeIntegrationTest',
-    ),
-    'verifyHostTool': ('org.las.log.platform.recovery.host.PlatformHostContextIntegrationTest',),
-    'verifyApplicationStartup': ('org.las.log.distribution.ApplicationDistributionTest',),
-}
-# :test runs both source sets. The optional real browser/gateway suites are separate.
+# Gradle's standard Test tasks (the optional browser/gateway tasks are separate).
+# Each source set requires reports for its *Test.java classes. The minimum number of
+# suites that directly create a PostgreSQL container prevents source removal from
+# silently weakening the gate. Suites inheriting a fixture still require reports.
 SOURCES = {
-    'test': ('laslog-core/src/unitTest', 'integration-tests/src/test'),
-    'verifySsoSessionAdapters': ('laslog-application/src/ssoAdapterTest',),
-    'verifySsoBffRuntime': ('laslog-application/src/ssoRuntimeTest',),
-    'verifyHostTool': ('laslog-host-tool/src/hostToolTest',),
-    'verifyApplicationStartup': ('integration-tests/src/distributionTest',),
+    'test': (('laslog-core/src/unitTest', 0), ('integration-tests/src/test', 34)),
+    'verifySsoSessionAdapters': (('laslog-application/src/ssoAdapterTest', 3),),
+    'verifySsoBffRuntime': (('laslog-application/src/ssoRuntimeTest', 7),),
+    'verifyHostTool': (('laslog-host-tool/src/hostToolTest', 1),),
+    'verifyApplicationStartup': (('integration-tests/src/distributionTest', 1),),
 }
 SERVER = Path(__file__).resolve().parents[2] / 'back-end' / 'laslog-server'
+PG_CONTAINER = re.compile(r'\bnew\s+PostgreSQLContainer\s*<')
 COUNTS = ('tests', 'failures', 'errors', 'skipped')
 
 
@@ -56,13 +41,18 @@ def annotate_failures(task, cases, remaining):
 
 
 def expected_suites(task):
-    expected = set(REQUIRED[task])
-    for source in SOURCES[task]:
+    expected = set()
+    for source, minimum_postgres in SOURCES[task]:
         base = SERVER / source / 'java'
-        suites = {'.'.join(path.relative_to(base).with_suffix('').parts) for path in base.rglob('*Test.java')}
-        if not suites:
+        classes = list(base.rglob('*Test.java'))
+        if not classes:
             raise ValueError(f'{task}: no test classes in {source}')
-        expected.update(suites)
+        if minimum_postgres:
+            postgres = sum(bool(PG_CONTAINER.search(path.read_text('utf-8'))) for path in classes)
+            if postgres < minimum_postgres:
+                raise ValueError(f'{task}: {source} requires at least {minimum_postgres} PostgreSQL suites; '
+                                 f'found {postgres}')
+        expected.update('.'.join(path.relative_to(base).with_suffix('').parts) for path in classes)
     return expected
 
 
