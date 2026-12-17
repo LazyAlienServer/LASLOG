@@ -16,6 +16,9 @@ from prepare_sso_sdk import ARTIFACT, ARTIFACT_SHA256, VERSION as SDK_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 GRADLE = ROOT / 'back-end/laslog-server/build.gradle.kts'
+MIGRATION_LOCATION = 'db/migration/'
+MIGRATION_SOURCES = GRADLE.parent / 'laslog-core/src/main/resources' / MIGRATION_LOCATION
+MIGRATION = re.compile(r'V([1-9][0-9]*)__[^/]+\.sql')
 NUMBER = r'(?:0|[1-9][0-9]*)'
 VERSION = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc\.{NUMBER})?')
 SHA = r'[0-9a-f]{64}'
@@ -84,6 +87,25 @@ def jars(version):
     return tuple(f'laslog-server-{version}{suffix}.jar' for suffix in ('', '-core', '-host-tool'))
 
 
+def schema_version(core):
+    migrations = {}
+    for member in core.infolist():
+        if member.is_dir() or not member.filename.startswith(MIGRATION_LOCATION):
+            continue
+        name = member.filename.removeprefix(MIGRATION_LOCATION)
+        match = MIGRATION.fullmatch(name)
+        require(match, f'Noncanonical packaged migration: {name!r}')
+        version = int(match[1])
+        require(version not in migrations, f'Duplicate packaged migration version: {version}')
+        migrations[version] = name
+    require(migrations, 'No versioned migrations in the packaged core JAR')
+    # Flyway permits numeric gaps. Compare with the full inventory so a missing
+    # migration (including the latest) cannot be mistaken for an intentional gap.
+    sources = {path.relative_to(MIGRATION_SOURCES).as_posix() for path in MIGRATION_SOURCES.rglob('*.sql')}
+    require(set(migrations.values()) == sources, 'Packaged migration list differs from the checkout')
+    return max(migrations)
+
+
 def assets(version):
     return (f'laslog-{version}.zip', f'laslog-web-{version}.zip',
             f'laslog-{version}.tar.gz', f'laslog-{version}.image-id', 'release.json')
@@ -126,7 +148,10 @@ def package(backend, frontend, output, receipt):
     verify_sums((backend / 'SHA256SUMS').read_bytes(), jar_hashes)
     for executable in (app, host):
         with ZipFile(backend / executable) as jar:
-            with jar.open(f'BOOT-INF/lib/{core}') as embedded:
+            core_entry = f'BOOT-INF/lib/{core}'
+            require(sum(member.filename == core_entry for member in jar.infolist()) == 1,
+                    'Expected one embedded core JAR')
+            with jar.open(core_entry) as embedded:
                 require(digest(embedded) == jar_hashes[core], 'Executable contains a different core JAR')
             if executable == app:
                 with jar.open(f'BOOT-INF/lib/{ARTIFACT}-{SDK_VERSION}.jar') as starter:
@@ -157,8 +182,10 @@ def package(backend, frontend, output, receipt):
     files['README.md'] = ROOT / f'docs/releases/{version}.md'
     paths = {source.resolve(): name for name, source in files.items()}
     paths[(ROOT / 'deploy/monitoring').resolve()] = 'deploy/monitoring'
+    with ZipFile(backend / core) as tested_core:
+        schema = schema_version(tested_core)
     manifest = dict(receipt, sourceCommit=receipt['commit'], checkoutDirty=False,
-                    productionApproved=False, schemaVersion=88, minimumJava=21,
+                    productionApproved=False, schemaVersion=schema, minimumJava=21,
                     starterVersion=SDK_VERSION, starterSha256=ARTIFACT_SHA256)
     output.mkdir()
     full_name, site_name, *_ = assets(version)
@@ -210,13 +237,18 @@ def verify_zips(output, receipt):
         require(all(embedded.get(key) == value for key, value in receipt.items())
                 and embedded.get('checkoutDirty') is False and embedded.get('sourceCommit') == receipt['commit'],
                 'Distribution receipt is dirty or does not match the candidate')
-        require({*(f'backend/{name}' for name in jars(version)), *DEPLOYMENT,
+        app, core, host = jars(version)
+        require({*(f'backend/{name}' for name in (app, core, host)), *DEPLOYMENT,
                  'provenance/backend-tests.txt', 'provenance/frontend-tests.txt'} <= sums.keys(),
                 'Incomplete distribution ZIP')
+        with full.open(f'backend/{core}') as member, ZipFile(member) as tested_core:
+            schema = embedded.get('schemaVersion')
+            require(type(schema) is int and schema == schema_version(tested_core),
+                    'Distribution schema version does not match the packaged migrations')
     site = {name: value for name, value in sums.items() if name.startswith('web-dist/')}
     with ZipFile(output / web_name) as web:
         require('web-dist/index.html' in site and site == zip_hashes(web), 'Standalone site ZIP differs from full ZIP')
-    return sums[f'backend/{jars(version)[0]}']
+    return sums[f'backend/{app}']
 
 
 def verify_image(output, version, jar_digest):

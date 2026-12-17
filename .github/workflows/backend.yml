@@ -43,9 +43,12 @@ jobs:
           python-version: '3.12'
       - name: Verify and extract the published Starter SDK
         env:
-          SDK_URL: ${{ vars.LASLOG_SSO_SDK_URL || 'https://github.com/LazyAlienServer/LASSO/releases/download/v0.1.0-rc.3/las-sso-sdk-0.1.0-rc.3.zip' }}
+          SDK_URL: ${{ vars.LASLOG_SSO_SDK_URL }}
         run: |
-          python - <<'PY'
+          if [ -z "$SDK_URL" ]; then
+            SDK_URL=$(PYTHONPATH=tools/ci python -B -c 'from prepare_sso_sdk import DEFAULT_URL; print(DEFAULT_URL)')
+          fi
+          SDK_URL="$SDK_URL" python - <<'PY'
           import os
           from urllib.parse import urlsplit
           url = os.environ['SDK_URL']

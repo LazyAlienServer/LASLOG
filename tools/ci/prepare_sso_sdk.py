@@ -4,11 +4,26 @@ import argparse
 import hashlib
 from io import BytesIO
 from pathlib import Path
+import re
 import shutil
 import stat
+import tomllib
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-VERSION = '0.1.0-rc.3'
+CATALOG = Path(__file__).resolve().parents[2] / 'back-end/laslog-server/gradle/libs.versions.toml'
+
+
+def starter_version():
+    with CATALOG.open('rb') as catalog:
+        version = tomllib.load(catalog).get('versions', {}).get('las-sso-starter')
+    number = r'(?:0|[1-9][0-9]*)'
+    if not isinstance(version, str) or not re.fullmatch(rf'{number}\.{number}\.{number}(?:-rc\.{number})?', version):
+        raise ValueError('Expected a canonical Starter version in the Gradle version catalog')
+    return version
+
+
+VERSION = starter_version()
+DEFAULT_URL = f'https://github.com/LazyAlienServer/LASSO/releases/download/v{VERSION}/las-sso-sdk-{VERSION}.zip'
 ARCHIVE_SHA256 = 'b52f697bbc310a510d1bb4e51ab03e2a54a7a162750bcfe49829781c54113527'
 ARTIFACT = 'las-sso-spring-boot-starter'
 REPOSITORY = f'{VERSION}/sdk/maven/'
