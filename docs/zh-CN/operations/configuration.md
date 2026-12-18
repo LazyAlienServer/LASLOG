@@ -1,6 +1,6 @@
 # LASLOG 后端配置参考
 
-适用于[当前 `0.1.0-rc.2` 源码候选（未发布）](../../releases/0.1.0-rc.2.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；浏览器会话期限、登记、RC1 配置迁移及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[备份和恢复](recovery.md)。已发布的 RC1 不读取这些新键，请使用 [RC1 发行说明](../../releases/0.1.0-rc.1.md)所指的模板。Velocity 插件使用自己的配置，不使用 SSO 凭据。
+适用于[LASLOG `0.1.0-rc.3`](../../releases/0.1.0-rc.3.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；浏览器会话期限、登记、RC1 配置迁移及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[备份和恢复](recovery.md)。已发布的 RC1 不读取这些新键，请使用 [RC1 发行说明](../../releases/0.1.0-rc.1.md)所指的模板。Velocity 插件使用自己的配置，不使用 SSO 凭据。
 
 按运行手册选择同版本模板，把所需的段合并到受保护的外置 YAML，再用 `SPRING_CONFIG_ADDITIONAL_LOCATION` 指向它。不要直接拼接重复的 YAML 映射，也不要不加选择地加载完整模板：模板中的 `enabled: true` 是主动启用，不是应用默认；`${变量}` 没有回退值，保留这种写法就要在外部提供变量。表格中的组名前缀与字段名用 `.` 拼成完整属性名；专门写出「默认」的值才是省略属性时的行为，范围不是生产推荐值。密钥和口令不要放进仓库、命令行或日志。
 

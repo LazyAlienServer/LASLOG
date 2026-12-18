@@ -9,9 +9,10 @@ LASLOG 管理社区成员、项目协作和 Minecraft 服务器访问。LAS SSO 
 | 手上的版本 | 从这里开始 |
 | --- | --- |
 | **已发布 `0.1.0-rc.1`** | 从 [GitHub 预发布页](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1)下载 `laslog-0.1.0-rc.1.zip` 和同名 `.sha256`，不要下载源码压缩包。按 [RC1 发行说明](docs/releases/0.1.0-rc.1.md)校验包内外摘要，并使用该版本的模板与安装手册。 |
-| **当前源码 `0.1.0-rc.2`（本地候选，未发布）** | 先读 [RC2 候选说明](docs/releases/0.1.0-rc.2.md)与[部署运行手册](docs/zh-CN/operations/runbook.md)。升级时先读[独立浏览器会话与 RC1 配置迁移](docs/zh-CN/operations/independent-browser-sessions.md)，不要用当前模板启动已发布的 RC1。 |
+| **已发布 `0.1.0-rc.2`** | 使用 [RC2 发行包](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.2)及[同版运行手册](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.2/docs/zh-CN/operations/runbook.md)。该版本没有新版配置向导入口。 |
+| **当前版本 `0.1.0-rc.3`** | 从 [RC3 安装与升级说明](docs/releases/0.1.0-rc.3.md)开始。可用匹配的 LASDeploy 组合，也可独立安装。 |
 
-两版均需要 Java 21、PostgreSQL 18.4、独立的 [LAS SSO 0.1.0-rc.3](https://github.com/LazyAlienServer/LASSO/releases/tag/v0.1.0-rc.3) 和站点 HTTPS 入口。部署发行 ZIP 时使用同包的静态网页与 Java 应用（已内置登录 SDK），无需 Node 或 Gradle。只建网站无需安装插件；接入游戏再[登记网关并绑定服务器](docs/zh-CN/gateway/register-and-bind.md)。已发布的 LASVCPlugin `1.1.0-rc.1` 仍可配对；`1.1.0-rc.2` 为开发中的候选。已有站点先核对升级和[恢复条件](docs/zh-CN/operations/recovery.md)，不要重复初始化。
+需要 Java 21、PostgreSQL 18.4、独立的 [LAS SSO 0.1.0-rc.3](https://github.com/LazyAlienServer/LASSO/releases/tag/v0.1.0-rc.3) 和站点 HTTPS 入口。部署发行 ZIP 时使用同包的静态网页与 Java 应用（已内置登录 SDK），无需 Node 或 Gradle。只建网站无需安装插件；接入游戏时使用 [LASVCPlugin 1.1.0-rc.2](https://github.com/LazyAlienServer/LASVCPlugin/releases/tag/v1.1.0-rc.2)，再[登记网关并绑定服务器](docs/zh-CN/gateway/register-and-bind.md)。已有站点先核对升级和[恢复条件](docs/zh-CN/operations/recovery.md)，不要重复初始化。
 
 预发布和本地候选均不代表生产放行。[当前配置参考](docs/zh-CN/operations/configuration.md) · [版本变化](CHANGELOG.md) · [English](docs/README.md#english-references)
 

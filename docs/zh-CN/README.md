@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-第一次使用已有站点？先[兑换邀请](getting-started/join-laslog.md)，不用安装软件。自己建站时，[已发布的 RC1](../releases/0.1.0-rc.1.md)使用该版本的安装说明；[未发布的本地 RC2 候选](../releases/0.1.0-rc.2.md)使用当前[运行手册](operations/runbook.md)。
+第一次使用已有站点？先[兑换邀请](getting-started/join-laslog.md)，不用安装软件。自己建站从 [RC3 安装说明](../releases/0.1.0-rc.3.md)开始。旧版使用 [RC1](../releases/0.1.0-rc.1.md) 或 [RC2](../releases/0.1.0-rc.2.md) 随包手册。
 
 ## 成员、访客和玩家
 
@@ -31,4 +31,4 @@
 
 ## 开发与接入
 
-[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [当前候选与配对版本](../releases/0.1.0-rc.2.md)
+[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [当前候选与配对版本](../releases/0.1.0-rc.3.md)
