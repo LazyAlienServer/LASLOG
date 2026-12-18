@@ -152,6 +152,11 @@ tasks.register("verifyApplicationDistribution") {
                 val embedded = requireNotNull(jar.getEntry("BOOT-INF/lib/${core.name}"))
                 check(jar.getInputStream(embedded).sha256().contentEquals(coreDigest)) { "Core differs: ${artifact.name}" }
                 val entries = jar.entries().asSequence().map { it.name }.toSet()
+                for (resource in listOf("laslog-site.yml", "laslog-minecraft.yml")) {
+                    check(("BOOT-INF/classes/$resource" in entries) == isApplication) {
+                        "Unexpected presence or absence of $resource in ${artifact.name}"
+                    }
+                }
                 if (!isApplication) {
                     val excluded = listOf("spring-web", "spring-security-", "spring-boot-web", "spring-boot-tomcat", "spring-boot-servlet", "tomcat-embed-", "jakarta.servlet", "laslog-application", "flyway-", "spring-boot-flyway")
                     check(entries.none { entry -> excluded.any { entry.startsWith("BOOT-INF/lib/$it") } }) { "Web runtime in host tool" }

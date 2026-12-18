@@ -1,5 +1,5 @@
 format = 1
-config_version = 1
+config_version = 2
 component = 'laslog'
 name = 'LASLOG'
 
@@ -57,6 +57,7 @@ depends_on = 'minecraft.enabled'
 key = 'minecraft.waiting_server'
 label = 'Velocity 等候服注册名（不设置则使用 Limbo）'
 type = 'string'
+advanced = true
 depends_on = 'minecraft.enabled'
 
 [[fields]]

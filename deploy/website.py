@@ -23,7 +23,7 @@ import laslog
 
 ACTIONS = ('prepare-site', 'load-image', 'publish-static', 'start', 'health')
 PATHS = ('handoff', 'service_file', 'psql', 'storage', 'web_root', 'tls_cert', 'tls_key')
-MIGRATION_FORMATS = {(1, 1)}
+CONFIG_VERSION = 2
 
 
 def setup(args, root):
@@ -41,7 +41,8 @@ def setup(args, root):
     if migrating:
         previous = input_path(args.previous_root, root)
         laslog.private(previous, directory=True)
-        check_migration_format(check_prior_release(previous / 'release'), questionnaire)
+        previous_version = check_prior_release(previous / 'release')
+        check_migration_format(previous_version, questionnaire)
         prior = laslog.read_map(previous / 'website.json')
         need(type(prior['uid']) is int and type(prior['gid']) is int, '原网站部署账号记录无效。')
         check_account(prior['uid'], prior['gid'])
@@ -84,10 +85,10 @@ def setup(args, root):
         print('网站部署预检通过；未写入文件或连接服务。')
         return
 
-    config = migrated_application(previous, settings, cfg, profiles) if migrating else None
-    minecraft = None
+    config = minecraft = None
     if migrating:
-        minecraft = migrated_runtime(previous, prior)
+        config = migrated_application(previous, settings, cfg, profiles, previous_version)
+        _, minecraft = migrated_runtime(previous, prior, previous_version)
     elif settings['gateway']:
         minecraft = minecraft_profile(settings['activity'])
     stage_installation(root, settings, image, nginx, config, minecraft)
@@ -139,24 +140,11 @@ def doctor(args, root, settings):
         laslog.check_package()
         cfg = bound_handoff(settings)
         profiles = runtime_profiles(root, settings)
-        managed = laslog.read_map(root / 'config/application.yml')
-        profile = managed['laslog']
-        marker = Path(settings['storage']) / '.laslog-store-id'
-        need(not marker.is_symlink() and marker.is_file() and marker.stat().st_size == 37
-             and marker.read_bytes() == (profile['work']['storage']['id'] + '\n').encode(),
-             '作品卷标识不符；请保持入口隔离。')
-        key = profile['sso']['security-state']['token-keys']['current']
-        expected = laslog.make_settings(cfg, profiles[laslog.db.BUSINESS], profiles[laslog.db.LEDGER], settings['ledger_id'],
-                                    Path(settings['storage']), profile['work']['storage']['id'], key)
-        need(len(base64.b64decode(key, validate=True)) == 32 and managed == expected['application.yml']
-             and laslog.read_map(root / 'config/host-tool.yml') == expected['host-tool.yml'],
-             'LASLOG 托管配置已偏离本机交接；不要在现有数据上重新生成配置。')
+        migrated_application(root, settings, cfg, profiles, CONFIG_VERSION)
     except (laslog.Blocked, KeyError, OSError, TypeError, BadZipFile, configparser.Error) as error:
         if isinstance(error, FileNotFoundError) and not (root / 'config').exists():
             raise OperatorError('尚未生成应用配置；初始化台账后执行 prepare-site。') from None
         raise OperatorError('无法核对 LASLOG 包、私有配置和作品卷标识；先检查 prepare-site 与启动结果。') from None
-    need((root / 'nginx.conf').read_text('utf-8') == nginx_config(root / 'release', settings),
-         '站点 Nginx 配置已偏离交付模板，请核对 TLS、网页目录和后端路径。')
     runtime_id = check_compose(root, settings)
     web = Path(settings['web_root'])
     need(web.is_dir(), '网页尚未发布，请执行 publish-static；不要公开 release 目录。')
@@ -167,9 +155,17 @@ def doctor(args, root, settings):
     check_image(settings, runtime_id)
     ids = docker((*compose_args(root, settings), 'ps', '-q', 'laslog'), capture=True).splitlines()
     need(len(ids) == 1 and re.fullmatch(r'[a-f0-9]{64}', ids[0]), '未找到唯一运行中的 LASLOG Compose 容器。')
-    identity = docker(('inspect', '--type', 'container', '--format', '{{.Image}} {{.Config.User}}', ids[0]), capture=True)
-    need(identity.strip() == f'{runtime_id} {settings["uid"]}:{settings["gid"]}',
-         '运行中的 LASLOG 容器未使用固定镜像及指定非 root 账号。')
+    # Compose reuses a project name across upgrades. An old instance may even use the same image.
+    fmt = '{{.Image}} {{.Config.User}} {{.State.Health.Status}}\n{{json .Mounts}}'
+    identity, mounts = docker(('inspect', '--type', 'container', '--format', fmt, ids[0]), capture=True).splitlines()
+    need(identity == f'{runtime_id} {settings["uid"]}:{settings["gid"]} healthy',
+         'LASLOG 容器不健康或未使用指定镜像及非 root 账号。')
+    expected_mounts = {'/etc/laslog/application.yml': (str(root / 'config/application.yml'), False),
+                       settings['storage']: (settings['storage'], True)}
+    if settings['gateway']:
+        expected_mounts['/etc/laslog/minecraft.yml'] = (str(root / 'minecraft.yml'), False)
+    need({m['Destination']: (m['Source'], m['RW']) for m in json.loads(mounts) if m['Type'] == 'bind'}
+         == expected_mounts, '运行中的 LASLOG 容器没有挂载本次配置和作品卷，请确认已切换到目标目录。')
     p3_command(root, 'health')
     print('网站本机检查通过；另行通过 nginx -t、HTTPS 登录回跳及管理员流程验收后再开放入口。')
 
@@ -191,7 +187,7 @@ def read_questionnaire(release):
 def check_migration_format(previous_version, target):
     version = target['config_version']
     need(target['format'] == 1 and target['component'] == 'laslog' and type(previous_version) is int
-         and type(version) is int and (previous_version, version) in MIGRATION_FORMATS,
+         and type(version) is int and version == CONFIG_VERSION and previous_version in (1, CONFIG_VERSION),
          '不支持此 LASLOG 配置版本迁移；请按对应版本的升级手册处理。')
 
 
@@ -355,7 +351,43 @@ def same_document(first, second):
     return json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
 
 
-def migrated_application(previous, settings, cfg, profiles):
+# V1 (962b0cb) wrote a fixed policy alongside private deployment inputs. Pin only
+# those retired constants so a local change is never mistaken for a disposable default.
+_V1_POLICY = {
+    'application.yml': '6c18680180bb9315a0e06f8f32409f343d47e3a7830ffe3dd365ef939a8c5194',
+    'host-tool.yml': '2ff0bb8bd230c4e0f9c859e1ba35ed663d2bd0af73e9186bc0c1a6d5b70cc366',
+    'minecraft.yml': 'eaaf59353e1e6f3fcaf068f256b911a3c5ecadc8e5b3815ec7ddbc2f238875d9',
+}
+
+
+def _retired(actual, retained):
+    need(isinstance(actual, dict) and retained.keys() <= actual.keys(), '原配置缺少必要的站点参数。')
+    extra = {key: value for key, value in actual.items() if key not in retained}
+    for key, value in retained.items():
+        if isinstance(value, dict):
+            nested = _retired(actual[key], value)
+            if nested:
+                extra[key] = nested
+        else:
+            need(type(actual[key]) is type(value) and actual[key] == value, '原配置与站点绑定不一致。')
+    return extra
+
+
+def check_managed(name, actual, expected, version):
+    if version == 1:
+        retained = dict(expected)
+        if name == 'application.yml':
+            retained['spring'] = {'datasource': expected['spring']['datasource']}
+        elif name == 'minecraft.yml':
+            del retained['spring']
+        policy = json.dumps(_retired(actual, retained), sort_keys=True).encode('utf-8')
+        need(hashlib.sha256(policy).hexdigest() == _V1_POLICY[name],
+             f'{name} 中的旧版固定参数有变更，不能自动移除，请核对后再迁移。')
+    else:
+        need(same_document(actual, expected), f'{name} 已偏离托管配置，请核对原站点，不要重新初始化。')
+
+
+def migrated_application(previous, settings, cfg, profiles, version):
     directory = previous / 'config'
     laslog.private(directory, directory=True)
     need({path.name for path in directory.iterdir()} == {'application.yml', 'host-tool.yml'},
@@ -375,25 +407,24 @@ def migrated_application(previous, settings, cfg, profiles):
     need(len(base64.b64decode(key, validate=True)) == 32, '原站点令牌密钥无效。')
     expected = laslog.make_settings(cfg, profiles[laslog.db.BUSINESS], profiles[laslog.db.LEDGER],
                                     settings['ledger_id'], store, store_id, key)
-    need(same_document(managed, expected['application.yml'])
-         and same_document(laslog.read_map(directory / 'host-tool.yml'), expected['host-tool.yml']),
-         '原 LASLOG 托管配置已偏离本机 SSO 交接、数据库配置或站点绑定；拒绝生成候选。')
+    check_managed('application.yml', managed, expected['application.yml'], version)
+    check_managed('host-tool.yml', laslog.read_map(directory / 'host-tool.yml'), expected['host-tool.yml'], version)
     return expected
 
 
-def migrated_runtime(previous, prior):
+def migrated_runtime(previous, prior, version):
     for name in ('compose.env', 'nginx.conf'):
         laslog.private(previous / name)
     need((previous / 'nginx.conf').read_text('utf-8') == nginx_config(previous / 'release', prior),
          '原站点 Nginx 配置已偏离交付模板。')
     need(all(re.fullmatch(r'sha256:[a-f0-9]{64}', prior[name]) for name in ('image_id', 'oci_id')),
          '原站点镜像标识无效。')
-    compose_runtime_id(previous, prior)
+    runtime_id = compose_runtime_id(previous, prior)
     if not prior['gateway']:
         need(not any(path.exists() or path.is_symlink()
                      for path in (previous / 'minecraft.yml', previous / 'compose.minecraft.yml')),
              '未启用 Minecraft 的原站点不应包含托管网关配置。')
-        return None
+        return runtime_id, None
     need(same_document(laslog.read_map(previous / 'compose.minecraft.yml'), minecraft_compose(previous)),
          '原 Minecraft Compose 挂载或启动参数已偏离站点。')
     managed = laslog.read_map(previous / 'minecraft.yml')
@@ -410,8 +441,8 @@ def migrated_runtime(previous, prior):
             secrets_in_use.add(key)
         keyrings.append({'active-digest-key-id': active, 'digest-keys': keys})
     expected = minecraft_profile(prior['activity'], keyrings=keyrings)
-    need(same_document(managed, expected), '原 Minecraft 托管配置已偏离站点；拒绝生成候选。')
-    return expected
+    check_managed('minecraft.yml', managed, expected, version)
+    return runtime_id, expected
 
 
 def bound_handoff(settings):
@@ -513,17 +544,10 @@ def minecraft_profile(activity, *, keyrings=None):
     gateway_keys, binding_keys = keyrings if keyrings is not None else (
         minecraft_keys('gateway-v1'), minecraft_keys('binding-v1'))
     gateway = {'enabled': True, **gateway_keys, 'development-loopback-http': False,
-        'login': {'enabled': True, 'profile-base-uri': 'https://api.minecraftservices.com/minecraft/profile/lookup/name/',
-                  'profile-timeout': 'PT2S', 'profile-validity': 'PT5M', 'attempt-validity': 'PT2M',
-                  'pending-connection-validity': 'PT2M', 'maximum-profile-concurrency': 4,
-                  'maximum-open-connections': 64, 'maintenance-interval': 'PT5S', 'maintenance-batch': 50,
-                  'development-loopback-profile-http': False},
-        'binding': {'enabled': True, **binding_keys, 'minimum-replacement-interval': 'PT1S',
-                    'maximum-challenges-per-connection': 10},
-        'admission': {'enabled': True, 'decision-validity': 'PT2S', 'maximum-operations-per-connection': 100},
-        'execution': {'enabled': True, 'maximum-wait': 'PT5S', 'check-interval': 'PT0.25S',
-                      'maximum-concurrent-polls': 16, 'maximum-batch': 16}}
-    return {'laslog': {'gateway': gateway, 'activity': {'enabled': activity}}}
+               'login': {'enabled': True}, 'binding': {'enabled': True, **binding_keys},
+               'admission': {'enabled': True}, 'execution': {'enabled': True}}
+    return {'spring': {'config': {'import': 'classpath:laslog-minecraft.yml'}},
+            'laslog': {'gateway': gateway, 'activity': {'enabled': activity}}}
 
 
 def minecraft_compose(root):
@@ -642,20 +666,7 @@ def compose_runtime_id(root, settings):
 
 
 def check_compose(root, settings):
-    runtime_id = compose_runtime_id(root, settings)
-    if settings['gateway']:
-        try:
-            mc = laslog.read_map(root / 'minecraft.yml')['laslog']
-            keys = [segment['digest-keys'][segment['active-digest-key-id']]
-                    for segment in (mc['gateway'], mc['gateway']['binding'])]
-            need(mc['gateway']['enabled'] is True and mc['activity']['enabled'] is settings['activity']
-                 and keys[0] != keys[1] and all(len(base64.b64decode(key, validate=True)) == 32 for key in keys),
-                 'Minecraft 开关与站点不符，或网关摘要密钥无效；不要重建现有密钥。')
-        except (laslog.Blocked, KeyError, OSError, TypeError, ValueError) as error:
-            if isinstance(error, OperatorError):
-                raise
-            raise OperatorError('无法核对私有 Minecraft 配置和摘要密钥。') from None
-        need(read_json(root / 'compose.minecraft.yml') == minecraft_compose(root), 'Minecraft Compose 挂载或启动参数与站点不符。')
+    runtime_id, _ = migrated_runtime(root, settings, CONFIG_VERSION)
     return runtime_id
 
 

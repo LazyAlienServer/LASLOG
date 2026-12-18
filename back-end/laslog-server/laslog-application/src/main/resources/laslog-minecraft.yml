@@ -1,0 +1,25 @@
+# Fixed tuning for managed Minecraft. Import explicitly from its external minecraft.yml.
+laslog:
+  gateway:
+    login:
+      profile-base-uri: https://api.minecraftservices.com/minecraft/profile/lookup/name/
+      profile-timeout: PT2S
+      profile-validity: PT5M
+      attempt-validity: PT2M
+      pending-connection-validity: PT2M
+      maximum-profile-concurrency: 4
+      maximum-open-connections: 64
+      maintenance-interval: PT5S
+      maintenance-batch: 50
+      development-loopback-profile-http: false
+    binding:
+      minimum-replacement-interval: PT1S
+      maximum-challenges-per-connection: 10
+    admission:
+      decision-validity: PT2S
+      maximum-operations-per-connection: 100
+    execution:
+      maximum-wait: PT5S
+      check-interval: PT0.25S
+      maximum-concurrent-polls: 16
+      maximum-batch: 16

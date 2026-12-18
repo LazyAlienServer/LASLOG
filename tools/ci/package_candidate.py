@@ -317,11 +317,12 @@ def verify_distribution(release):
                'minecraft.activity': False, 'minecraft.waiting_server': 'lobby'}
     command = [*python, 'deploy/website.py', 'migrate-options', '--from-version']
     supplied = json.dumps(choices, sort_keys=True)
-    result = subprocess.run([*command, str(version)], cwd=release, input=supplied,
-                            encoding='utf-8', capture_output=True)
-    require(result.returncode == 0, 'LASLOG migrate-options failed')
-    require(json.dumps(json.loads(result.stdout), sort_keys=True) == supplied,
-            'LASLOG migrate-options changed the supplied choices')
+    for source in (1, version):
+        result = subprocess.run([*command, str(source)], cwd=release, input=supplied,
+                                encoding='utf-8', capture_output=True)
+        require(result.returncode == 0, f'LASLOG migrate-options from {source} failed')
+        require(json.dumps(json.loads(result.stdout), sort_keys=True) == supplied,
+                'LASLOG migrate-options changed the supplied choices')
     rejected = subprocess.run([*command, str(version + 1)], cwd=release, input=supplied,
                               encoding='utf-8', capture_output=True)
     require(rejected.returncode == 1 and not rejected.stdout and rejected.stderr.strip()
