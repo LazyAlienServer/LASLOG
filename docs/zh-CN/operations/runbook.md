@@ -1,6 +1,6 @@
 # 部署与运行 LASLOG
 
-适用 [LASLOG 0.1.0-rc.2](../../releases/0.1.0-rc.2.md)。以下 Bash 命令从**发行 ZIP 解压根目录**执行。使用专用 Linux 主机、单个写实例、本机 Nginx 和本机回环数据库端点。SSO、LASLOG、游戏代理可以分机，代理只连接 LASLOG 的 HTTPS 入口。只公开 `web-dist/`。
+适用 [LASLOG 0.1.0-rc.3](../../releases/0.1.0-rc.3.md)。以下 Bash 命令从**发行 ZIP 解压根目录**执行。使用专用 Linux 主机、单个写实例、本机 Nginx 和本机回环数据库端点。SSO、LASLOG、游戏代理可以分机，代理只连接 LASLOG 的 HTTPS 入口。只公开 `web-dist/`。
 
 ## 启动前先确定场景
 
@@ -55,14 +55,14 @@ python3 -B deploy/laslog.py preflight --mode upgrade "${site_args[@]}"
 **主机 JAR**（独立终端）：
 
 ```bash
-java -jar backend/laslog-server-0.1.0-rc.2.jar --spring.config.additional-location="file:$SITE/application.yml"
+java -jar backend/laslog-server-0.1.0-rc.3.jar --spring.config.additional-location="file:$SITE/application.yml"
 ```
 
 **或 Docker Compose v2**：在解压根目录使用已核验的同批镜像，或按以下示例从已验 JAR 构建。镜像需要受信任的更新源，使用前审查扫描结果。示例使用 Linux 主机网络；不要与不受信任的本机进程或容器共享回环信任边界。只挂载应用配置及作品卷，不挂载主机工具配置。
 
 ```bash
-docker build -f deploy/Dockerfile --build-arg JAR_SHA256="$(sha256sum backend/laslog-server-0.1.0-rc.2.jar | cut -d' ' -f1)" -t laslog:0.1.0-rc.2 .
-LASLOG_IMAGE=$(docker image inspect --format '{{.Id}}' laslog:0.1.0-rc.2)
+docker build -f deploy/Dockerfile --build-arg JAR_SHA256="$(sha256sum backend/laslog-server-0.1.0-rc.3.jar | cut -d' ' -f1)" -t laslog:0.1.0-rc.3 .
+LASLOG_IMAGE=$(docker image inspect --format '{{.Id}}' laslog:0.1.0-rc.3)
 export LASLOG_IMAGE LASLOG_UID="$(id -u)" LASLOG_GID="$(id -g)" LASLOG_CONFIG_DIR="$SITE" LASLOG_STORAGE="$STORE"
 docker compose --env-file /dev/null -p laslog -f deploy/compose.yml up -d --wait
 ```

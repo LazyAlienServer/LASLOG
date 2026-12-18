@@ -7,7 +7,7 @@
 <a id="配置独立台账"></a>
 ## 新装与升级预检
 
-从核验过 `SHA256SUMS` 的 RC2 **解压根目录**操作，不需要源码。工具需要 Python 3.10+ 与原版 PostgreSQL 18.4 的 `psql`；目标也是 PostgreSQL 18.4 主库。先停应用、worker 和数据库写入者，断开两个目标库的其他客户端并阻断重连。只连接获准隔离环境，不指向现有站点、生产库或代理到这些库的端口。工具要求显式数字回环地址和端口；这不能代替人工确认集群身份和隔离。
+从核验过 `SHA256SUMS` 的 RC3 **解压根目录**操作，不需要源码。工具需要 Python 3.10+ 与原版 PostgreSQL 18.4 的 `psql`；目标也是 PostgreSQL 18.4 主库。先停应用、worker 和数据库写入者，断开两个目标库的其他客户端并阻断重连。只连接获准隔离环境，不指向现有站点、生产库或代理到这些库的端口。工具要求显式数字回环地址和端口；这不能代替人工确认集群身份和隔离。
 
 将 `deploy/database/pg_service.conf.example` 复制到解压目录外的受保护路径，改成实际连接信息。`[laslog_business]` 是将运行 Flyway 的业务登录，`[laslog_ledger]` 是独立台账运行登录；数据库名和登录角色都要不同。初装另需 `[laslog_ledger_admin]`，连接同一台账端点，能 `SET ROLE` 到预建的不可登录 schema 所有者。凭据用受保护的绝对 `passfile`（或本机获准认证）；不要写入服务文件、命令行、发布包或日志。下面示例的 `$PSQL`、`$SERVICE_FILE` 为绝对路径，`$LEDGER_ID` 是独立保全的规范小写非零 UUID，不是凭据。
 
@@ -29,7 +29,7 @@
 python deploy/database/laslog_db.py preflight --psql "$PSQL" --service-file "$SERVICE_FILE" --ledger-id "$LEDGER_ID"
 ```
 
-- 工具从发布包 `backend/laslog-server-0.1.0-rc.2-core.jar` 的 `db/migration/` 读取正式清单，校验已应用的次序、名称、类型、脚本、Flyway 校验和与成功状态。正式版本为 V1–V88，V72 不存在。`PREFLIGHT_OK` 时可查看业务当前版本、待迁移数量、台账格式／head 和业务重放位置。`NOT_RECORDED` 表示早于 V34 或尚无成功重放记录，不是重放完成。记录落后时由应用按已保全前缀重放；UUID 不匹配、记录领先或前缀不完整则阻断。
+- 工具从发布包 `backend/laslog-server-0.1.0-rc.3-core.jar` 的 `db/migration/` 读取正式清单，校验已应用的次序、名称、类型、脚本、Flyway 校验和与成功状态。正式版本为 V1–V88，V72 不存在。`PREFLIGHT_OK` 时可查看业务当前版本、待迁移数量、台账格式／head 和业务重放位置。`NOT_RECORDED` 表示早于 V34 或尚无成功重放记录，不是重放完成。记录落后时由应用按已保全前缀重放；UUID 不匹配、记录领先或前缀不完整则阻断。
 - V79/V80 的正式脚本是人员资料与邀请权益；早期同号活动统计实验、其他应用的历史、失败／跳号／未来版本、或存在业务对象但缺失正常 Flyway 历史的旧库均不能直接接续。停止并保留现场，另审数据迁移方案；不执行 `repair`、`baseline`，不改校验和、不补造历史、不导入 OP 或参考 BFF 的迁移。
 - 格式 1、2 只识别，不自动更新。先独立保全台账并停止所有写入者，确认外部证据后，由所有者使用已审 `tools/deletion-ledger/upgrade-server-roots.sql`（仅 1 → 2）与 `tools/deletion-ledger/upgrade-content-roots.sql`（仅 2 → 3），提供原 `ledger_id` 和现有 `ledger_role`。格式 3 不执行旧脚本，也不要把空台账用作替代。升级后重新预检，成功后才在隔离状态用应用执行 Flyway 并核对重放。`business-checkpoint-upgrade.sql` 属于迁移源码片段，不能手工执行。
 - `PREFLIGHT_OK` 只说明数据库检查通过，不证明停写状态在命令退出后仍保持，不证明备份最新或应用就绪；保全原始备份和独立台账证据后才切换。

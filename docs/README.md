@@ -1,6 +1,6 @@
 # LASLOG 文档
 
-**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**先区分 [已发布的 RC1](releases/0.1.0-rc.1.md) 和 [当前 RC2 源码候选（未发布）](releases/0.1.0-rc.2.md)。RC1 使用其发行文档；RC2 从[部署运行手册](zh-CN/operations/runbook.md)开始。[English references](#english-references)
+**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**从 [RC3 安装与升级说明](releases/0.1.0-rc.3.md)开始。旧版请使用 [RC1](releases/0.1.0-rc.1.md) 或 [RC2](releases/0.1.0-rc.2.md) 对应的发行包与手册。[English references](#english-references)
 
 ## 登录后仍然不能操作？
 
@@ -18,7 +18,7 @@
 ## English references
 
 - The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
-- [RC2](releases/0.1.0-rc.2.md) is an unpublished local candidate. See the [runbook (Chinese)](zh-CN/operations/runbook.md) and [independent browser sessions and RC1 configuration migration](operations/independent-browser-sessions.md). The current `laslog.sso` template is not for RC1. LAS SSO `0.1.0-rc.3` and LASVCPlugin `1.1.0-rc.1` remain compatible; plugin `1.1.0-rc.2` is in development.
+- [RC3](releases/0.1.0-rc.3.md) includes a standalone installer. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). [RC2](releases/0.1.0-rc.2.md) and RC1 use their original installers.
 - [Monitoring and host time](operations/monitoring.md) · [Browser session contract](../specs/browser-session.md) · [Minecraft activity](../specs/activity-contract.md)
 - Signing in does not grant membership. Redeem the invitation at `/onboarding`, set your handle at `/me/profile` and return to the receipt. Members must provide a QQ number; visitors need not. The directory never lists QQ numbers. A receipt does not prove current game access.
 - [Development and checks (Chinese)](zh-CN/development/README.md) · [HTTP contracts](../specs/zh-CN/api/README.md)
