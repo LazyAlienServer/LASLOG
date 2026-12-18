@@ -6,6 +6,23 @@
 
 先区分三件事：登录页默认勾选保持登录，用户可取消；这只影响 Cookie 的持久化；LASLOG 进程重启一定结束上一代登录，但无需换代；只有身份服务（OP）恢复导致撤销同步的安全代次失效时，才考虑离线轮换 `epoch`。
 
+## 准备 Linux 新站
+
+对于包含 `deploy/website.py` 的发行包，先按可信发布摘要核对 ZIP 和镜像。使用非 root 部署账号，将发行包解压到 `<新根目录>/release`；新根目录须由该账号持有、权限为 `0700`，手动解压时只包含 `release`。使用 LASDeploy 便携向导时由工具负责解压，并保留独立的 `runtime` 供本机命令使用，不要删除。手动配置时按 `release/deploy/configure.toml` 从标准输入提供扁平 JSON 对象，使用原生布尔值和整数而非字符串。只填写文件路径，不填写凭据；省略未启用或未设置的可选字段。
+
+```sh
+python3 -E -s -B /absolute/new-root/release/deploy/website.py check \
+  --image "$IMAGE_ARCHIVE" --image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256" < "$ANSWERS_JSON"
+```
+
+镜像归档须使用绝对路径；镜像 ID 带 `sha256:` 前缀，归档 SHA-256 为 64 位小写十六进制。将 `check` 换为 `prepare` 即可生成本机操作入口和配置。两者均不连接 PostgreSQL、不导入镜像、不发布网页、不启动服务。新台账须另行初始化；填写了 `ledger_owner` 时，可执行生成的 `./install-ledger --confirm clean-install`。台账就绪后，从新根目录依次执行 `./prepare-site`、`./load-image`、`./publish-static`、`./start` 和 `./health`。用同一 Python 入口加 `doctor`、`--image-id` 和 `--image-sha256` 核对已部署站点，不传入标准输入或 `--image`。对外开放前，另行检查 Nginx 和 HTTPS 登录流程。
+
+## 为现有网站准备升级候选
+
+使用新发行包的 `website.py`，镜像参数不变，将 `check` 换成 `migrate --previous-root /absolute/old-root`。原根目录是包含 `website.json` 和已初始化 `config/` 的私有部署目录，不是其中的 `release/` 子目录。请使用原部署账号。沿用原站点、数据库、台账、作品卷和 Minecraft 设置；省略 `ledger_owner` 和私有文件字段（`handoff`、`service_file`、`tls_key`）。`web_root` 须指定与原公开目录分离、尚不存在且父目录已存在的新路径。
+
+迁移会核对原托管配置和作品卷标识，保留现有密钥，只写入新根目录；不会连接数据库、导入镜像、发布网页或控制服务。若校验拒绝原配置，请人工核对部署，不要重建配置或台账。不要对升级候选执行 `prepare-site` 或初始化台账。切换流量或启动访问共享数据的新服务前，请遵循下方部署闸门。
+
 ## 部署闸门
 
 ### 1. 核对制品和数据库

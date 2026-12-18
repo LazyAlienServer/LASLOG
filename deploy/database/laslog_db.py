@@ -14,7 +14,7 @@ from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE = ROOT / 'backend/laslog-server-0.1.0-rc.2-core.jar'
+CORE = ROOT / 'backend/laslog-server-@LASLOG_VERSION@-core.jar'
 LEDGER_SQL = ROOT / 'tools/deletion-ledger'
 ROTATION = ROOT / 'tools/recovery/rotate-formal-epoch.sql'
 BUSINESS = 'laslog_business'
@@ -106,7 +106,7 @@ def require(condition, message):
 def approved_files():
     require(all(path.is_file() for path in (CORE, LEDGER_SQL / 'schema.sql',
             LEDGER_SQL / 'upgrade-server-roots.sql', LEDGER_SQL / 'upgrade-content-roots.sql', ROTATION)),
-            'Release files missing; use the complete, checksum-verified RC2 bundle.')
+            'Release files missing; use the complete, checksum-verified bundle.')
     with ZipFile(CORE) as archive:
         scripts = {}
         for item in archive.infolist():

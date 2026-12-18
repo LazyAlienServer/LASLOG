@@ -9,7 +9,9 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
+import tomllib
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from prepare_sso_sdk import ARTIFACT, ARTIFACT_SHA256, VERSION as SDK_VERSION
@@ -22,9 +24,12 @@ MIGRATION = re.compile(r'V([1-9][0-9]*)__[^/]+\.sql')
 NUMBER = r'(?:0|[1-9][0-9]*)'
 VERSION = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc\.{NUMBER})?')
 SHA = r'[0-9a-f]{64}'
-DEPLOYMENT = ('deploy/laslog.py', 'deploy/compose.yml', 'deploy/Dockerfile',
+DEPLOYMENT = ('deploy/laslog.py', 'deploy/website.py', 'deploy/configure.toml',
+              'deploy/compose.yml', 'deploy/Dockerfile',
               'deploy/Dockerfile.dockerignore', 'deploy/nginx.conf.example',
               'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example')
+VERSIONED_TOOLS = ('deploy/laslog.py', 'deploy/database/laslog_db.py',
+                   'deploy/Dockerfile', 'deploy/Dockerfile.dockerignore')
 
 
 def require(condition, message):
@@ -140,6 +145,14 @@ def entry(path):
     return info
 
 
+def render_tool(source, version):
+    """Bind the same reviewed versions into the host commands and the image build context."""
+    require(VERSION.fullmatch(version) and VERSION.fullmatch(SDK_VERSION), 'Invalid deployment version')
+    text = source.read_bytes()
+    require(b'@LASLOG_VERSION@' in text, 'Missing deployment version marker')
+    return text.replace(b'@LASLOG_VERSION@', version.encode('ascii')).replace(b'@SDK_VERSION@', SDK_VERSION.encode('ascii'))
+
+
 def package(backend, frontend, output, receipt):
     checkout(receipt)
     version = receipt['version']
@@ -194,6 +207,8 @@ def package(backend, frontend, output, receipt):
             require(source.is_file() and not source.is_symlink(), f'Expected regular file: {relative}')
             if relative.startswith('guide/'):
                 full.writestr(entry(relative), render_guide(source, relative, paths, receipt['commit']))
+            elif relative in VERSIONED_TOOLS:
+                full.writestr(entry(relative), render_tool(source, version))
             else:
                 with source.open('rb') as data, full.open(entry(relative), 'w') as member:
                     shutil.copyfileobj(data, member)
@@ -241,6 +256,9 @@ def verify_zips(output, receipt):
         require({*(f'backend/{name}' for name in (app, core, host)), *DEPLOYMENT,
                  'provenance/backend-tests.txt', 'provenance/frontend-tests.txt'} <= sums.keys(),
                 'Incomplete distribution ZIP')
+        for relative in VERSIONED_TOOLS:
+            require(full.read(relative) == render_tool(ROOT / relative, version),
+                    'Distribution tools do not match the release and SDK versions')
         with full.open(f'backend/{core}') as member, ZipFile(member) as tested_core:
             schema = embedded.get('schemaVersion')
             require(type(schema) is int and schema == schema_version(tested_core),
@@ -249,6 +267,66 @@ def verify_zips(output, receipt):
     with ZipFile(output / web_name) as web:
         require('web-dist/index.html' in site and site == zip_hashes(web), 'Standalone site ZIP differs from full ZIP')
     return sums[f'backend/{app}']
+
+
+def verify_description(release):
+    with (release / 'deploy/configure.toml').open('rb') as stream:
+        spec = tomllib.load(stream)
+    version = spec.get('config_version')
+    require(spec.keys() == {'format', 'config_version', 'component', 'name', 'fields'}
+            and type(spec.get('format')) is int and spec['format'] == 1
+            and type(version) is int and version > 0
+            and spec.get('component') == 'laslog' and spec.get('name') == 'LASLOG',
+            'Invalid LASLOG configuration description header')
+    # Validate the public contract without maintaining a second copy of the questionnaire.
+    fields = spec['fields']
+    require(isinstance(fields, list) and fields, 'Missing LASLOG configuration fields')
+    seen = {}
+    for field in fields:
+        require(isinstance(field, dict), 'Invalid configuration field')
+        key, kind, label = field.get('key'), field.get('type'), field.get('label')
+        require(isinstance(key, str) and re.fullmatch(r'[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*', key)
+                and key not in seen and isinstance(kind, str) and kind
+                and isinstance(label, str) and label.strip() and type(field.get('required', False)) is bool,
+                'Invalid or duplicate LASLOG configuration field')
+        if 'depends_on' in field:
+            require(seen.get(field['depends_on']) == 'boolean', f'Invalid dependency for {key}')
+        if kind in ('private_file', 'secret'):
+            require('default' not in field, f'Sensitive field cannot have a default: {key}')
+        if 'default' in field:
+            value = field['default']
+            expected = {'boolean': bool, 'integer': int}.get(kind, str)
+            require(type(value) is expected, f'Incorrect default type for {key}')
+            if kind == 'integer':
+                require(field.get('min', value) <= value <= field.get('max', value), f'Invalid bounds for {key}')
+        seen[key] = kind
+    require({'site', 'issuer', 'domain', 'storage', 'web_root', 'psql', 'ledger_id'} <= seen.keys()
+            and all(seen.get(key) == 'private_file' for key in ('handoff', 'service_file', 'tls_key')),
+            'Missing site bindings or unprotected private inputs')
+    return version
+
+
+def verify_distribution(release):
+    release = release.absolute()
+    python = [sys.executable, '-E', '-s', '-B', '-X', 'utf8']
+    subprocess.run([*python, 'deploy/laslog.py', 'verify'], cwd=release, check=True)
+    version = verify_description(release)
+    # Valid, non-secret choices; .test names are never resolved by migrate-options.
+    choices = {'site': 'candidate', 'issuer': 'sso.laslog.test', 'domain': 'logs.laslog.test',
+               'idle_days': 7, 'absolute_days': 21, 'minecraft.enabled': True,
+               'minecraft.activity': False, 'minecraft.waiting_server': 'lobby'}
+    command = [*python, 'deploy/website.py', 'migrate-options', '--from-version']
+    supplied = json.dumps(choices, sort_keys=True)
+    result = subprocess.run([*command, str(version)], cwd=release, input=supplied,
+                            encoding='utf-8', capture_output=True)
+    require(result.returncode == 0, 'LASLOG migrate-options failed')
+    require(json.dumps(json.loads(result.stdout), sort_keys=True) == supplied,
+            'LASLOG migrate-options changed the supplied choices')
+    rejected = subprocess.run([*command, str(version + 1)], cwd=release, input=supplied,
+                              encoding='utf-8', capture_output=True)
+    require(rejected.returncode == 1 and not rejected.stdout and rejected.stderr.strip()
+            and 'Traceback' not in rejected.stderr, 'LASLOG did not safely reject a newer configuration version')
+    print('LASLOG configuration description and standalone migration options verified.')
 
 
 def verify_image(output, version, jar_digest):
@@ -311,6 +389,8 @@ def main():
     build.add_argument('backend', type=Path)
     build.add_argument('frontend', type=Path)
     complete = modes.add_parser('finish')
+    extracted = modes.add_parser('verify-distribution', help='Check the candidate extracted as a Git-external release directory')
+    extracted.add_argument('release', type=Path)
     for mode in (build, complete):
         mode.add_argument('output', type=Path)
         mode.add_argument('commit')
@@ -325,6 +405,8 @@ def main():
         print(version)
     elif args.mode == 'package':
         package(args.backend, args.frontend, args.output, identity(args.commit, args.run_id))
+    elif args.mode == 'verify-distribution':
+        verify_distribution(args.release)
     else:
         finish(args.output, identity(args.commit, args.run_id))
 

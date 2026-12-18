@@ -1,0 +1,116 @@
+format = 1
+config_version = 1
+component = 'laslog'
+name = 'LASLOG'
+
+[[fields]]
+key = 'site'
+label = '站点标识'
+type = 'string'
+default = 'las'
+advanced = true
+
+[[fields]]
+key = 'issuer'
+label = 'SSO 域名（不含协议）'
+type = 'domain'
+required = true
+
+[[fields]]
+key = 'domain'
+label = 'LASLOG 域名（不含协议）'
+type = 'domain'
+required = true
+
+[[fields]]
+key = 'idle_days'
+label = '会话空闲天数'
+type = 'integer'
+min = 1
+max = 90
+default = 14
+advanced = true
+
+[[fields]]
+key = 'absolute_days'
+label = '会话绝对天数'
+type = 'integer'
+min = 1
+max = 90
+default = 30
+advanced = true
+
+[[fields]]
+key = 'minecraft.enabled'
+label = '启用 Minecraft 网关'
+type = 'boolean'
+default = false
+
+[[fields]]
+key = 'minecraft.activity'
+label = '启用 Minecraft 活动统计'
+type = 'boolean'
+default = false
+depends_on = 'minecraft.enabled'
+
+[[fields]]
+key = 'minecraft.waiting_server'
+label = 'Velocity 等候服注册名（不设置则使用 Limbo）'
+type = 'string'
+depends_on = 'minecraft.enabled'
+
+[[fields]]
+key = 'handoff'
+label = 'SSO 管理员提供的接入文件'
+description = '填写本机 JSON 文件的绝对路径，权限为 0600。不要粘贴文件内容。'
+type = 'private_file'
+required = true
+
+[[fields]]
+key = 'service_file'
+label = 'PostgreSQL 服务配置文件'
+description = '填写本机 0600 文件路径；业务库与删除台账使用独立账号。'
+type = 'private_file'
+required = true
+
+[[fields]]
+key = 'psql'
+label = '原版 PostgreSQL psql'
+type = 'file'
+required = true
+
+[[fields]]
+key = 'ledger_id'
+label = '独立删除台账的非零规范 UUID'
+type = 'string'
+required = true
+
+[[fields]]
+key = 'ledger_owner'
+label = '删除台账所有者'
+description = '全新空库填写已预配的 NOLOGIN 角色名；台账已存在时留空，不生成初始化命令。'
+type = 'string'
+
+[[fields]]
+key = 'storage'
+label = '独立空作品卷（0700）'
+type = 'directory'
+required = true
+
+[[fields]]
+key = 'web_root'
+label = '待发布的静态目录（尚不存在，父目录已存在）'
+type = 'directory'
+required = true
+
+[[fields]]
+key = 'tls_cert'
+label = 'Nginx 完整证书链'
+type = 'file'
+required = true
+
+[[fields]]
+key = 'tls_key'
+label = 'Nginx 私钥'
+type = 'private_file'
+required = true

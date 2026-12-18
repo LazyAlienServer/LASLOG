@@ -22,7 +22,7 @@ from database import laslog_db as db
 from database.laslog_db import Blocked, require
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.1.0-rc.2'
+VERSION = '@LASLOG_VERSION@'
 HOST = ROOT / f'backend/laslog-server-{VERSION}-host-tool.jar'
 ENDPOINTS = {'AUTHORIZATION_URI': '/oauth2/authorize', 'TOKEN_URI': '/oauth2/token',
              'JWK_SET_URI': '/oauth2/jwks', 'END_SESSION_URI': '/connect/logout',
@@ -45,6 +45,7 @@ def check_package():
             require(hashlib.file_digest(stream, 'sha256').hexdigest() == digest, 'Release checksum mismatch.')
         files.add(relative)
     require({'web-dist/index.html', 'deploy/laslog.py', 'deploy/database/laslog_db.py',
+             'deploy/configure.toml', 'deploy/website.py',
              'provenance/release.json', f'backend/laslog-server-{VERSION}.jar',
              'backend/' + HOST.name, 'backend/' + db.CORE.name} <= files,
             'Incomplete delivery. Do not mix release directories.')
@@ -53,7 +54,7 @@ def check_package():
             require(not path.is_symlink() and (path.is_dir() or path.relative_to(ROOT).as_posix() in files),
                     'Unexpected file in the installation. Use a clean extraction.')
     receipt = json.loads((ROOT / 'provenance/release.json').read_bytes())
-    require(receipt['version'] == VERSION and receipt['starterVersion'] == '0.1.0-rc.3', 'Wrong release or SDK.')
+    require(receipt['version'] == VERSION and receipt['starterVersion'] == '@SDK_VERSION@', 'Wrong release or SDK.')
 
 
 def private(path, directory=False):
