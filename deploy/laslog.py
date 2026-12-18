@@ -22,7 +22,7 @@ from database import laslog_db as db
 from database.laslog_db import Blocked, require
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.1.0-rc.2'
+VERSION = '@LASLOG_VERSION@'
 HOST = ROOT / f'backend/laslog-server-{VERSION}-host-tool.jar'
 ENDPOINTS = {'AUTHORIZATION_URI': '/oauth2/authorize', 'TOKEN_URI': '/oauth2/token',
              'JWK_SET_URI': '/oauth2/jwks', 'END_SESSION_URI': '/connect/logout',
@@ -45,6 +45,7 @@ def check_package():
             require(hashlib.file_digest(stream, 'sha256').hexdigest() == digest, 'Release checksum mismatch.')
         files.add(relative)
     require({'web-dist/index.html', 'deploy/laslog.py', 'deploy/database/laslog_db.py',
+             'deploy/configure.toml', 'deploy/website.py',
              'provenance/release.json', f'backend/laslog-server-{VERSION}.jar',
              'backend/' + HOST.name, 'backend/' + db.CORE.name} <= files,
             'Incomplete delivery. Do not mix release directories.')
@@ -53,7 +54,7 @@ def check_package():
             require(not path.is_symlink() and (path.is_dir() or path.relative_to(ROOT).as_posix() in files),
                     'Unexpected file in the installation. Use a clean extraction.')
     receipt = json.loads((ROOT / 'provenance/release.json').read_bytes())
-    require(receipt['version'] == VERSION and receipt['starterVersion'] == '0.1.0-rc.3', 'Wrong release or SDK.')
+    require(receipt['version'] == VERSION and receipt['starterVersion'] == '@SDK_VERSION@', 'Wrong release or SDK.')
 
 
 def private(path, directory=False):
@@ -137,34 +138,24 @@ def database_settings(profile):
 
 def make_settings(cfg, business, ledger, ledger_id, store, store_id, key):
     access = {'enabled': True, 'issuer': cfg['ISSUER'], 'query-base-uri': cfg['ACCESS_QUERY_BASE_URI'],
-              'client-id': cfg['ACCESS_CLIENT_ID'], 'client-secret': cfg['ACCESS_CLIENT_SECRET'], 'timeout': 'PT2S'}
+              'client-id': cfg['ACCESS_CLIENT_ID'], 'client-secret': cfg['ACCESS_CLIENT_SECRET']}
     custody = {'active-key-id': 'current', 'token-keys': {'current': key}}
     host = {'spring': {'datasource': business}, 'laslog': {'host-tool': {'enabled': True},
             'sso': {'access': access, 'security-state': {**custody, 'enabled': False}}}}
     login = {name.lower().replace('_', '-'): cfg[name] for name in sorted(SSO_KEYS)
              if not name.startswith(('ACCESS_', 'SESSION_', 'REVOCATION_SYNC_'))}
-    login.update({'enabled': True, 'http-timeout': 'PT3S', 'logout-state-ttl': 'PT2M',
-        'worker-interval': 'PT30S', 'worker-batch': 20, 'access': access,
+    login.update({'enabled': True, 'access': access,
         'session': {'idle-timeout': cfg['SESSION_IDLE_TIMEOUT'], 'absolute-timeout': cfg['SESSION_ABSOLUTE_TIMEOUT']},
-        'security-state': {**custody, 'enabled': True}, 'backchannel': {'enabled': True, 'replay-retention': 'PT1H'},
+        'security-state': {**custody, 'enabled': True}, 'backchannel': {'enabled': True},
         'revocation-sync': {'client-id': cfg['REVOCATION_SYNC_CLIENT_ID'],
             'client-secret': cfg['REVOCATION_SYNC_CLIENT_SECRET'], 'security-epoch': cfg['REVOCATION_SYNC_SECURITY_EPOCH']},
-        'revocation': {'enabled': True, 'timeout': 'PT3S', 'lease': 'PT10S', 'max-attempts': 5,
-            'backoff': 'PT2S', 'max-backoff': 'PT30S', 'receipt-retention': 'P1D',
-            'failed-secret-retention': 'PT10M', 'cleanup-batch': 50},
-        'reconciliation': {'enabled': True, 'max-active': 100, 'max-known': 1000,
-            'active-interval': 'PT15S', 'inactive-interval': 'PT20H', 'tick-interval': 'PT1S',
-            'active-workers': 12, 'inactive-workers': 1, 'active-queries-per-second': 8,
-            'inactive-queries-per-second': 1, 'foreground-queries-per-second': 3,
-            'max-query-concurrency': 16, 'application-reserve': 'PT1S', 'margin': 'PT4S',
-            'lease': 'PT10S', 'backoff': 'PT1S', 'max-backoff': 'PT30S'}})
-    application = {'spring': {'datasource': business},
+        'revocation': {'enabled': True}, 'reconciliation': {'enabled': True}})
+    # Import the application-owned policy only for a managed site, never for the host tool.
+    application = {'spring': {'config': {'import': 'classpath:laslog-site.yml'}, 'datasource': business},
         'server': {'address': '127.0.0.1', 'port': 8090, 'forward-headers-strategy': 'native',
-                   'tomcat': {'remoteip': {'internal-proxies': '127[.]0[.]0[.]1', 'protocol-header': 'X-Forwarded-Proto'}},
-                   'servlet': {'session': {'cookie': {'name': '__Host-laslog_session', 'secure': True,
-                              'http-only': True, 'path': '/', 'same-site': 'lax'}}}},
+                   'tomcat': {'remoteip': {'internal-proxies': '127[.]0[.]0[.]1', 'protocol-header': 'X-Forwarded-Proto'}}},
         'laslog': {'sso': login, 'onboarding': {'enabled': True},
-                   'server-deletion': {'enabled': True, 'ledger': {**ledger, 'id': ledger_id, 'timeout-seconds': 5}},
+                   'server-deletion': {'enabled': True, 'ledger': {**ledger, 'id': ledger_id}},
                    'work': {'storage': {'root': str(store), 'id': store_id}}}}
     return {'application.yml': application, 'host-tool.yml': host}
 

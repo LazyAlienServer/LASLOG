@@ -1,4 +1,4 @@
 **
 !backend/
 backend/*
-!backend/laslog-server-0.1.0-rc.2.jar
+!backend/laslog-server-@LASLOG_VERSION@.jar

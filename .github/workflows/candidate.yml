@@ -88,9 +88,11 @@ jobs:
           candidate="$RUNNER_TEMP/candidate"
           python -B tools/ci/package_candidate.py package "$RUNNER_TEMP/backend" "$RUNNER_TEMP/frontend" \
             "$candidate" "$GITHUB_SHA" "$GITHUB_RUN_ID"
-          unzip -q "$candidate/laslog-$VERSION.zip" -d "$RUNNER_TEMP/unpacked"
-          cd "$RUNNER_TEMP/unpacked"
-          python -B deploy/laslog.py verify
+          root=$(mktemp -d "$RUNNER_TEMP/laslog-XXXXXX")
+          trap 'rm -rf -- "$root"' EXIT
+          unzip -q "$candidate/laslog-$VERSION.zip" -d "$root/release"
+          python -B tools/ci/package_candidate.py verify-distribution "$root/release"
+          cd "$root/release"
           jar_sha=$(sha256sum "backend/laslog-server-$VERSION.jar" | cut -d ' ' -f 1)
           docker build --file deploy/Dockerfile --tag "laslog:$VERSION" --build-arg "JAR_SHA256=$jar_sha" .
           # The daemon may identify the image by an OCI index, not its configuration.
