@@ -1,15 +1,16 @@
 # 开发 LASLOG
 
-[系统架构](../../../specs/zh-CN/engineering/v1-technical-implementation.md) · [后端构建](../../../back-end/laslog-server/README.md) · [前端构建](../../../front-end/README.md) · [HTTP API](../../../specs/zh-CN/api/README.md)
+## 快速开始：先选开发路径
 
-## 开工与交接
+以下是源码开发。只想安装已发布的站点，请从[对应版本的安装说明](../../../docs/README.md)开始。
 
-先读[当前版本目标](../../../ROADMAP.md)和本次任务的验收条件。开发者与 AI 使用同一条任务记录，不另建一份平行待办。
+| 你要做什么 | 从哪里启动 | 如何知道已经可用 |
+| --- | --- | --- |
+| **前端**：改页面、表单或响应解析 | 在 `front-end` 按[前端快速开始](../../../front-end/README.md#快速开始)锁定安装，启动 `corepack yarn dev` | `http://127.0.0.1:3000` 可打开页面；涉及业务响应时用对应 Playwright 夹具。能打开页面不代表能登录。 |
+| **后端**：改业务、SQL 或 HTTP 接口 | 在仓库根准备[固定 SSO SDK](../../../back-end/laslog-server/README.md#获取固定-sdk)，在 `back-end/laslog-server` 按[本地设置](../../../back-end/laslog-server/README.md#本地设置)启动 PostgreSQL 和应用 | `http://127.0.0.1:8090/actuator/health/readiness` 检查进程就绪及数据库；业务正反例用[定向回归](#选择回归测试)。`bootRun` 不启动网页、SSO 或代理，`local` 不是可登录的站点。 |
+| **联调**：验证登录、业务 HTTP 或实际到服 | 先明确要验证[真实登录、游戏连接还是夹具](#联调真实登录游戏与夹具)，再准备对应的隔离环境 | 分别核对会话与拒绝路径、业务效果、实际到服或关闭；不能用一个就绪结果替代。 |
 
-1. 记录基线提交、允许改动的模块、用户可以观察到的结果、必须拒绝的情形和明确不做的事项。出现新的业务取舍时先确认，不借重构变更授权。
-2. 按下表找到最小范围。术语查 [CONTEXT](../../../CONTEXT.md)，规则查相应领域契约，历史试验只用来解释旧行为。改变业务规则时同步中英文契约、相关决策和权限矩阵。
-3. 只运行覆盖改动及直接调用方的检查，说明跳过和未验证的边界。复用已有证据前核对提交、制品 SHA-256、配置和测试输入；仅名称相同不够。不要用生产库、用户凭据或现有游戏世界做测试。
-4. 在原任务补一条交接：`实际改动｜验证及证据｜剩余风险或下一步`。验收满足即停止；新需求另开任务。发布说明只记用户能感知的变化，合并、发版和部署分别授权。
+[系统架构](../../../specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API v1](../../../specs/zh-CN/api/README.md) · [版本与任务](../../../ROADMAP.md) · [贡献规范](../../../CONTRIBUTING.md)
 
 ## 从哪里改起？
 
@@ -30,9 +31,13 @@
 - **主机工具：**只依赖核心及其运行库。不引入 BFF、Starter、OAuth2 或自动迁移。工具和网站有不同的入口。
 - **共享夹具：**`laslog-core/src/testFixtures` 提供人员、会话、对账数据和回环 TLS 证书。`laslog-application/src/browserSupport` 提供从已验证回调开始的浏览器身份及测试配置。它们只编译一次，不进入运行包。`ssoSdkProbe` 只验证固定 SDK 的公开接口。
 - **跨模块验收：**`integration-tests/src` 存放基础集成、发行启动、浏览器及网关测试。根工程只编排任务，不再存放源码。三个生产模块都不能依赖 `integration-tests`。
-- **可选验收：**`humanBrowserTest` 验证真实业务 HTTP 和静态页面；`gatewayBrowserTest`、`gatewayNativeTest` 还需要指定的提供者与环境。它们不属于普通 `check`。当前官方 Velocity 组合见[隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)。
+- **可选验收：**`humanBrowserTest`、`gatewayBrowserTest`、`gatewayNativeTest` 是源码集，不是启动命令。执行入口及所需环境见[联调说明](#联调真实登录游戏与夹具)，不属于普通 `check`。
 
-例如，修改项目成员资格时，应先找 `laslog-core/src/main` 下的 `project`，而不是修改 BFF 的登录过滤器。新增浏览器路由还要同步安全链和 [API 清单](../../../specs/zh-CN/api/README.md)。清单记录控制器的源文件及行号；移动或重新排版控制器后也要核对。
+### 修改一个功能：以项目成员资格为例
+
+1. 用 [CONTEXT](../../../CONTEXT.md) 和[权限矩阵](../../../specs/zh-CN/platform/permission-matrix.md)确认谁能操作、必须拒绝什么。先改 `laslog-core/src/main/java/org/las/log/project/` 的领域规则，不用 BFF 登录过滤器代替授权。
+2. 若影响浏览器请求或响应，顺着 `laslog-application/src/browser` 中的控制器和安全链定位入口，再查 `front-end/app` 的请求解析与状态。新增或改变路由时同步核对 [OpenAPI](../../../specs/api/openapi.json)、[控制器路由清单](../../../specs/api/controller-routes.json)及浏览器消费；清单保留源码归属，不绑定行号。只排版不必改清单。
+3. 从下方示例运行 `ProjectRoleIntegrationTest`；保留允许和拒绝场景，拒绝时还要验证没有提交副作用。页面有变化再选相应用例，确认提示、迟到响应和未知结果没有触发意外写入。
 
 - Mapper 和跨域接口共用的记录或枚举放在所属领域，不引用具体 Service 的嵌套类型。移动查询投影时，同步修改 MyBatis XML 的 `resultMap`，保留构造参数的顺序和类型。
 - 普通浏览器接口在原有校验位置调用 `BrowserSessionAccess.actor(request, authentication)`，从已通过 SDK 准入的当前请求取得 `EntryActor`。这一步不授予业务权限；服务仍须在事务中核验登录、平台状态和领域权限。密码回调预检、定向会话撤销、机器请求以及文件流接管后的异常处理沿用各自路径。
@@ -73,6 +78,22 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 
 前端从 `front-end` 运行 `yarn eslint --fix <文件>`，样式用 `yarn stylelint --fix <文件>`。`yarn lint` 依次执行 ESLint、Stylelint 和类型检查。格式调整与行为修改分开审阅。
 
+## 调试与联调
+
+- **后端断点：**在 `back-end/laslog-server` 启动本地 PostgreSQL 后，给[本地 `bootRun`](../../../back-end/laslog-server/README.md#本地设置)加 `--debug-jvm`，用 IDE 附加到 `localhost:5005` 后再检查就绪；只在本地调试，不通过边缘暴露调试端口。数据库异常先查回环端口、数据源、Flyway 和日志，不用清库绕过迁移。
+- **页面与请求：**在浏览器开发者工具查看实际 URL、状态码、响应类型和请求 ID，先区分开发代理、会话和业务拒绝。API 返回 HTML 先查代理或 SPA 回退；401、403、503 不能当作匿名、授权或空列表。复查原回执后再决定是否重试。不要在日志或截图记录凭据、QQ 或游戏质询。
+
+### 联调：真实登录、游戏与夹具
+
+| 范围 | 执行入口和结论 |
+| --- | --- |
+| 只验证页面如何处理 API 响应 | [前端 Playwright](../../../front-end/README.md#运行与验证)使用夹具或 API 拦截；不证明后端授权或真实登录。 |
+| 真实业务 HTTP、静态页面与数据库 | 构建静态站点并安装 Chromium 后，在 `back-end/laslog-server` 运行 `verifyHumanBrowserFlow`，传入固定 SDK 仓库和 `-PlaslogBrowserNode=<node-executable>`，准备 Docker。使用测试身份，不等于验证真实 OP 登记。 |
+| 真实 SSO 登录 | 按[隔离浏览器和 SSO 设置](../../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)及[开放前验证](../../../docs/zh-CN/operations/independent-browser-sessions.md#4-开放前验证)，用独立登记的 HTTPS 站点、隔离数据及测试账号，核对登录回调、退出、撤销和受保护请求的拒绝。不要用本机 HTTP 或夹具代替。 |
+| 实际游戏连接 | 按[官方 Velocity 隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)验证浏览器确认、准入及拒绝、转服和物理关闭；用的仍是夹具身份，不证明真实 SSO、正版会话或其他客户端兼容。早期定制代理只用于[历史复现](../../../back-end/laslog-server/README.md#native-integration-verification)。 |
+
+不用生产库、真实用户凭据或现有游戏世界做开发和测试。
+
 ## 选择回归测试
 
 | 要证明什么 | 对应检查 | 不能替代 |
@@ -100,11 +121,18 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 
 ## 持续检查
 
+PR 与 `develop`、`release/**` 的推送按改动路径触发[后端](../../../.github/workflows/backend.yml)、[前端](../../../.github/workflows/frontend.yml)或[契约](../../../.github/workflows/api-contract.yml)检查。普通分支推送不会自动组装候选或发版；候选与发版见[下文](#构建候选与发布)。
+
 前端构建链的 `@vercel/nft` 引入 `@mapbox/node-pre-gyp` 和 `tar` 7.x。后者仍有高危告警，8.x 已取消上游所用的回调和 Node 流接口，不能强制替换。构建须使用隔离环境和固定输入，不处理外来归档。发布站点只取实际通过浏览器测试的 `.output/public/`，不分发 `node_modules` 或运行 Nitro 服务。正式放行前须复审该工具链。
 
-推送 `release/**` 分支时，[候选工作流](../../../.github/workflows/candidate.yml)调用同一套后端、前端和契约检查，全部通过后用本次验证的 JAR 和静态文件组装 ZIP，另附 SHA-256。浏览器测试后不重新构建网页。CI 仅生成候选制品，不自动创建标签、Release 或部署。
-
-- **后端：**CI 在一次 Gradle 调用中检查变更的 Java 文件并构建。PR 取与目标提交的共同祖先；其他开发分支每次都取与 `develop` 的共同祖先，覆盖分支上的全部改动，不依赖历史独立的默认分支。`develop` 推送以推送前的提交为比较点，手动运行或首次推送时取父提交。无法确定共同祖先时，CI 在构建前明确报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产编译与运行依赖；`verifyApplicationDistribution` 另查实际打包内容。
+- **后端：**CI 要求可用 Docker，在一次 Gradle 调用中检查变更的 Java 文件、执行标准构建，并编译（不执行）隔离浏览器和原生测试源码。格式基线为 PR 目标提交与 HEAD 的共同祖先；非 `develop` 的分支或标签运行与 `origin/develop` 比较；`develop` 推送用推送前提交，手动运行或首次推送用父提交。无法找到共同祖先时构建前报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产依赖；`verifyApplicationDistribution` 另查实际打包内容。
+- **文档：**从仓库根运行 `python -B tools/ci/verify_guides.py`，对应[文档工作流](../../../.github/workflows/docs.yml)。只改指南时选这个检查；改变 API 契约时另运行下列契约检查。
 - **测试报告：**从仓库根运行 `python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results`，要求同一次标准构建的五组报告覆盖相应源码目录下的 `*Test.java`，保留关键数据库用例检查。包名与目录对应，公共夹具不要命名为 `*Test`。过滤用例后不要混用旧报告，也不要把两轮重叠的测试数相加。
 - **前端：**CI 只生成一次站点。Vitest 和静态 Chromium 报告不得为空、失败或跳过；不允许 `.only`。静态浏览器组覆盖入站、人员、资料、服务器及原有的会话、项目、游戏确认和活动流程。
 - **跨端契约：**从仓库根运行 `npm --prefix tools/api-contract ci --ignore-scripts` 和 `npm --prefix tools/api-contract run check`。除路由及 OpenAPI 外，检查[浏览器消费类型](../../../tools/api-contract/browser.ts)能否接收入站、兑换、本人资料、初始化、社区与治理目录、他人资料响应，以及兑换必填字段与服务器同意项是否兼容。类型在临时目录生成，不要求安装 Nuxt 依赖。类型检查不验证实际 JSON、权限、字段间约束或所有页面，仍需解码测试与真实 HTTP 联调。
+
+## 构建候选与发布
+
+1. 验证本地输出时，从[后端](../../../back-end/laslog-server/README.md#验证)构建 JAR，从[前端](../../../front-end/README.md#运行与验证)生成 `.output/public/` 并跑对应浏览器回归。不要混用不同批次或用本地输出替换已测试制品。
+2. 仅需候选时，在 GitHub Actions 打开 [LASLOG candidate and release](../../../.github/workflows/candidate.yml)，点 **Run workflow**，选择 `develop` 或 `release/**`。作业复用同一次检查验证的 JAR 和静态站点，不重建网页；生成 ZIP、镜像归档、镜像 ID、`release.json` 和 `SHA256SUMS`。扫描同一运行镜像，高危或严重发现、扫描失败均阻断后续；到该运行的 Artifacts 查看扫描报告及成功时的候选制品。手动运行不创建 Release。
+3. 发版获授权后由维护者推送与源码版本完全一致的 `v<版本>` 标签。工作流校验标签和提交并重新走上述关卡；RC 成功后自动发布为 GitHub 预发布，正式版还需 `production-release` 的独立批准。不覆盖已有 Release 或附件；发布失败且留有草稿时先检查该草稿，不直接重跑。发布不部署，使用前仍须按[发行说明](../../../docs/README.md)校验同批制品并验收目标环境。

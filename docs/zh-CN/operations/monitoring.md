@@ -1,12 +1,12 @@
 # LASLOG 监控与告警指南
 
-[运行手册](runbook.md) · [备份和恢复](recovery.md) · [English](../../operations/monitoring.md)
+[运行手册](runbook.md) · [故障排查](runbook.md#排查就绪状态和时钟故障) · [备份和恢复](recovery.md) · [English](../../operations/monitoring.md)
 
 **边界说明：** LASLOG 应用自身仅公开 `/actuator/health/liveness` 和 `/actuator/health/readiness`（不暴露 `/actuator/prometheus`，且 `readiness` 不含宿主机时钟锁）。主机 UTC 同步、磁盘容量、公网 HTTPS/证书可达性及告警通知均由**进程外监控**承担。仓库模板在 [`deploy/monitoring/`](../../../deploy/monitoring/)，**模板存在不代表目标环境已安装或已验收**。
 
 ## 1. 仓库模板清单
 
-部署前将模板复制到仓库外的私有运维目录（例如 `/srv/las-monitoring/`），替换占位域名、目标地址与凭据路径，切勿将真实密码、Webhook Token、生产域名或证书提交进 Git：
+使用 LASDeploy 时可选择监控组件；已有监控系统可选「更多工具 · 导出监控配置」并合并现有规则。导出不会安装或启动服务。独立部署可用发行 ZIP 中的 `deploy/monitoring/`，把模板复制到私有运维目录，按监控主机的实际配置替换域名、目标和秘密文件路径。下列链接指向对应模板；不要提交实际秘密、证书或生产目标。只通过私有网络或明确授权的本机转发采集，不能把健康探针、SSO 指标或管理界面暴露到公网。
 
 | 文件 | 作用 |
 | --- | --- |
@@ -23,9 +23,13 @@
 3. **异机公网 HTTPS 与证书探测：** 在独立于业务宿主机的网络部署 Blackbox Exporter 或独立拨测服务（如 Uptime Kuma），检查公网 `/login` 的 HTTP `200`、预期页面内容和证书剩余有效期（`< 14 天` warning、`< 7 天` critical），并配置独立通知或心跳防业务机断电失联。不要只认任意重定向后的 `200`。
 4. **LAS SSO 采集完整性：** 除加载 SSO 仓库自有 `las-sso-alerts.yml` 外，保留 `LasSsoTargetMissing`（`absent_over_time`）与 `LasSsoSnapshotMetricMissing`（`up == 1 unless ...`），避免目标被误删或指标缺失时静默无告警。若扩展为多实例，应按稳定 `instance` 标签逐一校验。
 
+## 主机时间错误时
+
+保持入口隔离，暂停受影响的授权及不可逆清理，检查网站、数据库、身份服务和代理主机的 UTC 同步。时钟跳变本身不会锁住或重启 LASLOG，就绪 200 不代表时钟准确。恢复可信 UTC 后核查提前或延后的到期和实际执行结果，再开放。已提交的撤销、已使用的操作、已关闭记录不会因校时重新开放；不要回档安全数据以恢复流量。
+
 ## 3. 配置校验与上线验收
 
-1. **静态校验**（全部退出码 `0` 后再启动或重载）：
+1. **在监控主机静态校验**（将示例中的 `/etc` 路径替换为实际部署文件；全部退出码 `0` 后再启动或重载）：
    ```sh
    promtool check config /etc/prometheus/prometheus.yml
    promtool check rules /etc/prometheus/laslog-alerts.yml

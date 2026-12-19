@@ -2,15 +2,15 @@
 
 | 要确认的事 | 去哪里看 |
 | --- | --- |
-| 已经交付什么 | [变更记录](CHANGELOG.md)中带 Release 的版本。按标签、完整提交和附件摘要复现，不能只认文件名。 |
+| 已经交付什么 | [变更记录](CHANGELOG.md)及[安装说明](docs/README.md)。按对应 Release 的标签、完整提交和附件摘要复现，不能只认文件名。 |
 | 在哪条线上改 | 日常开发看 `develop`；`main` 是另一条历史。修复已发布版本先从对应标签比较差异，不假设开发线包含发行修复。 |
 | 这次具体做什么 | [GitHub Issues](https://github.com/LazyAlienServer/LASLOG/issues) 中已接受的事项或本次明确授权的任务。以任务的验收条件为准，历史清单不自动排入下一版。 |
-| 改哪里，如何验证 | [模块和检查选择](docs/zh-CN/development/README.md) · [术语](CONTEXT.md) · [生效契约](specs/zh-CN/README.md) |
+| 改哪里，如何验证 | [开发快速开始](docs/zh-CN/development/README.md) · [贡献规范](CONTRIBUTING.md) · [术语](CONTEXT.md) · [生效契约](specs/zh-CN/README.md) |
 
-## 当前源码候选：`0.1.0-rc.2`（未发布）
+## 源码与发行基线
 
-浏览器登录统一由 `laslog.sso` 配置，撤销同步沿用同一发行方和浏览器客户端登记，并使用自己的机器凭据。空闲和绝对期限集中在 `laslog.sso.session`。实际安装和迁移从 [RC2 候选说明](docs/releases/0.1.0-rc.2.md)与[运行手册](docs/zh-CN/operations/runbook.md)开始；继续安装已发布的 RC1 则使用 [RC1 发行说明](docs/releases/0.1.0-rc.1.md)所指的模板和手册。
+本指南的 `develop` 基线 `f7670f8` 对应 LASLOG `0.1.0-rc.3`。同版本号的源码构建不等于已发布制品；安装从 [RC3 建站与升级](docs/releases/0.1.0-rc.3.md)开始。RC1、RC2 都是历史预发布，保留其[对应说明和安装包](docs/README.md)，不能用新版向导直接接管或重新初始化。RC1 升级还须迁移浏览器登录及撤销同步配置，保留原登记、代次和进度。
 
-候选验收仍须覆盖配置正反例、独立同步凭据、撤销与重启失效、RC1 配置迁移，以及同批网页、后端和 LAS SSO `0.1.0-rc.3` 固定 SDK 的联调。游戏接入保留 LASVCPlugin `1.1.0-rc.1` 的兼容路径，也可在隔离环境验证开发中的 `1.1.0-rc.2`。不能用同名的另一份构建代替本次验收。候选不改变登录保证、游戏准入、业务授权或部署拓扑。
+RC3 使用[固定 LAS SSO SDK](back-end/laslog-server/README.md#获取固定-sdk)，不是相邻 SSO 源码构建；Minecraft 接入使用[配套的官方 Velocity 插件](docs/zh-CN/gateway/register-and-bind.md)。同批网页、后端、配置和固定依赖验收后才能比较结果，不能用同名构建或旧版通过记录替代。候选不改变登录保证、游戏准入、业务授权或部署拓扑。
 
-正式版另需目标环境的容量、故障处置、备份恢复和剩余依赖风险评审。测试候选可下载不等于正式上线。
+本地验证、GitHub 候选、预发布和正式发布的区别见[构建候选与发布](docs/zh-CN/development/README.md#构建候选与发布)。正式上线仍须评审目标环境容量、故障处置、备份恢复和剩余依赖风险；候选或预发布可下载不等于生产放行。

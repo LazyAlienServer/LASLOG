@@ -1,18 +1,27 @@
 # LAS LOG 网页端：工作区界面
 
-基于 Nuxt 4／Vue 3／TypeScript 的静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF，启用时只使用 [独立浏览器登录](../specs/zh-CN/web-security/independent-browser-session-contract.md)。网页不配置会话模式、不刷新 OAuth 令牌，也不保存令牌、密码或客户端密钥。参见[工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md)、[V71 浏览器 API 指南](../docs/zh-CN/integration/browser-api.md)和[中文文档](../docs/zh-CN/README.md)。
+## 快速开始
 
-[工程结构与测试选择](../docs/zh-CN/development/README.md) · [浏览器接口](../docs/zh-CN/integration/browser-api.md) · [部署运行手册](../docs/zh-CN/operations/runbook.md)
-
-## 运行与验证
-
-使用 **Node 24.15.0**（已验证并记录在 `.node-version`），或使用其他符合 `package.json` 中 `engines` 要求的版本；工作站上的 Node 22.19.0 版本过低。`packageManager` 已固定 Yarn 4.12.0。确保 Yarn 及其子进程都使用选定的 Node；如果启动器绑定了较旧的安装，临时调整 `PATH` 也可能无效。
+使用 **Node 24.15.0**（见 `.node-version`），或使用其他符合 `package.json` 中 `engines` 要求的版本；Node 22.19.0 版本过低。通过 Corepack 使用 `packageManager` 固定的 Yarn 4.12.0；如果系统没有 Corepack，可按[前端 CI](../.github/workflows/frontend.yml)安装 `npm install --global corepack@0.34.0 --no-audit --no-fund`。确保 Yarn 及其子进程都使用选定的 Node；如果启动器绑定了较旧的安装，临时调整 `PATH` 也可能无效。
 
 在 `front-end/` 中执行：
 
 ```powershell
 corepack yarn install --immutable
 corepack yarn dev
+```
+
+打开 `http://127.0.0.1:3000` 预览页面。开发服务默认把后端请求代理到 `http://127.0.0.1:8090`；没启动后端时，依赖 API 的操作不会成功。仅改页面交互时，可用下方的 Playwright 夹具，无需启动数据库或 SSO；要验证真实登录，请走[隔离联调](../docs/zh-CN/development/README.md#联调真实登录游戏与夹具)。`bootRun` 和 `yarn dev` 同时运行也不代表登录已配置。
+
+前端是 Nuxt 4／Vue 3／TypeScript 静态单页应用（`ssr: false`）。Spring 充当机密客户端 BFF，启用时只使用[独立浏览器登录](../specs/zh-CN/web-security/independent-browser-session-contract.md)。网页不配置会话模式、不刷新 OAuth 令牌，也不保存令牌、密码或客户端密钥。
+
+[工程结构与测试选择](../docs/zh-CN/development/README.md) · [工作区界面契约](../specs/zh-CN/web-security/workspace-ui-contract.md) · [浏览器 API v1](../docs/zh-CN/integration/browser-api.md) · [部署运行手册](../docs/zh-CN/operations/runbook.md)
+
+## 运行与验证
+
+验证命令从 `front-end/` 运行。在另一个终端运行，或先停止开发服务；只改局部时先选对应测试，不必重复跑整套浏览器验证。默认 Playwright 配置会调用 `yarn`；若尚未安装其 Corepack 命令入口，先运行 `corepack enable`。
+
+```powershell
 corepack yarn lint
 corepack yarn test
 corepack yarn build
@@ -21,14 +30,14 @@ $env:LASLOG_STATIC_TEST_PORT = '18092'
 corepack yarn test:browser --config tests/playwright.static.config.ts --workers=2
 ```
 
-`dev` 监听 `127.0.0.1:3000`，并将请求代理到 `http://127.0.0.1:8090`。外部变量 `LASLOG_DEV_BFF_TARGET` 接受 HTTPS 源或本机回环 HTTP 源，不允许凭据、路径或查询字符串。它仅配置开发上游，不是公开 OIDC 源。构建将静态产物输出到 `.output/public`；生产环境没有 Nuxt BFF 或代理。运行浏览器测试前先构建，确认对应端口未被占用。不要提交本机的 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 路径。
+`LASLOG_DEV_BFF_TARGET` 接受 HTTPS 源或本机回环 HTTP 源，不允许凭据、路径或查询字符串。它仅配置开发上游，不是公开 OIDC 源。构建将静态产物输出到 `.output/public`；部署环境没有 Nuxt BFF 或代理。运行静态浏览器用例前先构建，确认对应端口未被占用。不要提交本机的 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 路径。
 
 | 要验证什么 | 入口与依赖 |
 | --- | --- |
 | 生成页面上的入站、人员、资料、服务器、会话、项目、Minecraft 确认和活动 | 上述静态配置与 CI 一致。仅启动静态服务器，测试拦截 API，未拦截的业务请求不会转发给真实后端。 |
 | 常规开发和代理场景 | `yarn test:browser` 使用默认配置，需隔离端口 13000、18090 和 18091。 |
 | 只测 Minecraft 确认 | `yarn test:browser --config playwright.minecraft.config.ts --workers=1` 使用 18091，不能和默认配置并行。 |
-| 验证真实业务 HTTP、数据库和网关 | 后端 `verifyGatewayBrowserNativeFlow` 需要配套的隔离 HTTPS 边缘、提供者和 PostgreSQL，不拦截业务响应。 |
+| 验证真实业务 HTTP、数据库和网关 | 走后端[官方 Velocity 隔离联调](../back-end/laslog-server/README.md#官方-velocity-隔离联调)，仍使用夹具身份。旧 `verifyGatewayBrowserNativeFlow` 依赖历史定制提供者，只用于[历史复现](../back-end/laslog-server/README.md#native-integration-verification)。 |
 
 ## 路由与浏览器状态
 
@@ -54,7 +63,7 @@ JSON 请求只发往同源，禁止缓存和重定向，超时为八秒。客户
 
 ## 代理与静态部署
 
-Nitro 的 `devProxy` 会去掉挂载前缀。`config/proxy.ts` 在上游基址中恢复 `/api/`、`/oauth2/authorization/`、`/login/oauth2/` 和 `/internal/oidc/`。开发代理保留 `Host`，不额外信任转发头。当前 [RC2 本地候选](../docs/releases/0.1.0-rc.2.md)由后端的 `laslog.sso.public-origin` 显式设置公开 HTTPS 来源；不要用前端的 `LASLOG_DEV_BFF_TARGET` 代替。登录期限和撤销同步也由[后端](../docs/zh-CN/operations/independent-browser-sessions.md)配置。安装已发布的 RC1 请用[该版本的部署说明](../docs/releases/0.1.0-rc.1.md)和同包网页、后端，不混用当前源码输出。
+Nitro 的 `devProxy` 会去掉挂载前缀。`config/proxy.ts` 在上游基址中恢复 `/api/`、`/oauth2/authorization/`、`/login/oauth2/` 和 `/internal/oidc/`。开发代理保留 `Host`，不额外信任转发头。真实登录用后端的 `laslog.sso.public-origin` 显式设置公开 HTTPS 来源；不要用前端的 `LASLOG_DEV_BFF_TARGET` 代替。登录期限和撤销同步也由[后端](../docs/zh-CN/operations/independent-browser-sessions.md)配置。部署时使用[对应发行说明](../docs/README.md)及同一发行包的网页和后端，不混用源码构建或旧版制品。
 
 静态部署在 SPA 回退之前，将 BFF 路径前缀和精确路径 `/logged-out` 交给 Spring；`/signed-out` 仍由 SPA 处理。仅开发环境使用的中间件保留精确的根级回调路径，因为挂载式 Nitro 代理会额外加上尾部斜杠。API 或协议失败绝不能回退到 `200.html`。在边缘核查 HTTPS、安全的仅主机 Cookie、回调、退出和后通道可达性；本机 HTTP 界面或传输不构成浏览器认证验收。
 

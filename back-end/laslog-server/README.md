@@ -1,10 +1,10 @@
 # LASLOG 后端
 
-独立的 Java 21／Spring Boot 4.1.1／Gradle 9.6.1 应用，使用 PostgreSQL 18.4 和 Flyway。参见[技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md)、[V71 HTTP API](../../specs/zh-CN/api/README.md)和[运维手册](../../docs/zh-CN/operations/runbook.md)。
+## 快速开始
 
-[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [候选版本与发布记录](../../docs/README.md)
+从源码改后端需要 JDK 21、项目自带的 Gradle Wrapper、Docker Compose v2 和[固定 SSO SDK](#获取固定-sdk)。准备好 SDK 后，从本目录按[本地设置](#本地设置)启动 PostgreSQL 和应用。`bootRun` 只启动后端；回环就绪端点不是网页或登录验收。只想安装站点，请从[对应版本的安装说明](../../docs/README.md)开始；发行应用已内置 Starter。
 
-**只想运行站点？** 请看 [RC3 安装说明](../../docs/releases/0.1.0-rc.3.md)，应用已内置 Starter。已下载旧版请使用对应版本的安装手册。下文只针对源码构建和测试。
+后端使用 Java 21／Spring Boot 4.1.1／Gradle 9.6.1、PostgreSQL 18.4 和 Flyway。[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API v1](../../specs/zh-CN/api/README.md) · [运维手册](../../docs/zh-CN/operations/runbook.md)
 
 ## 应用与主机工具
 
@@ -22,42 +22,46 @@
 
 ## 获取固定 SDK
 
-先从 [SSO RC3](https://github.com/LazyAlienServer/LASSO/releases/tag/v0.1.0-rc.3) 下载 `las-sso-sdk-0.1.0-rc.3.zip`。外部 SDK 为 `org.las:las-sso-spring-boot-starter:0.1.0-rc.3`。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
+先从 [LAS SSO `0.1.0-rc.3` 预发布](https://github.com/LazyAlienServer/LASSO/releases/tag/v0.1.0-rc.3) 下载 `las-sso-sdk-0.1.0-rc.3.zip`。外部 SDK 坐标为 `org.las:las-sso-spring-boot-starter:0.1.0-rc.3`。LAS SSO 独立维护，其 `main` 源码不等于这个已发布制品。Gradle 的 `verifySsoStarterDependency` 编译 SDK 公开 API、检查实际发行依赖图及固定 JAR 的 SHA-256；不能以 Maven Local、浮动源码或同名 JAR 替代。仅 POM 解析可用 `-PlasSsoPomOnly=true`。
 
 [后端 CI](../../.github/workflows/backend.yml) 直接下载[已发布的 SDK ZIP](https://github.com/LazyAlienServer/LASSO/releases/download/v0.1.0-rc.3/las-sso-sdk-0.1.0-rc.3.zip)。`LASLOG_SSO_SDK_URL` 只用于指定同一制品的无凭据 HTTPS 镜像。下载失败、ZIP 或内嵌 JAR 的 SHA-256 不符均停止，不检出或重建 SSO 源码。
 
-本地从仓库根运行 `python tools/ci/prepare_sso_sdk.py <下载的ZIP> <新仓库目录>`（Python 3.11+），把新目录的绝对路径传给 `-PlasSsoArtifactRepository`。离线构建还需要 Gradle 自身与其他锁定依赖的缓存。不能用重新计算的摘要替换审核值。
+本地从仓库根运行 `python tools/ci/prepare_sso_sdk.py <下载的ZIP> <新仓库目录>`（Python 3.11+）。将核验成功后生成的 Maven 目录绝对路径设置到当前 PowerShell 的 `$env:LASLOG_SDK_REPOSITORY`，下文用它传入 `-PlasSsoArtifactRepository`。离线构建还需要 Gradle 自身与其他锁定依赖的缓存。不能用重新计算的摘要替换审核值。
 
 ## 本地设置
 
-将 `JAVA_HOME` 指向 JDK 21，启动 Docker，并提供经审查的外部 SDK 仓库。下列命令在本目录执行；`local` 配置仅适用于数据库和探针开发，不是配置完毕的安全网站：
+将 `JAVA_HOME` 指向 JDK 21，启动 Docker。从 `back-end/laslog-server` 执行：
 
 ```powershell
-docker compose up -d
-.\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.profiles.active=local"
+docker compose up -d --wait
+.\gradlew.bat bootRun --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY" --args="--spring.profiles.active=local"
 ```
 
-PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密码明确仅供本地使用；其命名卷与 SSO 的 Compose 卷分开。应用监听 `127.0.0.1:8090`。检查 `/actuator/health/readiness`，其中包含数据库健康状态。范围更广的 `/actuator/health` 不允许匿名访问。
+PostgreSQL 仅监听 `127.0.0.1:54330`，数据库和用户均为 `laslog`，密码明确仅供本地使用；其命名卷与 SSO 的 Compose 卷分开。应用监听 `127.0.0.1:8090`。在另一终端执行 `Invoke-RestMethod http://127.0.0.1:8090/actuator/health/readiness`，就绪时返回 `status: UP`，检查包含数据库；不就绪先核对应用日志、端口和迁移。范围更广的 `/actuator/health` 不允许匿名访问。`local` 只供数据库和探针开发，不启动网页、SSO 或游戏代理，也不能作为可登录站点。
 
-非本地启动须提供 `LASLOG_DB_URL`、`LASLOG_DB_USER` 和 `LASLOG_DB_PASSWORD`。`LASLOG_BIND_ADDRESS` 和 `LASLOG_PORT` 是显式部署覆盖项；默认仍监听回环地址的 8090 端口。默认不信任转发头。非本地会话 Cookie 带 `Secure`、仅限主机且使用独立名称。功能默认禁用；本地配置的不安全 Cookie 不能满足启用 BFF 后的安全主机 Cookie 策略。缺少配置时绝不回退到归档中的远程服务。对于已配置的应用，请使用受保护的外部配置：
+结束本地开发时，在应用终端按 `Ctrl+C`，需要停止本地数据库时从同目录运行 `docker compose stop`，保留命名卷。
+
+非本地启动须提供 `LASLOG_DB_URL`、`LASLOG_DB_USER` 和 `LASLOG_DB_PASSWORD`。`LASLOG_BIND_ADDRESS` 和 `LASLOG_PORT` 是显式部署覆盖项；默认仍监听回环地址的 8090 端口。默认不信任转发头。非本地会话 Cookie 带 `Secure`、仅限主机且使用独立名称。功能默认禁用；本地配置的不安全 Cookie 不能满足启用 BFF 后的安全主机 Cookie 策略。缺少配置时绝不回退到归档中的远程服务。对于已配置的应用，替换 `<protected-application-config>` 为受保护的外部配置路径；选择直接运行或构建后运行：
 
 ```powershell
-.\gradlew.bat bootRun --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven> --args="--spring.config.additional-location=file:<protected-application-config>"
-.\gradlew.bat bootJar --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-java -jar build/libs/laslog-server-0.1.0-rc.3.jar --spring.config.additional-location=file:<protected-application-config>
+.\gradlew.bat bootRun --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY" --args='--spring.config.additional-location="file:<protected-application-config>"'
+# 或构建应用 JAR 后直接运行：
+.\gradlew.bat bootJar --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
+java -jar build/libs/laslog-server-0.1.0-rc.3.jar "--spring.config.additional-location=file:<protected-application-config>"
 ```
-
 
 启用真实 SSO 集成之前，参见[隔离浏览器和 SSO 设置](../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)。外部配置、密钥和数据应放在构建输出目录之外；如果既有本地环境存放在那里，不要对其运行 `clean`。
 
 ## 验证
 
+从 `back-end/laslog-server` 运行，按需要选择下面的任务，无需依次运行全部命令。日常改动先选[定向回归](../../docs/zh-CN/development/README.md#选择回归测试)；标准构建用于检查完整发行输出。
+
 ```powershell
-.\gradlew.bat build --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
-# check 执行相同的验证关卡，但不触发构建生命周期：
-.\gradlew.bat check --no-daemon --console=plain -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+.\gradlew.bat build --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
+# check 执行相同的验证关卡，不执行完整构建生命周期：
+.\gradlew.bat check --no-daemon --console=plain "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
 # 同一固定 SDK，仅使用 POM 元数据：
-.\gradlew.bat build --no-daemon --console=plain -PlasSsoPomOnly=true -PlasSsoArtifactRepository=<reviewed-sdk-maven>
+.\gradlew.bat build --no-daemon --console=plain -PlasSsoPomOnly=true "-PlasSsoArtifactRepository=$env:LASLOG_SDK_REPOSITORY"
 # 独立主机工具产物，无需 BFF 构建开关：
 .\gradlew.bat hostToolJar --no-daemon --console=plain
 ```
@@ -76,7 +80,7 @@ java -jar build/libs/laslog-server-0.1.0-rc.3.jar --spring.config.additional-loc
 
 ### 官方 Velocity 隔离联调
 
-从隔离 LASVCPlugin 检出按 `docs/zh-CN/verification/laslog-integration.md` 构建 `stockProviderJar` 和 `paperObserverJar`、安装锁定的协议客户端并准备固定 Paper／Velocity／Via／LimboAPI 输入。在本仓隔离检出生成静态前端并安装兼容 Chromium；使用 JDK 21、Docker、已审 SDK 与 JDK 25 代理：
+从隔离的 LASVCPlugin `1.1.0-rc.2` 检出，按该版[配套联调说明](https://github.com/LazyAlienServer/LASVCPlugin/blob/v1.1.0-rc.2/docs/zh-CN/verification/laslog-integration.md)构建并检查 `verifyStockProviderJar` 和 `paperObserverJar`、安装锁定的协议客户端并准备固定 Paper／Velocity／Via／LimboAPI 输入及所需环境变量。在隔离的 LASLOG 检出生成静态前端并安装兼容 Chromium。从 `back-end/laslog-server` 在 Windows 上运行，使用 JDK 21、Docker、PATH 中的 `python`、已审 SDK 与 JDK 25 代理；`--offline` 要求 Gradle 依赖已缓存：
 
 ```powershell
 .\gradlew.bat verifyGatewayStockFlow --offline --no-daemon --console=plain -PlaslogStockPluginRoot=<stock-plugin-checkout> -PlaslogStockJavaHome=<jdk25> -PlaslogBrowserNode=<node-executable> -PlaslogStockPluginSha256=<stock-all-sha256> -PlasSsoArtifactRepository=<reviewed-sdk-maven>
@@ -90,4 +94,4 @@ java -jar build/libs/laslog-server-0.1.0-rc.3.jar --spring.config.additional-loc
 
 ## 私有数据
 
-为 `LASLOG_WORK_STORAGE_ROOT` 指定已有、私有的绝对路径，并配置匹配的 `LASLOG_WORK_STORAGE_ID`。源码树、静态输出和构建目录都不是默认存储位置。仅保留一个写入方。参见[作品管理契约](../../specs/zh-CN/collaboration/work-management.md)和[全所有者恢复规程](../../docs/zh-CN/operations/recovery.md)。V71 的[头像与私有 QQ 联系方式](../../specs/zh-CN/platform/profile-contract.md)保存在 PostgreSQL 中，不属于该共享二进制对象清单。
+为 `LASLOG_WORK_STORAGE_ROOT` 指定已有、私有的绝对路径，并配置匹配的 `LASLOG_WORK_STORAGE_ID`。源码树、静态输出和构建目录都不是默认存储位置。仅保留一个写入方。参见[作品管理契约](../../specs/zh-CN/collaboration/work-management.md)和[全所有者恢复规程](../../docs/zh-CN/operations/recovery.md)。[头像与私有 QQ 联系方式](../../specs/zh-CN/platform/profile-contract.md)保存在 PostgreSQL 中，不属于该共享二进制对象清单。

@@ -1,23 +1,27 @@
 # 配置删除台账并恢复 LASLOG
 
-[后端运行手册](runbook.md)
+[后端运行手册](runbook.md) · [建空台账](#显式新装) · [只读升级预检](#只读升级预检) · [备份与恢复](#核对配对备份并恢复) · [删除卡住](#处理卡住的服务器删除或前向修复)
 
-**适用人员：** 对数据库、私有存储和恢复负责的基础设施操作者，不等同于网站管理员。**开始前：** 取得获准隔离目标、兼容可执行 JAR、配对业务备份和整个私有卷、独立保全的最新台账与 WAL／恢复点证据、存储及台账 UUID、当前 SSO／网关安全证据和有关负责人。演练或恢复时阻断普通入站及生产出站。未明确授权，不得对生产台账演练。
+由负责数据库、私有存储与恢复的基础设施人员操作，不等同于网站管理员。全新站点从[新装](#显式新装)开始，不需要旧站备份。**仅升级、演练和恢复**需要兼容应用、配对业务及整个私有卷备份、独立保全的最新台账与 WAL／恢复点、存储及台账 UUID、当前 SSO／网关安全证据和有关负责人。演练与恢复使用获准的新隔离目标并限制出入站，不以生产台账演练。
 
 <a id="配置独立台账"></a>
 ## 新装与升级预检
 
-从核验过 `SHA256SUMS` 的 RC3 **解压根目录**操作，不需要源码。工具需要 Python 3.10+ 与原版 PostgreSQL 18.4 的 `psql`；目标也是 PostgreSQL 18.4 主库。先停应用、worker 和数据库写入者，断开两个目标库的其他客户端并阻断重连。只连接获准隔离环境，不指向现有站点、生产库或代理到这些库的端口。工具要求显式数字回环地址和端口；这不能代替人工确认集群身份和隔离。
+从核验过 `SHA256SUMS` 的 RC3 **解压根目录**操作，不需要源码。整套部署需要 Python 3.11+；独立数据库检查命令支持 Python 3.10+。使用原版 PostgreSQL 18.4 `psql`，目标必须是 PostgreSQL 18.4 主库。维护时停止应用、后台作业和其他数据库写入者，断开两个目标库的其他客户端并阻断重连。安装只指向获准的新空库，演练只指向新隔离资源，不指向线上站点。升级目标也须先经授权隔离；显式数字回环地址和端口不代替人工核对集群身份。
 
-将 `deploy/database/pg_service.conf.example` 复制到解压目录外的受保护路径，改成实际连接信息。`[laslog_business]` 是将运行 Flyway 的业务登录，`[laslog_ledger]` 是独立台账运行登录；数据库名和登录角色都要不同。初装另需 `[laslog_ledger_admin]`，连接同一台账端点，能 `SET ROLE` 到预建的不可登录 schema 所有者。凭据用受保护的绝对 `passfile`（或本机获准认证）；不要写入服务文件、命令行、发布包或日志。下面示例的 `$PSQL`、`$SERVICE_FILE` 为绝对路径，`$LEDGER_ID` 是独立保全的规范小写非零 UUID，不是凭据。
+以随包 `deploy/database/pg_service.conf.example` 为起点，在解压目录外建立 `0600` 的实际服务配置。`[laslog_business]` 供应用迁移和处理业务，`[laslog_ledger]` 供运行时记台账；库名、登录和密码必须不同。使用 `127.0.0.1` 或 `::1` 和实际端口（模板端口不是默认值）。初装另需 `[laslog_ledger_admin]`，它连接同一台账端点，能 `SET ROLE` 到预建的不可登录所有者。
+
+自动配置时，各服务条目只填 `host`、`port`、`dbname`、`user`、`passfile`；各运行账号和安装账号用单独的 `0600` 文件，每个只保留一条精确 `主机:端口:库名:用户名:口令` 记录，不用通配符。`:` 与 `\` 按 PostgreSQL 密码文件规则转义。仅独立数据库工具可按情形使用获准的本机认证；不要把密码写入服务文件、命令行或日志。`$PSQL`、`$SERVICE_FILE` 使用绝对路径，`$LEDGER_ID` 使用独立保全的规范小写非零 UUID，不是凭据。
 
 ### 显式新装
 
 1. 由基础设施操作者在准确目标上预建两个完全空的专用数据库（不含自定义 schema、对象或扩展）。业务登录需要库的 `CREATE` 以及 `public` 的 `USAGE`／`CREATE`，以便应用创建 `public.flyway_schema_history` 和 `laslog` schema。台账所有者需要其库的 `CREATE`；台账运行登录可连接，但不拥有库、schema 或表，没有库的 `CREATE`，不是超级用户，不继承所有者。独立保存台账备份、WAL、UUID 和恢复点；共用集群的两个库并不能防止实例级共同回滚。初装不修改旧库，不创建数据库或账号，不写应用配置。
 2. 明确确认只初始化**全新的**空台账。工具重用 `tools/deletion-ledger/schema.sql`，在同一事务中创建格式 3、授予最小权限并核对 UUID／空 head；失败则回滚。网络中断导致提交结果不明时，先只读检查，不能盲重试。
 
+   把下面的所有者、台账运行账号换成实际预建的角色；运行账号须与 `[laslog_ledger]` 的 `user` 一致。
+
    ```sh
-   python deploy/database/laslog_db.py install --psql "$PSQL" --service-file "$SERVICE_FILE" \
+   python3 -B deploy/database/laslog_db.py install --psql "$PSQL" --service-file "$SERVICE_FILE" \
      --ledger-id "$LEDGER_ID" --ledger-owner laslog_ledger_owner --ledger-role laslog_ledger_app --confirm clean-install
    ```
 
@@ -26,7 +30,7 @@
 ### 只读升级预检
 
 ```sh
-python deploy/database/laslog_db.py preflight --psql "$PSQL" --service-file "$SERVICE_FILE" --ledger-id "$LEDGER_ID"
+python3 -B deploy/database/laslog_db.py preflight --psql "$PSQL" --service-file "$SERVICE_FILE" --ledger-id "$LEDGER_ID"
 ```
 
 - 工具从发布包 `backend/laslog-server-0.1.0-rc.3-core.jar` 的 `db/migration/` 读取正式清单，校验已应用的次序、名称、类型、脚本、Flyway 校验和与成功状态。正式版本为 V1–V88，V72 不存在。`PREFLIGHT_OK` 时可查看业务当前版本、待迁移数量、台账格式／head 和业务重放位置。`NOT_RECORDED` 表示早于 V34 或尚无成功重放记录，不是重放完成。记录落后时由应用按已保全前缀重放；UUID 不匹配、记录领先或前缀不完整则阻断。
@@ -49,6 +53,8 @@ PGSERVICEFILE="$SERVICE_FILE" "$PSQL" -X -w -d 'service=laslog_ledger_admin' -v 
 
 ## 核对配对备份并恢复
 
+**日常备份：**按第 1–2 步取得同一停写点的业务和私有卷备份以及独立保全的台账最新证据；异机加密保存对应版本、配置、密钥、卷／台账 UUID、恢复点和校验清单。只有隔离环境按余下步骤实际恢复并验证后，才可视为可恢复备份。**确需回档时，先关闭入口并阻断生产出站。** 核对当前安全状态使用独立证据；如需重接实际身份服务，须在审查通过后仅开放获准的必要路径，不恢复普通入站、游戏或通知出站来做验证。
+
 1. 停止私有卷的唯一写入者，配对取得一致的业务数据库和整个私有卷备份。保留存储 UUID、标记、清单、哈希和安全配置。头像及 QQ 在业务库（`profile_avatars`、`profile_contacts`），不在私有卷。每个头像的标准图上限 320 KiB、缩略图上限 24 KiB；1,000 组最多约 336 MiB 图片数据，另计数据库开销、WAL 和备份。2 MiB 是上传限制，不是落库大小。两张表都受备份加密、访问和到期约束；不记录或缓存私人数据，恢复擦除不能撤回先前披露。
 2. 独立验证最新抑制台账 UUID／head、完整前缀及备份／WAL 连续性。整实例恢复时先恢复独立保全的最新台账，不能用随旧业务备份的台账替换。业务库和台账即使自洽也可能共同回滚；无法证实最新性就不开放。
 3. 将业务库及配对私有卷还原到**新的隔离资源**，保持匹配的身份。以已审外置设置及密钥启动兼容应用。它在符合条件的共享／业务／安全保留清扫和业务激活之前验证并重放所钉住台账前缀的 SERVER、PROJECT、WORK、PRINCIPAL_WORKS 根。核对公告到期、逾期投票关闭、受保护选票身份关联截止与业务文字保留；父级保留不会暂停固定期限。
@@ -63,7 +69,7 @@ PGSERVICEFILE="$SERVICE_FILE" "$PSQL" -X -w -d 'service=laslog_ledger_admin' -v 
 还原后先执行 `preflight`，再用兼容应用完成隔离重放；检查时关闭应用及其他数据库客户端。用独立保全证据中的**最新**台账序号（不能从刚还原的数据库反推）执行：
 
 ```sh
-python deploy/database/laslog_db.py recovery-check --psql "$PSQL" --service-file "$SERVICE_FILE" \
+python3 -B deploy/database/laslog_db.py recovery-check --psql "$PSQL" --service-file "$SERVICE_FILE" \
   --ledger-id "$LEDGER_ID" --expected-ledger-head "$INDEPENDENT_HEAD"
 ```
 
@@ -72,7 +78,7 @@ python deploy/database/laslog_db.py recovery-check --psql "$PSQL" --service-file
 只有按会话恢复手册独立完成对账、确需退役旧正式撤销代际时，才使用写操作 `rotate-formal-epoch`。在同一服务文件加入 `[laslog_business_recovery]`，使用同一业务端点的独立维护账号；不得提升运行账号。将已审证据保存为受保护的 JSON 对象，字段为 `issuer`、`recipient`、`old_epoch`、`old_generation`、`old_fence`、`old_applied`、`old_acknowledged`、`old_oldest`、`old_through`、`legacy_epoch`、`legacy_generation`、`new_epoch`、`new_oldest`、`new_through`、`signing_key_sha256`、`backup_sha256`、`terminal_inventory_sha256`、`evidence_sha256`、`ledger_id`、`ledger_through`。`ledger_through` 用 JSON 整数；其他序号也用整数，其余字段用字符串，空占位 `legacy_epoch` 用空字符串。不得放入密钥或口令。
 
 ```sh
-python deploy/database/laslog_db.py rotate-formal-epoch --psql "$PSQL" --service-file "$SERVICE_FILE" \
+python3 -B deploy/database/laslog_db.py rotate-formal-epoch --psql "$PSQL" --service-file "$SERVICE_FILE" \
   --ledger-id "$LEDGER_ID" --evidence-file "$EVIDENCE_FILE" --confirm OFFLINE-Reconciled-Formal-Epoch
 ```
 
@@ -81,8 +87,12 @@ python deploy/database/laslog_db.py rotate-formal-epoch --psql "$PSQL" --service
 <a id="阶段一人员资料与邀请权益"></a>
 ### 人员资料与邀请权益
 
+**RC3 生成配置的限制：**LASDeploy、`website.py` 和 `laslog.py init` 都没有打开头像回填任务。任务未启用时，社区目录与人员详情、他人的标准图和缩略图、自己的缩略图、作品和具名选票中的头像均不可读取（`AUTHORIZATION_STATE_UNAVAILABLE`）；本人编辑资料、读取自己的标准图不受此检查，仍受普通权限约束。就绪为 `UP` 不代表这些功能可用。
+
+需要这些功能时，使用[手动主机 JAR 配置](configuration.md#手动配置)：在受保护的单独外部 `application.yml` 中加入 `laslog.profile.avatar.backfill-enabled: true`（完整属性名），用同批应用 JAR 指向它。不要编辑向导管理的文件或套用托管预检；已有站点须按[升级流程](runbook.md#升级已有站点)隔离、备份、停旧写入者并沿用原库、卷标识、登录登记和密钥，不执行 `init`。完成下列核验前不宣称这些读取已开放。
+
 - 从业务备份恢复时设置 `laslog.onboarding.restored-backup=true`，在独立删除台账重放后、允许自动激活前关闭无法证明仍有效的待激活邀请并清除临时同意。普通重启不设置此项；恢复核验完成后，从普通启动配置移除。恢复后不自动补发已关闭附件，不重放旧登录或兑换。
-- 头像切换前停掉旧写入者并完成抑制重放。启用入站时设置 `laslog.profile.avatar.backfill-enabled=true`，由应用分批回填并验证 256×256 标准图及 64×64 缩略图，再收紧缩略图非空约束；执行该切换的数据库身份须具有对应表的 `ALTER TABLE` 权限，不为此授予超级用户。已收紧的库恢复后，`laslog.profile.avatar.reverify=true` 重新核图。异常未清除前不开放社区或作用域头像读取，不回退到原图。
+- 头像切换前停掉旧写入者并完成抑制重放。启用任务后由应用分批回填、核验 256×256 标准图及 64×64 缩略图，再收紧缩略图非空约束；执行该切换的数据库身份须具有对应表的 `ALTER TABLE` 权限，不为此授予超级用户。已收紧的库恢复后，`laslog.profile.avatar.reverify=true` 重新核图。异常未清除前不开放受影响的读取，不回退到原图。
 - 开放前确认后台 SSO 对账实际运行且非活跃主体容量及积压满足要求；云端失联不等于删除证明。用恢复前后的业务关系、邀请来源、当前及历史 handle、QQ 与双图复核。旧客户端仍带 `redeem.qq` 时不得单独切换严格后端。
 
 **不要把回填开关当作一次性迁移脚本。** 每个新进程都需要头像任务打开读取。已收紧约束的正常启动可直接确认状态；从备份恢复时，`reverify=true` 要配合已启用的任务。健康探针通过不等于资料已开放，另用获准账号验证目录、详情和两种头像。
