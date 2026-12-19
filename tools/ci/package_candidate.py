@@ -70,6 +70,18 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
+def guide_sources(version):
+    """Single mapping for source checks, the distribution and ZIP verification."""
+    operations = ROOT / 'docs/zh-CN/operations'
+    return {
+        'README.md': ROOT / f'docs/releases/{version}.md',
+        **{f'guide/{name}.md': operations / f'{name}.md' for name in
+           ('configuration', 'recovery', 'independent-browser-sessions', 'runbook', 'monitoring')},
+        'guide/browser-sessions.en.md': ROOT / 'docs/operations/independent-browser-sessions.md',
+        'guide/gateway.md': ROOT / 'docs/zh-CN/gateway/register-and-bind.md',
+    }
+
+
 def render_guide(source, destination, paths, commit):
     """Resolve checkout links against the smaller distribution layout."""
     def link(match):
@@ -188,11 +200,8 @@ def package(backend, frontend, output, receipt):
         files[path.removeprefix('back-end/laslog-server/')] = ROOT / path
     for relative in DEPLOYMENT:
         files[relative] = ROOT / relative
-    for guide in ('configuration', 'recovery', 'independent-browser-sessions', 'runbook', 'monitoring'):
-        files[f'guide/{guide}.md'] = ROOT / f'docs/zh-CN/operations/{guide}.md'
-    files['guide/browser-sessions.en.md'] = ROOT / 'docs/operations/independent-browser-sessions.md'
-    files['guide/gateway.md'] = ROOT / 'docs/zh-CN/gateway/register-and-bind.md'
-    files['README.md'] = ROOT / f'docs/releases/{version}.md'
+    guides = guide_sources(version)
+    files.update(guides)
     paths = {source.resolve(): name for name, source in files.items()}
     paths[(ROOT / 'deploy/monitoring').resolve()] = 'deploy/monitoring'
     with ZipFile(backend / core) as tested_core:
@@ -205,7 +214,7 @@ def package(backend, frontend, output, receipt):
     with ZipFile(output / full_name, 'x') as full:
         for relative, source in sorted(files.items()):
             require(source.is_file() and not source.is_symlink(), f'Expected regular file: {relative}')
-            if relative.startswith('guide/'):
+            if relative in guides:
                 full.writestr(entry(relative), render_guide(source, relative, paths, receipt['commit']))
             elif relative in VERSIONED_TOOLS:
                 full.writestr(entry(relative), render_tool(source, version))
@@ -256,6 +265,8 @@ def verify_zips(output, receipt):
         require({*(f'backend/{name}' for name in (app, core, host)), *DEPLOYMENT,
                  'provenance/backend-tests.txt', 'provenance/frontend-tests.txt'} <= sums.keys(),
                 'Incomplete distribution ZIP')
+        for name in guide_sources(version):
+            require(name in sums and full.read(name).decode('utf-8').strip(), f'Missing or empty guide: {name}')
         for relative in VERSIONED_TOOLS:
             require(full.read(relative) == render_tool(ROOT / relative, version),
                     'Distribution tools do not match the release and SDK versions')
