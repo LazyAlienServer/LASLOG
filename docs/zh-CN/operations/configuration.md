@@ -143,7 +143,7 @@
 | `laslog.server-deletion.ledger.username`、`laslog.server-deletion.ledger.password` | 独立台账最小权限连接账号和口令，不使用业务库账号。 |
 | `laslog.server-deletion.ledger.timeout-seconds` | 台账连接及操作的有限超时，`1`–`30` 整秒。 |
 | `laslog.onboarding.restored-backup` | 默认 `false`；从业务备份恢复时设为 `true`，重放后关闭无法证实有效的待激活邀请并清除临时同意，不用于普通重启。 |
-| `laslog.profile.avatar.backfill-enabled`、`laslog.profile.avatar.reverify` | 均默认 `false`；RC3 生成配置不启用任务。任务开放社区目录、人员详情及受保护的头像读取；精确范围见[人员资料与邀请权益](recovery.md#人员资料与邀请权益)。已收紧约束的业务库恢复后，开启任务并设 `reverify=true` 重新核图。 |
+| `laslog.profile.avatar.reverify` | 默认 `false`。当前开发版启用平台业务后自动维护头像；恢复已完成迁移的业务库时设 `true` 重新核图，验收后移除。已发布 RC3 包仍需单独启用任务，见[人员资料与邀请权益](recovery.md#人员资料与邀请权益)。 |
 
 ### 首位管理员与受限恢复工具
 

@@ -70,7 +70,6 @@ import tools.jackson.databind.json.JsonMapper;
             "laslog.onboarding.enabled=true",
             "laslog.sso.enabled=true",
             "laslog.sso.public-origin=https://log.example",
-            "laslog.profile.avatar.backfill-enabled=true",
             "laslog.sso.issuer=https://auth.example",
             "laslog.sso.client-id=entry-fixture",
             "laslog.sso.client-secret=fixture-only-secret",
@@ -1787,6 +1786,12 @@ class EntryBffIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag"))
                 .andExpect(jsonPath("$.data.qq").value("123456"));
+        mvc.perform(get("/api/v1/people").session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.data.items[*].principalId",
+                                org.hamcrest.Matchers.hasItem(id.toString())));
         jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id")
                 .param("id", id)
                 .update();
