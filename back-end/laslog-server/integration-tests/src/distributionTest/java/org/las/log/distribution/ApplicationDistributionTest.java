@@ -2,6 +2,9 @@ package org.las.log.distribution;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -16,6 +19,8 @@ import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.las.log.identity.bff.LoopbackTls;
@@ -54,6 +59,7 @@ class ApplicationDistributionTest {
     private void verifyDistribution(LoopbackTls issuer) throws Exception {
         Files.createDirectories(output);
         provisionLedger();
+        UUID avatarOwner = seedStandardAvatar();
         var config = new Properties();
         try (var input =
                 Files.newInputStream(
@@ -61,6 +67,7 @@ class ApplicationDistributionTest {
                                 "integration-tests/src/gatewayBrowserTest/resources/browser-native.properties"))) {
             config.load(input);
         }
+        config.setProperty("spring.config.import", "classpath:laslog-site.yml");
         config.setProperty("spring.datasource.url", POSTGRES.getJdbcUrl());
         config.setProperty("spring.datasource.username", POSTGRES.getUsername());
         config.setProperty("spring.datasource.password", POSTGRES.getPassword());
@@ -142,6 +149,7 @@ class ApplicationDistributionTest {
         runReady(
                 "executable",
                 List.of(java(), "-jar", System.getProperty("laslog.distribution.jar"), location));
+        byte[] thumbnail = verifiedThumbnail(avatarOwner);
         var bootRun =
                 new ArrayList<String>(
                         windows() ? List.of("cmd.exe", "/c", "gradlew.bat") : List.of("./gradlew"));
@@ -155,6 +163,7 @@ class ApplicationDistributionTest {
                                 + System.getProperty("laslog.distribution.repository"),
                         "--args=" + location));
         runReady("boot-run", bootRun);
+        assertThat(verifiedThumbnail(avatarOwner)).isEqualTo(thumbnail);
         clockAdjustmentsAndRestart(location);
         runRefused(
                 "missing-database",
@@ -242,6 +251,58 @@ class ApplicationDistributionTest {
         }
     }
 
+    // Start the executable with the last schema that stored only a standard avatar.
+    private static UUID seedStandardAvatar() throws Exception {
+        Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .target("78")
+                .load()
+                .migrate();
+        var id = UUID.randomUUID();
+        var image = new BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB);
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        try (var connection = POSTGRES.createConnection("");
+                var principal =
+                        connection.prepareStatement(
+                                "INSERT INTO laslog.platform_principals(principal_id,issuer,subject) VALUES (?, 'https://avatar.example', ?)");
+                var profile =
+                        connection.prepareStatement(
+                                "INSERT INTO laslog.platform_profiles(principal_id,entered_at,member,revision) VALUES (?,now(),true,7)");
+                var avatar =
+                        connection.prepareStatement(
+                                "INSERT INTO laslog.profile_avatars(principal_id,png) VALUES (?,?)")) {
+            principal.setObject(1, id);
+            principal.setObject(2, UUID.randomUUID());
+            principal.executeUpdate();
+            profile.setObject(1, id);
+            profile.executeUpdate();
+            avatar.setObject(1, id);
+            avatar.setBytes(2, bytes.toByteArray());
+            avatar.executeUpdate();
+        }
+        return id;
+    }
+
+    private static byte[] verifiedThumbnail(UUID id) throws Exception {
+        try (var connection = POSTGRES.createConnection("");
+                var query =
+                        connection.prepareStatement(
+                                "SELECT thumb_png, revision FROM laslog.profile_avatars JOIN laslog.platform_profiles USING (principal_id) WHERE principal_id=?")) {
+            query.setObject(1, id);
+            try (var row = query.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getLong("revision")).isEqualTo(7);
+                byte[] png = row.getBytes("thumb_png");
+                assertThat(png).isNotNull();
+                var thumbnail = ImageIO.read(new ByteArrayInputStream(png));
+                assertThat(thumbnail.getWidth()).isEqualTo(64);
+                assertThat(thumbnail.getHeight()).isEqualTo(64);
+                return png;
+            }
+        }
+    }
+
     static boolean windows() {
         return System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win");
     }
@@ -311,6 +372,13 @@ class ApplicationDistributionTest {
             assertThat(get(port, "/api/v1/entry-state").statusCode()).isEqualTo(401);
             assertThat(get(port, "/api/v1/admin/gateways").statusCode()).isEqualTo(401);
             assertThat(get(port, "/__fixture/login").statusCode()).isEqualTo(401);
+            // Readiness alone does not mean this process has opened the protected reads.
+            org.awaitility.Awaitility.await()
+                    .atMost(Duration.ofSeconds(20))
+                    .until(
+                            () ->
+                                    Files.readString(output.resolve(label + ".log"))
+                                            .contains("Avatar reads ready"));
             int applicationPort = port;
             org.awaitility.Awaitility.await()
                     .atMost(Duration.ofSeconds(12))

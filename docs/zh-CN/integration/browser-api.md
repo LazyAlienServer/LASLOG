@@ -112,7 +112,7 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 ## 目录、详情和选人
 
-先核对[运行手册](../operations/runbook.md)中的头像回填条件。RC3 托管配置未开启该任务时，社区目录、他人资料与部分头像不可读；不能把依赖未就绪解释为“没有成员”。
+[头像核验](../operations/recovery.md#人员资料与邀请权益)完成前，社区目录、他人资料与部分头像可能返回 `503 AUTHORIZATION_STATE_UNAVAILABLE`。稍后重试读取，不要把服务未就绪解释为“没有成员”。
 
 已初始化且合资格的正式成员可用 `GET /api/v1/people` 按 `@handle` 或昵称搜索，`GET /api/v1/profiles/{selector}` 以本站 UUID 或当前 `@handle` 查看详情。只有获准的单人详情才可能返回 QQ。社区头像路径用 UUID。治理查询走 `/api/v1/admin/people`，业务选人用各自候选接口。访客只在已获准的资源内读取摘要与缩略图。见[人员规范](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
 
