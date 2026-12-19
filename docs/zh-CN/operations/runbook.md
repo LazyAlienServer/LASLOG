@@ -1,6 +1,6 @@
 # 部署与运行 LASLOG
 
-适用 [LASLOG 0.1.0-rc.3](../../releases/0.1.0-rc.3.md)；不是生产放行。需要 Linux、Java 21（包括主机工具）、Python 3.11+、PostgreSQL 18.4 及同版 `psql`、本机 Nginx。SSO、网站和游戏代理可分机；仅运行一个网站写实例，数据库走本机回环端点，代理只访问网站 HTTPS。
+适用 [LASLOG 0.1.0-rc.4](../../releases/0.1.0-rc.4.md)；不是生产放行。需要 Linux、Java 21（包括主机工具）、Python 3.11+、PostgreSQL 18.4 及同版 `psql`、本机 Nginx。SSO、网站和游戏代理可分机；仅运行一个网站写实例，数据库走本机回环端点，代理只访问网站 HTTPS。
 
 ## 启动前先确定场景
 
@@ -16,20 +16,20 @@
 
 ### 1. 核验制品，准备数据库和登录登记
 
-1. 使用同批的完整 ZIP 和网页。独立安装按[发行说明](../../releases/0.1.0-rc.3.md)核验外部摘要、解压和核验文件；托管容器还需配套镜像归档与镜像 ID、Docker Compose v2。缺文件或摘要不符即停止。下面凡提到 `release/`，指安装根目录下的发行 ZIP 解压目录。
+1. 使用同批的完整 ZIP 和网页。独立安装按[发行说明](../../releases/0.1.0-rc.4.md)核验外部摘要、解压和核验文件；托管容器还需配套镜像归档与镜像 ID、Docker Compose v2。缺文件或摘要不符即停止。下面凡提到 `release/`，指安装根目录下的发行 ZIP 解压目录。
 2. 确定网站和 LAS SSO 的不同 HTTPS 域名；两者都要有匹配的完整证书链和私钥。网站浏览器必须能访问两者，网站服务器也必须信任并能访问身份服务。先让身份服务管理员完成[登录、资格查询、撤销同步的登记](independent-browser-sessions.md#2-配置身份来源和会话撤销同步)，确认[登记能覆盖网站会话期限](independent-browser-sessions.md#3-先确认-op-能覆盖期限再放行新登录)，取得私有 `laslog-sso.json`，不是登记计划。私钥与交接文件分别保管。
 3. 基础设施操作员按[数据库准备](recovery.md#配置独立台账)预建两个专用空库和最小权限账号；在解压目录外配置服务文件和独立 `passfile`，记录台账 UUID。**仅空白新站**随后安装台账；应用首次启动才迁移业务库。不要给应用台账安装账号。
 4. 在网站主机上使用专用非 root 部署账号。预建独立的空作品卷（`0700`，归部署账号）；另选一个**尚不存在**的静态根，父目录已存在，且 Nginx 工作进程可遍历。不要将静态根、私有配置、作品卷或证书密钥交叉放置。输入绝对路径，不用符号链接、空格或共享可写目录。私有输入按 `0600` 保管。
 
 ### 2. 生成或核对站点配置
 
-如果本次验收要求开放社区目录、人员详情或缩略图，RC3 生成配置不会启用相应任务；请先看[影响范围和手动 JAR 路径](recovery.md#人员资料与邀请权益)，不要等到公开后再处理。
+RC4 自动补齐并核验头像。首次迁移时业务库身份必须有权修改 `laslog.profile_avatars` 表结构；放行前按[人员资料与邀请权益](recovery.md#人员资料与邀请权益)验证目录、详情和两种头像。
 
 #### LASDeploy 新装
 
-1. 在网站主机运行 LASDeploy。工具 0.1.0-rc.1 直接在主菜单选「下载并配置组件」「导入离线发行包」或「使用已有制品配置」，再选 **LASLOG**。若菜单已分组，先进入「安装与配置」。分机时在各主机选同一个包含本版的组合标签，也可导入同一个经独立摘要核验的离线包。具体工具入口和组合见[发行说明](../../releases/0.1.0-rc.3.md)。
+1. 在网站主机运行 LASDeploy。工具 0.1.0-rc.1 直接在主菜单选「下载并配置组件」「导入离线发行包」或「使用已有制品配置」，再选 **LASLOG**。若菜单已分组，先进入「安装与配置」。分机时在各主机选同一个包含本版的组合标签，也可导入同一个经独立摘要核验的离线包。具体工具入口和组合见[发行说明](../../releases/0.1.0-rc.4.md)。
 2. 按向导提供两域名、交接文件、数据库服务文件、`psql`、台账 UUID、作品卷、静态根、证书链和私钥。仅确定两库为空时填写预建的台账所有者；高级会话天数必须匹配交接文件。Minecraft 网关和活动统计按需选择，默认关闭。生成完成后保留安装目录（含 `runtime/`），不再执行其他安装器。
-3. 从生成的**安装根目录**按下列「托管容器」命令操作。独立安装使用 RC3 网站工具时，生成的也是同一组命令。
+3. 从生成的**安装根目录**按下列「托管容器」命令操作。独立安装使用 RC4 网站工具时，生成的也是同一组命令。
 
 #### 独立新装
 
@@ -58,7 +58,7 @@
   python3 -B deploy/laslog.py preflight --mode first-start "${site_args[@]}"
   ```
 
-  生成的 `application.yml` 和 `host-tool.yml` 分别给 Web 和授权主机工具，不交叉加载。当前开发版自动维护头像；使用已发布 RC3 包时先看[旧版限制](recovery.md#人员资料与邀请权益)。
+  生成的 `application.yml` 和 `host-tool.yml` 分别给 Web 和授权主机工具，不交叉加载。继续使用 RC3 包时先看[旧版限制](recovery.md#人员资料与邀请权益)。
 
   没有标准交接或需要自定义设置时，**改做这一步，不运行上述两条命令**：在同一数据库准备流程后按[手动配置参考](configuration.md#手动配置)在 `$SITE` 准备两份外部 YAML，以[数据库只读预检](recovery.md#只读升级预检)核对实际目标。也可以将尚未启动的生成配置保留为私有原件，复制到独立的私有配置目录并审阅后使用；启动时把 `$SITE` 指向实际使用的外部配置。托管模式不能验证自定义配置，不用 `init` 修复启动失败。
 
@@ -94,7 +94,7 @@ env -i PATH="$PATH" HOME="$HOME" docker --host unix:///var/run/docker.sock compo
 在新版 `release/` 解压根目录运行。**新装**沿用上文的 `SITE`，首次启动前异机加密保全配置、密钥、卷及台账标识。**升级**先完成[停写、备份和预检](#升级已有站点)，将 `SITE` 设为已核对的外部配置目录，不能执行新装命令。单独终端前台运行，长期运行时在服务管理器中以同一专用账号和绝对路径启动，只保留一个实例。
 
 ```bash
-java -jar backend/laslog-server-0.1.0-rc.3.jar --spring.config.additional-location="file:$SITE/application.yml"
+java -jar backend/laslog-server-0.1.0-rc.4.jar --spring.config.additional-location="file:$SITE/application.yml"
 ```
 
 另在网站主机的解压根目录执行 `python3 -B deploy/laslog.py health`。先隔离流量，再在前台按 Ctrl+C 或让服务管理器正常停止进程。业务写入完全结束后才备份、换版或启动另一个实例。重启会结束上一代浏览器登录，需要重新登录，但**无需轮换撤销代次**。
@@ -104,7 +104,7 @@ java -jar backend/laslog-server-0.1.0-rc.3.jar --spring.config.additional-locati
 托管容器审阅安装根目录生成的 `nginx.conf`；JAR 路线从解压根目录把同批 `web-dist/` 的**内容**发布到前面选的新静态根，不放宽私有安装目录权限。确认静态根可遍历、父目录允许部署账号创建该目录，再替换 `deploy/nginx.conf.example` 的域名、证书路径和静态根：
 
 ```bash
-WEB_ROOT=/srv/las-public/laslog-rc3
+WEB_ROOT=/srv/las-public/laslog-rc4
 (umask 022; mkdir -- "$WEB_ROOT" && cp -R -- web-dist/. "$WEB_ROOT/" && chmod -R a+rX -- "$WEB_ROOT")
 ```
 

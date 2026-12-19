@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-本指南对应 LASLOG `0.1.0-rc.3` 候选版。已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。自己建站请看 [RC3 发行与安装说明](../releases/0.1.0-rc.3.md)；使用旧版请从 [RC1](../releases/0.1.0-rc.1.md) 或 [RC2](../releases/0.1.0-rc.2.md) 找对应的随包手册。
+本指南对应 LASLOG `0.1.0-rc.4` 候选版。已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。自己建站请看 [RC4 发行与安装说明](../releases/0.1.0-rc.4.md)；使用旧版请从[版本索引](../README.md)找对应的随包手册。
 
 ## 成员、访客和玩家
 
@@ -31,4 +31,4 @@
 
 ## 开发与接入
 
-[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [当前候选与配对版本](../releases/0.1.0-rc.3.md)
+[工程结构、格式和测试](development/README.md) · [浏览器客户端](integration/browser-api.md) · [Minecraft 网关](integration/gateway-api.md) · [HTTP API](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md) · [领域规范](../../specs/zh-CN/README.md) · [当前候选与配对版本](../releases/0.1.0-rc.4.md)

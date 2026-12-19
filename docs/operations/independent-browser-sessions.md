@@ -1,10 +1,10 @@
 # Deploying and recovering independent browser sessions
 
-[中文](../zh-CN/operations/independent-browser-sessions.md) · [RC3 release notes](../releases/0.1.0-rc.3.md) · [Runbook (Chinese)](../zh-CN/operations/runbook.md) · [Session architecture](../../specs/browser-session.md) · [RC1 configuration migration](#migrating-rc1-sso-configuration)
+[中文](../zh-CN/operations/independent-browser-sessions.md) · [RC4 release notes](../releases/0.1.0-rc.4.md) · [Runbook (Chinese)](../zh-CN/operations/runbook.md) · [Session architecture](../../specs/browser-session.md) · [RC1 configuration migration](#migrating-rc1-sso-configuration)
 
 ## Preparing a new Linux website
 
-This section is for a **managed container without LASDeploy**. With LASDeploy, use the [wizard](../zh-CN/operations/runbook.md#lasdeploy-新装); for a host JAR, follow [standalone installation](../zh-CN/operations/runbook.md#独立新装). Verify the ZIP and image as described in the [release notes](../releases/0.1.0-rc.3.md). As the non-root deployment user, extract to `<new-root>/release`; the user-owned `0700` `<new-root>` must contain only `release` at this point. Prepare the [databases, volume, certificates and registration](../zh-CN/operations/runbook.md#1-核验制品准备数据库和登录登记) first.
+This section is for a **managed container without LASDeploy**. With LASDeploy, use the [wizard](../zh-CN/operations/runbook.md#lasdeploy-新装); for a host JAR, follow [standalone installation](../zh-CN/operations/runbook.md#独立新装). Verify the ZIP and image as described in the [release notes](../releases/0.1.0-rc.4.md). As the non-root deployment user, extract to `<new-root>/release`; the user-owned `0700` `<new-root>` must contain only `release` at this point. Prepare the [databases, volume, certificates and registration](../zh-CN/operations/runbook.md#1-核验制品准备数据库和登录登记) first.
 
 Save the following as `/srv/las-private/inputs/website-answers.json` outside the installation root with mode `0600`. Replace the example names, paths, UUID and owner with real values. Use bare hostnames, not URLs, and supply paths, never credentials:
 
@@ -18,7 +18,7 @@ Save the following as `/srv/las-private/inputs/website-answers.json` outside the
   "ledger_id": "12345678-1234-4234-8234-123456789abc",
   "ledger_owner": "laslog_ledger_owner",
   "storage": "/srv/las-private/works",
-  "web_root": "/srv/las-public/laslog-rc3",
+  "web_root": "/srv/las-public/laslog-rc4",
   "tls_cert": "/srv/las-private/tls/fullchain.pem",
   "tls_key": "/srv/las-private/tls/privkey.pem"
 }
@@ -30,11 +30,11 @@ Start in the verified download directory and change to the new installation root
 
 ```bash
 set -euo pipefail
-IMAGE_ARCHIVE="$PWD/laslog-0.1.0-rc.3.tar.gz"
-IMAGE_ID=$(cat laslog-0.1.0-rc.3.image-id)
+IMAGE_ARCHIVE="$PWD/laslog-0.1.0-rc.4.tar.gz"
+IMAGE_ID=$(cat laslog-0.1.0-rc.4.image-id)
 IMAGE_SHA256=$(sha256sum "$IMAGE_ARCHIVE" | cut -d' ' -f1)
 ANSWERS_JSON=/srv/las-private/inputs/website-answers.json
-cd /srv/las-private/laslog-rc3
+cd /srv/las-private/laslog-rc4
 website=(python3 -E -s -B "$PWD/release/deploy/website.py")
 image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 "${website[@]}" check --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
@@ -55,7 +55,7 @@ After switching, check the healthy container's image, account, actual configurat
 
 ## Deployment gate
 
-1. Verify the artifacts against their own checksums. [RC3](../releases/0.1.0-rc.3.md) pairs with LAS SSO and embedded SDK `0.1.0-rc.3`, SSO database V20 and LASLOG database V88. The [RC1 release inventory](../releases/0.1.0-rc.1.md) is historical. For upgrades, isolate traffic, stop old writers, retain verified paired backups and run the [read-only database checks](../zh-CN/operations/recovery.md#只读升级预检). If V79/V80 contain experimental activity migrations rather than people and invitation bundles, stop and preserve the database. Do not use `repair`, change checksums or install SSO or reference BFF migrations. V82 initializes revocation progress only when upgrading from before independent browser sessions. Do not import a shadow ACK or convert old cookies. Preserve existing progress and keys.
+1. Verify the artifacts against their own checksums. [RC4](../releases/0.1.0-rc.4.md) pairs with LAS SSO and embedded SDK `0.1.0-rc.3`, SSO database V20 and LASLOG database V88. The [RC1 release inventory](../releases/0.1.0-rc.1.md) is historical. For upgrades, isolate traffic, stop old writers, retain verified paired backups and run the [read-only database checks](../zh-CN/operations/recovery.md#只读升级预检). If V79/V80 contain experimental activity migrations rather than people and invitation bundles, stop and preserve the database. Do not use `repair`, change checksums or install SSO or reference BFF migrations. V82 initializes revocation progress only when upgrading from before independent browser sessions. Do not import a shadow ACK or convert old cookies. Preserve existing progress and keys.
 2. Ask the LAS SSO administrator to approve and read back three separate registrations:
    - **Browser login** (first-party confidential client, `client_secret_basic`, scopes `openid,profile`): exact callback `https://community.example.org/login/oauth2/code/las-sso`, post-logout `https://community.example.org/logged-out`, and session-required Back-Channel Logout (BCL) `https://community.example.org/internal/oidc/backchannel-logout`. Replace the example domain with the real website domain.
    - **Eligibility queries** (`service-access`): dedicated credentials, approved HTTPS query base and the same issuer. Login alone does not grant community access.
@@ -86,7 +86,7 @@ Keep the **same registered issuer and recipient**: preserve `laslog.sso.issuer` 
 
 ### Before opening the people directory
 
-The development version maintains avatars automatically when onboarding is enabled. Stop old writers before upgrading. After independent suppression replay, the application fills missing 64×64 thumbnails, verifies both sizes and enforces the non-null constraint. Subsequent starts check the constraint without rescanning images. When restoring a finalized database, set `laslog.profile.avatar.reverify=true` for the recovery start and remove it after verification.
+RC4 maintains avatars automatically when onboarding is enabled. Stop old writers before upgrading. After independent suppression replay, the application fills missing 64×64 thumbnails, verifies both sizes and enforces the non-null constraint. Subsequent starts check the constraint without rescanning images. When restoring a finalized database, set `laslog.profile.avatar.reverify=true` for the recovery start and remove it after verification.
 
 Wait for `Avatar reads ready`, then check the directory, person details and both avatar sizes with an authorized account. Until then these reads, your own thumbnail and work/named-ballot avatars can return `503 AUTHORIZATION_STATE_UNAVAILABLE` even when site readiness is up. Editing your own profile and reading your own standard image still use ordinary permissions. For `SQLSTATE 42501`, check table ownership and alteration rights on `laslog.profile_avatars`, not superuser access. For `invalid stored image`, investigate the damaged image; do not bypass validation or fall back to the standard image. The job retries automatically.
 

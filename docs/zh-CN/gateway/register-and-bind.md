@@ -1,6 +1,6 @@
 # 登记网关并绑定端点
 
-LASLOG 平台管理员在 LASLOG 网页登记和绑定，代理运维人员在 Velocity 主机安装插件并保管凭据。本指南适用于 [LASLOG `0.1.0-rc.3`](../../releases/0.1.0-rc.3.md)，随完整包放在 `guide/gateway.md`。先按[运行手册](../operations/runbook.md)确认网页与后端配套，再按[配置说明](../operations/configuration.md#minecraft-网关与活动统计)启用网关功能。旧站点请按对应版本操作：[RC1 网关指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/zh-CN/gateway/register-and-bind.md) · [RC2 随包说明](../../releases/0.1.0-rc.2.md)。创建服务器记录或绑定端点不会部署 Minecraft 服务。
+LASLOG 平台管理员在 LASLOG 网页登记和绑定，代理运维人员在 Velocity 主机安装插件并保管凭据。本指南适用于 [LASLOG `0.1.0-rc.4`](../../releases/0.1.0-rc.4.md)，随完整包放在 `guide/gateway.md`。先按[运行手册](../operations/runbook.md)确认网页与后端配套，再按[配置说明](../operations/configuration.md#minecraft-网关与活动统计)启用网关功能。旧站点请按对应版本操作：[RC1 网关指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.1/docs/zh-CN/gateway/register-and-bind.md) · [RC2 随包说明](../../releases/0.1.0-rc.2.md) · [RC3 同版指南](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.3/docs/zh-CN/gateway/register-and-bind.md)。创建服务器记录或绑定端点不会部署 Minecraft 服务。
 
 ## 登记并发现端点
 
