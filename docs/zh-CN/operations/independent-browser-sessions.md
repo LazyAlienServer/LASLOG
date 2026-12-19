@@ -1,6 +1,6 @@
 # 独立浏览器会话：部署与恢复
 
-[English](../../operations/independent-browser-sessions.md) · [RC3 发行说明](../../releases/0.1.0-rc.3.md) · [运行手册](runbook.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [RC1 配置迁移](#从-rc1-迁移-sso-配置)
+[English](../../operations/independent-browser-sessions.md) · [RC4 发行说明](../../releases/0.1.0-rc.4.md) · [运行手册](runbook.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [RC1 配置迁移](#从-rc1-迁移-sso-配置)
 
 **设置 `laslog.sso.enabled=true` 即启用独立浏览器会话和会话撤销同步。** 不配置 SDK 会话模式。有效登录在身份服务短暂失联时仍可办理普通业务。新登录、近期密码验证，以及要求当前 SSO 资格的治理和游戏操作仍各有前提。
 
@@ -8,7 +8,7 @@
 
 ## 准备 Linux 新站
 
-本节只用于**不用 LASDeploy 的托管容器**。使用 LASDeploy 时直接走[向导](runbook.md#lasdeploy-新装)；主机 JAR 见[独立新装](runbook.md#独立新装)。按[发行说明](../../releases/0.1.0-rc.3.md)核验文件后，以非 root 部署账号把 ZIP 解压到 `<新根目录>/release`。新根目录须由部署账号持有、权限为 `0700`，且此时只含 `release`。准备[数据库和路径](runbook.md#1-核验制品准备数据库和登录登记)。
+本节只用于**不用 LASDeploy 的托管容器**。使用 LASDeploy 时直接走[向导](runbook.md#lasdeploy-新装)；主机 JAR 见[独立新装](runbook.md#独立新装)。按[发行说明](../../releases/0.1.0-rc.4.md)核验文件后，以非 root 部署账号把 ZIP 解压到 `<新根目录>/release`。新根目录须由部署账号持有、权限为 `0700`，且此时只含 `release`。准备[数据库和路径](runbook.md#1-核验制品准备数据库和登录登记)。
 
 按 `release/deploy/configure.toml` 在安装根目录外保存 `0600` 的 JSON 答案文件（下例 `/srv/las-private/inputs/website-answers.json`）。两域名不带协议、端口或路径。只引用私有文件，不把凭据写到答案文件中。示例中替换域名、路径、UUID 和所有者：
 
@@ -22,7 +22,7 @@
   "ledger_id": "12345678-1234-4234-8234-123456789abc",
   "ledger_owner": "laslog_ledger_owner",
   "storage": "/srv/las-private/works",
-  "web_root": "/srv/las-public/laslog-rc3",
+  "web_root": "/srv/las-public/laslog-rc4",
   "tls_cert": "/srv/las-private/tls/fullchain.pem",
   "tls_key": "/srv/las-private/tls/privkey.pem"
 }
@@ -34,11 +34,11 @@
 
 ```bash
 set -euo pipefail
-IMAGE_ARCHIVE="$PWD/laslog-0.1.0-rc.3.tar.gz"
-IMAGE_ID=$(cat laslog-0.1.0-rc.3.image-id)
+IMAGE_ARCHIVE="$PWD/laslog-0.1.0-rc.4.tar.gz"
+IMAGE_ID=$(cat laslog-0.1.0-rc.4.image-id)
 IMAGE_SHA256=$(sha256sum "$IMAGE_ARCHIVE" | cut -d' ' -f1)
 ANSWERS_JSON=/srv/las-private/inputs/website-answers.json
-cd /srv/las-private/laslog-rc3
+cd /srv/las-private/laslog-rc4
 website=(python3 -E -s -B "$PWD/release/deploy/website.py")
 image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 "${website[@]}" check --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
@@ -61,9 +61,9 @@ image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 
 ### 1. 核对制品和数据库
 
-- 核对本批制品摘要和[RC3 发行说明](../../releases/0.1.0-rc.3.md)。LAS SSO 与包内 SDK 均配对 `0.1.0-rc.3`；身份服务库为 V20，LASLOG 业务库为 V88。升级时先停写并按[只读升级预检](recovery.md#只读升级预检)核对目标库；不要使用身份服务或参考 BFF 的迁移。
+- 核对本批制品摘要和[RC4 发行说明](../../releases/0.1.0-rc.4.md)。LAS SSO 与包内 SDK 均配对 `0.1.0-rc.3`；身份服务库为 V20，LASLOG 业务库为 V88。升级时先停写并按[只读升级预检](recovery.md#只读升级预检)核对目标库；不要使用身份服务或参考 BFF 的迁移。
 - 只有从尚不支持独立浏览器会话的版本升级时，LASLOG V82 才初始化撤销同步进度。不可使用旧影子消费者的 ACK，也不可转换旧 Cookie。已有撤销同步须保留已提交进度。
-- 同批切换前端和后端。旧客户端若仍在兑换时提交 `qq`（即使为 `null`），严格后端会拒绝请求。开放前按[恢复手册](recovery.md#人员资料与邀请权益)核对独立台账重放、人员功能及对账任务。当前开发版自动维护头像；已发布 RC3 包仍按该节的旧版步骤操作。
+- 同批切换前端和后端。旧客户端若仍在兑换时提交 `qq`（即使为 `null`），严格后端会拒绝请求。开放前按[恢复手册](recovery.md#人员资料与邀请权益)核对独立台账重放、人员功能及对账任务。RC4 自动维护头像；RC3 包仍按该节的旧版步骤操作。
 
 ### 2. 配置身份来源和会话撤销同步
 

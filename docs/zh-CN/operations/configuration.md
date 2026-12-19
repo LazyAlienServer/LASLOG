@@ -1,6 +1,6 @@
 # LASLOG 后端配置参考
 
-适用于[LASLOG `0.1.0-rc.3`](../../releases/0.1.0-rc.3.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；浏览器会话期限、登记、RC1 配置迁移及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[备份和恢复](recovery.md)。已发布的 RC1 不读取这些新键，请使用 [RC1 发行说明](../../releases/0.1.0-rc.1.md)所指的模板。Velocity 插件使用自己的配置，不使用 SSO 凭据。
+适用于[LASLOG `0.1.0-rc.4`](../../releases/0.1.0-rc.4.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；浏览器会话期限、登记、RC1 配置迁移及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[备份和恢复](recovery.md)。已发布的 RC1 不读取这些新键，请使用 [RC1 发行说明](../../releases/0.1.0-rc.1.md)所指的模板。Velocity 插件使用自己的配置，不使用 SSO 凭据。
 
 | 配置来源 | 如何使用 |
 | --- | --- |
@@ -143,7 +143,7 @@
 | `laslog.server-deletion.ledger.username`、`laslog.server-deletion.ledger.password` | 独立台账最小权限连接账号和口令，不使用业务库账号。 |
 | `laslog.server-deletion.ledger.timeout-seconds` | 台账连接及操作的有限超时，`1`–`30` 整秒。 |
 | `laslog.onboarding.restored-backup` | 默认 `false`；从业务备份恢复时设为 `true`，重放后关闭无法证实有效的待激活邀请并清除临时同意，不用于普通重启。 |
-| `laslog.profile.avatar.reverify` | 默认 `false`。当前开发版启用平台业务后自动维护头像；恢复已完成迁移的业务库时设 `true` 重新核图，验收后移除。已发布 RC3 包仍需单独启用任务，见[人员资料与邀请权益](recovery.md#人员资料与邀请权益)。 |
+| `laslog.profile.avatar.reverify` | 默认 `false`。RC4 启用平台业务后自动维护头像；恢复已完成迁移的业务库时设 `true` 重新核图，验收后移除。旧版 RC3 仍需单独启用任务，见[人员资料与邀请权益](recovery.md#人员资料与邀请权益)。 |
 
 ### 首位管理员与受限恢复工具
 
@@ -159,9 +159,9 @@
 
 ```bash
 export SPRING_CONFIG_ADDITIONAL_LOCATION="file:$HOST_SITE/host-tool.yml"
-java -jar backend/laslog-server-0.1.0-rc.3-host-tool.jar issue BOOTSTRAP
+java -jar backend/laslog-server-0.1.0-rc.4-host-tool.jar issue BOOTSTRAP
 # 后续操作需引用而非领取秘密，例如：
-# java -jar backend/laslog-server-0.1.0-rc.3-host-tool.jar confirm "$claim_id"
+# java -jar backend/laslog-server-0.1.0-rc.4-host-tool.jar confirm "$claim_id"
 ```
 
 已有站点只在满足受限恢复条件后使用 `issue RECOVERY`，不能执行 `issue BOOTSTRAP`。不得为便于运行而复制或打印整个服务环境。

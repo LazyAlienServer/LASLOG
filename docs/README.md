@@ -1,6 +1,6 @@
 # LASLOG 文档
 
-**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**从 [RC3 安装与升级说明](releases/0.1.0-rc.3.md)开始。旧版请使用 [RC1](releases/0.1.0-rc.1.md) 或 [RC2](releases/0.1.0-rc.2.md) 对应的发行包与手册。[English references](#english-references)
+**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**从 [RC4 安装与升级说明](releases/0.1.0-rc.4.md)开始。旧版请使用 [RC1](releases/0.1.0-rc.1.md)、[RC2](releases/0.1.0-rc.2.md) 或 [RC3](releases/0.1.0-rc.3.md) 对应的发行包与手册。[English references](#english-references)
 
 ## 登录后仍然不能操作？
 
@@ -19,7 +19,7 @@
 ## English references
 
 - The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
-- [RC3](releases/0.1.0-rc.3.md) includes a standalone installer. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). [RC2](releases/0.1.0-rc.2.md) and RC1 use their original installers.
+- [RC4](releases/0.1.0-rc.4.md) automatically maintains avatar thumbnails. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). RC3 managed sites can stage an upgrade; RC2 and RC1 use their original installers.
 - [Monitoring and host time](operations/monitoring.md) · [Browser session contract](../specs/browser-session.md) · [Minecraft activity](../specs/activity-contract.md)
 - Signing in does not grant membership. Redeem the invitation at `/onboarding`, set your handle at `/me/profile` and return to the receipt. Members must provide a QQ number; visitors need not. The directory never lists QQ numbers. A receipt does not prove current game access.
 - [Development and checks (Chinese)](zh-CN/development/README.md) · [HTTP contracts](../specs/zh-CN/api/README.md) · [Browser OpenAPI with examples](../specs/api/openapi.json) · [All declared routes](../specs/api/controller-routes.json). `v1` identifies the API, not a package version or database migration. The index includes machine and internal routes; their presence does not enable them.
