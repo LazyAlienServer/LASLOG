@@ -1,6 +1,6 @@
 # LASLOG 使用指南
 
-第一次使用已有站点？先[兑换邀请](getting-started/join-laslog.md)，不用安装软件。自己建站从 [RC3 安装说明](../releases/0.1.0-rc.3.md)开始。旧版使用 [RC1](../releases/0.1.0-rc.1.md) 或 [RC2](../releases/0.1.0-rc.2.md) 随包手册。
+本指南对应 LASLOG `0.1.0-rc.3` 候选版。已有站点？从站点提供的 LASLOG 地址打开网页，[用邀请加入](getting-started/join-laslog.md)，不用安装软件。自己建站请看 [RC3 发行与安装说明](../releases/0.1.0-rc.3.md)；使用旧版请从 [RC1](../releases/0.1.0-rc.1.md) 或 [RC2](../releases/0.1.0-rc.2.md) 找对应的随包手册。
 
 ## 成员、访客和玩家
 

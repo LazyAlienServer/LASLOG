@@ -2,7 +2,30 @@
 
 适用于[LASLOG `0.1.0-rc.3`](../../releases/0.1.0-rc.3.md)。按[部署与运行手册](runbook.md)选择制品和拓扑；浏览器会话期限、登记、RC1 配置迁移及换代见[独立浏览器会话](independent-browser-sessions.md)，备份及重放见[备份和恢复](recovery.md)。已发布的 RC1 不读取这些新键，请使用 [RC1 发行说明](../../releases/0.1.0-rc.1.md)所指的模板。Velocity 插件使用自己的配置，不使用 SSO 凭据。
 
-按运行手册选择同版本模板，把所需的段合并到受保护的外置 YAML，再用 `SPRING_CONFIG_ADDITIONAL_LOCATION` 指向它。不要直接拼接重复的 YAML 映射，也不要不加选择地加载完整模板：模板中的 `enabled: true` 是主动启用，不是应用默认；`${变量}` 没有回退值，保留这种写法就要在外部提供变量。表格中的组名前缀与字段名用 `.` 拼成完整属性名；专门写出「默认」的值才是省略属性时的行为，范围不是生产推荐值。密钥和口令不要放进仓库、命令行或日志。
+| 配置来源 | 如何使用 |
+| --- | --- |
+| LASDeploy 或 `deploy/website.py` | 填站点问卷；模板默认值见 [独立容器建站](independent-browser-sessions.md#准备-linux-新站)。生成的文件不要手改：网站读取当前发行 JAR 的 `laslog-site.yml`，网关开启时才另加载 `laslog-minecraft.yml`。导入这些文件本身不开启功能。 |
+| `deploy/laslog.py init` | 主机 JAR 新装也可用实际交接生成配置，沿用同一站点运行参数，不使用容器问卷。只有全新站点可用。 |
+| 手动外部 YAML | 按下文把随包 `config/` 的同版样例合并到外部配置，或用于核对旧站设置。样例不是省略配置时的默认值。 |
+
+## 手动配置
+
+1. 把所需样例的段合并到受保护的 `application.yml`（`0600`），不要直接拼接重复的 `laslog:` 或 `server:` 映射。填[业务库及作品卷](#业务数据库与私有存储)、[浏览器和资格](#浏览器入口与身份服务)、[入站](#平台入站与资格查询)、[独立台账](#删除台账与恢复开关)。按[身份登记](independent-browser-sessions.md#2-配置身份来源和会话撤销同步)填真实数据，保留三个独立账号；生产凭据不写入仓库、命令、日志或公开网页目录。新站为卷预分配并独立保全 UUID；升级沿用原设置和标记，不能生成新 UUID。开启头像读取和核对资料须按[人员资料与邀请权益](recovery.md#人员资料与邀请权益)单独验收。
+2. 明确启用需要的功能；模板中的 `enabled: true` 不是应用默认。`${变量}` 无回退值，须填写实际值或由受保护的服务环境提供；`${变量:值}` 才有模板回退值。完整属性名由组前缀和字段名以 `.` 拼接；下表写明的应用默认仅在省略属性时使用，范围不是生产建议。先保持网关、活动统计等非必要功能关闭。
+3. 本机 Nginx 用包内模板时保持后端只绑定 `127.0.0.1:8090`。只有可信本机反代能接触后端且反代覆盖外部转发头时，可将下列设置合并到 `server:`，与托管配置一致。不同拓扑不能照搬。启动时用 `SPRING_CONFIG_ADDITIONAL_LOCATION` 或运行手册的 JAR 参数指向外置文件。
+
+   ```yaml
+   server:
+     address: 127.0.0.1
+     port: 8090
+     forward-headers-strategy: native
+     tomcat:
+       remoteip:
+         internal-proxies: '127[.]0[.]0[.]1'
+         protocol-header: X-Forwarded-Proto
+   ```
+
+4. 主机工具另存 `host-tool.yml`，使用与网站相同的业务库和令牌密钥，启用资格查询，保持会话保管关闭。只启动匹配的主机工具，不用网站 JAR 代替。
 
 ## 业务数据库与私有存储
 
@@ -12,7 +35,7 @@
 | --- | --- |
 | `spring.datasource.url`、`spring.datasource.username`、`spring.datasource.password` | 应用和主机工具都需要。分别为 PostgreSQL 业务库 JDBC 地址、账号和口令；无默认，随包配置从 `LASLOG_DB_URL`、`LASLOG_DB_USER`、`LASLOG_DB_PASSWORD` 读取。JDBC 形式如 `jdbc:postgresql://db.example.com:5432/laslog`。 |
 | `spring.flyway.enabled`、`spring.flyway.locations` | 应用默认运行 `classpath:db/migration` 下的业务库迁移；主机工具不迁移。不要把身份服务或独立删除台账迁移接到这里。 |
-| `server.address`、`server.port` | Web 应用监听地址和端口，分别用 `LASLOG_BIND_ADDRESS`、`LASLOG_PORT` 覆盖；默认 `127.0.0.1`、`8090`。不是对外的浏览器来源。 |
+| `server.address`、`server.port` | Web 应用监听地址和端口；随包默认 `127.0.0.1`、`8090` 可经 `LASLOG_BIND_ADDRESS`、`LASLOG_PORT` 改写，但托管外部配置显式固定回环和端口。不是对外的浏览器来源。 |
 | `laslog.work.storage.root`、`laslog.work.storage.id` | 开放平台业务需要。分别为已存在的绝对私有目录和与卷标记、业务库一致的 UUID，从 `LASLOG_WORK_STORAGE_ROOT`、`LASLOG_WORK_STORAGE_ID` 读取；默认均未设置。不使用源码、静态输出或构建目录，且只允许一个写入者。 |
 
 ## 浏览器入口与身份服务
@@ -120,7 +143,7 @@
 | `laslog.server-deletion.ledger.username`、`laslog.server-deletion.ledger.password` | 独立台账最小权限连接账号和口令，不使用业务库账号。 |
 | `laslog.server-deletion.ledger.timeout-seconds` | 台账连接及操作的有限超时，`1`–`30` 整秒。 |
 | `laslog.onboarding.restored-backup` | 默认 `false`；从业务备份恢复时设为 `true`，重放后关闭无法证实有效的待激活邀请并清除临时同意，不用于普通重启。 |
-| `laslog.profile.avatar.backfill-enabled`、`laslog.profile.avatar.reverify` | 均默认 `false`；启用入站时打开回填任务才开放头像读取；已收紧约束的业务库恢复后，配合开启任务设 `reverify=true` 重新核图。 |
+| `laslog.profile.avatar.backfill-enabled`、`laslog.profile.avatar.reverify` | 均默认 `false`；RC3 生成配置不启用任务。任务开放社区目录、人员详情及受保护的头像读取；精确范围见[人员资料与邀请权益](recovery.md#人员资料与邀请权益)。已收紧约束的业务库恢复后，开启任务并设 `reverify=true` 重新核图。 |
 
 ### 首位管理员与受限恢复工具
 
@@ -129,8 +152,19 @@
 | 参数或外部前置 | 要求和用途 |
 | --- | --- |
 | `laslog.host-tool.enabled` | 默认 `false`，仅主机工具配置显式设 `true`。另需 `laslog.sso.access.enabled=true` 及其查询设置；`laslog.sso.security-state.enabled=false`，但仍需与 BFF 相同的 `active-key-id` 和 `token-keys`。 |
-| `LASLOG_HOST_AUDIT_PATH` | Linux 必填环境变量，无默认。指向预配的规范绝对路径，如 `/var/log/laslog/recovery.log`；文件须为 root 所有的常规文件，仅追加（`chattr +a`），权限 `0600` 或 `root:laslog-recovery` 的 `0660`。 |
+| `LASLOG_HOST_AUDIT_PATH` | Linux 必填环境变量，无默认。使用预配的规范绝对路径（仅字母、数字、点、下划线、连字符、斜杠），如 `/var/log/laslog/recovery.log`。root 所有、单链接、无额外 ACL 的常规文件，仅追加（`chattr +a`），权限为 root 的 `0600` 或 `root:laslog-recovery` 的 `0660`。所有父目录须 root 所有、不可被组或其他用户写入且无符号链接。需要支持仅追加的文件系统、procfs 及主机原生审计工具；不可写、不可读回或历史不完整就停止，不以普通文件替代。 |
 | `LASLOG-Recovery` | Windows 须预配受保护的同名事件日志，不是配置键。工具按实际操作系统选用适配器，不用构建开关或 profile。完整前置见[主机审计要求](../../../specs/zh-CN/platform/host-recovery-contract.md#4-主机工具与双审计)。 |
+
+`deploy/laslog.py host` 不传递任意外部模板变量。若选择由授权主机工具的专用环境提供变量，从解压根目录直接调用同批主机工具（使用运行手册设置的 `$HOST_SITE` 和 `LASLOG_HOST_AUDIT_PATH`）：
+
+```bash
+export SPRING_CONFIG_ADDITIONAL_LOCATION="file:$HOST_SITE/host-tool.yml"
+java -jar backend/laslog-server-0.1.0-rc.3-host-tool.jar issue BOOTSTRAP
+# 后续操作需引用而非领取秘密，例如：
+# java -jar backend/laslog-server-0.1.0-rc.3-host-tool.jar confirm "$claim_id"
+```
+
+已有站点只在满足受限恢复条件后使用 `issue RECOVERY`，不能执行 `issue BOOTSTRAP`。不得为便于运行而复制或打印整个服务环境。
 
 ## Minecraft 网关与活动统计
 

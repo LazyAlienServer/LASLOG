@@ -1,15 +1,19 @@
-# HTTP 契约与路由
+# LASLOG API
 
-[领域规范](../README.md) · [浏览器接入指南](../../../docs/zh-CN/integration/browser-api.md) · [网关接入指南](../../../docs/zh-CN/integration/gateway-api.md)
+先确定谁发出请求。浏览器登录、代理凭据和身份服务签名不能互换。
 
-| 契约 | 覆盖范围 |
-| --- | --- |
-| [OpenAPI 3.1](../../api/openapi-v71.json) | 浏览器 JSON 和私有头像上传、读取，不是运行时公开端点。 |
-| [完整路由索引](../../api/controller-routes-v71.json) | 源码声明的方法、路径、处理器、调用方和传输类型，含表单、流、机器和内部协议。 |
-| [通用 API 约定](common-api-contract.md) | 响应结构、错误、授权、并发及执行状态。 |
+| 调用方 | 从哪里开始 | 能做什么 |
+| --- | --- | --- |
+| 网站前端 | [浏览器调用示例](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi.json) | 用本站会话读取资料、兑换邀请、申请白名单、管理项目。写操作还要校验来源和 CSRF。 |
+| Minecraft 网关 | [发现端点与准入示例](../../../docs/zh-CN/integration/gateway-api.md) | 代理用自己的 Bearer 访问 LASLOG 的 `/api/v1/gateway/…`。管理端登记和绑定仍是浏览器操作。 |
+| 身份服务 | [后通道退出](../web-security/bff-runtime-contract.md) · [登记与会话撤销](../../../docs/zh-CN/operations/independent-browser-sessions.md) | `POST /internal/oidc/backchannel-logout` 接收已登记发行方的签名退出令牌。不是用户退出按钮或通用回调。 |
+| 运维探针 | [启动、就绪与故障处置](../../../docs/zh-CN/operations/runbook.md) | `GET /actuator/health/liveness` 判断进程存活；`GET /actuator/health/readiness` 判断是否可接流量。不能证明能登录或进服。 |
 
-文件名中的 `v71` 是路由清单标识，不是产品发布版本或迁移上限。 人员资料与邀请接口的早期变更见 [0.1.0-c2.4 发布记录](../../../docs/releases/0.1.0-c2.4.md)。人员资料通过 `/api/v1/people`、`/api/v1/admin/people` 与 `/api/v1/profiles/{selector}` 对外；`selector` 是本地 UUID 或当前 `@handle`。头像路由仍使用 UUID，资源路径只读关联缩略图。兑换不接受 `qq`；本人初始化、原兑换回执及变更后服务器同意各有独立路径。
+## 查字段、错误和版本
 
-[Minecraft 活动](../minecraft-gateway/activity-contract.md)新增四条浏览器只读 API 和两条可选网关上报路由。网关使用机器 Bearer，仅列入路由索引；浏览器 API 仍须当前登录、资料初始化及相应作用域。在线不是白名单资格。
+- [OpenAPI](../../api/openapi.json) 给出浏览器 JSON 和私有头像传输的字段、状态码、请求头与示例。可离线阅读或[生成 TypeScript 声明](../../../docs/zh-CN/integration/browser-api.md#校验与生成-typescript-声明)。站点不提供在线 Swagger 页面。
+- 维护接入指南时，JSON 代码块在 `json` 后标明方法、路径模板、`request` 或响应状态码，以及可选的示例名，例如 `json GET /api/auth/session 200 anonymous`。HTTP 请求块从首行读取方法和路径。CI 将浏览器正文与对应的 OpenAPI 示例逐项核对；网关只核对机器路由和 JSON 语法，不套用浏览器 Schema。
+- [完整路由索引](../../api/controller-routes.json) 的 `routes` 和 `protocolRoutes` 包含表单、重定向、流、机器和内部入口。按方法、路径和 `channel` 找调用方；`source` 指向实现文件或协议章节。未列框架隐式方法、拒绝访问的框架端点和 SPA 页面。
+- [通用 API 约定](common-api-contract.md) 解释错误、分页、并发、幂等和执行结果。[权限矩阵](../platform/permission-matrix.md)及[领域规范](../README.md)决定授权范围。索引不能证明现场已启用、有操作权限或已提供网页。
 
-存在路由不等于有权限、已启用配置、已交付页面或通过部署与原生提供者验收。具体行为以各领域契约为准，接入步骤见指南。索引不列框架隐式方法、被拒绝的框架端点和 SPA 页面。
+`v1` 表示 API 代际。`/api/auth/…` 等使用各自声明的路径，不能统一加前缀。发行号标识一套网页和后端，Flyway 版本标识数据库迁移进度，两者都不用作 API 文件名。针对旧版本开发时，查对应标签下的规范和脚本，不用当前分支的类型替代。

@@ -2,8 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript';
 import SwaggerParser from '@apidevtools/swagger-parser';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import openapiTS, { astToString } from 'openapi-typescript';
 
 const api = new URL('../../specs/api/', import.meta.url);
@@ -43,6 +46,71 @@ function checkReferenceScope(document) {
   }
 }
 
+// The parser has already resolved local references, including shared responses and examples.
+async function checkExamples(spec, index) {
+  const ajv = new Ajv2020({ strict: false });
+  addFormats(ajv);
+  const checked = new Set();
+  function checkBody(body, label) {
+    for (const [type, media] of Object.entries(body?.content ?? {})) {
+      if (checked.has(media) || !('example' in media || 'examples' in media)) continue;
+      checked.add(media);
+      const examples = Object.entries(media.examples ?? {});
+      if ('example' in media) examples.push(['example', { value: media.example }]);
+      if (media.schema === undefined) throw new Error(`Missing schema for ${label} ${type}`);
+      const validate = ajv.compile(media.schema);
+      for (const [name, example] of examples) {
+        if (!('value' in example)) throw new Error(`Expected inline value for ${label} ${type} ${name}`);
+        if (!validate(example.value)) {
+          throw new Error(`Invalid example for ${label} ${type} ${name}: ${ajv.errorsText(validate.errors)}`);
+        }
+      }
+    }
+  }
+  for (const item of Object.values(spec.paths)) {
+    for (const [method, op] of Object.entries(item)) {
+      if (!methods.has(method)) continue;
+      checkBody(op.requestBody, `${op.operationId} request`);
+      for (const [status, response] of Object.entries(op.responses)) {
+        checkBody(response, `${op.operationId} ${status}`);
+      }
+    }
+  }
+  // Bind snippets to a specific request or response, not just any valid example.
+  for (const channel of ['browser', 'gateway']) {
+    const file = `${channel}-api.md`;
+    const text = await readFile(new URL(`../../docs/zh-CN/integration/${file}`, api), 'utf8');
+    for (const [, format, label, block] of text.matchAll(/^```(json|http)([^\n]*)\n([\s\S]*?)\r?\n```/gm)) {
+      let [method, path, part, name] = label.trim().split(/\s+/);
+      let body = block;
+      if (format === 'http') {
+        const request = /^([A-Z]+) ([^?\s]+)(?:\?\S*)? HTTP\/1\.1\r?$/m.exec(block);
+        if (!request) throw new Error(`${file}: expected an HTTP request line`);
+        [, method, path] = request;
+        part = 'request';
+        body = block.match(/\r?\n\r?\n([\s\S]*)/)?.[1];
+      }
+      // Gateway routes have a machine contract, not a browser OpenAPI schema.
+      if (channel === 'gateway') {
+        if (!index.routes.some(r => r.channel === 'machine' && r.method === method && r.path === path)) {
+          throw new Error(`${file}: unknown gateway route ${method} ${path}`);
+        }
+        JSON.parse(body);
+        continue;
+      }
+      const op = spec.paths[path]?.[method.toLowerCase()];
+      if (!op) throw new Error(`${file}: unknown browser route ${method} ${path}`);
+      if (part === 'request' && body === undefined && !op.requestBody) continue;
+      const message = part === 'request' ? op.requestBody : op.responses[part];
+      const media = message?.content?.['application/json'];
+      const expected = name ? media?.examples?.[name]?.value : media?.example;
+      if (expected === undefined || !isDeepStrictEqual(JSON.parse(body), expected)) {
+        throw new Error(`${file}: mismatched example for ${method} ${path} ${part} ${name ?? ''}`);
+      }
+    }
+  }
+}
+
 function checkCoverage(spec, index) {
   const eligible = new Map();
   const uncovered = new Set();
@@ -52,8 +120,7 @@ function checkCoverage(spec, index) {
       const label = `${route.method} ${path}`;
       const key = `${route.method} ${normalize(path)}`;
       if (eligible.has(key)) throw new Error(`Ambiguous route index key: ${label}`);
-      const source = route.line == null ? route.source : `${route.source}#L${route.line}`;
-      eligible.set(key, { label, source });
+      eligible.set(key, { label, source: route.source });
       uncovered.add(label);
     }
   }
@@ -134,14 +201,15 @@ async function main() {
   if (process.argv.length > 3 || (output && output !== '--check-browser' && !output.endsWith('.d.ts'))) {
     throw new Error('Usage: node openapi.mjs [--check-browser | output.d.ts]');
   }
-  const spec = JSON.parse(await readFile(new URL('openapi-v71.json', api), 'utf8'));
-  const index = JSON.parse(await readFile(new URL('controller-routes-v71.json', api), 'utf8'));
-  if (spec.openapi !== '3.1.0' || index.version !== 'V71' || spec.info.version !== index.version || spec.webhooks) {
-    throw new Error('Expected the V71 browser OpenAPI 3.1.0 contract without webhooks');
+  const spec = JSON.parse(await readFile(new URL('openapi.json', api), 'utf8'));
+  const index = JSON.parse(await readFile(new URL('controller-routes.json', api), 'utf8'));
+  if (spec.openapi !== '3.1.0' || index.version !== 'v1' || spec.info.version !== index.version || spec.webhooks) {
+    throw new Error('Expected the v1 browser OpenAPI 3.1.0 contract without webhooks');
   }
   checkReferenceScope(spec);
   const parsed = await SwaggerParser.validate(structuredClone(spec), { resolve: { external: false } });
   checkCoverage(parsed, index);
+  await checkExamples(parsed, index);
   // Type generation uses original references for reusable named component types.
   const declarations = astToString(await openapiTS(spec));
   if (output === '--check-browser') await checkBrowser(declarations);

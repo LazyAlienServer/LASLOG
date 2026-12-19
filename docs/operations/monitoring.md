@@ -1,6 +1,6 @@
 # LASLOG Monitoring and Alerting Guide
 
-[Chinese Runbook](../zh-CN/operations/runbook.md) · [Chinese Recovery](../zh-CN/operations/recovery.md) · [中文版](../zh-CN/operations/monitoring.md)
+[Runbook (Chinese)](../zh-CN/operations/runbook.md) · [Troubleshooting (Chinese)](../zh-CN/operations/runbook.md#排查就绪状态和时钟故障) · [Recovery (Chinese)](../zh-CN/operations/recovery.md) · [中文版](../zh-CN/operations/monitoring.md)
 
 **Boundary:** LASLOG exposes only `/actuator/health/liveness` and `/actuator/health/readiness` (no `/actuator/prometheus`, and `readiness` does not latch host clock steps). Host UTC synchronization, disk capacity, external HTTPS/TLS reachability, and alert delivery are operated **outside the application**. Templates live in [`deploy/monitoring/`](../../deploy/monitoring/); **committed templates do not mean a target deployment is installed or verified**.
 
@@ -12,7 +12,7 @@ Committed revocations, consumed operations and closed records do not reopen. A r
 
 ## 1. Repository Templates
 
-Copy the templates to a private operator directory outside the repository (for example `/srv/las-monitoring/`), replace placeholder hostnames, targets, and secret paths, and never commit real passwords, webhook tokens, production hostnames, or certificates:
+With LASDeploy, select its monitoring component or export and merge its configuration into an existing monitoring system. Exporting does not install or start services. For standalone setup, copy the templates from the release ZIP's `deploy/monitoring/` into a private operator directory and replace example hostnames, targets and secret-file paths. Never commit production targets or secrets. Scrape through a private network or approved loopback forwarding; do not expose health probes, SSO metrics or management endpoints to the public internet.
 
 | File | Purpose |
 | --- | --- |
@@ -31,7 +31,7 @@ Copy the templates to a private operator directory outside the repository (for e
 
 ## 3. Validation and Release Verification
 
-1. **Static validation** (require exit code `0` before start/reload):
+1. **Static validation on the monitoring host** (replace the sample `/etc` paths with the files you deployed; require exit code `0` before start/reload):
    ```sh
    promtool check config /etc/prometheus/prometheus.yml
    promtool check rules /etc/prometheus/laslog-alerts.yml

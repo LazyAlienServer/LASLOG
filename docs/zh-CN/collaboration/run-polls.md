@@ -2,7 +2,7 @@
 
 [协作概览](use-collaboration.md)
 
-当前 Web 应用的投票操作仅通过 API 提供。使用获准的客户端和本人当前 LAS LOG 会话。阅读权限与投票资格相互独立：平台、服务器和项目投票默认分别检查活跃平台成员、有效的服务器 Minecraft 资格和活跃项目成员。访客投票还需要符合受众条件及适用的阅读和投票授权。
+**仅 API：没有网页投票管理、投票或结果入口。** 请通过获准的客户端使用本人 LASLOG 登录。能阅读题目不等于能投票：平台、服务器和项目投票默认分别检查活跃平台成员、有效的服务器 Minecraft 资格和活跃项目成员。访客还须符合受众条件及适用的阅读和投票授权。
 
 1. 有权管理者通过 `POST /api/v1/polls` 创建，检查 `GET /api/v1/polls/{id}/authority`，通过 `PUT /api/v1/polls/{id}/draft` 编辑。开放前核对选项、选择规则、资格、结果及隐私模式、截止时间和适用法定人数。手动开放时，带当前版本通过 `POST /api/v1/polls/{id}/commands` 执行 `OPEN`。发布锁定配置，随后在详情核对实际投票窗口。
 2. 投票者查看 `GET /api/v1/me/pending-decisions` 或 `GET /api/v1/polls/{id}`。通过 `POST /api/v1/polls/{id}/ballots` 提交完整选票，按动作填写 `optionIds`、`abstention`、`withdraw` 和 `confirmed`。用 `GET /api/v1/polls/{id}/ballots/self` 查询本人当前选票。

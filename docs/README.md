@@ -11,7 +11,8 @@
 | 问题 | 依据 |
 | --- | --- |
 | 这一版交付了什么？ | [版本变化](../CHANGELOG.md)区分已发布版本与本地候选。已发布制品以对应 Release 的摘要和 `verification-*.json` 为准。 |
-| 当前候选的配置应该填在哪里？ | [配置参考](zh-CN/operations/configuration.md)解释必填条件和样例；[独立浏览器会话](zh-CN/operations/independent-browser-sessions.md)说明 SSO 登记、期限、撤销同步及 RC1 配置迁移。 |
+| 站点配置填在哪里？ | [配置参考](zh-CN/operations/configuration.md)解释必填条件和样例；[独立浏览器会话](zh-CN/operations/independent-browser-sessions.md)说明 SSO 登记、期限、撤销同步及 RC1 配置迁移。 |
+| 如何调用接口？ | [浏览器请求示例](zh-CN/integration/browser-api.md) · [网关请求示例](zh-CN/integration/gateway-api.md) · [API 索引与内部入口](../specs/zh-CN/api/README.md) |
 | 某项操作应该允许吗？ | [权限矩阵](../specs/zh-CN/platform/permission-matrix.md)及[领域规范](../specs/README.md)。导航可见不等于已获授权。 |
 | 改哪个模块、跑什么检查？ | [开发与验证](zh-CN/development/README.md)。[历史验证记录](../specs/zh-CN/implementation/README.md)只证明当时的范围，不代表今日部署。 |
 
@@ -21,4 +22,4 @@
 - [RC3](releases/0.1.0-rc.3.md) includes a standalone installer. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). [RC2](releases/0.1.0-rc.2.md) and RC1 use their original installers.
 - [Monitoring and host time](operations/monitoring.md) · [Browser session contract](../specs/browser-session.md) · [Minecraft activity](../specs/activity-contract.md)
 - Signing in does not grant membership. Redeem the invitation at `/onboarding`, set your handle at `/me/profile` and return to the receipt. Members must provide a QQ number; visitors need not. The directory never lists QQ numbers. A receipt does not prove current game access.
-- [Development and checks (Chinese)](zh-CN/development/README.md) · [HTTP contracts](../specs/zh-CN/api/README.md)
+- [Development and checks (Chinese)](zh-CN/development/README.md) · [HTTP contracts](../specs/zh-CN/api/README.md) · [Browser OpenAPI with examples](../specs/api/openapi.json) · [All declared routes](../specs/api/controller-routes.json). `v1` identifies the API, not a package version or database migration. The index includes machine and internal routes; their presence does not enable them.

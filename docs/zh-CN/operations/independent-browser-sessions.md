@@ -1,6 +1,6 @@
 # 独立浏览器会话：部署与恢复
 
-[English](../../operations/independent-browser-sessions.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [版本配对](../../releases/0.1.0-rc.1.md) · [RC1 配置迁移](#从-rc1-迁移-sso-配置)
+[English](../../operations/independent-browser-sessions.md) · [RC3 发行说明](../../releases/0.1.0-rc.3.md) · [运行手册](runbook.md) · [会话与权限规则](../../../specs/zh-CN/web-security/independent-browser-session-contract.md) · [RC1 配置迁移](#从-rc1-迁移-sso-配置)
 
 **设置 `laslog.sso.enabled=true` 即启用独立浏览器会话和会话撤销同步。** 不配置 SDK 会话模式。有效登录在身份服务短暂失联时仍可办理普通业务。新登录、近期密码验证，以及要求当前 SSO 资格的治理和游戏操作仍各有前提。
 
@@ -8,22 +8,52 @@
 
 ## 准备 Linux 新站
 
-对于包含 `deploy/website.py` 的发行包，先按可信发布摘要核对 ZIP 和镜像。使用非 root 部署账号，将发行包解压到 `<新根目录>/release`；新根目录须由该账号持有、权限为 `0700`，手动解压时只包含 `release`。使用 LASDeploy 便携向导时由工具负责解压，并保留独立的 `runtime` 供本机命令使用，不要删除。手动配置时按 `release/deploy/configure.toml` 从标准输入提供扁平 JSON 对象，使用原生布尔值和整数而非字符串。只填写文件路径，不填写凭据；省略未启用或未设置的可选字段。
+本节只用于**不用 LASDeploy 的托管容器**。使用 LASDeploy 时直接走[向导](runbook.md#lasdeploy-新装)；主机 JAR 见[独立新装](runbook.md#独立新装)。按[发行说明](../../releases/0.1.0-rc.3.md)核验文件后，以非 root 部署账号把 ZIP 解压到 `<新根目录>/release`。新根目录须由部署账号持有、权限为 `0700`，且此时只含 `release`。准备[数据库和路径](runbook.md#1-核验制品准备数据库和登录登记)。
 
-```sh
-python3 -E -s -B /absolute/new-root/release/deploy/website.py check \
-  --image "$IMAGE_ARCHIVE" --image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256" < "$ANSWERS_JSON"
+按 `release/deploy/configure.toml` 在安装根目录外保存 `0600` 的 JSON 答案文件（下例 `/srv/las-private/inputs/website-answers.json`）。两域名不带协议、端口或路径。只引用私有文件，不把凭据写到答案文件中。示例中替换域名、路径、UUID 和所有者：
+
+```json
+{
+  "issuer": "sso.laslog.test",
+  "domain": "community.laslog.test",
+  "handoff": "/srv/las-private/inputs/laslog-sso.json",
+  "service_file": "/srv/las-private/inputs/pg_service.conf",
+  "psql": "/usr/lib/postgresql/18/bin/psql",
+  "ledger_id": "12345678-1234-4234-8234-123456789abc",
+  "ledger_owner": "laslog_ledger_owner",
+  "storage": "/srv/las-private/works",
+  "web_root": "/srv/las-public/laslog-rc3",
+  "tls_cert": "/srv/las-private/tls/fullchain.pem",
+  "tls_key": "/srv/las-private/tls/privkey.pem"
+}
 ```
 
-镜像归档须使用绝对路径；镜像 ID 带 `sha256:` 前缀，归档 SHA-256 为 64 位小写十六进制。将 `check` 换为 `prepare` 即可生成本机操作入口和配置。两者均不连接 PostgreSQL、不导入镜像、不发布网页、不启动服务。新台账须另行初始化；填写了 `ledger_owner` 时，可执行生成的 `./install-ledger --confirm clean-install`。台账就绪后，从新根目录依次执行 `./prepare-site`、`./load-image`、`./publish-static`、`./start` 和 `./health`。用同一 Python 入口加 `doctor`、`--image-id` 和 `--image-sha256` 核对已部署站点，不传入标准输入或 `--image`。对外开放前，另行检查 Nginx 和 HTTPS 登录流程。
+`ledger_owner` 仅供全新空台账；已安装的台账省略。站点标识 `site` 默认 `las`，用于 Compose 项目名；`idle_days`／`absolute_days` 默认 `14`／`30`，须与交接值一致。`minecraft.enabled` 和依赖它的 `minecraft.activity` 默认 `false`；需要时填原生布尔值，数字用原生整数。仅启用网关时可填 `minecraft.waiting_server`，省略则使用 Limbo（另需配套插件）。
+
+在已核验的下载目录设置绝对路径（若换终端，保留这些变量），然后进入安装根目录：
+
+```bash
+set -euo pipefail
+IMAGE_ARCHIVE="$PWD/laslog-0.1.0-rc.3.tar.gz"
+IMAGE_ID=$(cat laslog-0.1.0-rc.3.image-id)
+IMAGE_SHA256=$(sha256sum "$IMAGE_ARCHIVE" | cut -d' ' -f1)
+ANSWERS_JSON=/srv/las-private/inputs/website-answers.json
+cd /srv/las-private/laslog-rc3
+website=(python3 -E -s -B "$PWD/release/deploy/website.py")
+image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
+"${website[@]}" check --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
+"${website[@]}" prepare --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
+```
+
+`check` 不写配置；`prepare` 生成本机操作入口。两者都不连接数据库、不导入镜像、不发布网页或启动服务。生成后按[托管容器的安装顺序](runbook.md#托管容器)处理台账、配置、备份和启动。启动后在同一终端运行 `"${website[@]}" doctor "${image_args[@]}"`，不传输入文件或 `--image`。再按运行手册核对 HTTPS、登录、退出和撤销。
 
 ## 为现有网站准备升级候选
 
-使用新发行包的 `website.py`，镜像参数不变，将 `check` 换成 `migrate --previous-root /absolute/old-root`。原根目录是包含 `website.json` 和已初始化 `config/` 的私有部署目录，不是其中的 `release/` 子目录。请使用原部署账号。沿用原站点、数据库、台账、作品卷和 Minecraft 设置；省略 `ledger_owner` 和私有文件字段（`handoff`、`service_file`、`tls_key`）。`web_root` 须指定与原公开目录分离、尚不存在且父目录已存在的新路径。
+本节仅适用于有配置描述的托管站点。使用上节同样的 `/release` 布局和镜像参数，在新根目录执行 `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"`（换成实际旧根）。原根目录包含 `website.json` 和已初始化的 `config/`，不是 `release/` 子目录。用原账号；沿用原站点、数据库、台账、作品卷和 Minecraft 设置。此处答案文件只需指定分离且尚不存在的 `web_root`（父目录已存在）；不要填 `ledger_owner`、`handoff`、`service_file` 或 `tls_key`。
 
 迁移会核对原托管配置和作品卷标识，保留现有密钥，只写入新根目录；不会连接数据库、导入镜像、发布网页或控制服务。若校验拒绝原配置，请人工核对部署，不要重建配置或台账。不要对升级候选执行 `prepare-site` 或初始化台账。切换流量或启动访问共享数据的新服务前，请遵循下方部署闸门。
 
-托管配置 v2 将站点参数和密钥保留在 JAR 外。网站从当前发行包加载登录、对账和重试参数；仅启用网关的站点加载 Minecraft 时限和并发参数。加载参数本身不会开启功能。不要手改生成的文件。**有配置描述**的 v1 站点可以迁移；原有固定参数须与交付值一致，有差异先核对，不能直接丢弃。没有配置描述的版本（包括 0.1.0-rc.2）仍须使用原安装工具。
+托管配置 v2 将站点参数和密钥保留在 JAR 外，从当前发行包加载登录、对账、重试参数和（仅网关启用时）Minecraft 参数。这不会自行开启功能。不要手改生成文件。有配置描述的 v1 站点可以迁移，但原固定参数须匹配交付值；有差异先核对。已发布 RC1、RC2 没有配置描述，按[运行手册手动升级](runbook.md#升级已有站点)。
 
 切换后核对健康容器的镜像、账号、实际配置挂载和作品卷，再检查公网 HTTPS 入口和登录。若由 LASDeploy 准备升级，检查通过后执行 `lasdeploy confirm-update laslog --output /绝对路径/升级目录 --confirm switched`。这仅更新本机版本登记，不操作服务。保留候选原位置，它现在是安装目录。
 
@@ -31,13 +61,23 @@ python3 -E -s -B /absolute/new-root/release/deploy/website.py check \
 
 ### 1. 核对制品和数据库
 
-- 核对部署制品自身的摘要。[RC1 发布清单](../../releases/0.1.0-rc.1.md)记录的配套基线为：OP 和固定 SDK `0.1.0-rc.3`，OP 库 V20，业务库 V88。先核对目标库的 Flyway 历史并停止旧写入者。若 V79/V80 是早期统计实验而非人员目录和邀请权益，停止升级并保留现场，不得修订校验和或执行 `repair`。不要将 OP 或参考 BFF 的迁移用于 LASLOG。
+- 核对本批制品摘要和[RC3 发行说明](../../releases/0.1.0-rc.3.md)。LAS SSO 与包内 SDK 均配对 `0.1.0-rc.3`；身份服务库为 V20，LASLOG 业务库为 V88。升级时先停写并按[只读升级预检](recovery.md#只读升级预检)核对目标库；不要使用身份服务或参考 BFF 的迁移。
 - 只有从尚不支持独立浏览器会话的版本升级时，LASLOG V82 才初始化撤销同步进度。不可使用旧影子消费者的 ACK，也不可转换旧 Cookie。已有撤销同步须保留已提交进度。
-- 同批切换前端和后端。旧客户端若仍在兑换时提交 `qq`（即使为 `null`），严格后端会拒绝请求。开放前按[恢复手册](recovery.md#人员资料与邀请权益)核对独立抑制重放、两种头像规格及对账任务。
+- 同批切换前端和后端。旧客户端若仍在兑换时提交 `qq`（即使为 `null`），严格后端会拒绝请求。开放前按[恢复手册](recovery.md#人员资料与邀请权益)核对独立台账重放、人员功能及对账任务；该节也说明 RC3 生成配置的头像任务限制及手动路径。
 
 ### 2. 配置身份来源和会话撤销同步
 
-登记精确的 TLS 回调、退出后地址和要求会话标识的后通道退出（BCL）地址。参考 [SSO 外部配置样例](../../../back-end/laslog-server/config/bff.yml.example)，启用 `laslog.sso.enabled`、`laslog.sso.security-state.enabled`、`laslog.sso.backchannel.enabled` 和 `laslog.sso.revocation.enabled`。保留授权码 HTTP 超时 `laslog.sso.http-timeout`、BCL 防重放回执保留期限（至少 3 分钟）及已知令牌撤销作业配置。LASLOG 不保管供持续使用的访问／刷新令牌，也不发起刷新。
+请 **LAS SSO `0.1.0-rc.3` 的管理员**在身份服务上登记三套专用身份，独立审批准入并读回实际记录。网站域名以下以 `community.example.org` 为例：
+
+| 登记 | 应核对什么 |
+| --- | --- |
+| 网站登录（第一方机密 Web 客户端，`client_secret_basic`，`openid,profile`） | 登录回调 `https://community.example.org/login/oauth2/code/las-sso`；退出后回调 `https://community.example.org/logged-out`；要求会话标识的退出通知 `https://community.example.org/internal/oidc/backchannel-logout`。 |
+| 资格查询 `service-access` | 专用查询身份、批准的 HTTPS 根地址、同一发行方。登录成功不代表社区资格有效。 |
+| 会话撤销同步 | 专用机器身份与已核验的当前 `security-epoch`，登记受众是上方登录客户端 ID。不能复用任何其他口令。 |
+
+使用 LASDeploy 时，请身份服务管理员选择「应用登记与接入文件」（分组菜单为「应用接入」），再选「用已安装的助手导出 LASLOG 私有交接」。按 [LASDeploy RC1 手册](https://github.com/LazyAlienServer/LASDeploy/blob/lasdeploy-v0.1.0-rc.1/README.md#a--身份服务)用实际登记结果生成 `laslog-sso.json`，以私有 `0600` 文件交给网站运维。不传签名私钥，不用计划文件或通用 OIDC 配置代替；独立安装可使用同样的交接或手动配置。先确认下节的会话期限与保留期相符。
+
+手动配置见 [SSO 外部配置样例](../../../back-end/laslog-server/config/bff.yml.example)；须启用 `laslog.sso.enabled`、`laslog.sso.security-state.enabled`、`laslog.sso.backchannel.enabled` 和 `laslog.sso.revocation.enabled`。设置授权码请求超时；退出通知回执至少留 3 分钟，还必须配置已知令牌撤销作业。LASLOG 不持有供持续使用的访问／刷新令牌，也不发起刷新。
 
 会话撤销同步随浏览器登录启用，自动使用 `laslog.sso.issuer` 作为发行方、`laslog.sso.client-id` 作为已登记受众。在 `laslog.sso.revocation-sync` 下填写登记方提供的专用 `client-id`、`client-secret` 和经核验的 `security-epoch`。不复用浏览器 OAuth 或 `service-access` 凭据，不猜代次。缺少或不匹配的必需配置会使应用拒绝启动。开放入口前，核实签名、JWKS 信任、宿主机 UTC、告警、独立恢复输入，以及撤销同步和非活跃账号对账的覆盖、积压和容量。
 
@@ -94,7 +134,7 @@ python3 -E -s -B /absolute/new-root/release/deploy/website.py check \
 2. **取得独立见证。** 核实精确发行方和受众、新旧代次、当前签名密钥、可信新 HEAD 下界及尾部、备份身份和新鲜度、对齐后的可信终态名单及独立删除抑制台账。拒绝退役密钥。两个回档系统吻合或 HEAD 为空都不能证明新鲜。
 3. **保存审批证据。** 在仓库外保留审批记录、备份、新公钥 DER SubjectPublicKeyInfo、排序后的规范小写终态 UUID 名单及其 SHA-256。名单每行以 ASCII LF 结束，只有经过核实的空名单才使用空字节序列。
 4. **核对旧状态。** V85 已应用且旧范围已封闭后，从隔离库读取原撤销同步和 `service-access` 资格屏障的代次、全部进度及抑制检查点，逐项比对独立评审结果。SQL 的 `legacy_*` 参数指资格屏障的历史命名，与浏览器登录模式无关。已有资格屏障代次必须仍匹配原撤销同步的代次；仅未使用的占位可传空值。不要先把资格对账到新代次。
-5. **执行。** 在仓库根目录按[离线命令及确切参数](../../operations/independent-browser-sessions.md#offline-rotation-command)运行[换代 SQL](../../../tools/recovery/rotate-formal-epoch.sql)。通过安全的 PostgreSQL service profile 提供维护凭据，不能写入命令行。失败整笔回滚；结果未知先看当前状态与不可变退役审计，禁止盲重试。
+5. **执行。** 在发行 ZIP 解压根目录使用[包内离线换代命令](recovery.md#解压包内的恢复入口)（源码维护另见[确切 SQL 参数](../../operations/independent-browser-sessions.md#offline-rotation-command)）。通过受保护的 PostgreSQL 服务配置提供维护凭据，不写入命令行。失败整笔回滚；结果未知先看当前状态与退役审计，禁止盲重试。
 6. **追赶。** 提交会退役旧代次，结束该发行方的旧登录与证明，不清除删除、不复制旧游标。保持隔离，用已核验的新代次和密钥启动。新范围从零开始，验证连续页面，或验证新代次快照和连续后缀。确认安全效果已提交、当前 HEAD 已正向 ACK，或已验证一致的零 HEAD。见证只提供下界，不能跳过追赶。
 7. **重开。** 独立核对删除抑制、业务资格、`service-access` 资格对账、游戏安全和旧登录拒绝。不得手改屏障标志，也不得单独回滚 OP 或 RP 数据库去撤销已经提交的安全效果或换代。
 

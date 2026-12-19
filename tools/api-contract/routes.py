@@ -1,4 +1,4 @@
-"""Index declared V71 routes, not runtime activation, security decisions or DTO schemas."""
+"""Index declared v1 routes, not runtime activation, security decisions or DTO schemas."""
 
 import argparse
 from collections import Counter
@@ -17,7 +17,7 @@ SOURCE_ROOTS = (
     ('laslog-application/src/main', APPLICATION / 'src/main/java'),
     ('laslog-application/src/browser', APPLICATION / 'src/browser/java'),
 )
-INDEX = ROOT / 'specs/api/controller-routes-v71.json'
+INDEX = ROOT / 'specs/api/controller-routes.json'
 MAPPINGS = {'RequestMapping': None, **{
     verb.title() + 'Mapping': verb for verb in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH')
 }}
@@ -138,7 +138,7 @@ def scan(text):
                     path = '/' + '/'.join(segment.strip('/') for segment in (first, second) if segment.strip('/'))
                     # Spring RequestMappingInfo combines method conditions by union.
                     for verb in sorted(set(prefix[1] + direct[1])) or ['ANY']:
-                        yield verb, path, text.count('\n', 0, token.start()) + 1, prefix[2], direct[2]
+                        yield verb, path, prefix[2], direct[2]
             else:
                 raise ValueError(f'Unsupported mapping depth {depth}')
         elif token[0] in ('class', 'interface', 'record', 'enum') and depth == 0:
@@ -192,7 +192,7 @@ def generate():
                 continue
             source = path.relative_to(ROOT).as_posix()
             try:
-                for method, route, line, class_conditions, conditions in scan(text):
+                for method, route, class_conditions, conditions in scan(text):
                     # GatewaySecurityConfiguration owns this namespace even for controllers in the browser source set.
                     if route.startswith('/api/v1/gateway/'):
                         channel = 'machine'
@@ -203,7 +203,7 @@ def generate():
                     wire = transport(method, route)
                     entry = dict(method=method, path=route, channel=channel, transport=wire,
                                  typedEligible=channel == 'browser' and wire == 'json' and method != 'ANY',
-                                 source=source, line=line)
+                                 source=source)
                     if class_conditions:
                         entry['classConditions'] = class_conditions
                     if conditions:
@@ -218,7 +218,7 @@ def generate():
     if any(count > 1 for count in keys.values()):
         raise ValueError(f'Duplicate route keys: {[key for key, count in keys.items() if count > 1]}')
     key = lambda row: (row['path'], row['method'])
-    return dict(version='V71', scope='Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
+    return dict(version='v1', scope='Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.',
                 counts=dict(annotated=len(routes), protocol=len(protocol), total=len(routes) + len(protocol),
                             byChannel=dict(sorted(Counter(row['channel'] for row in routes + protocol).items())),
                             typedEligible=sum(row['typedEligible'] for row in routes + protocol)),
@@ -228,7 +228,7 @@ def generate():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--write', action='store_true', help='Regenerate the V71 source index')
+    mode.add_argument('--write', action='store_true', help='Regenerate the declared route index')
     mode.add_argument('--check', action='store_true', help='Compare checked-in bytes with the source index')
     options = parser.parse_args()
     try:
