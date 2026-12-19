@@ -1,6 +1,6 @@
 # V1 公共 API 指南
 
-[浏览器接入指南](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi-v71.json) · [完整路由索引](../../api/controller-routes-v71.json)
+[浏览器接入指南](../../../docs/zh-CN/integration/browser-api.md) · [OpenAPI 3.1](../../api/openapi.json) · [完整路由索引](../../api/controller-routes.json)
 
 浏览器接口声明的传输结构见 OpenAPI，其他传输见路由索引。实际行为、当前权限及运行门槛以实现和所属领域契约为准；索引列出接口不等于授予权限或保证部署可用。
 

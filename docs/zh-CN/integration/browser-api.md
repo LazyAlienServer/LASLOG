@@ -1,51 +1,139 @@
 # 将浏览器客户端接入 LASLOG
 
-[后端运行手册](../operations/runbook.md) · [独立浏览器会话的部署与恢复](../operations/independent-browser-sessions.md)
-
-**适用人员：** Nuxt SPA 或经批准的第一方客户端维护者。**开始前：** 使用同一构建的网页和后端，并在获准的隔离 HTTPS 来源上配置 BFF。当前 [RC2 本地候选](../../releases/0.1.0-rc.2.md)由后端的 `laslog.sso.enabled` 启用登录与会话撤销同步，`laslog.sso.public-origin` 指定浏览器入口；前端不配置 SSO 机器凭据或会话期限。已发布的 RC1 使用[自己的配置与安装说明](../../releases/0.1.0-rc.1.md)。前端调用模块、源码路由或匿名请求成功，均不代表页面已经交付，也不代表已登录用户有权操作。
+适用于本站网页，不是给外部网站申请登录的 OIDC 接口。用匹配的网页和后端，在[已配置登录的 HTTPS 站点](../operations/independent-browser-sessions.md)同源调用。先看下面的请求顺序；完整字段及可校验的示例在 [OpenAPI](../../../specs/api/openapi.json)，按路径或 `operationId` 查找。安装和升级按[对应发行版](../../README.md)操作。
 
 ## 接入浏览器
 
-1. 使用同源凭据。保留浏览器导航和表单 POST 的声明路径，OIDC 回调不能交给 SPA 兜底。BFF 只提供 [独立浏览器会话](../../../specs/zh-CN/web-security/independent-browser-session-contract.md)；仅限当前主机的安全 Cookie 不是服务 Bearer。客户端不得读取、保存或刷新 OAuth 凭据。
-2. 读取 `GET /api/auth/session`。匿名也可返回 200，须看响应体。每次不安全浏览器 JSON 请求同时携带当前 Cookie 和 `GET /api/auth/csrf` 返回的掩码证明，按其 `headerName`（当前 `X-CSRF-TOKEN`）传递；`_csrf` 用于表单。确切 Origin 由浏览器发送，不能伪造；登录轮换后丢弃旧证明。
-3. 按确切方法读取响应：常规业务 JSON 成功为 `{requestId,data}`；强 ETag 响应包装省略响应体中的 `requestId`；部分响应（网关详情、三个身份引导响应）无包装。用 `X-Request-Id` 关联。联系信息、完整来源地址、会话凭据、验证链接片段及秘密不可进入日志、URL 或客户端存储。
-4. 对带版本写操作，先查看确切资源。原样传递不透明游标、原筛选与同页大小、十进制字符串版本；如要求强 ETag，则发送确切标签。缺前置条件为 428，陈旧标签 412，单纯请求体版本冲突可能为 409。近期密码是同一次发起的 LASLOG 登录内真实 SSO 密码证明，距认证时刻最多 15 分钟，不授业务权限。本人连接结束无额外密码要求，平台／服管断开、关系解绑和网关凭据操作按各自门槛。
-5. 确认并只提交一次。结果未知时，只能按所属操作查询有权读取的确切结果，或依据声明，用原幂等键调用 `/by-key`。CSRF、鉴权、版本、密码失败后不自动重放。新键不是重试；一次性秘密不会重放。游戏处置见[连接状态指南](../gateway/manage-game-connections.md)：HTTP 200 也可能仍待执行。
-6. `POST /api/v1/invitations/redeem` 只接收 `token`、`confirmed` 和适用的 `serverConsents`，拒绝 `qq`（含 `null`）。`403 PROFILE_INITIALIZATION_REQUIRED` 表示去本人资料补齐缺项，不是注销。提交 `PUT /api/v1/me/profile/initialization` 后，用 `GET /api/v1/me/invitation-redemptions/{id}` 查实际结果；`PENDING` 不是已授予，读回执不触发重试。见[入站邀请](../../../specs/zh-CN/platform/entry-invitation-contract.md)。
-7. [Minecraft 活动接口](../../../specs/zh-CN/minecraft-gateway/activity-contract.md)要求当前入站及资料初始化。访客没有全服统计或榜单。部分覆盖、无观测与未配置分别展示；不要把 401、403、404 或 503 映射为零人或零时长。榜单姓名可空；不从内部 ID 拼姓名，不用游标跨登录或筛选重读。
+### 1. 判断登录状态
 
-**成功：** 已配置的同源入口返回预期结构，调用者只能查看当前有权访问的对象。**失败时：** 按 HTTP 状态与公开 `error.code` 分支；区分 401 登录、403 权限或来源／证明、412 重读对象、503 依赖。不要解析错误文案、绕过 404 披露边界或放宽权限以通过测试。
+`GET /api/auth/session` 即便返回 200 也可能尚未登录：
+
+```json GET /api/auth/session 200 anonymous
+{"authenticated":false,"user":null}
+```
+
+此时让浏览器导航至 `/api/auth/login?returnTo=%2Fworkspace`。回到本站后重新读会话：
+
+```json GET /api/auth/session 200 signedIn
+{"authenticated":true,"user":{"sub":"019b2465-1600-7000-8000-000000000001","username":"river","businessPermissions":{}}}
+```
+
+登录不代表已入站。不要从用户名、空权限对象或 SSO 身份推导本站权限。Cookie 由浏览器携带，网页不保管 OAuth 令牌或客户端密钥。
+
+### 2. 发送受保护的 JSON 请求
+
+下面的函数只检查邀请，不兑换。`token` 由用户提供，勿放入 URL、日志或持久存储。先在当前会话取证明；登录轮换、证明获取失败或请求被拒时，不自动重发。
+
+```js
+async function inspectInvitation(token) {
+  const proof = await fetch('/api/auth/csrf', { cache: 'no-store' })
+  if (!proof.ok) throw new Error(`CSRF: ${proof.status}`)
+  const csrf = await proof.json()
+  return fetch('/api/v1/invitations/inspect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
+    body: JSON.stringify({ token }),
+  })
+}
+```
+
+`fetch` 默认携带同源 Cookie，`Origin` 由浏览器发送。`headerName` 当前为 `X-CSRF-TOKEN`，表单使用 `parameterName`（`_csrf`）。以下写请求也要这份保护，示例只列新增要求。
+
+### 3. 检查、兑换和查回执
+
+1. 检查上例的状态和响应。成功时展示 `data.kind`、有效状态、服务器及规则，记下 `data.invitationId`。不同意就停在这里。
+2. 用户明确确认后才 `POST /api/v1/invitations/redeem`。无附加服务器时发送 `{token, confirmed: true}`；有附加项时按检查结果逐个提供 `serverConsents`，包括 `serverId`、`rulesId`、`rulesVersion`、`serverRevision`。正文不传 `qq`，包括 `null`。
+3. 需要初始化时，先读 `GET /api/v1/me/profile`，按[入站指引](../getting-started/join-laslog.md)补齐资料，带该资料的 `If-Match` 提交 `PUT /api/v1/me/profile/initialization`。用邀请 ID 而非秘密查询 `GET /api/v1/me/invitation-redemptions/{id}`。`data.state` 表示附加权益：`NONE` 无附加项，`PENDING` 尚未生效，`APPLIED` 已应用，`CLOSED` 已关闭。查询不会再次兑换，也不证明当前能进服。
+
+### 4. 修改资料且不覆盖别人刚保存的内容
+
+读取 `GET /api/v1/me/profile`，保留响应头 **ETag 原值**。假设收到 `ETag: "v3"`，用户确认编辑后发送：
+
+```http
+PUT /api/v1/me/profile HTTP/1.1
+Content-Type: application/json
+If-Match: "v3"
+X-CSRF-TOKEN: <本次证明>
+
+{"displayName":"River","bio":"Building the west bridge.","confirmed":true}
+```
+
+成功后使用新的 `data` 和 ETag。`412 VERSION_CONFLICT` 表示检查后资料已变化：保留草稿，重读、比较并请用户重新确认。`428` 表示漏了条件。不能自己拼标签、用 `*` 或把响应体版本当标签。
+
+### 5. 查服务器和分页
+
+`GET /api/v1/servers/available` 返回参与者可见的 `data.items`（含 `serverId`、`name`、`revision`）和 `qualificationOwnerAvailable`。管理列表是 `GET /api/v1/servers`。这两个列表都不接受分页参数。
+
+有管理权限时，服务器连接列表才使用下面的分页方式：
+
+```http
+GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
+```
+
+将 `{server}` 换成实际 UUID。若 `data.nextCursor` 非空，下一页仍用同一登录、同一服务器及 `limit=1`，追加 `&cursor=` 和经 URL 编码的原游标；为 `null` 时结束。切换筛选、身份或页大小要从第一页重新查。版本号作为字符串保留。
+
+### 6. 提交白名单申请
+
+1. `GET /api/v1/servers/{id}/preview` 读取规则和服务器 ETag。查 `GET /api/v1/servers/{id}/rule-acceptance`；未接受当前规则时，展示原文，经确认后向同一路径 POST `rulesId`、`rulesVersion` 和 `confirmed: true`，并带服务器 `If-Match`。
+2. `GET /api/v1/servers/{server}/applications/me` 检查受理状态、已有申请和冷却期限。确认仍是检查过的服务器与规则后，提交 `POST /api/v1/servers/{server}/applications`，携带服务器 `If-Match` 及为这次申请新生成的 `Idempotency-Key`，正文示例：
+
+```json POST /api/v1/servers/{server}/applications request
+{"statement":"I would like to build the west bridge.","rulesId":"019b2465-1600-7000-8000-000000000005","rulesVersion":"2","confirmed":true}
+```
+
+3. `data.applicationId` 是申请编号，不是获批凭证。重新读取本人申请，按编号找 `items[].state`；`SUBMITTED` 是待审。规则已变则重新展示和确认。已有资格延期走[续期](../servers/player-access.md)，不重复提交首次申请。
+
+### 7. 建立项目并邀请成员
+
+具备资格的正式成员用 `POST /api/v1/projects`，带新的 `Idempotency-Key` 和以下正文。成功回执里的 `data.projectId` 是后续路径中的 `{project}`。
+
+```json POST /api/v1/projects request
+{"name":"West Bridge","summary":null,"confirmed":true}
+```
+
+有成员管理权限时，先查 `GET /api/v1/projects/{project}/member-targets` 选定本站 `principalId`，再读 `GET /api/v1/projects/{project}/governance` 的 `ETag`、`data.managementVersion` 和 `data.ownerSetVersion`。确认后 `POST /api/v1/projects/{project}/member-invitations`，用该 ETag 作 `If-Match`，为邀请另建一个 `Idempotency-Key`：
+
+```json POST /api/v1/projects/{project}/member-invitations request
+{"expectedManagementVersion":"1","expectedOwnerSetVersion":"1","principalId":"019b2465-1600-7000-8000-000000000009","confirmed":true}
+```
+
+`INVITATION_ISSUED` 只表示邀请已发出，`INTENT_RECORDED` 也不代表通知已送达。要确认入组，查询当前成员。详见[项目管理](../collaboration/manage-projects.md)。
+
+## 判断错误和未知结果
+
+普通成功响应为 `{requestId,data}`；使用强 ETag 的版本化响应不在正文放 `requestId`。会话等引导接口、部分详情不包装。按每个操作声明处理，用 `X-Request-Id` 关联排查，不记录 Cookie、确认链接、邀请或个人联系方式。
+
+| 遇到什么 | 如何处理 |
+| --- | --- |
+| 401 / 403 | 检查登录、来源、CSRF 和操作权限。`PROFILE_INITIALIZATION_REQUIRED` 去补资料，不是注销。要求[近期密码](../../../specs/zh-CN/web-security/password-evidence-contract.md)时，仅接受同一次发起登录内、认证起 15 分钟内的 SSO 密码证据。 |
+| 404 / 409 | 不猜测隐藏对象是否存在。按 `error.code` 区分状态、正文版本或幂等冲突，不解析 `message`。 |
+| 超时 / 503 | 先查确切对象、回执或声明的 `/by-key`。仅在接口允许且仍在重放窗口内才用原键和原输入核对同一操作。新键是新操作；一次性秘密不会重新交付。 |
+| 200 / 202 | 仍须读取业务结果。游戏命令可能尚待执行，见[连接管理](../gateway/manage-game-connections.md)。[活动统计](../../../specs/zh-CN/minecraft-gateway/activity-contract.md)中无观测、部分覆盖、未配置或读取失败都不等于零人。 |
 
 ## 目录、详情和选人
 
-`GET /api/v1/people` 按 `@handle` 或昵称搜索。`GET /api/v1/profiles/{selector}` 接受本地 UUID 或当前 `@handle`，社区头像路径只接受 UUID。两类读取均限合资格且已初始化的正式成员。只有单人详情可以返回正常、已初始化成员的 QQ；不要从列表推断它是否存在。
+先核对[运行手册](../operations/runbook.md)中的头像回填条件。RC3 托管配置未开启该任务时，社区目录、他人资料与部分头像不可读；不能把依赖未就绪解释为“没有成员”。
 
-治理查询使用 `GET /api/v1/admin/people`。业务选人使用该操作自己的候选接口，分页沿用原搜索条件。选中后按接口提交 `principalId`，不再按可变名称解析。访客仅通过已有读权的业务取得摘要，以及同一资源下经授权的缩略图。见[人员领域契约](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
+已初始化且合资格的正式成员可用 `GET /api/v1/people` 按 `@handle` 或昵称搜索，`GET /api/v1/profiles/{selector}` 以本站 UUID 或当前 `@handle` 查看详情。只有获准的单人详情才可能返回 QQ。社区头像路径用 UUID。治理查询走 `/api/v1/admin/people`，业务选人用各自候选接口。访客只在已获准的资源内读取摘要与缩略图。见[人员规范](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
 
 ## 处理非 JSON 操作
 
-| 类别 | 接入方式 |
-| --- | --- |
-| 七条身份路由（登录、OAuth 跳转／回调、登出后、本站／全局退出、近期密码） | 按声明使用浏览器导航或表单，不按普通 JSON fetch 处理。 |
-| 十三条附件路由 | 上传原始 `application/octet-stream`，不走 multipart/base64 JSON；仅有权客户端可下载。见[作品](../collaboration/publish-works.md)、[公告](../collaboration/publish-announcements.md)、[投票](../collaboration/run-polls.md)。只在路由索引中。 |
-| 私有资料 PNG | 本人和社区头像／缩略图，以及作品和具名投票的作用域缩略图，均在 OpenAPI 标记二进制传输；上传用原始字节及本人资料强 ETag。见[个人资料任务](../account/profile-and-notifications.md)。 |
-| 审计 CSV | 使用明确授权的导出操作，错误可为 JSON。不要缓存或当调查导出。 |
-| 机器 API 与内部入口 | 网关机器路由使用独立凭据；执行命令为 HTTP 长轮询，活动上报为独立 HTTP 心跳，不使用 SSE 或 WebSocket。签名登出和两个健康探针属于内部／探针传输。见[网关接入](gateway-api.md)和[运行手册](../operations/runbook.md)。 |
+- 登录、回调、近期密码和退出按 [BFF 协议](../../../specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf)使用导航或表单。代理先交给后端，不能由 SPA 兜底。
+- [作品](../collaboration/publish-works.md)、[公告](../collaboration/publish-announcements.md)、[投票](../collaboration/run-polls.md)的附件用原始 `application/octet-stream`，不是 multipart 或 base64 JSON。审计 CSV 只走授权导出；错误可能为 JSON。
+- 私有头像和缩略图读取返回 PNG。上传静态 JPEG 或 PNG 原始字节时用 `application/octet-stream`，带本人资料 ETag、准确字节数 `size` 和 `confirmed=true`。见[个人资料](../account/profile-and-notifications.md)。[网关](gateway-api.md)不使用浏览器凭据。
 
 ## 校验与生成 TypeScript 声明
 
-在隔离检出的仓库根运行，要求 Node 22.12+、npm 10+ 与 Python：
+在检出目录根运行，需 Python 3.12、Node 22.12+ 和 npm 10+。输出路径必须尚不存在。
 
-~~~sh
+```sh
 npm --prefix tools/api-contract ci --ignore-scripts --no-audit --no-fund
 npm --prefix tools/api-contract run check
-npm --prefix tools/api-contract run types -- /path/to/new/laslog-v71.d.ts
-~~~
+npm --prefix tools/api-contract run types -- laslog.d.ts
+```
 
-最终目标文件须尚不存在。检查覆盖源码路由索引、OpenAPI 3.1 有效性、应覆盖操作和类型生成，不验证运行时数据、授权或部署。[API 工作流](../../../.github/workflows/api-contract.yml)在相关源码与契约变化时运行；仓库不附生成声明或 Swagger UI。
+变更生产路由或移动控制器时，先运行 `python tools/api-contract/routes.py --write`，再同步 [OpenAPI](../../../specs/api/openapi.json) 并执行检查。只改变行号无需重写。[CI](../../../.github/workflows/api-contract.yml) 校验路由覆盖、归属、OpenAPI、请求与响应示例、类型生成和前端消费，不验证运行时授权。生成的声明不随仓库提交。
 
 ## 相关契约
 
-- [HTTP 契约](../../../specs/zh-CN/api/README.md)、[OpenAPI](../../../specs/api/openapi-v71.json)、[完整路由索引](../../../specs/api/controller-routes-v71.json)
-- [通用 API 约定](../../../specs/zh-CN/api/common-api-contract.md)
-- [BFF 路由与 CSRF](../../../specs/zh-CN/web-security/bff-runtime-contract.md#3-路由与-csrf)、[近期密码](../../../specs/zh-CN/web-security/password-evidence-contract.md)、[资料隐私](../../../specs/zh-CN/platform/profile-contract.md)、[审计](../../../specs/zh-CN/platform/retention-audit-export-contract.md)
+[接口分类](../../../specs/zh-CN/api/README.md) · [完整路由索引](../../../specs/api/controller-routes.json) · [响应与并发](../../../specs/zh-CN/api/common-api-contract.md) · [资料隐私](../../../specs/zh-CN/platform/profile-contract.md) · [审计](../../../specs/zh-CN/platform/retention-audit-export-contract.md)
