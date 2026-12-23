@@ -49,6 +49,53 @@ test('notification dependency failure never becomes a successful empty inbox', a
   await expect(page.getByText('通知尚未确认。')).toBeVisible()
   await expect(page.getByText('当前没有已投递的通知。')).toHaveCount(0)
 })
+test('delivery administration distinguishes job failure, backlog and revoked access without requesting a personal inbox', async ({ page }, testInfo) => {
+  await identity(page, true)
+  await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: {
+    entry: { relationship: 'MEMBER', principalId: id, administrator: true, revision: '0', initialization: { state: 'READY', missing: [] } },
+    sections: { MANAGEMENT: { status: 'DATA', items: [{ id, title: 'PLATFORM' }] } },
+  } } }))
+  let calls = 0
+  let inboxReads = 0
+  await page.route('**/api/v1/me/notifications?*', route => { inboxReads++; return route.abort() })
+  const now = '2026-12-23T03:00:00Z'
+  await page.route('**/api/v1/admin/notifications/diagnostics', route => {
+    calls++
+    const failed = { source: 'ANNOUNCEMENT', pending: '2', attempts: '4', delayed: '1', failureCode: 'INBOX_CONFLICT', oldestAt: now, lastFailureAt: now, nextRetryAt: '2026-12-23T03:00:30Z', recipient: 'not-public' }
+    const ready = { source: 'SERVER', pending: '9007199254740993', attempts: '0', delayed: '0', failureCode: null, oldestAt: now, lastFailureAt: null, nextRetryAt: null }
+    if (calls === 1) return route.fulfill({ json: { data: { observedAt: now, lastRun: { finishedAt: now, delivered: 1, failed: 1, outcome: 'RETRY_PENDING' }, groups: [failed, ready] } } })
+    if (calls === 2) return route.fulfill({ json: { data: { observedAt: now, lastRun: { finishedAt: now, delivered: 0, failed: 0, outcome: 'UNAVAILABLE' }, groups: [] } } })
+    return route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } })
+  })
+  await page.goto('/admin/operations')
+  await page.getByRole('link', { name: '查看投递诊断' }).click()
+  await expect(page.getByText('已有信箱记录冲突')).toBeVisible()
+  await expect(page.getByText('9007199254740995', { exact: true })).toBeVisible()
+  await expect(page.getByText('not-public')).toHaveCount(0)
+  await expect(page.getByText(/延迟 1 条/)).toBeVisible()
+  await expect(page.getByRole('complementary', { name: '管理空间导航' }).getByRole('link', { name: '消息投递' })).toHaveAttribute('href', '/admin/delivery')
+  await page.screenshot({ path: testInfo.outputPath('delivery.png'), fullPage: true })
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  const refresh = page.getByRole('button', { name: '刷新投递状态' })
+  await refresh.click()
+  await expect(page.getByText('当前没有待投递消息。')).toBeVisible()
+  await expect(page.getByText('本轮投递不可用')).toBeVisible()
+  await expect(page.getByText('已有信箱记录冲突')).toHaveCount(0)
+  await refresh.click()
+  await expect(page.getByRole('alert')).toContainText('无法确认投递状态')
+  await expect(page.getByText('当前没有待投递消息。')).toHaveCount(0)
+  expect(inboxReads).toBe(0)
+})
+
+test('non-administrators cannot request diagnostic data from the page', async ({ page }) => {
+  await identity(page)
+  const requested: string[] = []
+  page.on('request', req => { if (req.url().includes('/admin/notifications/')) requested.push(req.url()) })
+  await page.goto('/admin/delivery')
+  await expect(page.getByRole('heading', { name: '此页面需要平台管理员权限' })).toBeVisible()
+  expect(requested).toEqual([])
+})
 test('administrator backlog is aggregate and stays usable on small screen with large text', async ({ page }) => {
   await identity(page, true)
   await page.route('**/api/v1/admin/notifications/status', route => route.fulfill({ json: { data: { pending: '2', delivered: '9007199254740993', oldestPendingAt: '2026-10-12T00:00:00Z' } } }))

@@ -102,6 +102,16 @@ public final class NotificationController {
                 .body(ApiResponse.versioned(value));
     }
 
+    @GetMapping("/api/v1/admin/notifications/diagnostics")
+    public ResponseEntity<ApiResponse<PlatformNotificationService.DeliveryDiagnostics>> diagnostics(
+            HttpServletRequest request, Authentication auth) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(
+                        ApiResponse.of(
+                                request, service.diagnostics(browserSession.actor(request, auth))));
+    }
+
     @GetMapping("/api/v1/admin/notifications/status")
     public ResponseEntity<ApiResponse<PlatformNotificationService.DeliveryStatus>> status(
             HttpServletRequest request, Authentication auth) {

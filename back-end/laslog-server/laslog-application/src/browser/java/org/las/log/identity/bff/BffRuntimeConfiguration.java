@@ -1095,7 +1095,9 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(HttpMethod.POST, "/api/v1/admin/members/*/contact")
                                 .authenticated()
                                 .requestMatchers(
-                                        HttpMethod.GET, "/api/v1/admin/notifications/status")
+                                        HttpMethod.GET,
+                                        "/api/v1/admin/notifications/status",
+                                        "/api/v1/admin/notifications/diagnostics")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.POST,

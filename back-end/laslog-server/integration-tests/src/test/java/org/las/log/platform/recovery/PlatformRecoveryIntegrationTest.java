@@ -1773,6 +1773,148 @@ class PlatformRecoveryIntegrationTest {
         return businessProfile(actor, true);
     }
 
+    private UUID enqueueNotice(EntryActor admin, String kind) {
+        var event = UUID.randomUUID();
+        entry.audit(
+                new EntryMapper.Audit(
+                        event,
+                        admin.issuer(),
+                        admin.subject(),
+                        "FIXTURE",
+                        null,
+                        "SUCCEEDED",
+                        "FIXTURE",
+                        null,
+                        null,
+                        "fixture",
+                        clock.instant(),
+                        clock.instant().plusSeconds(3600)));
+        entry.notify(
+                event,
+                entry.findPrincipal(admin.issuer(), admin.subject()).id(),
+                kind,
+                clock.instant());
+        return event;
+    }
+
+    @Test
+    void suspectNoticeIsIsolatedThenDelayedWithoutLosingHealthyPeersOrChangingRetention() {
+        var admin = actor(true);
+        bootstrap(admin);
+        var broken = enqueueNotice(admin, "WORK_REJECTED");
+        var healthy = enqueueNotice(admin, "PROJECT_CREATED");
+        jdbc.sql(
+                        "ALTER TABLE laslog.platform_notifications ADD CONSTRAINT reject_work_notice CHECK(kind<>'WORK_REJECTED')")
+                .update();
+        try {
+            assertThat(notifications.deliverBatch(100)).isEqualTo(2);
+            assertThat(notifications.list(admin))
+                    .extracting(n -> n.eventId())
+                    .contains(healthy)
+                    .doesNotContain(broken);
+            var run = notifications.diagnostics(admin).lastRun();
+            assertThat(run.delivered()).isEqualTo(2);
+            assertThat(run.failed()).isOne();
+            assertThat(run.outcome()).isEqualTo("RETRY_PENDING");
+            assertThatThrownBy(() -> notifications.deliverBatch(10))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(notifications.diagnostics(admin).groups())
+                    .singleElement()
+                    .satisfies(
+                            group -> {
+                                assertThat(group.source()).isEqualTo("WORK");
+                                assertThat(group.failureCode()).isEqualTo("DATA_CONSTRAINT");
+                                assertThat(group.pending()).isEqualTo("1");
+                                assertThat(group.delayed()).isEqualTo("1");
+                                assertThat(group.attempts()).isEqualTo("2");
+                                assertThat(group.nextRetryAt())
+                                        .isEqualTo(clock.instant().plusSeconds(30));
+                            });
+        } finally {
+            jdbc.sql("ALTER TABLE laslog.platform_notifications DROP CONSTRAINT reject_work_notice")
+                    .update();
+        }
+        clock.advance(29);
+        var later = enqueueNotice(admin, "POLL_OPENED");
+        assertThat(notifications.deliverBatch(1)).isOne();
+        assertThat(notifications.list(admin))
+                .extracting(n -> n.eventId())
+                .contains(later)
+                .doesNotContain(broken);
+        clock.advance(1);
+        assertThat(notifications.deliverBatch(1)).isOne();
+        assertThat(notifications.diagnostics(admin).groups()).isEmpty();
+        assertThat(notifications.list(admin))
+                .extracting(n -> n.eventId())
+                .containsOnlyOnce(broken, healthy, later);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT retention_anchor_at FROM laslog.platform_notifications WHERE event_id=:id")
+                                .param("id", broken)
+                                .query(java.time.OffsetDateTime.class)
+                                .single()
+                                .toInstant())
+                .isEqualTo(clock.instant());
+    }
+
+    @Test
+    void acknowledgementFailureRollsBackIsolatedFailuresAndWrittenPeersAsOneTransaction() {
+        var admin = actor(true);
+        bootstrap(admin);
+        enqueueNotice(admin, "bad input");
+        enqueueNotice(admin, "POLL_OPENED");
+        jdbc.sql(
+                        "ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT reject_batch_ack CHECK (state<>'DELIVERED' OR kind<>'POLL_OPENED')")
+                .update();
+        try {
+            assertThatThrownBy(() -> notifications.deliverBatch(10))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(notifications.list(admin)).isEmpty();
+            var stats = notifications.diagnostics(admin);
+            assertThat(stats.lastRun().outcome()).isEqualTo("UNAVAILABLE");
+            assertThat(stats.groups()).allSatisfy(g -> assertThat(g.attempts()).isEqualTo("0"));
+            assertThat(notifications.status(admin).pending()).isEqualTo("3");
+        } finally {
+            jdbc.sql(
+                            "ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT reject_batch_ack")
+                    .update();
+        }
+        assertThat(notifications.deliverBatch(10)).isEqualTo(2);
+        assertThat(notifications.diagnostics(admin).groups())
+                .singleElement()
+                .satisfies(g -> assertThat(g.failureCode()).isEqualTo("INVALID_KIND"));
+    }
+
+    @Test
+    void conflictingInboxIsNotOverwrittenOrAcknowledgedByBulkRepair() {
+        var admin = actor(true);
+        bootstrap(admin);
+        notifications.deliverBatch(10);
+        var original = notifications.list(admin).getFirst();
+        notifications.read(admin, original.id());
+        var readAt = notifications.list(admin).getFirst().readAt();
+        jdbc.sql(
+                        "UPDATE laslog.platform_notification_outbox SET state='PENDING',kind='SERVER_CHANGED'")
+                .update();
+        var valid = enqueueNotice(admin, "WORK_ARCHIVED");
+        assertThat(notifications.deliverBatch(10)).isOne();
+        var after = notifications.list(admin);
+        assertThat(after)
+                .extracting(n -> n.eventId())
+                .containsExactlyInAnyOrder(original.eventId(), valid);
+        assertThat(after)
+                .filteredOn(n -> n.id().equals(original.id()))
+                .singleElement()
+                .satisfies(
+                        n -> {
+                            assertThat(n.kind()).isEqualTo(original.kind());
+                            assertThat(n.readAt()).isEqualTo(readAt);
+                        });
+        assertThat(notifications.diagnostics(admin).groups())
+                .singleElement()
+                .satisfies(g -> assertThat(g.failureCode()).isEqualTo("INBOX_CONFLICT"));
+    }
+
     @Test
     void notificationDeliveryCommitsInboxAndOutboxTogetherWithIdempotentAcknowledgement() {
         var admin = actor(true);
@@ -2090,6 +2232,12 @@ class PlatformRecoveryIntegrationTest {
                                     .query(String.class)
                                     .single())
                     .isEqualTo("PENDING");
+            assertThat(
+                            fixture.sql(
+                                            "SELECT count(*) FROM laslog.platform_notification_outbox WHERE failure_count=0 AND last_failure_at IS NULL AND failure_code IS NULL AND retry_at IS NULL")
+                                    .query(Long.class)
+                                    .single())
+                    .isOne();
             assertThat(
                             fixture.sql("SELECT count(*) FROM laslog.platform_notifications")
                                     .query(Long.class)

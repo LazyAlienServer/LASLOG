@@ -46,11 +46,26 @@ public final class PlatformNotificationService {
 
     public record DeliveryStatus(String pending, String delivered, Instant oldestPendingAt) {}
 
+    public record DeliveryRun(Instant finishedAt, String outcome, int delivered, int failed) {}
+
+    public record Backlog(
+            String source,
+            String failureCode,
+            String pending,
+            String delayed,
+            String attempts,
+            Instant oldestAt,
+            Instant lastFailureAt,
+            Instant nextRetryAt) {}
+
+    public record DeliveryDiagnostics(
+            Instant observedAt, DeliveryRun lastRun, List<Backlog> groups) {}
+
     private final NotificationMapper mapper;
     private final EntryMapper entry;
     private final BrowserLoginAuthority browser;
     private final Clock clock;
-    private final String issuer;
+    private final NotificationDelivery delivery;
     private final TransactionTemplate tx;
 
     public PlatformNotificationService(
@@ -65,41 +80,15 @@ public final class PlatformNotificationService {
         this.entry = entry;
         this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);
         this.clock = clock;
-        this.issuer = issuer;
+
         tx = new TransactionTemplate(transactions);
         tx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        delivery = new NotificationDelivery(mapper, tx, clock);
     }
 
     public int deliverBatch(int limit) {
-        if (limit < 1 || limit > 100)
-            throw new IllegalArgumentException("Invalid notification batch");
-        return tx.execute(
-                status -> {
-                    int delivered = 0;
-                    for (var row : mapper.pending(limit)) {
-                        var notice =
-                                new NotificationMapper.Notice(
-                                        BusinessIds.at(now()),
-                                        row.eventId(),
-                                        safeKind(row.kind()),
-                                        row.createdAt(),
-                                        null);
-                        int inserted = mapper.insert(notice, row.recipientId());
-                        if (inserted == 0) {
-                            var existing = mapper.find(row.eventId(), row.recipientId());
-                            if (existing == null
-                                    || !existing.kind().equals(notice.kind())
-                                    || !existing.createdAt().equals(notice.createdAt()))
-                                throw new ApiException(
-                                        ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                        } else require(inserted);
-                        require(mapper.deliver(row.eventId(), row.recipientId()));
-                        require(mapper.anchor(row.eventId(), row.recipientId(), now()));
-                        delivered++;
-                    }
-                    return delivered;
-                });
+        return delivery.run(limit);
     }
 
     public List<Notice> list(EntryActor actor) {
@@ -266,6 +255,41 @@ public final class PlatformNotificationService {
     }
 
     public DeliveryStatus status(EntryActor actor) {
+        return adminQuery(
+                actor,
+                () -> {
+                    var status = mapper.statusAt(now());
+                    return new DeliveryStatus(
+                            Long.toString(status.pending()),
+                            Long.toString(status.delivered()),
+                            status.oldestPendingAt());
+                });
+    }
+
+    public DeliveryDiagnostics diagnostics(EntryActor actor) {
+        return adminQuery(
+                actor,
+                () -> {
+                    var time = now();
+                    var groups =
+                            mapper.queue(time).stream()
+                                    .map(
+                                            g ->
+                                                    new Backlog(
+                                                            g.source(),
+                                                            g.failureCode(),
+                                                            Long.toString(g.pending()),
+                                                            Long.toString(g.delayed()),
+                                                            Long.toString(g.attempts()),
+                                                            g.oldestAt(),
+                                                            g.lastFailureAt(),
+                                                            g.nextRetryAt()))
+                                    .toList();
+                    return new DeliveryDiagnostics(time, delivery.lastRun(), groups);
+                });
+    }
+
+    private <T> T adminQuery(EntryActor actor, Supplier<T> query) {
         return withLogin(
                 actor,
                 true,
@@ -277,11 +301,7 @@ public final class PlatformNotificationService {
                         throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                     org.las.log.authorization.PeopleAdmission.requireCaller(
                             entry.profileWithReadiness(principal.id()).ready());
-                    var status = mapper.statusAt(now());
-                    return new DeliveryStatus(
-                            Long.toString(status.pending()),
-                            Long.toString(status.delivered()),
-                            status.oldestPendingAt());
+                    return query.get();
                 });
     }
 
@@ -314,7 +334,7 @@ public final class PlatformNotificationService {
     }
 
     private static String safeKind(String kind) {
-        if (kind == null || !kind.matches("[A-Z][A-Z0-9_]{1,47}"))
+        if (!NotificationDelivery.validKind(kind))
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         return kind;
     }

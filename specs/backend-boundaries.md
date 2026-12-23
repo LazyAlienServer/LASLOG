@@ -93,3 +93,18 @@ A controller may decode an authenticated request and translate a result. It cann
 - ReadSsoReconciliationStatus uses fresh SSO qualification, a locked current login with its epoch pinned, then the platform gate, current administrator and shared profile/readiness checks. The response stays aggregate-only and non-cacheable.
 - ScopedAvatarQuery performs thumbnail selection inside the work or poll owner’s authorized callback. A visible work does not make unrelated profiles visible. Named voter avatars require closed voting and a current ballot. The transport retains the original budget, deadlines and release lifecycle.
 - Server links, recovery operations and audit entries, and announcement drafts are business records. Mapper XML and service results use the same field order and names. GatewayJson keeps duplicate-key rejection, strict UTF-8, a single JSON object and the 32 KiB limit. Individual protocols still validate their exact shapes.
+
+## Delivery and retry boundaries (development V89)
+
+- The outbox still uses one REQUIRES_NEW transaction per locked window (1–100 intents). Bulk inbox writes preserve the existing identity, read time and retention anchor on exact replay. A mismatched kind or timestamp never overwrites an existing inbox row. Acknowledgement and expiry anchoring commit with delivery. Claim locks precede the savepoint; rollback to it cannot give another worker a rejected row.
+- Only invalid kinds, future event times, inbox mismatches and confirmed check or length violations on the inbox write allow subdivision. An isolated repeated failure delays that intent from 30 seconds up to an hour. Acknowledgement errors, connectivity and unknown failures roll back all groups, including retry evidence. Pending rows retain the parent audit. Diagnostics are aggregate-only; successful delivery clears the retry fields. Source grouping is shared with inbox filters.
+- V89 adds fields and a constraint to the existing table. Quiesce the worker and take paired backups before migration. An older worker cannot honor delayed rows. Do not pair the RC4 inventory checker with a V89 JAR, drop columns in place, or restart the old worker on outstanding delayed rows. Fix forward or use the normal paired restore procedure. This is not a release upgrade claim.
+- WhitelistInbox owns the preference and immediate-delivery interaction. It joins the existing eligibility transaction and retains its lock order, receipt, audit and final deadline checks. WhitelistReminderService no longer imports notification or entry persistence types. The domain guard now accepts 50 directions and 144 remaining persistence exceptions.
+
+Against 83ea5fa, isolated PostgreSQL 18.4, one recipient, fresh pending intents, 5 warm-ups and 21 measured calls per size. The fixture reset is outside the timed service call. Statement counts are MyBatis prepares, not total round trips; timings include JDBC savepoints. The single-notice path regressed. Measure the production batch distribution before tuning or claiming a throughput gain.
+
+| Intents | Statements | P50 ms | P95 ms |
+|---:|---:|---:|---:|
+| 1 | 4 → 3 | 3.041 → 4.038 | 3.610 → 5.446 |
+| 20 | 61 → 3 | 31.592 → 6.746 | 37.368 → 8.047 |
+| 100 | 301 → 3 | 134.748 → 54.198 | 157.124 → 58.480 |

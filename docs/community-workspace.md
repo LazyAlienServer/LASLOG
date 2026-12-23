@@ -10,6 +10,13 @@ Sign in and open /workspace. Complete entry and profile initialization first. Th
 - /announcements supports scoped lists, drafts, publication and revision acknowledgements. /polls supports open decisions, voting and authorized results. /works supports personal and project drafts, publishing, files, credits and lifecycle actions. Each operation rechecks current permissions and its own version.
 - The Markdown toolbar supports editing and preview. Raw HTML stays text. External images are not loaded; inline images must identify a file of the current work. Preview does not save, upload or publish.
 
+## Platform delivery
+
+Platform administrators can open /admin/delivery from Operations or the notification card. This reads the delivery queue, not anyone's inbox. The existing Operations count shows retained deliveries separately. Pending means the business action committed but inbox delivery is not yet confirmed. Delivery does not imply that the user has read the notice.
+
+- Failed and delayed intents are subsets of pending, not additional rows. Groups cover platform, servers, projects, works, announcements and polls. Attempts count failures on still-pending intents, not a daily error total. The first attributable failure is eligible next tick; repeated failures wait 30 seconds, doubling to a one-hour cap. This is an earliest retry, not a delivery deadline.
+- The last run describes this process only and is absent before its first attempt after restart. An empty queue alone says nothing about worker availability. A failed refresh clears previous results. Investigate persistent errors in the service and database; this screen cannot resend messages, change recipients or read bodies.
+
 ## Read contract
 
 GET /api/v1/overview/home accepts one optional comma-separated sections parameter: PROFILE, IDENTITIES, SERVERS, PROJECTS, WORKS, ANNOUNCEMENTS, MANAGEMENT. Default: all. Empty, duplicate and unknown parameters are rejected; there is no lookup by another user. Returned sections contain items and status DATA, EMPTY, RESTRICTED or UNAVAILABLE. Cards carry only an ID, title, detail and time. They exclude private contact details, credentials, applications, ballots and full text. Navigation requests only MANAGEMENT. Login, SSO or global authorization uncertainty fails the whole request. An entry change during assembly causes a conflict; section reads are not a cross-domain snapshot. Use the owner API for details and commands.

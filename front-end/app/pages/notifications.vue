@@ -9,7 +9,7 @@ useHead({ title: '通知中心 · LAS LOG' })
     <SessionBoundary return-to="/notifications">
       <EntryAccess>
         <WorkspaceCard title="我的站内信箱" icon="bell">
-          <NotificationPanel :administrator="false" />
+          <NotificationPanel />
         </WorkspaceCard>
       </EntryAccess>
     </SessionBoundary>

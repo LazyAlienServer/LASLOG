@@ -39,7 +39,12 @@ public class ServerOwnershipConfiguration {
             GovernanceMapper governance,
             PlatformTransactionManager transactions) {
         return new WhitelistReminderService(
-                mapper, support, notifications, entry, governance, time, transactions);
+                mapper,
+                support,
+                new org.las.log.platform.notification.WhitelistInbox(entry, notifications),
+                governance,
+                time,
+                transactions);
     }
 
     @Bean

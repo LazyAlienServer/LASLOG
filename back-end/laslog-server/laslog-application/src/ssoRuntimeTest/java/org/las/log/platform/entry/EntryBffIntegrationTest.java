@@ -1611,8 +1611,15 @@ class EntryBffIntegrationTest {
         mvc.perform(get("/api/v1/admin/notifications/status").session(admin.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pending").value("0"));
+        mvc.perform(get("/api/v1/admin/notifications/diagnostics").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.lastRun.outcome").value("OK"))
+                .andExpect(jsonPath("$.data.groups").isEmpty());
         var other = login();
         mvc.perform(get("/api/v1/me/notifications").session(other.session))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/admin/notifications/diagnostics").session(other.session))
                 .andExpect(status().isForbidden());
     }
 

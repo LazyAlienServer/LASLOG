@@ -10,6 +10,18 @@ import org.apache.ibatis.annotations.Param;
 public interface NotificationMapper {
     record Pending(UUID eventId, UUID recipientId, String kind, Instant createdAt) {}
 
+    record Outgoing(UUID id, Pending intent) {}
+
+    record QueueGroup(
+            String source,
+            String failureCode,
+            long pending,
+            long delayed,
+            long attempts,
+            Instant oldestAt,
+            Instant lastFailureAt,
+            Instant nextRetryAt) {}
+
     record Notice(
             UUID id,
             UUID eventId,
@@ -45,11 +57,17 @@ public interface NotificationMapper {
             @Param("revision") long revision,
             @Param("time") Instant time);
 
-    List<Pending> pending(@Param("limit") int limit);
+    List<Pending> pending(@Param("limit") int limit, @Param("time") Instant time);
+
+    int putInbox(@Param("writes") List<Outgoing> writes, @Param("time") Instant time);
+
+    int acknowledge(@Param("rows") List<Pending> rows);
+
+    int failed(@Param("row") Pending row, @Param("code") String code, @Param("time") Instant time);
+
+    List<QueueGroup> queue(@Param("time") Instant time);
 
     int insert(@Param("notice") Notice notice, @Param("recipient") UUID recipient);
-
-    Notice find(@Param("event") UUID event, @Param("recipient") UUID recipient);
 
     int deliver(@Param("event") UUID event, @Param("recipient") UUID recipient);
 

@@ -50,6 +50,46 @@ export async function readAllNotifications() {
     method: 'POST', body: { confirmed: true }, csrf: await fetchProof(),
   })
 }
+export const deliverySources = { PLATFORM: '平台治理', SERVER: '服务器', PROJECT: '项目', WORK: '作品', ANNOUNCEMENT: '公告', POLL: '投票' } as const
+export const failureLabels = { INVALID_KIND: '通知类型不合法', INBOX_CONFLICT: '已有信箱记录冲突', DATA_CONSTRAINT: '写入数据不符合约束', EVENT_TIME: '事件时间晚于投递时间' } as const
+export const runLabels = { OK: '已完成', RETRY_PENDING: '部分或全部等待重试', UNAVAILABLE: '本轮投递不可用' } as const
+
+function known<T extends object>(record: T, field: unknown): field is keyof T {
+  return typeof field === 'string' && Object.hasOwn(record, field)
+}
+function finiteBatch(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100
+}
+function decodeRun(value: unknown) {
+  if (value === null) return null
+  if (!isRecord(value) || !instant(value.finishedAt) || !known(runLabels, value.outcome)
+    || !finiteBatch(value.delivered) || !finiteBatch(value.failed) || value.delivered + value.failed > 100
+    || (value.failed > 0) !== (value.outcome === 'RETRY_PENDING')
+    || (value.outcome === 'UNAVAILABLE' && value.delivered !== 0)) throw new Error('Invalid delivery worker result')
+  return { finishedAt: value.finishedAt, outcome: value.outcome, delivered: value.delivered, failed: value.failed }
+}
+export function decodeDeliveryDiagnostics(value: unknown) {
+  if (!isRecord(value) || !instant(value.observedAt) || !Array.isArray(value.groups) || value.groups.length > 30) throw new Error('Invalid delivery snapshot')
+  const observed = timeKey(value.observedAt)
+  const seen = new Set<string>()
+  const groups = value.groups.map((row: unknown) => {
+    if (!isRecord(row) || !known(deliverySources, row.source) || (row.failureCode !== null && !known(failureLabels, row.failureCode))
+      || !instant(row.oldestAt) || !count(row.pending) || row.pending === '0' || !count(row.delayed) || !count(row.attempts)
+      || BigInt(row.delayed) > BigInt(row.pending) || (row.lastFailureAt !== null && !instant(row.lastFailureAt))
+      || (row.nextRetryAt !== null && (!instant(row.nextRetryAt) || timeKey(row.nextRetryAt) <= observed))
+      || (row.delayed === '0') !== (row.nextRetryAt === null) || (row.failureCode === null) !== (row.lastFailureAt === null)
+      || (row.failureCode === null ? row.attempts !== '0' || row.delayed !== '0' : BigInt(row.attempts) < BigInt(row.pending) + BigInt(row.delayed))) throw new Error('Invalid delivery group')
+    const key = row.source + ':' + row.failureCode
+    if (seen.has(key)) throw new Error('Duplicate delivery group')
+    seen.add(key)
+    return { source: row.source, failureCode: row.failureCode, pending: row.pending, delayed: row.delayed, attempts: row.attempts, oldestAt: row.oldestAt, lastFailureAt: row.lastFailureAt, nextRetryAt: row.nextRetryAt }
+  })
+  return { observedAt: value.observedAt, lastRun: decodeRun(value.lastRun), groups }
+}
+export function fetchDeliveryDiagnostics() {
+  return requestJson('/api/v1/admin/notifications/diagnostics', decodeEnvelope(decodeDeliveryDiagnostics))
+}
+
 export function fetchNotificationStatus() { return requestJson('/api/v1/admin/notifications/status', decodeEnvelope(decodeDeliveryStatus)) }
 export async function readNotification(id: string) {
   if (!uuid.test(id)) throw new Error('Invalid notice reference')

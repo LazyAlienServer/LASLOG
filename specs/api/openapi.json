@@ -1893,6 +1893,70 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
       }
     },
+    "/api/v1/admin/notifications/diagnostics": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "operationId": "getPlatformNotificationDiagnostics",
+        "summary": "Read pending delivery groups and the last local worker outcome",
+        "description": "Current ready platform administrator only. Bounded aggregate over pending intents by source and sanitized failure code. The process-local last run is null before the first attempt. No recipients, content, event or exception details. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformNotificationDiagnostics"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "data"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation ID returned by the LAS LOG request-id filter.",
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "description": "Do not store the response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
+      }
+    },
     "/api/v1/admin/notifications/status": {
       "get": {
         "tags": [
@@ -48763,6 +48827,139 @@
             }
           }
         }
+      },
+      "PlatformNotificationDiagnostics": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "observedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "lastRun": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "finishedAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "OK",
+                      "UNAVAILABLE",
+                      "RETRY_PENDING"
+                    ]
+                  },
+                  "delivered": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "finishedAt",
+                  "outcome",
+                  "delivered",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "PLATFORM",
+                    "PROJECT",
+                    "SERVER",
+                    "POLL",
+                    "WORK",
+                    "ANNOUNCEMENT"
+                  ]
+                },
+                "failureCode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "INVALID_KIND",
+                        "INBOX_CONFLICT",
+                        "DATA_CONSTRAINT",
+                        "EVENT_TIME"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pending": {
+                  "$ref": "#/components/schemas/DecimalVersion"
+                },
+                "delayed": {
+                  "$ref": "#/components/schemas/DecimalVersion"
+                },
+                "attempts": {
+                  "$ref": "#/components/schemas/DecimalVersion"
+                },
+                "oldestAt": {
+                  "$ref": "#/components/schemas/Instant"
+                },
+                "lastFailureAt": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Instant"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "nextRetryAt": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Instant"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "source",
+                "failureCode",
+                "pending",
+                "delayed",
+                "attempts",
+                "oldestAt",
+                "lastFailureAt",
+                "nextRetryAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "observedAt",
+          "lastRun",
+          "groups"
+        ]
       },
       "PlatformNotificationPreference": {
         "type": "object",

@@ -45,6 +45,7 @@ export const managementNavigation = [
   {
     label: '运行与审计', scope: 'PLATFORM', items: [
       { path: '/admin/gateways', label: '网关管理', icon: 'network' },
+      { path: '/admin/delivery', label: '消息投递', icon: 'bell' },
       { path: '/admin/operations', label: '执行与运行状态', icon: 'activity' },
       { path: '/admin/audit', label: '审计与保留', icon: 'file' },
     ],

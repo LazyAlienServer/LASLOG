@@ -2412,8 +2412,7 @@ class ServerRulesAcceptanceIntegrationTest {
         return new WhitelistReminderService(
                 reminderMapper,
                 supports,
-                notificationMapper,
-                entry,
+                new org.las.log.platform.notification.WhitelistInbox(entry, notificationMapper),
                 governance,
                 clock,
                 transactions);

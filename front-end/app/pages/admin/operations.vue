@@ -13,7 +13,7 @@ useHead({ title: '执行与运行状态 · LAS LOG' })
         <SsoReconciliationStatus />
       </WorkspaceCard>
       <WorkspaceCard title="通知投递" icon="bell">
-        <NotificationPanel administrator />
+        <DeliverySummary />
       </WorkspaceCard>
       <WorkspaceCard title="权限诊断" icon="shield">
         <AuthorizationPanel v-if="entry?.principalId" administrator :own-principal-id="entry.principalId" />

@@ -148,7 +148,6 @@ server.WhitelistApplicationLifecycle -> platform.entry.infrastructure.EntryMappe
 server.WhitelistApplicationService -> platform.entry.infrastructure.EntryMapper
 server.WhitelistEntitlementLifecycle -> platform.entry.infrastructure.EntryMapper
 server.WhitelistMutationAudit -> platform.entry.infrastructure.EntryMapper
-server.WhitelistReminderService -> platform.entry.infrastructure.EntryMapper
 server.WhitelistReviewService -> platform.entry.infrastructure.EntryMapper
 work.WorkAccess -> platform.entry.infrastructure.EntryMapper
 work.WorkCommands -> platform.entry.infrastructure.EntryMapper
@@ -164,9 +163,6 @@ server.WhitelistEntitlementLifecycle -> platform.governance.infrastructure.Gover
 server.WhitelistReminderService -> platform.governance.infrastructure.GovernanceMapper
 work.PersonalWorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
 work.WorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
-
-# platform.notification.infrastructure.NotificationMapper
-server.WhitelistReminderService -> platform.notification.infrastructure.NotificationMapper
 
 # platform.retention.infrastructure.BusinessTextReader
 server.BanService -> platform.retention.infrastructure.BusinessTextReader
