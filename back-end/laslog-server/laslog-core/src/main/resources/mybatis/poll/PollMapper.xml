@@ -54,4 +54,26 @@
 <delete id="clearOptions">DELETE FROM laslog.poll_options WHERE poll_id=#{id}</delete>
 <select id="currentRetained" resultMap="ballot">SELECT b.ballot_id,b.poll_id,b.principal_id,b.state,b.abstention,b.accepted_at,b.ended_at,b.history_until,CASE WHEN p.privacy='PROTECTED' THEN COALESCE(laslog.poll_hard_cutoff(p.poll_id),b.association_until) ELSE b.association_until END association_until FROM laslog.poll_ballots b JOIN laslog.polls p USING(poll_id) WHERE b.poll_id=#{poll} AND b.principal_id=#{principal} AND b.state='CURRENT' AND p.state&lt;&gt;'CANCELLED' AND (b.association_until IS NULL OR b.association_until&gt;#{at}) AND (laslog.poll_hard_cutoff(p.poll_id) IS NULL OR laslog.poll_hard_cutoff(p.poll_id)&gt;#{at})</select>
 <select id="pendingDecisions" resultMap="row">SELECT * FROM laslog.polls WHERE state='OPEN' AND outcome_type='DECISION' AND (deadline IS NULL OR deadline&gt;#{at})<if test="after != null"> AND poll_id&gt;#{after}</if> ORDER BY poll_id LIMIT #{limit}</select>
+    <resultMap id="pendingAction" type="org.las.log.poll.PollMapper$PendingAction">
+        <constructor>
+            <arg column="poll_id" javaType="java.util.UUID"/>
+            <arg column="scope_kind" javaType="java.lang.String"/>
+            <arg column="server_id" javaType="java.util.UUID"/>
+            <arg column="project_id" javaType="java.util.UUID"/>
+            <arg column="visitor_admission" javaType="_boolean"/>
+            <arg column="visitor_voting" javaType="_boolean"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="opened_at" javaType="java.time.Instant"/>
+            <arg column="deadline" javaType="java.time.Instant"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <select id="pendingActions" resultMap="pendingAction" useCache="false" flushCache="true">
+        SELECT p.poll_id,p.scope_kind,p.server_id,p.project_id,p.visitor_admission,p.visitor_voting,p.title,p.opened_at,p.deadline,p.version
+        FROM laslog.polls p WHERE p.state='OPEN' AND (p.deadline IS NULL OR p.deadline&gt;#{at})
+            AND NOT EXISTS(SELECT FROM laslog.poll_ballots b
+                WHERE b.poll_id=p.poll_id AND b.principal_id=#{principal} AND b.state='CURRENT')
+        <if test="after != null">AND p.poll_id&gt;#{after}</if>
+        ORDER BY p.poll_id LIMIT #{limit}
+    </select>
 </mapper>

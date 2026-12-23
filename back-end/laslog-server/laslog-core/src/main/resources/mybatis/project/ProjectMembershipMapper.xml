@@ -56,4 +56,21 @@
     <select id="member" resultType="org.las.log.project.ProjectMembershipMapper$Membership" useCache="false">SELECT principal_id,membership_id,joined_at FROM laslog.project_memberships WHERE project_id=#{project} AND principal_id=#{principal} AND ended_at IS NULL</select>
     <select id="executing" resultType="boolean" useCache="false">SELECT deletion_executing FROM laslog.projects WHERE project_id=#{project}</select>
     <select id="delegated" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities WHERE project_id=#{project} AND capability=#{capability})</select>
+    <resultMap id="pendingAction" type="org.las.log.platform.action.ActionItem">
+        <constructor>
+            <idArg column="resource_id" javaType="java.util.UUID"/>
+            <arg column="context_id" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="pendingActions" resultMap="pendingAction" useCache="false" flushCache="true">
+        SELECT i.invitation_id AS resource_id,i.project_id AS context_id,NULL::text AS title,i.issued_at AS created_at,i.expires_at
+        FROM laslog.project_member_invitations i JOIN laslog.projects p ON p.project_id=i.project_id
+        WHERE i.target_id=#{principal} AND i.state='PENDING' AND i.expires_at&gt;#{at} AND p.lifecycle='ACTIVE' AND NOT p.deletion_executing
+          AND NOT (p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}))
+        <if test="after != null">AND i.invitation_id&gt;#{after}</if>
+        ORDER BY i.invitation_id LIMIT #{limit} FOR SHARE OF p
+    </select>
 </mapper>

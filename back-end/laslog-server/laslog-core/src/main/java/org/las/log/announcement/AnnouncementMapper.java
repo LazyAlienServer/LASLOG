@@ -26,7 +26,8 @@ public interface AnnouncementMapper {
             Instant updatedAt,
             Instant withdrawnAt,
             String withdrawalExplanation,
-            UUID withdrawalAuditId) {}
+            UUID withdrawalAuditId)
+            implements Audience {}
 
     record PageText(UUID announcementId, String title, String body) {}
 
@@ -148,4 +149,35 @@ public interface AnnouncementMapper {
             @Param("until") Instant until);
 
     List<UUID> recipients(@Param("id") UUID id, @Param("at") Instant at);
+
+    interface Audience {
+        UUID announcementId();
+
+        String scopeKind();
+
+        UUID serverId();
+
+        UUID projectId();
+
+        boolean visitorAdmission();
+    }
+
+    record PendingAction(
+            UUID announcementId,
+            String scopeKind,
+            UUID serverId,
+            UUID projectId,
+            boolean visitorAdmission,
+            UUID currentRevision,
+            String title,
+            Instant updatedAt,
+            Instant expiresAt,
+            long version)
+            implements Audience {}
+
+    List<PendingAction> pendingActions(
+            @Param("principal") UUID principal,
+            @Param("at") Instant at,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 }

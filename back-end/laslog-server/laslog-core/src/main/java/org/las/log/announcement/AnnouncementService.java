@@ -11,6 +11,7 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.work.*;
@@ -1008,5 +1009,35 @@ public final class AnnouncementService {
                         intervention == null
                                 ? action.apply(c)
                                 : passwords.withRecent(actor.login(), () -> action.apply(c)));
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var principal = c.caller().id();
+                    var rows = mapper.pendingActions(principal, now(), after, limit + 1);
+                    var result =
+                            ActionItem.visible(
+                                    rows,
+                                    limit,
+                                    AnnouncementMapper.PendingAction::announcementId,
+                                    row -> {
+                                        if (!authority.audience(c.caller(), row)) return null;
+                                        if (row.expiresAt() != null) time.before(row.expiresAt());
+                                        return new ActionItem(
+                                                row.announcementId(),
+                                                row.currentRevision(),
+                                                row.title(),
+                                                row.updatedAt(),
+                                                row.expiresAt());
+                                    });
+                    if (!result.rows().isEmpty()
+                            && !rows.equals(
+                                    mapper.pendingActions(principal, now(), after, limit + 1)))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return result;
+                });
     }
 }

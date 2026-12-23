@@ -20,4 +20,24 @@
     <update id="advance">UPDATE laslog.projects SET management_version=management_version+1,owner_set_version=owner_set_version+1,updated_at=#{at} WHERE project_id=#{project} AND management_version&lt;9223372036854775807 AND owner_set_version&lt;9223372036854775807</update>
     <select id="archiveReason" resultType="string" useCache="false">SELECT archive_reason FROM laslog.projects WHERE project_id=#{project}</select>
     <select id="deletionExecuting" resultType="boolean" useCache="false">SELECT deletion_executing FROM laslog.projects WHERE project_id=#{project}</select>
+    <resultMap id="pendingAction" type="org.las.log.platform.action.ActionItem">
+        <constructor>
+            <idArg column="resource_id" javaType="java.util.UUID"/>
+            <arg column="context_id" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="pendingActions" resultMap="pendingAction" useCache="false" flushCache="true">
+        SELECT q.proposal_id AS resource_id,p.project_id AS context_id,p.name AS title,q.created_at,NULL::timestamptz AS expires_at
+        FROM laslog.project_owners o JOIN laslog.projects p ON p.project_id=o.project_id
+        JOIN laslog.project_owner_proposals q ON q.project_id=p.project_id AND q.owner_set_version=p.owner_set_version
+        WHERE o.principal_id=#{principal} AND q.state='PENDING' AND p.lifecycle='ACTIVE' AND NOT p.deletion_executing
+          AND NOT (p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}))
+          AND EXISTS (SELECT FROM laslog.project_memberships m WHERE m.project_id=p.project_id AND m.principal_id=o.principal_id AND m.ended_at IS NULL)
+          AND NOT EXISTS (SELECT FROM laslog.project_owner_responses r WHERE r.proposal_id=q.proposal_id AND r.principal_id=o.principal_id)
+        <if test="after != null">AND q.proposal_id&gt;#{after}</if>
+        ORDER BY q.proposal_id LIMIT #{limit} FOR SHARE OF p
+    </select>
 </mapper>

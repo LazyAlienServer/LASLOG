@@ -8,12 +8,14 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.server.ServerText;
@@ -809,5 +811,17 @@ public final class ProjectMembershipService {
 
     private static void conflict() {
         throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return browser(
+                actor,
+                false,
+                true,
+                c ->
+                        ActionItem.page(
+                                mapper.pendingActions(c.caller().id(), now(), after, limit + 1),
+                                limit,
+                                time::before));
     }
 }

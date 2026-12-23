@@ -121,7 +121,7 @@ public final class AnnouncementAuthority {
         return row;
     }
 
-    public boolean audience(Facts caller, AnnouncementMapper.Row row) {
+    public boolean audience(Facts caller, AnnouncementMapper.Audience row) {
         if (caller == null || !caller.entered() || caller.terminal() || caller.suspended())
             return false;
         if (row.scopeKind().equals("SERVER")) {
@@ -144,7 +144,7 @@ public final class AnnouncementAuthority {
                         && visitor(caller, row, "server.content.read"));
     }
 
-    private boolean visitor(Facts caller, AnnouncementMapper.Row row, String key) {
+    private boolean visitor(Facts caller, AnnouncementMapper.Audience row, String key) {
         var service = visitors.get();
         if (service == null) unavailable();
         var proof =

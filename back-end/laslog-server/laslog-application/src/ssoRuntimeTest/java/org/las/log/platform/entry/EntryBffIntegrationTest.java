@@ -6678,6 +6678,138 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void personalActionsFollowTheCurrentTargetAndBindContinuationToTheLoginAndGroup()
+            throws Exception {
+        var user = login();
+        var other = login();
+        var path = "/api/v1/me/action-items";
+        mvc.perform(get(path).session(user.session)).andExpect(status().isForbidden());
+        var me = fixtureMember(user);
+        var owner = fixtureMember(other);
+        var candidate = fixtureMember(login());
+        var p = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.projects(project_id,name,created_at,updated_at) VALUES(:p,'Private project',now(),now())")
+                .param("p", p)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(gen_random_uuid(),:p,:u,now()),(gen_random_uuid(),:p,:candidate,now())")
+                .param("p", p)
+                .param("u", owner)
+                .param("candidate", candidate)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,now())")
+                .param("p", p)
+                .param("u", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_owner_proposals(proposal_id,project_id,proposer_id,candidate_id,owner_set_version,state,created_at) SELECT gen_random_uuid(),project_id,:owner,:candidate,owner_set_version,'PENDING',now() FROM laslog.projects WHERE project_id=:p")
+                .param("p", p)
+                .param("owner", owner)
+                .param("candidate", candidate)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_member_invitations(invitation_id,project_id,target_id,issuer_id,issued_at,expires_at,state) VALUES(gen_random_uuid(),:p,:me,:u,now(),now()+interval '7 days','PENDING')")
+                .param("p", p)
+                .param("me", me)
+                .param("u", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,created_by_principal_id,title,state,ever_published,visibility,created_at,updated_at) SELECT gen_random_uuid(),'PERSONAL',:owner,:owner,'art-'||i,'PUBLISHED',true,'MEMBER_VISIBLE',now(),now() FROM generate_series(1,3) g(i)")
+                .param("owner", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.work_attribution_requests(request_id,work_id,principal_id,type,created_at,expires_at,state,initiator_id) SELECT gen_random_uuid(),work_id,:me,'AUTHOR',now()-age,now()-age+interval '30 days','PENDING',:owner FROM laslog.works CROSS JOIN LATERAL (SELECT CASE WHEN title='art-3' THEN interval '31 days' ELSE interval '0' END AS age) r")
+                .param("me", me)
+                .param("owner", owner)
+                .update();
+        var first =
+                mvc.perform(get(path).session(user.session).param("limit", "1"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(jsonPath("$.data.principalId").value(me.toString()))
+                        .andExpect(
+                                jsonPath(
+                                                "$.data.groups[?(@.kind == 'PROJECT_INVITATION')].items[0].contextId")
+                                        .value(org.hamcrest.Matchers.contains(p.toString())))
+                        .andExpect(
+                                jsonPath("$.data.groups[?(@.kind == 'OWNER_PROPOSAL')].items[*]")
+                                        .isEmpty())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(first).doesNotContain("Private project", "art-", owner.toString());
+        var credit =
+                com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(
+                                first, "$.data.groups[?(@.kind == 'WORK_CREDIT')].nextCursor")
+                        .getFirst();
+        var firstId =
+                com.jayway.jsonpath.JsonPath.<java.util.List<String>>read(
+                                first,
+                                "$.data.groups[?(@.kind == 'WORK_CREDIT')].items[0].resourceId")
+                        .getFirst();
+        mvc.perform(
+                        get(path)
+                                .session(user.session)
+                                .param("kind", "WORK_CREDIT")
+                                .param("limit", "1")
+                                .param("cursor", credit))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.groups[0].items.length()").value(1))
+                .andExpect(
+                        jsonPath("$.data.groups[0].items[0].resourceId")
+                                .value(org.hamcrest.Matchers.not(firstId)))
+                .andExpect(jsonPath("$.data.groups[0].nextCursor").doesNotExist());
+        for (var invalid :
+                java.util.List.of(
+                        get(path)
+                                .session(user.session)
+                                .param("kind", "OWNER_PROPOSAL")
+                                .param("limit", "1")
+                                .param("cursor", credit),
+                        get(path)
+                                .session(other.session)
+                                .param("kind", "WORK_CREDIT")
+                                .param("limit", "1")
+                                .param("cursor", credit),
+                        get(path)
+                                .session(user.session)
+                                .param("kind", "WORK_CREDIT")
+                                .param("limit", "2")
+                                .param("cursor", credit),
+                        get(path).session(user.session).param("cursor", credit),
+                        get(path).session(user.session).param("kind", "UNKNOWN"),
+                        get(path).session(user.session).param("kind", "WORK_CREDIT", "WORK_CREDIT"),
+                        get(path).session(user.session).param("principalId", owner.toString())))
+            mvc.perform(invalid)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        mvc.perform(get(path).session(other.session))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                        "$.data.groups[?(@.kind == 'PROJECT_INVITATION' || @.kind == 'WORK_CREDIT')].items[*]")
+                                .isEmpty())
+                .andExpect(
+                        jsonPath("$.data.groups[?(@.kind == 'OWNER_PROPOSAL')].items[0].title")
+                                .value(org.hamcrest.Matchers.contains("Private project")));
+        jdbc.sql(
+                        "UPDATE laslog.project_member_invitations SET state='DECLINED',ended_at=now() WHERE target_id=:me")
+                .param("me", me)
+                .update();
+        mvc.perform(get(path).session(user.session).param("kind", "PROJECT_INVITATION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.groups[0].status").value("EMPTY"));
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:me")
+                .param("me", me)
+                .update();
+        mvc.perform(get(path).session(user.session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
     void pendingDecisionsExcludeOnlyMyCurrentBallots() throws Exception {
         var reader = login();
         var me = fixtureMember(reader);
@@ -6714,6 +6846,17 @@ class EntryBffIntegrationTest {
         jdbc.sql(
                         "UPDATE laslog.poll_ballots SET state='WITHDRAWN',ended_at=now() WHERE poll_id=(SELECT poll_id FROM laslog.polls WHERE title='poll-2')")
                 .update();
+        mvc.perform(
+                        get("/api/v1/me/action-items")
+                                .session(reader.session)
+                                .param("kind", "POLL_VOTE"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.groups[0].items[*].title")
+                                .value(
+                                        org.hamcrest.Matchers.containsInAnyOrder(
+                                                "poll-1", "poll-2")))
+                .andExpect(jsonPath("$.data.groups[0].items[0].description").doesNotExist());
         mvc.perform(get("/api/v1/me/pending-decisions").session(reader.session))
                 .andExpect(status().isOk())
                 .andExpect(
@@ -6746,10 +6889,25 @@ class EntryBffIntegrationTest {
         jdbc.sql(
                         "UPDATE laslog.announcements a SET state='PUBLISHED',ever_published=true,current_revision=r.revision_id FROM laslog.announcement_revisions r WHERE r.announcement_id=a.announcement_id")
                 .update();
+        mvc.perform(
+                        get("/api/v1/me/action-items")
+                                .session(reader.session)
+                                .param("kind", "ANNOUNCEMENT_ACK"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.groups[0].items[0].resourceId")
+                                .value(announcement.toString()))
+                .andExpect(jsonPath("$.data.groups[0].items[0].body").doesNotExist());
         jdbc.sql(
                         "INSERT INTO laslog.announcement_acknowledgements(announcement_id,revision_id,principal_id,acknowledged_at) SELECT announcement_id,revision_id,:id,now() FROM laslog.announcement_revisions")
                 .param("id", ordinary)
                 .update();
+        mvc.perform(
+                        get("/api/v1/me/action-items")
+                                .session(reader.session)
+                                .param("kind", "ANNOUNCEMENT_ACK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.groups[0].status").value("EMPTY"));
         var path = "/api/v1/announcements/" + announcement + "/acknowledgements";
         mvc.perform(get(path).session(reader.session)).andExpect(status().isNotFound());
         mvc.perform(get(path).session(admin.session))

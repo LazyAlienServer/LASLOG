@@ -8302,6 +8302,153 @@
         ]
       }
     },
+    "/api/v1/me/action-items": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "operationId": "getOwnActionItems",
+        "summary": "Read current personal action items by group",
+        "description": "Omit kind for the first window of every group. A cursor requires its original kind, limit and current login. An empty page with a continuation is not final. Personal reminders, historical notifications and administrator queues are not action items. Does not acknowledge, vote, decide or change any resource.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "principalId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        },
+                        "groups": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 6,
+                          "items": {
+                            "$ref": "#/components/schemas/OwnActionGroup"
+                          }
+                        }
+                      },
+                      "required": [
+                        "principalId",
+                        "groups"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "data"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation ID returned by the LAS LOG request-id filter.",
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "description": "Do not store the response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "description": "Page size outside 1–100 or blank/oversized cursor (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation ID returned by the LAS LOG request-id filter.",
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PROJECT_INVITATION",
+                "OWNER_PROPOSAL",
+                "WORK_CREDIT",
+                "BUNDLE_CONSENT",
+                "ANNOUNCEMENT_ACK",
+                "POLL_VOTE"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum raw candidates examined per group. Filtered pages can be empty with a continuation.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 5
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque continuation. Send unchanged with the same filter and page size; bound to the current login and expires after five minutes.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/me/pending-decisions": {
       "get": {
         "tags": [
@@ -47604,6 +47751,90 @@
         "if": { "properties": { "state": { "const": "PENDING_INITIALIZATION" } } },
         "then": { "properties": { "missing": { "minItems": 1 } } },
         "else": { "properties": { "missing": { "maxItems": 0 } } }
+      },
+      "OwnActionGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PROJECT_INVITATION",
+              "OWNER_PROPOSAL",
+              "WORK_CREDIT",
+              "BUNDLE_CONSENT",
+              "ANNOUNCEMENT_ACK",
+              "POLL_VOTE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DATA",
+              "EMPTY",
+              "RESTRICTED",
+              "UNAVAILABLE"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "resourceId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "contextId": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "$ref": "#/components/schemas/Instant"
+                },
+                "expiresAt": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Instant"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "resourceId",
+                "createdAt"
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "items"
+        ]
       },
       "HomeSection": {
         "type": "object",

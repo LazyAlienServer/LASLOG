@@ -100,7 +100,7 @@ public final class PollAuthority {
         return row;
     }
 
-    public boolean audience(Facts c, PollMapper.Row row) {
+    public boolean audience(Facts c, PollMapper.Audience row) {
         if (c == null || !c.entered() || c.terminal() || c.suspended()) return false;
         if (row.projectId() != null) {
             return switch (content.audience(c, row.projectId())) {
@@ -121,7 +121,7 @@ public final class PollAuthority {
                                         && visitor(c, row, "server.content.read"));
     }
 
-    public void vote(Facts c, PollMapper.Row row) {
+    public void vote(Facts c, PollMapper.Audience row) {
         if (!audience(c, row)) missing();
         boolean eligible;
         if (c.member())
@@ -143,7 +143,7 @@ public final class PollAuthority {
         if (!eligible) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
     }
 
-    private boolean visitor(Facts c, PollMapper.Row row, String key) {
+    private boolean visitor(Facts c, PollMapper.Audience row, String key) {
         var service = visitors.get();
         if (service == null) unavailable();
         var proof =

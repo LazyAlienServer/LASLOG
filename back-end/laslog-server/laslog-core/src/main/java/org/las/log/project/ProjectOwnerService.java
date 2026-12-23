@@ -8,12 +8,14 @@ import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
@@ -957,5 +959,20 @@ public final class ProjectOwnerService {
 
     private static void readOnly() {
         throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return browser(
+                actor,
+                List.of(),
+                false,
+                false,
+                c -> {
+                    if (!c.caller().member()) return new VisibleWindow<>(List.of(), null);
+                    return ActionItem.page(
+                            owners.pendingActions(c.caller().id(), now(), after, limit + 1),
+                            limit,
+                            time::before);
+                });
     }
 }

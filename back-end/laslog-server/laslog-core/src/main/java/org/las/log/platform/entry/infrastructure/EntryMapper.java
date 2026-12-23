@@ -1,6 +1,7 @@
 package org.las.log.platform.entry.infrastructure;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -208,4 +209,10 @@ public interface EntryMapper
     record DeferredBacklog(int sampled, int retrying, Instant oldest) {}
 
     DeferredBacklog deferredBacklog(@Param("limit") int limit);
+
+    List<org.las.log.platform.action.ActionItem> pendingActions(
+            @Param("principal") UUID principal,
+            @Param("at") Instant at,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 }

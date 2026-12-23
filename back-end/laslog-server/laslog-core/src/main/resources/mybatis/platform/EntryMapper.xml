@@ -226,4 +226,22 @@
         FROM (SELECT created_at, reason FROM laslog.invitation_deferred_bundles WHERE state='PENDING'
             ORDER BY created_at, invitation_id, principal_id LIMIT #{limit}) pending
     </select>
+    <resultMap id="pendingAction" type="org.las.log.platform.action.ActionItem">
+        <constructor>
+            <idArg column="resource_id" javaType="java.util.UUID"/>
+            <arg column="context_id" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="pendingActions" resultMap="pendingAction" useCache="false" flushCache="true">
+        SELECT b.invitation_id AS resource_id,NULL::uuid AS context_id,NULL::text AS title,b.created_at,b.activate_before AS expires_at
+        FROM laslog.invitation_deferred_bundles b
+        JOIN laslog.invitation_redemptions r ON r.invitation_id=b.invitation_id AND r.principal_id=b.principal_id
+        WHERE b.principal_id=#{principal} AND b.state='PENDING' AND b.reason='CONSENT_STALE'
+        AND (b.activate_before IS NULL OR b.activate_before&gt;#{at})
+        <if test="after != null">AND b.invitation_id&gt;#{after}</if>
+        ORDER BY b.invitation_id LIMIT #{limit}
+    </select>
 </mapper>

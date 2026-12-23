@@ -9,6 +9,7 @@ import org.las.log.announcement.AnnouncementText;
 import org.las.log.api.*;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
@@ -1043,6 +1044,45 @@ public final class PollService {
                                                     .map(item -> item.poll().pollId())
                                                     .toList())
                                     .isEmpty()) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return result;
+                });
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var principal = c.caller().id();
+                    var rows = polls.pendingActions(principal, now(), after, limit + 1);
+                    var result =
+                            ActionItem.visible(
+                                    rows,
+                                    limit,
+                                    PollMapper.PendingAction::pollId,
+                                    row -> {
+                                        try {
+                                            authority.vote(c.caller(), row);
+                                        } catch (ApiException denied) {
+                                            if (denied.code() == ApiErrorCode.ACCESS_DENIED
+                                                    || denied.code()
+                                                            == ApiErrorCode.RESOURCE_NOT_FOUND
+                                                    || denied.code() == ApiErrorCode.SERVER_BANNED)
+                                                return null;
+                                            throw denied;
+                                        }
+                                        if (row.deadline() != null) time.before(row.deadline());
+                                        return new ActionItem(
+                                                row.pollId(),
+                                                null,
+                                                row.title(),
+                                                row.openedAt(),
+                                                row.deadline());
+                                    });
+                    if (!result.rows().isEmpty()
+                            && !rows.equals(
+                                    polls.pendingActions(principal, now(), after, limit + 1)))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     return result;
                 });
     }

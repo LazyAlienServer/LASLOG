@@ -18,6 +18,20 @@ import org.springframework.context.annotation.*;
 @Import(OverviewController.class)
 public class OverviewConfiguration {
     @Bean
+    PersonalActions personalActions(
+            PlatformEntryService entry,
+            org.las.log.project.ProjectMembershipService members,
+            org.las.log.project.ProjectOwnerService owners,
+            org.las.log.work.WorkAttributionService credits,
+            AnnouncementService announcements,
+            org.las.log.poll.PollService polls,
+            org.las.log.api.pagination.ProtectedCursor cursors,
+            org.las.log.time.TimeAuthority time) {
+        return new PersonalActions(
+                entry, members, owners, credits, announcements, polls, cursors, time);
+    }
+
+    @Bean
     HomeOverview homeOverview(
             PlatformEntryService entry,
             PlatformProfileService profiles,

@@ -131,4 +131,10 @@ public interface ProjectMembershipMapper {
     boolean executing(@Param("project") UUID project);
 
     boolean delegated(@Param("project") UUID project, @Param("capability") String capability);
+
+    List<org.las.log.platform.action.ActionItem> pendingActions(
+            @Param("principal") UUID principal,
+            @Param("at") Instant at,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 }

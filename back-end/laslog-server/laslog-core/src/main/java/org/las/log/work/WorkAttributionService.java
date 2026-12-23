@@ -6,7 +6,9 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.*;
 import org.las.log.project.ProjectAuthority.InterventionContext;
@@ -937,5 +939,17 @@ public final class WorkAttributionService {
                 Long.toString(row.position()),
                 Long.toString(row.revision()),
                 row.acceptedAt());
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
+        return access.withOrdinaryCaller(
+                actor,
+                false,
+                c ->
+                        ActionItem.page(
+                                mapper.pendingActions(
+                                        c.caller().id(), commands.now(), after, limit + 1),
+                                limit,
+                                time::before));
     }
 }

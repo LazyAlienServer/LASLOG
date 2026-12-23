@@ -9,8 +9,10 @@ import java.util.List;
 import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryTransactions.Policy;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper.Invitation;
@@ -761,5 +763,21 @@ public final class PlatformEntryService {
             text.append('|').append(command.reason());
         }
         return InvitationTerms.digest(text.toString());
+    }
+
+    public VisibleWindow<ActionItem> pendingActions(
+            EntryActor actor, UUID after, int limit, String requestId) {
+        return tx.run(
+                actor,
+                "INVITATION_REDEMPTION_READ",
+                null,
+                requestId,
+                Policy.ORDINARY_SHARED,
+                () ->
+                        ActionItem.page(
+                                mapper.pendingActions(
+                                        tx.ownPrincipal(actor), tx.now(), after, limit + 1),
+                                limit,
+                                tx::commitBefore));
     }
 }

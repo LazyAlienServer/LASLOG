@@ -36,7 +36,8 @@ public interface PollMapper {
             UUID cancelledBy,
             Instant createdAt,
             Instant updatedAt,
-            boolean notifyEligible) {}
+            boolean notifyEligible)
+            implements Audience {}
 
     record Option(UUID optionId, String label, int position) {}
 
@@ -186,4 +187,37 @@ public interface PollMapper {
 
     List<Row> pendingDecisions(
             @Param("at") Instant at, @Param("after") UUID after, @Param("limit") int limit);
+
+    interface Audience {
+        UUID pollId();
+
+        String scopeKind();
+
+        UUID serverId();
+
+        UUID projectId();
+
+        boolean visitorAdmission();
+
+        boolean visitorVoting();
+    }
+
+    record PendingAction(
+            UUID pollId,
+            String scopeKind,
+            UUID serverId,
+            UUID projectId,
+            boolean visitorAdmission,
+            boolean visitorVoting,
+            String title,
+            Instant openedAt,
+            Instant deadline,
+            long version)
+            implements Audience {}
+
+    List<PendingAction> pendingActions(
+            @Param("principal") UUID principal,
+            @Param("at") Instant at,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
 }

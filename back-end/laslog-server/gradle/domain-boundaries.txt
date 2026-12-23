@@ -19,6 +19,7 @@ identity -> platform
 overview -> announcement
 overview -> identity
 overview -> platform
+overview -> poll
 overview -> project
 overview -> server
 overview -> work

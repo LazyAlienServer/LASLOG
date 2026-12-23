@@ -31,7 +31,7 @@ At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 
 
 ## Coverage and open work
 
-The exception counts in individual comparisons are historical. The current gate covers 50 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+The exception counts in individual comparisons are historical. The current gate covers 51 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
 
 |Area|Evidence in this branch|Still needs verification or design|
 |---|---|---|
@@ -39,7 +39,7 @@ The exception counts in individual comparisons are historical. The current gate 
 |R03–04 · use cases and transactions|Gateway expiry and private retention, role reads and commands, cooldown inspection and waiver; locks, expiry and rollback covered by their owning tests|Keep login decision, target eligibility, physical end and replay separate. Extend race coverage when those flows change.|
 |R05–06 · reads and authorization|Inbox, content, execution state, ban and extension history, gateway scopes; ordered locks, page projections and final evidence checks|Visitor grants and pending votes still need resource-level checks. Measure with mixed audiences; keep the original authorization deadline.|
 |R07 · notifications and audit|Delivery retry, idempotent bulk insert and failed-batch isolation; disclosures recorded by platform audit|Verify recovery and delivery under sustained backlog. Never infer task completion from a read receipt.|
-|R08 · overview|The home query calls the owners and checks entry again|Management discovery is not an admin overview. Actionable items, task participation and scoped administration need separate projections.|
+|R08 · overview|Home and personal actions recheck entry. The reviewed overview → poll edge only asks for eligible pending votes.|Management discovery is not an admin overview. Task participation and scoped administration need separate projections.|
 |R09 · storage|Private local storage boundary and bounded verification|Restore drill with real backups, storage totals, previews and capacity monitoring remain separate work.|
 |R10 · common rules|Keep existing versions, request errors, deadlines and idempotency semantics|No general transaction wrapper. Check replay, stale versions and redaction per command.|
 |R11 · automation|Gradle module check and compiled domain gate; a gateway reference to the entry mapper is rejected even though gateway → platform is allowed|Neither check proves authorization, SQL efficiency, or absence of business cycles.|
@@ -201,7 +201,7 @@ Isolated PostgreSQL 18.4, gateway self service with an authenticated proof, five
 
 ## Current gate and entry boundary
 
-The baseline's 204 distinct implementation exceptions have been removed. The 50 reviewed package directions are not a count of exceptions; they include bidirectional contracts. This gate does not prove the absence of business cycles or certify that every service has been decomposed.
+The baseline's 204 distinct implementation exceptions have been removed. The 51 reviewed package directions are not a count of exceptions; they include bidirectional contracts. This gate does not prove the absence of business cycles or certify that every service has been decomposed.
 
 Entry owns the issuer/subject mapping, profile, readiness and suppression. Browser commands retain the same login epoch, gate, profile locks and final authorization checks. A membership grant receives only invitation ID, issuer ID and kind. It checks redemption and the original seal in the invitation transaction, not the token, digest, or contact fields. Deferred activation follows the same contract. Neither a read model nor a dashboard response grants a capability.
 

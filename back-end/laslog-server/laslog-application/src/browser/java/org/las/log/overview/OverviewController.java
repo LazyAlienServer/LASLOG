@@ -17,14 +17,53 @@ import org.springframework.web.bind.annotation.*;
         havingValue = "true")
 public final class OverviewController {
     private final HomeOverview overview;
+    private final PersonalActions actions;
     private final BrowserSessionAccess sessions;
     private final ApiErrorWriter errors;
 
     public OverviewController(
-            HomeOverview overview, BrowserSessionAccess sessions, ApiErrorWriter errors) {
+            HomeOverview overview,
+            PersonalActions actions,
+            BrowserSessionAccess sessions,
+            ApiErrorWriter errors) {
         this.overview = overview;
+        this.actions = actions;
         this.sessions = sessions;
         this.errors = errors;
+    }
+
+    @GetMapping("/api/v1/me/action-items")
+    public ResponseEntity<ApiResponse<PersonalActions.View>> actions(
+            HttpServletRequest request, Authentication auth) {
+        var params = request.getParameterMap();
+        if (!java.util.Set.of("kind", "cursor", "limit").containsAll(params.keySet())
+                || params.values().stream().anyMatch(values -> values.length != 1))
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        var kind = request.getParameter("kind");
+        var size = request.getParameter("limit");
+        PersonalActions.Kind selected;
+        int limit;
+        try {
+            selected = kind == null ? null : PersonalActions.Kind.valueOf(kind);
+            if (size != null && !size.matches("[1-9][0-9]{0,2}"))
+                throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+            limit = size == null ? 5 : Integer.parseInt(size);
+        } catch (IllegalArgumentException invalid) {
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        }
+        try {
+            var value =
+                    actions.read(
+                            sessions.actor(request, auth),
+                            RequestIdFilter.requestId(request),
+                            selected,
+                            new PageParameters(limit, request.getParameter("cursor")));
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(ApiResponse.of(request, value));
+        } catch (SecurityStateException failure) {
+            throw new ApiException(BrowserSessionAccess.sessionError(request));
+        }
     }
 
     @GetMapping("/api/v1/overview/home")
