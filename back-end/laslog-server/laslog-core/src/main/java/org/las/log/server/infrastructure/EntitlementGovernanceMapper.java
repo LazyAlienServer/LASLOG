@@ -3,6 +3,7 @@ package org.las.log.server.infrastructure;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.server.WhitelistCooldown.CooldownSource;
 
 @Mapper
 public interface EntitlementGovernanceMapper {
@@ -70,8 +71,6 @@ public interface EntitlementGovernanceMapper {
         }
     }
 
-    record CooldownSource(String kind, UUID sourceId, Instant endedAt, Instant cooldownUntil) {}
-
     record ExecutionCounts(long pending, long applied) {}
 
     ExecutionCounts executionCounts(@Param("id") UUID id);
@@ -123,9 +122,9 @@ public interface EntitlementGovernanceMapper {
             @Param("reason") String reason,
             @Param("time") Instant time);
 
-    int insertOverrideSource(
+    int insertOverrideSources(
             @Param("id") UUID id,
             @Param("principal") UUID principal,
             @Param("server") UUID server,
-            @Param("source") CooldownSource source);
+            @Param("sources") List<CooldownSource> sources);
 }

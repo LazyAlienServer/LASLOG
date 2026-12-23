@@ -17,14 +17,17 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class EntitlementGovernanceController {
     private final EntitlementGovernanceService service;
+    private final WhitelistCooldown cooldowns;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public EntitlementGovernanceController(
             EntitlementGovernanceService service,
+            WhitelistCooldown cooldowns,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
         this.service = service;
+        this.cooldowns = cooldowns;
         this.browserSession = browserSession;
         this.errors = errors;
     }
@@ -215,7 +218,7 @@ public final class EntitlementGovernanceController {
             HttpServletRequest request,
             Authentication auth) {
         return response(
-                request, service.cooldown(browserSession.actor(request, auth), server, principal));
+                request, cooldowns.inspect(browserSession.actor(request, auth), server, principal));
     }
 
     @PostMapping("/api/v1/admin/servers/{server}/cooldowns/targets/{principal}/end")
@@ -229,7 +232,7 @@ public final class EntitlementGovernanceController {
         shape(body, "reason", "confirmed", "expectedImpactDigest");
         return response(
                 request,
-                service.endCooldown(
+                cooldowns.end(
                         browserSession.actor(request, auth),
                         server,
                         principal,

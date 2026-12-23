@@ -20,41 +20,63 @@ public class EntitlementGovernanceRuntimeConfiguration {
     }
 
     @Bean
+    EntitlementAccess entitlementAccess(
+            ServerAuthority authority,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
+            SessionTokenCustody sessions,
+            SsoAccessObservationService access,
+            SsoAccessProperties query,
+            PlatformTransactionManager transactions,
+            org.las.log.platform.retention.BusinessTextMetadata metadata) {
+        return new EntitlementAccess(
+                authority,
+                entry,
+                facts,
+                sessions,
+                access,
+                query.issuer(),
+                time,
+                transactions,
+                metadata);
+    }
+
+    @Bean
+    WhitelistCooldown whitelistCooldown(
+            EntitlementGovernanceMapper mapper,
+            WhitelistReviewMapper entitlements,
+            ServerMapper servers,
+            org.las.log.platform.PlatformJournal journal,
+            EntitlementAccess guard,
+            PasswordEvidenceCustody passwords) {
+        return new WhitelistCooldown(mapper, entitlements, servers, journal, guard, passwords);
+    }
+
+    @Bean
     EntitlementGovernanceService entitlementGovernance(
             EntitlementGovernanceMapper mapper,
-            org.las.log.platform.retention.BusinessTextMetadata metadata,
             WhitelistReviewMapper entitlements,
             WhitelistApplicationMapper applications,
             ServerMapper servers,
             WhitelistEntitlementLifecycle lifecycle,
-            ServerAuthority authority,
-            PlatformMutation entry,
+            EntitlementAccess guard,
             AuthorizationSubjects facts,
             SsoAccessObservationService access,
-            SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
-            SsoAccessProperties query,
-            PlatformTransactionManager transactions,
             BanPolicy bans,
             ServerParticipationPolicy participation,
             WhitelistSupportService supports,
             MemberInvitationMapper invitations) {
         return new EntitlementGovernanceService(
                 mapper,
-                metadata,
                 entitlements,
                 applications,
                 servers,
                 lifecycle,
-                authority,
-                entry,
+                guard,
                 facts,
                 access,
-                sessions,
                 passwords,
-                query.issuer(),
-                time,
-                transactions,
                 bans,
                 participation,
                 supports,

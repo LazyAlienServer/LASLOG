@@ -85,6 +85,7 @@ class ServerRulesAcceptanceIntegrationTest {
     WhitelistReviewService reviews;
     WhitelistEntitlementLifecycle entitlementLifecycle;
     EntitlementGovernanceService entitlementGovernance;
+    WhitelistCooldown cooldowns;
     PasswordEvidenceCustody passwords;
     EntryActor admin, member, other, visitor;
     final Map<UUID, SsoAccessState.Reason> reasons = new ConcurrentHashMap<>();
@@ -313,23 +314,36 @@ class ServerRulesAcceptanceIntegrationTest {
                         transactions,
                         banPolicy,
                         policy);
+        var entitlementAccess =
+                new EntitlementAccess(
+                        new ServerAuthority(servers, clock),
+                        entry,
+                        facts,
+                        sessions,
+                        access,
+                        "https://auth.example",
+                        clock,
+                        transactions,
+                        metadata);
+        cooldowns =
+                new WhitelistCooldown(
+                        entitlementGovernanceMapper,
+                        reviewMapper,
+                        servers,
+                        entry,
+                        entitlementAccess,
+                        passwords);
         entitlementGovernance =
                 new EntitlementGovernanceService(
                         entitlementGovernanceMapper,
-                        metadata,
                         reviewMapper,
                         applicationMapper,
                         servers,
                         entitlementLifecycle,
-                        new ServerAuthority(servers, clock),
-                        entry,
+                        entitlementAccess,
                         facts,
                         access,
-                        sessions,
                         passwords,
-                        "https://auth.example",
-                        clock,
-                        transactions,
                         banPolicy,
                         policy,
                         supports,
@@ -741,7 +755,7 @@ class ServerRulesAcceptanceIntegrationTest {
         accept(other, server);
         var app = submit(other, server, "statement body", "text-all-app");
         applications.withdraw(other, server, app.applicationId(), true, "\"v0\"", "withdraw");
-        endCooldown(admin, entitlementGovernance.cooldown(admin, server, id(other)));
+        endCooldown(admin, cooldowns.inspect(admin, server, id(other)));
         var impact = accessGovernance.accessImpact(admin, id(other), "SUSPEND");
         accessGovernance.changeAccess(
                 admin,
@@ -844,20 +858,23 @@ class ServerRulesAcceptanceIntegrationTest {
         var delayedService =
                 new EntitlementGovernanceService(
                         entitlementGovernanceMapper,
-                        metadata,
                         reviewMapper,
                         applicationMapper,
                         delayed,
                         entitlementLifecycle,
-                        new ServerAuthority(delayed, clock),
-                        entry,
+                        new EntitlementAccess(
+                                new ServerAuthority(delayed, clock),
+                                entry,
+                                facts,
+                                sessions,
+                                access,
+                                "https://auth.example",
+                                clock,
+                                transactions,
+                                metadata),
                         facts,
                         access,
-                        sessions,
                         passwords,
-                        "https://auth.example",
-                        clock,
-                        transactions,
                         banPolicy,
                         policy,
                         supports,
@@ -2537,7 +2554,7 @@ class ServerRulesAcceptanceIntegrationTest {
                 .filteredOn(row -> row.serverId().equals(restricted))
                 .singleElement()
                 .satisfies(row -> assertThat(row.status()).isEqualTo(OwnServerAccess.Status.OPEN));
-        endCooldown(admin, entitlementGovernance.cooldown(admin, waiting, id(member)));
+        endCooldown(admin, cooldowns.inspect(admin, waiting, id(member)));
         assertThat(service.access(member).items())
                 .filteredOn(row -> row.serverId().equals(waiting))
                 .singleElement()
@@ -5741,15 +5758,15 @@ class ServerRulesAcceptanceIntegrationTest {
         applications.withdraw(member, server, app.applicationId(), true, "\"v0\"", "withdraw");
         management.assign(admin, server, id(other), null, "scope", true, etag(server), "scope");
         assertCode(
-                () -> entitlementGovernance.cooldown(other, server, id(member)),
+                () -> cooldowns.inspect(other, server, id(member)),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         clearPassword(admin);
         assertCode(() -> endCooldown(admin, checked), ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);
         recent(admin);
         assertCode(
                 () ->
-                        entitlementGovernance.endCooldown(
+                        cooldowns.end(
                                 admin,
                                 server,
                                 id(member),
@@ -5761,7 +5778,7 @@ class ServerRulesAcceptanceIntegrationTest {
                 ApiErrorCode.PRECONDITION_FAILED);
         assertCode(
                 () ->
-                        entitlementGovernance.endCooldown(
+                        cooldowns.end(
                                 admin,
                                 server,
                                 id(member),
@@ -5782,14 +5799,14 @@ class ServerRulesAcceptanceIntegrationTest {
         UUID server = open();
         var first = submit(member, server, "reason", "cooldown-first-key");
         applications.withdraw(member, server, first.applicationId(), true, "\"v0\"", "withdraw");
-        endCooldown(admin, entitlementGovernance.cooldown(admin, server, id(member)));
+        endCooldown(admin, cooldowns.inspect(admin, server, id(member)));
         var second = submit(member, server, "reason", "cooldown-second-key");
         applications.withdraw(member, server, second.applicationId(), true, "\"v0\"", "withdraw");
         assertThat(applicationMapper.get(first.applicationId()).endedAt())
                 .isEqualTo(applicationMapper.get(second.applicationId()).endedAt());
-        var remaining = entitlementGovernance.cooldown(admin, server, id(member));
+        var remaining = cooldowns.inspect(admin, server, id(member));
         assertThat(remaining.sources())
-                .extracting(EntitlementGovernanceMapper.CooldownSource::sourceId)
+                .extracting(WhitelistCooldown.CooldownSource::sourceId)
                 .containsExactly(second.applicationId());
         assertCode(
                 () -> submit(member, server, "blocked", "cooldown-third-key"),
@@ -5813,7 +5830,7 @@ class ServerRulesAcceptanceIntegrationTest {
         var grant = direct(admin, server, member, null, "reason", "cooldown-remove-key");
         entitlementGovernance.remove(
                 admin, server, grant.entitlementId(), "reason", true, "\"v0\"", "remove");
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         assertThat(checked.sources()).hasSize(2);
         assertThat(endCooldown(admin, checked).endedSources()).isEqualTo(2);
         assertThat(applicationMapper.get(app.applicationId()).state()).isEqualTo("REJECTED");
@@ -5827,11 +5844,11 @@ class ServerRulesAcceptanceIntegrationTest {
     void emptyOrExpiredCooldownCannotBeEndedAndOtherLoginCannotReusePassword() {
         UUID server = open();
         assertCode(
-                () -> endCooldown(admin, entitlementGovernance.cooldown(admin, server, id(member))),
+                () -> endCooldown(admin, cooldowns.inspect(admin, server, id(member))),
                 ApiErrorCode.STATE_CONFLICT);
         var app = submit(member, server, "reason", "cooldown-expiry-key");
         applications.withdraw(member, server, app.applicationId(), true, "\"v0\"", "withdraw");
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         assertCode(
                 () -> endCooldown(relogin(admin), checked),
                 ApiErrorCode.RECENT_AUTHENTICATION_REQUIRED);
@@ -5881,7 +5898,7 @@ class ServerRulesAcceptanceIntegrationTest {
         UUID server = open();
         var app = submit(member, server, "reason", "cooldown-no-row-key");
         applications.withdraw(member, server, app.applicationId(), true, "\"v0\"", "withdraw");
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         jdbc.sql(
                         "CREATE FUNCTION laslog.fixture_skip_cooldown_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$")
                 .update();
@@ -5898,7 +5915,7 @@ class ServerRulesAcceptanceIntegrationTest {
                     .update();
             jdbc.sql("DROP FUNCTION laslog.fixture_skip_cooldown_notice()").update();
         }
-        assertThat(entitlementGovernance.cooldown(admin, server, id(member))).isEqualTo(checked);
+        assertThat(cooldowns.inspect(admin, server, id(member))).isEqualTo(checked);
         assertThat(
                         jdbc.sql("SELECT count(*) FROM laslog.whitelist_cooldown_overrides")
                                 .query(Long.class)
@@ -6088,7 +6105,7 @@ class ServerRulesAcceptanceIntegrationTest {
         UUID server = open();
         var app = submit(member, server, "reason", "cooldown-password-wait-key");
         applications.withdraw(member, server, app.applicationId(), true, "\"v0\"", "withdraw");
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         clock.advance(898);
         waitDuringCooldown(() -> endCooldown(admin, checked), 2);
         assertThat(
@@ -6109,7 +6126,7 @@ class ServerRulesAcceptanceIntegrationTest {
         admin = relogin(admin);
         member = relogin(member);
         recent(admin);
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         waitDuringCooldown(() -> endCooldown(admin, checked), 1);
         assertThat(
                         jdbc.sql("SELECT count(*) FROM laslog.whitelist_cooldown_overrides")
@@ -6125,7 +6142,7 @@ class ServerRulesAcceptanceIntegrationTest {
         UUID server = open();
         var app = submit(member, server, "reason", "cooldown-race-key");
         applications.withdraw(member, server, app.applicationId(), true, "\"v0\"", "withdraw");
-        var checked = entitlementGovernance.cooldown(admin, server, id(member));
+        var checked = cooldowns.inspect(admin, server, id(member));
         var start = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             Callable<Boolean> command =
@@ -6194,7 +6211,7 @@ class ServerRulesAcceptanceIntegrationTest {
                                         "reason",
                                         clock.instant()))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class);
-        var source = entitlementGovernance.cooldown(admin, server, id(member)).sources().getFirst();
+        var source = cooldowns.inspect(admin, server, id(member)).sources().getFirst();
         var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         assertThatThrownBy(
                         () ->
@@ -6209,8 +6226,8 @@ class ServerRulesAcceptanceIntegrationTest {
                                                     "a".repeat(64),
                                                     "reason",
                                                     clock.instant());
-                                            entitlementGovernanceMapper.insertOverrideSource(
-                                                    event, id(other), server, source);
+                                            entitlementGovernanceMapper.insertOverrideSources(
+                                                    event, id(other), server, List.of(source));
                                             return null;
                                         }))
                 .hasRootCauseInstanceOf(java.sql.SQLException.class);
@@ -6328,7 +6345,7 @@ class ServerRulesAcceptanceIntegrationTest {
                                 "blocked",
                                 "renew-withdraw-blocked"),
                 ApiErrorCode.APPLICATION_COOLDOWN);
-        endCooldown(admin, entitlementGovernance.cooldown(admin, server, id(member)));
+        endCooldown(admin, cooldowns.inspect(admin, server, id(member)));
         var second = renew(member, server, grant.entitlementId(), "renew", "renew-reject-key");
         reviewRenewal(admin, server, second.applicationId(), "REJECT", "not ready", null);
         assertThat(reviewMapper.entitlement(grant.entitlementId()).expiresAt()).isEqualTo(expiry);
@@ -6354,7 +6371,7 @@ class ServerRulesAcceptanceIntegrationTest {
                 .isEqualTo("ENTITLEMENT_ENDED");
         assertThat(applications.own(member, server).cooldownUntil())
                 .isEqualTo(clock.instant().plusSeconds(7 * 86400L));
-        endCooldown(admin, entitlementGovernance.cooldown(admin, server, id(member)));
+        endCooldown(admin, cooldowns.inspect(admin, server, id(member)));
         var next =
                 direct(
                         admin,
@@ -7822,9 +7839,9 @@ class ServerRulesAcceptanceIntegrationTest {
         UUID server = open();
         var app = submit(member, server, "reason", "ban-waiver-app");
         UUID ban = ban(admin, server, member, null, "reason", "ban-waiver-key");
-        var impact = entitlementGovernance.cooldown(admin, server, id(member));
+        var impact = cooldowns.inspect(admin, server, id(member));
         assertThat(impact.sources())
-                .extracting(EntitlementGovernanceMapper.CooldownSource::sourceId)
+                .extracting(WhitelistCooldown.CooldownSource::sourceId)
                 .containsExactly(app.applicationId());
         endCooldown(admin, impact);
         assertThat(applications.own(member, server).cooldownUntil()).isNull();
@@ -10413,9 +10430,84 @@ class ServerRulesAcceptanceIntegrationTest {
         }
     }
 
-    private EntitlementGovernanceService.CooldownEnded endCooldown(
-            EntryActor actor, EntitlementGovernanceService.Cooldown checked) {
-        return entitlementGovernance.endCooldown(
+    private void duplicateWithdrawals(UUID source, int copies) {
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.whitelist_applications(application_id,principal_id,server_id,acceptance_id,rules_id,
+                    rules_version,statement,source,submitted_at,state,revision,ended_at,end_reason)
+                SELECT gen_random_uuid(),principal_id,server_id,acceptance_id,rules_id,rules_version,statement,source,
+                    submitted_at,state,revision,ended_at,end_reason
+                FROM laslog.whitelist_applications CROSS JOIN generate_series(1,:copies) WHERE application_id=:source
+                """)
+                .param("copies", copies)
+                .param("source", source)
+                .update();
+    }
+
+    @Test
+    void exactlyOneHundredSourcesCanBeWaivedButAnOversizedImpactCannotBeTruncated() {
+        UUID server = open();
+        var original = submit(member, server, "reason", "cooldown-many-sources");
+        applications.withdraw(member, server, original.applicationId(), true, "\"v0\"", "withdraw");
+        duplicateWithdrawals(original.applicationId(), 99);
+        var checked = cooldowns.inspect(admin, server, id(member));
+        var result = endCooldown(admin, checked);
+        assertThat(result.endedSources()).isEqualTo(100);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT source_id FROM laslog.whitelist_cooldown_override_sources WHERE override_id=:id ORDER BY kind,source_id")
+                                .param("id", result.overrideId())
+                                .query(UUID.class)
+                                .list())
+                .containsExactlyElementsOf(
+                        checked.sources().stream()
+                                .map(WhitelistCooldown.CooldownSource::sourceId)
+                                .toList());
+        assertThat(cooldowns.inspect(admin, server, id(member)).sources()).isEmpty();
+        duplicateWithdrawals(original.applicationId(), 101);
+        assertCode(
+                () -> cooldowns.inspect(admin, server, id(member)),
+                ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+    }
+
+    @Test
+    void incompleteSourceInsertionRollsBackTheWholeWaiver() {
+        UUID server = open();
+        var original = submit(member, server, "reason", "cooldown-partial-source");
+        applications.withdraw(member, server, original.applicationId(), true, "\"v0\"", "withdraw");
+        duplicateWithdrawals(original.applicationId(), 20);
+        var checked = cooldowns.inspect(admin, server, id(member));
+        jdbc.sql(
+                        "CREATE FUNCTION laslog.fixture_skip_source() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$")
+                .update();
+        try {
+            jdbc.sql(
+                            "CREATE TRIGGER fixture_skip_source BEFORE INSERT ON laslog.whitelist_cooldown_override_sources FOR EACH ROW WHEN (NEW.source_id='"
+                                    + checked.sources().getLast().sourceId()
+                                    + "') EXECUTE FUNCTION laslog.fixture_skip_source()")
+                    .update();
+            assertCode(
+                    () -> endCooldown(admin, checked),
+                    ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        } finally {
+            jdbc.sql(
+                            "DROP TRIGGER IF EXISTS fixture_skip_source ON laslog.whitelist_cooldown_override_sources")
+                    .update();
+            jdbc.sql("DROP FUNCTION laslog.fixture_skip_source()").update();
+        }
+        assertThat(cooldowns.inspect(admin, server, id(member))).isEqualTo(checked);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT count(*) FROM laslog.whitelist_cooldown_overrides WHERE server_id=:id")
+                                .param("id", server)
+                                .query(Long.class)
+                                .single())
+                .isZero();
+    }
+
+    private WhitelistCooldown.CooldownEnded endCooldown(
+            EntryActor actor, WhitelistCooldown.Cooldown checked) {
+        return cooldowns.end(
                 actor,
                 checked.serverId(),
                 checked.principalId(),

@@ -180,6 +180,7 @@ class EntryBffIntegrationTest {
     @Autowired org.las.log.server.ServerRulesAcceptanceService ruleAcceptances;
     @Autowired org.las.log.server.WhitelistReviewService reviews;
     @Autowired org.las.log.server.EntitlementGovernanceService entitlementGovernance;
+    @Autowired org.las.log.server.WhitelistCooldown cooldowns;
     @Autowired org.las.log.server.BanService bans;
     @Autowired org.las.log.server.WhitelistReminderService reminders;
     @Autowired org.las.log.server.ServerDeletionService deletion;
@@ -3865,7 +3866,7 @@ class EntryBffIntegrationTest {
         UUID server = applicationServer(admin, member), app = submitted(member, server);
         applications.withdraw(actor(member), server, app, true, "\"v0\"", "withdraw");
         String base = "/api/v1/admin/servers/" + server + "/cooldowns/targets/" + principal;
-        var checked = entitlementGovernance.cooldown(actor(admin), server, principal);
+        var checked = cooldowns.inspect(actor(admin), server, principal);
         mvc.perform(get(base).session(admin.session))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag"))

@@ -29,7 +29,21 @@ With the [pinned SDK](../back-end/laslog-server/README.md), run `verifyModuleBou
 
 At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 60 MyBatis XML files and 87 migrations. Of 56 core Service files, 14 span at least 800 lines. This prioritizes inspection, not mechanical splitting. The original ceiling has 45 domain directions and 204 distinct persistence exceptions: 199 cross-owner dependencies and 6 controller dependencies with one overlap. These include signature types, not necessarily queries. EntryMapper and AuthorizationFactsMapper account for 56 and 51 cross-owner edges respectively.
 
-Address notification lookups, poll and announcement projections and the content investigation cycle first. Preserve the project list's existing projection and earliest expiry check. Keep login, project-role and entitlement transaction shells while extracting individual policies under concurrency and failure tests. Passing the guard does not eliminate historical debt.
+## Coverage and open work
+
+The exception counts in individual comparisons are historical. The current gate covers 50 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+
+|Area|Evidence in this branch|Still needs verification or design|
+|---|---|---|
+|R01–02 · inventory and ownership|Production bytecode directions, data owners and baseline below|Follow allowed bidirectional contracts and SQL table reads separately. A permitted direction is not permission to call every method.|
+|R03–04 · use cases and transactions|Gateway expiry and private retention, role reads and commands, cooldown inspection and waiver; locks, expiry and rollback covered by their owning tests|Keep login decision, target eligibility, physical end and replay separate. Extend race coverage when those flows change.|
+|R05–06 · reads and authorization|Inbox, content, execution state, ban and extension history, gateway scopes; ordered locks, page projections and final evidence checks|Visitor grants and pending votes still need resource-level checks. Measure with mixed audiences; keep the original authorization deadline.|
+|R07 · notifications and audit|Delivery retry, idempotent bulk insert and failed-batch isolation; disclosures recorded by platform audit|Verify recovery and delivery under sustained backlog. Never infer task completion from a read receipt.|
+|R08 · overview|The home query calls the owners and checks entry again|Management discovery is not an admin overview. Actionable items, task participation and scoped administration need separate projections.|
+|R09 · storage|Private local storage boundary and bounded verification|Restore drill with real backups, storage totals, previews and capacity monitoring remain separate work.|
+|R10 · common rules|Keep existing versions, request errors, deadlines and idempotency semantics|No general transaction wrapper. Check replay, stale versions and redaction per command.|
+|R11 · automation|Gradle module check and compiled domain gate; a gateway reference to the entry mapper is rejected even though gateway → platform is allowed|Neither check proves authorization, SQL efficiency, or absence of business cycles.|
+|R12 · compatibility|The login cleanup, role split and cooldown batch do not change database shape or wire fields. Roll back each operation with its wiring and callers.|Before project or content migration, enumerate unclassified projects, effective permission gains/losses, creator/credit differences and file references. Do not guess assignments, reverse Flyway or use archived data as defaults.|
 
 ## Inbox service benchmark
 
@@ -198,3 +212,16 @@ Online login and background cleanup share the end-of-business-records invariant,
 ## Role governance
 
 Role lists, details, candidate searches and the capability catalog are query operations. They keep the same cursor binding, filtered audience, batched capabilities and final scope check. A target search requires a mutable project even though the request itself is read-only. Role and assignment changes run under the existing idempotency key, project lock and version checks. Browser identity, SSO observations, delegated permissions and deadlines are checked by the same project role authority. Only the write operation records changes, audit and delivery intents. Platform intervention remains a different use case.
+
+## Waiving application cooldowns
+
+The authority, target, current revision, password evidence, ordered impact, exact source checks and audit remain in the same transaction as the waiver and notifications. The confirmation covers only the inspected source IDs, not future sources with equal timestamps. Over 100 sources fails closed. A partial insert rolls back the waiver and all preceding rows. Write up to 20 per statement in the same order. At 100 sources, one large statement took 67.334 ms median vs 25.849 ms for five batches. Two-source p95 rose from 18.538 to 22.508 ms. Do not extrapolate from this fixture to production latency.
+
+Reference 186a4c2d, isolated PostgreSQL 18.4. Duplicate a withdrawn history row with new IDs outside the timed call. Five warmups, 21 calls per size. Count MyBatis statements during the end command including commit-time validation (database trigger work contributes to timing, not statement counts).
+
+|Sources|Statements|P50 ms|P95 ms|
+|---:|---:|---:|---:|
+|1|27 → 27|18.052 → 18.214|20.623 → 20.246|
+|2|28 → 27|16.852 → 16.962|18.538 → 22.508|
+|20|46 → 27|25.397 → 18.446|27.755 → 20.550|
+|100|126 → 31|61.587 → 25.849|65.873 → 29.256|

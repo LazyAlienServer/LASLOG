@@ -36,7 +36,7 @@
             <arg column="reason_erased" javaType="_boolean"/>
         </constructor>
     </resultMap>
-    <resultMap id="cooldownSource" type="org.las.log.server.infrastructure.EntitlementGovernanceMapper$CooldownSource"><constructor>
+    <resultMap id="cooldownSource" type="org.las.log.server.WhitelistCooldown$CooldownSource"><constructor>
         <arg column="kind" javaType="java.lang.String"/><arg column="source_id" javaType="java.util.UUID"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="cooldown_until" javaType="java.time.Instant"/>
     </constructor></resultMap>
     <update id="extend">UPDATE laslog.whitelist_entitlements SET expires_at=#{expires,jdbcType=TIMESTAMP_WITH_TIMEZONE},revision=revision+1 WHERE entitlement_id=#{id} AND state='ACTIVE'</update>
@@ -62,5 +62,15 @@
         ) c WHERE ended_at&lt;=#{time} AND cooldown_until&gt;#{time} AND NOT EXISTS(SELECT 1 FROM laslog.whitelist_cooldown_override_sources s WHERE s.kind=c.kind AND s.source_id=c.source_id) ORDER BY kind,source_id LIMIT 101
     </select>
     <insert id="insertOverride">INSERT INTO laslog.whitelist_cooldown_overrides VALUES(#{id},#{principal},#{server},#{actor},#{digest},#{reason},#{time})</insert>
-    <insert id="insertOverrideSource">INSERT INTO laslog.whitelist_cooldown_override_sources VALUES(#{id},#{principal},#{server},#{source.kind},#{source.sourceId},#{source.endedAt},#{source.cooldownUntil})</insert>
+    <insert id="insertOverrideSources">
+        INSERT INTO laslog.whitelist_cooldown_override_sources
+            (override_id,principal_id,server_id,kind,source_id,source_ended_at,cooldown_until)
+        SELECT #{id},#{principal},#{server},s.kind,s.source_id,s.ended_at,s.cooldown_until
+        FROM (VALUES
+          <foreach collection="sources" item="source" separator=",">
+            (#{source.kind},#{source.sourceId}::uuid,#{source.endedAt}::timestamptz,#{source.cooldownUntil}::timestamptz)
+          </foreach>
+        ) AS s(kind,source_id,ended_at,cooldown_until)
+        ORDER BY s.kind,s.source_id
+    </insert>
 </mapper>
