@@ -1,11 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { acceptServerRules, decodeAvailableServers, decodeRuleAcceptance, inspectServerRules } from '../../app/utils/server-rules'
+import { acceptServerRules, decodeAvailableServers, decodeRuleAcceptance, decodeServerAccess, inspectServerRules, serverAccessLabel } from '../../app/utils/server-rules'
 import { decodeServerDetail } from '../../app/utils/servers'
 import { safeReturnTo } from '../../app/utils/navigation'
-import { acceptanceFixture, availableFixture, previewFixture, rulesId } from '../fixtures/server-rules'
+import { acceptanceFixture, accessFixture, availableFixture, previewFixture, rulesId } from '../fixtures/server-rules'
 import { serverId } from '../fixtures/servers'
 const proof = { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' }
 afterEach(() => vi.unstubAllGlobals())
+describe('personal access is an observation, not a second admission policy', () => {
+  it('uses server time and exact expiry boundaries, including the last day', () => {
+    const result = decodeServerAccess(accessFixture())
+    const observed = Date.parse(result.observedAt)
+    const render = (seconds: number) => serverAccessLabel(result.items[0]!.status, new Date(observed + seconds * 1000).toISOString(), observed)
+    expect(render(30 * 86400)).toEqual({ text: '剩余 30 天', tone: 'info' })
+    expect(render(7 * 86400 + 1)).toEqual({ text: '剩余 8 天', tone: 'info' })
+    expect(render(7 * 86400)).toEqual({ text: '剩余 7 天', tone: 'warning' })
+    expect(render(86401)).toEqual({ text: '剩余 2 天', tone: 'warning' })
+    expect(render(86400)).toEqual({ text: '即将到期', tone: 'danger' })
+    expect(render(0).text).toBe('请刷新状态')
+    expect(serverAccessLabel('ACTIVE', null, observed)).toEqual({ text: '正常', tone: 'positive' })
+    expect(serverAccessLabel('RENEWING', null, observed)).toEqual({ text: '续期中', tone: 'pending' })
+  })
+
+  it('rejects malformed access facts instead of inventing normal access or an open intake', () => {
+    const data = accessFixture()
+    for (const patch of [{ sourceCount: 0 }, { status: 'ALLOW' }, { status: 'ACTIVE', supportedUntil: null, sourceCount: 0 },
+      { status: 'RENEWING', renewal: true }, { status: 'COOLDOWN' }, { supportedUntil: null }, { rulesPublished: false, rulesAccepted: true }]) {
+      expect(() => decodeServerAccess({ ...data, items: [{ ...data.items[0], ...patch }] })).toThrow()
+    }
+  })
+})
+
 describe('participant rule acknowledgement is not authority', () => {
   it('decodes bounded participant presentation without a synthetic grant', () => {
     expect(decodeAvailableServers({ ...availableFixture(), allowed: true })).not.toHaveProperty('allowed')

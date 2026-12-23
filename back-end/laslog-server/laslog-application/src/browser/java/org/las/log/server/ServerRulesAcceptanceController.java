@@ -40,6 +40,11 @@ public final class ServerRulesAcceptanceController {
                 });
     }
 
+    @GetMapping("/api/v1/me/server-access")
+    public ResponseEntity<?> access(HttpServletRequest request, Authentication auth) {
+        return response(request, service.access(browserSession.actor(request, auth)));
+    }
+
     @GetMapping("/api/v1/servers/available")
     public ResponseEntity<?> available(HttpServletRequest request, Authentication auth) {
         return response(request, service.available(browserSession.actor(request, auth)));

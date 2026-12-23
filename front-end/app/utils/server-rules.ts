@@ -18,6 +18,58 @@ export function decodeAvailableServers(value: unknown): AvailableServers {
   if (new Set(items.map(row => row.serverId)).size !== items.length) throw new Error('Duplicate participant server')
   return { qualificationOwnerAvailable: value.qualificationOwnerAvailable, items }
 }
+const accessStates = ['BANNED', 'EXPIRING', 'RENEWING', 'PENDING', 'ACTIVE', 'COOLDOWN', 'OPEN', 'PAUSED'] as const
+type AccessState = typeof accessStates[number]
+const accessState = (value: unknown): value is AccessState => accessStates.some(state => state === value)
+const optionalTime = (value: unknown): value is string | null => value === null || instant(value)
+
+export function decodeServerAccess(value: unknown) {
+  const directory = decodeAvailableServers(value)
+  if (!isRecord(value) || !Array.isArray(value.items) || !instant(value.observedAt)) throw new Error('Invalid server access time')
+  const rows: unknown[] = value.items
+  const items = directory.items.map((server, index) => {
+    const row = rows[index]
+    if (!isRecord(row) || !accessState(row.status) || (row.intake !== 'OPEN' && row.intake !== 'PAUSED')
+      || typeof row.rulesPublished !== 'boolean' || typeof row.rulesAccepted !== 'boolean' || (row.rulesAccepted && !row.rulesPublished)
+      || typeof row.sourceCount !== 'number' || !Number.isInteger(row.sourceCount) || row.sourceCount < 0 || row.sourceCount > 100
+      || !optionalTime(row.supportedUntil) || !optionalTime(row.cooldownUntil) || !optionalTime(row.banUntil)
+      || !(row.pendingApplicationId === null || (typeof row.pendingApplicationId === 'string' && uuid.test(row.pendingApplicationId)))
+      || typeof row.renewal !== 'boolean' || (row.renewal && row.pendingApplicationId === null)
+      || (!row.sourceCount && row.supportedUntil !== null)
+      || (row.status === 'ACTIVE' && !row.sourceCount) || (row.status === 'EXPIRING' && !row.supportedUntil)
+      || (row.status === 'COOLDOWN' && !row.cooldownUntil) || (row.status === 'RENEWING' && !row.renewal)
+      || (row.status === 'PENDING' && !row.pendingApplicationId)) throw new Error('Invalid server access facts')
+    const deadline = row.status === 'BANNED' ? row.banUntil : row.status === 'COOLDOWN' ? row.cooldownUntil : row.supportedUntil
+    return { ...server, status: row.status, deadline, sourceCount: row.sourceCount, rulesPublished: row.rulesPublished,
+      rulesAccepted: row.rulesAccepted, intake: row.intake, supportedUntil: row.supportedUntil }
+  })
+  return { qualificationOwnerAvailable: directory.qualificationOwnerAvailable, observedAt: value.observedAt, items }
+}
+
+export function fetchServerAccess() {
+  return requestJson('/api/v1/me/server-access', decodeEnvelope(decodeServerAccess))
+}
+
+export function serverAccessLabel(status: string | null, deadline: string | null, observed: number) {
+  const remaining = deadline ? Date.parse(deadline) - observed : null
+  if (remaining !== null && remaining <= 0) return { text: '请刷新状态', tone: 'muted' }
+  switch (status) {
+    case 'ACTIVE': return { text: '正常', tone: 'positive' }
+    case 'EXPIRING': {
+      if (remaining === null || !Number.isFinite(remaining)) break
+      const days = Math.ceil(remaining / 86400000)
+      return days === 1 ? { text: '即将到期', tone: 'danger' } : { text: '剩余 ' + days + ' 天', tone: days <= 7 ? 'warning' : 'info' }
+    }
+    case 'RENEWING': return { text: '续期中', tone: 'pending' }
+    case 'PENDING': return { text: '审核中', tone: 'pending' }
+    case 'BANNED': return { text: '封禁中', tone: 'danger' }
+    case 'COOLDOWN': return { text: '冷却中', tone: 'warning' }
+    case 'OPEN': return { text: '申请白名单', tone: 'info' }
+    case 'PAUSED': return { text: '暂停申请', tone: 'muted' }
+  }
+  return { text: '查看规则与申请', tone: 'muted' }
+}
+
 export function decodeRuleAcceptance(value: unknown): RuleAcceptance {
   if (!isRecord(value) || typeof value.serverId !== 'string' || !uuid.test(value.serverId) || !revision(value.rulesVersion) || !(value.rulesId === null || (typeof value.rulesId === 'string' && uuid.test(value.rulesId))) || ((value.rulesVersion === '0') !== (value.rulesId === null)) || (value.acceptedAt !== null && !instant(value.acceptedAt)) || (value.rulesId === null && value.acceptedAt !== null)) throw new Error('Invalid rule acknowledgement')
   return { serverId: value.serverId, rulesId: value.rulesId as string | null, rulesVersion: value.rulesVersion, acceptedAt: value.acceptedAt as string | null }

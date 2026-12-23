@@ -134,14 +134,20 @@ public final class HomeOverview {
                                                             i.linkedAt()))
                                     .toList());
             case SERVERS -> {
-                var available = servers.available(actor);
+                var available = servers.access(actor);
                 if (!available.qualificationOwnerAvailable()
                         && current.relationship().equals("VISITOR"))
                     yield Block.missing(Status.UNAVAILABLE);
                 yield Block.of(
                         available.items().stream()
                                 .limit(6)
-                                .map(s -> new Card(s.serverId(), s.name(), null, null))
+                                .map(
+                                        s ->
+                                                new Card(
+                                                        s.serverId(),
+                                                        s.name(),
+                                                        s.status().name(),
+                                                        s.deadline()))
                                 .toList());
             }
             case PROJECTS ->

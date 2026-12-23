@@ -57,6 +57,34 @@ public final class ServerRulesAcceptanceService {
     }
 
     public Available available(EntryActor actor) {
+        return directory(
+                actor,
+                (owner, principal, rows) ->
+                        new Available(
+                                owner,
+                                rows.stream()
+                                        .map(
+                                                row ->
+                                                        new Item(
+                                                                row.id(),
+                                                                row.name(),
+                                                                Long.toString(row.revision())))
+                                        .toList()));
+    }
+
+    public OwnServerAccess access(EntryActor actor) {
+        return directory(
+                actor,
+                (owner, principal, rows) ->
+                        OwnServerAccess.read(owner, principal, rows, acceptances, clock));
+    }
+
+    @FunctionalInterface
+    private interface DirectoryRead<T> {
+        T read(boolean owner, UUID principal, List<ServerMapper.Row> servers);
+    }
+
+    private <T> T directory(EntryActor actor, DirectoryRead<T> query) {
         return safe(
                 () ->
                         browser(
@@ -65,40 +93,30 @@ public final class ServerRulesAcceptanceService {
                                 subject -> {
                                     boolean owner = policy.qualificationOwnerAvailable();
                                     if (!subject.member() && !owner)
-                                        return new Available(false, List.of());
+                                        return query.read(false, subject.id(), List.of());
                                     var rows = acceptances.activeServers();
                                     if (rows.size() > 100) unavailable();
-                                    if (subject.member()) {
-                                        var current = policy.memberDirectory(subject, rows);
-                                        return new Available(
+                                    if (subject.member())
+                                        return query.read(
                                                 owner,
-                                                current.stream()
-                                                        .map(
-                                                                row ->
-                                                                        new Item(
-                                                                                row.id(),
-                                                                                row.name(),
-                                                                                Long.toString(
-                                                                                        row
-                                                                                                .revision())))
-                                                        .toList());
-                                    }
+                                                subject.id(),
+                                                policy.memberDirectory(subject, rows));
                                     var proofs = new ArrayList<ServerParticipationPolicy.Proof>();
-                                    var items = new ArrayList<Item>();
                                     for (var row : rows) {
                                         var proof = policy.resolve(subject, row.id());
-                                        if (proof != null) {
-                                            proofs.add(proof);
-                                            var current = proof.server();
-                                            items.add(
-                                                    new Item(
-                                                            current.id(),
-                                                            current.name(),
-                                                            Long.toString(current.revision())));
-                                        }
+                                        if (proof != null) proofs.add(proof);
                                     }
+                                    var result =
+                                            query.read(
+                                                    owner,
+                                                    subject.id(),
+                                                    proofs.stream()
+                                                            .map(
+                                                                    ServerParticipationPolicy.Proof
+                                                                            ::server)
+                                                            .toList());
                                     for (var proof : proofs) policy.recheck(subject, proof);
-                                    return new Available(owner, List.copyOf(items));
+                                    return result;
                                 }));
     }
 

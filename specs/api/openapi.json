@@ -37658,6 +37658,78 @@
         "description": "Inspect a known principal for an entitlement grant Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true."
       }
     },
+    "/api/v1/me/server-access": {
+      "get": {
+        "operationId": "getOwnServerAccess",
+        "summary": "List the caller’s visible servers with current application and access facts",
+        "responses": {
+          "200": {
+            "description": "Authorized operation result.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "This private representation must not be stored.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "description": "Request correlation ID returned by the LAS LOG request-id filter.",
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/OwnServerAccess"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "The inspected participation eligibility changed."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "tags": [
+          "Servers"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
+        "description": "Same participant directory and qualification checks as servers/available. Ordered by the most urgent visible state. Read-only; never an admission grant or evidence of a physical connection. A missing visitor qualification owner returns no items and qualificationOwnerAvailable=false."
+      }
+    },
     "/api/v1/servers/available": {
       "get": {
         "operationId": "listAvailableParticipantServers",
@@ -44279,6 +44351,133 @@
         },
         "required": [
           "qualificationOwnerAvailable",
+          "items"
+        ]
+      },
+      "OwnServerAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "qualificationOwnerAvailable": {
+            "type": "boolean"
+          },
+          "observedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "serverId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "minLength": 1
+                },
+                "revision": {
+                  "$ref": "#/components/schemas/DecimalVersion"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "BANNED",
+                    "EXPIRING",
+                    "RENEWING",
+                    "PENDING",
+                    "ACTIVE",
+                    "COOLDOWN",
+                    "OPEN",
+                    "PAUSED"
+                  ]
+                },
+                "intake": {
+                  "type": "string",
+                  "enum": [
+                    "OPEN",
+                    "PAUSED"
+                  ]
+                },
+                "rulesPublished": {
+                  "type": "boolean"
+                },
+                "rulesAccepted": {
+                  "type": "boolean"
+                },
+                "sourceCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "supportedUntil": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Instant"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "pendingApplicationId": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "renewal": {
+                  "type": "boolean"
+                },
+                "cooldownUntil": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Instant"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "banUntil": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Instant"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "serverId",
+                "name",
+                "revision",
+                "status",
+                "intake",
+                "rulesPublished",
+                "rulesAccepted",
+                "sourceCount",
+                "supportedUntil",
+                "pendingApplicationId",
+                "renewal",
+                "cooldownUntil",
+                "banUntil"
+              ]
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "qualificationOwnerAvailable",
+          "observedAt",
           "items"
         ]
       },

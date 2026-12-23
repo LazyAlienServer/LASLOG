@@ -106,6 +106,7 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 | `minecraft.identity_link.self.manage` | 是 | 是 | 查看本人有效 PREMIUM／OFFLINE 绑定并按模式完成挑战；[OFFLINE 释放](../minecraft-gateway/offline-identity-release-contract.md)与 [PREMIUM 解绑](../minecraft-gateway/premium-identity-release-contract.md)为独立的现任归属人自助操作。变更和重放须发起登录内近期密码、已检查版本及确认，读取不加密码；OFFLINE 另须存档交接确认，PREMIUM 不接受此确认。不会仅凭相同 UUID 归属待确认连接，也不能覆盖未释放的他人绑定。 |
 | `server.relationship.self.read` | 是 | 是 | 查看自己的申请、资格、冷却、封禁、申诉及公开结果 |
 | `server.rules.self.accept` | 是 | 需独立有效`server.access.qualify` | 本人明确接受当前不可变规则，不授qualification/白名单/game；参与者展示同受众 |
+| 本人服务器资格汇总（非可授角色） | 是 | 逐服需独立有效 `server.access.qualify` | `GET /me/server-access` 和工作台服务器卡片只读。仅本人可见、未抑制的活动服务器。展示权益并集、受理、封禁、本人申请、规则和冷却事实，不提供游戏准入、规则同意或命令资格。 |
 | `server.whitelist.apply` | 是 | 需 `server.access.qualify` | 还需入口开放、本人接受当前规则、无封禁/冷却或已有有效权益 |
 | `server.whitelist.renew` | 是 | 需 `server.access.qualify` | 明确本人精确来源ID版本／原资格／有效定期／30d窗口／本人currentruleack／OPEN／无待审或冷却／server版本／说明确认，无额外pwd |
 | `server.whitelist.withdraw` | 本人SUBMITTED | 本人SUBMITTED | 明确本人撤回＋checkedapplicationversion，同服24h重新申请冷却，无管理员替人撤回 |

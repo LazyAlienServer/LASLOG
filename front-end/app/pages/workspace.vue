@@ -80,7 +80,9 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
               <li v-for="row in overview.sections[group.section]?.items" :key="row.id">
                 <template v-if="group.section === 'SERVERS'">
                   <NuxtLink :to="'/servers/' + row.id">{{ row.title }}</NuxtLink>
-                  <button class="button secondary" @click="server = row">查看规则与申请</button>
+                  <button type="button" class="access-action" :aria-label="row.title + ' · 查看规则与申请'" @click="server = row">
+                    <ServerAccessBadge :status="row.detail" :deadline="row.at" />
+                  </button>
                 </template>
                 <template v-else-if="group.section === 'ANNOUNCEMENTS'">
                   <button class="notice-link" @click="announcement = row"><span :class="['status-tag', { warning: row.detail !== 'NORMAL' }]">{{ titles[row.detail ?? ''] }}</span>{{ row.title }}</button>
@@ -218,11 +220,17 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
 }
 .home-list li + li { border-top: 1px solid var(--color-border); }
 
-.home-list .button {
-  padding: 6px 12px;
-  font-size: 0.8125rem;
+.access-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   flex-shrink: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
 }
+.access-action:hover { text-decoration: underline; }
 .home-list .status-tag, .home-list time { flex-shrink: 0; }
 
 .home-list time, .account-ref {

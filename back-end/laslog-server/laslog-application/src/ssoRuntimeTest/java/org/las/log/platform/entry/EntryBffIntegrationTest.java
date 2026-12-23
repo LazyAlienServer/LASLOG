@@ -2736,6 +2736,14 @@ class EntryBffIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].serverId").value(id.toString()))
                 .andExpect(jsonPath("$.data.qualificationOwnerAvailable").value(true));
+        mvc.perform(get("/api/v1/me/server-access").session(member.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.items[0].serverId").value(id.toString()))
+                .andExpect(jsonPath("$.data.items[0].rulesAccepted").value(false))
+                .andExpect(jsonPath("$.data.items[0].status").value("PAUSED"))
+                .andExpect(jsonPath("$.data.items[0].supportSet").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].principalId").doesNotExist());
         var first =
                 mvc.perform(get(base + "/preview").session(member.session))
                         .andExpect(status().isOk())

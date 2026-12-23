@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { principalId, serverId } from '../fixtures/servers'
-import { acceptanceFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
+import { acceptanceFixture, accessFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 
 async function identity(page: Page, administrator = false, scopes: ('SERVER' | 'PROJECT')[] = []) {
   const grants = administrator ? ['PLATFORM'] : scopes
@@ -9,7 +9,7 @@ async function identity(page: Page, administrator = false, scopes: ('SERVER' | '
   const empty = { status: 'EMPTY', items: [] }
   const sections = {
     PROFILE: { status: 'DATA', items: [{ id: principalId, title: 'Fixture', detail: 'builder', at: '2026-10-01T00:00:00Z' }] },
-    SERVERS: { status: 'DATA', items: [{ id: serverId, title: 'Managed' }] },
+    SERVERS: { status: 'DATA', items: [{ id: serverId, title: 'Managed', detail: 'OPEN' }] },
     MANAGEMENT: grants.length ? { status: 'DATA', items: grants.map(title => ({ id: principalId, title })) } : empty,
     PROJECTS: empty, WORKS: empty, IDENTITIES: empty, ANNOUNCEMENTS: empty,
   }
@@ -44,6 +44,7 @@ test('home uses confirmed management scope and opens current rules without accep
   await page.goto('/workspace')
   await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/manage/servers')
   await expect(page.getByText('99+', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Managed · 查看规则与申请' })).toHaveText('申请白名单')
   await page.getByRole('button', { name: '查看规则与申请' }).click()
   await expect(page.getByRole('dialog').getByText(/禁止破坏他人建筑/)).toBeVisible()
   await page.keyboard.press('Escape')
@@ -130,17 +131,43 @@ test('unentered identity sees onboarding instead of fabricated empty server resu
   await page.goto('/servers')
   await expect(page.getByRole('heading', { name: '先完成平台入站' })).toBeVisible()
   await expect(page.getByRole('link', { name: '前往入站', exact: true })).toHaveAttribute('href', '/onboarding')
-  await expect(page.getByRole('button', { name: '读取服务器列表' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '刷新服务器列表' })).toHaveCount(0)
 })
+test('my server refresh removes withdrawn access and unavailable status is not treated as empty', async ({ page }, testInfo) => {
+  await identity(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  let reads = 0
+  const access = accessFixture()
+  await page.route('**/api/v1/me/server-access', route => {
+    reads++
+    if (reads === 1) return route.fulfill({ json: { data: access } })
+    if (reads === 2) return route.fulfill({ status: 503, json: {} })
+    return route.fulfill({ json: { data: { ...access, items: [] } } })
+  })
+  await page.goto('/servers')
+  await expect(page.getByText('剩余 7 天', { exact: true })).toBeVisible()
+  await expect(page.getByText('2 份有效权益', { exact: false })).toBeVisible()
+  await expect(page.getByText('Managed', { exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('own-server-access.png'), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: '刷新服务器列表' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '暂时无法确认你的服务器资格' })).toBeVisible()
+  await expect(page.getByText('Managed', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '刷新服务器列表' }).click()
+  await expect(page.getByText('目前没有你可以预览的服务器。')).toBeVisible()
+  expect(reads).toBe(3)
+})
+
 test('participant tile opens checked dynamic details without accepting rules or submitting applications', async ({ page }) => {
   await identity(page)
+  await page.route('**/api/v1/me/server-access', route => route.fulfill({ json: { data: accessFixture() } }))
   let previews = 0; let commands = 0
   page.on('request', request => { if (request.method() === 'POST') commands++ })
   await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
   await page.route(`**/api/v1/servers/${serverId}/preview`, route => { previews++; return route.fulfill({ headers: { ETag: '"v3"' }, json: previewFixture() }) })
   await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: acceptanceFixture() } }))
   await page.goto('/servers')
-  await page.getByRole('button', { name: '读取服务器列表', exact: true }).click()
+  await expect(page.getByText('剩余 7 天', { exact: true })).toBeVisible()
   await page.locator('.server-tile').click()
   await expect(page).toHaveURL(new RegExp(`/servers/${serverId}$`))
   await expect(page.getByText('禁止破坏他人建筑。', { exact: false })).toBeVisible()

@@ -979,6 +979,7 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/servers/available",
+                                        "/api/v1/me/server-access",
                                         "/api/v1/servers/*/preview",
                                         "/api/v1/servers/*/rule-acceptance")
                                 .authenticated()

@@ -2466,6 +2466,104 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     @Test
+    void accessSummaryRanksUrgencyAndNeverAcceptsRulesOrExposesAnotherPersonsApplication() {
+        UUID paused = create(false),
+                accepting = open(),
+                pending = open(),
+                restricted = open(),
+                expiring = open(),
+                permanent = open(),
+                waiting = open();
+        var request = submit(member, pending, "for review", "access-summary-pending");
+        var withdrawn = submit(member, waiting, "withdraw", "access-summary-withdrawal");
+        applications.withdraw(
+                member, waiting, withdrawn.applicationId(), true, "\"v0\"", "withdraw");
+        direct(
+                admin,
+                permanent,
+                member,
+                clock.instant().plusSeconds(3600),
+                "finite",
+                "access-finite");
+        direct(admin, permanent, member, null, "permanent", "access-permanent");
+        var deadline = clock.instant().plusSeconds(30 * 86400L);
+        direct(admin, expiring, member, deadline, "ends", "access-expiry");
+        var banEnd = clock.instant().plusSeconds(60);
+        ban(admin, restricted, member, banEnd, "ban reason", "access-restriction");
+        var original = count();
+        var summary = service.access(member);
+        assertThat(summary.items())
+                .extracting(OwnServerAccess.Item::serverId)
+                .containsExactly(
+                        restricted, expiring, pending, permanent, waiting, accepting, paused);
+        assertThat(summary.items())
+                .extracting(row -> row.status().name())
+                .containsExactly(
+                        "BANNED", "EXPIRING", "PENDING", "ACTIVE", "COOLDOWN", "OPEN", "PAUSED");
+        assertThat(summary.items().get(0).banUntil()).isEqualTo(banEnd);
+        assertThat(summary.items().get(1).supportedUntil()).isEqualTo(deadline);
+        assertThat(summary.items().get(2).pendingApplicationId())
+                .isEqualTo(request.applicationId());
+        assertThat(summary.items().get(3).sourceCount()).isEqualTo(2);
+        assertThat(summary.items().get(3).supportedUntil()).isNull();
+        assertThat(summary.items().get(4).cooldownUntil())
+                .isEqualTo(clock.instant().plusSeconds(86400));
+        assertThat(summary.items().get(5).rulesAccepted()).isTrue();
+        assertThat(summary.items().get(6).rulesPublished()).isFalse();
+        assertThat(service.access(admin).items())
+                .allSatisfy(
+                        item -> {
+                            assertThat(item.pendingApplicationId()).isNull();
+                            assertThat(item.sourceCount()).isZero();
+                            assertThat(item.banUntil()).isNull();
+                            assertThat(item.rulesAccepted()).isFalse();
+                        });
+        assertThat(count()).isEqualTo(original);
+        clock.advance(60);
+        assertThat(service.access(member).items())
+                .filteredOn(row -> row.serverId().equals(restricted))
+                .singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(OwnServerAccess.Status.OPEN));
+        endCooldown(admin, entitlementGovernance.cooldown(admin, waiting, id(member)));
+        assertThat(service.access(member).items())
+                .filteredOn(row -> row.serverId().equals(waiting))
+                .singleElement()
+                .satisfies(row -> assertThat(row.cooldownUntil()).isNull());
+    }
+
+    @Test
+    void accessSummaryFollowsVisitorQualificationAndRenewalAtExactSourceExpiry() {
+        UUID server = open();
+        create(true);
+        assertThat(service.access(visitor).items()).isEmpty();
+        var until = clock.instant().plusSeconds(100);
+        qualify(visitor, server, until);
+        assertThat(service.access(visitor).items())
+                .extracting(OwnServerAccess.Item::serverId)
+                .containsExactly(server);
+        var grant = direct(admin, server, member, until, "soon", "access-renew-grant");
+        var request =
+                renew(member, server, grant.entitlementId(), "extend", "access-renew-request");
+        assertThat(service.access(member).items().getFirst())
+                .satisfies(
+                        row -> {
+                            assertThat(row.status()).isEqualTo(OwnServerAccess.Status.RENEWING);
+                            assertThat(row.pendingApplicationId())
+                                    .isEqualTo(request.applicationId());
+                            assertThat(row.supportedUntil()).isEqualTo(until);
+                        });
+        clock.advance(100);
+        assertThat(service.access(visitor).items()).isEmpty();
+        assertThat(service.access(member).items().getFirst())
+                .satisfies(
+                        row -> {
+                            assertThat(row.status()).isEqualTo(OwnServerAccess.Status.RENEWING);
+                            assertThat(row.sourceCount()).isZero();
+                            assertThat(row.supportedUntil()).isNull();
+                        });
+    }
+
+    @Test
     void memberPreviewIsIndependentFromAdministrationAndReadsNeverAccept() {
         UUID one = create(true), two = create(false);
         assertThat(service.available(member).items())

@@ -176,7 +176,7 @@ th { color: var(--color-muted); font-weight: 600; }
 .server-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 24px; }
 .server-tile { position: relative; display: block; padding: 24px; border: 1px solid #e2daf6; border-radius: 16px; background: linear-gradient(145deg, #fff, #f7f4ff); }
 .server-tile:hover { border-color: #ae9bec; }
-.server-tile-symbol { display: block; color: #9a88e9; margin-bottom: 20px; }
+
 .server-tile h3 { margin: 12px 0 10px; font-size: 21px; }
 .server-tile p { color: var(--color-muted); font-size: 12px; }
 .server-tile-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 24px; color: var(--color-primary); font-size: 12px; }
