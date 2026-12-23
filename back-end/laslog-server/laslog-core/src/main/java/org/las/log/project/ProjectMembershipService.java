@@ -701,38 +701,31 @@ public final class ProjectMembershipService {
 
     private <T> T browser(
             EntryActor actor, boolean write, boolean selfReduction, Function<Context, T> work) {
-        java.util.function.BiFunction<
-                        org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper
-                                .SessionRow,
-                        Instant,
-                        T>
-                authorized =
-                        (login, deadline) -> {
-                            if (!(write ? entry.exclusiveGate() : entry.shareGate())) unavailable();
-                            Facts caller;
-                            if (write && !selfReduction)
-                                caller = facts.ownWithReadiness(issuer, actor.subject());
-                            else {
-                                caller = facts.own(issuer, actor.subject());
-                                if (!selfReduction) {
-                                    usable(caller);
-                                    if (facts.shareProfiles(List.of(caller.id())).size() != 1)
-                                        unavailable();
-                                    caller = facts.ownWithReadiness(issuer, actor.subject());
-                                }
-                            }
+        java.util.function.BiFunction<LoginFacts, Instant, T> authorized =
+                (login, deadline) -> {
+                    if (!(write ? entry.exclusiveGate() : entry.shareGate())) unavailable();
+                    Facts caller;
+                    if (write && !selfReduction)
+                        caller = facts.ownWithReadiness(issuer, actor.subject());
+                    else {
+                        caller = facts.own(issuer, actor.subject());
+                        if (!selfReduction) {
                             usable(caller);
-                            if (!selfReduction)
-                                org.las.log.authorization.PeopleAdmission.requireCaller(
-                                        Boolean.TRUE.equals(caller.ready()));
-                            T result =
-                                    work.apply(
-                                            new Context(actor, caller, login.processGeneration()));
-                            var current = facts.own(issuer, actor.subject());
-                            usable(current);
-                            time.before(deadline);
-                            return result;
-                        };
+                            if (facts.shareProfiles(List.of(caller.id())).size() != 1)
+                                unavailable();
+                            caller = facts.ownWithReadiness(issuer, actor.subject());
+                        }
+                    }
+                    usable(caller);
+                    if (!selfReduction)
+                        org.las.log.authorization.PeopleAdmission.requireCaller(
+                                Boolean.TRUE.equals(caller.ready()));
+                    T result = work.apply(new Context(actor, caller, login.processGeneration()));
+                    var current = facts.own(issuer, actor.subject());
+                    usable(current);
+                    time.before(deadline);
+                    return result;
+                };
         return selfReduction
                 ? loginAuthority.ordinary(actor, authorized)
                 : loginAuthority.qualified(actor, authorized);

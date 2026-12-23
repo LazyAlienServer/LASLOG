@@ -9,7 +9,6 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.PlatformAuthority;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper;
-import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
@@ -51,7 +50,7 @@ public final class OwnSecurityService {
     public record EndResult(Ended data, UUID targetLogin) {}
 
     private record Context(
-            SessionRow login, EntryMapper.Principal principal, EntryMapper.Profile profile) {}
+            LoginFacts login, EntryMapper.Principal principal, EntryMapper.Profile profile) {}
 
     private final OwnSecurityMapper mapper;
     private final EntryMapper entry;
@@ -299,7 +298,7 @@ public final class OwnSecurityService {
     }
 
     private <T> T read(EntryActor actor, String capability, Function<Context, T> work) {
-        java.util.function.BiFunction<SessionRow, Instant, T> operation =
+        java.util.function.BiFunction<LoginFacts, Instant, T> operation =
                 (login, deadline) -> {
                     var context = authority(actor, login, null, capability);
                     T result = work.apply(context);
@@ -321,7 +320,7 @@ public final class OwnSecurityService {
     }
 
     private Context authority(
-            EntryActor actor, SessionRow login, SsoAccessObservation observed, String capability) {
+            EntryActor actor, LoginFacts login, SsoAccessObservation observed, String capability) {
         if (!login.issuer().equals(actor.issuer()) || !login.subject().equals(actor.subject()))
             throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
         if (observed != null

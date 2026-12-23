@@ -62,42 +62,6 @@ server.ServerLifecycleService -> gateway.execution.infrastructure.GameExecutionS
 server.infrastructure.BanMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
 server.infrastructure.ServerLifecycleMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
 
-# identity.session.infrastructure.persistence.SessionCustodyMapper
-authorization.AuthorizationExplanationService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.GatewayManagementService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.activity.ActivityBrowserService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.binding.LegacyRouteService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.binding.MinecraftBrowserConfirmation -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.binding.OfflineIdentityReleaseService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.binding.PremiumIdentityReleaseService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.human.HumanConnectionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.human.OwnConnectionEndService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.human.PlatformConnectionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.human.ScopedEndService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-gateway.source.NetworkSourceService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-platform.entry.BrowserLoginAuthority -> identity.session.infrastructure.persistence.SessionCustodyMapper
-platform.entry.DeferredInvitationActivation -> identity.session.infrastructure.persistence.SessionCustodyMapper
-platform.governance.PlatformAdministratorService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-platform.recovery.PlatformRecoveryService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-platform.retention.AuditExportService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-platform.visitor.VisitorAssignmentService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectAuditService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectDeletionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectMemberInterventionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectMembershipService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectOwnerService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectProfileService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectQueryService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectRoleInterventionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectRoleService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-project.ProjectVisibilityService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-server.BanService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-server.ServerDeletionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-server.ServerLifecycleService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-server.ServerManagementService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-server.WhitelistAccess -> identity.session.infrastructure.persistence.SessionCustodyMapper
-work.WorkAccess -> identity.session.infrastructure.persistence.SessionCustodyMapper
-
 # platform.entry.infrastructure.EntryMapper
 announcement.AnnouncementMaintenance -> platform.entry.infrastructure.EntryMapper
 authorization.AuthorizationExplanationService -> platform.entry.infrastructure.EntryMapper

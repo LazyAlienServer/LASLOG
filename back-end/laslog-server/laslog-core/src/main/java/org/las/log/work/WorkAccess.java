@@ -162,8 +162,7 @@ public final class WorkAccess {
 
     private <T> T authorized(
             EntryActor actor,
-            org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow
-                    login,
+            LoginFacts login,
             List<SsoAccessObservation> observations,
             boolean requireReady,
             Instant deadline,
@@ -191,8 +190,7 @@ public final class WorkAccess {
         if (requireReady)
             org.las.log.authorization.PeopleAdmission.requireCaller(
                     Boolean.TRUE.equals(caller.ready()));
-        if (login.idleExpiresAt().isBefore(deadline)) deadline = login.idleExpiresAt();
-        if (login.absoluteExpiresAt().isBefore(deadline)) deadline = login.absoluteExpiresAt();
+        if (login.expiresAt().isBefore(deadline)) deadline = login.expiresAt();
         T result = operation.apply(new Context(actor, caller, time.proof(), deadline));
         Facts current = facts.own(issuer, actor.subject());
         usable(current);

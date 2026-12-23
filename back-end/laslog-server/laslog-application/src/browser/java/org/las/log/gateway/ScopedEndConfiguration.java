@@ -6,7 +6,6 @@ import org.las.log.gateway.human.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.*;
 import org.las.log.server.infrastructure.ServerMapper;
@@ -33,7 +32,6 @@ public class ScopedEndConfiguration {
             ServerAuthority authority,
             ServerMapper servers,
             SessionTokenCustody sessions,
-            SessionCustodyMapper custody,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
             GatewayServiceIdentity gateways,
@@ -49,7 +47,6 @@ public class ScopedEndConfiguration {
                 authority,
                 servers,
                 sessions,
-                custody,
                 passwords,
                 access,
                 gateways,

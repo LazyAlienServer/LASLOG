@@ -243,7 +243,7 @@ public final class AuthorizationExplanationService {
                     requireCaller(caller, administrator);
                     if (administrator)
                         PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
-                    Instant deadline = min(session.idleExpiresAt(), session.absoluteExpiresAt());
+                    Instant deadline = session.expiresAt();
                     for (var row : evidence) deadline = min(deadline, row.validUntil());
                     T result = work.apply(new Context(actor, caller, deadline));
                     if (!now().isBefore(deadline)) throw new SsoStateUnavailableException();

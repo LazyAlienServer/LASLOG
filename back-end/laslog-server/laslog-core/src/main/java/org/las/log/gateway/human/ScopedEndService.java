@@ -13,7 +13,6 @@ import org.las.log.gateway.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -73,7 +72,7 @@ public final class ScopedEndService {
     private final ServerAuthority authority;
     private final ServerMapper servers;
     private final SessionTokenCustody sessions;
-    private final SessionCustodyMapper custody;
+
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
     private final GatewayServiceIdentity gateways;
@@ -89,7 +88,6 @@ public final class ScopedEndService {
             ServerAuthority authority,
             ServerMapper servers,
             SessionTokenCustody sessions,
-            SessionCustodyMapper custody,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
             GatewayServiceIdentity gateways,
@@ -103,7 +101,7 @@ public final class ScopedEndService {
         this.authority = authority;
         this.servers = servers;
         this.sessions = sessions;
-        this.custody = custody;
+
         this.passwords = passwords;
         this.access = access;
         this.gateways = gateways;
@@ -305,19 +303,13 @@ public final class ScopedEndService {
                 || observed.state().decision() != SsoAccessState.Decision.ALLOWED
                 || !initial.epoch().equals(observed.state().stateEpoch()))
             return refuse(machine, id, "AUTHORITY_LOST");
-        var snapshot = custody.managementOwnerSnapshot(initial.login());
-        if (snapshot == null) return refuse(machine, id, "AUTHORITY_LOST");
-        var handle =
-                new LocalLoginHandle(
-                        snapshot.loginId(),
-                        snapshot.processGeneration(),
-                        snapshot.httpSessionDigest());
+        var owner = sessions.initiatingLogin(initial.login(), initial.issuer(), initial.subject());
+        if (owner == null) return refuse(machine, id, "AUTHORITY_LOST");
         try {
             return access.withCurrent(
                     observed,
                     () ->
-                            sessions.withCurrentLogin(
-                                    handle,
+                            owner.withCurrent(
                                     session ->
                                             gateways.withCurrent(
                                                     machine,
@@ -414,11 +406,8 @@ public final class ScopedEndService {
                                                                                 min(
                                                                                         observed
                                                                                                 .validUntil(),
-                                                                                        min(
-                                                                                                session
-                                                                                                        .idleExpiresAt(),
-                                                                                                session
-                                                                                                        .absoluteExpiresAt()))));
+                                                                                        session
+                                                                                                .expiresAt())));
                                                         if (scope.until() != null)
                                                             until = min(until, scope.until());
                                                         time.before(until);
@@ -614,10 +603,7 @@ public final class ScopedEndService {
                                                 Instant deadline =
                                                         min(
                                                                 observed.validUntil(),
-                                                                min(
-                                                                        session.idleExpiresAt(),
-                                                                        session
-                                                                                .absoluteExpiresAt()));
+                                                                session.expiresAt());
                                                 if (passwordDeadline != null)
                                                     deadline = min(deadline, passwordDeadline);
                                                 T result =
