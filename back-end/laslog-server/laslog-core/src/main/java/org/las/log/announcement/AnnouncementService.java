@@ -144,7 +144,7 @@ public final class AnnouncementService {
                 c -> authority.canManage(c.caller(), authority.read(c.caller(), id)));
     }
 
-    public AnnouncementMapper.Text draft(EntryActor actor, UUID id) {
+    public AnnouncementDraft draft(EntryActor actor, UUID id) {
         return access.withCaller(
                 actor,
                 List.of(),
@@ -199,9 +199,7 @@ public final class AnnouncementService {
                                     null,
                                     null);
                     required(mapper.insert(row));
-                    required(
-                            mapper.draftPut(
-                                    new AnnouncementMapper.Text(id, title, content, null, at)));
+                    required(mapper.draftPut(new AnnouncementDraft(id, title, content, null, at)));
                     record(c, row, "ANNOUNCEMENT_CREATED", null, intervention, request, false);
                     return store(c, row, "ANNOUNCEMENT_CREATED", null, key, fingerprint);
                 });
@@ -255,7 +253,7 @@ public final class AnnouncementService {
                             var draft = mapper.draft(id);
                             required(
                                     mapper.draftPut(
-                                            new AnnouncementMapper.Text(
+                                            new AnnouncementDraft(
                                                     id,
                                                     text.title(body.title()),
                                                     text.body(body.body()),

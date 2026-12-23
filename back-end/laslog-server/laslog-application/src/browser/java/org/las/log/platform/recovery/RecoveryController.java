@@ -8,7 +8,6 @@ import org.las.log.api.ApiErrorWriter;
 import org.las.log.api.ApiException;
 import org.las.log.api.ApiResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
-import org.las.log.platform.recovery.infrastructure.RecoveryMapper;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -75,19 +74,19 @@ public final class RecoveryController {
     }
 
     @GetMapping("/api/v1/recovery/{id}/audit")
-    public ResponseEntity<ApiResponse<List<RecoveryMapper.Audit>>> audit(
+    public ResponseEntity<ApiResponse<List<RecoveryAudit>>> audit(
             @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
         return response(request, service.audit(browserSession.actor(request, auth), id));
     }
 
     @GetMapping("/api/v1/recovery/{id}/operation")
-    public ResponseEntity<ApiResponse<RecoveryMapper.Operation>> pending(
+    public ResponseEntity<ApiResponse<RecoveryOperation>> pending(
             @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
         return response(request, service.pending(browserSession.actor(request, auth), id));
     }
 
     @PostMapping("/api/v1/recovery/{id}/operations")
-    public ResponseEntity<ApiResponse<RecoveryMapper.Operation>> prepare(
+    public ResponseEntity<ApiResponse<RecoveryOperation>> prepare(
             @PathVariable UUID id,
             @RequestBody OperationBody body,
             HttpServletRequest request,

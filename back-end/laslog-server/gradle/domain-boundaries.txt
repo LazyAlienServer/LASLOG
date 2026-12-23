@@ -52,9 +52,6 @@ work -> project
 work -> server
 
 # Legacy direct infrastructure dependencies, including mapper nested types. Remove with the caller.
-# announcement.AnnouncementMapper
-announcement.AnnouncementController -> announcement.AnnouncementMapper
-
 # gateway.execution.infrastructure.GameExecutionStatusMapper
 platform.governance.PlatformAdministratorService -> gateway.execution.infrastructure.GameExecutionStatusMapper
 platform.governance.infrastructure.GovernanceMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
@@ -78,7 +75,6 @@ gateway.human.OwnConnectionEndService -> identity.session.infrastructure.persist
 gateway.human.PlatformConnectionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
 gateway.human.ScopedEndService -> identity.session.infrastructure.persistence.SessionCustodyMapper
 gateway.source.NetworkSourceService -> identity.session.infrastructure.persistence.SessionCustodyMapper
-identity.bff.SsoReconciliationStatusController -> identity.session.infrastructure.persistence.SessionCustodyMapper
 platform.entry.BrowserLoginAuthority -> identity.session.infrastructure.persistence.SessionCustodyMapper
 platform.entry.DeferredInvitationActivation -> identity.session.infrastructure.persistence.SessionCustodyMapper
 platform.governance.PlatformAdministratorService -> identity.session.infrastructure.persistence.SessionCustodyMapper
@@ -123,7 +119,6 @@ gateway.human.PlatformConnectionService -> platform.entry.infrastructure.EntryMa
 gateway.human.ScopedEndService -> platform.entry.infrastructure.EntryMapper
 gateway.login.GatewayLoginService -> platform.entry.infrastructure.EntryMapper
 gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
-identity.bff.SsoReconciliationStatusController -> platform.entry.infrastructure.EntryMapper
 identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
 poll.PollMaintenance -> platform.entry.infrastructure.EntryMapper
 poll.PollService -> platform.entry.infrastructure.EntryMapper
@@ -173,12 +168,6 @@ work.WorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
 # platform.notification.infrastructure.NotificationMapper
 server.WhitelistReminderService -> platform.notification.infrastructure.NotificationMapper
 
-# platform.profile.infrastructure.ProfileMapper
-platform.profile.ScopedAvatarController -> platform.profile.infrastructure.ProfileMapper
-
-# platform.recovery.infrastructure.RecoveryMapper
-platform.recovery.RecoveryController -> platform.recovery.infrastructure.RecoveryMapper
-
 # platform.retention.infrastructure.BusinessTextReader
 server.BanService -> platform.retention.infrastructure.BusinessTextReader
 server.EntitlementGovernanceService -> platform.retention.infrastructure.BusinessTextReader
@@ -227,7 +216,6 @@ gateway.admission.GatewayAdmissionService -> server.infrastructure.ServerMapper
 gateway.human.ScopedEndService -> server.infrastructure.ServerMapper
 poll.PollAuthority -> server.infrastructure.ServerMapper
 poll.PollVisitorResourceOwner -> server.infrastructure.ServerMapper
-server.ServerController -> server.infrastructure.ServerMapper
 
 # server.infrastructure.WhitelistSupportMapper
 gateway.admission.GatewayAdmissionService -> server.infrastructure.WhitelistSupportMapper

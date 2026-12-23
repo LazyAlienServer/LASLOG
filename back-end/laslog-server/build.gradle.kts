@@ -207,11 +207,14 @@ val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
         }.toSet()
         val wiring = dependencies.filter { it.second == "org.springframework.context.annotation.Configuration" }
             .map { it.first }.toSet()
+        val controllerTypes = dependencies.filter { it.second == "org.springframework.web.bind.annotation.RestController" ||
+            it.second == "org.springframework.stereotype.Controller" }.map { it.first }.toSet()
+        fun controllerType(name: String) = name.endsWith("Controller") || name in controllerTypes
         val actual = sortedSetOf<String>()
         val forbidden = listOf("org.springframework.transaction.", "java.sql.", "javax.sql.",
             "org.apache.ibatis.", "org.mybatis.", "org.springframework.jdbc.")
         for ((source, qualified) in dependencies) {
-            val controller = source.endsWith("Controller")
+            val controller = controllerType(source)
             check(!controller || forbidden.none { qualified.startsWith(it) }) {
                 "Controller must use an application operation: $source -> $qualified"
             }
@@ -219,8 +222,12 @@ val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
             val target = qualified.removePrefix(prefix)
             val from = source.substringBefore('.')
             val to = target.substringBefore('.')
+            check(source == target || !controllerType(target)) {
+                "Application code must not depend on a controller: $source -> $target"
+            }
             if (target.endsWith("Mapper") || ".infrastructure." in target) {
-                if (controller || from != to) actual += "$source -> $target"
+                check(!controller) { "Use a query or command, not a persistence type: $source -> $target" }
+                if (from != to) actual += "$source -> $target"
             } else if (from != to && to != "api" && to != "time") {
                 actual += "$from -> $to"
             }

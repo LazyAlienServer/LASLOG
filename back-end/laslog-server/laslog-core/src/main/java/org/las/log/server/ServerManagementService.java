@@ -25,7 +25,7 @@ public final class ServerManagementService {
             String revision,
             String rulesVersion,
             String rules,
-            List<ServerMapper.Link> links) {}
+            List<ServerLink> links) {}
 
     public record Item(
             UUID serverId,
@@ -338,7 +338,7 @@ public final class ServerManagementService {
     public Detail resources(
             EntryActor actor,
             UUID id,
-            List<ServerMapper.Link> links,
+            List<ServerLink> links,
             boolean confirmed,
             String expected,
             String requestId) {
@@ -355,7 +355,7 @@ public final class ServerManagementService {
                             links.stream()
                                     .map(
                                             link ->
-                                                    new ServerMapper.Link(
+                                                    new ServerLink(
                                                             ServerText.text(
                                                                     link.label(), 64, true, false),
                                                             ServerText.url(link.url())))

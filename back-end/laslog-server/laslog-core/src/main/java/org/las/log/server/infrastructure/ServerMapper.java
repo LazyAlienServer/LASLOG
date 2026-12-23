@@ -3,6 +3,7 @@ package org.las.log.server.infrastructure;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.server.ServerLink;
 
 @Mapper
 public interface ServerMapper {
@@ -20,8 +21,6 @@ public interface ServerMapper {
 
     record ManagedServer(
             UUID id, String name, long revision, Instant assignmentStart, Instant assignmentEnd) {}
-
-    record Link(String label, String url) {}
 
     record Rules(
             UUID id,
@@ -99,11 +98,11 @@ public interface ServerMapper {
             @Param("version") long version,
             @Param("time") Instant time);
 
-    List<Link> links(@Param("id") UUID id);
+    List<ServerLink> links(@Param("id") UUID id);
 
     int clearLinks(@Param("id") UUID id);
 
-    int insertLinks(@Param("id") UUID id, @Param("links") List<Link> links);
+    int insertLinks(@Param("id") UUID id, @Param("links") List<ServerLink> links);
 
     List<Assignment> assignments(@Param("server") UUID server);
 

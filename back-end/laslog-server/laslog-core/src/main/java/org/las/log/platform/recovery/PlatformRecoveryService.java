@@ -19,7 +19,6 @@ import org.las.log.platform.entry.InvitationSecrets;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.recovery.infrastructure.RecoveryMapper;
 import org.las.log.platform.recovery.infrastructure.RecoveryMapper.Claim;
-import org.las.log.platform.recovery.infrastructure.RecoveryMapper.Operation;
 
 /**
  * No host issuance/confirmation HTTP endpoint. Browser activation requires both prior host evidence
@@ -194,7 +193,7 @@ public final class PlatformRecoveryService {
                 });
     }
 
-    public Operation prepare(
+    public RecoveryOperation prepare(
             EntryActor actor, UUID claimId, String action, UUID target, String reason) {
         if (action == null
                 || !List.of("ESTABLISH_SELF", "SUSPEND_ADMIN", "CLOSE_RECOVERY").contains(action)
@@ -228,7 +227,7 @@ public final class PlatformRecoveryService {
                         if (usable(admin, snapshot) || !admin.active()) invalid();
                     } else if (target != null) invalid();
                     var operation =
-                            new Operation(
+                            new RecoveryOperation(
                                     BusinessIds.at(now()),
                                     claimId,
                                     action,
@@ -254,7 +253,7 @@ public final class PlatformRecoveryService {
                 });
     }
 
-    public Operation pending(EntryActor actor, UUID claimId) {
+    public RecoveryOperation pending(EntryActor actor, UUID claimId) {
         return browser(
                 actor,
                 () -> {
@@ -329,7 +328,7 @@ public final class PlatformRecoveryService {
                 });
     }
 
-    public List<RecoveryMapper.Audit> audit(EntryActor actor, UUID claimId) {
+    public List<RecoveryAudit> audit(EntryActor actor, UUID claimId) {
         return browser(
                 actor,
                 () -> {
@@ -558,7 +557,7 @@ public final class PlatformRecoveryService {
             String reason) {
         require(
                 mapper.audit(
-                        new RecoveryMapper.Audit(
+                        new RecoveryAudit(
                                 BusinessIds.at(now()),
                                 claim,
                                 operation,

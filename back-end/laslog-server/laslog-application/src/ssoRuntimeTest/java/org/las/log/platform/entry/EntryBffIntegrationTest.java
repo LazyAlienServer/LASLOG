@@ -6749,6 +6749,87 @@ class EntryBffIntegrationTest {
                                                         blocked.toString()))));
     }
 
+    @Autowired org.las.log.platform.profile.AvatarBudget avatarBudget;
+    @Autowired org.las.log.platform.profile.infrastructure.ProfileMapper avatarProfiles;
+    @Autowired org.las.log.platform.profile.ScopedAvatarQuery scopedAvatars;
+
+    @Test
+    void scopedAvatarRequiresBothAVisibleResourceAndCurrentRelationship() throws Exception {
+        var viewer = login();
+        var viewerId = fixtureMember(viewer);
+        var caller = actor(viewer);
+        var owner = fixtureMember(login());
+        var work = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,created_by_principal_id,title,state,ever_published,visibility,created_at,updated_at) VALUES(:work,'PERSONAL',:owner,:owner,'example','PUBLISHED',true,'MEMBER_VISIBLE',now(),now())")
+                .param("work", work)
+                .param("owner", owner)
+                .update();
+        var thumbnail =
+                org.las.log.platform.profile.ScopedAvatarFixture.prepare(
+                        avatarBudget,
+                        avatarProfiles,
+                        mapper,
+                        jdbc,
+                        recoveryTransactions,
+                        owner,
+                        viewerId);
+        try (var lease = avatarBudget.acquireRead(caller.subject(), true)) {
+            assertThat(scopedAvatars.work(caller, work, owner, lease)).isEqualTo(thumbnail);
+        }
+        mvc.perform(
+                        get("/api/v1/works/" + work + "/people/" + viewerId + "/avatar")
+                                .session(viewer.session))
+                .andExpect(status().isNotFound());
+        jdbc.sql(
+                        "UPDATE laslog.works SET visibility='PRIVATE',version=version+1 WHERE work_id=:work")
+                .param("work", work)
+                .update();
+        mvc.perform(
+                        get("/api/v1/works/" + work + "/people/" + owner + "/avatar")
+                                .session(viewer.session))
+                .andExpect(status().isNotFound());
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.polls(poll_id,scope_kind,title,description,state,privacy,selection_mode,max_selections,
+                abstention,result_visibility,outcome_type,visitor_admission,visitor_voting,created_at,updated_at)
+            SELECT gen_random_uuid(),'PLATFORM','poll-'||i,'ballot','DRAFT','NAMED','SINGLE_CHOICE',1,
+                false,'LIVE','DECISION',false,false,now(),now() FROM generate_series(1,1) g(i)
+            """)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.poll_options SELECT poll_id,gen_random_uuid(),title||':'||i,i FROM laslog.polls CROSS JOIN generate_series(1,2) g(i) ORDER BY i DESC")
+                .update();
+        jdbc.sql("UPDATE laslog.polls SET state='OPEN',ever_opened=true,opened_at=now(),version=1")
+                .update();
+
+        var poll = jdbc.sql("SELECT poll_id FROM laslog.polls").query(UUID.class).single();
+        new org.springframework.transaction.support.TransactionTemplate(recoveryTransactions)
+                .executeWithoutResult(
+                        ignored -> {
+                            jdbc.sql(
+                                            "INSERT INTO laslog.poll_ballots(ballot_id,poll_id,principal_id,state,abstention,accepted_at) VALUES(gen_random_uuid(),:poll,:owner,'CURRENT',false,now())")
+                                    .param("poll", poll)
+                                    .param("owner", owner)
+                                    .update();
+                            jdbc.sql(
+                                            "INSERT INTO laslog.poll_ballot_choices SELECT b.ballot_id,b.poll_id,o.option_id FROM laslog.poll_ballots b JOIN laslog.poll_options o USING(poll_id) WHERE o.label LIKE '%:1'")
+                                    .update();
+                        });
+        var named = "/api/v1/polls/" + poll + "/ballots/named/people/";
+        mvc.perform(get(named + owner + "/avatar").session(viewer.session))
+                .andExpect(status().isNotFound());
+        jdbc.sql(
+                        "UPDATE laslog.polls SET state='CLOSED',closed_at=now(),version=2 WHERE poll_id=:poll")
+                .param("poll", poll)
+                .update();
+        try (var lease = avatarBudget.acquireRead(caller.subject(), true)) {
+            assertThat(scopedAvatars.namedBallot(caller, poll, owner, lease)).isEqualTo(thumbnail);
+        }
+        mvc.perform(get(named + viewerId + "/avatar").session(viewer.session))
+                .andExpect(status().isNotFound());
+    }
+
     private UUID fixtureMember(Login login) {
         UUID id = UUID.randomUUID();
         mapper.ensurePrincipal(

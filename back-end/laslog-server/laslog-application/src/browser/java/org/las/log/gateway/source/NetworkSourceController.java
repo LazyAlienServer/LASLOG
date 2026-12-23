@@ -4,7 +4,7 @@ import jakarta.servlet.http.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.gateway.*;
-import org.las.log.gateway.login.GatewayLoginController;
+import org.las.log.gateway.GatewayJson;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.http.*;
@@ -31,7 +31,7 @@ public final class NetworkSourceController {
     @PostMapping("/api/v1/gateway/login-attempts/{attempt}/source")
     ResponseEntity<?> report(@PathVariable String attempt, HttpServletRequest r, Authentication a) {
         queries(r);
-        var b = GatewayLoginController.readBody(r);
+        var b = GatewayJson.read(r);
         fields(b, "nativeHandle", "provenance", "authorityId", "socketPeer", "playerAddress");
         if (!(a instanceof GatewayAuthentication machine))
             throw new ApiException(ApiErrorCode.AUTHENTICATION_REQUIRED);
@@ -62,7 +62,7 @@ public final class NetworkSourceController {
     ResponseEntity<?> full(
             @PathVariable String connection, HttpServletRequest r, Authentication a) {
         queries(r);
-        var b = GatewayLoginController.readBody(r);
+        var b = GatewayJson.read(r);
         fields(b, "reason", "confirmed");
         if (!b.get("confirmed").isBoolean()) invalid();
         return response(

@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.identity.bff.BrowserSessionAccess;
-import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -177,10 +176,10 @@ public final class ServerController {
         shape(body, "links", "confirmed");
         var links = body.get("links");
         if (!links.isArray() || links.size() > 20) invalid();
-        var rows = new ArrayList<ServerMapper.Link>();
+        var rows = new ArrayList<ServerLink>();
         for (var link : links) {
             shape(link, "label", "url");
-            rows.add(new ServerMapper.Link(text(link, "label"), text(link, "url")));
+            rows.add(new ServerLink(text(link, "label"), text(link, "url")));
         }
         return detail(
                 service.resources(

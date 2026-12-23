@@ -85,3 +85,11 @@ Announcements, works and polls use private objects and read leases through Conte
 Resource owners use AuthorizationSubjects for their caller and target projections, explicit readiness, ordered shared locks and active audience candidates. The MyBatis adapter implements this contract directly; no second persistence facade or request cache. A missing readiness projection is not a grant. sameAuthorization compares authorization state, not profile completeness. Locks, re-reads and decisions remain in the calling use case's transaction. The announcement domain still filters candidates using its own current scope and disclosure rules. No controller, certificate, claim, table or public response changes.
 
 This migration removes 51 direct and signature-only cross-domain persistence references (203 → 152). The entry mapper, login row and legacy controller references require separate changes. The count is not a count of performance fixes.
+
+## HTTP adapters
+
+A controller may decode an authenticated request and translate a result. It cannot take a persistence type, open a transaction, issue SQL or use another controller as a library. Runtime configuration may wire adapters. The dependency check recognizes Spring controller annotations as well as names. The six former controller exceptions are removed and forbidden even if someone edits the baseline. The remaining 146 exceptions are legacy cross-owner dependencies, not a count of unsafe routes.
+
+- ReadSsoReconciliationStatus uses fresh SSO qualification, a locked current login with its epoch pinned, then the platform gate, current administrator and shared profile/readiness checks. The response stays aggregate-only and non-cacheable.
+- ScopedAvatarQuery performs thumbnail selection inside the work or poll owner’s authorized callback. A visible work does not make unrelated profiles visible. Named voter avatars require closed voting and a current ballot. The transport retains the original budget, deadlines and release lifecycle.
+- Server links, recovery operations and audit entries, and announcement drafts are business records. Mapper XML and service results use the same field order and names. GatewayJson keeps duplicate-key rejection, strict UTF-8, a single JSON object and the 32 KiB limit. Individual protocols still validate their exact shapes.

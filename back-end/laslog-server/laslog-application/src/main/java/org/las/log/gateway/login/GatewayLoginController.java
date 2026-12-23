@@ -11,7 +11,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import tools.jackson.databind.JsonNode;
 
 @RestController
 @ConditionalOnProperty(prefix = "laslog.gateway.login", name = "enabled", havingValue = "true")
@@ -98,10 +97,6 @@ public final class GatewayLoginController {
         UUID nativeHandle = GatewayLoginRequestParser.uuid(handle);
         var command = GatewayLoginRequestParser.nativeEnd(body, request, sequence);
         return response(request, 200, service.endNative(gatewayProof, nativeHandle, command));
-    }
-
-    public static JsonNode readBody(HttpServletRequest request) {
-        return GatewayLoginRequestParser.body(request);
     }
 
     private static GatewayServiceIdentity.Proof proof(Authentication auth) {

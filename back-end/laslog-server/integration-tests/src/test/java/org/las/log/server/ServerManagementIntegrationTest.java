@@ -320,7 +320,7 @@ class ServerManagementIntegrationTest {
         service.resources(
                 member,
                 server,
-                List.of(new ServerMapper.Link("Documentation", "https://example.org/docs")),
+                List.of(new ServerLink("Documentation", "https://example.org/docs")),
                 true,
                 etag(server),
                 "links");
@@ -424,7 +424,7 @@ class ServerManagementIntegrationTest {
                             service.resources(
                                     admin,
                                     server,
-                                    List.of(new ServerMapper.Link("link", url)),
+                                    List.of(new ServerLink("link", url)),
                                     true,
                                     expected,
                                     "unsafe-link"),
@@ -435,7 +435,7 @@ class ServerManagementIntegrationTest {
                                 admin,
                                 server,
                                 Collections.nCopies(
-                                        21, new ServerMapper.Link("link", "https://example.org")),
+                                        21, new ServerLink("link", "https://example.org")),
                                 true,
                                 expected,
                                 "too-many"),
@@ -449,9 +449,8 @@ class ServerManagementIntegrationTest {
         UUID server = create();
         var links =
                 List.of(
-                        new ServerMapper.Link(
-                                "<private-label>", "https://example.org/private-path"),
-                        new ServerMapper.Link("second", "https://example.org/second"));
+                        new ServerLink("<private-label>", "https://example.org/private-path"),
+                        new ServerLink("second", "https://example.org/second"));
         service.profile(
                 admin, server, "private-name", "private-summary", true, etag(server), "profile");
         service.rules(admin, server, "private-rule-body", true, etag(server), "rules");

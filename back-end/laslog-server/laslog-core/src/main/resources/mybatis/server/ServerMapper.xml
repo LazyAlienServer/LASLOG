@@ -14,7 +14,7 @@
         <arg column="assignment_id" javaType="java.util.UUID"/><arg column="server_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/>
         <arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="ended_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <resultMap id="link" type="org.las.log.server.infrastructure.ServerMapper$Link"><constructor><arg column="label" javaType="java.lang.String"/><arg column="url" javaType="java.lang.String"/></constructor></resultMap>
+    <resultMap id="link" type="org.las.log.server.ServerLink"><constructor><arg column="label" javaType="java.lang.String"/><arg column="url" javaType="java.lang.String"/></constructor></resultMap>
     <resultMap id="receipt" type="org.las.log.server.infrastructure.ServerMapper$Receipt"><constructor><arg column="fingerprint" javaType="java.lang.String"/><arg column="server_id" javaType="java.util.UUID"/><arg column="expires_at" javaType="java.time.Instant"/></constructor></resultMap>
     <sql id="notSuppressed">NOT EXISTS(SELECT 1 FROM laslog.server_suppression_roots d WHERE d.server_id=laslog.managed_servers.server_id) AND NOT EXISTS(SELECT 1 FROM laslog.server_deletion_requests d WHERE d.server_id=laslog.managed_servers.server_id AND d.state IN('EXECUTING','DELETED'))</sql>
     <select id="get" resultMap="row" useCache="false">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/></select>

@@ -4,8 +4,8 @@ import jakarta.servlet.http.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.gateway.*;
+import org.las.log.gateway.GatewayJson;
 import org.las.log.gateway.human.ScopedEndService;
-import org.las.log.gateway.login.GatewayLoginController;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -46,14 +46,13 @@ public final class ScopedEndMachineController {
     @PostMapping("/api/v1/gateway/scoped-end-commands/{id}/claim")
     ResponseEntity<?> claim(@PathVariable String id, HttpServletRequest r, Authentication auth) {
         noQuery(r);
-        return response(
-                r, service.claim(machine(auth), id(id), proof(GatewayLoginController.readBody(r))));
+        return response(r, service.claim(machine(auth), id(id), proof(GatewayJson.read(r))));
     }
 
     @PostMapping("/api/v1/gateway/scoped-end-commands/{id}/receipt")
     ResponseEntity<?> receipt(@PathVariable String id, HttpServletRequest r, Authentication auth) {
         noQuery(r);
-        var b = GatewayLoginController.readBody(r);
+        var b = GatewayJson.read(r);
         shape(b, "proof", "outcome");
         return response(
                 r,

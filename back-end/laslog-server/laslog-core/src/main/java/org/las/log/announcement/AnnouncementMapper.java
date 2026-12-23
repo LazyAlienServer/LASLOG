@@ -28,9 +28,6 @@ public interface AnnouncementMapper {
             String withdrawalExplanation,
             UUID withdrawalAuditId) {}
 
-    record Text(
-            UUID announcementId, String title, String body, UUID baseRevision, Instant updatedAt) {}
-
     record PageText(UUID announcementId, String title, String body) {}
 
     List<PageText> pageTexts(@Param("rows") List<Row> rows);
@@ -68,9 +65,9 @@ public interface AnnouncementMapper {
 
     int update(Row row);
 
-    Text draft(@Param("id") UUID id);
+    AnnouncementDraft draft(@Param("id") UUID id);
 
-    int draftPut(Text text);
+    int draftPut(AnnouncementDraft text);
 
     int draftDelete(@Param("id") UUID id);
 

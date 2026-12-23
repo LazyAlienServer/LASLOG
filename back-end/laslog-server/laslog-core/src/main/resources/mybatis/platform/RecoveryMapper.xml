@@ -14,13 +14,13 @@
         <arg column="bound_at" javaType="java.time.Instant"/><arg column="confirmed_at" javaType="java.time.Instant"/><arg column="host_receipt" javaType="java.lang.String"/>
         <arg column="activated_at" javaType="java.time.Instant"/><arg column="recovery_expires_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <resultMap id="operation" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Operation"><constructor>
+    <resultMap id="operation" type="org.las.log.platform.recovery.RecoveryOperation"><constructor>
         <idArg column="operation_id" javaType="java.util.UUID"/><arg column="claim_id" javaType="java.util.UUID"/><arg column="action" javaType="java.lang.String"/>
         <arg column="target_principal_id" javaType="java.util.UUID"/><arg column="state" javaType="java.lang.String"/><arg column="reason" javaType="java.lang.String"/>
         <arg column="created_at" javaType="java.time.Instant"/><arg column="host_operator" javaType="java.lang.String"/><arg column="host_receipt" javaType="java.lang.String"/>
         <arg column="confirmed_at" javaType="java.time.Instant"/><arg column="applied_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <resultMap id="audit" type="org.las.log.platform.recovery.infrastructure.RecoveryMapper$Audit"><constructor>
+    <resultMap id="audit" type="org.las.log.platform.recovery.RecoveryAudit"><constructor>
         <idArg column="event_id" javaType="java.util.UUID"/><arg column="claim_id" javaType="java.util.UUID"/><arg column="operation_id" javaType="java.util.UUID"/>
         <arg column="phase" javaType="java.lang.String"/><arg column="host_operator" javaType="java.lang.String"/><arg column="issuer" javaType="java.lang.String"/>
         <arg column="subject" javaType="java.util.UUID"/><arg column="target_principal_id" javaType="java.util.UUID"/><arg column="occurred_at" javaType="java.time.Instant"/>

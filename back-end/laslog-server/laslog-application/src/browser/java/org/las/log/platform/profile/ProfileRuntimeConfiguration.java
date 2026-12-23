@@ -12,6 +12,15 @@ import org.springframework.context.annotation.Import;
 @EnableConfigurationProperties(AvatarBudgetProperties.class)
 @Import({ProfileController.class, ScopedAvatarController.class})
 public class ProfileRuntimeConfiguration {
+    @Bean
+    ScopedAvatarQuery scopedAvatarQuery(
+            AvatarBudget budget,
+            org.las.log.platform.profile.infrastructure.ProfileMapper profiles,
+            org.las.log.work.WorkAttributionService works,
+            org.las.log.poll.PollService polls) {
+        return new ScopedAvatarQuery(budget, profiles, works, polls);
+    }
+
     private final org.las.log.time.TimeAuthority time;
 
     public ProfileRuntimeConfiguration(org.las.log.time.TimeAuthority time) {
