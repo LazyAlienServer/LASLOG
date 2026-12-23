@@ -8,7 +8,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.server.*;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 import org.springframework.context.annotation.*;
 
@@ -30,7 +30,7 @@ public class ScopedEndConfiguration {
             PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
-            ServerMapper servers,
+            ServerScopes servers,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,

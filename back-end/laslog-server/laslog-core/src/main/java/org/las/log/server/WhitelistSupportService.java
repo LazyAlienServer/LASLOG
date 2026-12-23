@@ -3,7 +3,6 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.server.infrastructure.WhitelistSupportMapper;
 
 /**
  * Current temporal whitelist support only; SSO, platform restrictions, archive and bans are
@@ -18,15 +17,15 @@ public final class WhitelistSupportService {
             Instant effectiveUntil,
             Instant nextRecheckAt) {}
 
-    private final WhitelistSupportMapper mapper;
+    private final WhitelistSupport mapper;
     private final Clock clock;
 
-    public WhitelistSupportService(WhitelistSupportMapper mapper, Clock clock) {
+    public WhitelistSupportService(WhitelistSupport mapper, Clock clock) {
         this.mapper = mapper;
         this.clock = clock;
     }
 
-    public List<WhitelistSupportMapper.Source> sources(UUID principal, UUID server) {
+    public List<WhitelistSupport.Source> sources(UUID principal, UUID server) {
         transaction();
         var rows = mapper.sources(principal, server, now());
         if (rows.size() > 100) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
@@ -40,12 +39,12 @@ public final class WhitelistSupportService {
                 rows.stream().anyMatch(r -> r.supportedUntil() == null)
                         ? null
                         : rows.stream()
-                                .map(WhitelistSupportMapper.Source::supportedUntil)
+                                .map(WhitelistSupport.Source::supportedUntil)
                                 .max(Comparator.naturalOrder())
                                 .orElse(null);
         Instant next =
                 rows.stream()
-                        .map(WhitelistSupportMapper.Source::supportedUntil)
+                        .map(WhitelistSupport.Source::supportedUntil)
                         .filter(Objects::nonNull)
                         .min(Comparator.naturalOrder())
                         .orElse(null);
@@ -53,7 +52,7 @@ public final class WhitelistSupportService {
                 principal,
                 server,
                 revision == null ? "0" : Long.toString(revision),
-                rows.stream().map(WhitelistSupportMapper.Source::entitlementId).toList(),
+                rows.stream().map(WhitelistSupport.Source::entitlementId).toList(),
                 until,
                 next);
     }

@@ -16,7 +16,7 @@ public final class AnnouncementFileService {
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper announcements;
     private final AnnouncementFileMapper files;
-    private final ContentFileMapper catalog;
+
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
     private final AnnouncementFileType types;
@@ -31,7 +31,6 @@ public final class AnnouncementFileService {
             AnnouncementAuthority authority,
             AnnouncementMapper announcements,
             AnnouncementFileMapper files,
-            ContentFileMapper catalog,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             AnnouncementFileType types,
@@ -44,7 +43,7 @@ public final class AnnouncementFileService {
         this.authority = authority;
         this.announcements = announcements;
         this.files = files;
-        this.catalog = catalog;
+
         this.store = store;
         this.coordinator = coordinator;
         this.types = types;

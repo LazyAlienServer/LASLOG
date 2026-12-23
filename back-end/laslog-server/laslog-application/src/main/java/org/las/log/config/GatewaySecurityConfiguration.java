@@ -5,7 +5,7 @@ import org.las.log.gateway.*;
 import org.las.log.gateway.activity.ActivitySettings;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.platform.PlatformGate;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.*;
@@ -46,7 +46,7 @@ public class GatewaySecurityConfiguration {
             GatewayMapper mapper,
             GatewayCredentials credentials,
             PlatformGate entry,
-            ServerMapper servers,
+            ServerScopes servers,
             PlatformTransactionManager transactions) {
         return new GatewayServiceIdentity(mapper, credentials, entry, servers, transactions);
     }

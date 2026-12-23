@@ -172,3 +172,15 @@ Lifecycle and purge operations that serialize a versioned authority change requi
 ## Content hosted by projects
 
 Announcements and polls use the same project audience decision. A member path can admit the parent directly. A visitor path still requires child admission, a current grant and its own recheck. Being able to read a poll does not give a vote: member voting reads the current active participation again. Announcement delegation and explicit platform intervention remain distinct. The shared parent query reads suspension, deletion, version and admission under FOR SHARE; assigning a grant still takes the original exclusive lock. Work authority returns only project identity, versions and support expiry to explanations, keeping the complete original evidence for project-side equality checks.
+
+## Gateway identity and server authority
+
+Server ownership supplies the scope, current assignment, stored ban facts and ordered whitelist support. Admission still evaluates expiry at the original clock sample and rechecks the same evidence. The ordered source record representation is part of the existing fingerprint. Gateway self reads lock every non-suppressed scoped row, including archived rows, in PostgreSQL UUID order before returning active IDs only. An empty scope skips the batch. Scope mutation still checks active IDs under its original locks.
+
+Isolated PostgreSQL 18.4, gateway self service with an authenticated proof, five warmups then 21 calls per size (nearest-rank ms). Counts are MyBatis prepared statements including authorization, not every driver interaction. The single-server median increased by 0.048 ms. This is a local comparative sample, not an HTTP latency guarantee.
+
+|Servers|Statements|P50 ms|P95 ms|
+|---:|---:|---:|---:|
+|1|5 → 5|3.897 → 3.945|4.820 → 4.397|
+|20|24 → 5|14.143 → 3.879|16.113 → 5.334|
+|100|104 → 5|51.587 → 5.133|57.457 → 6.140|

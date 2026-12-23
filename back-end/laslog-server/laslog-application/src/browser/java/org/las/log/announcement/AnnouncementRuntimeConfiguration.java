@@ -7,7 +7,7 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
 import org.las.log.server.*;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.beans.factory.ObjectProvider;
@@ -45,7 +45,7 @@ public class AnnouncementRuntimeConfiguration {
             ProjectAuthority projects,
             ProjectContentAccess content,
             ServerAuthority servers,
-            ServerMapper serverRows,
+            ServerScopes serverRows,
             TimeAuthority time,
             ObjectProvider<VisitorAssignmentService> visitors) {
         return new AnnouncementAuthority(
@@ -87,7 +87,6 @@ public class AnnouncementRuntimeConfiguration {
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
             AnnouncementFileMapper files,
-            ContentFileMapper catalog,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             AnnouncementFileType types,
@@ -101,7 +100,6 @@ public class AnnouncementRuntimeConfiguration {
                 authority,
                 mapper,
                 files,
-                catalog,
                 store,
                 coordinator,
                 types,

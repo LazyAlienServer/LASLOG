@@ -4,7 +4,7 @@ import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,7 +28,7 @@ public class GatewayRuntimeConfiguration {
             GatewayEndpointService inventory,
             org.las.log.gateway.infrastructure.GatewayEndpointMapper endpoints,
             GatewayMapper gateways,
-            ServerMapper servers) {
+            ServerScopes servers) {
         return new GatewayEndpointManagement(
                 management, executions, inventory, endpoints, gateways, servers);
     }
@@ -38,7 +38,7 @@ public class GatewayRuntimeConfiguration {
             GatewayMapper mapper,
             org.las.log.gateway.execution.GameExecutionQuery executions,
             EntryMapper entry,
-            ServerMapper servers,
+            ServerScopes servers,
             GatewayCredentials credentials,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,

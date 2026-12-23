@@ -29,8 +29,8 @@ public class PollRuntimeConfiguration {
             ProjectAuthority projects,
             ProjectContentAccess content,
             ServerAuthority servers,
-            ServerMapper serverRows,
-            WhitelistSupportMapper support,
+            ServerScopes serverRows,
+            WhitelistSupport support,
             BanPolicy bans,
             TimeAuthority time,
             ObjectProvider<VisitorAssignmentService> visitors) {

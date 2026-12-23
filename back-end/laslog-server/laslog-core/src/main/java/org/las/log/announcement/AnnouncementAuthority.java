@@ -8,7 +8,7 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.platform.visitor.*;
 import org.las.log.project.*;
 import org.las.log.server.*;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.WorkAuthority;
 
@@ -18,7 +18,7 @@ public final class AnnouncementAuthority {
     private final ProjectAuthority projects;
     private final ProjectContentAccess content;
     private final ServerAuthority servers;
-    private final ServerMapper serverRows;
+    private final ServerScopes serverRows;
     private final TimeAuthority time;
     private final java.util.function.Supplier<VisitorAssignmentService> visitors;
 
@@ -27,7 +27,7 @@ public final class AnnouncementAuthority {
             ProjectAuthority projects,
             ProjectContentAccess content,
             ServerAuthority servers,
-            ServerMapper serverRows,
+            ServerScopes serverRows,
             TimeAuthority time,
             java.util.function.Supplier<VisitorAssignmentService> visitors) {
         this.mapper = mapper;
@@ -52,7 +52,7 @@ public final class AnnouncementAuthority {
             }
             case "SERVER" -> {
                 if (id == null || intervention != null) missing();
-                var row = serverRows.share(id);
+                var row = serverRows.shareScope(id);
                 var proof = servers.inspect(caller, id);
                 if (row == null || !proof.candidate()) missing();
                 if (mutation && !row.state().equals("ACTIVE"))
@@ -125,7 +125,7 @@ public final class AnnouncementAuthority {
         if (caller == null || !caller.entered() || caller.terminal() || caller.suspended())
             return false;
         if (row.scopeKind().equals("SERVER")) {
-            var parent = serverRows.share(row.serverId());
+            var parent = serverRows.shareScope(row.serverId());
             if (parent == null || !Set.of("ACTIVE", "ARCHIVED").contains(parent.state()))
                 return false;
         }

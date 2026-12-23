@@ -6,19 +6,19 @@ import java.util.*;
 import org.las.log.platform.visitor.*;
 import org.las.log.platform.visitor.VisitorCapability.ScopeType;
 import org.las.log.project.*;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 
 public final class PollVisitorResourceOwner implements VisitorResourceOwner {
     private final PollMapper polls;
     private final ProjectVisitorResourceOwner projects;
-    private final ServerMapper servers;
+    private final ServerScopes servers;
     private final TimeAuthority time;
 
     public PollVisitorResourceOwner(
             PollMapper polls,
             ProjectVisitorResourceOwner projects,
-            ServerMapper servers,
+            ServerScopes servers,
             TimeAuthority time) {
         this.polls = polls;
         this.projects = projects;
@@ -53,7 +53,7 @@ public final class PollVisitorResourceOwner implements VisitorResourceOwner {
             scope = root.scope();
             admitted &= root.visitorAdmitted();
         } else if (c == VisitorCapability.SERVER_CONTENT_READ && p.serverId() != null) {
-            var root = servers.share(p.serverId());
+            var root = servers.shareScope(p.serverId());
             if (root == null) return null;
             scope =
                     new Scope(

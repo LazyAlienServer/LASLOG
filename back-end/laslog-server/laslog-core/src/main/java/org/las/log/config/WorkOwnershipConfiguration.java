@@ -40,7 +40,7 @@ public class WorkOwnershipConfiguration {
     org.las.log.announcement.AnnouncementVisitorResourceOwner announcementVisitorOwner(
             org.las.log.announcement.AnnouncementMapper announcements,
             ProjectVisitorResourceOwner projects,
-            org.las.log.server.infrastructure.ServerMapper servers,
+            org.las.log.server.ServerScopes servers,
             TimeAuthority time) {
         return new org.las.log.announcement.AnnouncementVisitorResourceOwner(
                 announcements, projects, servers, time);
@@ -50,7 +50,7 @@ public class WorkOwnershipConfiguration {
     org.las.log.poll.PollVisitorResourceOwner pollVisitorOwner(
             org.las.log.poll.PollMapper polls,
             ProjectVisitorResourceOwner projects,
-            org.las.log.server.infrastructure.ServerMapper servers,
+            org.las.log.server.ServerScopes servers,
             TimeAuthority time) {
         return new org.las.log.poll.PollVisitorResourceOwner(polls, projects, servers, time);
     }

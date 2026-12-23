@@ -17,7 +17,7 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.server.ServerAuthority;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 
 /** Scoped commands never terminalize a target until the exact owner reports its claimed close. */
@@ -70,7 +70,7 @@ public final class ScopedEndService {
     private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
-    private final ServerMapper servers;
+    private final ServerScopes servers;
     private final SessionTokenCustody sessions;
 
     private final PasswordEvidenceCustody passwords;
@@ -86,7 +86,7 @@ public final class ScopedEndService {
             PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
-            ServerMapper servers,
+            ServerScopes servers,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,
@@ -185,7 +185,7 @@ public final class ScopedEndService {
                     var role =
                             c.caller().administrator()
                                     ? null
-                                    : servers.effective(server, c.caller().id(), at);
+                                    : servers.activeAssignment(server, c.caller().id(), at);
                     UUID id = BusinessIds.at(at);
                     String payload = connection + "|" + server;
                     require(
@@ -337,7 +337,7 @@ public final class ScopedEndService {
                                                         var role =
                                                                 caller == null
                                                                         ? null
-                                                                        : servers.effective(
+                                                                        : servers.activeAssignment(
                                                                                 row.server(),
                                                                                 caller.id(),
                                                                                 now());

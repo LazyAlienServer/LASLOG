@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.*;
 import org.las.log.server.ServerLink;
 
 @Mapper
-public interface ServerMapper {
+public interface ServerMapper extends org.las.log.server.ServerScopes {
     record Row(
             UUID id,
             String name,
@@ -63,6 +63,19 @@ public interface ServerMapper {
 
     Row share(@Param("id") UUID id);
 
+    @Override
+    Scope shareScope(@Param("id") UUID id);
+
+    @Override
+    List<Scope> shareScopes(@Param("ids") List<UUID> ids);
+
+    @Override
+    ActiveAssignment activeAssignment(
+            @Param("server") UUID server,
+            @Param("principal") UUID principal,
+            @Param("time") Instant time);
+
+    @Override
     List<UUID> shareActiveIds(@Param("ids") List<UUID> ids);
 
     List<Row> shareActiveRows(@Param("ids") List<UUID> ids);

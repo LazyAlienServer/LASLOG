@@ -12,7 +12,7 @@ import org.las.log.platform.profile.CommunityDisplayNames;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
 import org.las.log.server.ServerAuthority;
 import org.las.log.server.ServerParticipationPolicy;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -39,7 +39,7 @@ class ActivityBrowserConfiguration {
             AuthorizationSubjects facts,
             ServerParticipationPolicy participation,
             ServerAuthority authority,
-            ServerMapper servers,
+            ServerScopes servers,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             ProtectedCursor cursor,

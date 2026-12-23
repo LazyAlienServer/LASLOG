@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.server.infrastructure.WhitelistSupportMapper">
-    <resultMap id="source" type="org.las.log.server.infrastructure.WhitelistSupportMapper$Source"><constructor>
+    <resultMap id="source" type="org.las.log.server.WhitelistSupport$Source"><constructor>
         <arg column="entitlement_id" javaType="java.util.UUID"/><arg column="eligibility" javaType="java.lang.String"/><arg column="revision" javaType="_long"/>
         <arg column="expires_at" javaType="java.time.Instant"/><arg column="supported_from" javaType="java.time.Instant"/><arg column="supported_until" javaType="java.time.Instant"/>
     </constructor></resultMap>

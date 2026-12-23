@@ -1065,6 +1065,37 @@ class GatewayCredentialsIntegrationTest {
                 .single();
     }
 
+    @Test
+    void selfReturnsOnlyCurrentActiveScopeInDatabaseUuidOrder() {
+        var archived = server();
+        var issued =
+                service.create(
+                        admin,
+                        "Bounded proxy",
+                        List.of(server, archived, other),
+                        "new gateway",
+                        true,
+                        "scope-read-key",
+                        "create");
+        var proof = identities.authenticate(issued.credential());
+        jdbc.sql("UPDATE laslog.managed_servers SET state='ARCHIVED' WHERE server_id=:id")
+                .param("id", archived)
+                .update();
+        assertThat(identities.self(proof).serverIds())
+                .containsExactlyElementsOf(
+                        java.util.stream.Stream.of(server, other)
+                                .sorted(Comparator.comparing(UUID::toString))
+                                .toList());
+        assertCode(
+                () -> identities.withCurrent(proof, archived, this::insert),
+                ApiErrorCode.ACCESS_DENIED);
+        jdbc.sql("UPDATE laslog.managed_servers SET state='ARCHIVED' WHERE server_id IN (:a,:b)")
+                .param("a", server)
+                .param("b", other)
+                .update();
+        assertThat(identities.self(proof).serverIds()).isEmpty();
+    }
+
     private UUID server() {
         Instant now = clock.instant();
         UUID id = UUID.randomUUID();

@@ -16,8 +16,8 @@ public final class PollAuthority {
     private final ProjectAuthority projects;
     private final ProjectContentAccess content;
     private final ServerAuthority servers;
-    private final ServerMapper serverRows;
-    private final WhitelistSupportMapper support;
+    private final ServerScopes serverRows;
+    private final WhitelistSupport support;
     private final BanPolicy bans;
     private final TimeAuthority time;
     private final java.util.function.Supplier<VisitorAssignmentService> visitors;
@@ -27,8 +27,8 @@ public final class PollAuthority {
             ProjectAuthority projects,
             ProjectContentAccess content,
             ServerAuthority servers,
-            ServerMapper serverRows,
-            WhitelistSupportMapper support,
+            ServerScopes serverRows,
+            WhitelistSupport support,
             BanPolicy bans,
             TimeAuthority time,
             java.util.function.Supplier<VisitorAssignmentService> visitors) {
@@ -52,7 +52,7 @@ public final class PollAuthority {
             }
             case "SERVER" -> {
                 if (id == null || intervention != null) missing();
-                var row = serverRows.share(id);
+                var row = serverRows.shareScope(id);
                 var proof = servers.inspect(c, id);
                 if (row == null || !row.state().equals("ACTIVE") || !proof.candidate()) missing();
                 if (proof.until() != null) time.before(proof.until());
@@ -111,7 +111,7 @@ public final class PollAuthority {
             };
         }
         if (row.serverId() != null) {
-            var s = serverRows.share(row.serverId());
+            var s = serverRows.shareScope(row.serverId());
             if (s == null || !Set.of("ACTIVE", "ARCHIVED").contains(s.state())) return false;
         }
         return c.member()

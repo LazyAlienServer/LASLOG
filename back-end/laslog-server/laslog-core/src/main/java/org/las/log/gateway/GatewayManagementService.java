@@ -16,8 +16,8 @@ import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.server.ServerText;
-import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -50,7 +50,7 @@ public final class GatewayManagementService {
     private final GatewayMapper mapper;
     private final GameExecutionQuery executions;
     private final EntryMapper entry;
-    private final ServerMapper servers;
+    private final ServerScopes servers;
     private final GatewayCredentials credentials;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
@@ -63,7 +63,7 @@ public final class GatewayManagementService {
             GatewayMapper mapper,
             GameExecutionQuery executions,
             EntryMapper entry,
-            ServerMapper servers,
+            ServerScopes servers,
             GatewayCredentials credentials,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,

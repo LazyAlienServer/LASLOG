@@ -6,8 +6,8 @@ import org.las.log.api.*;
 import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.infrastructure.*;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.server.ServerScopes;
 import org.las.log.server.ServerText;
-import org.las.log.server.infrastructure.ServerMapper;
 
 public final class GatewayEndpointManagement {
     private final GatewayManagementService management;
@@ -15,7 +15,7 @@ public final class GatewayEndpointManagement {
     private final GatewayEndpointMapper endpoints;
     private final GatewayMapper gateways;
     private final GameExecutionQuery executions;
-    private final ServerMapper servers;
+    private final ServerScopes servers;
 
     public GatewayEndpointManagement(
             GatewayManagementService management,
@@ -23,7 +23,7 @@ public final class GatewayEndpointManagement {
             GatewayEndpointService inventory,
             GatewayEndpointMapper endpoints,
             GatewayMapper gateways,
-            ServerMapper servers) {
+            ServerScopes servers) {
         this.management = management;
         this.inventory = inventory;
         this.endpoints = endpoints;
@@ -66,7 +66,7 @@ public final class GatewayEndpointManagement {
                     if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
                     new ResourceVersion(row.revision()).requireIfMatch(expected);
                     if (server != null) {
-                        var target = servers.share(server);
+                        var target = servers.shareScope(server);
                         if (target == null || !target.state().equals("ACTIVE") || !row.present())
                             throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
                     }
@@ -120,7 +120,7 @@ public final class GatewayEndpointManagement {
                         if (!gateways.scopes(gateway).equals(desired))
                             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                         if (server != null) {
-                            var finalTarget = servers.share(server);
+                            var finalTarget = servers.shareScope(server);
                             if (finalTarget == null || !finalTarget.state().equals("ACTIVE"))
                                 throw new ApiException(
                                         ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);

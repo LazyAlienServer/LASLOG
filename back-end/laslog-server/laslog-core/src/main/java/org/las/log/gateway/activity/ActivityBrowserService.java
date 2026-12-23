@@ -17,7 +17,7 @@ import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.profile.CommunityDisplayNames;
 import org.las.log.server.ServerAuthority;
 import org.las.log.server.ServerParticipationPolicy;
-import org.las.log.server.infrastructure.ServerMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -35,7 +35,7 @@ final class ActivityBrowserService {
     private final AuthorizationSubjects facts;
     private final ServerParticipationPolicy participation;
     private final ServerAuthority serverAuthority;
-    private final ServerMapper servers;
+    private final ServerScopes servers;
     private final BrowserLoginAuthority browser;
     private final ProtectedCursor cursor;
     private final String issuer;
@@ -84,7 +84,7 @@ final class ActivityBrowserService {
             AuthorizationSubjects facts,
             ServerParticipationPolicy participation,
             ServerAuthority serverAuthority,
-            ServerMapper servers,
+            ServerScopes servers,
             BrowserLoginAuthority browser,
             ProtectedCursor cursor,
             String issuer,
@@ -374,7 +374,7 @@ final class ActivityBrowserService {
         var until = management.until();
         if ("SYSTEM_ROLE".equals(management.source())) {
             // An effective assignment is sufficient even for a platform administrator.
-            var assignment = servers.effective(server, viewer.actor().id(), time.instant());
+            var assignment = servers.activeAssignment(server, viewer.actor().id(), time.instant());
             if (assignment == null) BrowserLoginAuthority.requireQualification(viewer.qualified());
             else until = assignment.expiresAt();
         }
