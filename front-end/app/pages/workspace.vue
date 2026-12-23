@@ -103,7 +103,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
         <button @click="session.check()">重新检查会话</button>
       </div>
       <CommunityDialog v-if="server" :title="server.title || '服务器访问'" @close="server = null; refresh()">
-        <ServerRulesPanel :initial-server="server.id" />
+        <ServerRulesPanel :initial-server="server.id" :initial-status="server.detail" />
       </CommunityDialog>
       <CommunityDialog v-if="announcement && entry?.principalId" title="社区公告" @close="announcement = null">
         <NuxtLink class="more" :to="{ path: '/announcements', query: { id: announcement.id } }">在公告中心查看</NuxtLink>

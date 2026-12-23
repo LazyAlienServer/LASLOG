@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { applicationFixture, applicationId, applicationsFixture, checkedApplicationRules } from '../fixtures/whitelist-applications'
+import { renewalOverview } from '../fixtures/renewal'
+import { banFixture, banId, ownAppealsFixture } from '../fixtures/bans'
 import { principalId, serverId } from '../fixtures/servers'
 import { acceptanceFixture, accessFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 
@@ -34,12 +37,51 @@ test('workspace exposes people and activity without adding an activity tab or bu
   await expect(page).toHaveURL(/\/me\/profile$/)
   await expect(page.getByRole('navigation', { name: '个人空间导航' })).toBeVisible()
 })
-test('home uses confirmed management scope and opens current rules without accepting them', async ({ page }) => {
+test('application dialog follows the current source and refreshes to a pending withdrawal, without commands', async ({ page }, testInfo) => {
+  await identity(page)
+  const writes: string[] = []
+  let pending = false
+  page.on('request', req => { if (req.method() !== 'GET') writes.push(req.url()) })
+  await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
+  await page.route(`**/api/v1/servers/${serverId}/preview`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: checkedApplicationRules().preview }))
+  await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: checkedApplicationRules().acceptance } }))
+  await page.route(`**/api/v1/servers/${serverId}/applications/me`, route => route.fulfill({ json: { data: pending ? applicationsFixture(true) : renewalOverview() } }))
+  await page.route(`**/api/v1/servers/${serverId}/applications/${applicationId}`, route => route.fulfill({ headers: { ETag: '"v0"' }, json: applicationFixture() }))
+  await page.route(`**/api/v1/servers/${serverId}/bans/me`, route => route.fulfill({ json: { data: [banFixture()] } }))
+  await page.route(`**/api/v1/servers/${serverId}/bans/${banId}/appeals/me`, route => route.fulfill({ json: { data: ownAppealsFixture() } }))
+  await page.route(`**/api/v1/servers/${serverId}/entitlements/me`, route => route.fulfill({ json: { data: [] } }))
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/workspace')
+  await page.getByRole('button', { name: /查看规则与申请/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: '明确提交续期申请' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '明确提交初始申请' })).toHaveCount(0)
+  await expect(dialog.getByLabel('本人申请的服务器引用')).toHaveCount(0)
+  await dialog.getByLabel('申请说明（必填，最多2000字符）').fill('续期申请')
+  await dialog.getByRole('checkbox', { name: /确认以本人账号/ }).check()
+  await expect(dialog.getByRole('button', { name: '明确提交续期申请' })).toBeEnabled()
+  pending = true
+  await dialog.getByRole('button', { name: '刷新申请状态' }).click()
+  await expect(dialog.getByText('申请加入服务器。', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '明确撤回本人申请' })).toBeDisabled()
+  await expect(dialog.getByLabel(/申请说明/)).toHaveCount(0)
+  await dialog.getByRole('button', { name: '白名单权益', exact: true }).click()
+  await expect(dialog.getByText('本人没有此服务器的独立权益记录。')).toBeVisible()
+  await dialog.getByRole('button', { name: '封禁与申诉', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '明确提交本人申诉' })).toBeDisabled()
+  await expect(dialog.getByText(/ban reason/)).toBeVisible()
+  await page.addStyleTag({ content: ':root { font-size: 24px; }' })
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('server-appeals.png') })
+  expect(writes).toEqual([])
+})
+test('home uses confirmed management scope and opens current rules without accepting them', async ({ page }, testInfo) => {
   await identity(page, true)
+  await page.route(`**/api/v1/servers/${serverId}/applications/me`, route => route.fulfill({ json: { data: applicationsFixture() } }))
   let writes = 0
   page.on('request', request => { if (request.method() !== 'GET') writes++ })
   await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
-  await page.route(`**/api/v1/servers/${serverId}/preview`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: previewFixture() }))
+  await page.route(`**/api/v1/servers/${serverId}/preview`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: checkedApplicationRules().preview }))
   await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: acceptanceFixture() } }))
   await page.goto('/workspace')
   await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/manage/servers')
@@ -47,6 +89,8 @@ test('home uses confirmed management scope and opens current rules without accep
   await expect(page.getByRole('button', { name: 'Managed · 查看规则与申请' })).toHaveText('申请白名单')
   await page.getByRole('button', { name: '查看规则与申请' }).click()
   await expect(page.getByRole('dialog').getByText(/禁止破坏他人建筑/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('button', { name: '明确提交初始申请' })).toBeDisabled()
+  await page.screenshot({ path: testInfo.outputPath('server-initial.png') })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(writes).toBe(0)

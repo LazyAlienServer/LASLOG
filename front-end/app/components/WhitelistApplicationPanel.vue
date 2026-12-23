@@ -11,7 +11,8 @@ import {
 import type { ApplicationDetail, OwnApplications } from '~/utils/whitelist-applications'
 import type { CheckedServerRules } from '~/utils/server-rules'
 
-const props = defineProps<{ checkedRules: CheckedServerRules | null; serverRef: string }>()
+const props = defineProps<{ checkedRules: CheckedServerRules | null; serverRef: string; focused?: boolean }>()
+const emit = defineEmits<{ reloadRules: [] }>()
 const session = useSession()
 const server = ref(props.serverRef)
 const overview = shallowRef<OwnApplications | null>(null)
@@ -31,6 +32,11 @@ const message = ref('')
 let live = true
 let key: string | null = null
 let keyContext = ''
+const showSubmission = computed(() => {
+  const value = overview.value
+  return !props.focused || (!!value && value.intake === 'OPEN' && !value.pendingApplicationId &&
+    !value.cooldownUntil && (!value.activeEntitlementIds.length || value.renewalCandidates.length > 0))
+})
 const validStatement = computed(() => {
   try {
     normalizeServerText(statement.value, 2000, true, true)
@@ -49,6 +55,7 @@ const canSubmit = computed(() => {
     rules.preview.serverId !== server.value ||
     rules.preview.revision !== value.serverRevision ||
     rules.preview.rulesVersion !== value.rulesVersion ||
+    rules.preview.intake !== value.intake ||
     rules.acceptance.rulesVersion !== value.rulesVersion ||
     !rules.acceptance.acceptedAt ||
     value.intake !== 'OPEN' ||
@@ -103,21 +110,24 @@ function failure(value: unknown) {
 }
 
 async function load() {
-  if (busy.value) return
+  if (busy.value || !live) return
+  const id = server.value.trim()
   invalidate()
   busy.value = true
   error.value = ''
   try {
-    const result = await fetchOwnApplications(server.value.trim())
-    if (live) {
-      overview.value = result
-      if (result.renewalCandidates.length === 1) renewalSource.value = result.renewalCandidates[0]!.entitlementId
-    }
+    const result = await fetchOwnApplications(id)
+    if (!live || id !== server.value.trim()) return
+    overview.value = result
+    if (props.focused) kind.value = result.activeEntitlementIds.length ? 'RENEWAL' : 'INITIAL'
+    if (result.renewalCandidates.length === 1) renewalSource.value = result.renewalCandidates[0]!.entitlementId
+    if (props.focused && result.pendingApplicationId) application.value = result.pendingApplicationId
   } catch (value) {
     failure(value)
   } finally {
     busy.value = false
   }
+  if (live && props.focused && overview.value?.pendingApplicationId) await inspect()
 }
 
 async function inspect() {
@@ -260,6 +270,7 @@ watch(
     key = null
   },
 )
+onMounted(() => { if (props.focused) void load() })
 onBeforeUnmount(() => {
   live = false
   invalidate()
@@ -272,49 +283,57 @@ onBeforeUnmount(() => {
   <section class="entry-panel application-panel" aria-labelledby="own-applications-heading" :aria-busy="busy">
     <h3 id="own-applications-heading">本人白名单申请与续期</h3>
     <p>提交只建立待处理申请，不授予白名单或游戏访问。申请绑定本人账号，不需要 Minecraft UUID、联系方式或附件。</p>
-    <p>访客须有该服务器独立资格。最后支持结束会关闭待审访客初始／续期申请，不新增冷却；升级成员不转换旧访客权益来源。</p>
-    <form class="entry-form" @submit.prevent="load">
+    <p v-if="!focused">访客须有该服务器独立资格。最后支持结束会关闭待审访客初始／续期申请，不新增冷却；升级成员不转换旧访客权益来源。</p>
+    <div v-if="focused" class="actions">
+      <button type="button" class="button secondary" :disabled="busy" @click="load">刷新申请状态</button>
+      <button type="button" class="button secondary" :disabled="busy" @click="emit('reloadRules')">重新检查规则与申请</button>
+    </div>
+    <form v-else class="entry-form" @submit.prevent="load">
       <label for="application-server">本人申请的服务器引用</label>
       <input id="application-server" v-model="server" :disabled="busy" autocomplete="off" required />
       <p>当前预览会填入引用。已有历史可用原服务器引用读取，成员降级不会重开已关闭申请。</p>
       <button class="button secondary" :disabled="busy || !server.trim()">读取本人申请状态</button>
     </form>
     <div v-if="overview" class="entry-confirm">
+      <p v-if="focused && (checkedRules?.preview.revision !== overview.serverRevision || checkedRules?.preview.rulesVersion !== overview.rulesVersion || checkedRules?.preview.intake !== overview.intake)" role="alert">规则或服务器资料已变化，请重新检查规则与申请。</p>
       <p>当前申请入口：{{ overview.intake === 'OPEN' ? '开放' : '暂停新申请' }} · 当前规则 {{ overview.rulesVersion }}</p>
       <p v-if="overview.pendingApplicationId">有一份待处理申请：{{ overview.pendingApplicationId }}</p>
       <p v-if="overview.cooldownUntil">同服务器重新申请冷却至：{{ overview.cooldownUntil }}</p>
       <p v-if="overview.activeEntitlementIds.length">当前有 {{ overview.activeEntitlementIds.length }} 份有效来源支持，不能再次提交初始申请；来源汇总不是游戏侧准入回执。</p>
-      <template v-if="overview.renewalCandidates.length">
-        <label for="renewal-source">需要续期的精确权益来源</label>
-        <select id="renewal-source" v-model="renewalSource" :disabled="busy">
-          <option value="">请选择来源</option>
-          <option
-            v-for="row in overview.renewalCandidates"
-            :key="row.entitlementId"
-            :value="row.entitlementId"
-          >{{ row.entitlementId }} · 到期 {{ row.expiresAt }}</option>
+      <template v-if="showSubmission">
+        <template v-if="overview.renewalCandidates.length">
+          <label for="renewal-source">需要续期的精确权益来源</label>
+          <select id="renewal-source" v-model="renewalSource" :disabled="busy">
+            <option value="">请选择来源</option>
+            <option
+              v-for="row in overview.renewalCandidates"
+              :key="row.entitlementId"
+              :value="row.entitlementId"
+            >{{ row.entitlementId }} · 到期 {{ row.expiresAt }}</option>
+          </select>
+        </template>
+        <p v-if="candidate">可检查续期的原权益：{{ candidate.entitlementId }} · 权益版本 {{ candidate.revision }} · 原到期 {{ candidate.expiresAt }} · 续期窗口开始 {{ candidate.windowOpensAt }}。同服务器仍最多一份待审申请。</p>
+        <label v-if="!focused" for="application-kind">本人申请类型</label>
+        <select v-if="!focused" id="application-kind" v-model="kind" :disabled="busy">
+          <option value="INITIAL">初始申请</option>
+          <option value="RENEWAL">有效定期权益续期</option>
         </select>
+        <p v-if="kind === 'RENEWAL'">仅在到期前30天且尚未到期时提交。待审不自动延期；拒绝或撤回不缩短现有期限。自然到期仍会失效，行政移除或主动放弃会关闭待审续期。</p>
+        <p v-if="!canSubmit && !focused">提交前须重读当前规则并接受、检查开放入口、待处理申请、已有权益及冷却。</p>
+        <p v-if="focused && !checkedRules?.acceptance.acceptedAt">请先阅读并接受当前规则，填写说明后再确认提交。</p>
+        <form class="entry-form" @submit.prevent="submit">
+          <label for="application-statement">申请说明（必填，最多2000字符）</label>
+          <textarea id="application-statement" v-model="statement" rows="5" :disabled="busy" aria-describedby="application-statement-count" />
+          <p id="application-statement-count">{{ [...statement].length }} / 2000 Unicode码点 · 提交后不可编辑，撤回会产生24小时冷却。</p>
+          <p v-if="!validStatement && statement" role="alert">请检查说明的长度和纯文本格式。</p>
+          <label class="checkbox-label">
+            <input v-model="confirmed" type="checkbox" :disabled="busy || !canSubmit || !validStatement" />确认以本人账号、已检查的当前规则版本提交这份说明。</label>
+          <button
+            class="button primary"
+            :disabled="busy || !canSubmit || !validStatement || !confirmed"
+          >{{ kind === 'RENEWAL' ? '明确提交续期申请' : '明确提交初始申请' }}</button>
+        </form>
       </template>
-      <p v-if="candidate">可检查续期的原权益：{{ candidate.entitlementId }} · 权益版本 {{ candidate.revision }} · 原到期 {{ candidate.expiresAt }} · 续期窗口开始 {{ candidate.windowOpensAt }}。同服务器仍最多一份待审申请。</p>
-      <label for="application-kind">本人申请类型</label>
-      <select id="application-kind" v-model="kind" :disabled="busy">
-        <option value="INITIAL">初始申请</option>
-        <option value="RENEWAL">有效定期权益续期</option>
-      </select>
-      <p v-if="kind === 'RENEWAL'">仅在到期前30天且尚未到期时提交。待审不自动延期；拒绝或撤回不缩短现有期限。自然到期仍会失效，行政移除或主动放弃会关闭待审续期。</p>
-      <p v-if="!canSubmit">提交前须重读当前规则并接受、检查开放入口、待处理申请、已有权益及冷却。</p>
-      <form class="entry-form" @submit.prevent="submit">
-        <label for="application-statement">申请说明（必填，最多2000字符）</label>
-        <textarea id="application-statement" v-model="statement" rows="5" :disabled="busy" aria-describedby="application-statement-count" />
-        <p id="application-statement-count">{{ [...statement].length }} / 2000 Unicode码点 · 提交后不可编辑，撤回会产生24小时冷却。</p>
-        <p v-if="!validStatement && statement" role="alert">请检查说明的长度和纯文本格式。</p>
-        <label class="checkbox-label">
-          <input v-model="confirmed" type="checkbox" :disabled="busy || !canSubmit || !validStatement" />确认以本人账号、已检查的当前规则版本提交这份说明。</label>
-        <button
-          class="button primary"
-          :disabled="busy || !canSubmit || !validStatement || !confirmed"
-        >{{ kind === 'RENEWAL' ? '明确提交续期申请' : '明确提交初始申请' }}</button>
-      </form>
       <p>本人最近100份申请记录</p>
       <p v-if="!overview.items.length">本人没有申请历史。</p>
       <form v-else class="entry-form" @submit.prevent="inspect">
@@ -359,8 +378,8 @@ onBeforeUnmount(() => {
       </form>
     </div>
     <p v-if="detail">提交资格来源：{{ detail.source === 'VISITOR_SELF' ? '访客独立服务器资格' : '平台成员' }}。{{ detail.endReason === 'VISITOR_ACCESS_ENDED' ? '最后访客支持已结束，旧申请不会重开；此关闭不新增冷却。' : '' }}</p>
-    <OwnEntitlementPanel :key="server" :server-ref="server" @ended="invalidate" />
-    <OwnBanPanel :key="`bans:${server}`" :server-ref="server" />
+    <OwnEntitlementPanel v-if="!focused" :key="server" :server-ref="server" @ended="invalidate" />
+    <OwnBanPanel v-if="!focused" :key="`bans:${server}`" :server-ref="server" />
     <p v-if="busy" role="status">正在读取或提交本人申请，请等待。</p>
     <p v-if="error" role="alert" class="caption">{{ error }}</p>
     <p v-if="message" role="status" class="caption">{{ message }}</p>
