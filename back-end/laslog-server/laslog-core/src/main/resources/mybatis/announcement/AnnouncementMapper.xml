@@ -12,6 +12,11 @@
  <select id="lock" resultMap="row" useCache="false">SELECT * FROM laslog.announcements WHERE announcement_id=#{id} FOR UPDATE</select>
  <insert id="insert">INSERT INTO laslog.announcements VALUES(#{announcementId},#{scopeKind},#{serverId},#{projectId},#{state},#{everPublished},#{currentRevision},#{priority},#{requiresAck},#{visitorAdmission},#{expiresAt},#{pinPosition},#{version},#{createdAt},#{updatedAt},#{withdrawnAt},#{withdrawalExplanation},#{withdrawalAuditId})</insert>
  <update id="update">UPDATE laslog.announcements SET state=#{state},ever_published=#{everPublished},current_revision=#{currentRevision},priority=#{priority},requires_ack=#{requiresAck},visitor_admission=#{visitorAdmission},expires_at=#{expiresAt},pin_position=#{pinPosition},version=version+1,updated_at=#{updatedAt},withdrawn_at=#{withdrawnAt},withdrawal_explanation=#{withdrawalExplanation},withdrawal_audit_id=#{withdrawalAuditId} WHERE announcement_id=#{announcementId} AND version=#{version}</update>
+ <select id="platformPublished" resultMap="row" useCache="false">
+  SELECT * FROM laslog.announcements WHERE scope_kind='PLATFORM' AND state='PUBLISHED'
+  AND (expires_at IS NULL OR expires_at&gt;#{at})
+  ORDER BY pin_position ASC NULLS LAST,updated_at DESC,announcement_id DESC LIMIT #{limit}
+ </select>
  <select id="draft" resultMap="text" useCache="false">SELECT * FROM laslog.announcement_drafts WHERE announcement_id=#{id}</select>
  <resultMap id="pageText" type="org.las.log.announcement.AnnouncementMapper$PageText">
   <constructor>

@@ -41,6 +41,29 @@ public final class ServerParticipationPolicy {
                         .candidate();
     }
 
+    /**
+     * Same ordered shared locks and final suppression check as resolve/recheck. Visitors need
+     * individual proofs.
+     */
+    List<ServerMapper.Row> memberDirectory(Facts subject, List<ServerMapper.Row> candidates) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive()
+                || !subject.entered()
+                || subject.terminal()
+                || subject.suspended()
+                || !subject.member())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if (candidates.isEmpty()) return List.of();
+        var ids = candidates.stream().map(ServerMapper.Row::id).toList();
+        var current = servers.shareActiveRows(ids);
+        if (!current.isEmpty()
+                && !current.equals(
+                        servers.shareActiveRows(
+                                current.stream().map(ServerMapper.Row::id).toList())))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        return current;
+    }
+
     public Proof resolve(Facts subject, UUID serverId) {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager
                 .isActualTransactionActive())

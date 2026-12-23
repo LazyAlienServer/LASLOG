@@ -1024,6 +1024,7 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/entry-state",
+                                        "/api/v1/overview/home",
                                         "/api/v1/admin/invitations/*")
                                 .authenticated()
                                 .requestMatchers(

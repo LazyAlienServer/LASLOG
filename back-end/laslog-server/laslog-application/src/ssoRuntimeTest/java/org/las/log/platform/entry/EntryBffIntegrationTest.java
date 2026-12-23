@@ -1482,6 +1482,59 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void homeOverviewKeepsIdentityScopeAndOmitsPrivateContactAndUnrequestedSections()
+            throws Exception {
+        var user = login();
+        mvc.perform(
+                        get("/api/v1/overview/home")
+                                .session(user.session)
+                                .param("sections", "PROFILE,SERVERS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.entry.relationship").value("UNENTERED"))
+                .andExpect(jsonPath("$.data.sections.PROFILE.status").value("RESTRICTED"))
+                .andExpect(jsonPath("$.data.sections.SERVERS.items").isEmpty())
+                .andExpect(jsonPath("$.data.sections.MANAGEMENT").doesNotExist());
+        fixtureMember(user);
+        mvc.perform(get("/api/v1/overview/home").session(user.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.sections.PROFILE.status").value("DATA"))
+                .andExpect(jsonPath("$.data.sections.PROFILE.items[0].qq").doesNotExist())
+                .andExpect(jsonPath("$.data.sections.MANAGEMENT.status").value("EMPTY"))
+                .andExpect(jsonPath("$.data.sections.ANNOUNCEMENTS.status").value("EMPTY"));
+        var admin = login();
+        fixtureAdmin(admin);
+        mvc.perform(
+                        get("/api/v1/overview/home")
+                                .session(admin.session)
+                                .param("sections", "MANAGEMENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections.MANAGEMENT.items[0].title").value("PLATFORM"))
+                .andExpect(jsonPath("$.data.sections.PROFILE").doesNotExist());
+        for (var invalid : List.of("", "PROFILE,", "QQ", "SERVERS,SERVERS", "WORKS,admin"))
+            mvc.perform(
+                            get("/api/v1/overview/home")
+                                    .session(admin.session)
+                                    .param("sections", invalid))
+                    .andExpect(status().isBadRequest());
+        mvc.perform(
+                        get("/api/v1/overview/home")
+                                .session(admin.session)
+                                .param("subject", user.auth.getName()))
+                .andExpect(status().isBadRequest());
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=?")
+                .param(
+                        mapper.findPrincipal(
+                                        "https://auth.example",
+                                        UUID.fromString(user.auth.getName()))
+                                .id())
+                .update();
+        mvc.perform(get("/api/v1/overview/home").session(user.session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
     void ownNotificationRoutesRequireCurrentRecipientAndReadOnlyOnExplicitPost() throws Exception {
         var admin = login();
         fixtureAdmin(admin);

@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface AnnouncementMapper {
+    List<Row> platformPublished(@Param("at") Instant at, @Param("limit") int limit);
+
     record Row(
             UUID announcementId,
             String scopeKind,

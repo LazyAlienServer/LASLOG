@@ -114,6 +114,24 @@ public final class AnnouncementService {
         this.commandAudit = commandAudit;
     }
 
+    /** Publish-only reader. A manager's private drafts must not fill the public preview window. */
+    public List<Detail> publishedPreview(EntryActor actor) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var candidates = mapper.platformPublished(now(), VisibleWindow.SCAN_LIMIT);
+                    var rows = new ArrayList<AnnouncementMapper.Row>(5);
+                    for (var row : candidates) {
+                        if (!authority.audience(c.caller(), row)
+                                || !authority.effectiveState(row).equals("PUBLISHED")) continue;
+                        rows.add(row);
+                        if (rows.size() == 5) break;
+                    }
+                    return details.page(rows);
+                });
+    }
+
     public Detail detail(EntryActor actor, UUID id) {
         return access.withContentReader(
                 actor, true, c -> details.view(authority.read(c.caller(), id)));

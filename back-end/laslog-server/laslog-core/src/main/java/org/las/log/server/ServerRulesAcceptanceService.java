@@ -67,6 +67,21 @@ public final class ServerRulesAcceptanceService {
                                         return new Available(false, List.of());
                                     var rows = acceptances.activeServers();
                                     if (rows.size() > 100) unavailable();
+                                    if (subject.member()) {
+                                        var current = policy.memberDirectory(subject, rows);
+                                        return new Available(
+                                                owner,
+                                                current.stream()
+                                                        .map(
+                                                                row ->
+                                                                        new Item(
+                                                                                row.id(),
+                                                                                row.name(),
+                                                                                Long.toString(
+                                                                                        row
+                                                                                                .revision())))
+                                                        .toList());
+                                    }
                                     var proofs = new ArrayList<ServerParticipationPolicy.Proof>();
                                     var items = new ArrayList<Item>();
                                     for (var row : rows) {

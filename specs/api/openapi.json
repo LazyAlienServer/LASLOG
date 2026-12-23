@@ -4926,6 +4926,124 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
       }
     },
+    "/api/v1/overview/home": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "operationId": "getHomeOverview",
+        "summary": "Read authorized workspace sections",
+        "description": "Comma-separated distinct section names. Omitting sections requests all. Does not grant access or acknowledge anything. Entire response fails on session or authority uncertainty.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "entry": {
+                          "$ref": "#/components/schemas/PlatformEntryState"
+                        },
+                        "sections": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "PROFILE": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            },
+                            "IDENTITIES": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            },
+                            "SERVERS": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            },
+                            "PROJECTS": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            },
+                            "WORKS": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            },
+                            "ANNOUNCEMENTS": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            },
+                            "MANAGEMENT": {
+                              "$ref": "#/components/schemas/HomeSection"
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "entry",
+                        "sections"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "data"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation ID returned by the LAS LOG request-id filter.",
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "description": "Do not store the response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java",
+        "parameters": [
+          {
+            "name": "sections",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^(PROFILE|IDENTITIES|SERVERS|PROJECTS|WORKS|ANNOUNCEMENTS|MANAGEMENT)(,(PROFILE|IDENTITIES|SERVERS|PROJECTS|WORKS|ANNOUNCEMENTS|MANAGEMENT))*$"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/host-claims/{id}": {
       "get": {
         "tags": [
@@ -47224,6 +47342,60 @@
         "then": { "properties": { "missing": { "minItems": 1 } } },
         "else": { "properties": { "missing": { "maxItems": 0 } } }
       },
+      "HomeSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "DATA",
+              "EMPTY",
+              "RESTRICTED",
+              "UNAVAILABLE"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id"
+              ]
+            }
+          }
+        },
+        "required": [
+          "status",
+          "items"
+        ]
+      },
       "PlatformEntryState": {
         "type": "object",
         "additionalProperties": false,
@@ -47259,7 +47431,9 @@
               }
             ]
           },
-          "initialization": { "$ref": "#/components/schemas/PlatformProfileInitialization" }
+          "initialization": {
+            "$ref": "#/components/schemas/PlatformProfileInitialization"
+          }
         },
         "required": [
           "relationship",
@@ -47285,7 +47459,13 @@
                 "revision": {
                   "type": "null"
                 },
-                "initialization": { "properties": { "state": { "const": "NOT_APPLICABLE" } } },
+                "initialization": {
+                  "properties": {
+                    "state": {
+                      "const": "NOT_APPLICABLE"
+                    }
+                  }
+                },
                 "administrator": {
                   "const": false
                 }
@@ -47296,7 +47476,16 @@
                 "principalId": {
                   "$ref": "#/components/schemas/Uuid"
                 },
-                "initialization": { "properties": { "state": { "enum": ["PENDING_INITIALIZATION", "READY"] } } },
+                "initialization": {
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "PENDING_INITIALIZATION",
+                        "READY"
+                      ]
+                    }
+                  }
+                },
                 "revision": {
                   "$ref": "#/components/schemas/DecimalVersion"
                 }

@@ -20,6 +20,12 @@
     <select id="get" resultMap="row" useCache="false">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/></select>
     <select id="lock" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR UPDATE</select>
     <select id="share" resultMap="row" useCache="false" flushCache="true">SELECT * FROM laslog.managed_servers WHERE server_id=#{id} AND <include refid="notSuppressed"/> FOR SHARE</select>
+    <select id="shareActiveRows" resultMap="row" useCache="false" flushCache="true">
+        SELECT * FROM laslog.managed_servers
+        WHERE state='ACTIVE' AND <include refid="notSuppressed"/> AND server_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY server_id FOR SHARE
+    </select>
     <select id="shareActiveIds" resultType="java.util.UUID" useCache="false" flushCache="true">
         SELECT server_id FROM laslog.managed_servers
         WHERE state='ACTIVE' AND <include refid="notSuppressed"/> AND server_id IN

@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 372,
+    "annotated": 373,
     "protocol": 10,
-    "total": 382,
+    "total": 383,
     "byChannel": {
-      "browser": 357,
+      "browser": 358,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 329
+    "typedEligible": 330
   },
   "routes": [
     {
@@ -1207,6 +1207,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/overview/home",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java"
     },
     {
       "method": "GET",
