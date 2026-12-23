@@ -13,6 +13,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
@@ -9480,7 +9481,7 @@ class ServerRulesAcceptanceIntegrationTest {
                                         throw failure.getCause();
                                     }
                                     if (method.getName().equals("audit")
-                                            && args[0] instanceof EntryMapper.Audit event
+                                            && args[0] instanceof PlatformJournal.Audit event
                                             && event.action().equals("INVITATION_ISSUE")
                                             && event.outcome().equals("SUCCEEDED"))
                                         clock.advance(seconds);

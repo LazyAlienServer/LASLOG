@@ -7,6 +7,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -520,7 +521,7 @@ public final class AuthorizationExplanationService {
             EntryActor actor, UUID target, String requestId, String outcome, String reason) {
         Instant time = now();
         if (entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(time),
                                 actor.issuer(),
                                 actor.subject(),

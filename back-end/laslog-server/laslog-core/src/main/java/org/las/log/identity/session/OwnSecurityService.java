@@ -10,6 +10,7 @@ import org.las.log.authorization.PlatformAuthority;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper.SessionRow;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -260,7 +261,7 @@ public final class OwnSecurityService {
                                     UUID receipt = BusinessIds.at(at);
                                     require(
                                             entry.audit(
-                                                    new EntryMapper.Audit(
+                                                    new PlatformJournal.Audit(
                                                             BusinessIds.at(at),
                                                             issuer,
                                                             actor.subject(),

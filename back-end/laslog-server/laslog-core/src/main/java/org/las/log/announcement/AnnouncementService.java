@@ -10,8 +10,8 @@ import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.work.*;
 
@@ -76,7 +76,7 @@ public final class AnnouncementService {
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper mapper;
     private final AnnouncementDetails details;
-    private final EntryMapper entry;
+    private final PlatformJournal journal;
     private final AnnouncementText text;
     private final ProtectedCursor cursors;
     private final AuthorizationSubjects facts;
@@ -90,7 +90,7 @@ public final class AnnouncementService {
             WorkAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
-            EntryMapper entry,
+            PlatformJournal journal,
             AnnouncementText text,
             ProtectedCursor cursors,
             AuthorizationSubjects facts,
@@ -103,7 +103,7 @@ public final class AnnouncementService {
         this.authority = authority;
         this.mapper = mapper;
         this.details = new AnnouncementDetails(mapper, authority);
-        this.entry = entry;
+        this.journal = journal;
         this.text = text;
         this.cursors = cursors;
         this.facts = facts;
@@ -632,8 +632,8 @@ public final class AnnouncementService {
                         at,
                         retain(at)));
         required(
-                entry.audit(
-                        new EntryMapper.Audit(
+                journal.audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 c.actor().issuer(),
                                 c.actor().subject(),
@@ -648,12 +648,12 @@ public final class AnnouncementService {
                                 retain(at))));
         if (intervention != null && row.projectId() != null)
             for (UUID owner : projects.owners(row.projectId()))
-                required(entry.notify(event, owner, "PROJECT_ANNOUNCEMENT_INTERVENTION", at));
+                required(journal.publish(event, owner, "PROJECT_ANNOUNCEMENT_INTERVENTION", at));
         if (notify)
             for (UUID recipient : mapper.recipients(row.announcementId(), at)) {
                 var candidate = facts.target(recipient);
                 if (candidate != null && authority.audience(candidate, row))
-                    required(entry.notify(event, recipient, action, at));
+                    required(journal.publish(event, recipient, action, at));
             }
     }
 

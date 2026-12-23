@@ -3,6 +3,7 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
@@ -188,7 +189,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
                 require(acceptances.insert(acceptance));
                 require(
                         entry.audit(
-                                new EntryMapper.Audit(
+                                new PlatformJournal.Audit(
                                         event,
                                         actor.issuer(),
                                         actor.subject(),
@@ -201,7 +202,7 @@ public final class MemberInvitationEntitlementOwner implements MemberInvitationO
                                         requestId,
                                         time,
                                         time.atOffset(ZoneOffset.UTC).plusYears(2).toInstant())));
-                require(entry.notify(event, principal, "SERVER_RULES_ACCEPTED", time));
+                require(entry.publish(event, principal, "SERVER_RULES_ACCEPTED", time));
             }
             Instant time = now();
             UUID id = BusinessIds.at(time);

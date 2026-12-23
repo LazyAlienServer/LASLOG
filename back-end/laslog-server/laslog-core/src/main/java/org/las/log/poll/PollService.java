@@ -8,8 +8,8 @@ import java.util.*;
 import org.las.log.announcement.AnnouncementText;
 import org.las.log.api.*;
 import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 
@@ -54,7 +54,7 @@ public final class PollService {
     private final PollMapper polls;
     private final PollPageQuery pages;
     private final PollResults results;
-    private final EntryMapper entry;
+    private final PlatformJournal journal;
     private final TimeAuthority time;
     private final AnnouncementText text;
     private final WorkCommands audit;
@@ -67,7 +67,7 @@ public final class PollService {
             PollAuthority authority,
             PollMapper polls,
             PollResults results,
-            EntryMapper entry,
+            PlatformJournal journal,
             TimeAuthority time,
             AnnouncementText text,
             WorkCommands audit,
@@ -79,7 +79,7 @@ public final class PollService {
         this.polls = polls;
         this.pages = new PollPageQuery(polls, authority, cursorCodec);
         this.results = results;
-        this.entry = entry;
+        this.journal = journal;
         this.time = time;
         this.text = text;
         this.audit = audit;
@@ -379,8 +379,8 @@ public final class PollService {
         UUID event = BusinessIds.at(at);
         required(polls.audit(event, row.pollId(), c.caller().id(), action, reason, at, retain(at)));
         required(
-                entry.audit(
-                        new EntryMapper.Audit(
+                journal.audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 c.actor().issuer(),
                                 c.actor().subject(),
@@ -395,7 +395,7 @@ public final class PollService {
                                 retain(at))));
         if (action.equals("POLL_CLOSE") || action.equals("POLL_EXTEND"))
             for (UUID principal : polls.participants(row.pollId()))
-                required(entry.notify(event, principal, action, at));
+                required(journal.publish(event, principal, action, at));
         if (action.equals("POLL_CANCEL")
                 || action.equals("POLL_OPEN")
                         && (row.outcomeType().equals("DECISION") || row.notifyEligible()))
@@ -649,7 +649,7 @@ public final class PollService {
                         throw denied;
                     }
                 }
-                required(entry.notify(event, id, action, at));
+                required(journal.publish(event, id, action, at));
             }
             if (batch.size() < 100) break;
             after = batch.getLast();
@@ -834,7 +834,7 @@ public final class PollService {
 
     public void normalClosure(PollMapper.Row row, UUID event, Instant at) {
         for (UUID principal : polls.participants(row.pollId()))
-            required(entry.notify(event, principal, "POLL_CLOSE", at));
+            required(journal.publish(event, principal, "POLL_CLOSE", at));
     }
 
     void interventionNotice(
@@ -856,7 +856,7 @@ public final class PollService {
                         retain(at)));
         for (UUID owner : projects.owners(row.projectId()))
             required(
-                    entry.notify(
+                    journal.publish(
                             receipt.operationId(),
                             owner,
                             "POLL_INTERVENTION",

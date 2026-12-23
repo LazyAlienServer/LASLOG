@@ -10,6 +10,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.WhitelistAccess.Context;
@@ -491,7 +492,7 @@ public final class EntitlementGovernanceService {
                                 require(servers.advance(server, time));
                                 require(
                                         entry.audit(
-                                                new EntryMapper.Audit(
+                                                new PlatformJournal.Audit(
                                                         event,
                                                         actor.issuer(),
                                                         actor.subject(),
@@ -507,14 +508,14 @@ public final class EntitlementGovernanceService {
                                                                 .plusYears(2)
                                                                 .toInstant())));
                                 require(
-                                        entry.notify(
+                                        entry.publish(
                                                 event,
                                                 principal,
                                                 "WHITELIST_COOLDOWN_ENDED",
                                                 time));
                                 if (!principal.equals(context.caller().id()))
                                     require(
-                                            entry.notify(
+                                            entry.publish(
                                                     event,
                                                     context.caller().id(),
                                                     "WHITELIST_COOLDOWN_ENDED",

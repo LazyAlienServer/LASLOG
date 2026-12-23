@@ -9,6 +9,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
@@ -204,7 +205,7 @@ public final class ServerDeletionService implements DomainAuthority {
                                             until)));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             actor.issuer(),
                                             actor.subject(),
@@ -226,7 +227,7 @@ public final class ServerDeletionService implements DomainAuthority {
                         int stored = mapper.recipient(id, recipient);
                         if ((stored != 0 && stored != 1) || !mapper.recipientStored(id, recipient))
                             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                        require(entry.notify(event, recipient, "SERVER_DELETION_" + action, time));
+                        require(entry.publish(event, recipient, "SERVER_DELETION_" + action, time));
                     }
                     requirePlatform(facts.own(actor.issuer(), actor.subject()));
                     return view(server, servers.get(server), mapper.latest(server));
@@ -362,7 +363,7 @@ public final class ServerDeletionService implements DomainAuthority {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

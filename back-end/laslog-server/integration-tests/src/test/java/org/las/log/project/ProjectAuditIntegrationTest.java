@@ -12,6 +12,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -570,7 +571,7 @@ class ProjectAuditIntegrationTest {
         var root = replayRealRoot();
         UUID unrelated = UUID.randomUUID();
         entry.audit(
-                new EntryMapper.Audit(
+                new PlatformJournal.Audit(
                         unrelated,
                         admin.issuer(),
                         admin.subject(),

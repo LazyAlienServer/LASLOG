@@ -12,6 +12,7 @@ import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -152,7 +153,7 @@ final class EntryTransactions {
         UUID id = org.las.log.api.BusinessIds.at(now);
         require(
                 mapper.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 id,
                                 actor.issuer(),
                                 actor.subject(),

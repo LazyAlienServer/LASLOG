@@ -146,7 +146,7 @@
         VALUES(#{id},#{issuer},#{subject},#{action},#{target,jdbcType=OTHER},#{outcome},#{reason},
             #{before,jdbcType=VARCHAR},#{after,jdbcType=VARCHAR},#{requestId},#{time},#{retainUntil})
     </insert>
-    <insert id="notify">
+    <insert id="publish">
         INSERT INTO laslog.platform_notification_outbox(event_id,recipient_id,kind,created_at)
         VALUES(#{event},#{recipient},#{kind},#{time}) ON CONFLICT DO NOTHING
     </insert>

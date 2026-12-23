@@ -20,6 +20,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.PasswordEvidenceMapper;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.recovery.infrastructure.RecoveryMapper;
@@ -1776,7 +1777,7 @@ class PlatformRecoveryIntegrationTest {
     private UUID enqueueNotice(EntryActor admin, String kind) {
         var event = UUID.randomUUID();
         entry.audit(
-                new EntryMapper.Audit(
+                new PlatformJournal.Audit(
                         event,
                         admin.issuer(),
                         admin.subject(),
@@ -1789,7 +1790,7 @@ class PlatformRecoveryIntegrationTest {
                         "fixture",
                         clock.instant(),
                         clock.instant().plusSeconds(3600)));
-        entry.notify(
+        entry.publish(
                 event,
                 entry.findPrincipal(admin.issuer(), admin.subject()).id(),
                 kind,
@@ -2123,7 +2124,7 @@ class PlatformRecoveryIntegrationTest {
         for (int i = 0; i < 105; i++) {
             UUID event = UUID.randomUUID();
             entry.audit(
-                    new EntryMapper.Audit(
+                    new PlatformJournal.Audit(
                             event,
                             admin.issuer(),
                             admin.subject(),
@@ -2136,7 +2137,7 @@ class PlatformRecoveryIntegrationTest {
                             "fixture",
                             clock.instant(),
                             clock.instant().plusSeconds(3600)));
-            entry.notify(
+            entry.publish(
                     event,
                     entry.findPrincipal(admin.issuer(), admin.subject()).id(),
                     "FIXTURE_NOTICE",

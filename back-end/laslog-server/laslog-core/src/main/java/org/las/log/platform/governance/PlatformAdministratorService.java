@@ -16,6 +16,7 @@ import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
@@ -232,7 +233,7 @@ public final class PlatformAdministratorService {
                                                 .toInstant()));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -255,7 +256,7 @@ public final class PlatformAdministratorService {
                         mapper.administrators().forEach(row -> recipients.add(row.id()));
                         for (var recipient : recipients)
                             require(
-                                    entry.notify(
+                                    entry.publish(
                                             event,
                                             recipient,
                                             "PLATFORM_ADMINISTRATOR_CHANGED",
@@ -432,7 +433,7 @@ public final class PlatformAdministratorService {
                                                         .toInstant())));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -451,7 +452,7 @@ public final class PlatformAdministratorService {
                         snapshot.administrators().forEach(row -> recipients.add(row.id()));
                         for (var recipient : recipients)
                             require(
-                                    entry.notify(
+                                    entry.publish(
                                             event,
                                             recipient,
                                             selected == PlatformAccessAction.DEMOTE
@@ -809,7 +810,7 @@ public final class PlatformAdministratorService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

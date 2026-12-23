@@ -11,6 +11,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -271,7 +272,7 @@ public final class ProjectProfileService {
                         event, project, c.caller().id(), action, project, reason, at, until));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -285,7 +286,7 @@ public final class ProjectProfileService {
                                 at,
                                 until)));
         for (UUID recipient : new TreeSet<>(members.owners(project)))
-            require(entry.notify(event, recipient, action, at));
+            require(entry.publish(event, recipient, action, at));
     }
 
     private ProjectMembershipService.Receipt store(

@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.las.log.api.*;
 import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.SecurityStateException;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -156,7 +157,7 @@ public final class ContentInvestigationAudit {
         }
         required(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 actor.issuer(),
                                 actor.subject(),

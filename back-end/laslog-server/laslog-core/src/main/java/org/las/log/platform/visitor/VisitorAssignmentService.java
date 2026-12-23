@@ -10,6 +10,7 @@ import org.las.log.api.*;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
@@ -793,7 +794,7 @@ public final class VisitorAssignmentService {
         else
             require(
                     entry.audit(
-                            new EntryMapper.Audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     actor.issuer(),
                                     actor.subject(),
@@ -812,7 +813,7 @@ public final class VisitorAssignmentService {
         recipients.add(row.principalId());
         governance.administrators().forEach(a -> recipients.add(a.id()));
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "VISITOR_ASSIGNMENT_CHANGED", time));
+            require(entry.publish(event, recipient, "VISITOR_ASSIGNMENT_CHANGED", time));
     }
 
     private <T> T mutation(EntryActor actor, UUID target, String requestId, Supplier<T> work) {
@@ -841,7 +842,7 @@ public final class VisitorAssignmentService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

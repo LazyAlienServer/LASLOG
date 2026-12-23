@@ -4,8 +4,8 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.platform.deletion.SuppressionLedger;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.server.infrastructure.ServerDeletionMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,7 +17,7 @@ public final class ServerDeletionExecutor
         implements org.las.log.platform.deletion.SuppressionReplay.Owner {
     private final ServerDeletionMapper mapper;
     private final GovernanceMapper governance;
-    private final EntryMapper entry;
+    private final NotificationPublisher publisher;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
     private final String issuer;
@@ -27,7 +27,7 @@ public final class ServerDeletionExecutor
     public ServerDeletionExecutor(
             ServerDeletionMapper mapper,
             GovernanceMapper governance,
-            EntryMapper entry,
+            NotificationPublisher publisher,
             SuppressionLedger ledger,
             UUID ledgerId,
             String issuer,
@@ -35,7 +35,7 @@ public final class ServerDeletionExecutor
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
         this.governance = governance;
-        this.entry = entry;
+        this.publisher = publisher;
         this.ledger = ledger;
         this.ledgerId = ledgerId;
         this.issuer = issuer;
@@ -130,7 +130,7 @@ public final class ServerDeletionExecutor
                             && Set.of("WAITING", "HELD", "EXECUTING").contains(request.state())) {
                         for (UUID recipient : mapper.recipients(request.requestId()))
                             require(
-                                    entry.notify(
+                                    publisher.publish(
                                             root.auditId(),
                                             recipient,
                                             "SERVER_DELETED",

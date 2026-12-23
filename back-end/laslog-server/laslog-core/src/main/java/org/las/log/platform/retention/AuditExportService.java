@@ -8,6 +8,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.PlatformAuthority;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.retention.infrastructure.RetentionMapper;
@@ -162,7 +163,7 @@ public final class AuditExportService {
                                                 retain)));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 id,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -185,7 +186,7 @@ public final class AuditExportService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

@@ -10,6 +10,7 @@ import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -213,7 +214,7 @@ public final class PlatformNotificationService {
         Instant time = now();
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(time),
                                 actor.issuer(),
                                 actor.subject(),

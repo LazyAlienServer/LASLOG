@@ -108,3 +108,9 @@ Against 83ea5fa, isolated PostgreSQL 18.4, one recipient, fresh pending intents,
 | 1 | 4 → 3 | 3.041 → 4.038 | 3.610 → 5.446 |
 | 20 | 61 → 3 | 31.592 → 6.746 | 37.368 → 8.047 |
 | 100 | 301 → 3 | 134.748 → 54.198 | 157.124 → 58.480 |
+
+## Publishing a business notice
+
+A domain decides whether an event requires a notice, determines its recipients under the existing authorization and locks, and selects a fixed kind. Use NotificationPublisher to write an intent, or PlatformJournal if the same use case also appends audit evidence. The current MyBatis adapter uses the original EntryMapper XML and table; neither public contract exposes MyBatis, starts a transaction, or makes an HTTP call. Append audit evidence before the dependent intents. If a required insert does not produce one row, abort the business transaction. A zero count is a conflict, not a delivery receipt. The project and work deletion replay paths additionally verify the exact existing intent before accepting that case.
+
+Thirteen consumers, including poll and announcement commands, deletion executors, work commands and server lifecycle helpers, now take the narrower contracts. Callers that still need login, gate or profile operations continue to use the existing adapter. The guard removes 11 more persistence exceptions (133 remain), not 11 service endpoints. The notification type and recipient rule live with the business owner; only display-safe values belong in the outbox. This change adds no global subscription rules, policy bypass or synchronous push.

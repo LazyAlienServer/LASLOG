@@ -12,6 +12,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -982,7 +983,7 @@ public final class ProjectRoleService {
         UUID event = BusinessIds.at(at);
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 c.actor().issuer(),
                                 c.actor().subject(),
@@ -1008,7 +1009,7 @@ public final class ProjectRoleService {
         var recipients = new TreeSet<>(memberships.owners(project));
         if (recipient != null) recipients.add(recipient);
         for (UUID principal : recipients)
-            require(entry.notify(event, principal, "PROJECT_ROLE_CHANGED", at));
+            require(entry.publish(event, principal, "PROJECT_ROLE_CHANGED", at));
     }
 
     static void replaceCapabilities(

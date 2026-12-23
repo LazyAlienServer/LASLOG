@@ -6,7 +6,7 @@ import java.security.*;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.time.TimeAuthority;
 
@@ -27,7 +27,7 @@ public final class WorkCommands {
     private final WorkOperationMapper operations;
     private final WorkAuditMapper audit;
     private final WorkMapper works;
-    private final EntryMapper entry;
+    private final PlatformJournal journal;
     private final TimeAuthority time;
     private final org.springframework.transaction.support.TransactionTemplate failureTx;
 
@@ -35,13 +35,13 @@ public final class WorkCommands {
             WorkOperationMapper operations,
             WorkAuditMapper audit,
             WorkMapper works,
-            EntryMapper entry,
+            PlatformJournal journal,
             TimeAuthority time,
             org.springframework.transaction.PlatformTransactionManager transactions) {
         this.operations = operations;
         this.audit = audit;
         this.works = works;
-        this.entry = entry;
+        this.journal = journal;
         this.time = time;
         failureTx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         failureTx.setPropagationBehavior(
@@ -84,8 +84,8 @@ public final class WorkCommands {
                 status -> {
                     Instant at = time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
                     required(
-                            entry.audit(
-                                    new EntryMapper.Audit(
+                            journal.audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             actor.issuer(),
                                             actor.subject(),
@@ -197,8 +197,8 @@ public final class WorkCommands {
                                 at,
                                 retain(at))));
         required(
-                entry.audit(
-                        new EntryMapper.Audit(
+                journal.audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 c.actor().issuer(),
                                 c.actor().subject(),
@@ -214,7 +214,7 @@ public final class WorkCommands {
         var recipients = new TreeSet<UUID>();
         if (notify || intervention != null) recipients.addAll(works.recipients(before.workId()));
         recipients.addAll(related);
-        for (UUID recipient : recipients) required(entry.notify(event, recipient, action, at));
+        for (UUID recipient : recipients) required(journal.publish(event, recipient, action, at));
     }
 
     public Instant now() {

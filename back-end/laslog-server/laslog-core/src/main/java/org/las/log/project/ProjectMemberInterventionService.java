@@ -11,6 +11,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerText;
@@ -309,7 +310,7 @@ public final class ProjectMemberInterventionService {
                         until));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -324,7 +325,7 @@ public final class ProjectMemberInterventionService {
                                 until)));
         var recipients = new TreeSet<>(members.owners(row.projectId()));
         recipients.add(recipient);
-        for (UUID principal : recipients) require(entry.notify(event, principal, action, at));
+        for (UUID principal : recipients) require(entry.publish(event, principal, action, at));
         var stored =
                 new ProjectMembershipMapper.Operation(
                         operation,

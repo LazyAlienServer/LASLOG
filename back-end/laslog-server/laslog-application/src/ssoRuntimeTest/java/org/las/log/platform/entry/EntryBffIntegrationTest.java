@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.las.log.LasLogApplication;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.sso.client.IndependentBrowserFixture;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -748,7 +749,7 @@ class EntryBffIntegrationTest {
         UUID event = UUID.randomUUID();
         Instant now = Instant.now();
         mapper.audit(
-                new EntryMapper.Audit(
+                new PlatformJournal.Audit(
                         event,
                         "https://auth.example",
                         UUID.fromString(admin.auth.getName()),
@@ -871,7 +872,7 @@ class EntryBffIntegrationTest {
         Instant now = Instant.now();
         UUID expired = UUID.randomUUID();
         mapper.audit(
-                new EntryMapper.Audit(
+                new PlatformJournal.Audit(
                         expired,
                         "https://auth.example",
                         UUID.fromString(admin.auth.getName()),
@@ -1544,7 +1545,7 @@ class EntryBffIntegrationTest {
         UUID event = UUID.randomUUID();
         Instant now = Instant.now();
         mapper.audit(
-                new EntryMapper.Audit(
+                new PlatformJournal.Audit(
                         event,
                         "https://auth.example",
                         UUID.fromString(admin.auth.getName()),
@@ -1557,7 +1558,7 @@ class EntryBffIntegrationTest {
                         "fixture",
                         now,
                         now.plusSeconds(3600)));
-        mapper.notify(event, principal, "PLATFORM_ADMINISTRATOR_CHANGED", now);
+        mapper.publish(event, principal, "PLATFORM_ADMINISTRATOR_CHANGED", now);
         notifications.deliverBatch(10);
         var result =
                 mvc.perform(get("/api/v1/me/notifications").session(admin.session))

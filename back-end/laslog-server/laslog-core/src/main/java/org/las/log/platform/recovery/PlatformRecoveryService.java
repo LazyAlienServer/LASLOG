@@ -14,6 +14,7 @@ import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.SecurityStateProperties;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.InvitationSecrets;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -457,7 +458,7 @@ public final class PlatformRecoveryService {
         UUID event = BusinessIds.at(now());
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 actor.issuer(),
                                 actor.subject(),
@@ -473,7 +474,7 @@ public final class PlatformRecoveryService {
                                         .plusYears(2)
                                         .toInstant())));
         for (var admin : mapper.administrators())
-            require(entry.notify(event, admin.id(), "HOST_ADMIN_ESTABLISHED", now()));
+            require(entry.publish(event, admin.id(), "HOST_ADMIN_ESTABLISHED", now()));
         audit(
                 claim.id(),
                 operationId,
@@ -494,7 +495,7 @@ public final class PlatformRecoveryService {
         UUID event = BusinessIds.at(now());
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 actorIssuer,
                                 subject,
@@ -510,7 +511,7 @@ public final class PlatformRecoveryService {
                                         .plusYears(2)
                                         .toInstant())));
         for (var admin : mapper.administrators())
-            require(entry.notify(event, admin.id(), kind, now()));
+            require(entry.publish(event, admin.id(), kind, now()));
     }
 
     private void own(Claim claim, EntryActor actor) {

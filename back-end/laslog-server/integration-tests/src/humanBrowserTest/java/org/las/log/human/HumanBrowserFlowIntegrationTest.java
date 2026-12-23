@@ -27,6 +27,7 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.las.log.time.TimeAuthority;
@@ -950,7 +951,7 @@ class HumanBrowserFlowIntegrationTest {
                                     now.plusSeconds(2L * 365 * 86400))));
             require(
                     entry.audit(
-                            new EntryMapper.Audit(
+                            new PlatformJournal.Audit(
                                     event,
                                     ISSUER,
                                     SUBJECT_A,

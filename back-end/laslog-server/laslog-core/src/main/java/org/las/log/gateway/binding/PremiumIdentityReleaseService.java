@@ -10,6 +10,7 @@ import org.las.log.gateway.execution.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -186,7 +187,7 @@ public final class PremiumIdentityReleaseService {
                     UUID event = BusinessIds.at(at);
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             issuer,
                                             actor.subject(),
@@ -200,7 +201,7 @@ public final class PremiumIdentityReleaseService {
                                             at,
                                             at.plusSeconds(90L * 86400))));
                     require(
-                            entry.notify(
+                            entry.publish(
                                     event, principal, "MINECRAFT_PREMIUM_IDENTITY_RELEASED", at));
                     require(
                             mapper.receiptInsert(

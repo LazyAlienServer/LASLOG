@@ -313,9 +313,9 @@ public final class PlatformEntryService {
                         after,
                         requestId,
                         now);
-        require(mapper.notify(event, principal.id(), "INVITATION_REDEEMED", now));
+        require(mapper.publish(event, principal.id(), "INVITATION_REDEEMED", now));
         if (!principal.id().equals(invitation.issuerId()))
-            require(mapper.notify(event, invitation.issuerId(), "INVITATION_REDEEMED", now));
+            require(mapper.publish(event, invitation.issuerId(), "INVITATION_REDEEMED", now));
         if (scoped) terms.visitorGrants().recheck(id);
         if (attached) {
             if (pending) terms.memberOwner().preflight(actor, principal.id(), invitation, consents);

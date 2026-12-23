@@ -5,8 +5,8 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class BanLifecycle {
     private final BanMapper mapper;
     private final ServerMapper servers;
-    private final EntryMapper entry;
+    private final NotificationPublisher publisher;
     private final AuthorizationSubjects facts;
     private final GovernanceMapper governance;
     private final Clock clock;
@@ -23,14 +23,14 @@ public final class BanLifecycle {
     public BanLifecycle(
             BanMapper mapper,
             ServerMapper servers,
-            EntryMapper entry,
+            NotificationPublisher publisher,
             AuthorizationSubjects facts,
             GovernanceMapper governance,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
         this.servers = servers;
-        this.entry = entry;
+        this.publisher = publisher;
         this.facts = facts;
         this.governance = governance;
         this.clock = clock;
@@ -70,7 +70,7 @@ public final class BanLifecycle {
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
             require(
-                    entry.notify(
+                    publisher.publish(
                             event,
                             recipient,
                             action.startsWith("BAN_APPEAL")

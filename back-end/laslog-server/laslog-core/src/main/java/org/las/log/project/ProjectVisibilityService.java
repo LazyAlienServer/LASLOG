@@ -11,6 +11,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -611,7 +612,7 @@ public final class ProjectVisibilityService {
                                     retain(at)));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             issuer,
                                             actor.subject(),
@@ -624,7 +625,7 @@ public final class ProjectVisibilityService {
                                             request,
                                             at,
                                             retain(at))));
-                    require(entry.notify(event, principal, action, at));
+                    require(entry.publish(event, principal, action, at));
                     return store(c, null, principal, action, 0, 0, key, fingerprint, at);
                 });
     }
@@ -653,7 +654,7 @@ public final class ProjectVisibilityService {
                         retain(at)));
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 issuer,
                                 c.actor().subject(),
@@ -667,7 +668,7 @@ public final class ProjectVisibilityService {
                                 at,
                                 retain(at))));
         for (UUID recipient : new TreeSet<>(members.owners(p.projectId())))
-            require(entry.notify(event, recipient, action, at));
+            require(entry.publish(event, recipient, action, at));
         return store(
                 c,
                 p.projectId(),
@@ -865,7 +866,7 @@ public final class ProjectVisibilityService {
                                         retain(at)));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),

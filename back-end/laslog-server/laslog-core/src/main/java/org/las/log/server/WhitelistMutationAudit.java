@@ -9,8 +9,8 @@ import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
 import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.SecurityStateException;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,17 +20,17 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 final class WhitelistMutationAudit {
     private final String action;
-    private final EntryMapper entry;
+    private final PlatformJournal journal;
     private final Clock clock;
     private final TransactionTemplate auditTx;
 
     WhitelistMutationAudit(
             String action,
-            EntryMapper entry,
+            PlatformJournal journal,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.action = action;
-        this.entry = entry;
+        this.journal = journal;
         this.clock = clock;
         auditTx = new TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -61,8 +61,8 @@ final class WhitelistMutationAudit {
                     status -> {
                         var time = clock.instant().truncatedTo(ChronoUnit.MICROS);
                         int recorded =
-                                entry.audit(
-                                        new EntryMapper.Audit(
+                                journal.audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

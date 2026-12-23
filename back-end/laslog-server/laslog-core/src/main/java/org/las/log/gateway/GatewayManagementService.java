@@ -12,6 +12,7 @@ import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerText;
@@ -488,7 +489,7 @@ public final class GatewayManagementService {
         UUID event = BusinessIds.at(time);
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 actor.issuer(),
                                 actor.subject(),
@@ -519,7 +520,7 @@ public final class GatewayManagementService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),

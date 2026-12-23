@@ -9,6 +9,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
@@ -677,7 +678,7 @@ public final class ServerManagementService {
         UUID event = BusinessIds.at(time);
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 context.actor().issuer(),
                                 context.actor().subject(),
@@ -697,7 +698,7 @@ public final class ServerManagementService {
                     && (role.expiresAt() == null || now().isBefore(role.expiresAt())))
                 recipients.add(role.principalId());
         for (UUID recipient : recipients)
-            require(entry.notify(event, recipient, "SERVER_CONFIGURATION_CHANGED", time));
+            require(entry.publish(event, recipient, "SERVER_CONFIGURATION_CHANGED", time));
     }
 
     private <T> T mutation(
@@ -726,7 +727,7 @@ public final class ServerManagementService {
                     Instant time = now();
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(time),
                                             actor.issuer(),
                                             actor.subject(),

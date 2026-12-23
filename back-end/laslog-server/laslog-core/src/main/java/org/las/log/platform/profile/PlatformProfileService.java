@@ -23,6 +23,7 @@ import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -835,7 +836,7 @@ public final class PlatformProfileService {
             Instant time) {
         require(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(time),
                                 actor.issuer(),
                                 actor.subject(),

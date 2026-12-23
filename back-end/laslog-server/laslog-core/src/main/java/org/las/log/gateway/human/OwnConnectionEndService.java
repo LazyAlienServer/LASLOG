@@ -10,6 +10,7 @@ import org.las.log.gateway.execution.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -122,7 +123,7 @@ public final class OwnConnectionEndService {
                     require(mapper.capture(operation, connection));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             issuer,
                                             actor.subject(),

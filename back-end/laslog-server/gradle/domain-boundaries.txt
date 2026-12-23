@@ -100,7 +100,6 @@ work.WorkAccess -> identity.session.infrastructure.persistence.SessionCustodyMap
 
 # platform.entry.infrastructure.EntryMapper
 announcement.AnnouncementMaintenance -> platform.entry.infrastructure.EntryMapper
-announcement.AnnouncementService -> platform.entry.infrastructure.EntryMapper
 authorization.AuthorizationExplanationService -> platform.entry.infrastructure.EntryMapper
 authorization.PlatformAuthority -> platform.entry.infrastructure.EntryMapper
 gateway.GatewayManagementService -> platform.entry.infrastructure.EntryMapper
@@ -121,9 +120,7 @@ gateway.login.GatewayLoginService -> platform.entry.infrastructure.EntryMapper
 gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
 identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
 poll.PollMaintenance -> platform.entry.infrastructure.EntryMapper
-poll.PollService -> platform.entry.infrastructure.EntryMapper
 project.ProjectAuditService -> platform.entry.infrastructure.EntryMapper
-project.ProjectDeletionExecutor -> platform.entry.infrastructure.EntryMapper
 project.ProjectDeletionService -> platform.entry.infrastructure.EntryMapper
 project.ProjectMemberInterventionService -> platform.entry.infrastructure.EntryMapper
 project.ProjectMembershipService -> platform.entry.infrastructure.EntryMapper
@@ -133,25 +130,17 @@ project.ProjectQueryService -> platform.entry.infrastructure.EntryMapper
 project.ProjectRoleInterventionService -> platform.entry.infrastructure.EntryMapper
 project.ProjectRoleService -> platform.entry.infrastructure.EntryMapper
 project.ProjectVisibilityService -> platform.entry.infrastructure.EntryMapper
-server.BanLifecycle -> platform.entry.infrastructure.EntryMapper
 server.BanService -> platform.entry.infrastructure.EntryMapper
 server.EntitlementGovernanceService -> platform.entry.infrastructure.EntryMapper
 server.MemberInvitationEntitlementOwner -> platform.entry.infrastructure.EntryMapper
-server.ServerAssignmentLifecycle -> platform.entry.infrastructure.EntryMapper
-server.ServerDeletionExecutor -> platform.entry.infrastructure.EntryMapper
 server.ServerDeletionService -> platform.entry.infrastructure.EntryMapper
 server.ServerLifecycleService -> platform.entry.infrastructure.EntryMapper
 server.ServerManagementService -> platform.entry.infrastructure.EntryMapper
 server.ServerRulesAcceptanceService -> platform.entry.infrastructure.EntryMapper
 server.WhitelistAccess -> platform.entry.infrastructure.EntryMapper
-server.WhitelistApplicationLifecycle -> platform.entry.infrastructure.EntryMapper
 server.WhitelistApplicationService -> platform.entry.infrastructure.EntryMapper
-server.WhitelistEntitlementLifecycle -> platform.entry.infrastructure.EntryMapper
-server.WhitelistMutationAudit -> platform.entry.infrastructure.EntryMapper
 server.WhitelistReviewService -> platform.entry.infrastructure.EntryMapper
 work.WorkAccess -> platform.entry.infrastructure.EntryMapper
-work.WorkCommands -> platform.entry.infrastructure.EntryMapper
-work.WorkDeletionExecutor -> platform.entry.infrastructure.EntryMapper
 
 # platform.governance.infrastructure.GovernanceMapper
 project.ProjectDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper

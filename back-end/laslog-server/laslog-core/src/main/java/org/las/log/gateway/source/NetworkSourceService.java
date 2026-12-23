@@ -12,6 +12,7 @@ import org.las.log.gateway.GatewayServiceIdentity;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerAuthority;
@@ -278,7 +279,7 @@ public final class NetworkSourceService {
         Instant until = at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
         required(
                 entry.audit(
-                        new EntryMapper.Audit(
+                        new PlatformJournal.Audit(
                                 BusinessIds.at(at),
                                 actor.issuer(),
                                 actor.subject(),

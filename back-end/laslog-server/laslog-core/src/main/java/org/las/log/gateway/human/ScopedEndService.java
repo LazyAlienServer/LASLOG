@@ -14,6 +14,7 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerAuthority;
@@ -221,7 +222,7 @@ public final class ScopedEndService {
                                             at.plusSeconds(90L * 86400))));
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             issuer,
                                             actor.subject(),

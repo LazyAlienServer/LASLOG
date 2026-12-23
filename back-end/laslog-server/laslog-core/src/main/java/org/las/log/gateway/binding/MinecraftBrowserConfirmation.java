@@ -10,6 +10,7 @@ import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper;
 import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper.*;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 
@@ -122,7 +123,7 @@ public final class MinecraftBrowserConfirmation {
                     UUID event = BusinessIds.at(time);
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             event,
                                             actor.issuer(),
                                             actor.subject(),
@@ -137,7 +138,9 @@ public final class MinecraftBrowserConfirmation {
                                             requestId,
                                             time,
                                             time.plusSeconds(90L * 86400))));
-                    require(entry.notify(event, principal, "MINECRAFT_CONNECTION_CONFIRMED", time));
+                    require(
+                            entry.publish(
+                                    event, principal, "MINECRAFT_CONNECTION_CONFIRMED", time));
                     var current = bindings.connection(connection.id(), connection.gateway());
                     bindings.branch(current, false);
                     bindings.live(mapper.challenge(challenge.id()), current);

@@ -5,16 +5,15 @@ import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.notification.infrastructure.NotificationMapper;
 
 /** Joined to the caller's locked reminder transaction, including its final support recheck. */
 public final class WhitelistInbox {
-    private final EntryMapper entry;
+    private final NotificationPublisher publisher;
     private final NotificationMapper inbox;
 
-    public WhitelistInbox(EntryMapper entry, NotificationMapper inbox) {
-        this.entry = entry;
+    public WhitelistInbox(NotificationPublisher publisher, NotificationMapper inbox) {
+        this.publisher = publisher;
         this.inbox = inbox;
     }
 
@@ -25,7 +24,7 @@ public final class WhitelistInbox {
 
     public void deliver(UUID event, UUID recipient, int stageDays, Instant time) {
         String kind = "WHITELIST_SUPPORT_EXPIRING_" + stageDays + "D";
-        if (entry.notify(event, recipient, kind, time) != 1
+        if (publisher.publish(event, recipient, kind, time) != 1
                 || inbox.insert(
                                 new NotificationMapper.Notice(
                                         BusinessIds.at(time), event, kind, time, null),

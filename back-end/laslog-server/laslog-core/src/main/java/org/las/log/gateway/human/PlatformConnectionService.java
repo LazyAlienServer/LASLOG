@@ -14,6 +14,7 @@ import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -219,7 +220,7 @@ public final class PlatformConnectionService {
                     Instant auditUntil = at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
                     require(
                             entry.audit(
-                                    new EntryMapper.Audit(
+                                    new PlatformJournal.Audit(
                                             BusinessIds.at(at),
                                             issuer,
                                             actor.subject(),

@@ -4,8 +4,8 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.BusinessIds;
 import org.las.log.platform.deletion.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 
@@ -17,7 +17,7 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     private final WorkDeletionMapper mapper;
     private final WorkMapper works;
     private final GovernanceMapper governance;
-    private final EntryMapper entry;
+    private final NotificationPublisher publisher;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
     private final Clock clock;
@@ -28,7 +28,7 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
             WorkDeletionMapper mapper,
             WorkMapper works,
             GovernanceMapper governance,
-            EntryMapper entry,
+            NotificationPublisher publisher,
             SuppressionLedger ledger,
             UUID ledgerId,
             Clock clock,
@@ -37,7 +37,7 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
         this.mapper = mapper;
         this.works = works;
         this.governance = governance;
-        this.entry = entry;
+        this.publisher = publisher;
         this.ledger = ledger;
         this.ledgerId = ledgerId;
         this.clock = clock;
@@ -133,7 +133,7 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
                     if (work != null)
                         for (UUID recipient : works.recipients(work.workId())) {
                             int notified =
-                                    entry.notify(
+                                    publisher.publish(
                                             root.auditId(),
                                             recipient,
                                             "WORK_DELETED",

@@ -11,8 +11,8 @@ import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.session.SecurityStateProperties;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.InvitationSecrets;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.recovery.infrastructure.RecoveryMapper;
 import org.las.log.platform.recovery.infrastructure.RecoveryMapper.Claim;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,7 +41,7 @@ public final class HostPlatformRecoveryService {
             List<RecoveryMapper.Administrator> rows, List<SsoAccessObservation> observations) {}
 
     private final RecoveryMapper mapper;
-    private final EntryMapper entry;
+    private final PlatformJournal journal;
     private final SsoAccessObservationService access;
     private final InvitationSecrets secrets;
     private final Clock clock;
@@ -50,14 +50,14 @@ public final class HostPlatformRecoveryService {
 
     public HostPlatformRecoveryService(
             RecoveryMapper mapper,
-            EntryMapper entry,
+            PlatformJournal journal,
             SsoAccessObservationService access,
             SecurityStateProperties keys,
             Clock clock,
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
-        this.entry = entry;
+        this.journal = journal;
         this.access = access;
         this.secrets = new InvitationSecrets(keys, "LASLOG host claim v1");
         this.clock = clock;
@@ -369,8 +369,8 @@ public final class HostPlatformRecoveryService {
             String actorIssuer, UUID subject, UUID operation, String kind, UUID target) {
         UUID event = BusinessIds.at(now());
         require(
-                entry.audit(
-                        new EntryMapper.Audit(
+                journal.audit(
+                        new PlatformJournal.Audit(
                                 event,
                                 actorIssuer,
                                 subject,
@@ -386,7 +386,7 @@ public final class HostPlatformRecoveryService {
                                         .plusYears(2)
                                         .toInstant())));
         for (var admin : mapper.administrators())
-            require(entry.notify(event, admin.id(), kind, now()));
+            require(journal.publish(event, admin.id(), kind, now()));
     }
 
     private void audit(

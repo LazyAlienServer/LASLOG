@@ -8,6 +8,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -180,7 +181,7 @@ public final class ServerRulesAcceptanceService {
                                                 "SELF_CONFIRMED")));
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 event,
                                                 actor.issuer(),
                                                 actor.subject(),
@@ -195,7 +196,7 @@ public final class ServerRulesAcceptanceService {
                                                 time.atOffset(ZoneOffset.UTC)
                                                         .plusYears(2)
                                                         .toInstant())));
-                        require(entry.notify(event, subject.id(), "SERVER_RULES_ACCEPTED", time));
+                        require(entry.publish(event, subject.id(), "SERVER_RULES_ACCEPTED", time));
                         var stored = acceptances.find(subject.id(), server, rulesId);
                         if (stored == null) unavailable();
                         var result = status(row, stored);
@@ -285,7 +286,7 @@ public final class ServerRulesAcceptanceService {
                         Instant time = now();
                         require(
                                 entry.audit(
-                                        new EntryMapper.Audit(
+                                        new PlatformJournal.Audit(
                                                 BusinessIds.at(time),
                                                 actor.issuer(),
                                                 actor.subject(),
