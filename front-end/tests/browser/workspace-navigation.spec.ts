@@ -6,6 +6,9 @@ import { banFixture, banId, ownAppealsFixture } from '../fixtures/bans'
 import { principalId, serverId } from '../fixtures/servers'
 import { acceptanceFixture, accessFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 
+const actionKinds = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE']
+const noActions = actionKinds.map(kind => ({ kind, status: 'EMPTY', items: [], nextCursor: null }))
+
 async function identity(page: Page, administrator = false, scopes: ('SERVER' | 'PROJECT')[] = []) {
   const grants = administrator ? ['PLATFORM'] : scopes
   const entry = { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } }
@@ -17,10 +20,82 @@ async function identity(page: Page, administrator = false, scopes: ('SERVER' | '
     PROJECTS: empty, WORKS: empty, IDENTITIES: empty, ANNOUNCEMENTS: empty,
   }
   await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: { entry, sections } } }))
+  await page.route('**/api/v1/me/action-items?*', route => route.fulfill({ json: { data: { principalId, groups: noActions } } }))
   await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ json: { data: '102' } }))
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture', businessPermissions: { admin: true } } } }))
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
+test('a targeted invitation opens without answering and only the checked command changes the workbench', async ({ page }, testInfo) => {
+  await identity(page)
+  let commands = 0
+  const createdAt = '2027-10-01T00:00:00Z', expiresAt = '2027-10-08T00:00:00Z'
+  const id = '13254809-8807-48df-b3be-8b849d233bc2'
+  await page.route('**/api/v1/me/action-items?*', route => route.fulfill({ json: { data: { principalId, groups: noActions.map(group => {
+    if (group.kind === 'PROJECT_INVITATION' && !commands) return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, createdAt, expiresAt }] }
+    if (group.kind === 'OWNER_PROPOSAL') return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, title: '主城扩建', createdAt }] }
+    if (group.kind === 'POLL_VOTE') return { ...group, status: 'DATA', items: [{ resourceId: id, title: '下次活动', createdAt }] }
+    return group
+  }) } } }))
+  await page.route('**/api/v1/me/project-invitations/' + id, route => route.fulfill({ json: { data: {
+    invitationId: id, projectId: serverId, principalId, issuerId: serverId, issuedAt: createdAt, expiresAt, revision: '3', state: 'PENDING', endedAt: null,
+  } } }))
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
+  await page.route('**/api/v1/me/project-invitations/' + id + '/response', route => {
+    commands++
+    expect(route.request().headers()['idempotency-key']).toBeTruthy()
+    expect(route.request().postDataJSON()).toEqual({ confirmed: true, response: 'DECLINE', expectedInvitationVersion: '3' })
+    return route.fulfill({ json: { data: { operationId: serverId, projectId: serverId, targetId: id, action: 'INVITATION_DECLINED', outcome: 'SUCCEEDED', acceptedAt: createdAt, repeated: false, notificationStatus: 'INTENT_RECORDED' } } })
+  })
+  await page.goto('/workspace')
+  await expect(page.getByRole('button', { name: '待处理 2' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '查看提案' })).toHaveAttribute('href', '/projects/' + serverId + '?proposal=' + id)
+  await page.screenshot({ path: testInfo.outputPath('personal-actions.png'), fullPage: true })
+  await page.getByRole('button', { name: '回应邀请' }).click()
+  const modal = page.getByRole('dialog', { name: '项目邀请' })
+  await expect(modal.getByText(/已检查邀请/)).toContainText(id)
+  await expect(modal.getByRole('button', { name: '明确提交本人回应' })).toBeDisabled()
+  expect(commands).toBe(0)
+  await modal.getByRole('combobox').selectOption('DECLINE')
+  await modal.getByRole('checkbox').check()
+  await modal.getByRole('button', { name: '明确提交本人回应' }).click()
+  await expect(modal.getByText(/原操作回执/)).toContainText('INVITATION_DECLINED')
+  await modal.getByRole('button', { name: '关闭弹窗' }).click()
+  await expect(page.getByRole('button', { name: '待处理 1' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '回应邀请' })).toHaveCount(0)
+  await page.getByRole('button', { name: '待参与 1' }).click()
+  await expect(page.getByRole('link', { name: '参与投票' })).toHaveAttribute('href', '/polls?poll=' + id)
+  expect(commands).toBe(1)
+})
+
+test('empty visible windows advance and a different principal can never replace the current actions', async ({ page }, testInfo) => {
+  await identity(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  let changed = false
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [] } }))
+  await page.route('**/api/v1/me/action-items?*', route => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.has('cursor')) {
+      expect(query.get('kind')).toBe('ANNOUNCEMENT_ACK')
+      expect(query.get('cursor')).toBe('original-cursor')
+      expect(query.get('limit')).toBe('5')
+      return route.fulfill({ json: { data: { principalId, groups: [{ kind: 'ANNOUNCEMENT_ACK', status: 'DATA', items: [{ resourceId: serverId, contextId: principalId, createdAt: '2026-10-01T00:00:00Z', title: '本周更新' }] }] } } })
+    }
+    const groups = noActions.map(group => group.kind === 'ANNOUNCEMENT_ACK' ? { ...group, status: 'DATA', nextCursor: 'original-cursor' } : group)
+    return route.fulfill({ json: { data: { principalId: changed ? serverId : principalId, groups } } })
+  })
+  await page.goto('/notifications')
+  await expect(page.getByRole('button', { name: '待处理 —' })).toBeVisible()
+  await expect(page.getByText('暂无需要处理的事项。')).toHaveCount(0)
+  await page.getByRole('button', { name: '继续读取公告确认' }).click()
+  await expect(page.getByRole('link', { name: '查看公告' })).toHaveAttribute('href', '/announcements?id=' + serverId)
+  await expect(page.getByRole('button', { name: '待处理 1' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('actions-375.png'), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  changed = true
+  await page.getByRole('button', { name: '刷新待办' }).click()
+  await expect(page.getByText('暂时无法确认待办。', { exact: false })).toBeVisible()
+  await expect(page.getByText('本周更新')).toHaveCount(0)
+})
 test('workspace exposes people and activity without adding an activity tab or business forms', async ({ page }) => {
   await identity(page)
   await page.goto('/workspace')

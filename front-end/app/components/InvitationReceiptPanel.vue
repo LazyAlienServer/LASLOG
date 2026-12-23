@@ -4,7 +4,7 @@ import { confirmInvitationRuleChanges, fetchInvitationReceipt, validInvitationRe
 import type { InvitationReceipt } from '~/utils/entry'
 import { memberConsents } from '~/utils/member-invitation-servers'
 
-const props = defineProps<{ latestReference: string }>()
+const props = defineProps<{ latestReference: string, inspectOnOpen?: boolean }>()
 const reference = ref(props.latestReference)
 const receipt = shallowRef<InvitationReceipt | null>(null)
 const agreements = ref<Record<string, boolean>>({})
@@ -124,6 +124,7 @@ watch(
 watch(() => (session.state.value.status === 'authenticated' ? session.state.value.user.sub : null), end, {
   flush: 'sync',
 })
+onMounted(() => { if (props.inspectOnOpen) void readReceipt() })
 onBeforeUnmount(end)
 
 function end() {
@@ -145,7 +146,7 @@ function end() {
         autocomplete="off"
         spellcheck="false"
         maxlength="36"
-        :disabled="busy"
+        :disabled="busy || inspectOnOpen"
         aria-describedby="invitation-receipt-help"
       />
       <button

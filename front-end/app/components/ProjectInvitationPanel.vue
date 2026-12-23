@@ -16,7 +16,7 @@ import type {
 import type { ProjectGovernance } from '~/utils/projects'
 import type { InterventionContext } from '~/utils/project-owners'
 
-const props = defineProps<{ projectId?: string; writable?: boolean; interventionGovernance?: ProjectGovernance }>()
+const props = defineProps<{ targetInvitation?: string; projectId?: string; writable?: boolean; interventionGovernance?: ProjectGovernance }>()
 const emit = defineEmits<{ changed: [] }>()
 
 interface Command {
@@ -82,7 +82,7 @@ async function load(next = false) {
   }
 }
 
-async function inspect(row: ProjectInvitation) {
+async function inspect(invitationId: string) {
   if (busy.value || command.value) return
   const current = ++generation
   busy.value = true
@@ -90,7 +90,7 @@ async function inspect(row: ProjectInvitation) {
   confirmed.value = false
   error.value = ''
   try {
-    const result = await fetchProjectInvitation(row.invitationId, props.projectId)
+    const result = await fetchProjectInvitation(invitationId, props.projectId)
     if (current === generation) checked.value = result
   } catch (value) {
     if (current === generation) failed(value)
@@ -196,6 +196,7 @@ watch([context, reason], () => {
   confirmed.value = false
 })
 watch(() => props.projectId, invalidate, { flush: 'sync' })
+onMounted(() => { if (props.targetInvitation && !props.projectId) void inspect(props.targetInvitation) })
 onBeforeUnmount(invalidate)
 </script>
 
@@ -210,7 +211,8 @@ onBeforeUnmount(invalidate)
       id-prefix="project-invitation-revoke"
       :disabled="busy || !!command"
     />
-    <button class="button secondary" :disabled="busy" @click="load()">读取项目邀请第一页</button>
+    <button v-if="!targetInvitation" class="button secondary" :disabled="busy" @click="load()">读取项目邀请第一页</button>
+    <button v-else-if="!checked && !command && !receipt && !busy" class="button secondary" @click="inspect(targetInvitation)">重新检查邀请</button>
     <div v-if="page" class="entry-confirm">
       <p v-if="!page.items.length">当前没有可读邀请，无隐藏总数。</p>
       <div v-for="row in page.items" :key="row.invitationId">
@@ -218,7 +220,7 @@ onBeforeUnmount(invalidate)
         <button
           class="button secondary"
           :disabled="busy || !!command"
-          @click="inspect(row)"
+          @click="inspect(row.invitationId)"
         >检查邀请 {{ row.invitationId }}</button>
       </div>
       <button v-if="page.nextCursor" class="button secondary" :disabled="busy" @click="load(true)">读取下一页项目邀请</button>

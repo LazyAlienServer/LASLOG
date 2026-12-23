@@ -4,7 +4,7 @@ import { ApiFailure } from '~/utils/api'
 import { fetchProjectAuthority, fetchProjectGovernance, fetchProjectMembers } from '~/utils/projects'
 import type { ProjectAuthority, ProjectGovernance, ProjectMembers, ProjectMember } from '~/utils/projects'
 
-const props = defineProps<{ projectId: string }>()
+const props = defineProps<{ projectId: string, initialProposal?: string }>()
 const governance = shallowRef<ProjectGovernance | null>(null)
 const authority = shallowRef<ProjectAuthority | null>(null)
 const members = shallowRef<ProjectMembers | null>(null)
@@ -88,6 +88,7 @@ async function loadMembers(next = false) {
 }
 
 watch(() => props.projectId, clear, { flush: 'sync' })
+onMounted(() => { if (props.initialProposal) void inspect() })
 onBeforeUnmount(clear)
 </script>
 
@@ -97,7 +98,11 @@ onBeforeUnmount(clear)
     <p class="mono-value">项目引用：{{ projectId }}</p>
     <p>先明确读取当前治理及本人权限。平台继承审阅不是代替负责人治理；可修改状态也不是操作许可。</p>
     <button class="button secondary" :disabled="busy" @click="inspect">检查所选项目治理与当前权限</button>
-    <div v-if="governance && authority" class="entry-confirm">
+    <template v-if="governance && authority && initialProposal">
+      <ProjectOwnerPanel v-if="authority.owner" :checked="governance" :initial-proposal="initialProposal" :disabled="needsInspection" :read-only="!authority.mutable" @changed="changed" />
+      <p v-else role="alert">只有当前项目负责人可以处理这项提案。</p>
+    </template>
+    <div v-else-if="governance && authority" class="entry-confirm">
       <p>治理版本 {{ governance.managementVersion }} · 负责人集合版本 {{ governance.ownerSetVersion }}</p>
       <p>生命周期 {{ governance.lifecycle }} · 可见性 {{ governance.visibility }} · 访客准入 {{ governance.visitorAdmission ? '已开启（仍需独立授权）' : '未开启' }}</p>
       <p>存储的暂停标记 {{ governance.suspension.imposed ? '已设置' : '未设置' }} · 原到期 {{ governance.suspension.until ?? '无到期时间' }}。此标记不是当前生效判定。</p>

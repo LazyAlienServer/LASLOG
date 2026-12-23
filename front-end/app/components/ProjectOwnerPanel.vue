@@ -20,7 +20,7 @@ import type {
   OwnerAction,
 } from '~/utils/project-owners'
 
-const props = defineProps<{ checked: ProjectGovernance; disabled?: boolean; readOnly?: boolean }>()
+const props = defineProps<{ checked: ProjectGovernance; initialProposal?: string; disabled?: boolean; readOnly?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 
 interface Command {
@@ -133,12 +133,12 @@ function read(kind: 'OWNERS' | 'PROPOSALS' | 'MEMBERS', next = false) {
   })
 }
 
-function inspect(row: OwnerProposal) {
+function inspect(proposalId: string) {
   if (busy.value || command.value || props.disabled) return
   detail.value = null
   confirmed.value = false
   return run(
-    () => fetchOwnerProposal(props.checked.projectId, row.proposalId),
+    () => fetchOwnerProposal(props.checked.projectId, proposalId),
     result => { detail.value = result },
     () => { error.value = '当前提案或其强版本未确认，请重新读取；旧同意不能用于新负责人集合。' },
   )
@@ -160,6 +160,7 @@ watch([candidate, action], () => {
   confirmed.value = false
 })
 watch(() => props.checked, clear, { flush: 'sync' })
+onMounted(() => { if (props.initialProposal) void inspect(props.initialProposal) })
 onBeforeUnmount(clear)
 </script>
 
@@ -205,7 +206,7 @@ onBeforeUnmount(clear)
         <button
           class="button secondary"
           :disabled="busy || disabled || !!command"
-          @click="inspect(row)"
+          @click="inspect(row.proposalId)"
         >检查负责人提案 {{ row.proposalId }}</button>
       </div>
       <button
@@ -232,6 +233,7 @@ onBeforeUnmount(clear)
       >读取下一页负责人候选成员</button>
     </div>
     <div v-if="detail" class="entry-confirm">
+      <p>候选人 {{ detail.proposal.candidatePrincipalId }}</p>
       <p>已检查提案 {{ detail.proposal.proposalId }} · 版本 {{ detail.proposal.revision }} · {{ detail.proposal.state }} · 绑定负责人集合 {{ detail.proposal.ownerSetVersion }}</p>
       <p
         v-for="answer in detail.responses"

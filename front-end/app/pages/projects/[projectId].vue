@@ -3,6 +3,7 @@ definePageMeta({ middleware: ['session'], dock: 'auto' })
 useHead({ title: '项目资料 · LAS LOG' })
 const route = useRoute()
 const projectId = computed(() => typeof route.params.projectId === 'string' ? route.params.projectId : '')
+const proposal = computed(() => typeof route.query.proposal === 'string' ? route.query.proposal : '')
 </script>
 
 <template>
@@ -14,6 +15,9 @@ const projectId = computed(() => typeof route.params.projectId === 'string' ? ro
     </PageHeading>
     <SessionBoundary :return-to="route.path">
       <EntryAccess>
+        <WorkspaceCard v-if="proposal" title="负责人提案" icon="check">
+          <ProjectGovernancePanel :key="projectId + ':' + proposal" :project-id="projectId" :initial-proposal="proposal" />
+        </WorkspaceCard>
         <WorkspaceCard title="项目资料" icon="cube">
           <ProjectProfilePanel :key="projectId" :project-id="projectId" />
         </WorkspaceCard>

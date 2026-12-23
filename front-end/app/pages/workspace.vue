@@ -58,7 +58,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
           <div v-else class="profile-actions">
             <NuxtLink to="/me/access">访问资格</NuxtLink>
             <NuxtLink to="/me/projects">项目邀请</NuxtLink>
-            <NuxtLink to="/notifications">消息中心</NuxtLink>
+
             <NuxtLink to="/me/security">会话与安全</NuxtLink>
           </div>
         </WorkspaceCard>
@@ -70,6 +70,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
             <NuxtLink to="/minecraft-confirm"><AppIcon name="network" />连接确认</NuxtLink>
           </div>
         </WorkspaceCard>
+        <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :principal="entry.principalId" compact />
         <template v-if="ready && overview">
           <WorkspaceCard v-for="group in lists" :key="group.section" :title="group.title" :icon="group.icon" :class="'block-' + group.section.toLowerCase()">
             <template #action><NuxtLink class="more" :to="group.path">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
@@ -254,9 +255,14 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
 }
 
 @media (width > 840px) {
+  .personal-actions {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
   .block-servers {
     grid-column: 1;
-    grid-row: 2 / 4;
+    grid-row: 3;
   }
 
   .block-announcements {

@@ -5,10 +5,11 @@ import type { OwnCredit } from '~/utils/works-attribution'
 import { useWorkOperation } from '~/utils/works-operation'
 import { protectedLocalTime } from '~/utils/protected-page'
 
-const props = defineProps<{ principal: string }>()
+type CreditRow = Omit<OwnCredit, 'ownerType'> & { ownerType?: OwnCredit['ownerType'] }
+const props = defineProps<{ principal: string, target?: { workId: string, requestId: string } }>()
 const inbox = ref(true)
 const loading = ref(false)
-const rows = shallowRef<OwnCredit[] | null>(null)
+const rows = shallowRef<CreditRow[] | null>(null)
 const next = ref<string | null>(null)
 const error = ref('')
 const labels = { AUTHOR: '作者', CONTRIBUTOR: '贡献者' }
@@ -19,13 +20,22 @@ async function load(cursor: string | null = null) {
   const stamp = ++generation
   loading.value = true; rows.value = null; next.value = null; error.value = ''
   try {
+    if (props.target) {
+      const detail = await fetchWorkCreditRequest(props.target.workId, props.target.requestId)
+      if (stamp !== generation) return
+      if (detail.principalId !== props.principal) throw new Error('Wrong invitation recipient')
+      rows.value = detail.state === 'PENDING' && Date.parse(detail.expiresAt) > Date.now()
+        ? [{ workId: detail.workId, requestId: detail.requestId, type: detail.type, deadline: detail.expiresAt, attributionId: null }]
+        : []
+      return
+    }
     const result = await fetchOwnWorkCredits(inbox.value, cursor)
     if (stamp === generation) { rows.value = result.items; next.value = result.nextCursor }
   }
   catch (failure) { if (stamp === generation) error.value = describeWorkError(failure) }
   finally { if (stamp === generation) loading.value = false }
 }
-async function act(row: OwnCredit, action: 'ACCEPT' | 'REJECT' | 'WITHDRAW') {
+async function act(row: CreditRow, action: 'ACCEPT' | 'REJECT' | 'WITHDRAW') {
   if (!rows.value?.includes(row) || loading.value || blocked.value) return
   const stamp = generation
   loading.value = true; error.value = ''
@@ -50,12 +60,14 @@ async function act(row: OwnCredit, action: 'ACCEPT' | 'REJECT' | 'WITHDRAW') {
   catch (failure) { if (stamp === generation) error.value = describeWorkError(failure) }
   finally { if (stamp === generation) loading.value = false }
 }
+onMounted(() => { if (props.target) void load() })
 </script>
 
 <template>
   <WorkspaceCard title="我的署名与邀请" icon="user">
     <p>署名信息不授予作品访问权限；不可读作品不会在这里展示标题或正文。</p>
-    <div class="actions">
+    <button v-if="target" class="button secondary" :disabled="loading || blocked" @click="load()">重新检查署名邀请</button>
+    <div v-else class="actions">
       <button class="button secondary" :disabled="loading || blocked" @click="inbox = true; load()">查看待回应邀请</button>
       <button class="button secondary" :disabled="loading || blocked" @click="inbox = false; load()">查看当前署名</button>
     </div>
@@ -66,7 +78,7 @@ async function act(row: OwnCredit, action: 'ACCEPT' | 'REJECT' | 'WITHDRAW') {
     <p v-if="rows?.length === 0">{{ inbox ? '没有待回应的署名邀请。' : '没有当前署名。' }}</p>
     <ul v-if="rows?.length" class="work-credit-list">
       <li v-for="row in rows" :key="row.requestId ?? row.attributionId ?? row.workId">
-        {{ row.ownerType === 'PERSONAL' ? '个人作品' : '项目作品' }} · {{ labels[row.type] }}
+        <span v-if="row.ownerType">{{ row.ownerType === 'PERSONAL' ? '个人作品' : '项目作品' }} · </span>{{ labels[row.type] }}
         <NuxtLink class="text-link" :to="{ path: '/works', query: { work: row.workId } }">尝试查看作品</NuxtLink>
         <p v-if="row.deadline">回应截止 {{ protectedLocalTime(row.deadline) }}</p>
         <div class="actions">

@@ -5,9 +5,10 @@ useHead({ title: '通知中心 · LAS LOG' })
 
 <template>
   <div class="area-page">
-    <PageHeading eyebrow="INBOX / 留意与你有关的事" title="通知中心" description="站内通知与白名单提醒。查看列表不会替你执行对应业务动作。" />
+    <PageHeading eyebrow="INBOX / 留意与你有关的事" title="通知中心" description="待办根据当前业务状态更新。标为已读不等于完成待办。" />
     <SessionBoundary return-to="/notifications">
-      <EntryAccess>
+      <EntryAccess v-slot="{ entry }">
+        <PersonalActions v-if="entry.principalId" :key="entry.principalId" :principal="entry.principalId" />
         <WorkspaceCard title="我的站内信箱" icon="bell">
           <NotificationPanel />
         </WorkspaceCard>
