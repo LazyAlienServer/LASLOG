@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { principalId } from '../fixtures/servers'
 import { browserLoginFixture, captureCommand, holdReply, lostLoginCases, newLoginRef, pauseTabRecheck, restoreFixtureLogin } from '../fixtures/browser-login'
 import type { CapturedCommand } from '../fixtures/browser-login'
 
@@ -170,6 +171,10 @@ test('creation shows the restriction deadline and a failed eligibility read cann
 })
 
 test('project management still opens a selected manageable project without a creation check', async ({ page }) => {
+  await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: {
+    entry: { principalId, relationship: 'MEMBER', administrator: false, revision: '0', initialization: { state: 'READY', missing: [] } },
+    sections: { MANAGEMENT: { status: 'DATA', items: [{ id: principalId, title: 'PROJECT' }] } },
+  } } }))
   const { activity } = await enter(page)
   await page.route('**/api/v1/projects?*', (route) => {
     expect(new URL(route.request().url()).searchParams.get('relationship')).toBe('MANAGEABLE')

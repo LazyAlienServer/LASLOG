@@ -3,9 +3,7 @@ export const workspaceNavigation = [
   { path: '/servers', label: '服务器', icon: 'server' },
   { path: '/projects', label: '项目', icon: 'cube' },
   { path: '/works', label: '作品', icon: 'file' },
-  { path: '/notifications', label: '通知', icon: 'bell' },
   { path: '/me/profile', label: '我的', icon: 'user' },
-  { path: '/manage/servers', label: '管理', icon: 'settings' },
 
 ] as const
 
@@ -26,13 +24,29 @@ export const personalNavigation = [
 ] as const
 
 export const managementNavigation = [
-  { path: '/manage/servers', label: '服务器管理', icon: 'server' },
-  { path: '/manage/projects', label: '项目管理', icon: 'cube' },
-  { path: '/admin/members', label: '成员访问治理', icon: 'users' },
-  { path: '/admin/invitations', label: '邀请管理', icon: 'ticket' },
-  { path: '/admin/administrators', label: '平台管理员', icon: 'shield' },
-  { path: '/admin/visitor-access', label: '访客授权', icon: 'key' },
-  { path: '/admin/gateways', label: '网关管理', icon: 'network' },
-  { path: '/admin/operations', label: '执行与运行状态', icon: 'activity' },
-  { path: '/admin/audit', label: '审计与保留', icon: 'file' },
+  {
+    label: '平台治理', scope: 'PLATFORM', items: [
+      { path: '/admin/members', label: '成员访问治理', icon: 'users' },
+      { path: '/admin/invitations', label: '邀请管理', icon: 'ticket' },
+      { path: '/admin/administrators', label: '平台管理员', icon: 'shield' },
+      { path: '/admin/visitor-access', label: '访客授权', icon: 'key' },
+    ],
+  },
+  {
+    label: '服务器', scope: 'SERVER', items: [
+      { path: '/manage/servers', label: '服务器管理', icon: 'server' },
+    ],
+  },
+  {
+    label: '项目治理', scope: 'PLATFORM', items: [
+      { path: '/manage/projects', label: '项目管理', icon: 'cube' },
+    ],
+  },
+  {
+    label: '运行与审计', scope: 'PLATFORM', items: [
+      { path: '/admin/gateways', label: '网关管理', icon: 'network' },
+      { path: '/admin/operations', label: '执行与运行状态', icon: 'activity' },
+      { path: '/admin/audit', label: '审计与保留', icon: 'file' },
+    ],
+  },
 ] as const

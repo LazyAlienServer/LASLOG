@@ -3,13 +3,14 @@ import type { Page } from '@playwright/test'
 import { principalId, serverId } from '../fixtures/servers'
 import { acceptanceFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 
-async function identity(page: Page, administrator = false) {
+async function identity(page: Page, administrator = false, scopes: ('SERVER' | 'PROJECT')[] = []) {
+  const grants = administrator ? ['PLATFORM'] : scopes
   const entry = { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } }
   const empty = { status: 'EMPTY', items: [] }
   const sections = {
     PROFILE: { status: 'DATA', items: [{ id: principalId, title: 'Fixture', detail: 'builder', at: '2026-10-01T00:00:00Z' }] },
     SERVERS: { status: 'DATA', items: [{ id: serverId, title: 'Managed' }] },
-    MANAGEMENT: administrator ? { status: 'DATA', items: [{ id: principalId, title: 'PLATFORM' }] } : empty,
+    MANAGEMENT: grants.length ? { status: 'DATA', items: grants.map(title => ({ id: principalId, title })) } : empty,
     PROJECTS: empty, WORKS: empty, IDENTITIES: empty, ANNOUNCEMENTS: empty,
   }
   await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: { entry, sections } } }))
@@ -53,6 +54,41 @@ test('home uses confirmed management scope and opens current rules without accep
   await expect(page.getByText(/入站状态尚未确认/)).toBeVisible()
   await expect(page.getByText('Managed')).toHaveCount(0)
   await expect(page.getByRole('link', { name: '管理', exact: true })).toHaveCount(0)
+})
+
+test('project stewardship stays in the project area, not the administration menu', async ({ page }) => {
+  await identity(page, false, ['PROJECT'])
+  await page.goto('/projects')
+  await expect(page.getByRole('link', { name: '项目管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: '项目管理', exact: true }).click()
+  await expect(page.getByRole('button', { name: '读取项目第一页' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: '管理空间导航' })).toHaveCount(0)
+})
+
+test('server administrators see only their own group even when also managing projects', async ({ page }, testInfo) => {
+  await identity(page, false, ['SERVER', 'PROJECT'])
+  await page.goto('/servers')
+  await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' }).click()
+  const side = page.getByRole('complementary', { name: '管理空间导航' })
+  await expect(side.getByRole('link', { name: '服务器管理' })).toBeVisible()
+  await expect(side.getByRole('link')).toHaveCount(1)
+  await page.screenshot({ path: testInfo.outputPath('server-administration.png') })
+  await page.route('**/api/v1/overview/home*', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
+  await page.getByRole('link', { name: '返回工作台' }).click()
+  await expect(page.getByText(/入站状态尚未确认/)).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' })).toHaveCount(0)
+})
+
+test('platform administration exposes all assigned groups and the inbox stays outside the primary bar', async ({ page }) => {
+  await identity(page, true)
+  await page.goto('/manage/servers')
+  const side = page.getByRole('complementary', { name: '管理空间导航' })
+  await expect(side.getByRole('navigation', { name: '平台治理' })).toBeVisible()
+  await expect(side.getByRole('navigation', { name: '运行与审计' })).toBeVisible()
+  await expect(side.getByRole('link', { name: '项目管理' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('link', { name: '消息中心' })).toHaveAttribute('href', '/notifications')
+  await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: /消息|通知/ })).toHaveCount(0)
 })
 
 test('content pages distinguish empty windows and render formatted text without loading remote images', async ({ page }) => {
@@ -148,6 +184,68 @@ test('gateway and reconciliation pages show actual read-only results and outage 
   await expect(page.getByText('本次读取未报告上述异常', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: '存在容量、epoch、限流或发现异常' })).toHaveCount(0)
   expect(commands).toBe(0)
+})
+test('the administration shortcut fits next to five touch targets, with keyboard labels', async ({ page }, testInfo) => {
+  await identity(page, true)
+  await page.setViewportSize({ width: 320, height: 580 })
+  await page.goto('/workspace')
+  const dock = page.getByRole('navigation', { name: '主要导航' })
+  await expect(dock.getByRole('link')).toHaveCount(6)
+  const admin = dock.getByRole('link', { name: '管理' })
+  await admin.hover()
+  await expect(admin.getByText('管理')).toHaveCSS('opacity', '1')
+  await page.mouse.move(2, 2)
+  await admin.focus()
+  await page.keyboard.press('Shift+Tab')
+  const profile = dock.getByRole('link', { name: '我的' })
+  await expect(profile).toBeFocused()
+  await expect(profile.getByText('我的')).toHaveCSS('opacity', '1')
+  const rects = await dock.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()))
+  expect(rects.every(r => r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= 320)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('mobile-dock.png') })
+  await admin.click()
+  await expect(page.getByRole('complementary', { name: '管理空间导航' })).toBeVisible()
+  await expect(dock).toHaveCount(0)
+})
+
+test('reading scroll hides and restores the dock, short workspace scrolls keep it visible', async ({ page }) => {
+  await identity(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 300 })
+  await page.goto('/workspace')
+  const dock = page.getByRole('navigation', { name: '主要导航' })
+  await expect(dock).toBeInViewport()
+  await page.mouse.wheel(0, 220)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(120)
+  await expect(dock).toBeInViewport()
+  await page.goto('/works')
+  await expect(page.getByRole('heading', { name: '作品', level: 1, exact: true })).toBeVisible()
+  await page.mouse.wheel(0, 250)
+  await expect(dock).not.toBeInViewport()
+  await page.mouse.wheel(0, -200)
+  await expect(dock).toBeInViewport()
+})
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true })
+  test('a long press reveals a destination without navigating, a tap follows it', async ({ page }) => {
+    await identity(page)
+    await page.setViewportSize({ width: 340, height: 680 })
+    await page.goto('/workspace')
+    const profile = page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '我的' })
+    const box = (await profile.boundingBox())!
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 15, y: box.y + 15 }] })
+      await expect(profile.getByText('我的')).toHaveCSS('opacity', '1')
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect(profile.getByText('我的')).toHaveCSS('opacity', '0')
+      await expect(page).toHaveURL(/\/workspace$/)
+      await profile.tap()
+      await expect(page).toHaveURL(/\/me\/profile$/)
+    } finally {
+      await cdp.detach()
+    }
+  })
 })
 test('split workspace remains readable on mobile and desktop with keyboard and reduced motion', async ({ page }, testInfo) => {
   await identity(page)

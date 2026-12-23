@@ -22,5 +22,12 @@ export function useOverview() {
       if (ticket === sequence.value) busy.value = false
     }
   }
-  return { state, busy, refresh, reset }
+  function canManage(scope: 'SERVER' | 'PROJECT' | 'PLATFORM') {
+    const view = state.value
+    const block = view?.sections.MANAGEMENT
+    if (!view || view.entry.relationship !== 'MEMBER' || block?.status !== 'DATA') return false
+    if (view.entry.administrator) return block.items.some(item => item.title === 'PLATFORM')
+    return scope !== 'PLATFORM' && block.items.some(item => item.title === scope)
+  }
+  return { state, busy, refresh, reset, canManage }
 }

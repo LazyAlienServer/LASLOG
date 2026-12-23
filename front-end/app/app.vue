@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { discoveryNavigation, workspaceNavigation } from '~/utils/workspace-navigation'
+import { discoveryNavigation } from '~/utils/workspace-navigation'
 
 const route = useRoute()
 useHead(() => ({
@@ -14,14 +14,7 @@ const main = useTemplateRef('main')
 const session = useSession()
 const { state: overview, refresh, reset } = useOverview()
 const account = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
-const navigation = computed(() => {
-  const roles = overview.value?.sections.MANAGEMENT?.items.map(item => item.title) ?? []
-  return workspaceNavigation.flatMap((item): { path: string, label: string, icon: string }[] => {
-    if (item.label !== '管理') return [item]
-    if (!roles.length) return []
-    return [{ ...item, path: roles.includes('PLATFORM') || roles.includes('SERVER') ? '/manage/servers' : '/manage/projects' }]
-  })
-})
+
 const explore = useTemplateRef('explore')
 const exploreTrigger = useTemplateRef('exploreTrigger')
 function closeExplore() {
@@ -32,14 +25,13 @@ watch([account, () => route.path], () => {
   if (explore.value) explore.value.open = false
   if (!account.value) reset()
   else void refresh()
-}, { flush: 'post' })
-onMounted(() => { if (!overview.value && account.value) void refresh() })
-const active = (path: string) =>
-  path === '/me/profile'
-    ? route.path.startsWith('/me/') || route.path === '/onboarding'
-    : path.startsWith('/manage/')
-      ? route.path.startsWith('/manage/') || route.path.startsWith('/admin/')
-      : route.path === path
+}, { immediate: true })
+function onVisibilityChange() {
+  if (!document.hidden && account.value) void refresh()
+}
+onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange))
+
 watch(
   () => route.path,
   async () => {
@@ -64,8 +56,12 @@ watch(
         </span>
       </NuxtLink>
       <div class="header-context">
+        <NuxtLink v-if="account" to="/notifications" class="inbox-shortcut" aria-label="消息中心">
+          <AppIcon name="bell" :size="22" />
+          <InboxBadge v-if="overview?.entry.initialization.state === 'READY'" :key="overview.entry.principalId ?? ''" />
+        </NuxtLink>
         <details ref="explore" class="nav-directory" @keydown.esc="closeExplore">
-          <summary ref="exploreTrigger"><AppIcon name="globe" :size="18" />探索</summary>
+          <summary ref="exploreTrigger" aria-label="探索"><AppIcon name="globe" :size="18" /><span class="explore-label">探索</span></summary>
           <nav aria-label="探索社区">
             <NuxtLink v-for="link in discoveryNavigation" :key="link.path" :to="link.path" @click="closeExplore">
               <AppIcon :name="link.icon" :size="18" />{{ link.label }}
@@ -91,24 +87,24 @@ watch(
       <span>LAS LOG · 社区协作空间</span>
       <span>统一身份 · 独立授权 · 清晰协作</span>
     </footer>
-    <nav class="floating-navigation" aria-label="主要导航">
-      <NuxtLink
-        v-for="item in navigation"
-        :key="item.path"
-        :to="item.path"
-        :class="{ 'is-active': active(item.path) }"
-        :aria-current="active(item.path) ? 'page' : undefined"
-      >
-        <AppIcon :name="item.icon" />
-        <span>{{ item.label }}</span>
-        <InboxBadge v-if="item.path === '/notifications' && overview?.entry.initialization.state === 'READY'" :key="overview.entry.principalId ?? ''" />
-      </NuxtLink>
-    </nav>
+    <WorkspaceDock v-if="account" />
   </div>
 </template>
 
 <style scoped>
-.floating-navigation a, .nav-directory { position: relative; }
+.inbox-shortcut {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-primary-hover);
+  border-radius: 50%;
+}
+
+.inbox-shortcut:hover { background: var(--color-soft); }
+
+.nav-directory { position: relative; }
 
 .nav-directory summary, .nav-directory a {
   display: flex;
@@ -153,6 +149,15 @@ watch(
   }
   .header-context { gap: 5px; }
   .header-account > span:last-child { display: none; }
-  .floating-navigation a[href='/works'] { display: none; }
+
+}
+
+@media (width <= 360px) {
+  .nav-directory summary {
+    justify-content: center;
+    width: 44px;
+  }
+
+  .explore-label { display: none; }
 }
 </style>

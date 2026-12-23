@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { announcementId } from '~/utils/announcements'
 
-definePageMeta({ middleware: ['session'] })
+definePageMeta({ middleware: ['session'], dock: 'auto' })
 useHead({ title: '正式公告 · LAS LOG' })
 const route = useRoute()
 const selected = computed(() => announcementId(route.query.id) ? route.query.id.toLowerCase() : null)

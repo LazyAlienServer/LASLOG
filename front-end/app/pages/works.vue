@@ -3,7 +3,7 @@ import { isWorkId } from '~/utils/works'
 useHead({ title: '作品 · LAS LOG' })
 const route = useRoute()
 const session = useSession()
-definePageMeta({ middleware: ['session'] })
+definePageMeta({ middleware: ['session'], dock: 'auto' })
 const principal = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : '')
 const linked = computed(() => isWorkId(route.query.work) ? route.query.work : null)
 </script>

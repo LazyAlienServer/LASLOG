@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['session'] })
+definePageMeta({ middleware: ['session'], dock: 'auto' })
 useHead({ title: '项目资料 · LAS LOG' })
 const route = useRoute()
 const projectId = computed(() => typeof route.params.projectId === 'string' ? route.params.projectId : '')

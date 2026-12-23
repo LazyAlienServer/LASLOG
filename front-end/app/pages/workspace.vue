@@ -64,7 +64,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
         </WorkspaceCard>
         <WorkspaceCard class="quick-menu" title="社区入口" icon="globe">
           <div class="quick-links">
-            <NuxtLink to="/activity"><AppIcon name="activity" />Minecraft 活动</NuxtLink>
+            <NuxtLink to="/activity"><AppIcon name="activity" /><span>Minecraft <span class="word">活动</span></span></NuxtLink>
             <NuxtLink to="/people"><AppIcon name="users" />人员目录</NuxtLink>
             <NuxtLink to="/polls"><AppIcon name="check" />投票中心</NuxtLink>
             <NuxtLink to="/minecraft-confirm"><AppIcon name="network" />连接确认</NuxtLink>
@@ -180,6 +180,8 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
 }
 .home-tools { justify-content: end; }
 
+.word { white-space: nowrap; }
+
 .quick-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -234,6 +236,14 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   text-decoration: underline;
 }
 .quick-links a:hover { background: #ebe7ff; }
+
+@media (width <= 400px) {
+  .quick-links a {
+    padding: 8px;
+    gap: 5px;
+    font-size: 0.8125rem;
+  }
+}
 
 @media (width > 840px) {
   .block-servers {

@@ -12,6 +12,7 @@ const busy = ref(false)
 const unavailable = ref(false)
 let generation = 0
 const session = useSession()
+const { canManage } = useOverview()
 
 async function refresh() {
   const current = ++generation
@@ -58,10 +59,9 @@ const allowed = computed(
     <div v-else-if="!allowed" class="state-message">
       <h2>{{ entry.relationship === 'UNENTERED' ? '先完成平台入站' : '此页面需要平台管理员权限' }}</h2>
       <p>{{ entry.relationship === 'UNENTERED' ? 'SSO 登录已确认身份。还需要接受 LAS LOG 邀请，才能使用平台功能。' : '服务器管理员可在服务器管理中处理自己的作用域。平台管理权限不会从 SSO 身份继承。' }}</p>
-      <NuxtLink
-        class="button primary"
-        :to="entry.relationship === 'UNENTERED' ? '/onboarding' : '/manage/servers'"
-      >{{ entry.relationship === 'UNENTERED' ? '前往入站' : '查看可管理服务器' }}</NuxtLink>
+      <NuxtLink v-if="entry.relationship === 'UNENTERED'" class="button primary" to="/onboarding">前往入站</NuxtLink>
+      <NuxtLink v-else-if="canManage('SERVER')" class="button primary" to="/manage/servers">查看可管理服务器</NuxtLink>
+      <NuxtLink v-else class="button primary" to="/workspace">返回工作台</NuxtLink>
     </div>
     <div v-else-if="(administrator || initialized) && entry.initialization.state === 'PENDING_INITIALIZATION'" class="state-message">
       <h2>请先完成本人资料初始化</h2>

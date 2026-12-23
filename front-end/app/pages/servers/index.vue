@@ -4,6 +4,7 @@ import type { AvailableServers } from '~/utils/server-rules'
 
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '服务器 · LAS LOG' })
+const { canManage } = useOverview()
 const servers = shallowRef<AvailableServers | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -33,7 +34,7 @@ onBeforeUnmount(() => {
   <div class="area-page">
     <PageHeading eyebrow="SERVER SPACE / 连接共同的世界" title="服务器" description="从当前可参与的服务器开始，查看规则、申请、权益与申诉。">
       <template #actions>
-        <NuxtLink to="/manage/servers" class="button secondary">
+        <NuxtLink v-if="canManage('SERVER')" to="/manage/servers" class="button secondary">
           <AppIcon name="settings" :size="18" />服务器管理</NuxtLink>
       </template>
     </PageHeading>

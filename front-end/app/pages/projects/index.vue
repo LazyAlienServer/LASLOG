@@ -3,13 +3,14 @@ import type { ProjectCreateCommand } from '~/utils/project-profile'
 const recovery = useBrowserCommandRecovery<ProjectCreateCommand>()
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '项目 · LAS LOG' })
+const { canManage } = useOverview()
 </script>
 
 <template>
   <div class="area-page">
     <PageHeading eyebrow="PROJECT SPACE / 自主协作范围" title="项目" description="读取当前受众可见的项目资料，或明确创建独立协作项目。">
       <template #actions>
-        <NuxtLink to="/manage/projects" class="button secondary">
+        <NuxtLink v-if="canManage('PROJECT')" to="/manage/projects" class="button secondary">
           <AppIcon name="settings" :size="18" />项目管理</NuxtLink>
       </template>
     </PageHeading>

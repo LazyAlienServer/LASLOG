@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['session'] })
+definePageMeta({ middleware: ['session'], dock: 'auto' })
 useHead({ title: '投票 · LAS LOG' })
 </script>
 
