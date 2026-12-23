@@ -6,6 +6,7 @@
 
 - [HTTP 契约与路由](api/README.md)
 - [架构和组件边界](engineering/v1-technical-implementation.md)与 [V1 范围](engineering/v1-scope.md)
+- [领域边界与实测](engineering/backend-boundaries.md) · [社区重建依赖与验收计划](engineering/community-delivery.md)（非发布清单）
 - [架构决策（ADR）](adr/README.md)
 - [实现与验证记录](implementation/README.md)（非规范）
 

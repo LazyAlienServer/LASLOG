@@ -10,5 +10,6 @@
 | 等候、转服和断线如何计时？ | [Minecraft 活动统计](zh-CN/minecraft-gateway/activity-contract.md) · [English](activity-contract.md) |
 | 哪个组件负责，为什么这样做？ | [系统架构](zh-CN/engineering/v1-technical-implementation.md) · [架构决策](zh-CN/adr/README.md) |
 | 后端如何分工和验收？ | [领域边界与验收](zh-CN/engineering/backend-boundaries.md) · [English](backend-boundaries.md) |
+| 重建分哪些批次，如何判断完成？ | [交付依赖与验收计划](zh-CN/engineering/community-delivery.md) · [English](community-delivery.md) |
 
 [历史实现和验收记录](zh-CN/implementation/README.md)保留当时的范围和限制，不作为当前环境的配置指南。
