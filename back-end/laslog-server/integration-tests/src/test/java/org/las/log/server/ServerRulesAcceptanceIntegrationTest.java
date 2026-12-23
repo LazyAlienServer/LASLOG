@@ -5317,6 +5317,78 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     @Test
+    void extensionHistoryRedactsOnlyHumanReasonsAtTheExactDeadlineBeforeAndAfterPhysicalErasure() {
+        UUID server = open();
+        Instant expiry = clock.instant().plusSeconds(100);
+        UUID source =
+                direct(admin, server, member, expiry, "initial", "mixed-extension-seed")
+                        .entitlementId();
+        entitlementGovernance.extend(
+                admin,
+                server,
+                source,
+                expiry.plusSeconds(100),
+                "human reason",
+                true,
+                "\"v0\"",
+                "extend");
+        var request = renew(member, server, source, "renew", "mixed-extension-renewal");
+        reviewRenewal(admin, server, request.applicationId(), "APPROVE", null, null);
+        entitlementGovernance.surrender(member, server, source, true, "\"v2\"", "surrender");
+        var deadline = clock.instant().atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
+        textTime(deadline.minusSeconds(1));
+        var before = entitlementGovernance.extensions(member, server, source, true);
+        assertThat(before)
+                .extracting(EntitlementGovernanceService.Extension::reason)
+                .containsExactly("RENEWAL_APPROVAL", "human reason");
+        clock.advance(1);
+        var expired = entitlementGovernance.extensions(member, server, source, true);
+        assertThat(expired.getFirst()).isEqualTo(before.getFirst());
+        assertThat(expired.getLast().reason()).isNull();
+        assertThat(expired.getLast().reasonExpired()).isTrue();
+        assertThat(expired.getLast().extensionId()).isEqualTo(before.getLast().extensionId());
+        assertThat(expired.getLast().revision()).isEqualTo(before.getLast().revision());
+        assertThat(entitlementGovernance.extensions(admin, server, source, false))
+                .isEqualTo(expired);
+        businessRetention().reconcileStartup();
+        assertThat(entitlementGovernance.extensions(member, server, source, true))
+                .isEqualTo(expired);
+    }
+
+    @Test
+    void joinedExtensionMetadataCannotCrossTimeInEitherDirectionDuringARead() {
+        var projection =
+                new org.las.log.platform.retention.BusinessTextProjection(
+                        entitlementGovernanceMapper, clock);
+        var at = clock.instant();
+        assertCode(
+                () ->
+                        projection.current(
+                                () -> {
+                                    assertThat(projection.hidden(at.plusSeconds(5), true, false))
+                                            .isFalse();
+                                    assertThat(projection.hidden(at.plusSeconds(10), true, false))
+                                            .isFalse();
+                                    clock.advance(5);
+                                    return "stale";
+                                }),
+                ApiErrorCode.STATE_CONFLICT);
+        assertCode(
+                () ->
+                        projection.current(
+                                () -> {
+                                    clock.advance(10);
+                                    assertThat(projection.hidden(at.plusSeconds(14), true, false))
+                                            .isTrue();
+                                    assertThat(projection.hidden(at.plusSeconds(9), true, false))
+                                            .isTrue();
+                                    clock.advance(-2);
+                                    return "stale";
+                                }),
+                ApiErrorCode.STATE_CONFLICT);
+    }
+
+    @Test
     void directExtensionKeepsOriginalSourceAndAttributionWithoutAdditionalPassword() {
         UUID server = create(true);
         Instant original = clock.instant().plusSeconds(100);

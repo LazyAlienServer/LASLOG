@@ -144,8 +144,7 @@ public final class EntitlementGovernanceService {
     private final BanPolicy bans;
     private final ServerParticipationPolicy participation;
     private final WhitelistSupportService supports;
-    private final MemberInvitationMapper invitations;
-    private final org.las.log.platform.retention.BusinessTextProjection text;
+    private final EntitlementDetails details;
     private static final String GRANT = "server.whitelist_entitlement.grant",
             REMOVE = "server.whitelist_entitlement.remove",
             EXTEND = "server.whitelist_entitlement.extend",
@@ -185,8 +184,8 @@ public final class EntitlementGovernanceService {
         this.bans = Objects.requireNonNull(bans);
         this.participation = Objects.requireNonNull(participation);
         this.supports = Objects.requireNonNull(supports);
-        this.invitations = Objects.requireNonNull(invitations);
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        var text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        details = new EntitlementDetails(mapper, invitations, text);
         browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         audit =
                 new WhitelistMutationAudit(
@@ -268,7 +267,7 @@ public final class EntitlementGovernanceService {
                                 null,
                                 context -> {
                                     var proof = management(context, server, REMOVE);
-                                    var result = view(existing(server, id, false));
+                                    var result = details.view(existing(server, id, false));
                                     authority.recheck(
                                             context.caller(), request(server, REMOVE), proof);
                                     return result;
@@ -286,7 +285,7 @@ public final class EntitlementGovernanceService {
                                     var row = existing(server, id, false);
                                     if (!row.principalId().equals(context.caller().id()))
                                         throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-                                    return view(row);
+                                    return details.view(row);
                                 }));
     }
 
@@ -303,27 +302,7 @@ public final class EntitlementGovernanceService {
                                     var row = existing(server, id, false);
                                     if (own && !row.principalId().equals(context.caller().id()))
                                         throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-                                    var result =
-                                            mapper.extensions(id).stream()
-                                                    .map(
-                                                            e -> {
-                                                                boolean expired =
-                                                                        text.fields(
-                                                                                        "EXTENSION",
-                                                                                        e
-                                                                                                .extensionId())
-                                                                                .contains("reason");
-                                                                return new Extension(
-                                                                        e.extensionId(),
-                                                                        Long.toString(e.revision()),
-                                                                        e.actorPrincipalId(),
-                                                                        e.previousExpiresAt(),
-                                                                        e.expiresAt(),
-                                                                        expired ? null : e.reason(),
-                                                                        e.extendedAt(),
-                                                                        expired);
-                                                            })
-                                                    .toList();
+                                    var result = details.extensions(id);
                                     if (!own)
                                         authority.recheck(
                                                 context.caller(), request(server, EXTEND), proof);
@@ -402,7 +381,7 @@ public final class EntitlementGovernanceService {
                                                         normalized,
                                                         time)));
                                 lifecycle.record(row, "EXTENDED", actor, requestId);
-                                var result = view(entitlements.entitlement(id));
+                                var result = details.view(entitlements.entitlement(id));
                                 management(context, server, EXTEND);
                                 participation.recheckEligibility(current, eligibility);
                                 beforeExpiry(row);
@@ -838,7 +817,7 @@ public final class EntitlementGovernanceService {
     }
 
     private Ended ended(WhitelistReviewMapper.Entitlement row) {
-        return new Ended(view(row), executionStatus(row.id()));
+        return new Ended(details.view(row), executionStatus(row.id()));
     }
 
     private ExecutionStatus executionStatus(UUID id) {
@@ -885,66 +864,6 @@ public final class EntitlementGovernanceService {
         return row;
     }
 
-    private List<String> expired(WhitelistReviewMapper.Entitlement row) {
-        var fields = new ArrayList<>(text.fields("ENTITLEMENT", row.id()));
-        if (row.source().equals("MEMBER_INVITATION")) {
-            var source = invitations.attribution(row.id());
-            if (source == null) unavailable();
-            if (text.fields("MEMBER_INVITATION", source.invitationId()).contains("reason"))
-                fields.add("invitation.reason");
-        }
-        return fields.stream().sorted().toList();
-    }
-
-    private Detail view(WhitelistReviewMapper.Entitlement row) {
-        if (row == null) unavailable();
-        var grant = mapper.grant(row.id());
-        var ending = mapper.ending(row.id());
-        if (row.source().equals("DIRECT_GRANT") && grant == null) unavailable();
-        if (Set.of("ADMINISTRATIVE_REMOVAL", "VOLUNTARY_SURRENDER").contains(row.state())
-                && ending == null) unavailable();
-        var source = invitations.attribution(row.id());
-        if (row.source().equals("MEMBER_INVITATION") != (source != null)) unavailable();
-        var expired = expired(row);
-        return new Detail(
-                row.id(),
-                row.serverId(),
-                row.principalId(),
-                row.applicationId(),
-                row.source(),
-                row.state(),
-                Long.toString(row.revision()),
-                row.createdAt(),
-                row.expiresAt(),
-                row.endedAt(),
-                grant == null
-                        ? null
-                        : new Grant(
-                                grant.grantorPrincipalId(),
-                                expired.contains("grant.reason") ? null : grant.reason(),
-                                grant.selfGrant(),
-                                grant.grantedAt()),
-                ending == null
-                        ? null
-                        : new Ending(
-                                ending.actorPrincipalId(),
-                                ending.action(),
-                                expired.contains("ending.reason") ? null : ending.reason(),
-                                ending.endedAt(),
-                                ending.emailStatus()),
-                row.eligibility(),
-                source == null
-                        ? null
-                        : new Invitation(
-                                source.invitationId(),
-                                source.issuerPrincipalId(),
-                                expired.contains("invitation.reason") ? null : source.reason(),
-                                source.rulesId(),
-                                Long.toString(source.rulesVersion()),
-                                source.grantedAt()),
-                expired);
-    }
-
     private static String reason(String value, boolean confirmed) {
         if (!confirmed || value == null || value.length() > 512) invalid();
         return ServerText.text(value, 512, true, false);
@@ -967,7 +886,7 @@ public final class EntitlementGovernanceService {
 
     private void version(WhitelistReviewMapper.Entitlement row, String expected) {
         TextRepresentation.require(
-                expected, row.revision(), expired(row), TextRepresentation.ENTITLEMENT);
+                expected, row.revision(), details.expired(row), TextRepresentation.ENTITLEMENT);
     }
 
     private static String fingerprint(UUID principal, Instant deadline, String reason) {

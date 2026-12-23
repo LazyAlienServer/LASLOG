@@ -122,3 +122,17 @@ Use SessionTokenCustody.withCurrentLogin or BrowserLoginAuthority for the select
 Do not cache the view or use it to enter another transaction. The session owner still locks and checks the active login and rechecks invalidation and both deadlines after the callback. SSO observation, password, visitor and resource deadlines may be earlier. Domain checks, lock order, login generation pinning and rollback stay in the invoking flow. The compiled dependency gate removes 34 references to the persistence mapper, including inferred callback signatures; 99 legacy exceptions remain.
 
 For a persisted scoped-end request, capture the initiating login against the stored issuer and subject. No session row or digest crosses into the gateway. A missing or mismatched owner is an authority loss. The non-locking snapshot is not proof: after pinning SSO, the claim must still lock the login, validate the machine and recheck the recorded generation, authority and target.
+
+## Entitlement extension history
+
+EntitlementGovernanceService retains transaction and authorization order for the holder and the reviewer. EntitlementDetails builds the authorized detail and extension views. The latest 100 extensions in descending revision order now include the retention metadata from business_text_fields in the same query. A left join preserves system renewal markers excluded from human-text retention. Reuse the invitation attribution already read for the detail; independent conditional writes still compute and check their own current representation.
+
+During one invocation the retention projection intersects the time ranges of the decisions already used. The earliest still-visible deadline is exclusive; the latest already-hidden deadline and invocation start form the inclusive lower bound. A crossed boundary fails the entire read, including when time moves back across a prior decision. No cross-request caching, schema or wire change. Revert the read model, mapping and retention projection together; no data reversal.
+
+Compared with fc0b5e2 on isolated PostgreSQL 18.4, one member reading their own direct grant after consecutive extensions. Five warm-ups and 21 serial timings per size, including authorization and transaction completion, excluding setup. Counts cover MyBatis statement preparation, not the number of SQL functions evaluated or all JDBC traffic. The small one-row sample has a higher p95. These samples are not production capacity estimates.
+
+| Extensions | MyBatis prepares | p50 (ms) | p95 (ms) |
+| ---: | ---: | ---: | ---: |
+| 1 | 13 → 12 | 12.860 → 10.756 | 14.821 → 16.742 |
+| 20 | 32 → 12 | 46.518 → 12.090 | 50.447 → 13.326 |
+| 100 | 112 → 12 | 167.841 → 10.535 | 182.069 → 11.482 |
