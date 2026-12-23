@@ -12,7 +12,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 
 /**
  * Browser identity comes solely from the current SSO-backed local login; all checks/audit/claim are
@@ -21,14 +21,14 @@ import org.las.log.platform.entry.infrastructure.EntryMapper;
 public final class MinecraftBrowserConfirmation {
     private final MinecraftBindingService bindings;
     private final MinecraftBindingMapper mapper;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
 
     public MinecraftBrowserConfirmation(
             MinecraftBindingService bindings,
             MinecraftBindingMapper mapper,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SsoAccessObservationService access,
             SessionTokenCustody sessions) {
         this.bindings = bindings;
@@ -177,11 +177,15 @@ public final class MinecraftBrowserConfirmation {
                                     if (!entry.exclusiveGate()) unavailable();
                                     var principal =
                                             entry.findPrincipal(actor.issuer(), actor.subject());
-                                    if (principal == null || entry.profile(principal.id()) == null)
+                                    var profile =
+                                            principal == null
+                                                    ? null
+                                                    : entry.profile(principal.id());
+                                    if (profile == null)
                                         throw new ApiException(ApiErrorCode.ONBOARDING_REQUIRED);
                                     if (principal.terminal())
                                         throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-                                    if (entry.profile(principal.id()).suspended())
+                                    if (profile.suspended())
                                         throw new ApiException(
                                                 ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
                                     return action.apply(

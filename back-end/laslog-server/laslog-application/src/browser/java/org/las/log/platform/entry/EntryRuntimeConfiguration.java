@@ -24,7 +24,7 @@ public class EntryRuntimeConfiguration {
     @Bean
     MemberInvitationOwner memberInvitationOwner(
             org.las.log.server.infrastructure.MemberInvitationMapper mapper,
-            EntryMapper entry,
+            MemberInvitationOwner.Eligibility entry,
             org.las.log.server.infrastructure.ServerMapper servers,
             org.las.log.server.infrastructure.RuleAcceptanceMapper acceptances,
             org.las.log.server.infrastructure.WhitelistApplicationMapper applications,

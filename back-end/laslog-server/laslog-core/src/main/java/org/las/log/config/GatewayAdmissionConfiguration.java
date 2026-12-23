@@ -9,7 +9,7 @@ import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.gateway.login.GatewayLoginService;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.SsoAccessObservationService;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerRestrictions;
 import org.las.log.server.ServerScopes;
 import org.las.log.server.WhitelistSupport;
@@ -31,7 +31,7 @@ public class GatewayAdmissionConfiguration {
             GatewayLoginService lifecycle,
             MinecraftBindingService binding,
             MinecraftBindingMapper links,
-            EntryMapper entry,
+            EntrySubjects entry,
             ServerScopes servers,
             WhitelistSupport support,
             ServerRestrictions bans,

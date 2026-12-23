@@ -3,7 +3,7 @@ package org.las.log.gateway;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerScopes;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -37,7 +37,7 @@ public class GatewayRuntimeConfiguration {
     GatewayManagementService gatewayManagement(
             GatewayMapper mapper,
             org.las.log.gateway.execution.GameExecutionQuery executions,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             ServerScopes servers,
             GatewayCredentials credentials,
             SsoAccessObservationService access,

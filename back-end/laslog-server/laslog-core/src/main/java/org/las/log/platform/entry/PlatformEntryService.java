@@ -292,13 +292,18 @@ public final class PlatformEntryService {
         if (pending) {
             if (scoped) terms.visitorGrants().preflight(actor, principal.id(), id);
             if (attached)
-                terms.memberOwner().preflight(actor, principal.id(), invitation, consents);
+                terms.memberOwner().preflight(actor, principal.id(), invitation.issue(), consents);
             terms.insertDeferred(invitation, principal.id(), consents, now);
         } else {
             if (attached)
                 entitlementIds =
                         terms.memberOwner()
-                                .apply(actor, principal.id(), invitation, consents, requestId);
+                                .apply(
+                                        actor,
+                                        principal.id(),
+                                        invitation.issue(),
+                                        consents,
+                                        requestId);
             if (scoped) terms.visitorGrants().apply(actor, principal.id(), id, requestId);
         }
         require(mapper.incrementInvitation(id));
@@ -318,7 +323,8 @@ public final class PlatformEntryService {
             require(mapper.publish(event, invitation.issuerId(), "INVITATION_REDEEMED", now));
         if (scoped) terms.visitorGrants().recheck(id);
         if (attached) {
-            if (pending) terms.memberOwner().preflight(actor, principal.id(), invitation, consents);
+            if (pending)
+                terms.memberOwner().preflight(actor, principal.id(), invitation.issue(), consents);
             else terms.memberOwner().recheck(id, principal.id(), consents);
         }
         tx.commitBefore(invitation.expiresAt());

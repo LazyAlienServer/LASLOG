@@ -13,7 +13,7 @@ import org.las.log.authorization.PeopleAdmission;
 import org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.platform.profile.CommunityDisplayNames;
 import org.las.log.server.ServerAuthority;
 import org.las.log.server.ServerParticipationPolicy;
@@ -31,7 +31,7 @@ final class ActivityBrowserService {
     private final ActivityBrowserMapper mapper;
     private final CommunityDisplayNames displayNames;
     private final TimeAuthority time;
-    private final EntryMapper entry;
+    private final EntrySubjects.Visibility entry;
     private final AuthorizationSubjects facts;
     private final ServerParticipationPolicy participation;
     private final ServerAuthority serverAuthority;
@@ -80,7 +80,7 @@ final class ActivityBrowserService {
             ActivitySettings settings,
             ActivityBrowserMapper mapper,
             TimeAuthority time,
-            EntryMapper entry,
+            EntrySubjects.Visibility entry,
             AuthorizationSubjects facts,
             ServerParticipationPolicy participation,
             ServerAuthority serverAuthority,

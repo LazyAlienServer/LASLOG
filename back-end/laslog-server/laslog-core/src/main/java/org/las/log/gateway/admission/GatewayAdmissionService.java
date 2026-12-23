@@ -15,7 +15,7 @@ import org.las.log.gateway.login.GatewayLoginService;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper.Connection;
 import org.las.log.identity.access.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerRestrictions;
 import org.las.log.server.ServerScopes;
 import org.las.log.server.WhitelistSupport;
@@ -61,7 +61,7 @@ public final class GatewayAdmissionService {
     private final GatewayLoginService lifecycle;
     private final MinecraftBindingService binding;
     private final MinecraftBindingMapper links;
-    private final EntryMapper entry;
+    private final EntrySubjects entry;
     private final ServerScopes servers;
     private final WhitelistSupport support;
     private final ServerRestrictions bans;
@@ -78,7 +78,7 @@ public final class GatewayAdmissionService {
             GatewayLoginService lifecycle,
             MinecraftBindingService binding,
             MinecraftBindingMapper links,
-            EntryMapper entry,
+            EntrySubjects entry,
             ServerScopes servers,
             WhitelistSupport support,
             ServerRestrictions bans,

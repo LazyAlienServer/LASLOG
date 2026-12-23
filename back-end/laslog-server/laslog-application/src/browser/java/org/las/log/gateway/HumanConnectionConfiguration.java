@@ -5,7 +5,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.human.*;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.platform.visitor.VisitorResourceRegistry;
 import org.las.log.server.ServerAuthority;
 import org.las.log.time.TimeAuthority;
@@ -19,7 +19,7 @@ public class HumanConnectionConfiguration {
     @Bean
     HumanConnectionService humanConnectionService(
             HumanConnectionMapper mapper,
-            EntryMapper entry,
+            EntrySubjects.Browser entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
             SessionTokenCustody sessions,
@@ -45,7 +45,7 @@ public class HumanConnectionConfiguration {
     OwnConnectionEndService ownConnectionEndService(
             OwnConnectionEndMapper mapper,
             org.las.log.gateway.login.infrastructure.GatewayLoginMapper login,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,

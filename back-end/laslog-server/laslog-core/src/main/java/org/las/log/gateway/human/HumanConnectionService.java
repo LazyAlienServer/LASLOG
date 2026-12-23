@@ -12,7 +12,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.platform.visitor.VisitorCapability;
 import org.las.log.platform.visitor.VisitorResourceRegistry;
 import org.las.log.server.ServerAuthority;
@@ -41,7 +41,7 @@ public final class HumanConnectionService {
     private record Context(EntryActor actor, AuthorizationSubjects.Facts caller, UUID generation) {}
 
     private final HumanConnectionMapper mapper;
-    private final EntryMapper entry;
+    private final EntrySubjects.Browser entry;
     private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final SessionTokenCustody sessions;
@@ -53,7 +53,7 @@ public final class HumanConnectionService {
 
     public HumanConnectionService(
             HumanConnectionMapper mapper,
-            EntryMapper entry,
+            EntrySubjects.Browser entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
             SessionTokenCustody sessions,

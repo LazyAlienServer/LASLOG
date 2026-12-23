@@ -188,7 +188,7 @@ final class DeferredInvitationActivation {
             return;
         }
         if (scoped) terms.visitorGrants().apply(actor, principal, invitation.id(), requestId);
-        else terms.memberOwner().apply(actor, principal, invitation, consent, requestId);
+        else terms.memberOwner().apply(actor, principal, invitation.issue(), consent, requestId);
         Instant time = tx.now();
         UUID event =
                 tx.audit(

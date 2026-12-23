@@ -187,7 +187,7 @@ val domainClasses = files(
 val domainJdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
     group = "verification"
-    description = "Reject new domain edges, cross-owner persistence access and transactions in controllers"
+    description = "Reject unreviewed domain edges, cross-owner persistence and controller transactions"
     val baseline = layout.projectDirectory.file("gradle/domain-boundaries.txt").asFile
     inputs.files(domainClasses).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(baseline)
@@ -227,18 +227,18 @@ val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
             }
             if (target.endsWith("Mapper") || ".infrastructure." in target) {
                 check(!controller) { "Use a query or command, not a persistence type: $source -> $target" }
-                if (from != to) actual += "$source -> $target"
+                check(from == to) { "Cross-domain persistence access: $source -> $target. Use the owner's contract." }
             } else if (from != to && to != "api" && to != "time") {
                 actual += "$from -> $to"
             }
         }
         val expected = baseline.readLines().filterNot { it.isBlank() || it.startsWith("#") }.toSet()
         check(actual.isNotEmpty() && actual == expected) {
-            "Domain boundaries changed. Use an owner contract; remove paid-off exceptions.\n" +
+            "Domain boundaries changed. Review the owner contract and update only the changed directions.\n" +
                 "Added: \n" + (actual - expected).joinToString("\n") +
                 "\nObsolete: \n" + (expected - actual).sorted().joinToString("\n")
         }
-        logger.lifecycle("Verified ${actual.size} domain directions and legacy exceptions")
+        logger.lifecycle("Verified ${actual.size} domain directions; cross-domain persistence is forbidden")
     }
 }
 

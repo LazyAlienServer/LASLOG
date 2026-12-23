@@ -16,7 +16,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /** Platform-only selected gateway inspection and exact single native-owner END. */
@@ -64,7 +64,7 @@ public final class PlatformConnectionService {
     private final PlatformConnectionMapper mapper;
     private final GatewayLoginMapper login;
     private final GatewayMapper gateways;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -76,7 +76,7 @@ public final class PlatformConnectionService {
             PlatformConnectionMapper mapper,
             GatewayLoginMapper login,
             GatewayMapper gateways,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,

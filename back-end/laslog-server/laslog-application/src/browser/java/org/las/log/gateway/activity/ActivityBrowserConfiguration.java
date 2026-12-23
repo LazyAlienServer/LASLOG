@@ -6,8 +6,9 @@ import org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoAccessProperties;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.platform.BrowserGate;
 import org.las.log.platform.entry.BrowserLoginAuthority;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.platform.profile.CommunityDisplayNames;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
 import org.las.log.server.ServerAuthority;
@@ -35,7 +36,8 @@ class ActivityBrowserConfiguration {
             ActivitySettings settings,
             ActivityBrowserMapper mapper,
             TimeAuthority time,
-            EntryMapper entry,
+            EntrySubjects.Visibility entry,
+            BrowserGate loginGate,
             AuthorizationSubjects facts,
             ServerParticipationPolicy participation,
             ServerAuthority authority,
@@ -45,7 +47,7 @@ class ActivityBrowserConfiguration {
             ProtectedCursor cursor,
             SsoAccessProperties sso,
             ProfileMapper profiles) {
-        var browser = new BrowserLoginAuthority(entry, sessions, access, sso.issuer());
+        var browser = new BrowserLoginAuthority(loginGate, sessions, access, sso.issuer());
         return new ActivityBrowserService(
                 settings,
                 mapper,

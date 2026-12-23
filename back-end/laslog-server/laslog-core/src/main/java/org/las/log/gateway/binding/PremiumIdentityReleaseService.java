@@ -12,7 +12,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /** Approved PREMIUM-only unlink. Never attributes an unbound same-UUID connection to this link. */
@@ -54,7 +54,7 @@ public final class PremiumIdentityReleaseService {
 
     private final PremiumReleaseMapper mapper;
     private final GatewayLoginMapper login;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -64,7 +64,7 @@ public final class PremiumIdentityReleaseService {
     public PremiumIdentityReleaseService(
             PremiumReleaseMapper mapper,
             GatewayLoginMapper login,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,

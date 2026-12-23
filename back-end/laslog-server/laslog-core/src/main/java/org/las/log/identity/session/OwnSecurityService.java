@@ -12,7 +12,7 @@ import org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -50,10 +50,10 @@ public final class OwnSecurityService {
     public record EndResult(Ended data, UUID targetLogin) {}
 
     private record Context(
-            LoginFacts login, EntryMapper.Principal principal, EntryMapper.Profile profile) {}
+            LoginFacts login, EntrySubjects.Principal principal, EntrySubjects.Profile profile) {}
 
     private final OwnSecurityMapper mapper;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final TimeAuthority time;
@@ -63,7 +63,7 @@ public final class OwnSecurityService {
 
     public OwnSecurityService(
             OwnSecurityMapper mapper,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,

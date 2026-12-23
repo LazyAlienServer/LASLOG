@@ -2,15 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.platform.entry.infrastructure.EntryMapper">
     <select id="memberGrantCount" resultType="int" useCache="false">SELECT COALESCE((SELECT server_count FROM laslog.member_invitation_seals WHERE invitation_id=#{invitation}),0)</select>
-    <resultMap id="principal" type="org.las.log.platform.entry.infrastructure.EntryMapper$Principal">
+    <resultMap id="principal" type="org.las.log.platform.entry.EntrySubjects$Principal">
         <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="issuer" javaType="java.lang.String"/>
             <arg column="subject" javaType="java.util.UUID"/><arg column="terminal" javaType="_boolean"/></constructor>
     </resultMap>
-    <resultMap id="profile" type="org.las.log.platform.entry.infrastructure.EntryMapper$Profile">
+    <resultMap id="profile" type="org.las.log.platform.entry.EntrySubjects$Profile">
         <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="entered_at" javaType="java.time.Instant"/>
             <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/></constructor>
     </resultMap>
-    <resultMap id="profileWithReadiness" type="org.las.log.platform.entry.infrastructure.EntryMapper$ProfileWithReadiness">
+    <resultMap id="profileWithReadiness" type="org.las.log.platform.entry.EntrySubjects$ProfileWithReadiness">
         <constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="entered_at" javaType="java.time.Instant"/>
             <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/><arg column="revision" javaType="_long"/><arg column="ready" javaType="_boolean"/></constructor>
     </resultMap>
@@ -94,6 +94,19 @@
         UPDATE laslog.platform_profiles SET member=true,revision=revision+1 WHERE principal_id=#{id} AND NOT member AND NOT suspended
     </update>
     <select id="profileSuppressed" resultType="boolean" useCache="false">SELECT laslog.profile_is_suppressed(#{id})</select>
+    <resultMap id="membershipIssue" type="org.las.log.platform.entry.MemberInvitationOwner$Issue">
+        <constructor>
+            <arg column="invitation_id" javaType="java.util.UUID"/>
+            <arg column="issuer_principal_id" javaType="java.util.UUID"/>
+            <arg column="kind" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <select id="membershipIssue" resultMap="membershipIssue" useCache="false">
+        SELECT invitation_id, issuer_principal_id, kind FROM laslog.onboarding_invitations WHERE invitation_id=#{id}
+    </select>
+    <select id="redeemed" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT FROM laslog.invitation_redemptions WHERE invitation_id=#{invitation} AND principal_id=#{principal})
+    </select>
     <select id="invitation" resultMap="invitation" useCache="false">
         SELECT * FROM laslog.onboarding_invitations WHERE invitation_id=#{id}
     </select>

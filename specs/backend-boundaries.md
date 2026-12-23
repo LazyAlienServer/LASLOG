@@ -25,7 +25,7 @@ Record the original transaction propagation, external proof collection, locks in
 
 ## Enforcement and inventory
 
-With the [pinned SDK](../back-end/laslog-server/README.md), run `verifyModuleBoundaries verifyDomainBoundaries`. Both participate in Gradle check. The second uses JDK 21 jdeps on core, host and all three application production source sets. Outside configuration it freezes top-level package directions (except targets api and time) and exact cross-owner Mapper/infrastructure edges. Controller persistence edges are tracked even within an owner. Direct JDBC, MyBatis and Spring transaction dependencies in controllers fail. Remove obsolete [exceptions](../back-end/laslog-server/gradle/domain-boundaries.txt); never regenerate the list to mask a violation. New contract directions require review. SQL, reflection, methods within allowed directions, lock sequencing and permissions require separate review and behavioral tests.
+With the [pinned SDK](../back-end/laslog-server/README.md), run `verifyModuleBoundaries verifyDomainBoundaries`. Both participate in Gradle check. The second uses JDK 21 jdeps on core, host and all three application production source sets. Outside configuration it freezes [domain directions](../back-end/laslog-server/gradle/domain-boundaries.txt) except targets api and time. A cross-owner Mapper or infrastructure dependency fails directly, including nested types. No entry in the directions file can override that check. Controllers also cannot depend on local persistence, direct JDBC, MyBatis or Spring transactions. SQL, reflection, method calls within approved directions, lock order and authorization still need separate review and behavioral tests.
 
 At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 60 MyBatis XML files and 87 migrations. Of 56 core Service files, 14 span at least 800 lines. This prioritizes inspection, not mechanical splitting. The original ceiling has 45 domain directions and 204 distinct persistence exceptions: 199 cross-owner dependencies and 6 controller dependencies with one overlap. These include signature types, not necessarily queries. EntryMapper and AuthorizationFactsMapper account for 56 and 51 cross-owner edges respectively.
 
@@ -184,3 +184,9 @@ Isolated PostgreSQL 18.4, gateway self service with an authenticated proof, five
 |1|5 → 5|3.897 → 3.945|4.820 → 4.397|
 |20|24 → 5|14.143 → 3.879|16.113 → 5.334|
 |100|104 → 5|51.587 → 5.133|57.457 → 6.140|
+
+## Current gate and entry boundary
+
+The baseline's 204 distinct implementation exceptions have been removed. The 50 reviewed package directions are not a count of exceptions; they include bidirectional contracts. This gate does not prove the absence of business cycles or certify that every service has been decomposed.
+
+Entry owns the issuer/subject mapping, profile, readiness and suppression. Browser commands retain the same login epoch, gate, profile locks and final authorization checks. A membership grant receives only invitation ID, issuer ID and kind. It checks redemption and the original seal in the invitation transaction, not the token, digest, or contact fields. Deferred activation follows the same contract. Neither a read model nor a dashboard response grants a capability.

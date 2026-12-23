@@ -14,7 +14,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerAuthority;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.*;
@@ -50,7 +50,7 @@ public final class NetworkSourceService {
     private final GatewayServiceIdentity machines;
     private final NetworkSourceProperties policy;
     private final TokenSnapshotCipher cipher;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final PasswordEvidenceCustody passwords;
     private final SsoAccessObservationService access;
@@ -65,7 +65,7 @@ public final class NetworkSourceService {
             GatewayLoginMapper login,
             GatewayServiceIdentity machines,
             NetworkSourceProperties policy,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
             SsoAccessObservationService access,

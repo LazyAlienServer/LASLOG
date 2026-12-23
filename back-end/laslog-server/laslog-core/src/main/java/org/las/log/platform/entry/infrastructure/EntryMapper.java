@@ -4,15 +4,13 @@ import java.time.Instant;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.entry.EntrySubjects;
+import org.las.log.platform.entry.MemberInvitationOwner;
 
 @Mapper
-public interface EntryMapper extends PlatformMutation {
+public interface EntryMapper
+        extends EntrySubjects.Command, EntrySubjects.Visibility, MemberInvitationOwner.Eligibility {
     int memberGrantCount(@org.apache.ibatis.annotations.Param("invitation") UUID invitation);
-
-    record Principal(UUID id, String issuer, UUID subject, boolean terminal) {}
-
-    record Profile(UUID id, Instant enteredAt, boolean member, boolean suspended, long revision) {}
 
     record EntryProfile(
             boolean member,
@@ -20,18 +18,6 @@ public interface EntryMapper extends PlatformMutation {
             long revision,
             boolean hasHandle,
             boolean hasRequiredContact) {}
-
-    record ProfileWithReadiness(
-            UUID id,
-            Instant enteredAt,
-            boolean member,
-            boolean suspended,
-            long revision,
-            boolean ready) {
-        public Profile base() {
-            return new Profile(id, enteredAt, member, suspended, revision);
-        }
-    }
 
     record Invitation(
             UUID id,
@@ -46,6 +32,10 @@ public interface EntryMapper extends PlatformMutation {
             Instant revokedAt,
             String keyId,
             String digest) {
+        public MemberInvitationOwner.Issue issue() {
+            return new MemberInvitationOwner.Issue(id, issuerId, kind);
+        }
+
         @Override
         public String toString() {
             return "Invitation[REDACTED]";
@@ -75,20 +65,25 @@ public interface EntryMapper extends PlatformMutation {
             @Param("generation") UUID generation,
             @Param("epoch") String epoch);
 
+    @Override
     Principal findPrincipal(@Param("issuer") String issuer, @Param("subject") UUID subject);
 
     int ensurePrincipal(Principal principal);
 
     Principal lockPrincipal(@Param("issuer") String issuer, @Param("subject") UUID subject);
 
+    @Override
     Profile profile(@Param("id") UUID id);
 
     EntryProfile entryProfile(@Param("id") UUID id);
 
+    @Override
     ProfileWithReadiness profileWithReadiness(@Param("id") UUID id);
 
+    @Override
     boolean shareProfile(@Param("id") UUID id);
 
+    @Override
     boolean activeAdministrator(@Param("id") UUID id);
 
     int insertProfile(
@@ -96,7 +91,14 @@ public interface EntryMapper extends PlatformMutation {
 
     int promote(@Param("id") UUID id);
 
+    @Override
     boolean profileSuppressed(@Param("id") UUID id);
+
+    @Override
+    MemberInvitationOwner.Issue membershipIssue(@Param("id") UUID id);
+
+    @Override
+    boolean redeemed(@Param("invitation") UUID invitation, @Param("principal") UUID principal);
 
     Invitation invitation(@Param("id") UUID id);
 

@@ -15,7 +15,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerScopes;
 import org.las.log.server.ServerText;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,7 +49,7 @@ public final class GatewayManagementService {
     private static final UUID CREATE_RESOURCE = new UUID(0, 0);
     private final GatewayMapper mapper;
     private final GameExecutionQuery executions;
-    private final EntryMapper entry;
+    private final EntrySubjects.Command entry;
     private final ServerScopes servers;
     private final GatewayCredentials credentials;
     private final SsoAccessObservationService access;
@@ -62,7 +62,7 @@ public final class GatewayManagementService {
     public GatewayManagementService(
             GatewayMapper mapper,
             GameExecutionQuery executions,
-            EntryMapper entry,
+            EntrySubjects.Command entry,
             ServerScopes servers,
             GatewayCredentials credentials,
             SsoAccessObservationService access,

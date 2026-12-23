@@ -28,9 +28,9 @@
 
 ## 如何防止退化？
 
-在后端目录按[构建指南](../../../back-end/laslog-server/README.md)传入固定 SDK，运行 `verifyModuleBoundaries verifyDomainBoundaries`；两者均接入 `check`。前者检查 Gradle 类路径，后者用 JDK 21 jdeps 分析应用 main、adapters、browser、core 和 host 编译结果。非装配类的领域依赖按顶层业务包有向边检查（通用 api、time 目标除外），跨域 Mapper / infrastructure 和控制器直连持久化按源类→目标类逐条冻结，包含内部记录类型。Controller 禁止直接依赖 Spring 事务、JDBC 和 MyBatis。新增或已消失的例外都失败。还债时移除[对应条目](../../../back-end/laslog-server/gradle/domain-boundaries.txt)，不要按总数量顶替。正常增加公共契约方向需领域评审；不得批量重建例外表放行。
+在后端目录按[构建指南](../../../back-end/laslog-server/README.md)传入固定 SDK，运行 `verifyModuleBoundaries verifyDomainBoundaries`；两者均接入 `check`。前者检查 Gradle 类路径，后者用 JDK 21 jdeps 分析应用 main、adapters、browser、core 和 host 编译结果。非装配类依赖按[领域方向](../../../back-end/laslog-server/gradle/domain-boundaries.txt)检查（通用 api、time 目标除外）。跨域直接依赖 Mapper 或 infrastructure 及其内部类型一律失败，不能通过修改方向表放行。控制器也不得直接依赖本域持久化、Spring 事务、JDBC 或 MyBatis。SQL、反射、批准方向内的调用、锁顺序和鉴权仍需专项审查与行为验证。
 
-检查不解析 SQL 表访问、反射调用、某个已允许方向下的任意方法、锁顺序或授权正确性。Mapper XML、同域子包、事务与并发仍需专项审查与 PostgreSQL 行为验证。现有例外不是推荐方案。
+包级方向不区分同域子包。Mapper XML、事务与并发仍需专项审查与 PostgreSQL 行为验证。
 
 ## 存量基线：941e0e6
 
@@ -189,3 +189,9 @@ EntitlementGovernanceService 保留持有人和审核人的原事务及授权顺
 |1|5 → 5|3.897 → 3.945|4.820 → 4.397|
 |20|24 → 5|14.143 → 3.879|16.113 → 5.334|
 |100|104 → 5|51.587 → 5.133|57.457 → 6.140|
+
+## 当前门禁与入站边界
+
+基线的 204 条独立实现依赖例外已移除。50 条经审查的包级依赖方向并非例外数，其中仍有双向业务契约。门禁不能证明业务无环，也不代表每个大型服务已完成拆分。
+
+入站域拥有签发者及主体映射、资料、准入完整度和抑制状态。浏览器命令保留原登录世代、平台门锁、资料锁和最终权限复核。成员邀请发放权益只接收邀请 ID、签发人 ID 和种类，在邀请原事务核验兑换关系和原始封存，不传递邀请码、摘要或联系方式。延期激活采用相同契约。读取模型和工作台聚合结果均不授予业务权限。

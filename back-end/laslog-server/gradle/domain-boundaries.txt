@@ -1,4 +1,4 @@
-# Cross-domain directions in production bytecode (except configuration, API/time and persistence).
+# Cross-domain directions in production bytecode (except configuration and API/time; cross-domain persistence is forbidden).
 # This is a ceiling, not a reason to add a reverse edge. Review new public contracts explicitly.
 announcement -> authorization
 announcement -> identity
@@ -50,20 +50,3 @@ work -> platform
 work -> poll
 work -> project
 work -> server
-
-# Legacy direct infrastructure dependencies, including mapper nested types. Remove with the caller.
-# platform.entry.infrastructure.EntryMapper
-authorization.PlatformAuthority -> platform.entry.infrastructure.EntryMapper
-gateway.GatewayManagementService -> platform.entry.infrastructure.EntryMapper
-gateway.activity.ActivityBrowserService -> platform.entry.infrastructure.EntryMapper
-gateway.admission.GatewayAdmissionService -> platform.entry.infrastructure.EntryMapper
-gateway.binding.LegacyRouteService -> platform.entry.infrastructure.EntryMapper
-gateway.binding.MinecraftBrowserConfirmation -> platform.entry.infrastructure.EntryMapper
-gateway.binding.OfflineIdentityReleaseService -> platform.entry.infrastructure.EntryMapper
-gateway.binding.PremiumIdentityReleaseService -> platform.entry.infrastructure.EntryMapper
-gateway.human.HumanConnectionService -> platform.entry.infrastructure.EntryMapper
-gateway.human.OwnConnectionEndService -> platform.entry.infrastructure.EntryMapper
-gateway.human.PlatformConnectionService -> platform.entry.infrastructure.EntryMapper
-gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
-identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
-server.MemberInvitationEntitlementOwner -> platform.entry.infrastructure.EntryMapper
