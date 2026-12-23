@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -74,6 +75,7 @@ public final class AnnouncementService {
     private final WorkAccess access;
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper mapper;
+    private final AnnouncementDetails details;
     private final EntryMapper entry;
     private final AnnouncementText text;
     private final ProtectedCursor cursors;
@@ -100,6 +102,7 @@ public final class AnnouncementService {
         this.access = access;
         this.authority = authority;
         this.mapper = mapper;
+        this.details = new AnnouncementDetails(mapper, authority);
         this.entry = entry;
         this.text = text;
         this.cursors = cursors;
@@ -112,7 +115,8 @@ public final class AnnouncementService {
     }
 
     public Detail detail(EntryActor actor, UUID id) {
-        return access.withContentReader(actor, true, c -> view(authority.read(c.caller(), id)));
+        return access.withContentReader(
+                actor, true, c -> details.view(authority.read(c.caller(), id)));
     }
 
     public boolean management(EntryActor actor, UUID id) {
@@ -485,32 +489,25 @@ public final class AnnouncementService {
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    UUID after = page.lastId();
-                    var items = new ArrayList<Detail>();
-                    boolean more = false;
-                    var scanned = mapper.list(kind, scope, after, 1001);
-                    for (var row : scanned) {
-                        after = row.announcementId();
-                        boolean visible =
-                                row.state().equals("DRAFT")
-                                        ? authority.canManage(c.caller(), row)
-                                        : authority.audience(c.caller(), row);
-                        if (!visible) continue;
-                        if (!archived && authority.effectiveState(row).equals("ARCHIVED")) continue;
-                        if (items.size() == limit) {
-                            more = true;
-                            break;
-                        }
-                        items.add(view(row));
-                    }
-                    String next =
-                            more
-                                    ? cursors.next(
-                                            binding, page, "ID", items.getLast().announcementId())
-                                    : scanned.size() == 1001
-                                            ? cursors.next(binding, page, "ID", after)
-                                            : null;
-                    return new Page<>(List.copyOf(items), next);
+                    var scanned = mapper.list(kind, scope, page.lastId(), VisibleWindow.SCAN_LIMIT);
+                    var window =
+                            VisibleWindow.select(
+                                    scanned,
+                                    limit,
+                                    row -> {
+                                        boolean visible =
+                                                row.state().equals("DRAFT")
+                                                        ? authority.canManage(c.caller(), row)
+                                                        : authority.audience(c.caller(), row);
+                                        return visible
+                                                && (archived
+                                                        || !authority
+                                                                .effectiveState(row)
+                                                                .equals("ARCHIVED"));
+                                    },
+                                    AnnouncementMapper.Row::announcementId);
+                    return new Page<>(
+                            details.page(window.rows()), window.next(cursors, binding, page));
                 });
     }
 
@@ -591,38 +588,6 @@ public final class AnnouncementService {
                 repeated);
     }
 
-    private Detail view(AnnouncementMapper.Row row) {
-        String state = authority.effectiveState(row), title = null, body = null;
-        if (!state.equals("WITHDRAWN")) {
-            if (row.currentRevision() != null) {
-                var revision = mapper.revision(row.currentRevision());
-                title = revision.title();
-                body = revision.body();
-            } else {
-                var draft = mapper.draft(row.announcementId());
-                title = draft.title();
-                body = draft.body();
-            }
-        }
-        return new Detail(
-                row.announcementId(),
-                row.scopeKind(),
-                scopeId(row),
-                state,
-                row.priority(),
-                row.requiresAck(),
-                row.visitorAdmission(),
-                row.expiresAt(),
-                state.equals("PUBLISHED") ? row.pinPosition() : null,
-                Long.toString(row.version()),
-                state.equals("WITHDRAWN") ? null : row.currentRevision(),
-                title,
-                body,
-                row.updatedAt(),
-                row.withdrawnAt(),
-                row.withdrawalExplanation());
-    }
-
     void record(
             WorkAccess.Context c,
             AnnouncementMapper.Row row,
@@ -678,7 +643,7 @@ public final class AnnouncementService {
 
     private void match(AnnouncementMapper.Row row, long expected, String supplied) {
         if (supplied == null) throw new ApiException(ApiErrorCode.PRECONDITION_REQUIRED);
-        if (expected != row.version() || !("\"" + hash(view(row)) + "\"").equals(supplied))
+        if (expected != row.version() || !("\"" + hash(details.view(row)) + "\"").equals(supplied))
             throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
     }
 

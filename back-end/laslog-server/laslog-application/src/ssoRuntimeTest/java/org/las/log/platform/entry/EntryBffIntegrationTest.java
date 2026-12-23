@@ -1394,6 +1394,94 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void contentPagesKeepOptionsWithTheirPollAndDoNotExposeDraftOrWithdrawnText() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.polls(poll_id,scope_kind,title,description,state,privacy,selection_mode,max_selections,
+                abstention,result_visibility,outcome_type,visitor_admission,visitor_voting,created_at,updated_at)
+            SELECT gen_random_uuid(),'PLATFORM','poll-'||i,'ballot','DRAFT','NAMED','SINGLE_CHOICE',1,
+                false,'LIVE','DECISION',false,false,now(),now() FROM generate_series(1,3) g(i)
+            """)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.poll_options SELECT poll_id,gen_random_uuid(),title||':'||i,i FROM laslog.polls CROSS JOIN generate_series(1,2) g(i) ORDER BY i DESC")
+                .update();
+        jdbc.sql("UPDATE laslog.polls SET state='OPEN',ever_opened=true,opened_at=now(),version=1")
+                .update();
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.announcements(announcement_id,scope_kind,priority,created_at,updated_at)
+            SELECT gen_random_uuid(),'PLATFORM','NORMAL',now(),now() FROM generate_series(1,3)
+            """)
+                .update();
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.announcement_revisions(revision_id,announcement_id,ordinal,title,body,published_at)
+            SELECT gen_random_uuid(),announcement_id,1,announcement_id::text,'published',now() FROM laslog.announcements
+            """)
+                .update();
+        jdbc.sql(
+                        "UPDATE laslog.announcements a SET state='PUBLISHED',ever_published=true,current_revision=r.revision_id FROM laslog.announcement_revisions r WHERE r.announcement_id=a.announcement_id")
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcement_drafts SELECT announcement_id,'private','unreleased',revision_id,now() FROM laslog.announcement_revisions")
+                .update();
+        var withdrawn =
+                jdbc.sql(
+                                """
+            UPDATE laslog.announcements SET state='WITHDRAWN',withdrawn_at=now(),withdrawal_audit_id=gen_random_uuid(),withdrawal_explanation='removed'
+            WHERE announcement_id=(SELECT announcement_id FROM laslog.announcements ORDER BY announcement_id LIMIT 1)
+            RETURNING announcement_id
+            """)
+                        .query(UUID.class)
+                        .single();
+        var announcements =
+                mvc.perform(
+                                get("/api/v1/announcements")
+                                        .param("scopeKind", "PLATFORM")
+                                        .session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(
+                                jsonPath("$.data.items[0].announcementId")
+                                        .value(withdrawn.toString()))
+                        .andExpect(jsonPath("$.data.items[0].title").doesNotExist())
+                        .andExpect(jsonPath("$.data.items[0].body").doesNotExist())
+                        .andExpect(jsonPath("$.data.items[0].revisionId").doesNotExist())
+                        .andExpect(jsonPath("$.data.items[1].body").value("published"))
+                        .andReturn();
+        assertThat(announcements.getResponse().getContentAsString())
+                .doesNotContain("unreleased", "private");
+        for (var path : List.of("/api/v1/polls", "/api/v1/me/pending-decisions")) {
+            var seen = new java.util.HashSet<String>();
+            String cursor = null;
+            for (int page = 1; page <= 2; page++) {
+                var query = get(path).session(admin.session).param("limit", "2");
+                if (path.equals("/api/v1/polls")) query.param("scopeKind", "PLATFORM");
+                if (cursor != null) query.param("cursor", cursor);
+                var response =
+                        mvc.perform(query).andExpect(status().isOk()).andReturn().getResponse();
+                var data = json.readTree(response.getContentAsString()).get("data");
+                assertThat(data.get("items").size()).isEqualTo(page == 1 ? 2 : 1);
+                for (var item : data.get("items")) {
+                    var title = item.get("poll").get("title").stringValue();
+                    assertThat(seen.add(title)).isTrue();
+                    assertThat(item.get("options").get(0).get("label").stringValue())
+                            .isEqualTo(title + ":1");
+                    assertThat(item.get("options").get(1).get("label").stringValue())
+                            .isEqualTo(title + ":2");
+                }
+                if (page == 1) {
+                    cursor = data.get("nextCursor").stringValue();
+                    assertThat(cursor).isNotBlank();
+                } else assertThat(data.get("nextCursor").isNull()).isTrue();
+            }
+            assertThat(seen).containsExactlyInAnyOrder("poll-1", "poll-2", "poll-3");
+        }
+    }
+
+    @Test
     void ownNotificationRoutesRequireCurrentRecipientAndReadOnlyOnExplicitPost() throws Exception {
         var admin = login();
         fixtureAdmin(admin);

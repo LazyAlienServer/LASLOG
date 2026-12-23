@@ -46,3 +46,17 @@ A bounded recipient page now joins reminders by event and recipient. The existin
 ## Investigation ownership
 
 Platform audit records announcement-history and poll investigations without a dependency from announcements to polls. The respective owners still authorize revision, file and ballot disclosure. Successful evidence and the platform event share one event ID and commit in the disclosure transaction. Failure is recorded independently after rollback. No changes to access rules, tables, retention or HTTP contracts. Revert the dependency manifest together with this slice.
+
+## Content list comparison
+
+Same administrator login, 20 published platform announcements and 20 open decisions, two choices each and no existing ballots. MockMvc GET through the BFF includes session checks, authorization and serialization, not network time. Same environment, warm-up and sampling as the inbox. Counts include all intercepted MyBatis statement preparations. Median and p95 are milliseconds.
+
+| Path | MyBatis before → after | Median before → after | p95 before → after |
+| --- | ---: | ---: | ---: |
+| /api/v1/polls | 37 → 18 | 30.689 → 26.538 | 37.865 → 30.244 |
+| /api/v1/announcements | 37 → 18 | 26.111 → 22.551 | 29.314 → 30.829 |
+| /api/v1/me/pending-decisions | 57 → 38 | 32.824 → 34.379 | 35.828 → 48.359 |
+
+ID scans remain bounded at 1,001 candidates and can return an empty page with a continuation. Only selected rows feed version-bound text and option queries. Missing current revisions never fall back to unpublished drafts; withdrawn announcements disclose no text or revision. Poll options preserve per-poll positions. Missing versions fail closed. Pending decisions still check each current ballot, eligibility, bans and entitlement deadlines. Those queries are not claimed as eliminated. Project and server authorization costs are outside this sample. No data, API or permission changes; revert the slice together.
+
+These observations do not establish a general latency improvement: pending decisions regressed at both quantiles and the announcement p95 increased. Recheck under representative load before drawing capacity conclusions.

@@ -10,6 +10,21 @@
 <select id="lock" resultMap="row">SELECT * FROM laslog.polls WHERE poll_id=#{id} FOR UPDATE</select>
 <update id="update">UPDATE laslog.polls SET state=#{state},archived=#{archived},ever_opened=#{everOpened},version=version+1,deadline=#{deadline},opened_at=#{openedAt},closed_at=#{closedAt},cancelled_at=#{cancelledAt},cancellation_reason=#{cancellationReason},cancelled_by=#{cancelledBy},updated_at=#{updatedAt} WHERE poll_id=#{pollId} AND version=#{version}</update>
 <select id="options" resultMap="option">SELECT option_id,label,position FROM laslog.poll_options WHERE poll_id=#{id} ORDER BY position</select>
+<resultMap id="pageOption" type="org.las.log.poll.PollMapper$PageOption">
+ <constructor>
+  <arg column="poll_id" javaType="java.util.UUID"/>
+  <arg column="option_id" javaType="java.util.UUID"/>
+  <arg column="label" javaType="java.lang.String"/>
+  <arg column="position" javaType="java.lang.Integer"/>
+ </constructor>
+</resultMap>
+<select id="pageOptions" resultMap="pageOption" useCache="false">
+ SELECT p.poll_id,o.option_id,o.label,o.position FROM laslog.polls p
+ LEFT JOIN laslog.poll_options o USING(poll_id)
+ WHERE (p.poll_id,p.version) IN
+ <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.pollId},#{row.version})</foreach>
+ ORDER BY p.poll_id,o.position
+</select>
 <insert id="option">INSERT INTO laslog.poll_options VALUES(#{poll},#{option},#{label},#{position})</insert>
 <select id="current" resultMap="ballot">SELECT * FROM laslog.poll_ballots WHERE poll_id=#{poll} AND principal_id=#{principal} AND state='CURRENT'</select>
 <insert id="ballot">INSERT INTO laslog.poll_ballots VALUES(#{ballotId},#{pollId},#{principalId},#{state},#{abstention},#{acceptedAt},#{endedAt},#{historyUntil},#{associationUntil})</insert>

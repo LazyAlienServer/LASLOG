@@ -40,6 +40,10 @@ public interface PollMapper {
 
     record Option(UUID optionId, String label, int position) {}
 
+    record PageOption(UUID pollId, UUID optionId, String label, Integer position) {}
+
+    List<PageOption> pageOptions(@Param("rows") List<Row> rows);
+
     record Ballot(
             UUID ballotId,
             UUID pollId,

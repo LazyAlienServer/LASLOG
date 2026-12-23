@@ -13,6 +13,23 @@
  <insert id="insert">INSERT INTO laslog.announcements VALUES(#{announcementId},#{scopeKind},#{serverId},#{projectId},#{state},#{everPublished},#{currentRevision},#{priority},#{requiresAck},#{visitorAdmission},#{expiresAt},#{pinPosition},#{version},#{createdAt},#{updatedAt},#{withdrawnAt},#{withdrawalExplanation},#{withdrawalAuditId})</insert>
  <update id="update">UPDATE laslog.announcements SET state=#{state},ever_published=#{everPublished},current_revision=#{currentRevision},priority=#{priority},requires_ack=#{requiresAck},visitor_admission=#{visitorAdmission},expires_at=#{expiresAt},pin_position=#{pinPosition},version=version+1,updated_at=#{updatedAt},withdrawn_at=#{withdrawnAt},withdrawal_explanation=#{withdrawalExplanation},withdrawal_audit_id=#{withdrawalAuditId} WHERE announcement_id=#{announcementId} AND version=#{version}</update>
  <select id="draft" resultMap="text" useCache="false">SELECT * FROM laslog.announcement_drafts WHERE announcement_id=#{id}</select>
+ <resultMap id="pageText" type="org.las.log.announcement.AnnouncementMapper$PageText">
+  <constructor>
+   <arg column="announcement_id" javaType="java.util.UUID"/>
+   <arg column="title" javaType="java.lang.String"/>
+   <arg column="body" javaType="java.lang.String"/>
+  </constructor>
+ </resultMap>
+ <select id="pageTexts" resultMap="pageText" useCache="false">
+  SELECT a.announcement_id,
+         CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END AS title,
+         CASE WHEN a.current_revision IS NULL THEN d.body ELSE r.body END AS body
+  FROM laslog.announcements a
+  LEFT JOIN laslog.announcement_revisions r ON r.announcement_id=a.announcement_id AND r.revision_id=a.current_revision
+  LEFT JOIN laslog.announcement_drafts d ON d.announcement_id=a.announcement_id AND a.current_revision IS NULL
+  WHERE a.state &lt;&gt; 'WITHDRAWN' AND (a.announcement_id,a.version) IN
+  <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.announcementId},#{row.version})</foreach>
+ </select>
  <insert id="draftPut">INSERT INTO laslog.announcement_drafts VALUES(#{announcementId},#{title},#{body},#{baseRevision},#{updatedAt}) ON CONFLICT(announcement_id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,updated_at=EXCLUDED.updated_at WHERE laslog.announcement_drafts.base_revision IS NOT DISTINCT FROM EXCLUDED.base_revision</insert>
  <delete id="draftDelete">DELETE FROM laslog.announcement_drafts WHERE announcement_id=#{id}</delete>
  <select id="revision" resultMap="revision" useCache="false">SELECT * FROM laslog.announcement_revisions WHERE revision_id=#{id}</select>

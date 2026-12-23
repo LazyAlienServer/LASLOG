@@ -7,6 +7,7 @@ import java.time.*;
 import java.util.*;
 import org.las.log.announcement.AnnouncementText;
 import org.las.log.api.*;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
@@ -51,6 +52,7 @@ public final class PollService {
     private final WorkAccess access;
     private final PollAuthority authority;
     private final PollMapper polls;
+    private final PollPageQuery pages;
     private final PollResults results;
     private final EntryMapper entry;
     private final TimeAuthority time;
@@ -75,6 +77,7 @@ public final class PollService {
         this.access = access;
         this.authority = authority;
         this.polls = polls;
+        this.pages = new PollPageQuery(polls, authority, cursorCodec);
         this.results = results;
         this.entry = entry;
         this.time = time;
@@ -741,31 +744,17 @@ public final class PollService {
                             cursor == null
                                     ? cursorCodec.first(binding)
                                     : cursorCodec.read(binding, cursor);
-                    UUID after = page.lastId();
-                    var items = new ArrayList<Detail>();
-                    var scanned = polls.list(kind, scope, archived, after, 1001);
-                    boolean more = false;
-                    for (var row : scanned) {
-                        after = row.pollId();
-                        boolean visible =
-                                row.state().equals("DRAFT")
-                                        ? authority.canManage(c.caller(), row)
-                                        : authority.audience(c.caller(), row);
-                        if (!visible) continue;
-                        if (items.size() == limit) {
-                            more = true;
-                            break;
-                        }
-                        items.add(view(row));
-                    }
-                    String next =
-                            more
-                                    ? cursorCodec.next(
-                                            binding, page, "ID", items.getLast().poll().pollId())
-                                    : scanned.size() == 1001
-                                            ? cursorCodec.next(binding, page, "ID", after)
-                                            : null;
-                    return new Page<>(List.copyOf(items), next);
+                    var scanned =
+                            polls.list(
+                                    kind, scope, archived, page.lastId(), VisibleWindow.SCAN_LIMIT);
+                    return pages.page(
+                            binding,
+                            page,
+                            scanned,
+                            row ->
+                                    row.state().equals("DRAFT")
+                                            ? authority.canManage(c.caller(), row)
+                                            : authority.audience(c.caller(), row));
                 });
     }
 
@@ -1019,36 +1008,27 @@ public final class PollService {
                             cursor == null
                                     ? cursorCodec.first(binding)
                                     : cursorCodec.read(binding, cursor);
-                    var rows = polls.pendingDecisions(now(), page.lastId(), 1001);
-                    var items = new ArrayList<Detail>();
-                    UUID after = page.lastId();
-                    boolean more = false;
-                    for (var row : rows) {
-                        after = row.pollId();
-                        if (!authority.audience(c.caller(), row)
-                                || polls.current(row.pollId(), c.caller().id()) != null) continue;
-                        try {
-                            authority.vote(c.caller(), row);
-                        } catch (ApiException denied) {
-                            if (denied.code() == ApiErrorCode.ACCESS_DENIED
-                                    || denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
-                                    || denied.code() == ApiErrorCode.SERVER_BANNED) continue;
-                            throw denied;
-                        }
-                        if (items.size() == limit) {
-                            more = true;
-                            break;
-                        }
-                        items.add(view(row));
-                    }
-                    return new Page<>(
-                            List.copyOf(items),
-                            more
-                                    ? cursorCodec.next(
-                                            binding, page, "ID", items.getLast().poll().pollId())
-                                    : rows.size() == 1001
-                                            ? cursorCodec.next(binding, page, "ID", after)
-                                            : null);
+                    var rows =
+                            polls.pendingDecisions(now(), page.lastId(), VisibleWindow.SCAN_LIMIT);
+                    return pages.page(
+                            binding,
+                            page,
+                            rows,
+                            row -> {
+                                if (!authority.audience(c.caller(), row)
+                                        || polls.current(row.pollId(), c.caller().id()) != null)
+                                    return false;
+                                try {
+                                    authority.vote(c.caller(), row);
+                                    return true;
+                                } catch (ApiException denied) {
+                                    if (denied.code() == ApiErrorCode.ACCESS_DENIED
+                                            || denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
+                                            || denied.code() == ApiErrorCode.SERVER_BANNED)
+                                        return false;
+                                    throw denied;
+                                }
+                            });
                 });
     }
 }
