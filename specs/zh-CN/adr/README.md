@@ -14,6 +14,8 @@
 
 ## 浏览器登录与工程结构
 
+- [0040 业务依赖方向与增量收紧](0040-guard-application-boundaries.md)
+
 - [0002 协调不兼容组件升级](0002-coordinate-incompatible-component-upgrades.md) · [0022 独立的分模块后端](0022-build-laslog-v1-as-an-independent-modular-backend.md)
 - [0023 近期密码验证，不要求 MFA](0023-use-password-reauthentication-without-mfa-in-v1.md) · [0024 重启后重新登录](0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md)
 - [0025 使用原生 MyBatis](0025-use-plain-mybatis-for-domain-persistence.md) · [0026 Nuxt 静态站点与 Spring BFF](0026-use-nuxt-static-spa-with-spring-bff.md)

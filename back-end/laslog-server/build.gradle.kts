@@ -1,4 +1,5 @@
 import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.DigestInputStream
@@ -175,6 +176,65 @@ tasks.register("verifyApplicationDistribution") {
 // Keep :test --tests and the original XML location. The root owns no source files.
 fun testLayer(module: String, suite: String): SourceSet =
     evaluationDependsOn(module).extensions.getByType<SourceSetContainer>().getByName(suite)
+// jdeps follows compiled signatures and call sites, including fully qualified and nested mapper types.
+val domainClasses = files(
+    testLayer(":laslog-core", "main").output.classesDirs,
+    testLayer(":laslog-application", "main").output.classesDirs,
+    testLayer(":laslog-application", "adapters").output.classesDirs,
+    testLayer(":laslog-application", "browser").output.classesDirs,
+    testLayer(":laslog-host-tool", "main").output.classesDirs
+)
+val domainJdk = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
+    group = "verification"
+    description = "Reject new domain edges, cross-owner persistence access and transactions in controllers"
+    val baseline = layout.projectDirectory.file("gradle/domain-boundaries.txt").asFile
+    inputs.files(domainClasses).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(baseline)
+    val output = ByteArrayOutputStream()
+    standardOutput = output
+    doFirst {
+        val executable = if (File.separatorChar == '\\') "jdeps.exe" else "jdeps"
+        commandLine(domainJdk.get().metadata.installationPath.file("bin/$executable").asFile,
+            "-verbose:class", "-filter:none", *domainClasses.files.toTypedArray())
+    }
+    doLast {
+        val prefix = "org.las.log."
+        val line = Regex("""^\s*org\.las\.log\.(\S+)\s+->\s+(\S+)""")
+        val dependencies = output.toString(Charsets.UTF_8).lineSequence().mapNotNull { row ->
+            val (source, target) = line.find(row)?.destructured ?: return@mapNotNull null
+            source.substringBefore('$') to target.substringBefore('$')
+        }.toSet()
+        val wiring = dependencies.filter { it.second == "org.springframework.context.annotation.Configuration" }
+            .map { it.first }.toSet()
+        val actual = sortedSetOf<String>()
+        val forbidden = listOf("org.springframework.transaction.", "java.sql.", "javax.sql.",
+            "org.apache.ibatis.", "org.mybatis.", "org.springframework.jdbc.")
+        for ((source, qualified) in dependencies) {
+            val controller = source.endsWith("Controller")
+            check(!controller || forbidden.none { qualified.startsWith(it) }) {
+                "Controller must use an application operation: $source -> $qualified"
+            }
+            if (!qualified.startsWith(prefix) || (!controller && source in wiring)) continue
+            val target = qualified.removePrefix(prefix)
+            val from = source.substringBefore('.')
+            val to = target.substringBefore('.')
+            if (target.endsWith("Mapper") || ".infrastructure." in target) {
+                if (controller || from != to) actual += "$source -> $target"
+            } else if (from != to && to != "api" && to != "time") {
+                actual += "$from -> $to"
+            }
+        }
+        val expected = baseline.readLines().filterNot { it.isBlank() || it.startsWith("#") }.toSet()
+        check(actual.isNotEmpty() && actual == expected) {
+            "Domain boundaries changed. Use an owner contract; remove paid-off exceptions.\n" +
+                "Added: \n" + (actual - expected).joinToString("\n") +
+                "\nObsolete: \n" + (expected - actual).sorted().joinToString("\n")
+        }
+        logger.lifecycle("Verified ${actual.size} domain directions and legacy exceptions")
+    }
+}
+
 val coreUnit = testLayer(":laslog-core", "unitTest")
 val integration = testLayer(":integration-tests", "test")
 tasks.register<Test>("test") {
@@ -186,7 +246,7 @@ tasks.register<Test>("test") {
 
 tasks.named("assemble") { dependsOn(":laslog-application:bootJar", ":laslog-host-tool:hostToolJar") }
 tasks.named("check") {
-    dependsOn(verifyModuleBoundaries, ":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
+    dependsOn(verifyModuleBoundaries, verifyDomainBoundaries, ":test", ":laslog-application:verifySsoSessionAdapters", ":laslog-application:verifySsoBffRuntime",
         ":laslog-host-tool:verifyHostTool", "verifyApplicationDistribution", ":integration-tests:verifyApplicationStartup")
 }
 

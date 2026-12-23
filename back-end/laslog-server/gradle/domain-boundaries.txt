@@ -1,0 +1,286 @@
+# Cross-domain directions in production bytecode (except configuration, API/time and persistence).
+# This is a ceiling, not a reason to add a reverse edge. Review new public contracts explicitly.
+announcement -> authorization
+announcement -> identity
+announcement -> platform
+announcement -> poll
+announcement -> project
+announcement -> server
+announcement -> work
+api -> identity
+api -> work
+authorization -> identity
+authorization -> platform
+gateway -> authorization
+gateway -> identity
+gateway -> platform
+gateway -> server
+identity -> authorization
+identity -> platform
+platform -> authorization
+platform -> gateway
+platform -> identity
+platform -> poll
+platform -> server
+platform -> work
+poll -> announcement
+poll -> authorization
+poll -> identity
+poll -> platform
+poll -> project
+poll -> server
+poll -> work
+project -> authorization
+project -> identity
+project -> platform
+project -> server
+server -> authorization
+server -> gateway
+server -> identity
+server -> platform
+work -> announcement
+work -> authorization
+work -> identity
+work -> platform
+work -> poll
+work -> project
+work -> server
+
+# Legacy direct infrastructure dependencies, including mapper nested types. Remove with the caller.
+# announcement.AnnouncementMapper
+announcement.AnnouncementController -> announcement.AnnouncementMapper
+
+# authorization.infrastructure.AuthorizationFactsMapper
+announcement.AnnouncementAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+announcement.AnnouncementFileService -> authorization.infrastructure.AuthorizationFactsMapper
+announcement.AnnouncementInvestigationService -> authorization.infrastructure.AuthorizationFactsMapper
+announcement.AnnouncementMapper -> authorization.infrastructure.AuthorizationFactsMapper
+announcement.AnnouncementService -> authorization.infrastructure.AuthorizationFactsMapper
+gateway.activity.ActivityBrowserService -> authorization.infrastructure.AuthorizationFactsMapper
+gateway.human.HumanConnectionService -> authorization.infrastructure.AuthorizationFactsMapper
+gateway.human.ScopedEndService -> authorization.infrastructure.AuthorizationFactsMapper
+gateway.source.NetworkSourceService -> authorization.infrastructure.AuthorizationFactsMapper
+poll.PollAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+poll.PollFileService -> authorization.infrastructure.AuthorizationFactsMapper
+poll.PollInvestigationService -> authorization.infrastructure.AuthorizationFactsMapper
+poll.PollService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectAuditService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectDeletionService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectMemberInterventionService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectMembershipService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectOwnerService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectProfileService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectQueryService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectRoleInterventionService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectRoleService -> authorization.infrastructure.AuthorizationFactsMapper
+project.ProjectVisibilityService -> authorization.infrastructure.AuthorizationFactsMapper
+server.BanLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
+server.BanService -> authorization.infrastructure.AuthorizationFactsMapper
+server.EntitlementGovernanceService -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerAssignmentLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerDeletionService -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerLifecycleService -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerManagementService -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerParticipantAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerParticipationPolicy -> authorization.infrastructure.AuthorizationFactsMapper
+server.ServerRulesAcceptanceService -> authorization.infrastructure.AuthorizationFactsMapper
+server.WhitelistAccess -> authorization.infrastructure.AuthorizationFactsMapper
+server.WhitelistApplicationAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+server.WhitelistApplicationLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
+server.WhitelistApplicationService -> authorization.infrastructure.AuthorizationFactsMapper
+server.WhitelistEntitlementLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
+server.WhitelistReviewService -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkAccess -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkAttributionService -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkAuditService -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkAuthority -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkCommands -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkDeletionService -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkFileService -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkImages -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkService -> authorization.infrastructure.AuthorizationFactsMapper
+work.WorkVisitorResourceOwner -> authorization.infrastructure.AuthorizationFactsMapper
+
+# gateway.execution.infrastructure.GameExecutionStatusMapper
+platform.governance.PlatformAdministratorService -> gateway.execution.infrastructure.GameExecutionStatusMapper
+platform.governance.infrastructure.GovernanceMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
+platform.visitor.VisitorAssignmentService -> gateway.execution.infrastructure.GameExecutionStatusMapper
+platform.visitor.infrastructure.VisitorMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
+server.BanService -> gateway.execution.infrastructure.GameExecutionStatusMapper
+server.ServerLifecycleService -> gateway.execution.infrastructure.GameExecutionStatusMapper
+server.infrastructure.BanMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
+server.infrastructure.ServerLifecycleMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper
+
+# identity.session.infrastructure.persistence.SessionCustodyMapper
+authorization.AuthorizationExplanationService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.GatewayManagementService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.activity.ActivityBrowserService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.binding.LegacyRouteService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.binding.MinecraftBrowserConfirmation -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.binding.OfflineIdentityReleaseService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.binding.PremiumIdentityReleaseService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.human.HumanConnectionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.human.OwnConnectionEndService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.human.PlatformConnectionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.human.ScopedEndService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+gateway.source.NetworkSourceService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+identity.bff.SsoReconciliationStatusController -> identity.session.infrastructure.persistence.SessionCustodyMapper
+platform.entry.BrowserLoginAuthority -> identity.session.infrastructure.persistence.SessionCustodyMapper
+platform.entry.DeferredInvitationActivation -> identity.session.infrastructure.persistence.SessionCustodyMapper
+platform.governance.PlatformAdministratorService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+platform.recovery.PlatformRecoveryService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+platform.retention.AuditExportService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+platform.visitor.VisitorAssignmentService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectAuditService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectDeletionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectMemberInterventionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectMembershipService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectOwnerService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectProfileService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectQueryService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectRoleInterventionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectRoleService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+project.ProjectVisibilityService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+server.BanService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+server.ServerDeletionService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+server.ServerLifecycleService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+server.ServerManagementService -> identity.session.infrastructure.persistence.SessionCustodyMapper
+server.WhitelistAccess -> identity.session.infrastructure.persistence.SessionCustodyMapper
+work.WorkAccess -> identity.session.infrastructure.persistence.SessionCustodyMapper
+
+# platform.entry.infrastructure.EntryMapper
+announcement.AnnouncementMaintenance -> platform.entry.infrastructure.EntryMapper
+announcement.AnnouncementService -> platform.entry.infrastructure.EntryMapper
+authorization.AuthorizationExplanationService -> platform.entry.infrastructure.EntryMapper
+authorization.PlatformAuthority -> platform.entry.infrastructure.EntryMapper
+gateway.GatewayManagementService -> platform.entry.infrastructure.EntryMapper
+gateway.GatewayServiceIdentity -> platform.entry.infrastructure.EntryMapper
+gateway.activity.ActivityBrowserService -> platform.entry.infrastructure.EntryMapper
+gateway.activity.ActivityMaintenance -> platform.entry.infrastructure.EntryMapper
+gateway.admission.GatewayAdmissionService -> platform.entry.infrastructure.EntryMapper
+gateway.binding.LegacyRouteService -> platform.entry.infrastructure.EntryMapper
+gateway.binding.MinecraftBrowserConfirmation -> platform.entry.infrastructure.EntryMapper
+gateway.binding.OfflineIdentityReleaseService -> platform.entry.infrastructure.EntryMapper
+gateway.binding.PremiumIdentityReleaseService -> platform.entry.infrastructure.EntryMapper
+gateway.binding.infrastructure.MinecraftBindingMapper -> platform.entry.infrastructure.EntryMapper
+gateway.human.HumanConnectionService -> platform.entry.infrastructure.EntryMapper
+gateway.human.OwnConnectionEndService -> platform.entry.infrastructure.EntryMapper
+gateway.human.PlatformConnectionService -> platform.entry.infrastructure.EntryMapper
+gateway.human.ScopedEndService -> platform.entry.infrastructure.EntryMapper
+gateway.login.GatewayLoginService -> platform.entry.infrastructure.EntryMapper
+gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
+identity.bff.SsoReconciliationStatusController -> platform.entry.infrastructure.EntryMapper
+identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
+poll.ContentInvestigationAudit -> platform.entry.infrastructure.EntryMapper
+poll.PollMaintenance -> platform.entry.infrastructure.EntryMapper
+poll.PollService -> platform.entry.infrastructure.EntryMapper
+project.ProjectAuditService -> platform.entry.infrastructure.EntryMapper
+project.ProjectDeletionExecutor -> platform.entry.infrastructure.EntryMapper
+project.ProjectDeletionService -> platform.entry.infrastructure.EntryMapper
+project.ProjectMemberInterventionService -> platform.entry.infrastructure.EntryMapper
+project.ProjectMembershipService -> platform.entry.infrastructure.EntryMapper
+project.ProjectOwnerService -> platform.entry.infrastructure.EntryMapper
+project.ProjectProfileService -> platform.entry.infrastructure.EntryMapper
+project.ProjectQueryService -> platform.entry.infrastructure.EntryMapper
+project.ProjectRoleInterventionService -> platform.entry.infrastructure.EntryMapper
+project.ProjectRoleService -> platform.entry.infrastructure.EntryMapper
+project.ProjectVisibilityService -> platform.entry.infrastructure.EntryMapper
+server.BanLifecycle -> platform.entry.infrastructure.EntryMapper
+server.BanService -> platform.entry.infrastructure.EntryMapper
+server.EntitlementGovernanceService -> platform.entry.infrastructure.EntryMapper
+server.MemberInvitationEntitlementOwner -> platform.entry.infrastructure.EntryMapper
+server.ServerAssignmentLifecycle -> platform.entry.infrastructure.EntryMapper
+server.ServerDeletionExecutor -> platform.entry.infrastructure.EntryMapper
+server.ServerDeletionService -> platform.entry.infrastructure.EntryMapper
+server.ServerLifecycleService -> platform.entry.infrastructure.EntryMapper
+server.ServerManagementService -> platform.entry.infrastructure.EntryMapper
+server.ServerRulesAcceptanceService -> platform.entry.infrastructure.EntryMapper
+server.WhitelistAccess -> platform.entry.infrastructure.EntryMapper
+server.WhitelistApplicationLifecycle -> platform.entry.infrastructure.EntryMapper
+server.WhitelistApplicationService -> platform.entry.infrastructure.EntryMapper
+server.WhitelistEntitlementLifecycle -> platform.entry.infrastructure.EntryMapper
+server.WhitelistMutationAudit -> platform.entry.infrastructure.EntryMapper
+server.WhitelistReminderService -> platform.entry.infrastructure.EntryMapper
+server.WhitelistReviewService -> platform.entry.infrastructure.EntryMapper
+work.WorkAccess -> platform.entry.infrastructure.EntryMapper
+work.WorkCommands -> platform.entry.infrastructure.EntryMapper
+work.WorkDeletionExecutor -> platform.entry.infrastructure.EntryMapper
+
+# platform.governance.infrastructure.GovernanceMapper
+project.ProjectDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
+server.BanLifecycle -> platform.governance.infrastructure.GovernanceMapper
+server.ServerAssignmentLifecycle -> platform.governance.infrastructure.GovernanceMapper
+server.ServerDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
+server.WhitelistApplicationLifecycle -> platform.governance.infrastructure.GovernanceMapper
+server.WhitelistEntitlementLifecycle -> platform.governance.infrastructure.GovernanceMapper
+server.WhitelistReminderService -> platform.governance.infrastructure.GovernanceMapper
+work.PersonalWorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
+work.WorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
+
+# platform.notification.infrastructure.NotificationMapper
+server.WhitelistReminderService -> platform.notification.infrastructure.NotificationMapper
+
+# platform.profile.infrastructure.ProfileMapper
+platform.profile.ScopedAvatarController -> platform.profile.infrastructure.ProfileMapper
+
+# platform.recovery.infrastructure.RecoveryMapper
+platform.recovery.RecoveryController -> platform.recovery.infrastructure.RecoveryMapper
+
+# platform.retention.infrastructure.BusinessTextReader
+server.BanService -> platform.retention.infrastructure.BusinessTextReader
+server.EntitlementGovernanceService -> platform.retention.infrastructure.BusinessTextReader
+server.ServerDeletionService -> platform.retention.infrastructure.BusinessTextReader
+server.ServerLifecycleService -> platform.retention.infrastructure.BusinessTextReader
+server.WhitelistApplicationService -> platform.retention.infrastructure.BusinessTextReader
+server.WhitelistReviewService -> platform.retention.infrastructure.BusinessTextReader
+server.infrastructure.BanMapper -> platform.retention.infrastructure.BusinessTextReader
+server.infrastructure.EntitlementGovernanceMapper -> platform.retention.infrastructure.BusinessTextReader
+server.infrastructure.ServerDeletionMapper -> platform.retention.infrastructure.BusinessTextReader
+server.infrastructure.ServerLifecycleMapper -> platform.retention.infrastructure.BusinessTextReader
+server.infrastructure.WhitelistApplicationMapper -> platform.retention.infrastructure.BusinessTextReader
+
+# project.ProjectMapper
+announcement.AnnouncementAuthority -> project.ProjectMapper
+announcement.AnnouncementVisitorResourceOwner -> project.ProjectMapper
+poll.PollAuthority -> project.ProjectMapper
+poll.PollVisitorResourceOwner -> project.ProjectMapper
+work.WorkAuthority -> project.ProjectMapper
+work.WorkVisitorResourceOwner -> project.ProjectMapper
+
+# project.ProjectMembershipMapper
+announcement.AnnouncementAuthority -> project.ProjectMembershipMapper
+announcement.AnnouncementService -> project.ProjectMembershipMapper
+announcement.AnnouncementVisitorResourceOwner -> project.ProjectMembershipMapper
+poll.PollAuthority -> project.ProjectMembershipMapper
+poll.PollService -> project.ProjectMembershipMapper
+poll.PollVisitorResourceOwner -> project.ProjectMembershipMapper
+work.WorkAuthority -> project.ProjectMembershipMapper
+work.WorkVisitorResourceOwner -> project.ProjectMembershipMapper
+
+# project.ProjectWorkCapabilityMapper
+work.WorkAuthority -> project.ProjectWorkCapabilityMapper
+
+# server.infrastructure.BanMapper
+gateway.admission.GatewayAdmissionService -> server.infrastructure.BanMapper
+
+# server.infrastructure.ServerMapper
+announcement.AnnouncementAuthority -> server.infrastructure.ServerMapper
+announcement.AnnouncementVisitorResourceOwner -> server.infrastructure.ServerMapper
+gateway.GatewayEndpointManagement -> server.infrastructure.ServerMapper
+gateway.GatewayManagementService -> server.infrastructure.ServerMapper
+gateway.GatewayServiceIdentity -> server.infrastructure.ServerMapper
+gateway.activity.ActivityBrowserService -> server.infrastructure.ServerMapper
+gateway.admission.GatewayAdmissionService -> server.infrastructure.ServerMapper
+gateway.human.ScopedEndService -> server.infrastructure.ServerMapper
+poll.PollAuthority -> server.infrastructure.ServerMapper
+poll.PollVisitorResourceOwner -> server.infrastructure.ServerMapper
+server.ServerController -> server.infrastructure.ServerMapper
+
+# server.infrastructure.WhitelistSupportMapper
+gateway.admission.GatewayAdmissionService -> server.infrastructure.WhitelistSupportMapper
+poll.PollAuthority -> server.infrastructure.WhitelistSupportMapper
+
+# work.ContentFileMapper
+announcement.AnnouncementFileService -> work.ContentFileMapper

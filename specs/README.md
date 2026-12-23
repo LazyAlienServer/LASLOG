@@ -9,5 +9,6 @@
 | 登录能保持多久，何时会失效？ | [独立会话](zh-CN/web-security/independent-browser-session-contract.md) · [English](browser-session.md) |
 | 等候、转服和断线如何计时？ | [Minecraft 活动统计](zh-CN/minecraft-gateway/activity-contract.md) · [English](activity-contract.md) |
 | 哪个组件负责，为什么这样做？ | [系统架构](zh-CN/engineering/v1-technical-implementation.md) · [架构决策](zh-CN/adr/README.md) |
+| 后端如何分工和验收？ | [领域边界与验收](zh-CN/engineering/backend-boundaries.md) · [English](backend-boundaries.md) |
 
 [历史实现和验收记录](zh-CN/implementation/README.md)保留当时的范围和限制，不作为当前环境的配置指南。
