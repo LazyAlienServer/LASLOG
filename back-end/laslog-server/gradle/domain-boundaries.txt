@@ -68,17 +68,6 @@ gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
 identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
 server.MemberInvitationEntitlementOwner -> platform.entry.infrastructure.EntryMapper
 
-# platform.governance.infrastructure.GovernanceMapper
-project.ProjectDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
-server.BanLifecycle -> platform.governance.infrastructure.GovernanceMapper
-server.ServerAssignmentLifecycle -> platform.governance.infrastructure.GovernanceMapper
-server.ServerDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
-server.WhitelistApplicationLifecycle -> platform.governance.infrastructure.GovernanceMapper
-server.WhitelistEntitlementLifecycle -> platform.governance.infrastructure.GovernanceMapper
-server.WhitelistReminderService -> platform.governance.infrastructure.GovernanceMapper
-work.PersonalWorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
-work.WorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
-
 # project.ProjectMapper
 announcement.AnnouncementAuthority -> project.ProjectMapper
 announcement.AnnouncementVisitorResourceOwner -> project.ProjectMapper

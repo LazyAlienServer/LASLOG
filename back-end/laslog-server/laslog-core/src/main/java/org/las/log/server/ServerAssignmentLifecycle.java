@@ -6,7 +6,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AssignmentChanges;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class ServerAssignmentLifecycle {
     private final ServerMapper mapper;
     private final PlatformJournal journal;
-    private final GovernanceMapper governance;
+    private final AssignmentChanges governance;
     private final AuthorizationSubjects facts;
     private final Clock clock;
     private final TransactionTemplate tx;
@@ -25,7 +25,7 @@ public final class ServerAssignmentLifecycle {
     public ServerAssignmentLifecycle(
             ServerMapper mapper,
             PlatformJournal journal,
-            GovernanceMapper governance,
+            AssignmentChanges governance,
             AuthorizationSubjects facts,
             Clock clock,
             PlatformTransactionManager transactions) {
@@ -83,7 +83,7 @@ public final class ServerAssignmentLifecycle {
                                     change.until())));
         var recipients = new TreeSet<UUID>();
         recipients.add(assignment.principalId());
-        governance.administrators().forEach(admin -> recipients.add(admin.id()));
+        recipients.addAll(governance.administratorRecipientIds());
         for (var role : mapper.assignments(assignment.serverId()))
             if (role.state().equals("ACTIVE")
                     && (role.expiresAt() == null || now().isBefore(role.expiresAt())))

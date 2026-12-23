@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.platform.governance.infrastructure.GovernanceMapper">
-    <resultMap id="gate" type="org.las.log.platform.governance.infrastructure.GovernanceMapper$Gate"><constructor>
+    <resultMap id="gate" type="org.las.log.platform.governance.AuthorityRevision$Gate"><constructor>
         <arg column="initialized" javaType="_boolean"/><arg column="revision" javaType="_long"/>
     </constructor></resultMap>
     <resultMap id="profile" type="org.las.log.platform.governance.infrastructure.GovernanceMapper$Profile"><constructor>
@@ -12,9 +12,17 @@
     </constructor></resultMap>
     <sql id="profileFields">p.principal_id,i.issuer,i.subject,i.terminal,p.member,p.suspended,p.revision,COALESCE(a.active,false) AS administrator</sql>
     <select id="lockGate" resultMap="gate" useCache="false" flushCache="true">SELECT initialized,revision FROM laslog.platform_authority_gate WHERE singleton FOR UPDATE</select>
+    <sql id="administratorRows">
+        FROM laslog.platform_administrators a
+        JOIN laslog.platform_profiles p USING(principal_id)
+        JOIN laslog.platform_principals i USING(principal_id)
+        ORDER BY p.principal_id
+    </sql>
     <select id="administrators" resultMap="profile" useCache="false">
-        SELECT <include refid="profileFields"/> FROM laslog.platform_administrators a
-        JOIN laslog.platform_profiles p USING(principal_id) JOIN laslog.platform_principals i USING(principal_id) ORDER BY p.principal_id
+        SELECT <include refid="profileFields"/> <include refid="administratorRows"/>
+    </select>
+    <select id="administratorRecipientIds" resultType="java.util.UUID" useCache="false">
+        SELECT p.principal_id <include refid="administratorRows"/>
     </select>
     <select id="profile" resultMap="profile" useCache="false">
         SELECT <include refid="profileFields"/> FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id)

@@ -72,7 +72,7 @@ public class ServerDeletionRuntimeConfiguration {
     @Bean
     ServerDeletionExecutor serverDeletionExecutor(
             ServerDeletionMapper mapper,
-            org.las.log.platform.governance.infrastructure.GovernanceMapper governance,
+            org.las.log.platform.governance.AuthorityRevision governance,
             org.las.log.platform.notification.NotificationPublisher entry,
             LedgerConnection ledger,
             org.las.log.identity.access.SsoAccessProperties query,

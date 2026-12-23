@@ -259,7 +259,7 @@ public final class PlatformAdministratorService {
                         var recipients = new java.util.TreeSet<UUID>();
                         recipients.add(target);
                         snapshot.administrators().forEach(row -> recipients.add(row.id()));
-                        mapper.administrators().forEach(row -> recipients.add(row.id()));
+                        recipients.addAll(mapper.administratorRecipientIds());
                         for (var recipient : recipients)
                             require(
                                     entry.publish(

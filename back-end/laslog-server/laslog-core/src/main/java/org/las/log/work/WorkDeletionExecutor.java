@@ -4,7 +4,7 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.BusinessIds;
 import org.las.log.platform.deletion.*;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.NotificationPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
@@ -16,7 +16,7 @@ import org.springframework.transaction.support.*;
 public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     private final WorkDeletionMapper mapper;
     private final WorkMapper works;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final NotificationPublisher publisher;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
@@ -27,7 +27,7 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     public WorkDeletionExecutor(
             WorkDeletionMapper mapper,
             WorkMapper works,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             NotificationPublisher publisher,
             SuppressionLedger ledger,
             UUID ledgerId,

@@ -6,14 +6,14 @@ import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.server.infrastructure.*;
 
 public final class WhitelistApplicationLifecycle {
     private final WhitelistApplicationMapper mapper;
     private final ServerMapper servers;
     private final PlatformJournal journal;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final AuthorizationSubjects facts;
     private final Clock clock;
 
@@ -21,7 +21,7 @@ public final class WhitelistApplicationLifecycle {
             WhitelistApplicationMapper mapper,
             ServerMapper servers,
             PlatformJournal journal,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             AuthorizationSubjects facts,
             Clock clock) {
         this.mapper = mapper;

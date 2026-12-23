@@ -5,7 +5,7 @@ import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.deletion.SuppressionLedger;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.server.ServerDeletionRuntimeConfiguration.LedgerConnection;
 import org.las.log.time.TimeAuthority;
@@ -48,7 +48,7 @@ public class ProjectDeletionRuntimeConfiguration {
     ProjectDeletionExecutor projectDeletionExecutor(
             ProjectDeletionMapper deletions,
             ProjectMembershipMapper members,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             NotificationPublisher entry,
             SuppressionLedger ledger,
             LedgerConnection connection,

@@ -164,3 +164,7 @@ The one-record sample has higher median and p95 latency at the same statement co
 ## Physical execution observations
 
 Only the gateway execution query reads the command ledger. Select the exact scope (ban, server, gateway, principal, or principal on one server) after the owner's authorization checks. A server-scoped subject observation includes that person's global commands, not another person's or another server's targeted commands. Unknown pending ownership still prevents a definite subject result. A restriction that already committed may report pending; missing attribution must not undo it. Cumulative counts neither grant entry nor prove a specific operation physically succeeded.
+
+## Authority revisions and assignment notifications
+
+Lifecycle and purge operations that serialize a versioned authority change require the initialized flag and revision under FOR UPDATE, not an unversioned read. Advancing that revision still requires an initialized gate, and the owning service keeps its original affected-row checks. Administrator assignment notifications read only the IDs from the same set of administrator records, including historical ones. This is an event audience, never authority to manage or inspect a resource. Pre-change snapshots, final profile comparisons and recovery decisions still read the full facts.

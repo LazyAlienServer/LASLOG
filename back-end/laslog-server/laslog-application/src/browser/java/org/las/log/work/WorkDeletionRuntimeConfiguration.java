@@ -5,7 +5,7 @@ import org.las.log.identity.access.SsoAccessProperties;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.platform.deletion.SuppressionLedger;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.server.ServerDeletionRuntimeConfiguration.LedgerConnection;
@@ -40,7 +40,7 @@ public class WorkDeletionRuntimeConfiguration {
     WorkDeletionExecutor workDeletionExecutor(
             WorkDeletionMapper mapper,
             WorkMapper works,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             NotificationPublisher entry,
             SuppressionLedger ledger,
             LedgerConnection connection,
@@ -62,7 +62,7 @@ public class WorkDeletionRuntimeConfiguration {
     @Bean
     PersonalWorkDeletionExecutor personalWorkDeletionExecutor(
             WorkDeletionMapper mapper,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             SuppressionLedger ledger,
             LedgerConnection connection,
             TimeAuthority time,

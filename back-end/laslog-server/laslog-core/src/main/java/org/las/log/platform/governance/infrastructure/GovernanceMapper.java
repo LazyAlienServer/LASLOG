@@ -5,11 +5,10 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.las.log.platform.governance.AssignmentChanges;
 
 @Mapper
-public interface GovernanceMapper {
-    record Gate(boolean initialized, long revision) {}
-
+public interface GovernanceMapper extends AssignmentChanges {
     record Profile(
             UUID id,
             String issuer,
@@ -48,8 +47,6 @@ public interface GovernanceMapper {
             Instant time,
             Instant retainUntil) {}
 
-    Gate lockGate();
-
     List<Profile> administrators();
 
     Profile profile(@Param("id") UUID id);
@@ -59,8 +56,6 @@ public interface GovernanceMapper {
     int revoke(@Param("id") UUID id);
 
     int advanceProfile(@Param("id") UUID id);
-
-    int advanceGate();
 
     int recordChange(Change change);
 

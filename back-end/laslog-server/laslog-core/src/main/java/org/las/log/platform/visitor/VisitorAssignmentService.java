@@ -812,7 +812,7 @@ public final class VisitorAssignmentService {
                                     change.retainUntil())));
         var recipients = new java.util.TreeSet<UUID>();
         recipients.add(row.principalId());
-        governance.administrators().forEach(a -> recipients.add(a.id()));
+        recipients.addAll(governance.administratorRecipientIds());
         for (UUID recipient : recipients)
             require(entry.publish(event, recipient, "VISITOR_ASSIGNMENT_CHANGED", time));
     }

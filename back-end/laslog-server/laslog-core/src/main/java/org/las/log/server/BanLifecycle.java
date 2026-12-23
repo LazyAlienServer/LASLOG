@@ -5,7 +5,7 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,7 +16,7 @@ public final class BanLifecycle {
     private final ServerMapper servers;
     private final NotificationPublisher publisher;
     private final AuthorizationSubjects facts;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final Clock clock;
     private final TransactionTemplate tx;
 
@@ -25,7 +25,7 @@ public final class BanLifecycle {
             ServerMapper servers,
             NotificationPublisher publisher,
             AuthorizationSubjects facts,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;

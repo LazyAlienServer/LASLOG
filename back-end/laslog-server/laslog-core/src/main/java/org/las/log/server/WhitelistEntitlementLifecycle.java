@@ -6,7 +6,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -18,7 +18,7 @@ public final class WhitelistEntitlementLifecycle {
     private final WhitelistReviewMapper mapper;
     private final ServerMapper servers;
     private final PlatformJournal journal;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final AuthorizationSubjects facts;
     private final Clock clock;
     private final TransactionTemplate tx;
@@ -29,7 +29,7 @@ public final class WhitelistEntitlementLifecycle {
             WhitelistReviewMapper mapper,
             ServerMapper servers,
             PlatformJournal journal,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             AuthorizationSubjects facts,
             Clock clock,
             PlatformTransactionManager transactions,

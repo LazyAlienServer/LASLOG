@@ -4,7 +4,7 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.platform.deletion.SuppressionLedger;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.server.infrastructure.ServerDeletionMapper;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class ServerDeletionExecutor
         implements org.las.log.platform.deletion.SuppressionReplay.Owner {
     private final ServerDeletionMapper mapper;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final NotificationPublisher publisher;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
@@ -26,7 +26,7 @@ public final class ServerDeletionExecutor
 
     public ServerDeletionExecutor(
             ServerDeletionMapper mapper,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             NotificationPublisher publisher,
             SuppressionLedger ledger,
             UUID ledgerId,

@@ -3,7 +3,7 @@ package org.las.log.work;
 import java.time.*;
 import java.util.UUID;
 import org.las.log.platform.deletion.*;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 
@@ -13,7 +13,7 @@ import org.springframework.transaction.support.*;
  */
 public final class PersonalWorkDeletionExecutor implements SuppressionReplay.Owner {
     private final WorkDeletionMapper mapper;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final SuppressionLedger ledger;
     private final UUID ledgerId;
     private final Clock clock;
@@ -22,7 +22,7 @@ public final class PersonalWorkDeletionExecutor implements SuppressionReplay.Own
 
     public PersonalWorkDeletionExecutor(
             WorkDeletionMapper mapper,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             SuppressionLedger ledger,
             UUID ledgerId,
             Clock clock,

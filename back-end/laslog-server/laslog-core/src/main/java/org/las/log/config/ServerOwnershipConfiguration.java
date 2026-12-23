@@ -2,7 +2,8 @@ package org.las.log.config;
 
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AssignmentChanges;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.server.*;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.las.log.server.infrastructure.WhitelistApplicationMapper;
@@ -36,7 +37,7 @@ public class ServerOwnershipConfiguration {
             WhitelistSupportService support,
             org.las.log.platform.notification.infrastructure.NotificationMapper notifications,
             EntryMapper entry,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             PlatformTransactionManager transactions) {
         return new WhitelistReminderService(
                 mapper,
@@ -75,7 +76,7 @@ public class ServerOwnershipConfiguration {
             ServerMapper servers,
             EntryMapper entry,
             AuthorizationSubjects facts,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             PlatformTransactionManager transactions) {
         return new BanLifecycle(mapper, servers, entry, facts, governance, time, transactions);
     }
@@ -84,7 +85,7 @@ public class ServerOwnershipConfiguration {
     ServerAssignmentLifecycle serverAssignmentLifecycle(
             ServerMapper mapper,
             EntryMapper entry,
-            GovernanceMapper governance,
+            AssignmentChanges governance,
             AuthorizationSubjects facts,
             PlatformTransactionManager transactions) {
         return new ServerAssignmentLifecycle(mapper, entry, governance, facts, time, transactions);
@@ -101,7 +102,7 @@ public class ServerOwnershipConfiguration {
             WhitelistApplicationMapper mapper,
             ServerMapper servers,
             EntryMapper entry,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             AuthorizationSubjects facts) {
         return new WhitelistApplicationLifecycle(mapper, servers, entry, governance, facts, time);
     }
@@ -119,7 +120,7 @@ public class ServerOwnershipConfiguration {
             WhitelistReviewMapper mapper,
             ServerMapper servers,
             EntryMapper entry,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             AuthorizationSubjects facts,
             PlatformTransactionManager transactions,
             WhitelistApplicationLifecycle applications,

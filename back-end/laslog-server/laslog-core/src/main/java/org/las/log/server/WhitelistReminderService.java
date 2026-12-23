@@ -3,7 +3,7 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.WhitelistInbox;
 import org.las.log.server.infrastructure.WhitelistReminderMapper;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,7 +16,7 @@ public final class WhitelistReminderService {
     private final WhitelistReminderMapper mapper;
     private final WhitelistSupportService support;
     private final WhitelistInbox notifications;
-    private final GovernanceMapper governance;
+    private final AuthorityRevision governance;
     private final Clock clock;
     private final TransactionTemplate tx;
 
@@ -24,7 +24,7 @@ public final class WhitelistReminderService {
             WhitelistReminderMapper mapper,
             WhitelistSupportService support,
             WhitelistInbox notifications,
-            GovernanceMapper governance,
+            AuthorityRevision governance,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
