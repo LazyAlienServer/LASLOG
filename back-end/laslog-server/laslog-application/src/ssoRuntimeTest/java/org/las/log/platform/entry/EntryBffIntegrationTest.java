@@ -6589,6 +6589,123 @@ class EntryBffIntegrationTest {
                 Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }
 
+    @Test
+    void workPageMatchesEachCoverWithoutDroppingUncoveredWorks() throws Exception {
+        var admin = login();
+        var owner = fixtureMember(admin);
+        var project = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.projects(project_id,name,created_at,updated_at) VALUES(:p,'Team',now(),now())")
+                .param("p", project)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(gen_random_uuid(),:p,:u,now())")
+                .param("p", project)
+                .param("u", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,now())")
+                .param("p", project)
+                .param("u", owner)
+                .update();
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.works(work_id,owner_type,project_id,created_by_principal_id,title,state,ever_published,created_at,updated_at)
+            SELECT gen_random_uuid(),'PROJECT',:p,:u,'work-'||i,'PUBLISHED',true,now()+i*interval '1 second',now()+i*interval '1 second' FROM generate_series(1,20) g(i)
+            """)
+                .param("p", project)
+                .param("u", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.content_file_store(store_id) VALUES(gen_random_uuid()) ON CONFLICT DO NOTHING")
+                .update();
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.work_files(file_id,work_id,uploader_principal_id,store_id,display_name,size,sha256,state,created_at,image_media_type,image_width,image_height)
+            SELECT gen_random_uuid(),w.work_id,:u,s.store_id,w.title||'.png',10,repeat('b',64),'ACTIVE',now(),'image/png',10,10
+            FROM laslog.works w CROSS JOIN laslog.content_file_store s
+            """)
+                .param("u", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.work_file_uses SELECT work_id,file_id,'COVER' FROM laslog.work_files")
+                .update();
+        jdbc.sql(
+                        "DELETE FROM laslog.work_file_uses WHERE work_id=(SELECT work_id FROM laslog.works WHERE title='work-19')")
+                .update();
+        var expected =
+                jdbc.sql(
+                                "SELECT f.file_id FROM laslog.work_files f JOIN laslog.works w USING (work_id) WHERE w.title='work-20'")
+                        .query(UUID.class)
+                        .single();
+        var third =
+                jdbc.sql(
+                                "SELECT f.file_id FROM laslog.work_files f JOIN laslog.works w USING (work_id) WHERE w.title='work-18'")
+                        .query(UUID.class)
+                        .single();
+        mvc.perform(
+                        get("/api/v1/works")
+                                .session(admin.session)
+                                .param("ownerType", "PROJECT")
+                                .param("ownerId", project.toString())
+                                .param("limit", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(3))
+                .andExpect(jsonPath("$.data.items[0].coverFileId").value(expected.toString()))
+                .andExpect(jsonPath("$.data.items[1].title").value("work-19"))
+                .andExpect(
+                        jsonPath("$.data.items[1].coverFileId")
+                                .value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.items[2].coverFileId").value(third.toString()))
+                .andExpect(jsonPath("$.data.nextCursor").isNotEmpty());
+    }
+
+    @Test
+    void pendingDecisionsExcludeOnlyMyCurrentBallots() throws Exception {
+        var reader = login();
+        var me = fixtureMember(reader);
+        var other = fixtureMember(login());
+        jdbc.sql(
+                        """
+            INSERT INTO laslog.polls(poll_id,scope_kind,title,description,state,privacy,selection_mode,max_selections,
+                abstention,result_visibility,outcome_type,visitor_admission,visitor_voting,created_at,updated_at)
+            SELECT gen_random_uuid(),'PLATFORM','poll-'||i,'ballot','DRAFT','NAMED','SINGLE_CHOICE',1,
+                false,'LIVE','DECISION',false,false,now(),now() FROM generate_series(1,3) g(i)
+            """)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.poll_options SELECT poll_id,gen_random_uuid(),title||':'||i,i FROM laslog.polls CROSS JOIN generate_series(1,2) g(i) ORDER BY i DESC")
+                .update();
+        jdbc.sql("UPDATE laslog.polls SET state='OPEN',ever_opened=true,opened_at=now(),version=1")
+                .update();
+
+        new org.springframework.transaction.support.TransactionTemplate(recoveryTransactions)
+                .executeWithoutResult(
+                        ignored -> {
+                            jdbc.sql(
+                                            """
+            INSERT INTO laslog.poll_ballots(ballot_id,poll_id,principal_id,state,abstention,accepted_at)
+            SELECT gen_random_uuid(),poll_id,CASE WHEN title='poll-1' THEN :other ELSE :me END,'CURRENT',false,now() FROM laslog.polls
+            """)
+                                    .param("other", other)
+                                    .param("me", me)
+                                    .update();
+                            jdbc.sql(
+                                            "INSERT INTO laslog.poll_ballot_choices SELECT b.ballot_id,b.poll_id,o.option_id FROM laslog.poll_ballots b JOIN laslog.poll_options o USING (poll_id) WHERE o.label LIKE '%:1'")
+                                    .update();
+                        });
+        jdbc.sql(
+                        "UPDATE laslog.poll_ballots SET state='WITHDRAWN',ended_at=now() WHERE poll_id=(SELECT poll_id FROM laslog.polls WHERE title='poll-2')")
+                .update();
+        mvc.perform(get("/api/v1/me/pending-decisions").session(reader.session))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.items[*].poll.title")
+                                .value(
+                                        org.hamcrest.Matchers.containsInAnyOrder(
+                                                "poll-1", "poll-2")));
+    }
+
     private UUID fixtureMember(Login login) {
         UUID id = UUID.randomUUID();
         mapper.ensurePrincipal(

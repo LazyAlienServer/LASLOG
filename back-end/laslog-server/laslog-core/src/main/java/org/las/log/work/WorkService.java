@@ -268,21 +268,26 @@ public final class WorkService {
                     if (!owners.isEmpty())
                         for (var person : attributions.people(owners))
                             people.put(person.principalId(), person);
+                    var covers = new HashMap<UUID, UUID>();
+                    if (!rows.isEmpty()) {
+                        for (var cover : works.covers(rows))
+                            covers.put(cover.workId(), cover.fileId());
+                    }
                     var result =
                             new Page<>(
                                     rows.stream()
                                             .map(
-                                                    row ->
-                                                            view(
-                                                                    row.work(),
-                                                                    row.work()
-                                                                                    .ownerType()
-                                                                                    .equals(
-                                                                                            "PERSONAL")
-                                                                            ? people.get(
-                                                                                    row.work()
-                                                                                            .ownerId())
-                                                                            : null))
+                                                    row -> {
+                                                        var work = row.work();
+                                                        var person =
+                                                                work.ownerType().equals("PERSONAL")
+                                                                        ? people.get(work.ownerId())
+                                                                        : null;
+                                                        return view(
+                                                                work,
+                                                                person,
+                                                                covers.get(work.workId()));
+                                                    })
                                             .toList(),
                                     next);
                     if (!initial.equals(
@@ -686,10 +691,11 @@ public final class WorkService {
     }
 
     private Detail view(WorkMapper.Row row) {
-        return view(row, null);
+        return view(row, null, works.cover(row.workId()));
     }
 
-    private Detail view(WorkMapper.Row row, WorkAttributionMapper.Person person) {
+    private static Detail view(
+            WorkMapper.Row row, WorkAttributionMapper.Person person, UUID cover) {
         return new Detail(
                 row.workId(),
                 new Owner(row.ownerType(), row.ownerId(), person),
@@ -700,7 +706,7 @@ public final class WorkService {
                 row.everPublished(),
                 row.visibility(),
                 row.projectId() == null ? row.visitorAdmission() : null,
-                works.cover(row.workId()),
+                cover,
                 Long.toString(row.version()),
                 row.createdAt(),
                 row.updatedAt());

@@ -128,6 +128,8 @@ public interface PollMapper {
 
     Ballot current(@Param("poll") UUID poll, @Param("principal") UUID principal);
 
+    Set<UUID> currentPollIds(@Param("principal") UUID principal, @Param("ids") List<UUID> ids);
+
     int ballot(Ballot ballot);
 
     int end(@Param("id") UUID id, @Param("state") String state, @Param("at") Instant at);

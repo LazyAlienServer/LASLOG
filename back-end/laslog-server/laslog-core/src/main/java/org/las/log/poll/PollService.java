@@ -1010,25 +1010,40 @@ public final class PollService {
                                     : cursorCodec.read(binding, cursor);
                     var rows =
                             polls.pendingDecisions(now(), page.lastId(), VisibleWindow.SCAN_LIMIT);
-                    return pages.page(
-                            binding,
-                            page,
-                            rows,
-                            row -> {
-                                if (!authority.audience(c.caller(), row)
-                                        || polls.current(row.pollId(), c.caller().id()) != null)
-                                    return false;
-                                try {
-                                    authority.vote(c.caller(), row);
-                                    return true;
-                                } catch (ApiException denied) {
-                                    if (denied.code() == ApiErrorCode.ACCESS_DENIED
-                                            || denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
-                                            || denied.code() == ApiErrorCode.SERVER_BANNED)
-                                        return false;
-                                    throw denied;
-                                }
-                            });
+                    if (rows.isEmpty()) return new Page<>(List.of(), null);
+                    var principal = c.caller().id();
+                    var ids = rows.stream().map(PollMapper.Row::pollId).toList();
+                    var voted = polls.currentPollIds(principal, ids);
+                    var result =
+                            pages.page(
+                                    binding,
+                                    page,
+                                    rows,
+                                    row -> {
+                                        if (!authority.audience(c.caller(), row)
+                                                || voted.contains(row.pollId())) return false;
+                                        try {
+                                            authority.vote(c.caller(), row);
+                                            return true;
+                                        } catch (ApiException denied) {
+                                            if (denied.code() == ApiErrorCode.ACCESS_DENIED
+                                                    || denied.code()
+                                                            == ApiErrorCode.RESOURCE_NOT_FOUND
+                                                    || denied.code() == ApiErrorCode.SERVER_BANNED)
+                                                return false;
+                                            throw denied;
+                                        }
+                                    });
+                    // A concurrent vote after the scan must not surface a stale decision as
+                    // actionable.
+                    if (!result.items().isEmpty()
+                            && !polls.currentPollIds(
+                                            principal,
+                                            result.items().stream()
+                                                    .map(item -> item.poll().pollId())
+                                                    .toList())
+                                    .isEmpty()) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return result;
                 });
     }
 }

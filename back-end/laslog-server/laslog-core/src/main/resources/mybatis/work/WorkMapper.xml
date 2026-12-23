@@ -66,6 +66,13 @@
     ORDER BY w.created_at DESC,w.work_id DESC LIMIT #{limit}
   </select>
   <select id="cover" resultType="java.util.UUID" useCache="false">SELECT file_id FROM laslog.work_file_uses WHERE work_id=#{id} AND purpose='COVER'</select>
+  <resultMap id="coverRow" type="org.las.log.work.WorkMapper$Cover">
+    <constructor><arg column="work_id" javaType="java.util.UUID"/><arg column="file_id" javaType="java.util.UUID"/></constructor>
+  </resultMap>
+  <select id="covers" resultMap="coverRow" useCache="false">
+    SELECT work_id,file_id FROM laslog.work_file_uses WHERE purpose='COVER' AND work_id IN
+    <foreach collection="rows" item="row" open="(" separator="," close=")">#{row.workId}</foreach>
+  </select>
   <select id="recipients" resultType="java.util.UUID" useCache="false">SELECT owner_principal_id FROM laslog.works WHERE work_id=#{id} AND owner_type='PERSONAL' UNION SELECT o.principal_id FROM laslog.works w JOIN laslog.project_owners o USING(project_id) WHERE w.work_id=#{id}</select>
   <select id="all" resultMap="row" useCache="false">SELECT * FROM laslog.works ORDER BY work_id</select>
 </mapper>

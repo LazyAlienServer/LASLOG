@@ -60,3 +60,14 @@ Same administrator login, 20 published platform announcements and 20 open decisi
 ID scans remain bounded at 1,001 candidates and can return an empty page with a continuation. Only selected rows feed version-bound text and option queries. Missing current revisions never fall back to unpublished drafts; withdrawn announcements disclose no text or revision. Poll options preserve per-poll positions. Missing versions fail closed. Pending decisions still check each current ballot, eligibility, bans and entitlement deadlines. Those queries are not claimed as eliminated. Project and server authorization costs are outside this sample. No data, API or permission changes; revert the slice together.
 
 These observations do not establish a general latency improvement: pending decisions regressed at both quantiles and the announcement p95 increased. Recheck under representative load before drawing capacity conclusions.
+
+## Project covers and pending decisions
+
+Compared with dcf0229 on isolated PostgreSQL 18.4, the same member (not a platform administrator) owns one project with 20 published works, each with a cover. The 20 platform decisions have two options each and no ballots. MockMvc GET, 5 warm-ups and 21 timed calls; MyBatis statement preparation includes authorization, not every JDBC call. Do not compare absolute latency with the administrator sample above.
+
+| List | MyBatis | Cover or ballot statements | Median (ms) | p95 (ms) |
+|---|---|---|---|---|
+| Project works | 34 → 15 | 20 → 1 | 31.039 → 24.989 | 45.853 → 27.837 |
+| Pending decisions | 31 → 13 | 20 → 2 | 27.344 → 16.619 | 35.364 → 24.098 |
+
+The cover lookup is confined to the authorized, locked page. The first ballot lookup is restricted to the current member and the bounded scan window. Eligibility is still checked per poll. An independent second read rejects a page if a returned decision now has a current ballot. Withdrawn and other members’ ballots do not suppress the item. No new storage or token format; revert the queries and mappers together. These measurements are local comparisons, not a production SLO.

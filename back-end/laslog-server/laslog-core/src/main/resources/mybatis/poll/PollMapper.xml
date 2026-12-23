@@ -27,6 +27,10 @@
 </select>
 <insert id="option">INSERT INTO laslog.poll_options VALUES(#{poll},#{option},#{label},#{position})</insert>
 <select id="current" resultMap="ballot">SELECT * FROM laslog.poll_ballots WHERE poll_id=#{poll} AND principal_id=#{principal} AND state='CURRENT'</select>
+<select id="currentPollIds" resultType="java.util.UUID" useCache="false" flushCache="true">
+ SELECT poll_id FROM laslog.poll_ballots WHERE principal_id=#{principal} AND state='CURRENT'
+ AND poll_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+</select>
 <insert id="ballot">INSERT INTO laslog.poll_ballots VALUES(#{ballotId},#{pollId},#{principalId},#{state},#{abstention},#{acceptedAt},#{endedAt},#{historyUntil},#{associationUntil})</insert>
 <update id="end">UPDATE laslog.poll_ballots SET state=#{state},ended_at=#{at} WHERE ballot_id=#{id} AND state='CURRENT'</update>
 <insert id="choose">INSERT INTO laslog.poll_ballot_choices VALUES(#{ballot},#{poll},#{option})</insert>
