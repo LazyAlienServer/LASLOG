@@ -4,7 +4,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
 import org.las.log.time.TimeAuthority;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,27 +14,34 @@ import org.springframework.context.SmartLifecycle;
 final class ActivityMaintenance implements SmartLifecycle {
     private static final Logger LOG = LoggerFactory.getLogger(ActivityMaintenance.class);
     private final ActivityStore store;
-    private final EntryMapper entry;
+    private final PlatformGate entry;
     private final TimeAuthority time;
     private final ActivitySettings settings;
     private volatile ScheduledExecutorService worker;
     private long lastWarningNanos;
     private boolean warned;
 
-    ActivityMaintenance(ActivityStore store, EntryMapper entry, TimeAuthority time, ActivitySettings settings) {
+    ActivityMaintenance(
+            ActivityStore store,
+            PlatformGate entry,
+            TimeAuthority time,
+            ActivitySettings settings) {
         this.store = store;
         this.entry = entry;
         this.time = time;
         this.settings = settings;
     }
 
-    @Override public synchronized void start() {
+    @Override
+    public synchronized void start() {
         if (worker != null) return;
-        var lane = Executors.newSingleThreadScheduledExecutor(task -> {
-            var thread = new Thread(task, "laslog-activity-maintenance");
-            thread.setDaemon(true);
-            return thread;
-        });
+        var lane =
+                Executors.newSingleThreadScheduledExecutor(
+                        task -> {
+                            var thread = new Thread(task, "laslog-activity-maintenance");
+                            thread.setDaemon(true);
+                            return thread;
+                        });
         worker = lane;
         lane.execute(() -> maintain(lane));
     }
@@ -42,11 +49,16 @@ final class ActivityMaintenance implements SmartLifecycle {
     private void maintain(ScheduledExecutorService lane) {
         long delay = 5;
         try {
-            boolean moreRetention = store.transact(() -> {
-                if (!entry.shareGate()) throw new IllegalStateException("Missing platform authority gate");
-                store.lockMaintenance();
-                return store.maintain(time.instant().truncatedTo(ChronoUnit.MICROS), settings);
-            });
+            boolean moreRetention =
+                    store.transact(
+                            () -> {
+                                if (!entry.shareGate())
+                                    throw new IllegalStateException(
+                                            "Missing platform authority gate");
+                                store.lockMaintenance();
+                                return store.maintain(
+                                        time.instant().truncatedTo(ChronoUnit.MICROS), settings);
+                            });
             // Persist disabled periods and continue bounded retention without active sampling.
             if (settings == null && !moreRetention) delay = TimeUnit.DAYS.toSeconds(1);
         } catch (RuntimeException unavailable) {
@@ -63,12 +75,16 @@ final class ActivityMaintenance implements SmartLifecycle {
         }
     }
 
-    @Override public synchronized void stop() {
+    @Override
+    public synchronized void stop() {
         if (worker != null) {
             worker.shutdownNow();
             worker = null;
         }
     }
 
-    @Override public boolean isRunning() { return worker != null; }
+    @Override
+    public boolean isRunning() {
+        return worker != null;
+    }
 }

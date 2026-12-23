@@ -13,8 +13,8 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
@@ -110,7 +110,7 @@ public final class ProjectRoleService {
     private final ProjectRoleMapper roles;
     private final ProjectMapper projects;
     private final ProjectMembershipMapper memberships;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
@@ -122,7 +122,7 @@ public final class ProjectRoleService {
             ProjectRoleMapper roles,
             ProjectMapper projects,
             ProjectMembershipMapper memberships,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,

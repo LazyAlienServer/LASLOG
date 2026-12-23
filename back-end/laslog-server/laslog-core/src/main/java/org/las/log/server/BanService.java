@@ -11,8 +11,8 @@ import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 
 /** Independent restrictions/appeals;durable game execution is reported separately. */
@@ -81,7 +81,7 @@ public final class BanService {
     private final WhitelistReviewMapper reviews;
     private final ServerMapper servers;
     private final ServerAuthority authority;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
@@ -99,7 +99,7 @@ public final class BanService {
             WhitelistReviewMapper reviews,
             ServerMapper servers,
             ServerAuthority authority,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,

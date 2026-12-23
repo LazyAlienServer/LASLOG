@@ -11,8 +11,8 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.WhitelistAccess.Context;
 import org.las.log.server.WhitelistAccess.Mode;
 import org.las.log.server.infrastructure.*;
@@ -57,7 +57,7 @@ public final class WhitelistReviewService {
     private final ServerMapper servers;
     private final WhitelistEntitlementLifecycle lifecycle;
     private final ServerAuthority authority;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final String issuer;
@@ -74,7 +74,7 @@ public final class WhitelistReviewService {
             ServerMapper servers,
             WhitelistEntitlementLifecycle lifecycle,
             ServerAuthority authority,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,

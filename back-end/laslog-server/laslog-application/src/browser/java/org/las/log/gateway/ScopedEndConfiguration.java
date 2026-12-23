@@ -6,7 +6,7 @@ import org.las.log.gateway.human.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.server.*;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.las.log.time.TimeAuthority;
@@ -27,7 +27,7 @@ public class ScopedEndConfiguration {
     ScopedEndService scopedEndService(
             ScopedEndMapper mapper,
             GatewayLoginMapper login,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerMapper servers,

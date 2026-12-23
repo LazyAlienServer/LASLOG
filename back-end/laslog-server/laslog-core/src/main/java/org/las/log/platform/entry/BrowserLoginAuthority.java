@@ -12,17 +12,17 @@ import org.las.log.identity.access.SsoAccessState;
 import org.las.log.identity.access.SsoStateUnavailableException;
 import org.las.log.identity.session.LoginFacts;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.BrowserGate;
 
 /** Selects login authority for an explicitly classified browser operation, not a domain permit. */
 public final class BrowserLoginAuthority {
-    private final EntryMapper entry;
+    private final BrowserGate entry;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final String issuer;
 
     public BrowserLoginAuthority(
-            EntryMapper entry,
+            BrowserGate entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             String issuer) {
@@ -33,7 +33,7 @@ public final class BrowserLoginAuthority {
     }
 
     public BrowserLoginAuthority(
-            EntryMapper entry, SessionTokenCustody sessions, SsoAccessObservationService access) {
+            BrowserGate entry, SessionTokenCustody sessions, SsoAccessObservationService access) {
         this(entry, sessions, access, null);
     }
 

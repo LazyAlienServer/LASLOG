@@ -4,10 +4,10 @@ import java.time.Instant;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 
 @Mapper
-public interface EntryMapper extends PlatformJournal {
+public interface EntryMapper extends PlatformMutation {
     int memberGrantCount(@org.apache.ibatis.annotations.Param("invitation") UUID invitation);
 
     record Principal(UUID id, String issuer, UUID subject, boolean terminal) {}
@@ -57,8 +57,10 @@ public interface EntryMapper extends PlatformJournal {
 
     record Receipt(UUID invitationId, String fingerprint, Instant expiresAt) {}
 
+    @Override
     boolean shareGate();
 
+    @Override
     boolean exclusiveGate();
 
     boolean invitationGrantMatches(
@@ -67,6 +69,7 @@ public interface EntryMapper extends PlatformJournal {
             @Param("scope") UUID scope,
             @Param("expires") java.time.Instant expires);
 
+    @Override
     int pinLoginEpoch(
             @Param("login") UUID login,
             @Param("generation") UUID generation,

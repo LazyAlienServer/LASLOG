@@ -46,7 +46,7 @@ public class ServerDeletionRuntimeConfiguration {
             ServerDeletionMapper mapper,
             ServerMapper servers,
             ServerLifecycleMapper lifecycle,
-            org.las.log.platform.entry.infrastructure.EntryMapper entry,
+            org.las.log.platform.PlatformMutation entry,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SessionTokenCustody sessions,
@@ -71,7 +71,7 @@ public class ServerDeletionRuntimeConfiguration {
     ServerDeletionExecutor serverDeletionExecutor(
             ServerDeletionMapper mapper,
             org.las.log.platform.governance.infrastructure.GovernanceMapper governance,
-            org.las.log.platform.entry.infrastructure.EntryMapper entry,
+            org.las.log.platform.notification.NotificationPublisher entry,
             LedgerConnection ledger,
             org.las.log.identity.access.SsoAccessProperties query,
             org.springframework.transaction.PlatformTransactionManager transactions) {

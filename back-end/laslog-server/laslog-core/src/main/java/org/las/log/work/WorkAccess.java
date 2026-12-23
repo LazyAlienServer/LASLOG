@@ -8,9 +8,9 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.BrowserGate;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.profile.AvatarBudget;
 import org.las.log.time.TimeAuthority;
 
@@ -19,7 +19,7 @@ public final class WorkAccess {
     public record Context(
             EntryActor actor, Facts caller, TimeAuthority.Proof proof, Instant deadline) {}
 
-    private final EntryMapper entry;
+    private final BrowserGate entry;
     private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final BrowserLoginAuthority browser;
@@ -28,7 +28,7 @@ public final class WorkAccess {
     private final String issuer;
 
     public WorkAccess(
-            EntryMapper entry,
+            BrowserGate entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,

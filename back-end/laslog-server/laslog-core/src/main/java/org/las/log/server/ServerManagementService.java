@@ -10,8 +10,8 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -54,7 +54,7 @@ public final class ServerManagementService {
     private record Context(EntryActor actor, Facts caller, boolean platform) {}
 
     private final ServerMapper mapper;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final ServerAssignmentLifecycle lifecycle;
@@ -67,7 +67,7 @@ public final class ServerManagementService {
 
     public ServerManagementService(
             ServerMapper mapper,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerAssignmentLifecycle lifecycle,

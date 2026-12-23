@@ -4,7 +4,7 @@ import java.util.*;
 import java.util.function.Supplier;
 import org.las.log.api.*;
 import org.las.log.gateway.infrastructure.GatewayMapper;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,14 +20,14 @@ public final class GatewayServiceIdentity {
 
     private final GatewayMapper mapper;
     private final GatewayCredentials credentials;
-    private final EntryMapper entry;
+    private final PlatformGate entry;
     private final ServerMapper servers;
     private final TransactionTemplate transaction;
 
     public GatewayServiceIdentity(
             GatewayMapper mapper,
             GatewayCredentials credentials,
-            EntryMapper entry,
+            PlatformGate entry,
             ServerMapper servers,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;

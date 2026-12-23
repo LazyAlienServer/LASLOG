@@ -10,8 +10,8 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
@@ -28,7 +28,7 @@ public final class ProjectRoleInterventionService {
     private final ProjectRoleMapper roles;
     private final ProjectMapper projects;
     private final ProjectMembershipMapper members;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
@@ -39,7 +39,7 @@ public final class ProjectRoleInterventionService {
             ProjectRoleMapper roles,
             ProjectMapper projects,
             ProjectMembershipMapper members,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,

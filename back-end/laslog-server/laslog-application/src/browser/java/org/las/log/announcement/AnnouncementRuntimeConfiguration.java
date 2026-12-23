@@ -2,7 +2,8 @@ package org.las.log.announcement;
 
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.AuthorizationSubjects;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
 import org.las.log.server.*;
@@ -32,7 +33,7 @@ public class AnnouncementRuntimeConfiguration {
     @Bean
     AnnouncementMaintenance announcementMaintenance(
             AnnouncementMapper mapper,
-            EntryMapper entry,
+            PlatformGate entry,
             TimeAuthority time,
             org.springframework.transaction.PlatformTransactionManager transactions) {
         return new AnnouncementMaintenance(mapper, entry, time, transactions);
@@ -64,7 +65,7 @@ public class AnnouncementRuntimeConfiguration {
             WorkAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
-            EntryMapper entry,
+            PlatformJournal entry,
             AnnouncementText text,
             ProtectedCursor cursors,
             AuthorizationSubjects facts,

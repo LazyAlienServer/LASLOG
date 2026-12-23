@@ -5,7 +5,7 @@ import static org.las.log.work.WorkCommands.*;
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -16,13 +16,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 public final class AnnouncementMaintenance {
     private final AnnouncementMapper mapper;
-    private final EntryMapper entry;
+    private final PlatformGate entry;
     private final TimeAuthority time;
     private final TransactionTemplate tx;
 
     public AnnouncementMaintenance(
             AnnouncementMapper mapper,
-            EntryMapper entry,
+            PlatformGate entry,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;

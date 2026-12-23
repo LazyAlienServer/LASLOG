@@ -5,7 +5,7 @@ import static org.las.log.work.WorkCommands.*;
 import java.time.Instant;
 import java.util.UUID;
 import org.las.log.api.BusinessIds;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,14 +21,14 @@ public final class PollMaintenance {
     }
 
     private final PollMapper polls;
-    private final EntryMapper entry;
+    private final PlatformGate entry;
     private final TimeAuthority time;
     private final TransactionTemplate tx;
     private final ClosureNotice notices;
 
     public PollMaintenance(
             PollMapper polls,
-            EntryMapper entry,
+            PlatformGate entry,
             TimeAuthority time,
             PlatformTransactionManager transactions,
             ClosureNotice notices) {

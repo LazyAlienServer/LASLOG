@@ -3,9 +3,10 @@ package org.las.log.project;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.deletion.SuppressionLedger;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
+import org.las.log.platform.notification.NotificationPublisher;
 import org.las.log.server.ServerDeletionRuntimeConfiguration.LedgerConnection;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,7 +22,7 @@ public class ProjectDeletionRuntimeConfiguration {
             ProjectDeletionMapper deletions,
             ProjectMembershipMapper members,
             ProjectMapper projects,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             PasswordEvidenceCustody passwords,
@@ -48,7 +49,7 @@ public class ProjectDeletionRuntimeConfiguration {
             ProjectDeletionMapper deletions,
             ProjectMembershipMapper members,
             GovernanceMapper governance,
-            EntryMapper entry,
+            NotificationPublisher entry,
             SuppressionLedger ledger,
             LedgerConnection connection,
             SsoAccessProperties query,

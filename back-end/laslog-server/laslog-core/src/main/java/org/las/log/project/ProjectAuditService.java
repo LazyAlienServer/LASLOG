@@ -10,8 +10,8 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.BrowserGate;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -57,7 +57,7 @@ public final class ProjectAuditService {
                     "OWNER_PROPOSAL");
     private final ProjectAuditMapper mapper;
     private final ProjectMapper projects;
-    private final EntryMapper entry;
+    private final BrowserGate entry;
     private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
@@ -69,7 +69,7 @@ public final class ProjectAuditService {
     public ProjectAuditService(
             ProjectAuditMapper mapper,
             ProjectMapper projects,
-            EntryMapper entry,
+            BrowserGate entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,

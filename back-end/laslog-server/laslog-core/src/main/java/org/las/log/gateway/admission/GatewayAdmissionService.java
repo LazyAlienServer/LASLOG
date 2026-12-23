@@ -122,7 +122,7 @@ public final class GatewayAdmissionService {
             var principal =
                     confirmed == null || confirmed.principal() == null
                             ? null
-                            : links.principal(confirmed.principal());
+                            : links.accountSubject(confirmed.principal());
             if (principal == null) unavailable();
             observation = access.current(principal.subject());
             if (!observation.issuer().equals(principal.issuer())) unavailable();

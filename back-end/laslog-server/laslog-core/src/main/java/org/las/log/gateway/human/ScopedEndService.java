@@ -14,8 +14,8 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.ServerAuthority;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.las.log.time.TimeAuthority;
@@ -67,7 +67,7 @@ public final class ScopedEndService {
 
     private final ScopedEndMapper mapper;
     private final GatewayLoginMapper login;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final ServerMapper servers;
@@ -83,7 +83,7 @@ public final class ScopedEndService {
     public ScopedEndService(
             ScopedEndMapper mapper,
             GatewayLoginMapper login,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerMapper servers,

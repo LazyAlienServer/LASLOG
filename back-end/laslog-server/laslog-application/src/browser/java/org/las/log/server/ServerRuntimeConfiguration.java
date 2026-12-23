@@ -3,7 +3,7 @@ package org.las.log.server;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.server.infrastructure.ServerMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -33,7 +33,7 @@ public class ServerRuntimeConfiguration {
             org.las.log.server.infrastructure.WhitelistApplicationMapper applications,
             WhitelistApplicationLifecycle applicationLifecycle,
             ServerAuthority authority,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
@@ -64,7 +64,7 @@ public class ServerRuntimeConfiguration {
     @Bean
     ServerManagementService serverManagement(
             ServerMapper mapper,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerAssignmentLifecycle lifecycle,

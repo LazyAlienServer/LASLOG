@@ -8,9 +8,9 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.visitor.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -50,7 +50,7 @@ public final class AuthorizationExplanationService {
             List<String> remainingChecks) {}
 
     private final AuthorizationSubjects facts;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final VisitorResourceRegistry resources;
     private final VisitorAssignmentService visitors;
     private final SsoAccessObservationService access;
@@ -79,7 +79,7 @@ public final class AuthorizationExplanationService {
 
     public AuthorizationExplanationService(
             AuthorizationSubjects facts,
-            EntryMapper entry,
+            PlatformMutation entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,
             SsoAccessObservationService access,
@@ -102,7 +102,7 @@ public final class AuthorizationExplanationService {
 
     public AuthorizationExplanationService(
             AuthorizationSubjects facts,
-            EntryMapper entry,
+            PlatformMutation entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,
             SsoAccessObservationService access,

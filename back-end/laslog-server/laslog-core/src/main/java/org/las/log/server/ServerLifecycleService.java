@@ -11,8 +11,8 @@ import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,7 +49,7 @@ public final class ServerLifecycleService {
     private final WhitelistApplicationMapper applications;
     private final WhitelistApplicationLifecycle applicationLifecycle;
     private final ServerAuthority authority;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
@@ -65,7 +65,7 @@ public final class ServerLifecycleService {
             WhitelistApplicationMapper applications,
             WhitelistApplicationLifecycle applicationLifecycle,
             ServerAuthority authority,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,

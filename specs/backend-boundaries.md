@@ -136,3 +136,11 @@ Compared with fc0b5e2 on isolated PostgreSQL 18.4, one member reading their own 
 | 1 | 13 → 12 | 12.860 → 10.756 | 14.821 → 16.742 |
 | 20 | 32 → 12 | 46.518 → 12.090 | 50.447 → 13.326 |
 | 100 | 112 → 12 | 167.841 → 10.535 | 182.069 → 11.482 |
+
+## Platform authority in existing transactions
+
+A background or gateway operation that only needs the shared or exclusive authority lock depends on `PlatformGate`. Browser operations use `BrowserGate` when they must also bind the initiating login's generation and service epoch. A command that needs both browser authority and the audit/outbox journal accepts `PlatformMutation`. Journal-only and notification-only collaborators still receive their narrower contracts.
+
+These capabilities neither start transactions nor choose when to lock, refresh SSO state or authorize a resource. The existing mapper still issues the same locking reads and conditional login update, in the order chosen by the use case. A rejected command still records its failure in the existing separate transaction where required. The 27 removed cross-domain exceptions cover these cases only. Gateway membership, security and invitation readers that still use entry records require a separate data-ownership change.
+
+The gateway's account observation reads only issuer and subject. It still checks the current link, issuer, subject, terminal and suspension state through the existing eligibility query before confirming. This removes one additional binding-adapter exception; inferring a Java local variable's type did not remove its bytecode dependency.

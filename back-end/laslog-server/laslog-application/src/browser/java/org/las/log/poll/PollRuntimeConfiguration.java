@@ -1,7 +1,8 @@
 package org.las.log.poll;
 
 import org.las.log.announcement.AnnouncementText;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
 import org.las.log.server.*;
@@ -58,7 +59,7 @@ public class PollRuntimeConfiguration {
             PollAuthority authority,
             PollMapper polls,
             PollResults results,
-            EntryMapper entry,
+            PlatformJournal entry,
             TimeAuthority time,
             AnnouncementText text,
             WorkCommands audit,
@@ -73,7 +74,7 @@ public class PollRuntimeConfiguration {
     @Bean
     PollMaintenance pollMaintenance(
             PollMapper polls,
-            EntryMapper entry,
+            PlatformGate entry,
             TimeAuthority time,
             org.springframework.transaction.PlatformTransactionManager transactions,
             PollService service) {

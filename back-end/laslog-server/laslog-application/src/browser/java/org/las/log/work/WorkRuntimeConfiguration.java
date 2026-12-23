@@ -7,7 +7,8 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.BrowserGate;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.project.*;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,7 +29,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class WorkRuntimeConfiguration {
     @Bean
     WorkAccess workAccess(
-            EntryMapper entry,
+            BrowserGate entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
@@ -42,7 +43,7 @@ public class WorkRuntimeConfiguration {
             WorkOperationMapper operations,
             WorkAuditMapper audit,
             WorkMapper works,
-            EntryMapper entry,
+            PlatformJournal entry,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
         return new WorkCommands(operations, audit, works, entry, time, transactions);

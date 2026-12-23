@@ -10,9 +10,9 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.BrowserGate;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
 
 /** Current owning-transaction project reads; a returned capability projection is never a permit. */
@@ -68,7 +68,7 @@ public final class ProjectQueryService {
             boolean profileUpdate) {}
 
     private final ProjectMapper mapper;
-    private final EntryMapper entry;
+    private final BrowserGate entry;
     private final AuthorizationSubjects facts;
     private final BrowserLoginAuthority loginAuthority;
     private final TimeAuthority time;
@@ -77,7 +77,7 @@ public final class ProjectQueryService {
 
     public ProjectQueryService(
             ProjectMapper mapper,
-            EntryMapper entry,
+            BrowserGate entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,

@@ -27,7 +27,9 @@
     <select id="confirmedRouteCurrent" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.gateway_game_connections c JOIN laslog.gateway_login_attempts a USING(attempt_id)
         LEFT JOIN laslog.minecraft_name_routes r ON r.name_key=a.name_key WHERE c.connection_id=#{id}
             AND (a.routing_method='UUID_HINT' OR EXISTS(SELECT 1 FROM laslog.minecraft_preserved_route_connections p WHERE p.connection_id=c.connection_id AND c.state='IDENTITY_CONFIRMED' AND p.route_generation=c.confirmed_route_generation) OR (r.selected_mode=c.mode AND r.generation=COALESCE(c.confirmed_route_generation,a.route_generation))))</select>
-    <select id="principal" resultType="org.las.log.platform.entry.infrastructure.EntryMapper$Principal" useCache="false">SELECT principal_id AS id,issuer,subject,terminal FROM laslog.platform_principals WHERE principal_id=#{id}</select>
+    <select id="accountSubject" resultType="org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper$AccountSubject" useCache="false">
+        SELECT issuer, subject FROM laslog.platform_principals WHERE principal_id=#{id}
+    </select>
     <select id="eligiblePrincipal" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING(principal_id)
         WHERE p.principal_id=#{id} AND p.issuer=#{issuer} AND p.subject=#{subject} AND NOT p.terminal AND NOT f.suspended)</select>
     <select id="link" resultMap="link" useCache="false">SELECT link_id,mode,identity_uuid,principal_id,created_at,ended_at,state FROM laslog.minecraft_identity_links WHERE link_id=#{id}</select>

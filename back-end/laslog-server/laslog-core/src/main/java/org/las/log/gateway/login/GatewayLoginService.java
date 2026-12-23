@@ -15,7 +15,7 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper.*;
 import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoAccessState;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformGate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -31,7 +31,7 @@ public final class GatewayLoginService {
     private final OfficialNameProfiles profiles;
     private final GatewayLoginProperties policy;
     private final Clock clock;
-    private final EntryMapper entry;
+    private final PlatformGate entry;
     private final TransactionTemplate transactions;
     private final org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings;
     private SsoAccessObservationService accountAccess;
@@ -68,7 +68,7 @@ public final class GatewayLoginService {
             OfficialNameProfiles profiles,
             GatewayLoginProperties policy,
             Clock clock,
-            EntryMapper entry,
+            PlatformGate entry,
             PlatformTransactionManager transactions,
             org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,
             org.las.log.time.GatewayTimeProofs timeProofs) {
@@ -551,7 +551,7 @@ public final class GatewayLoginService {
     }
 
     private SsoAccessObservation accountObservation(UUID principalId) {
-        var principal = bindings.principal(principalId);
+        var principal = bindings.accountSubject(principalId);
         if (principal == null || accountAccess == null)
             throw new ApiException(ApiErrorCode.SSO_STATE_UNAVAILABLE);
         var observation = accountAccess.current(principal.subject());

@@ -9,9 +9,9 @@ import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.server.infrastructure.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,7 +27,7 @@ public final class ServerRulesAcceptanceService {
     private final ServerMapper servers;
     private final RuleAcceptanceMapper acceptances;
     private final ServerParticipationPolicy policy;
-    private final EntryMapper entry;
+    private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final BrowserLoginAuthority loginAuthority;
     private final Clock clock;
@@ -37,7 +37,7 @@ public final class ServerRulesAcceptanceService {
             ServerMapper servers,
             RuleAcceptanceMapper acceptances,
             ServerParticipationPolicy policy,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,

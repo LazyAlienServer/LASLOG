@@ -4,7 +4,7 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
-import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.PlatformMutation;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -18,7 +18,7 @@ public class ProjectRoleRuntimeConfiguration {
             ProjectRoleMapper roles,
             ProjectMapper projects,
             ProjectMembershipMapper memberships,
-            EntryMapper entry,
+            PlatformMutation entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
