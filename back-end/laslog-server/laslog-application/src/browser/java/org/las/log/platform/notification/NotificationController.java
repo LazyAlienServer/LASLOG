@@ -33,10 +33,36 @@ public final class NotificationController {
 
     @GetMapping("/api/v1/me/notifications")
     public ResponseEntity<ApiResponse<List<PlatformNotificationService.Notice>>> list(
-            HttpServletRequest request, Authentication auth) {
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "100") int limit,
+            @RequestParam(defaultValue = "false") boolean unread,
+            @RequestParam(required = false) PlatformNotificationService.Category category,
+            HttpServletRequest request,
+            Authentication auth) {
+        var inbox =
+                service.inbox(browserSession.actor(request, auth), page, limit, unread, category);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(ApiResponse.of(request, service.list(browserSession.actor(request, auth))));
+                .header("X-Has-More", Boolean.toString(inbox.hasMore()))
+                .body(ApiResponse.of(request, inbox.items()));
+    }
+
+    @GetMapping("/api/v1/me/notifications/unread-count")
+    public ResponseEntity<ApiResponse<String>> unreadCount(
+            HttpServletRequest request, Authentication auth) {
+        var count = service.unreadCount(browserSession.actor(request, auth));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.of(request, Long.toString(count)));
+    }
+
+    @PostMapping("/api/v1/me/notifications/read-all")
+    public ResponseEntity<Void> readAll(
+            @RequestBody ReadBody body, HttpServletRequest request, Authentication auth) {
+        if (!body.confirmed() || request.getQueryString() != null)
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        service.readAll(browserSession.actor(request, auth));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @GetMapping("/api/v1/me/notification-preferences")

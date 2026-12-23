@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 370,
+    "annotated": 372,
     "protocol": 10,
-    "total": 380,
+    "total": 382,
     "byChannel": {
-      "browser": 355,
+      "browser": 357,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 327
+    "typedEligible": 329
   },
   "routes": [
     {
@@ -914,6 +914,22 @@
     {
       "method": "GET",
       "path": "/api/v1/me/notifications",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/notifications/read-all",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/notifications/unread-count",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,

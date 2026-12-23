@@ -22,13 +22,24 @@ import org.springframework.transaction.support.TransactionTemplate;
  * protected bodies.
  */
 public final class PlatformNotificationService {
+    public record Reminder(UUID serverId, Instant effectiveUntil, int stageDays) {}
+
+    public record Inbox(List<Notice> items, boolean hasMore) {}
+
+    public enum Category {
+        PLATFORM,
+        SERVER,
+        PROJECT,
+        CONTENT
+    }
+
     public record Notice(
             UUID id,
             UUID eventId,
             String kind,
             Instant createdAt,
             Instant readAt,
-            NotificationMapper.Reminder reminder) {}
+            Reminder reminder) {}
 
     public record Preference(
             boolean whitelistRemindersEnabled, String revision, Instant updatedAt) {}
@@ -92,32 +103,57 @@ public final class PlatformNotificationService {
     }
 
     public List<Notice> list(EntryActor actor) {
+        return inbox(actor, 1, 100, false, null).items();
+    }
+
+    public Inbox inbox(EntryActor actor, int page, int limit, boolean unread, Category category) {
+        if (page < 1 || limit < 1 || limit > 100)
+            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
         return protectedOp(
                 actor,
                 () -> {
-                    var id = principal(actor).id();
-                    var rows = mapper.listAt(id, now());
-                    var views =
-                            rows.stream()
-                                    .map(
-                                            row ->
-                                                    new Notice(
-                                                            row.id(),
-                                                            row.eventId(),
-                                                            safeKind(row.kind()),
-                                                            row.createdAt(),
-                                                            row.readAt(),
-                                                            mapper.reminder(row.eventId(), id)))
-                                    .toList();
+                    var rows =
+                            mapper.inbox(
+                                    principal(actor).id(),
+                                    now(),
+                                    (page - 1L) * limit,
+                                    limit + 1,
+                                    unread,
+                                    category == null ? null : category.name());
                     Instant completed = now();
-                    var result = new java.util.ArrayList<Notice>();
-                    for (int i = 0; i < rows.size(); i++)
-                        if (rows.get(i).retentionAnchorAt() == null
-                                || completed.isBefore(
-                                        rows.get(i).retentionAnchorAt().plusSeconds(90 * 86400L)))
-                            result.add(views.get(i));
-                    return List.copyOf(result);
+                    var items = new java.util.ArrayList<Notice>(Math.min(limit, rows.size()));
+                    for (var row : rows) {
+                        if (row.retentionAnchorAt() != null
+                                && !completed.isBefore(
+                                        row.retentionAnchorAt().plusSeconds(90 * 86400L))) continue;
+                        if (items.size() == limit) return new Inbox(items, true);
+                        var reminder =
+                                row.serverId() == null
+                                        ? null
+                                        : new Reminder(
+                                                row.serverId(),
+                                                row.effectiveUntil(),
+                                                row.stageDays());
+                        items.add(
+                                new Notice(
+                                        row.id(),
+                                        row.eventId(),
+                                        safeKind(row.kind()),
+                                        row.createdAt(),
+                                        row.readAt(),
+                                        reminder));
+                    }
+                    return new Inbox(items, false);
                 });
+    }
+
+    public long unreadCount(EntryActor actor) {
+        return protectedOp(actor, () -> mapper.unreadCount(principal(actor).id(), now()));
+    }
+
+    public void readAll(EntryActor actor) {
+        // One statement snapshot: an older event delivered later must remain unread.
+        protectedOp(actor, () -> mapper.readAll(principal(actor).id(), now()));
     }
 
     public Preference preference(EntryActor actor) {

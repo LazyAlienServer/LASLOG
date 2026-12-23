@@ -1430,6 +1430,16 @@ class EntryBffIntegrationTest {
                         .get(0)
                         .get("id")
                         .stringValue();
+        mvc.perform(get("/api/v1/me/notifications/unread-count").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value("1"));
+        mvc.perform(
+                        post("/api/v1/me/notifications/read-all")
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .contentType("application/json")
+                                .content("{\"confirmed\":true}"))
+                .andExpect(status().isForbidden());
         mvc.perform(
                         post("/api/v1/me/notifications/" + notice + "/read")
                                 .session(admin.session)
@@ -1447,6 +1457,16 @@ class EntryBffIntegrationTest {
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/me/notifications").session(admin.session))
                 .andExpect(jsonPath("$.data[0].readAt").isString());
+        mvc.perform(
+                        post("/api/v1/me/notifications/read-all")
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(admin.session))
+                                .contentType("application/json")
+                                .content("{\"confirmed\":true}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/me/notifications/unread-count").session(admin.session))
+                .andExpect(jsonPath("$.data").value("0"));
         mvc.perform(get("/api/v1/admin/notifications/status").session(admin.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pending").value("0"));

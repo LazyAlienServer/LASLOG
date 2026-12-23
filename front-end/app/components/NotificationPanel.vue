@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { fetchNotifications, fetchNotificationStatus, notificationLabel, readNotification } from '~/utils/notifications'
+import { fetchNotifications, fetchNotificationStatus, notificationLabel, readAllNotifications, readNotification } from '~/utils/notifications'
 import type { DeliveryStatus, Notification } from '~/utils/notifications'
 
 const props = defineProps<{ administrator: boolean }>()
 const inbox = shallowRef<Notification[] | null>(null)
 const delivery = shallowRef<DeliveryStatus | null>(null)
 const busy = ref(false)
+const page = ref(1)
+const hasMore = ref(false)
+const unread = ref(false)
+const category = ref('')
+const confirming = ref(false)
+const badgeRefresh = useState('inbox-refresh', () => 0)
 const error = ref('')
 const session = useSession()
 let live = true
@@ -27,22 +33,32 @@ async function run(work: () => Promise<void>) {
   }
 }
 
-async function refresh() {
-  await run(async () => {
-    inbox.value = null
-    const result = await fetchNotifications()
-    if (live) inbox.value = result
+async function load(target: number) {
+  confirming.value = false
+  inbox.value = null
+  const result = await fetchNotifications(target, unread.value, category.value)
+  if (!live) return
+  page.value = target
+  inbox.value = result.items
+  hasMore.value = result.hasMore
+}
+
+function refresh(target = 1) {
+  return run(() => load(target))
+}
+
+function acknowledge(id?: string) {
+  return run(async () => {
+    if (id) await readNotification(id)
+    else if (confirming.value) await readAllNotifications()
+    else return
+    if (!live) return
+    badgeRefresh.value++
+    await load(id && !unread.value ? page.value : 1)
   })
 }
 
-async function acknowledge(id: string) {
-  await run(async () => {
-    await readNotification(id)
-    if (!live) return
-    const result = await fetchNotifications()
-    if (live) inbox.value = result
-  })
-}
+onMounted(() => refresh())
 
 async function status() {
   await run(async () => {
@@ -76,12 +92,30 @@ onBeforeUnmount(() => {
 <template>
   <section class="entry-panel" aria-labelledby="notifications-heading" :aria-busy="busy">
     <h3 id="notifications-heading">我的站内通知</h3>
-    <p>只显示当前账号最新 100 条安全事件提示。打开通知列表不会自动标记已读，也不会执行通知对应的业务动作。</p>
-    <p>已投递通知保存90天，已读未读一致；旧记录从首次纳入保留治理时保守起算。读取不会延长保存期限，未投递通知不会因这一期限丢弃。</p>
-    <NotificationPreferences />
-    <button class="button secondary" :disabled="busy" @click="refresh">检查我的通知</button>
+    <p>站内通知保留 90 天。阅读列表不会标记已读，也不会代替你接受邀请、确认公告或投票。</p>
+    <div class="actions">
+      <label>分类
+        <select v-model="category" :disabled="busy" @change="refresh()">
+          <option value="">全部</option>
+          <option value="PLATFORM">平台与账号</option>
+          <option value="SERVER">游戏与服务器</option>
+          <option value="PROJECT">项目协作</option>
+          <option value="CONTENT">作品、公告与投票</option>
+        </select>
+      </label>
+      <label><input v-model="unread" :disabled="busy" type="checkbox" @change="refresh()" /> 只看未读</label>
+      <button class="button secondary" :disabled="busy" @click="refresh()">检查我的通知</button>
+      <button v-if="inbox && !confirming" class="button secondary" :disabled="busy" @click="confirming = true">全部已读</button>
+    </div>
+    <div v-if="confirming && inbox" class="entry-confirm">
+      <p>将所有分类、所有分页中已投递的通知标记为已读？待办事项不受影响。</p>
+      <div class="actions">
+        <button class="button secondary" :disabled="busy" @click="confirming = false">取消</button>
+        <button class="button primary" :disabled="busy" @click="acknowledge()">确认全部已读</button>
+      </div>
+    </div>
     <p v-if="inbox === null && !busy">通知尚未确认。</p>
-    <p v-else-if="inbox?.length === 0">当前没有已投递的通知。</p>
+    <p v-else-if="inbox?.length === 0">{{ unread || category || page > 1 ? '本页没有符合条件的通知。' : '当前没有已投递的通知。' }}</p>
     <ul v-if="inbox?.length" class="notification-list">
       <li v-for="notice in inbox" :key="notice.id" class="entry-confirm">
         <p>{{ notificationLabel(notice.kind) }}</p>
@@ -99,6 +133,12 @@ onBeforeUnmount(() => {
         >明确标记已读</button>
       </li>
     </ul>
+    <nav v-if="inbox && (page > 1 || hasMore)" class="actions" aria-label="通知分页">
+      <button class="button secondary" :disabled="busy || page === 1" @click="refresh(page - 1)">上一页</button>
+      <span>第 {{ page }} 页</span>
+      <button class="button secondary" :disabled="busy || !hasMore" @click="refresh(page + 1)">下一页</button>
+    </nav>
+    <NotificationPreferences />
     <template v-if="administrator">
       <button class="button secondary" :disabled="busy" @click="status">检查通知投递积压</button>
       <div v-if="delivery" class="entry-confirm">

@@ -30,7 +30,26 @@ export function decodeDeliveryStatus(value: unknown): DeliveryStatus {
     || (value.pending === '0' ? value.oldestPendingAt !== null : value.oldestPendingAt === null)) throw new Error('Invalid delivery status')
   return { pending: value.pending, delivered: value.delivered, oldestPendingAt: value.oldestPendingAt }
 }
-export function fetchNotifications() { return requestJson('/api/v1/me/notifications', decodeEnvelope(decodeNotifications)) }
+export function fetchNotifications(page: number, unread: boolean, category: string) {
+  const params = new URLSearchParams({ page: String(page), limit: '20' })
+  if (unread) params.set('unread', 'true')
+  if (category) params.set('category', category)
+  return requestJson(`/api/v1/me/notifications?${params}`, decodeEnvelope((value, response) => ({
+    items: decodeNotifications(value),
+    hasMore: response?.headers.get('X-Has-More') === 'true',
+  })))
+}
+export function fetchUnreadCount() {
+  return requestJson('/api/v1/me/notifications/unread-count', decodeEnvelope((value) => {
+    if (!count(value)) throw new Error('Invalid unread count')
+    return value
+  }))
+}
+export async function readAllNotifications() {
+  await requestJson('/api/v1/me/notifications/read-all', () => undefined, {
+    method: 'POST', body: { confirmed: true }, csrf: await fetchProof(),
+  })
+}
 export function fetchNotificationStatus() { return requestJson('/api/v1/admin/notifications/status', decodeEnvelope(decodeDeliveryStatus)) }
 export async function readNotification(id: string) {
   if (!uuid.test(id)) throw new Error('Invalid notice reference')

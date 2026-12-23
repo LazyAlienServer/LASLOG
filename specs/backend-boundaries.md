@@ -30,3 +30,15 @@ With the [pinned SDK](../back-end/laslog-server/README.md), run `verifyModuleBou
 At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 60 MyBatis XML files and 87 migrations. Of 56 core Service files, 14 span at least 800 lines. This prioritizes inspection, not mechanical splitting. The original ceiling has 45 domain directions and 204 distinct persistence exceptions: 199 cross-owner dependencies and 6 controller dependencies with one overlap. These include signature types, not necessarily queries. EntryMapper and AuthorizationFactsMapper account for 56 and 51 cross-owner edges respectively.
 
 Address notification lookups, poll and announcement projections and the content investigation cycle first. Preserve the project list's existing projection and earliest expiry check. Keep login, project-role and entitlement transaction shells while extracting individual policies under concurrency and failure tests. Passing the guard does not eliminate historical debt.
+
+## Inbox service benchmark
+
+Reference: 941e0e6. Use the recovery integration fixture with PostgreSQL 18.4 Alpine and successful bootstrap. Start with its delivered message, then deliver additional fresh audit-backed notification intents for that same recipient to reach 20 and 100. No reminder matches. For each size warm up five calls to PlatformNotificationService.list, then measure 21 serial calls through transaction completion. Count MyBatis StatementHandler.prepare calls per invocation (including authorization); the projection subset is reads against the inbox or reminders. Report sorted samples 11 and 20. Same SDK and JDK 21, isolated containers. This is not an HTTP, saturation or production measurement; JDBC outside MyBatis is not counted.
+
+| Delivered | Projection SQL before → after | All MyBatis before → after | Median ms before → after | p95 ms before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2 → 1 | 11 → 10 | 10.039 → 8.733 | 12.921 → 11.568 |
+| 20 | 21 → 1 | 30 → 10 | 17.319 → 8.677 | 18.221 → 10.626 |
+| 100 | 101 → 1 | 110 → 10 | 47.394 → 8.904 | 52.686 → 9.768 |
+
+A bounded recipient page now joins reminders by event and recipient. The existing body stays an array. Recipient checks, first-read time, retention and transaction guards remain independent of paging. Roll back frontend and backend together; no database migration is involved.

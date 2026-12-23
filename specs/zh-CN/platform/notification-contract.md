@@ -1,5 +1,13 @@
 # W05-D 本地站内通知投递
 
+## 当前收件箱契约
+
+`GET /api/v1/me/notifications` 保留原数组格式，`page` 从 1 起，`limit` 为 1–100（缺省 100），可传 `unread=true`、`category=PLATFORM|SERVER|PROJECT|CONTENT`。按收件人、保留期和筛选条件过滤后，以事件时间和通知 ID 降序分页；`X-Has-More` 指示下一页。列表是实时视图，条件变化回到首页。
+
+`GET /api/v1/me/notifications/unread-count` 返回本人可见未读总数的十进制字符串。`POST /api/v1/me/notifications/read-all` 要求同源、CSRF 和 `{"confirmed":true}`；一次更新语句开始时，收件人仍在保留期内、已投递且未读的消息全部标为已读（204）。不按事件时间截断，不改首次已读时间，不替代业务确认。之后才到达的历史消息仍未读。两者复用 `notification.self.read`，不能指定其他人。
+
+## 初始投递切片（历史）
+
 当前[W07-O](retention-audit-export-contract.md) V35交用户确认投递+90天／已读未读一致、同事务起点／旧记录保守观察、逻辑列表已读到期及受控物理清理。未投递／必需父证据保留，已读不续；管理员`delivered`为保留有效信箱非终身／outbox回执累计。822 JVM／SDK／BFF／host及145unit+145browser通过，下文D无到期为历史；其他owner内容分页／生产恢复仍开。
 
 [W07-M](../servers/whitelist-reminders-contract.md) V33已交本人全局普通偏好／当前支持并集提醒，原子检查投递与安全历史元数据；安全生命周期投递不受影响。下文D的提醒偏好待完是历史边界；通用分页／保留／内容通知仍开。

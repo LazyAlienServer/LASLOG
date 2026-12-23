@@ -11,7 +11,7 @@ test('notification query never marks read until explicit owner acknowledgement',
   await identity(page)
   let read = false
   let commands = 0
-  await page.route('**/api/v1/me/notifications', route => route.fulfill({ json: { data: [{ id, eventId: id, kind: 'PLATFORM_ADMINISTRATOR_CHANGED', createdAt: '2026-10-12T00:00:00Z', readAt: read ? '2026-10-12T00:01:00Z' : null, reason: 'hidden reason' }] } }))
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [{ id, eventId: id, kind: 'PLATFORM_ADMINISTRATOR_CHANGED', createdAt: '2026-10-12T00:00:00Z', readAt: read ? '2026-10-12T00:01:00Z' : null, reason: 'hidden reason' }] } }))
   await page.route(`**/api/v1/me/notifications/${id}/read`, route => { commands++; expect(route.request().postDataJSON()).toEqual({ confirmed: true }); read = true; return route.fulfill({ status: 204 }) })
   await page.goto('/notifications')
   await page.getByRole('button', { name: '检查我的通知' }).click()
@@ -22,9 +22,28 @@ test('notification query never marks read until explicit owner acknowledgement',
   await expect(page.getByRole('button', { name: '明确标记已读' })).toHaveCount(0)
   expect(commands).toBe(1)
 })
+test('reading every category requires confirmation and refreshes the filtered inbox', async ({ page }) => {
+  await identity(page)
+  let marked = 0
+  const item = { id, eventId: id, kind: 'SERVER_ARCHIVED', createdAt: '2026-10-12T00:00:00Z', readAt: null }
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: marked ? [] : [item] } }))
+  await page.route('**/api/v1/me/notifications/read-all', route => {
+    expect(route.request().headers()['x-csrf-token']).toBeTruthy()
+    expect(route.request().postDataJSON()).toEqual({ confirmed: true })
+    marked++
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/notifications')
+  await page.getByLabel('只看未读').check()
+  await page.getByRole('button', { name: '全部已读', exact: true }).click()
+  expect(marked).toBe(0)
+  await page.getByRole('button', { name: '确认全部已读' }).click()
+  await expect(page.getByText('本页没有符合条件的通知。')).toBeVisible()
+  expect(marked).toBe(1)
+})
 test('notification dependency failure never becomes a successful empty inbox', async ({ page }) => {
   await identity(page)
-  await page.route('**/api/v1/me/notifications', route => route.fulfill({ status: 503, json: { error: { code: 'SSO_STATE_UNAVAILABLE' } } }))
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ status: 503, json: { error: { code: 'SSO_STATE_UNAVAILABLE' } } }))
   await page.goto('/notifications')
   await page.getByRole('button', { name: '检查我的通知' }).click()
   await expect(page.getByText('通知尚未确认。')).toBeVisible()
@@ -75,7 +94,7 @@ test('invalid preference response is unknown rather than a synthetic enabled def
 })
 test('historical reminder is escaped nonauthoritative and accessible on small and landscape screens', async ({ page }) => {
   await identity(page); let commands = 0
-  await page.route('**/api/v1/me/notifications', route => route.fulfill({ json: { data: [{ id, eventId: id, kind: 'WHITELIST_SUPPORT_EXPIRING_7D', createdAt: '2026-10-20T00:00:00Z', readAt: null, reminder: { serverId: id, effectiveUntil: '2026-10-22T00:00:00Z', stageDays: 7, rules: 'protected server material' } }] } }))
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [{ id, eventId: id, kind: 'WHITELIST_SUPPORT_EXPIRING_7D', createdAt: '2026-10-20T00:00:00Z', readAt: null, reminder: { serverId: id, effectiveUntil: '2026-10-22T00:00:00Z', stageDays: 7, rules: 'protected server material' } }] } }))
   await page.route('**/api/v1/me/notifications/*/read', route => { commands++; return route.fulfill({ status: 204 }) })
   await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/notifications'); await page.addStyleTag({ content: ':root { font-size: 24px; }' }); await page.getByRole('button', { name: '检查我的通知' }).click()
   await expect(page.getByText('历史汇总提醒', { exact: false })).toBeVisible(); await expect(page.getByText('此提示不是当前资格、续期条件或游戏许可。', { exact: false })).toBeVisible(); await expect(page.getByText('protected server material')).toHaveCount(0); expect(commands).toBe(0)

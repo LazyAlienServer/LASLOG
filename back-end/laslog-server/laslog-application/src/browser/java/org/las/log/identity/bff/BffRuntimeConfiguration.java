@@ -1040,7 +1040,10 @@ public class BffRuntimeConfiguration {
                                 .authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/admin/platform-access/*")
                                 .authenticated()
-                                .requestMatchers(HttpMethod.GET, "/api/v1/me/notifications")
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/me/notifications",
+                                        "/api/v1/me/notifications/unread-count")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.GET, "/api/v1/me/notification-preferences")
@@ -1093,7 +1096,10 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET, "/api/v1/admin/notifications/status")
                                 .authenticated()
-                                .requestMatchers(HttpMethod.POST, "/api/v1/me/notifications/*/read")
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/me/notifications/*/read",
+                                        "/api/v1/me/notifications/read-all")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.GET,

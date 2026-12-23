@@ -18,6 +18,8 @@
 
 ## English references
 
+- On the [notifications page](zh-CN/account/profile-and-notifications.md), use the category and unread filters to page through retained deliveries. Confirming **全部已读** marks the entire current inbox read, not just the filtered page. Later deliveries stay unread; this does not accept invitations, acknowledge announcements or cast votes.
+
 - The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
 - [RC4](releases/0.1.0-rc.4.md) automatically maintains avatar thumbnails. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). RC3 managed sites can stage an upgrade; RC2 and RC1 use their original installers.
 - [Monitoring and host time](operations/monitoring.md) · [Browser session contract](../specs/browser-session.md) · [Minecraft activity](../specs/activity-contract.md)
