@@ -42,3 +42,7 @@ Reference: 941e0e6. Use the recovery integration fixture with PostgreSQL 18.4 Al
 | 100 | 101 → 1 | 110 → 10 | 47.394 → 8.904 | 52.686 → 9.768 |
 
 A bounded recipient page now joins reminders by event and recipient. The existing body stays an array. Recipient checks, first-read time, retention and transaction guards remain independent of paging. Roll back frontend and backend together; no database migration is involved.
+
+## Investigation ownership
+
+Platform audit records announcement-history and poll investigations without a dependency from announcements to polls. The respective owners still authorize revision, file and ballot disclosure. Successful evidence and the platform event share one event ID and commit in the disclosure transaction. Failure is recorded independently after rollback. No changes to access rules, tables, retention or HTTP contracts. Revert the dependency manifest together with this slice.

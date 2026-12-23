@@ -2,6 +2,8 @@ package org.las.log.poll;
 
 import org.las.log.announcement.*;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.platform.audit.ContentInvestigationAudit;
+import org.las.log.platform.audit.InvestigationAccessMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
@@ -17,7 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class ContentInvestigationRuntimeConfiguration {
     @Bean
     ContentInvestigationAudit contentInvestigationAudit(
-            PollInvestigationMapper mapper,
+            InvestigationAccessMapper mapper,
             EntryMapper entry,
             TimeAuthority time,
             PlatformTransactionManager transactions) {

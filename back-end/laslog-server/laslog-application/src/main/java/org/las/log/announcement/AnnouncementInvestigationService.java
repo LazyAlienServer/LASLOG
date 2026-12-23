@@ -6,8 +6,8 @@ import java.io.IOException;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.poll.ContentInvestigationAudit;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 

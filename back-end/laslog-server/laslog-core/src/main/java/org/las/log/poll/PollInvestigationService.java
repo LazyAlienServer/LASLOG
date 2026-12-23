@@ -8,6 +8,7 @@ import org.las.log.announcement.AnnouncementText;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;

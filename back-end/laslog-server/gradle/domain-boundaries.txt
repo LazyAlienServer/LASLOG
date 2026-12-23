@@ -3,7 +3,6 @@
 announcement -> authorization
 announcement -> identity
 announcement -> platform
-announcement -> poll
 announcement -> project
 announcement -> server
 announcement -> work
@@ -173,7 +172,6 @@ gateway.login.GatewayLoginService -> platform.entry.infrastructure.EntryMapper
 gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
 identity.bff.SsoReconciliationStatusController -> platform.entry.infrastructure.EntryMapper
 identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
-poll.ContentInvestigationAudit -> platform.entry.infrastructure.EntryMapper
 poll.PollMaintenance -> platform.entry.infrastructure.EntryMapper
 poll.PollService -> platform.entry.infrastructure.EntryMapper
 project.ProjectAuditService -> platform.entry.infrastructure.EntryMapper

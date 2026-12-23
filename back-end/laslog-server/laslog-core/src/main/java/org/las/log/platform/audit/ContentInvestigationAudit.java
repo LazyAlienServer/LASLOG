@@ -1,6 +1,4 @@
-package org.las.log.poll;
-
-import static org.las.log.work.WorkCommands.*;
+package org.las.log.platform.audit;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -19,13 +17,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** A failed disclosure transaction cannot erase the exact attempted evidence access. */
 public final class ContentInvestigationAudit {
-    private final PollInvestigationMapper evidence;
+    private final InvestigationAccessMapper evidence;
     private final EntryMapper entry;
     private final TimeAuthority time;
     private final TransactionTemplate denied;
 
     public ContentInvestigationAudit(
-            PollInvestigationMapper evidence,
+            InvestigationAccessMapper evidence,
             EntryMapper entry,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
@@ -104,6 +102,10 @@ public final class ContentInvestigationAudit {
                 at);
     }
 
+    private static void required(int affected) {
+        if (affected != 1) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+    }
+
     private void record(
             EntryActor actor,
             UUID principal,
@@ -117,6 +119,7 @@ public final class ContentInvestigationAudit {
             String request,
             Instant at) {
         UUID event = BusinessIds.at(at);
+        Instant retainUntil = at.atOffset(java.time.ZoneOffset.UTC).plusYears(2).toInstant();
         String action;
         if (kind.equals("POLL")) {
             action = "POLL_PROTECTED_INVESTIGATED";
@@ -129,7 +132,7 @@ public final class ContentInvestigationAudit {
                             reason,
                             outcome,
                             at,
-                            retain(at),
+                            retainUntil,
                             actor.issuer(),
                             actor.subject()));
         } else {
@@ -149,7 +152,7 @@ public final class ContentInvestigationAudit {
                             reason,
                             outcome,
                             at,
-                            retain(at)));
+                            retainUntil));
         }
         required(
                 entry.audit(
@@ -165,6 +168,6 @@ public final class ContentInvestigationAudit {
                                 null,
                                 request,
                                 at,
-                                retain(at))));
+                                retainUntil)));
     }
 }
