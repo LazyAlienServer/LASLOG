@@ -15,9 +15,6 @@ import org.las.log.gateway.login.infrastructure.GatewayLoginMapper.*;
 import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.access.SsoAccessState;
-import org.las.log.platform.PlatformGate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Actual attempt/native-result/connection ownership. Identity confirmation never grants gameplay
@@ -31,8 +28,7 @@ public final class GatewayLoginService {
     private final OfficialNameProfiles profiles;
     private final GatewayLoginProperties policy;
     private final Clock clock;
-    private final PlatformGate entry;
-    private final TransactionTemplate transactions;
+
     private final org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings;
     private SsoAccessObservationService accountAccess;
 
@@ -68,8 +64,6 @@ public final class GatewayLoginService {
             OfficialNameProfiles profiles,
             GatewayLoginProperties policy,
             Clock clock,
-            PlatformGate entry,
-            PlatformTransactionManager transactions,
             org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,
             org.las.log.time.GatewayTimeProofs timeProofs) {
         policy.validate();
@@ -78,8 +72,7 @@ public final class GatewayLoginService {
         this.profiles = profiles;
         this.policy = policy;
         this.clock = clock;
-        this.entry = entry;
-        this.transactions = new TransactionTemplate(transactions);
+
         this.bindings = bindings;
         this.timeProofs = Objects.requireNonNull(timeProofs);
     }
@@ -520,12 +513,14 @@ public final class GatewayLoginService {
                                     Connection current = ownedConnection(proof, connectionId);
                                     if (nativeRow.endedAt() != null
                                             || current.pendingConfirmationExpired(now()))
-                                        end(
+                                        NativeTermination.end(
+                                                mapper,
                                                 proof.gatewayId(),
                                                 found.handle(),
                                                 nativeRow.endedAt() == null
                                                         ? "PENDING_CONNECTION_EXPIRED"
-                                                        : nativeRow.reason());
+                                                        : nativeRow.reason(),
+                                                now());
                                     current = ownedConnection(proof, connectionId);
                                     if (current.state().equals("IDENTITY_CONFIRMED"))
                                         confirmedCurrent(current, observed);
@@ -602,7 +597,8 @@ public final class GatewayLoginService {
                                     found.handle(),
                                     captured);
                     if (previous == null) {
-                        endAt(
+                        NativeTermination.end(
+                                mapper,
                                 proof.gatewayId(),
                                 found.handle(),
                                 request.reason().equals("NATIVE_CHANNEL_CLOSED")
@@ -697,7 +693,7 @@ public final class GatewayLoginService {
         }
         RetryTicket retry =
                 recordNativeEvent(proof.gatewayId(), handle, physical, request, captured);
-        endAt(proof.gatewayId(), handle, request.reason(), captured);
+        NativeTermination.end(mapper, proof.gatewayId(), handle, request.reason(), captured);
         Connection connection = mapper.connectionByNative(proof.gatewayId(), handle);
         UUID id = connection == null ? null : connection.id();
         saveAt(
@@ -810,80 +806,6 @@ public final class GatewayLoginService {
      * Owning bounded maintenance; expiry is a DB state, never invented physical disconnect
      * evidence.
      */
-    public int maintain(int limit) {
-        if (limit < 1 || limit > 100) invalid();
-        int count = 0;
-        for (Native candidate : mapper.expired(now(), limit))
-            count +=
-                    transactions.execute(
-                            status -> {
-                                gate();
-                                var current =
-                                        mapper.lockNative(candidate.gateway(), candidate.handle());
-                                if (current.endedAt() != null) return 0;
-                                var connection =
-                                        mapper.connectionByNative(
-                                                current.gateway(), current.handle());
-                                if (connection != null) {
-                                    if (!connection.pendingConfirmationExpired(now())) return 0;
-                                } else {
-                                    var attempt =
-                                            mapper.byNative(current.gateway(), current.handle());
-                                    if (attempt == null || now().isBefore(attempt.expiresAt()))
-                                        return 0;
-                                }
-                                end(current.gateway(), current.handle(), "REGISTRATION_EXPIRED");
-                                return 1;
-                            });
-        for (Native candidate : mapper.privateExpired(now().minusSeconds(90L * 86400), limit))
-            count +=
-                    transactions.execute(
-                            status -> {
-                                gate();
-                                var current =
-                                        mapper.lockNative(candidate.gateway(), candidate.handle());
-                                if (current.endedAt() == null
-                                        || now().isBefore(
-                                                        current.endedAt().plusSeconds(90L * 86400)))
-                                    return 0;
-                                require(
-                                        mapper.preparePrivatePurge(
-                                                current.gateway(), current.handle(), now()));
-                                mapper.deleteAdmissionDetails(current.gateway(), current.handle());
-                                mapper.deleteConnection(current.gateway(), current.handle());
-                                mapper.deleteAttempt(current.gateway(), current.handle());
-                                mapper.deleteObservations(current.gateway(), current.handle());
-                                if (mapper.connectionByNative(current.gateway(), current.handle())
-                                                != null
-                                        || mapper.byNative(current.gateway(), current.handle())
-                                                != null
-                                        || mapper.observationCount(
-                                                        current.gateway(), current.handle())
-                                                != 0
-                                        || now().isBefore(
-                                                        current.endedAt().plusSeconds(90L * 86400)))
-                                    unavailable();
-                                require(
-                                        mapper.finishPrivatePurge(
-                                                current.gateway(), current.handle()));
-                                return 1;
-                            });
-        count +=
-                transactions.execute(
-                        status -> {
-                            Instant time = now();
-                            int erased = mapper.purgeReceiptFingerprints(time, limit);
-                            erased += bindings.expiredChallenges(time, limit);
-                            if (now().isBefore(time)) unavailable();
-                            return erased;
-                        });
-        return count;
-    }
-
-    private void end(UUID gateway, UUID handle, String reason) {
-        endAt(gateway, handle, reason, now());
-    }
-
     private Attempt ownedAttempt(GatewayServiceIdentity.Proof proof, UUID id) {
         var row = mapper.attempt(id);
         if (row == null || !row.gateway().equals(proof.gatewayId())) missing();
@@ -971,10 +893,6 @@ public final class GatewayLoginService {
         if (!mapper.lockKey("minecraft-route:" + name)) unavailable();
     }
 
-    private void gate() {
-        if (!entry.shareGate()) unavailable();
-    }
-
     private <T> T current(GatewayServiceIdentity.Proof proof, java.util.function.Supplier<T> work) {
         return gateways.withCurrent(proof, null, work);
     }
@@ -1015,19 +933,6 @@ public final class GatewayLoginService {
                         fingerprint,
                         time,
                         time.plusSeconds(86400)));
-    }
-
-    private void endAt(UUID gateway, UUID handle, String reason, Instant time) {
-        mapper.endNative(gateway, handle, reason, time);
-        mapper.endConnections(gateway, handle, time);
-        mapper.endAttempts(gateway, handle);
-        var nativeRow = mapper.lockNative(gateway, handle);
-        var attempt = mapper.byNative(gateway, handle);
-        var connection = mapper.connectionByNative(gateway, handle);
-        if (nativeRow == null
-                || nativeRow.endedAt() == null
-                || (attempt != null && !attempt.state().equals("ENDED"))
-                || (connection != null && !connection.state().equals("ENDED"))) unavailable();
     }
 
     private static Decision decision(Attempt row) {

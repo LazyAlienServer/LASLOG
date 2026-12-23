@@ -33,8 +33,6 @@ public class GatewayLoginConfiguration {
             GatewayServiceIdentity identities,
             OfficialNameProfiles profiles,
             GatewayLoginProperties policy,
-            PlatformGate entry,
-            PlatformTransactionManager transactions,
             org.las.log.time.TimeAuthority time,
             org.las.log.time.GatewayTimeProofs proofs,
             org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,
@@ -43,22 +41,25 @@ public class GatewayLoginConfiguration {
                     access) {
         var service =
                 new GatewayLoginService(
-                        mapper,
-                        identities,
-                        profiles,
-                        policy,
-                        time,
-                        entry,
-                        transactions,
-                        bindings,
-                        proofs);
+                        mapper, identities, profiles, policy, time, bindings, proofs);
+
         service.accountAccess(access.getIfAvailable());
         return service;
     }
 
     @Bean
+    GatewayLoginCleanup gatewayLoginCleanup(
+            GatewayLoginMapper mapper,
+            org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,
+            PlatformGate entry,
+            org.las.log.time.TimeAuthority time,
+            PlatformTransactionManager transactions) {
+        return new GatewayLoginCleanup(mapper, bindings, entry, time, transactions);
+    }
+
+    @Bean
     GatewayLoginMaintenance gatewayLoginMaintenance(
-            GatewayLoginService service, GatewayLoginProperties policy) {
-        return new GatewayLoginMaintenance(service, policy);
+            GatewayLoginCleanup cleanup, GatewayLoginProperties policy) {
+        return new GatewayLoginMaintenance(cleanup, policy);
     }
 }

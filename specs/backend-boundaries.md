@@ -190,3 +190,7 @@ Isolated PostgreSQL 18.4, gateway self service with an authenticated proof, five
 The baseline's 204 distinct implementation exceptions have been removed. The 50 reviewed package directions are not a count of exceptions; they include bidirectional contracts. This gate does not prove the absence of business cycles or certify that every service has been decomposed.
 
 Entry owns the issuer/subject mapping, profile, readiness and suppression. Browser commands retain the same login epoch, gate, profile locks and final authorization checks. A membership grant receives only invitation ID, issuer ID and kind. It checks redemption and the original seal in the invitation transaction, not the token, digest, or contact fields. Deferred activation follows the same contract. Neither a read model nor a dashboard response grants a capability.
+
+## Gateway login cleanup
+
+Online login and background cleanup share the end-of-business-records invariant, not a transaction across requests. The scheduler invokes cleanup directly. Each expiry or private-data candidate runs under the platform shared gate and then the native row lock in a separate transaction. A candidate that ended while waiting is not expired a second time. After 90 days private data can be erased in dependency order, with terminal evidence and replay fences retained. Receipt and challenge expiry remain a separate bounded transaction. A business end is not a physical-close signal.

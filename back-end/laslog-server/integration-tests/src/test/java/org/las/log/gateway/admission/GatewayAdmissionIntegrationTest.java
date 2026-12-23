@@ -14,6 +14,7 @@ import org.las.log.api.*;
 import org.las.log.gateway.*;
 import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper;
 import org.las.log.gateway.infrastructure.GatewayMapper;
+import org.las.log.gateway.login.GatewayLoginCleanup;
 import org.las.log.gateway.login.GatewayLoginService;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
@@ -80,6 +81,7 @@ class GatewayAdmissionIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired GatewayAdmissionService service;
     @Autowired GatewayLoginService lifecycle;
+    @Autowired GatewayLoginCleanup cleanup;
     @Autowired GatewayLoginMapper login;
     @Autowired MinecraftBindingMapper links;
     @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
@@ -298,7 +300,7 @@ class GatewayAdmissionIntegrationTest {
                 .isEqualTo("ALLOW");
 
         clock.advance(Duration.ofMinutes(10));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(lifecycle.read(proof, pending, UUID.randomUUID()).state()).isEqualTo("ENDED");
         var retained = lifecycle.read(proof, confirmed, UUID.randomUUID());
         assertThat(retained.state()).isEqualTo("IDENTITY_CONFIRMED");
@@ -658,7 +660,7 @@ class GatewayAdmissionIntegrationTest {
                         () -> jdbc.sql("DELETE FROM laslog.gateway_admission_decisions").update())
                 .isInstanceOf(RuntimeException.class);
         clock.advance(Duration.ofDays(90));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(count("gateway_admission_decisions")).isZero();
         assertThat(count("gateway_admission_operation_keys")).isOne();
         assertThat(login.connection(connection)).isNull();
@@ -1212,7 +1214,7 @@ class GatewayAdmissionIntegrationTest {
                         UUID.randomUUID(), "NATIVE_CHANNEL_CLOSED", null, null, null, null));
         assertThat(execution.status("ENTITLEMENT", source).state()).isEqualTo("APPLIED");
         clock.advance(Duration.ofDays(90));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(login.connection(c)).isNull();
         assertThat(count("gateway_native_observations")).isZero();
         assertThat(count("gateway_execution_commands")).isOne();
@@ -1419,7 +1421,7 @@ class GatewayAdmissionIntegrationTest {
                 .isTrue();
         assertThat(data(poll(0)).get("commands").size()).isZero();
         clock.advance(Duration.ofDays(91));
-        lifecycle.maintain(100);
+        cleanup.maintain(100);
         assertThat(login.connection(c)).isNull();
         assertThat(lifecycle.physicalClosure(proof, handle).state()).isEqualTo("PHYSICAL_CLOSED");
         UUID second = UUID.randomUUID();
@@ -1632,8 +1634,6 @@ class GatewayAdmissionIntegrationTest {
                             profiles,
                             policy,
                             restartedTime,
-                            entry,
-                            transactions,
                             links,
                             restartedProofs);
             next.accountAccess(access);
