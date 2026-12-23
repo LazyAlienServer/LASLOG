@@ -27,6 +27,4 @@
  <select id="intents" resultMap="deletion" useCache="false">SELECT * FROM laslog.content_file_deletions WHERE retry_at&lt;=#{at} ORDER BY retry_at,file_id LIMIT #{limit}</select>
  <delete id="completed">DELETE FROM laslog.content_file_deletions WHERE store_id=#{store} AND file_id=#{file}</delete>
  <update id="failed">UPDATE laslog.content_file_deletions SET attempts=LEAST(attempts,2147483646)+1,retry_at=#{at}+interval '900 seconds',last_code='DELETE_IO_FAILED' WHERE store_id=#{store} AND file_id=#{file}</update>
- <select id="known" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.content_files WHERE file_id=#{id} AND state='ACTIVE')</select>
- <select id="active" resultMap="file" useCache="false">SELECT f.*,<include refid="uses"/> FROM laslog.work_files f WHERE state='ACTIVE' ORDER BY f.work_id,f.file_id</select>
 </mapper>

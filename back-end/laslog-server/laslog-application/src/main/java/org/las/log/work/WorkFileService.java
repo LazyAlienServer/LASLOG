@@ -10,8 +10,6 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.springframework.core.io.Resource;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 public final class WorkFileService {
     public enum ReadMode {
@@ -71,7 +69,7 @@ public final class WorkFileService {
     private final WorkImages images;
     private final WorkImageInspector inspector;
     private final ProtectedCursor cursors;
-    private final TransactionTemplate tx;
+    private final ContentFileMaintenance maintenance;
 
     public WorkFileService(
             WorkAccess access,
@@ -86,7 +84,7 @@ public final class WorkFileService {
             WorkImages images,
             WorkImageInspector inspector,
             ProtectedCursor cursors,
-            PlatformTransactionManager transactions) {
+            ContentFileMaintenance maintenance) {
         this.access = access;
         this.authority = authority;
         this.works = works;
@@ -99,7 +97,7 @@ public final class WorkFileService {
         this.images = images;
         this.inspector = inspector;
         this.cursors = cursors;
-        tx = new TransactionTemplate(transactions);
+        this.maintenance = maintenance;
     }
 
     public Receipt upload(
@@ -337,19 +335,11 @@ public final class WorkFileService {
         } catch (IOException error) {
             throw new ApiException(ApiErrorCode.FILE_TRANSFER_FAILED);
         } finally {
-            if (!committed) discardUncommitted(file);
+            if (!committed) maintenance.discardUncommitted(file);
         }
     }
 
     private record UploadStart(Receipt prior, UUID actor) {}
-
-    private void discardUncommitted(UUID file) {
-        try {
-            if (!tx.execute(s -> files.known(file))) store.delete(file);
-        } catch (Exception unknown) {
-            /* A commit outcome or database outage must never delete possibly committed content. */
-        }
-    }
 
     private void capacity(WorkMapper.Row work, long bytes) {
         if (bytes > properties.files().maxTotalBytes()
@@ -516,7 +506,7 @@ public final class WorkFileService {
                                     key,
                                     fingerprint);
                         });
-        cleanup();
+        maintenance.processDeletions();
         return receipt;
     }
 
@@ -621,37 +611,5 @@ public final class WorkFileService {
                 file.uses(),
                 file.uses().isEmpty() ? "UNUSED" : "USED",
                 file.createdAt());
-    }
-
-    public void cleanup() {
-        if (!store.ready()) return;
-        var intents = tx.execute(s -> files.intents(commands.now(), properties.cleanup().batch()));
-        for (var intent : intents) {
-            if (!store.storeId().equals(intent.storeId())) {
-                store.fail();
-                throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
-            }
-            try {
-                if (store.delete(intent.fileId()))
-                    tx.executeWithoutResult(
-                            s -> required(files.completed(intent.storeId(), intent.fileId())));
-            } catch (IOException failure) {
-                tx.executeWithoutResult(
-                        s ->
-                                required(
-                                        files.failed(
-                                                intent.storeId(),
-                                                intent.fileId(),
-                                                commands.now())));
-            }
-        }
-        try {
-            store.cleanupOrphans(
-                    commands.now().minus(properties.cleanup().orphanGrace()),
-                    id -> tx.execute(s -> files.known(id)),
-                    properties.cleanup().batch() - intents.size());
-        } catch (IOException error) {
-            store.fail();
-        }
     }
 }

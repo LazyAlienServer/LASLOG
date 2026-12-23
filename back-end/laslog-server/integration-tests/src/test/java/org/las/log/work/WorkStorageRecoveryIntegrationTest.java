@@ -1,0 +1,181 @@
+package org.las.log.work;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.io.*;
+import java.net.URI;
+import java.nio.file.*;
+import java.nio.file.attribute.FileTime;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.las.log.LasLogApplication;
+import org.las.log.api.*;
+import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.time.TimeAuthority;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.*;
+
+@SpringBootTest(classes = LasLogApplication.class)
+@Testcontainers(disabledWithoutDocker = true)
+class WorkStorageRecoveryIntegrationTest {
+    @Container @ServiceConnection
+    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:18.4-alpine");
+
+    @Autowired JdbcClient jdbc;
+    @Autowired WorkMapper works;
+    @Autowired EntryMapper entry;
+    @Autowired WorkFileMapper files;
+    @Autowired ContentFileMapper catalog;
+    @Autowired PlatformTransactionManager tx;
+    @TempDir Path root;
+    private final UUID volume = UUID.randomUUID();
+    private final TimeAuthority time = new TimeAuthority(Clock.systemUTC(), System::nanoTime);
+    private final WorkImageReferences images =
+            new WorkImageReferences(URI.create("https://community.example"));
+
+    private WorkProperties properties(WorkProperties.VerificationMode mode) {
+        return new WorkProperties(
+                new WorkProperties.Storage(root, volume, 0, mode),
+                new WorkProperties.Files(50000000),
+                new WorkProperties.Text(128, 2000, 100000),
+                new WorkProperties.Transfer(Duration.ofMinutes(1), 4096),
+                new WorkProperties.Upload(4, 2),
+                new WorkProperties.Download(8),
+                new WorkProperties.Cleanup(Duration.ofMinutes(15), 100, Duration.ofHours(24)),
+                new WorkProperties.Http(1572864),
+                new WorkProperties.Uses(100),
+                new WorkProperties.Images(262144));
+    }
+
+    private void recover(RecoverableContentFileStore store, WorkProperties p) {
+        new WorkStorageRecovery(store, works, catalog, images, p, tx).reconcile();
+    }
+
+    private Path object(UUID id) {
+        return root.resolve("objects").resolve(id.toString().substring(34)).resolve(id + ".bin");
+    }
+
+    @Test
+    void fullAndSizeModesReachTheLastObjectAndLastWork() throws Exception {
+        var size = properties(WorkProperties.VerificationMode.SIZE);
+        var full = properties(WorkProperties.VerificationMode.FULL);
+        var coordinator = new ContentStorageCoordinator(size);
+        var owner = UUID.randomUUID();
+        entry.ensurePrincipal(
+                new EntryMapper.Principal(owner, "https://auth.example", UUID.randomUUID(), false));
+        var work = new UUID(0, 65);
+        var last = new UUID(0, 257);
+        try (var store = new LocalContentFileStore(size, coordinator, time)) {
+            recover(store, size);
+            jdbc.sql(
+                            """
+                INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,created_by_principal_id,title,body,state,visibility,file_bytes,created_at,updated_at)
+                SELECT lpad(to_hex(i),32,'0')::uuid,'PERSONAL',:owner,:owner,'work '||i,CASE WHEN i=65 THEN :body END,'DRAFT','PRIVATE',CASE WHEN i=65 THEN 257 ELSE 0 END,now(),now()
+                FROM generate_series(1,65) g(i)
+                """)
+                    .param("owner", owner)
+                    .param(
+                            "body",
+                            "![photo](/api/v1/works/" + work + "/files/" + last + "/content)")
+                    .update();
+            var sha = HexFormat.of().formatHex(ContentFileStore.sha().digest(new byte[] {1}));
+            jdbc.sql(
+                            """
+                INSERT INTO laslog.work_files(file_id,work_id,uploader_principal_id,store_id,display_name,size,sha256,state,created_at,image_media_type,image_width,image_height)
+                SELECT lpad(to_hex(i),32,'0')::uuid,:work,:owner,:volume,'file '||i,1,:hash,'ACTIVE',now(),'image/png',1,1 FROM generate_series(1,257) g(i)
+                """)
+                    .param("work", work)
+                    .param("volume", volume)
+                    .param("owner", owner)
+                    .param("hash", sha)
+                    .update();
+            jdbc.sql(
+                            "INSERT INTO laslog.work_file_uses VALUES(:work,:file,'INLINE_IMAGE'),(:work,:file,'COVER')")
+                    .param("work", work)
+                    .param("file", last)
+                    .update();
+            for (int i = 1; i <= 257; i++) {
+                var path = object(new UUID(0, i));
+                Files.createDirectories(path.getParent());
+                Files.write(path, new byte[] {1});
+            }
+        }
+        try (var store = new LocalContentFileStore(size, coordinator, time)) {
+            recover(store, full);
+            assertThat(store.ready()).isTrue();
+            Files.write(object(last), new byte[] {2});
+            recover(store, size);
+            assertThat(store.ready()).isTrue();
+            assertThatThrownBy(() -> recover(store, full)).isInstanceOf(ApiException.class);
+            assertThat(store.ready()).isFalse();
+            Files.write(object(last), new byte[] {1});
+            jdbc.sql("UPDATE laslog.works SET body='no inline image' WHERE work_id=:work")
+                    .param("work", work)
+                    .update();
+            assertThatThrownBy(() -> recover(store, size)).isInstanceOf(ApiException.class);
+            assertThat(store.ready()).isFalse();
+            jdbc.sql("DELETE FROM laslog.work_file_uses WHERE purpose='INLINE_IMAGE'").update();
+            recover(store, size);
+            assertThat(store.ready()).isTrue();
+            var orphan = new UUID(1, 1);
+            Files.write(object(orphan), new byte[] {3});
+            Files.setLastModifiedTime(object(orphan), FileTime.from(Instant.EPOCH));
+            Files.setLastModifiedTime(object(last), FileTime.from(Instant.EPOCH));
+            new ContentFileMaintenance(files, catalog, store, size, time, tx).cleanup();
+            assertThat(object(orphan)).doesNotExist();
+            assertThat(object(last)).exists();
+            Files.delete(object(last));
+            assertThatThrownBy(() -> recover(store, size)).isInstanceOf(ApiException.class);
+            assertThat(store.ready()).isFalse();
+        }
+    }
+
+    @Test
+    void pinnedReadAndCommitDuringSweepBothProtectOldObjects() throws Exception {
+        var p = properties(WorkProperties.VerificationMode.SIZE);
+        var coordinator = new ContentStorageCoordinator(p);
+        try (var store = new LocalContentFileStore(p, coordinator, time)) {
+            store.initialize(null, true);
+            store.markReady();
+            var pinned = new UUID(1, 0);
+            var racing = new UUID(2, 0);
+            var future = new UUID(3, 255);
+            var stored = store.receive(pinned, 1, new ByteArrayInputStream(new byte[] {1}));
+            store.receive(racing, 1, new ByteArrayInputStream(new byte[] {2}));
+            store.receive(future, 1, new ByteArrayInputStream(new byte[] {3}));
+            var cutoff = Instant.now().plusSeconds(10);
+            try (var lease = store.pinRead(pinned, 1, stored.sha256());
+                    var pool = Executors.newSingleThreadExecutor()) {
+                var calls = new java.util.concurrent.atomic.AtomicInteger();
+                var sweep =
+                        pool.submit(
+                                () ->
+                                        store.cleanupOrphans(
+                                                cutoff,
+                                                ids ->
+                                                        calls.getAndIncrement() == 0
+                                                                ? Set.of()
+                                                                : Set.of(racing),
+                                                10));
+                assertThat(sweep.get(5, TimeUnit.SECONDS)).isZero();
+                try (var input = lease.open()) {
+                    assertThat(input.read()).isEqualTo(1);
+                }
+                assertThat(object(racing)).exists();
+            }
+            // Complete the rotation, including the last shard before returning to the first.
+            for (int i = 0; i < 32; i++) store.cleanupOrphans(cutoff, ids -> Set.of(racing), 10);
+            assertThat(object(pinned)).doesNotExist();
+            assertThat(object(future)).doesNotExist();
+            assertThat(object(racing)).exists();
+        }
+    }
+}

@@ -101,5 +101,8 @@ public interface WorkMapper {
 
     List<UUID> recipients(@Param("id") UUID id);
 
-    List<Row> all();
+    record Integrity(UUID workId, String body, boolean valid, String inlineIds) {}
+
+    List<Integrity> integrityPage(
+            @Param("after") UUID after, @Param("limit") int limit, @Param("store") UUID store);
 }

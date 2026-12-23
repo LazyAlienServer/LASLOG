@@ -95,7 +95,7 @@ public class ServerDeletionRuntimeConfiguration {
             org.las.log.platform.retention.SharedRetentionService retention,
             org.las.log.work.WorkAttributionService attributions,
             org.las.log.work.WorkStorageRecovery recovery,
-            org.las.log.work.WorkFileService files,
+            org.las.log.work.ContentFileMaintenance files,
             org.las.log.work.PersonalWorkDeletionExecutor personalRoots,
             org.las.log.announcement.AnnouncementMaintenance announcements,
             org.las.log.poll.PollMaintenance polls,

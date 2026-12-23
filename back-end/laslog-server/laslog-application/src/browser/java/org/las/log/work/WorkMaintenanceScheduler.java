@@ -7,7 +7,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 public final class WorkMaintenanceScheduler implements SmartLifecycle, DisposableBean {
     private final WorkAttributionService attributions;
-    private final WorkFileService files;
+    private final ContentFileMaintenance files;
     private final Duration worker;
     private final WorkProperties properties;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
@@ -17,7 +17,7 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
 
     public WorkMaintenanceScheduler(
             WorkAttributionService attributions,
-            WorkFileService files,
+            ContentFileMaintenance files,
             Duration worker,
             WorkProperties properties,
             org.las.log.announcement.AnnouncementMaintenance announcements,

@@ -71,3 +71,11 @@ Compared with dcf0229 on isolated PostgreSQL 18.4, the same member (not a platfo
 | Pending decisions | 31 → 13 | 20 → 2 | 27.344 → 16.619 | 35.364 → 24.098 |
 
 The cover lookup is confined to the authorized, locked page. The first ballot lookup is restricted to the current member and the bounded scan window. Eligibility is still checked per poll. An independent second read rejects a page if a returned decision now has a current ballot. Withdrawn and other members’ ballots do not suppress the item. No new storage or token format; revert the queries and mappers together. These measurements are local comparisons, not a production SLO.
+
+## Storage boundary and recovery
+
+Announcements, works and polls use private objects and read leases through ContentFileStore. LocalContentFileStore owns paths, volume markers, the writer lock, durable writes and physical deletes. Only the package-local recovery port permits opening objects before readiness. ContentFileMaintenance processes deletion intents after commit. Startup and scheduled maintenance additionally sweep orphans. Failed deletes keep their retry records; never fabricate bytes or update a checksum to hide damage.
+
+- After suppression and retention, with writers stopped, read at most 256 active objects per file UUID window and 64 bodies and usage summaries per work UUID window. Check volume identity and length in both modes; FULL also streams SHA-256. Database page reads end before filesystem I/O. Validate byte totals, image metadata and exact inline references. Count a shared cover and inline file only once.
+- Sweep staging and at most eight object shards per pass. With no backlog, 32 passes cover 256 shards; restart resets this position. Resolve at most 256 candidate IDs per catalog query. After claiming a possible orphan for deletion, check again for a committed inventory entry. Grace, deletion caps, active readers and writers still apply. This bounds the query batch, not directory size or sweep duration. An unused but inventoried attachment is not an orphan.
+- No database, path, configuration or volume format changes. Roll back the implementation, mapper, runtime wiring and scheduling together. Isolated-volume checks do not establish backup readiness.

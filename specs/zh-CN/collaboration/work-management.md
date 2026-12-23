@@ -86,6 +86,8 @@ receipt=`{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVer
 
 ## 传输、存储与失败
 
+[私有存储边界与恢复](../engineering/backend-boundaries.md#存储边界与恢复)：启动在停写条件下分批核验存活对象和作品用途。删除命令只在事务提交后处理意图；孤儿在启动和定时维护时轮转扫描目录。PT24H 是最短保护期，不保证届时立即回收。在读、在写或仍有存活库存的文件均不能作为孤儿删除。
+
 单应用/单writer/独占私有卷。LASLOG_WORK_STORAGE_ROOT必须已存在绝对私有目录，不在源码/build/static/易失层；LASLOG_WORK_STORAGE_ID显式UUID与PG及.laslog-store-id一致。已有数据缺/错marker/卷拒绝，不造空卷。.writer.lock持至关闭，第二writer拒绝；UUID路径staging/{fileId}.part、objects/{末两hex}/{fileId}.bin，NOFOLLOW/root/普通文件检查；operator ACL，POSIX0700/0600或Windows受管继承ACL。
 
 上传非阻塞抢global4/per-actor2槽，下载8；满503 FILE_TRANSFER_BUSY不无限排队。内存预留声明磁盘bytes，安全水位1GiB。65536固定buffer流式长度/SHA，最多读声明剩余+1；超声明/容量413，EOF短422，零字节可用。force并同卷ATOMIC_MOVE不覆盖，不支持503不copy降级。最终短事务fresh identity/精确edit/父barrier/真实容量再ACTIVE/receipt/audit/必需intent；长I/O无DB锁/连接。提交未知保私有blob待reconcile，不误删可能已提交库存。丢成功回复查原key/明确原样重试，禁止自动POST/新key重放；进度100%仅已传输/提交中，201或原成功receipt才完成。

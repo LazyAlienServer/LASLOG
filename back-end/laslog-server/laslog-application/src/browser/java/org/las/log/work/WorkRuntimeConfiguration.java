@@ -59,13 +59,20 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean(destroyMethod = "close")
-    ContentFileStore workFileStore(
-            WorkProperties properties,
-            ContentStorageCoordinator coordinator,
+    RecoverableContentFileStore workFileStore(
+            WorkProperties properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
+        return new LocalContentFileStore(properties, coordinator, time);
+    }
+
+    @Bean
+    ContentFileMaintenance contentFileMaintenance(
             WorkFileMapper files,
-            PlatformTransactionManager transactions,
-            TimeAuthority time) {
-        return new ContentFileStore(properties, coordinator, time);
+            ContentFileMapper catalog,
+            ContentFileStore store,
+            WorkProperties properties,
+            TimeAuthority time,
+            PlatformTransactionManager transactions) {
+        return new ContentFileMaintenance(files, catalog, store, properties, time, transactions);
     }
 
     @Bean
@@ -124,7 +131,7 @@ public class WorkRuntimeConfiguration {
             WorkImages images,
             WorkImageInspector inspector,
             ProtectedCursor cursors,
-            PlatformTransactionManager transactions) {
+            ContentFileMaintenance maintenance) {
         return new WorkFileService(
                 access,
                 authority,
@@ -138,7 +145,7 @@ public class WorkRuntimeConfiguration {
                 images,
                 inspector,
                 cursors,
-                transactions);
+                maintenance);
     }
 
     @Bean
@@ -172,15 +179,13 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkStorageRecovery workStorageRecovery(
-            ContentFileStore store,
+            RecoverableContentFileStore store,
             WorkMapper works,
-            WorkFileMapper files,
             ContentFileMapper catalog,
             WorkImageReferences refs,
             WorkProperties properties,
             PlatformTransactionManager transactions) {
-        return new WorkStorageRecovery(
-                store, works, files, catalog, refs, properties, transactions);
+        return new WorkStorageRecovery(store, works, catalog, refs, properties, transactions);
     }
 
     @Bean
@@ -198,7 +203,7 @@ public class WorkRuntimeConfiguration {
     @Bean
     WorkMaintenanceScheduler workMaintenance(
             WorkAttributionService attributions,
-            WorkFileService files,
+            ContentFileMaintenance files,
             BffProperties bff,
             WorkProperties properties,
             org.las.log.announcement.AnnouncementMaintenance announcements,

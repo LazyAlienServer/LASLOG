@@ -74,5 +74,25 @@
     <foreach collection="rows" item="row" open="(" separator="," close=")">#{row.workId}</foreach>
   </select>
   <select id="recipients" resultType="java.util.UUID" useCache="false">SELECT owner_principal_id FROM laslog.works WHERE work_id=#{id} AND owner_type='PERSONAL' UNION SELECT o.principal_id FROM laslog.works w JOIN laslog.project_owners o USING(project_id) WHERE w.work_id=#{id}</select>
-  <select id="all" resultMap="row" useCache="false">SELECT * FROM laslog.works ORDER BY work_id</select>
+  <resultMap id="integrity" type="org.las.log.work.WorkMapper$Integrity"><constructor>
+    <idArg column="work_id" javaType="java.util.UUID"/><arg column="body" javaType="java.lang.String"/>
+    <arg column="valid" javaType="_boolean"/><arg column="inline_ids" javaType="java.lang.String"/>
+  </constructor></resultMap>
+  <select id="integrityPage" resultMap="integrity" useCache="false">
+    WITH batch AS MATERIALIZED (
+      SELECT work_id,body,file_bytes FROM laslog.works
+      <if test="after != null">WHERE work_id &gt; #{after}</if>
+      ORDER BY work_id LIMIT #{limit}
+    ), inventory AS (
+      SELECT f.work_id, sum(f.size) AS bytes,
+             bool_and(f.store_id=#{store} AND ((i.file_id IS NULL AND c.file_id IS NULL) OR f.image_media_type IS NOT NULL)) AS valid,
+             string_agg(i.file_id::text,',') AS inline_ids
+      FROM batch b JOIN laslog.work_files f ON f.work_id=b.work_id AND f.state='ACTIVE'
+      LEFT JOIN laslog.work_file_uses i ON i.work_id=f.work_id AND i.file_id=f.file_id AND i.purpose='INLINE_IMAGE'
+      LEFT JOIN laslog.work_file_uses c ON c.work_id=f.work_id AND c.file_id=f.file_id AND c.purpose='COVER'
+      GROUP BY f.work_id
+    )
+    SELECT b.work_id,b.body,b.file_bytes=COALESCE(t.bytes,0) AND COALESCE(t.valid,true) AS valid,t.inline_ids
+    FROM batch b LEFT JOIN inventory t USING(work_id) ORDER BY b.work_id
+  </select>
 </mapper>
