@@ -5,9 +5,45 @@
  <resultMap id="relation" type="org.las.log.work.WorkAttributionMapper$Relation"><constructor><idArg column="attribution_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="position" javaType="_long"/><arg column="revision" javaType="_long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="accepted_request_id" javaType="java.util.UUID"/></constructor></resultMap>
  <select id="request" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND request_id=#{id} FOR UPDATE</select>
  <select id="pending" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND principal_id=#{principal} AND type=#{type} AND state='PENDING' FOR UPDATE</select>
- <select id="requests" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE <choose><when test="work != null">work_id=#{work}</when><otherwise>principal_id=#{principal}</otherwise></choose>
-  <if test="state != null">AND state=#{state}</if><if test="state == 'PENDING'">AND expires_at&gt;#{at}</if>
-  <if test="lastTime != null">AND (created_at,request_id)&gt;(#{lastTime},#{lastId})</if> ORDER BY created_at,request_id LIMIT #{limit}
+ <resultMap id="personalCredit" type="org.las.log.work.WorkAttributionMapper$PersonalCredit">
+  <constructor>
+   <arg column="work_id" javaType="java.util.UUID"/>
+   <arg column="owner_type" javaType="java.lang.String"/>
+   <arg column="owner_id" javaType="java.util.UUID"/>
+   <arg column="type" javaType="java.lang.String"/>
+   <arg column="request_id" javaType="java.util.UUID"/>
+   <arg column="attribution_id" javaType="java.util.UUID"/>
+   <arg column="occurred_at" javaType="java.time.Instant"/>
+   <arg column="deadline" javaType="java.time.Instant"/>
+   <arg column="state" javaType="java.lang.String"/>
+  </constructor>
+ </resultMap>
+ <sql id="creditOwner">
+  w.work_id, w.owner_type, CASE WHEN w.owner_type='PERSONAL' THEN w.owner_principal_id ELSE w.project_id END AS owner_id
+ </sql>
+ <select id="ownRequests" resultMap="personalCredit" useCache="false">
+  SELECT <include refid="creditOwner"/>, r.type, r.request_id, NULL::uuid AS attribution_id,
+         r.created_at AS occurred_at, r.expires_at AS deadline, r.state
+  FROM laslog.work_attribution_requests r JOIN laslog.works w ON w.work_id=r.work_id
+  WHERE r.principal_id=#{principal} AND r.state=#{state}
+  <if test="state == 'PENDING'">AND r.expires_at&gt;#{at}</if>
+  <if test="lastTime != null">AND (r.created_at,r.request_id)&gt;(#{lastTime},#{lastId})</if>
+  ORDER BY r.created_at,r.request_id LIMIT #{limit}
+ </select>
+ <select id="ownRelations" resultMap="personalCredit" useCache="false">
+  SELECT <include refid="creditOwner"/>, a.type, NULL::uuid AS request_id, a.attribution_id,
+         a.accepted_at AS occurred_at, NULL::timestamptz AS deadline, 'CURRENT' AS state
+  FROM laslog.work_attributions a JOIN laslog.works w ON w.work_id=a.work_id
+  WHERE a.principal_id=#{principal}
+  <if test="work != null">AND a.work_id=#{work}</if>
+  <if test="type != null">AND a.type=#{type}</if>
+  <if test="lastTime != null">AND (a.accepted_at,a.attribution_id)&gt;(#{lastTime},#{lastId})</if>
+  ORDER BY a.accepted_at,a.attribution_id LIMIT #{limit}
+ </select>
+ <select id="requests" resultMap="request" useCache="false">
+  SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND state='PENDING' AND expires_at&gt;#{at}
+  <if test="lastTime != null">AND (created_at,request_id)&gt;(#{lastTime},#{lastId})</if>
+  ORDER BY created_at,request_id LIMIT #{limit}
  </select>
  <select id="due" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE state='PENDING' AND expires_at&lt;=#{at} ORDER BY work_id,request_id LIMIT #{limit}</select>
  <select id="workDue" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND state='PENDING' AND expires_at&lt;=#{at} ORDER BY request_id FOR UPDATE</select>
@@ -20,7 +56,11 @@
   WHERE w.work_id=#{work} AND i.issuer=#{issuer} AND NOT i.terminal AND NOT p.suspended AND NOT laslog.profile_is_suppressed(i.principal_id)
     AND (w.owner_principal_id=i.principal_id OR EXISTS(SELECT FROM laslog.work_attributions r WHERE r.work_id=w.work_id AND r.principal_id=i.principal_id))
  </select>
- <select id="relations" resultMap="relation" useCache="false">SELECT * FROM laslog.work_attributions WHERE <choose><when test="work != null">work_id=#{work}</when><otherwise>principal_id=#{principal}</otherwise></choose><if test="principal != null">AND principal_id=#{principal}</if><if test="type != null">AND type=#{type}</if><if test="lastTime != null">AND (accepted_at,attribution_id)&gt;(#{lastTime},#{lastId})</if> ORDER BY accepted_at,attribution_id LIMIT #{limit}</select>
+ <select id="relations" resultMap="relation" useCache="false">
+  SELECT * FROM laslog.work_attributions WHERE work_id=#{work}
+  <if test="lastTime != null">AND (accepted_at,attribution_id)&gt;(#{lastTime},#{lastId})</if>
+  ORDER BY accepted_at,attribution_id LIMIT #{limit}
+ </select>
  <insert id="accept">INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,revision,accepted_at,accepted_request_id) SELECT #{id},#{request.workId},#{request.principalId},#{request.type},COALESCE(max(position)+1,0),0,#{at},#{request.requestId} FROM laslog.work_attributions WHERE work_id=#{request.workId}</insert>
  <delete id="remove">DELETE FROM laslog.work_attributions WHERE attribution_id=#{id}</delete>
  <select id="self" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM <choose><when test="request">laslog.work_attribution_requests WHERE state='PENDING' AND expires_at&gt;#{at}</when><otherwise>laslog.work_attributions WHERE true</otherwise></choose> AND work_id=#{work} AND principal_id=#{principal})</select>

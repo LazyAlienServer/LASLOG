@@ -634,13 +634,7 @@ public final class WorkAttributionService {
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
                     var rows =
                             mapper.requests(
-                                    work,
-                                    null,
-                                    "PENDING",
-                                    commands.now(),
-                                    last(page),
-                                    page.lastId(),
-                                    limit + 1);
+                                    work, commands.now(), last(page), page.lastId(), limit + 1);
                     for (var row : rows) time.before(row.expiresAt());
                     String next = null;
                     if (rows.size() > limit) {
@@ -697,9 +691,7 @@ public final class WorkAttributionService {
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows =
-                            mapper.relations(
-                                    work, null, null, last(page), page.lastId(), limit + 1);
+                    var rows = mapper.relations(work, last(page), page.lastId(), limit + 1);
                     String next = null;
                     if (rows.size() > limit) {
                         rows = rows.subList(0, limit);
@@ -753,45 +745,15 @@ public final class WorkAttributionService {
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
                     var rows =
-                            mapper.requests(
-                                    null,
+                            mapper.ownRequests(
                                     c.caller().id(),
                                     filter,
                                     commands.now(),
                                     last(page),
                                     page.lastId(),
                                     limit + 1);
-                    if (filter.equals("PENDING")) for (var row : rows) time.before(row.expiresAt());
-                    String next = null;
-                    if (rows.size() > limit) {
-                        rows = rows.subList(0, limit);
-                        var tail = rows.getLast();
-                        next =
-                                cursors.next(
-                                        binding,
-                                        page,
-                                        tail.createdAt().toString(),
-                                        tail.requestId());
-                    }
-                    var result =
-                            rows.stream()
-                                    .map(
-                                            row -> {
-                                                var work = works.find(row.workId());
-                                                return new Own(
-                                                        row.workId(),
-                                                        new WorkService.Owner(
-                                                                work.ownerType(),
-                                                                work.ownerId(),
-                                                                null),
-                                                        row.type(),
-                                                        row.requestId(),
-                                                        null,
-                                                        row.expiresAt(),
-                                                        row.state());
-                                            })
-                                    .toList();
-                    return new WorkService.Page<>(result, next);
+                    if (filter.equals("PENDING")) for (var row : rows) time.before(row.deadline());
+                    return personalPage(rows, binding, page);
                 });
     }
 
@@ -814,44 +776,47 @@ public final class WorkAttributionService {
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
                     var rows =
-                            mapper.relations(
-                                    work,
+                            mapper.ownRelations(
                                     c.caller().id(),
+                                    work,
                                     type,
                                     last(page),
                                     page.lastId(),
                                     limit + 1);
-                    String next = null;
-                    if (rows.size() > limit) {
-                        rows = rows.subList(0, limit);
-                        var tail = rows.getLast();
-                        next =
-                                cursors.next(
-                                        binding,
-                                        page,
-                                        tail.acceptedAt().toString(),
-                                        tail.attributionId());
-                    }
-                    return new WorkService.Page<>(
-                            rows.stream()
-                                    .map(
-                                            row -> {
-                                                var root = works.find(row.workId());
-                                                return new Own(
-                                                        row.workId(),
-                                                        new WorkService.Owner(
-                                                                root.ownerType(),
-                                                                root.ownerId(),
-                                                                null),
-                                                        row.type(),
-                                                        null,
-                                                        row.attributionId(),
-                                                        null,
-                                                        "CURRENT");
-                                            })
-                                    .toList(),
-                            next);
+                    return personalPage(rows, binding, page);
                 });
+    }
+
+    private WorkService.Page<Own> personalPage(
+            List<WorkAttributionMapper.PersonalCredit> rows,
+            ProtectedCursor.Context binding,
+            ProtectedCursor.Page page) {
+        String next = null;
+        if (rows.size() > binding.limit()) {
+            rows = rows.subList(0, binding.limit());
+            var tail = rows.getLast();
+            next =
+                    cursors.next(
+                            binding,
+                            page,
+                            tail.occurredAt().toString(),
+                            tail.requestId() != null ? tail.requestId() : tail.attributionId());
+        }
+        return new WorkService.Page<>(
+                rows.stream()
+                        .map(
+                                row ->
+                                        new Own(
+                                                row.workId(),
+                                                new WorkService.Owner(
+                                                        row.ownerType(), row.ownerId(), null),
+                                                row.type(),
+                                                row.requestId(),
+                                                row.attributionId(),
+                                                row.deadline(),
+                                                row.state()))
+                        .toList(),
+                next);
     }
 
     public WorkService.Page<WorkAttributionMapper.Target> targets(

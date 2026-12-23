@@ -6810,6 +6810,114 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void personalCreditsKeepOwnerAndPrivateScopeAcrossBothKindsOfContinuation() throws Exception {
+        var user = login();
+        var me = fixtureMember(user);
+        var owner = fixtureMember(login());
+        var project = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.projects(project_id,name,created_at,updated_at) VALUES(:project,'Not a public project',now(),now())")
+                .param("project", project)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,created_by_principal_id,title,state,ever_published,visibility,created_at,updated_at) VALUES(gen_random_uuid(),'PERSONAL',:owner,:owner,'Private title','PUBLISHED',true,'MEMBER_VISIBLE',now(),now())")
+                .param("owner", owner)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.works(work_id,owner_type,project_id,created_by_principal_id,title,state,ever_published,created_at,updated_at) VALUES(gen_random_uuid(),'PROJECT',:project,:owner,'Private project title','PUBLISHED',true,now(),now())")
+                .param("project", project)
+                .param("owner", owner)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.work_attribution_requests(request_id,work_id,principal_id,type,created_at,expires_at,state,initiator_id,ended_at)
+                SELECT gen_random_uuid(),work_id,recipient,type,created,created+interval '30 days',v.state,:owner,CASE WHEN v.state='ACCEPTED' THEN now() END
+                FROM laslog.works CROSS JOIN (VALUES (CAST(:me AS uuid),'AUTHOR','PENDING'),(CAST(:me AS uuid),'CONTRIBUTOR','ACCEPTED'),(CAST(:owner AS uuid),'CONTRIBUTOR','ACCEPTED')) v(recipient,type,state)
+                CROSS JOIN LATERAL (SELECT now()-CASE WHEN owner_type='PERSONAL' THEN interval '2 days' ELSE interval '1 day' END AS created) d
+                """)
+                .param("me", me)
+                .param("owner", owner)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,accepted_at,accepted_request_id)
+                SELECT gen_random_uuid(),work_id,principal_id,type,CASE WHEN principal_id=:me THEN 0 ELSE 1 END,created_at,request_id
+                FROM laslog.work_attribution_requests WHERE state='ACCEPTED'
+                """)
+                .param("me", me)
+                .update();
+        for (boolean requests : List.of(true, false)) {
+            var path =
+                    requests
+                            ? "/api/v1/me/work-attribution-requests"
+                            : "/api/v1/me/work-attributions";
+            var first =
+                    mvc.perform(get(path).session(user.session).param("limit", "1"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.data.items[0].owner.type").value("PERSONAL"))
+                            .andExpect(jsonPath("$.data.items[0].owner.id").value(owner.toString()))
+                            .andExpect(
+                                    jsonPath("$.data.items[0].effectiveState")
+                                            .value(requests ? "PENDING" : "CURRENT"))
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString();
+            assertThat(first).doesNotContain("Private title", "Not a public project");
+            var cursor = json.readTree(first).get("data").get("nextCursor").stringValue();
+            var second =
+                    mvc.perform(
+                                    get(path)
+                                            .session(user.session)
+                                            .param("limit", "1")
+                                            .param("cursor", cursor))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.data.items[0].owner.type").value("PROJECT"))
+                            .andExpect(
+                                    jsonPath("$.data.items[0].owner.id").value(project.toString()))
+                            .andExpect(
+                                    jsonPath("$.data.items[0].type")
+                                            .value(requests ? "AUTHOR" : "CONTRIBUTOR"))
+                            .andExpect(jsonPath("$.data.nextCursor").doesNotExist())
+                            .andReturn()
+                            .getResponse()
+                            .getContentAsString();
+            assertThat(second).doesNotContain("Private project title", "Not a public project");
+            if (!requests) {
+                var work =
+                        json.readTree(second)
+                                .get("data")
+                                .get("items")
+                                .get(0)
+                                .get("workId")
+                                .stringValue();
+                mvc.perform(
+                                get(path)
+                                        .session(user.session)
+                                        .param("workId", work)
+                                        .param("type", "CONTRIBUTOR"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items.length()").value(1))
+                        .andExpect(
+                                jsonPath("$.data.items[0].attributionId")
+                                        .value(
+                                                json.readTree(second)
+                                                        .get("data")
+                                                        .get("items")
+                                                        .get(0)
+                                                        .get("attributionId")
+                                                        .stringValue()));
+                mvc.perform(
+                                get(path)
+                                        .session(user.session)
+                                        .param("workId", work)
+                                        .param("type", "AUTHOR"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items").isEmpty());
+            }
+        }
+    }
+
+    @Test
     void pendingDecisionsExcludeOnlyMyCurrentBallots() throws Exception {
         var reader = login();
         var me = fixtureMember(reader);

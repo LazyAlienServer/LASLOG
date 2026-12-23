@@ -225,3 +225,18 @@ Reference 186a4c2d, isolated PostgreSQL 18.4. Duplicate a withdrawn history row 
 |2|28 → 27|16.852 → 16.962|18.538 → 22.508|
 |20|46 → 27|25.397 → 18.446|27.755 → 20.550|
 |100|126 → 31|61.587 → 25.849|65.873 → 29.256|
+
+## Personal credit pages
+
+Against 8cc8299 on isolated PostgreSQL 18.4, an ordinary member has one pending authorship request and one current contributor credit on each of 100 personal works. Same authenticated MockMvc GET for /me/work-attribution-requests and /me/work-attributions, four warm-ups and 21 serial timings per limit. Counts are MyBatis prepares, not every JDBC statement. Full work reads fell from one per returned item to zero. Only owner kind and ID are joined. The one-credit median was slightly higher; these are local samples, not production capacity estimates.
+
+Both pages still select by the current principal even when the caller supplies a work ID. Keep the type or request-state filter, ID tie-breaker, original cursor and deadline checks including the extra pending row. No title, description or new permissions. Revert the mapper, XML and application changes together; no schema migration.
+
+| Page | Limit | Statements | p50 ms | p95 ms |
+|---|---:|---:|---:|---:|
+|Requests|1|11 → 10|12.822 → 12.593|16.048 → 14.696|
+|Requests|20|30 → 10|21.685 → 12.228|24.734 → 15.094|
+|Requests|100|110 → 10|53.249 → 12.567|57.487 → 16.796|
+|Credits|1|11 → 10|9.962 → 10.047|16.761 → 11.892|
+|Credits|20|30 → 10|17.538 → 9.782|18.821 → 10.940|
+|Credits|100|110 → 10|49.821 → 10.124|58.110 → 11.612|

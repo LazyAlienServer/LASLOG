@@ -41,10 +41,35 @@ public interface WorkAttributionMapper {
             @Param("principal") UUID principal,
             @Param("type") String type);
 
-    List<Request> requests(
-            @Param("work") UUID work,
+    record PersonalCredit(
+            UUID workId,
+            String ownerType,
+            UUID ownerId,
+            String type,
+            UUID requestId,
+            UUID attributionId,
+            Instant occurredAt,
+            Instant deadline,
+            String state) {}
+
+    List<PersonalCredit> ownRequests(
             @Param("principal") UUID principal,
             @Param("state") String state,
+            @Param("at") Instant at,
+            @Param("lastTime") Instant lastTime,
+            @Param("lastId") UUID lastId,
+            @Param("limit") int limit);
+
+    List<PersonalCredit> ownRelations(
+            @Param("principal") UUID principal,
+            @Param("work") UUID work,
+            @Param("type") String type,
+            @Param("lastTime") Instant lastTime,
+            @Param("lastId") UUID lastId,
+            @Param("limit") int limit);
+
+    List<Request> requests(
+            @Param("work") UUID work,
             @Param("at") Instant at,
             @Param("lastTime") Instant lastTime,
             @Param("lastId") UUID lastId,
@@ -67,8 +92,6 @@ public interface WorkAttributionMapper {
 
     List<Relation> relations(
             @Param("work") UUID work,
-            @Param("principal") UUID principal,
-            @Param("type") String type,
             @Param("lastTime") Instant lastTime,
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
