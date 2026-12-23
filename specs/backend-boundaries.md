@@ -168,3 +168,7 @@ Only the gateway execution query reads the command ledger. Select the exact scop
 ## Authority revisions and assignment notifications
 
 Lifecycle and purge operations that serialize a versioned authority change require the initialized flag and revision under FOR UPDATE, not an unversioned read. Advancing that revision still requires an initialized gate, and the owning service keeps its original affected-row checks. Administrator assignment notifications read only the IDs from the same set of administrator records, including historical ones. This is an event audience, never authority to manage or inspect a resource. Pre-change snapshots, final profile comparisons and recovery decisions still read the full facts.
+
+## Content hosted by projects
+
+Announcements and polls use the same project audience decision. A member path can admit the parent directly. A visitor path still requires child admission, a current grant and its own recheck. Being able to read a poll does not give a vote: member voting reads the current active participation again. Announcement delegation and explicit platform intervention remain distinct. The shared parent query reads suspension, deletion, version and admission under FOR SHARE; assigning a grant still takes the original exclusive lock. Work authority returns only project identity, versions and support expiry to explanations, keeping the complete original evidence for project-side equality checks.

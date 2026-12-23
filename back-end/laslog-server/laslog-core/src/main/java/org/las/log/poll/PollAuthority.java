@@ -14,8 +14,7 @@ import org.las.log.time.TimeAuthority;
 public final class PollAuthority {
     private final PollMapper polls;
     private final ProjectAuthority projects;
-    private final ProjectMapper projectRows;
-    private final ProjectMembershipMapper members;
+    private final ProjectContentAccess content;
     private final ServerAuthority servers;
     private final ServerMapper serverRows;
     private final WhitelistSupportMapper support;
@@ -26,8 +25,7 @@ public final class PollAuthority {
     public PollAuthority(
             PollMapper polls,
             ProjectAuthority projects,
-            ProjectMapper projectRows,
-            ProjectMembershipMapper members,
+            ProjectContentAccess content,
             ServerAuthority servers,
             ServerMapper serverRows,
             WhitelistSupportMapper support,
@@ -36,8 +34,7 @@ public final class PollAuthority {
             java.util.function.Supplier<VisitorAssignmentService> visitors) {
         this.polls = polls;
         this.projects = projects;
-        this.projectRows = projectRows;
-        this.members = members;
+        this.content = content;
         this.servers = servers;
         this.serverRows = serverRows;
         this.support = support;
@@ -92,9 +89,7 @@ public final class PollAuthority {
         if (row == null) missing();
         if (row.state().equals("DRAFT")) {
             if (c.member() && c.administrator() && row.projectId() != null) {
-                var access =
-                        projectRows.access(row.projectId(), c.id(), true, true, time.instant());
-                if (access == null || !access.readable() || members.executing(row.projectId()))
+                if (content.audience(c, row.projectId()) != ProjectContentAccess.Audience.MEMBER)
                     missing();
                 return row;
             }
@@ -108,22 +103,12 @@ public final class PollAuthority {
     public boolean audience(Facts c, PollMapper.Row row) {
         if (c == null || !c.entered() || c.terminal() || c.suspended()) return false;
         if (row.projectId() != null) {
-            var p =
-                    projectRows.access(
-                            row.projectId(),
-                            c.id(),
-                            c.member(),
-                            c.member() && c.administrator(),
-                            time.instant());
-            if (p == null || !p.readable() || members.executing(row.projectId())) return false;
-            if (c.member()
-                    && (p.member()
-                            || p.owner()
-                            || c.administrator()
-                            || p.project().visibility().equals("MEMBER_VISIBLE"))) return true;
-            return row.visitorAdmission()
-                    && p.project().visitorAdmission()
-                    && visitor(c, row, "project.content.read");
+            return switch (content.audience(c, row.projectId())) {
+                case MEMBER -> true;
+                case CHECK_VISITOR ->
+                        row.visitorAdmission() && visitor(c, row, "project.content.read");
+                case HIDDEN -> false;
+            };
         }
         if (row.serverId() != null) {
             var s = serverRows.share(row.serverId());
@@ -143,19 +128,7 @@ public final class PollAuthority {
             eligible =
                     switch (row.scopeKind()) {
                         case "PLATFORM" -> true;
-                        case "PROJECT" -> {
-                            var p =
-                                    projectRows.access(
-                                            row.projectId(),
-                                            c.id(),
-                                            true,
-                                            c.administrator(),
-                                            time.instant());
-                            yield p != null
-                                    && p.member()
-                                    && !p.suspended()
-                                    && p.project().lifecycle().equals("ACTIVE");
-                        }
+                        case "PROJECT" -> content.activeParticipant(c, row.projectId());
                         case "SERVER" -> {
                             bans.requireNotBanned(c.id(), row.serverId());
                             var sources = support.sources(c.id(), row.serverId(), time.instant());

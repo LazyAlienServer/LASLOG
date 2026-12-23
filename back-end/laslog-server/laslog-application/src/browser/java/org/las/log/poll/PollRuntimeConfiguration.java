@@ -27,8 +27,7 @@ public class PollRuntimeConfiguration {
     PollAuthority pollAuthority(
             PollMapper polls,
             ProjectAuthority projects,
-            ProjectMapper projectRows,
-            ProjectMembershipMapper members,
+            ProjectContentAccess content,
             ServerAuthority servers,
             ServerMapper serverRows,
             WhitelistSupportMapper support,
@@ -38,8 +37,7 @@ public class PollRuntimeConfiguration {
         return new PollAuthority(
                 polls,
                 projects,
-                projectRows,
-                members,
+                content,
                 servers,
                 serverRows,
                 support,
@@ -65,7 +63,7 @@ public class PollRuntimeConfiguration {
             WorkCommands audit,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursors,
-            ProjectMembershipMapper projects) {
+            ProjectContentAccess projects) {
         return new PollService(
                 access, authority, polls, results, entry, time, text, audit, facts, cursors,
                 projects);

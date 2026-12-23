@@ -8,6 +8,19 @@
     <resultMap id="project" type="org.las.log.project.ProjectMapper$Row"><constructor><arg column="project_id" javaType="java.util.UUID"/><arg column="lifecycle" javaType="java.lang.String"/><arg column="visibility" javaType="java.lang.String"/><arg column="visitor_admission" javaType="_boolean"/><arg column="management_version" javaType="_long"/><arg column="owner_set_version" javaType="_long"/><arg column="suspension_imposed" javaType="_boolean"/><arg column="suspension_until" javaType="java.time.Instant"/><arg column="created_at" javaType="java.time.Instant"/><arg column="archive_reason" javaType="java.lang.String"/><arg column="name" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/></constructor></resultMap>
     <select id="lock" resultMap="project" useCache="false">SELECT * FROM laslog.projects WHERE project_id=#{id} FOR UPDATE</select>
     <select id="share" resultMap="project" useCache="false">SELECT * FROM laslog.projects WHERE project_id=#{id} FOR SHARE</select>
+    <resultMap id="contentParent" type="org.las.log.project.ProjectMembershipMapper$ContentParent">
+        <constructor>
+            <arg column="management_version" javaType="_long"/>
+            <arg column="visitor_admission" javaType="_boolean"/>
+            <arg column="deletion_executing" javaType="_boolean"/>
+            <arg column="suspension_imposed" javaType="_boolean"/>
+            <arg column="suspension_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="contentParent" resultMap="contentParent" useCache="false">
+        SELECT management_version,visitor_admission,deletion_executing,suspension_imposed,suspension_until
+        FROM laslog.projects WHERE project_id=#{id} FOR SHARE
+    </select>
     <select id="keyLock" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended('project-key:'||#{actor}::text||':'||#{key},0))) acquired</select>
     <select id="key" resultMap="key" useCache="false">SELECT * FROM laslog.project_operation_keys WHERE actor_id=#{actor} AND idempotency_key=#{key}</select>
     <select id="operation" resultMap="operation" useCache="false">SELECT * FROM laslog.project_operations WHERE operation_id=#{id} AND actor_id=#{actor}</select>

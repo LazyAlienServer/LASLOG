@@ -38,7 +38,7 @@ public final class WorkAuthority implements DomainAuthority {
     private final WorkMapper works;
     private final WorkAttributionMapper attributions;
     private final ProjectAuthority projects;
-    private final ProjectMembershipMapper roots;
+
     private final TimeAuthority time;
     private final java.util.function.Supplier<VisitorAssignmentService> visitors;
 
@@ -46,13 +46,11 @@ public final class WorkAuthority implements DomainAuthority {
             WorkMapper works,
             WorkAttributionMapper attributions,
             ProjectAuthority projects,
-            ProjectMembershipMapper roots,
             TimeAuthority time,
             java.util.function.Supplier<VisitorAssignmentService> visitors) {
         this.works = works;
         this.attributions = attributions;
         this.projects = projects;
-        this.roots = roots;
         this.time = time;
         this.visitors = visitors;
     }
@@ -217,18 +215,17 @@ public final class WorkAuthority implements DomainAuthority {
                                             "Explicit platform intervention candidate"));
                     source = "SYSTEM_ROLE";
                 }
-                var row = proof.access().project();
                 return new Proof(
                         true,
                         source,
                         "PROJECT",
-                        row.projectId(),
+                        proof.projectId(),
                         List.of(
                                 new AuthorizationDependency(
-                                        "RESOURCE", Long.toString(row.managementVersion())),
+                                        "RESOURCE", Long.toString(proof.managementVersion())),
                                 new AuthorizationDependency(
-                                        "SCOPE", Long.toString(row.ownerSetVersion()))),
-                        proof.support() == null ? null : proof.support().until());
+                                        "SCOPE", Long.toString(proof.ownerSetVersion()))),
+                        proof.supportUntil());
             }
             var scope = snapshot(caller, request.resourceId());
             String source = null;

@@ -84,14 +84,42 @@ public final class ProjectAuthority implements DomainAuthority {
 
     public record InterventionContext(String context, String reason) {}
 
-    public record WorkScopeProof(
+    /** Caller-visible evidence for the explanation; the full snapshot stays in this owner. */
+    public sealed interface WorkScopeProof permits CheckedWorkScope {
+        UUID projectId();
+
+        long managementVersion();
+
+        long ownerSetVersion();
+
+        Instant supportUntil();
+    }
+
+    private record CheckedWorkScope(
             Facts subject,
             ProjectMapper.Access access,
             ProjectWorkCapabilityMapper.Support support,
             String capability,
             boolean mutable,
             InterventionContext intervention,
-            boolean managerRead) {}
+            boolean managerRead)
+            implements WorkScopeProof {
+        public UUID projectId() {
+            return access.projectId();
+        }
+
+        public long managementVersion() {
+            return access.project().managementVersion();
+        }
+
+        public long ownerSetVersion() {
+            return access.project().ownerSetVersion();
+        }
+
+        public Instant supportUntil() {
+            return support == null ? null : support.until();
+        }
+    }
 
     public WorkScopeProof requireWorkCapability(
             Facts subject,
@@ -130,14 +158,14 @@ public final class ProjectAuthority implements DomainAuthority {
         if (memberships.executing(projectId)) readOnly();
         if (mutation) mutable(current);
         if (support != null && support.until() != null) time.before(support.until());
-        return new WorkScopeProof(
+        return new CheckedWorkScope(
                 subject, current, support, capability, mutation, intervention, false);
     }
 
-    public void recheckWorkCapability(Facts subject, WorkScopeProof original) {
+    public void recheckWorkCapability(Facts subject, WorkScopeProof proof) {
+        var original = (CheckedWorkScope) proof;
         if (original == null || original.managerRead()) invalid();
-        if (original.support() != null && original.support().until() != null)
-            time.before(original.support().until());
+        if (original.supportUntil() != null) time.before(original.supportUntil());
         if (!original.equals(
                 requireWorkCapability(
                         subject,
@@ -156,13 +184,13 @@ public final class ProjectAuthority implements DomainAuthority {
         if (!platform(subject) && !current.owner() && (support == null || !support.supported()))
             missing();
         if (support != null && support.until() != null) time.before(support.until());
-        return new WorkScopeProof(subject, current, support, null, false, null, true);
+        return new CheckedWorkScope(subject, current, support, null, false, null, true);
     }
 
-    public void recheckWorkManagerRead(Facts subject, WorkScopeProof original) {
+    public void recheckWorkManagerRead(Facts subject, WorkScopeProof proof) {
+        var original = (CheckedWorkScope) proof;
         if (original == null || !original.managerRead()) invalid();
-        if (original.support() != null && original.support().until() != null)
-            time.before(original.support().until());
+        if (original.supportUntil() != null) time.before(original.supportUntil());
         if (!original.equals(requireWorkManagerRead(subject, original.access().projectId())))
             conflict();
     }

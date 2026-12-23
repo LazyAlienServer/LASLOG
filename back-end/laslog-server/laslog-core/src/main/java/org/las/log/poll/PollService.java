@@ -60,7 +60,7 @@ public final class PollService {
     private final WorkCommands audit;
     private final org.las.log.authorization.AuthorizationSubjects facts;
     private final org.las.log.api.pagination.ProtectedCursor cursorCodec;
-    private final org.las.log.project.ProjectMembershipMapper projects;
+    private final org.las.log.project.ProjectContentAccess projects;
 
     public PollService(
             WorkAccess access,
@@ -73,7 +73,7 @@ public final class PollService {
             WorkCommands audit,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursorCodec,
-            org.las.log.project.ProjectMembershipMapper projects) {
+            org.las.log.project.ProjectContentAccess projects) {
         this.access = access;
         this.authority = authority;
         this.polls = polls;

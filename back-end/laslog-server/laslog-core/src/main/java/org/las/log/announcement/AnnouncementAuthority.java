@@ -16,8 +16,7 @@ import org.las.log.work.WorkAuthority;
 public final class AnnouncementAuthority {
     private final AnnouncementMapper mapper;
     private final ProjectAuthority projects;
-    private final ProjectMapper projectRows;
-    private final ProjectMembershipMapper projectMembers;
+    private final ProjectContentAccess content;
     private final ServerAuthority servers;
     private final ServerMapper serverRows;
     private final TimeAuthority time;
@@ -26,16 +25,14 @@ public final class AnnouncementAuthority {
     public AnnouncementAuthority(
             AnnouncementMapper mapper,
             ProjectAuthority projects,
-            ProjectMapper projectRows,
-            ProjectMembershipMapper projectMembers,
+            ProjectContentAccess content,
             ServerAuthority servers,
             ServerMapper serverRows,
             TimeAuthority time,
             java.util.function.Supplier<VisitorAssignmentService> visitors) {
         this.mapper = mapper;
         this.projects = projects;
-        this.projectRows = projectRows;
-        this.projectMembers = projectMembers;
+        this.content = content;
         this.servers = servers;
         this.serverRows = serverRows;
         this.time = time;
@@ -73,22 +70,13 @@ public final class AnnouncementAuthority {
                     projects.requireCapability(
                             caller, id, "project.announcement.manage", intervention);
                 else {
-                    var row =
-                            projectRows.access(
-                                    id,
-                                    caller.id(),
-                                    caller.member(),
-                                    caller.administrator(),
-                                    time.instant());
-                    if (row == null || !row.readable()) missing();
-                    if (!row.owner()
-                            && !(row.administrator()
-                                    && projectMembers.delegated(
-                                            id, "project.announcement.manage"))) {
+                    var management = content.announcementManagement(caller, id);
+                    if (management == null) missing();
+                    if (!management.direct()) {
                         if (intervention == null) missing();
                         WorkAuthority.intervention(caller, intervention);
                     }
-                    if (row.authorityUntil() != null) time.before(row.authorityUntil());
+                    if (management.until() != null) time.before(management.until());
                 }
             }
             default -> invalid();
@@ -142,22 +130,12 @@ public final class AnnouncementAuthority {
                 return false;
         }
         if (row.scopeKind().equals("PROJECT")) {
-            var parent =
-                    projectRows.access(
-                            row.projectId(),
-                            caller.id(),
-                            caller.member(),
-                            caller.member() && caller.administrator(),
-                            time.instant());
-            if (parent == null || !parent.readable() || projectMembers.executing(row.projectId()))
-                return false;
-            if (caller.member()
-                    && (caller.administrator()
-                            || parent.owner()
-                            || parent.member()
-                            || parent.project().visibility().equals("MEMBER_VISIBLE"))) return true;
-            if (!row.visitorAdmission() || !parent.project().visitorAdmission()) return false;
-            return visitor(caller, row, "project.content.read");
+            return switch (content.audience(caller, row.projectId())) {
+                case MEMBER -> true;
+                case CHECK_VISITOR ->
+                        row.visitorAdmission() && visitor(caller, row, "project.content.read");
+                case HIDDEN -> false;
+            };
         }
         if (caller.member()) return true;
         if (!row.visitorAdmission()) return false;

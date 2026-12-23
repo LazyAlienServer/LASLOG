@@ -83,7 +83,7 @@ public final class AnnouncementService {
     private final org.las.log.time.TimeAuthority time;
     private final AnnouncementFileMapper files;
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
-    private final org.las.log.project.ProjectMembershipMapper projects;
+    private final org.las.log.project.ProjectContentAccess projects;
     private final WorkCommands commandAudit;
 
     public AnnouncementService(
@@ -97,7 +97,7 @@ public final class AnnouncementService {
             org.las.log.time.TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
-            org.las.log.project.ProjectMembershipMapper projects,
+            org.las.log.project.ProjectContentAccess projects,
             WorkCommands commandAudit) {
         this.access = access;
         this.authority = authority;

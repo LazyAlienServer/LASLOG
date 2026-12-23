@@ -11,13 +11,13 @@ import org.las.log.time.TimeAuthority;
 public final class WorkVisitorResourceOwner implements VisitorResourceOwner {
     private final WorkMapper works;
     private final AuthorizationSubjects facts;
-    private final org.las.log.project.ProjectMembershipMapper projects;
+    private final org.las.log.project.ProjectVisitorResourceOwner projects;
     private final TimeAuthority time;
 
     public WorkVisitorResourceOwner(
             WorkMapper works,
             AuthorizationSubjects facts,
-            org.las.log.project.ProjectMembershipMapper projects,
+            org.las.log.project.ProjectVisitorResourceOwner projects,
             TimeAuthority time) {
         this.works = works;
         this.facts = facts;
@@ -47,30 +47,22 @@ public final class WorkVisitorResourceOwner implements VisitorResourceOwner {
         Scope parent = null;
         if (row.ownerType().equals("PROJECT")) {
             if (capability != VisitorCapability.PROJECT_CONTENT_READ) missing();
-            var project = projects.share(row.projectId());
+            var project = projects.shareParent(row.projectId());
             if (project == null) return null;
-            boolean suspended =
-                    project.suspensionImposed()
-                            && (project.suspensionUntil() == null
-                                    || time.instant().isBefore(project.suspensionUntil()));
-            parent =
-                    new Scope(
-                            ScopeType.PROJECT,
-                            project.projectId(),
-                            Long.toString(project.managementVersion()),
-                            !projects.executing(project.projectId()) && !suspended);
+            parent = project.scope();
         } else if (capability != VisitorCapability.WORK_READ) missing();
         if (works.lockReadWorks(List.of(id)).size() != 1) return null;
         row = works.find(id);
         if (row == null) return null;
         if (parent != null) {
-            var project = projects.share(row.projectId());
+            var project = projects.shareParent(row.projectId());
+            if (project == null || !parent.id().equals(project.scope().id())) return null;
             return new Resource(
                     id,
                     parent,
                     Long.toString(row.version()),
                     row.state().equals("PUBLISHED") && parent.assignable() && !deleting(row),
-                    project.visitorAdmission());
+                    project.visitorAdmitted());
         }
         var scope = scope(row);
         return new Resource(

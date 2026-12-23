@@ -11,13 +11,13 @@ import org.las.log.time.TimeAuthority;
 
 public final class AnnouncementVisitorResourceOwner implements VisitorResourceOwner {
     private final AnnouncementMapper announcements;
-    private final ProjectMembershipMapper projects;
+    private final ProjectVisitorResourceOwner projects;
     private final ServerMapper servers;
     private final TimeAuthority time;
 
     public AnnouncementVisitorResourceOwner(
             AnnouncementMapper announcements,
-            ProjectMembershipMapper projects,
+            ProjectVisitorResourceOwner projects,
             ServerMapper servers,
             TimeAuthority time) {
         this.announcements = announcements;
@@ -50,24 +50,15 @@ public final class AnnouncementVisitorResourceOwner implements VisitorResourceOw
             parent = scope(row);
         } else if (capability == VisitorCapability.PROJECT_CONTENT_READ
                 && row.projectId() != null) {
-            var p = projects.share(row.projectId());
+            var p = projects.shareParent(row.projectId());
             if (p == null) return null;
-            boolean suspended =
-                    p.suspensionImposed()
-                            && (p.suspensionUntil() == null
-                                    || time.instant().isBefore(p.suspensionUntil()));
-            parent =
-                    new Scope(
-                            ScopeType.PROJECT,
-                            p.projectId(),
-                            Long.toString(p.managementVersion()),
-                            !suspended && !projects.executing(p.projectId()));
+            parent = p.scope();
             return new Resource(
                     id,
                     parent,
                     Long.toString(row.version()),
                     available(row) && parent.assignable(),
-                    row.visitorAdmission() && p.visitorAdmission());
+                    row.visitorAdmission() && p.visitorAdmitted());
         } else if (capability == VisitorCapability.SERVER_CONTENT_READ && row.serverId() != null) {
             var s = servers.share(row.serverId());
             if (s == null) return null;

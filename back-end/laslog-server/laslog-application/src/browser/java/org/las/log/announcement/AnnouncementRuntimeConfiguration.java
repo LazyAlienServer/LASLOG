@@ -43,21 +43,13 @@ public class AnnouncementRuntimeConfiguration {
     AnnouncementAuthority announcementAuthority(
             AnnouncementMapper mapper,
             ProjectAuthority projects,
-            ProjectMapper projectRows,
-            ProjectMembershipMapper memberships,
+            ProjectContentAccess content,
             ServerAuthority servers,
             ServerMapper serverRows,
             TimeAuthority time,
             ObjectProvider<VisitorAssignmentService> visitors) {
         return new AnnouncementAuthority(
-                mapper,
-                projects,
-                projectRows,
-                memberships,
-                servers,
-                serverRows,
-                time,
-                visitors::getIfAvailable);
+                mapper, projects, content, servers, serverRows, time, visitors::getIfAvailable);
     }
 
     @Bean
@@ -72,7 +64,7 @@ public class AnnouncementRuntimeConfiguration {
             TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
-            ProjectMembershipMapper projects,
+            ProjectContentAccess projects,
             WorkCommands commandAudit) {
         return new AnnouncementService(
                 access,

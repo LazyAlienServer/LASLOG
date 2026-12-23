@@ -125,6 +125,46 @@ class ProjectAuthorityIntegrationTest {
     }
 
     @Test
+    void parentAudienceNeverConfersAVoteOrBypassesChildVisitorChecks() {
+        var content = new ProjectContentAccess(projects, members, time);
+        var parents = new ProjectVisitorResourceOwner(members, time);
+        grant();
+        owning(
+                () -> {
+                    var administrator = current(admin);
+                    assertThat(content.audience(administrator, project))
+                            .isEqualTo(ProjectContentAccess.Audience.MEMBER);
+                    assertThat(content.activeParticipant(administrator, project)).isFalse();
+                    assertThat(content.announcementManagement(administrator, project).direct())
+                            .isFalse();
+                    assertThat(content.activeParticipant(current(owner), project)).isTrue();
+                    assertThat(content.announcementManagement(current(owner), project).direct())
+                            .isTrue();
+                    assertThat(content.audience(current(reader), project))
+                            .isEqualTo(ProjectContentAccess.Audience.CHECK_VISITOR);
+                    var before = parents.shareParent(project);
+                    assertThat(before.scope().assignable()).isTrue();
+                    assertThat(before.visitorAdmitted()).isTrue();
+                    jdbc.sql(
+                                    "UPDATE laslog.projects SET visitor_admission=false,management_version=management_version+1 WHERE project_id=:p")
+                            .param("p", project)
+                            .update();
+                    var after = parents.shareParent(project);
+                    assertThat(after.scope().revision()).isNotEqualTo(before.scope().revision());
+                    assertThat(after.visitorAdmitted()).isFalse();
+                    assertThat(content.audience(current(reader), project))
+                            .isEqualTo(ProjectContentAccess.Audience.HIDDEN);
+                    jdbc.sql(
+                                    "UPDATE laslog.projects SET suspension_imposed=true WHERE project_id=:p")
+                            .param("p", project)
+                            .update();
+                    assertThat(parents.shareParent(project).scope().assignable()).isFalse();
+                    assertThat(content.activeParticipant(current(owner), project)).isFalse();
+                    return null;
+                });
+    }
+
+    @Test
     void childVisitorAudienceAppliesOnlyToGrantReliantReadsIncludingPromotedPrivateReader() {
         grant();
         owning(

@@ -21,7 +21,7 @@ public class WorkOwnershipConfiguration {
     WorkVisitorResourceOwner workVisitorResources(
             WorkMapper works,
             AuthorizationSubjects facts,
-            ProjectMembershipMapper projects,
+            ProjectVisitorResourceOwner projects,
             TimeAuthority time) {
         return new WorkVisitorResourceOwner(works, facts, projects, time);
     }
@@ -31,17 +31,15 @@ public class WorkOwnershipConfiguration {
             WorkMapper works,
             WorkAttributionMapper attributions,
             ProjectAuthority projects,
-            ProjectMembershipMapper roots,
             TimeAuthority time,
             ObjectProvider<VisitorAssignmentService> visitors) {
-        return new WorkAuthority(
-                works, attributions, projects, roots, time, visitors::getIfAvailable);
+        return new WorkAuthority(works, attributions, projects, time, visitors::getIfAvailable);
     }
 
     @Bean
     org.las.log.announcement.AnnouncementVisitorResourceOwner announcementVisitorOwner(
             org.las.log.announcement.AnnouncementMapper announcements,
-            ProjectMembershipMapper projects,
+            ProjectVisitorResourceOwner projects,
             org.las.log.server.infrastructure.ServerMapper servers,
             TimeAuthority time) {
         return new org.las.log.announcement.AnnouncementVisitorResourceOwner(
@@ -51,7 +49,7 @@ public class WorkOwnershipConfiguration {
     @Bean
     org.las.log.poll.PollVisitorResourceOwner pollVisitorOwner(
             org.las.log.poll.PollMapper polls,
-            ProjectMembershipMapper projects,
+            ProjectVisitorResourceOwner projects,
             org.las.log.server.infrastructure.ServerMapper servers,
             TimeAuthority time) {
         return new org.las.log.poll.PollVisitorResourceOwner(polls, projects, servers, time);

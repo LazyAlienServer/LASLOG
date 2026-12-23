@@ -68,27 +68,6 @@ gateway.source.NetworkSourceService -> platform.entry.infrastructure.EntryMapper
 identity.session.OwnSecurityService -> platform.entry.infrastructure.EntryMapper
 server.MemberInvitationEntitlementOwner -> platform.entry.infrastructure.EntryMapper
 
-# project.ProjectMapper
-announcement.AnnouncementAuthority -> project.ProjectMapper
-announcement.AnnouncementVisitorResourceOwner -> project.ProjectMapper
-poll.PollAuthority -> project.ProjectMapper
-poll.PollVisitorResourceOwner -> project.ProjectMapper
-work.WorkAuthority -> project.ProjectMapper
-work.WorkVisitorResourceOwner -> project.ProjectMapper
-
-# project.ProjectMembershipMapper
-announcement.AnnouncementAuthority -> project.ProjectMembershipMapper
-announcement.AnnouncementService -> project.ProjectMembershipMapper
-announcement.AnnouncementVisitorResourceOwner -> project.ProjectMembershipMapper
-poll.PollAuthority -> project.ProjectMembershipMapper
-poll.PollService -> project.ProjectMembershipMapper
-poll.PollVisitorResourceOwner -> project.ProjectMembershipMapper
-work.WorkAuthority -> project.ProjectMembershipMapper
-work.WorkVisitorResourceOwner -> project.ProjectMembershipMapper
-
-# project.ProjectWorkCapabilityMapper
-work.WorkAuthority -> project.ProjectWorkCapabilityMapper
-
 # server.infrastructure.BanMapper
 gateway.admission.GatewayAdmissionService -> server.infrastructure.BanMapper
 

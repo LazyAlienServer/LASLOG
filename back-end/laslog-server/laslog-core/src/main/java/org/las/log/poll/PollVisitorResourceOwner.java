@@ -11,13 +11,13 @@ import org.las.log.time.TimeAuthority;
 
 public final class PollVisitorResourceOwner implements VisitorResourceOwner {
     private final PollMapper polls;
-    private final ProjectMembershipMapper projects;
+    private final ProjectVisitorResourceOwner projects;
     private final ServerMapper servers;
     private final TimeAuthority time;
 
     public PollVisitorResourceOwner(
             PollMapper polls,
-            ProjectMembershipMapper projects,
+            ProjectVisitorResourceOwner projects,
             ServerMapper servers,
             TimeAuthority time) {
         this.polls = polls;
@@ -48,19 +48,10 @@ public final class PollVisitorResourceOwner implements VisitorResourceOwner {
         Scope scope;
         boolean admitted = p.visitorAdmission();
         if (c == VisitorCapability.PROJECT_CONTENT_READ && p.projectId() != null) {
-            var root = projects.share(p.projectId());
+            var root = projects.shareParent(p.projectId());
             if (root == null) return null;
-            boolean suspended =
-                    root.suspensionImposed()
-                            && (root.suspensionUntil() == null
-                                    || time.instant().isBefore(root.suspensionUntil()));
-            scope =
-                    new Scope(
-                            ScopeType.PROJECT,
-                            root.projectId(),
-                            Long.toString(root.managementVersion()),
-                            !suspended && !projects.executing(root.projectId()));
-            admitted &= root.visitorAdmission();
+            scope = root.scope();
+            admitted &= root.visitorAdmitted();
         } else if (c == VisitorCapability.SERVER_CONTENT_READ && p.serverId() != null) {
             var root = servers.share(p.serverId());
             if (root == null) return null;

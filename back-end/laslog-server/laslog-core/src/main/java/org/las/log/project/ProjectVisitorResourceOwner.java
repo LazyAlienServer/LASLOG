@@ -16,6 +16,22 @@ public final class ProjectVisitorResourceOwner implements VisitorResourceOwner {
         this.time = time;
     }
 
+    /** Read a content parent under a shared lock, not the exclusive assignment lock. */
+    public Resource shareParent(UUID id) {
+        transaction();
+        var row = mapper.contentParent(id);
+        if (row == null) return null;
+        var scope =
+                new Scope(
+                        type(),
+                        id,
+                        Long.toString(row.managementVersion()),
+                        !row.deleting()
+                                && !suspended(row.suspensionImposed(), row.suspensionUntil()));
+        return new Resource(
+                id, scope, scope.revision(), scope.assignable(), row.visitorAdmission());
+    }
+
     @Override
     public ScopeType type() {
         return ScopeType.PROJECT;
@@ -62,13 +78,12 @@ public final class ProjectVisitorResourceOwner implements VisitorResourceOwner {
                 type(),
                 row.projectId(),
                 Long.toString(row.managementVersion()),
-                !mapper.executing(row.projectId()) && !suspended(row));
+                !mapper.executing(row.projectId())
+                        && !suspended(row.suspensionImposed(), row.suspensionUntil()));
     }
 
-    private boolean suspended(ProjectMapper.Row row) {
-        return row.suspensionImposed()
-                && (row.suspensionUntil() == null
-                        || time.instant().isBefore(row.suspensionUntil()));
+    private boolean suspended(boolean imposed, java.time.Instant until) {
+        return imposed && (until == null || time.instant().isBefore(until));
     }
 
     private static void transaction() {
