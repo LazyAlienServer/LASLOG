@@ -2,8 +2,9 @@
 import { fetchEntry } from '~/utils/entry'
 import type { EntryState } from '~/utils/entry'
 
-const props = withDefaults(defineProps<{ administrator?: boolean; entered?: boolean }>(), {
+const props = withDefaults(defineProps<{ administrator?: boolean; entered?: boolean; initialized?: boolean }>(), {
   administrator: false,
+  initialized: false,
   entered: true,
 })
 const entry = shallowRef<EntryState | null>(null)
@@ -62,9 +63,10 @@ const allowed = computed(
         :to="entry.relationship === 'UNENTERED' ? '/onboarding' : '/manage/servers'"
       >{{ entry.relationship === 'UNENTERED' ? '前往入站' : '查看可管理服务器' }}</NuxtLink>
     </div>
-    <div v-else-if="administrator && entry.initialization.state === 'PENDING_INITIALIZATION'" class="state-message">
+    <div v-else-if="(administrator || initialized) && entry.initialization.state === 'PENDING_INITIALIZATION'" class="state-message">
       <h2>请先完成本人资料初始化</h2>
-      <p>管理员任命仍有效。普通管理功能需本人资料就绪，不必重新接受邀请或开启恢复。</p>
+      <p v-if="administrator">管理员任命仍有效。普通管理功能需本人资料就绪，不必重新接受邀请或开启恢复。</p>
+      <p v-else>请填写必需的个人资料，再使用社区功能。</p>
       <NuxtLink class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
     </div>
     <slot v-else :entry="entry!" :refresh="refresh" />

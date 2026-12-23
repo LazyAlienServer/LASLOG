@@ -50,7 +50,8 @@ export async function requestJson<T>(
     const expected = options.headers['If-Match']
     if (expected !== undefined) {
       const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
-      if (!match || BigInt(match[1]!) > 9223372036854775807n) throw new Error('Invalid expected version')
+      const contentTag = /^\/api\/v1\/(?:platform\/)?(?:announcements|polls)\//.test(path) && /^"[0-9a-f]{64}"$/.test(expected)
+      if (match ? BigInt(match[1]!) > 9223372036854775807n : !contentTag) throw new Error('Invalid expected version')
       headers.set('If-Match', expected)
     }
   }
@@ -65,7 +66,7 @@ export async function requestJson<T>(
   }
   if (options.octetStream !== undefined) headers.set('Content-Type', 'application/octet-stream')
   else if (options.body !== undefined) headers.set('Content-Type', 'application/json')
-  const signal = AbortSignal.timeout(8000)
+  const signal = AbortSignal.timeout(options.octetStream ? 120000 : 8000)
   let response: Response
   let body: unknown
   try {

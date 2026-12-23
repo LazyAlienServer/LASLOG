@@ -35,6 +35,19 @@ describe('browser API transport', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it('accepts strong representation hashes only in content commands', async () => {
+    const tag = '"' + 'ab'.repeat(32) + '"'
+    const options = { method: 'PUT' as const, csrf: { headerName: 'X-CSRF-TOKEN', token: 'fixture-proof' }, headers: { 'If-Match': tag } }
+    const fetcher = vi.fn(async (_path: string, init: RequestInit) => {
+      expect(new Headers(init.headers).get('If-Match')).toBe(tag)
+      return new Response('{"data":true}', { headers: { 'Content-Type': 'application/json' } })
+    })
+    for (const path of ['/api/v1/announcements/id/commands', '/api/v1/platform/polls/id/interventions/commands']) {
+      await requestJson(path, decodeEnvelope(value => value), options, fetcher)
+    }
+    await expect(requestJson('/api/v1/me/profile', value => value, options, fetcher)).rejects.toThrow('Invalid expected version')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
   it('only sends bounded strong If-Match and passes response metadata to versioned decoders', async () => {
     const fetcher = vi.fn(async (_path: string, init: RequestInit) => {
       expect(new Headers(init.headers).get('If-Match')).toBe('"v9007199254740993"')

@@ -1,0 +1,66 @@
+<script setup lang="ts">
+defineProps<{ title: string }>()
+const emit = defineEmits<{ close: [] }>()
+const dialog = useTemplateRef('dialog')
+const heading = useId()
+onMounted(() => dialog.value?.showModal())
+onBeforeUnmount(() => dialog.value?.close())
+</script>
+
+<template>
+  <dialog ref="dialog" :aria-labelledby="heading" @close="emit('close')">
+    <header>
+      <h2 :id="heading">{{ title }}</h2>
+      <button type="button" aria-label="关闭弹窗" @click="dialog?.close()">关闭</button>
+    </header>
+    <div class="dialog-content"><slot /></div>
+  </dialog>
+</template>
+
+<style scoped>
+dialog {
+  width: min(780px, calc(100% - 24px));
+  max-width: 100%;
+  max-height: 86dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  color: var(--color-foreground);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+dialog::backdrop {
+  background: #201d3263;
+  backdrop-filter: blur(4px);
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 20px;
+  background: white;
+}
+
+h2 {
+  font-size: 1.05rem;
+  color: var(--color-primary);
+}
+
+button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--color-primary-hover);
+  background: var(--color-soft);
+  flex-shrink: 0;
+}
+.dialog-content { padding: clamp(14px, 3vw, 28px); }
+</style>

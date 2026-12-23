@@ -1,188 +1,260 @@
 <script setup lang="ts">
-import { fetchEntry } from '~/utils/entry'
-import type { EntryState } from '~/utils/entry'
+import type { Section, SummaryCard } from '~/utils/overview'
 
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '工作台 · LAS LOG' })
 const session = useSession()
 const state = session.state
-const entry = shallowRef<EntryState | null>(null)
-const checking = ref(false)
-let generation = 0
-
-async function checkEntry() {
-  const current = ++generation
-  entry.value = null
-  checking.value = true
-  try {
-    const value = await fetchEntry()
-    if (current === generation) entry.value = value
-  } catch {
-    /* A failed check is unknown,not unentered. */
-  } finally {
-    if (current === generation) checking.value = false
-  }
-}
-
-watch(
-  () => (state.value.status === 'authenticated' ? state.value.user.sub : null),
-  () => {
-    generation++
-    entry.value = null
-  },
-)
-onMounted(() => {
-  if (state.value.status === 'authenticated') void checkEntry()
-})
-onBeforeUnmount(() => {
-  generation++
-})
-const relationship = computed(() =>
-  entry.value?.relationship === 'MEMBER'
-    ? '平台成员'
-    : entry.value?.relationship === 'VISITOR'
-      ? '平台访客'
-      : entry.value
-        ? '尚未入站'
-        : '尚未确认',
-)
-const shortcuts = [
-  {
-    to: '/servers',
-    title: '我的服务器访问',
-    icon: 'server',
-    description: '规则、申请、续期与独立权益，集中查看。',
-    tag: '参与服务器',
-  },
-  {
-    to: '/activity',
-    title: 'Minecraft 活动',
-    icon: 'activity',
-    description: '查看在线趋势、我的游玩时长与排行。',
-    tag: '游玩统计',
-  },
-  {
-    to: '/notifications',
-    title: '站内通知',
-    icon: 'bell',
-    description: '读取已投递的业务通知与到期提醒。',
-    tag: '消息中心',
-  },
-  {
-    to: '/people',
-    title: '人员目录',
-    icon: 'users',
-    description: '按 @handle 或昵称查找社区成员和访客。',
-    tag: '成员可用',
-  },
-  {
-    to: '/me/security',
-    title: '会话与安全',
-    icon: 'shield',
-    description: '检查当前登录和近期密码认证。',
-    tag: '当前浏览器',
-  },
+const { state: overview, busy, refresh } = useOverview()
+const entry = computed(() => overview.value?.entry)
+const profile = computed(() => overview.value?.sections.PROFILE?.items[0])
+const accountName = computed(() => profile.value?.title || (state.value.status === 'authenticated' ? state.value.user.username : ''))
+const ready = computed(() => entry.value?.initialization.state === 'READY')
+const server = ref<SummaryCard | null>(null)
+const announcement = ref<SummaryCard | null>(null)
+const date = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+const titles: Record<string, string> = { ACTIVE: '进行中', DRAFT: '草稿', ARCHIVED: '已归档', PUBLISHED: '已发布', URGENT: '紧急', IMPORTANT: '重要', NORMAL: '公告' }
+const lists: { section: Section, title: string, icon: string, path: string, empty: string }[] = [
+  { section: 'SERVERS', title: '服务器', icon: 'server', path: '/servers', empty: '当前没有可以预览的服务器。' },
+  { section: 'ANNOUNCEMENTS', title: '社区公告', icon: 'bell', path: '/announcements', empty: '暂无已发布的平台公告。' },
+  { section: 'IDENTITIES', title: 'Minecraft 账号', icon: 'cube', path: '/me/security', empty: '还没有绑定游戏账号。' },
+  { section: 'PROJECTS', title: '我的项目', icon: 'cube', path: '/projects', empty: '还没有参与项目。' },
+  { section: 'WORKS', title: '我的作品', icon: 'file', path: '/works', empty: '还没有创建作品。' },
 ]
+const copied = ref('')
+async function copyHandle() {
+  const handle = profile.value?.detail
+  if (!handle) return
+  try { await navigator.clipboard.writeText('@' + handle); copied.value = '已复制' }
+  catch { copied.value = '请手动复制' }
+}
+watch(overview, () => { server.value = null; announcement.value = null; copied.value = '' })
 </script>
 
 <template>
-  <div class="dashboard-page">
-    <PageHeading eyebrow="YOUR SPACE / 共同建设，从这里开始" title="工作台" description="你的身份、服务器访问和待办入口，各自清晰。">
-      <template #actions>
-        <span class="status-tag">LAS LOG / V1</span>
-      </template>
-    </PageHeading>
+  <div class="workspace">
+    <h1 class="home-title">工作台</h1>
     <SessionPanel v-if="state.status !== 'authenticated'" return-to="/workspace" />
-    <div v-else class="dashboard-grid">
-      <div class="dashboard-primary">
-        <WorkspaceCard title="个人信息" icon="user">
+    <template v-else>
+      <div class="home-grid">
+        <WorkspaceCard class="home-profile" title="个人信息" icon="user">
+          <template #action><NuxtLink class="more" to="/me/profile">我的资料 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
           <div class="identity-summary">
-            <span class="profile-monogram">{{ state.user.username.slice(0, 1).toUpperCase() }}</span>
-            <div>
-              <p class="welcome-label">很高兴再次见到你</p>
-              <h2 class="welcome-title">欢迎，{{ state.user.username }}</h2>
+            <NuxtLink class="profile-monogram" :to="entry?.principalId && ready ? '/profiles/' + entry.principalId : '/me/profile'" aria-label="个人主页">{{ accountName.slice(0, 1).toUpperCase() }}</NuxtLink>
+            <div class="account-name">
+              <h2>欢迎，{{ accountName }}</h2>
               <div class="inline-tags">
-                <span class="status-tag positive">身份已确认</span>
-                <span class="status-tag">{{ relationship }}</span>
+                <button v-if="profile?.detail" class="handle" type="button" title="复制社区标识" @click="copyHandle">@{{ profile.detail }}</button>
+                <small v-if="copied" role="status">{{ copied }}</small>
+                <NuxtLink v-if="entry && entry.relationship !== 'UNENTERED'" class="status-tag positive" to="/me/access">{{ entry.relationship === 'MEMBER' ? '平台成员' : '平台访客' }}</NuxtLink>
                 <span v-if="entry?.administrator" class="status-tag">平台管理员</span>
               </div>
             </div>
           </div>
-          <dl class="identity-details">
-            <dt>SSO 主体</dt>
-            <dd>{{ state.user.sub }}</dd>
-            <dt>平台关系</dt>
-            <dd>{{ checking ? '正在确认…' : relationship }}</dd>
-          </dl>
-          <p class="caption">登录身份、入站关系与服务器资格独立确认。工作台展示状态，不代替每次操作的权限检查。</p>
-          <div class="actions">
-            <NuxtLink class="button primary" to="/me/profile">我的个人空间<AppIcon name="arrow" :size="18" />
-            </NuxtLink>
-            <button class="button secondary" :disabled="checking" @click="checkEntry">重新检查入站状态</button>
-            <button class="button secondary" @click="session.check()">重新检查会话</button>
+          <p v-if="busy" role="status">正在读取工作台…</p>
+          <p v-else-if="!entry" role="alert">入站状态尚未确认。请重新检查后查看个人数据。</p>
+          <NuxtLink v-else-if="entry.relationship === 'UNENTERED'" class="button primary" to="/onboarding">接受入站邀请</NuxtLink>
+          <NuxtLink v-else-if="!ready" class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
+          <div v-else class="profile-actions">
+            <NuxtLink to="/me/access">访问资格</NuxtLink>
+            <NuxtLink to="/me/projects">项目邀请</NuxtLink>
+            <NuxtLink to="/notifications">消息中心</NuxtLink>
+            <NuxtLink to="/me/security">会话与安全</NuxtLink>
           </div>
         </WorkspaceCard>
-        <WorkspaceCard title="常用入口" icon="cube" subtitle="从想做的事情开始，不必在一张长表单里寻找。">
-          <div class="shortcut-grid">
-            <NuxtLink v-for="item in shortcuts" :key="item.to" :to="item.to" class="shortcut-card">
-              <AppIcon :name="item.icon" :size="26" />
-              <span class="shortcut-tag">{{ item.tag }}</span>
-              <h3>{{ item.title }}</h3>
-              <p>{{ item.description }}</p>
-              <span class="shortcut-arrow">
-                <AppIcon name="arrow" :size="20" />
-              </span>
-            </NuxtLink>
+        <WorkspaceCard class="quick-menu" title="社区入口" icon="globe">
+          <div class="quick-links">
+            <NuxtLink to="/activity"><AppIcon name="activity" />Minecraft 活动</NuxtLink>
+            <NuxtLink to="/people"><AppIcon name="users" />人员目录</NuxtLink>
+            <NuxtLink to="/polls"><AppIcon name="check" />投票中心</NuxtLink>
+            <NuxtLink to="/minecraft-confirm"><AppIcon name="network" />连接确认</NuxtLink>
           </div>
         </WorkspaceCard>
-        <WorkspaceCard title="Minecraft 连接" icon="server">
-          <div class="feature-row">
-            <span class="feature-symbol">
-              <AppIcon name="cube" :size="34" />
-            </span>
-            <div>
-              <h3>从游戏中的链接确认身份</h3>
-              <p>保持当前连接在线，打开游戏给出的专属链接。浏览器确认和目标服准入是两个独立步骤。</p>
-              <NuxtLink class="text-link" to="/minecraft-confirm">打开连接确认页<AppIcon name="arrow" :size="18" />
-              </NuxtLink>
-            </div>
-          </div>
-        </WorkspaceCard>
+        <template v-if="ready && overview">
+          <WorkspaceCard v-for="group in lists" :key="group.section" :title="group.title" :icon="group.icon" :class="'block-' + group.section.toLowerCase()">
+            <template #action><NuxtLink class="more" :to="group.path">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
+            <p v-if="overview.sections[group.section]?.status === 'EMPTY'">{{ group.empty }}</p>
+            <p v-else-if="overview.sections[group.section]?.status === 'RESTRICTED'">当前账号无权查看。</p>
+            <p v-else-if="overview.sections[group.section]?.status !== 'DATA'">暂时无法读取，请稍后刷新。</p>
+            <ul v-else class="home-list">
+              <li v-for="row in overview.sections[group.section]?.items" :key="row.id">
+                <template v-if="group.section === 'SERVERS'">
+                  <NuxtLink :to="'/servers/' + row.id">{{ row.title }}</NuxtLink>
+                  <button class="button secondary" @click="server = row">查看规则与申请</button>
+                </template>
+                <template v-else-if="group.section === 'ANNOUNCEMENTS'">
+                  <button class="notice-link" @click="announcement = row"><span :class="['status-tag', { warning: row.detail !== 'NORMAL' }]">{{ titles[row.detail ?? ''] }}</span>{{ row.title }}</button>
+                  <time v-if="row.at" :datetime="row.at">{{ date.format(new Date(row.at)) }}</time>
+                </template>
+                <NuxtLink v-else-if="group.section === 'IDENTITIES'" to="/me/security">{{ row.title }} <span class="account-ref">{{ row.id }}</span></NuxtLink>
+                <template v-else>
+                  <NuxtLink :to="group.section === 'PROJECTS' ? '/projects/' + row.id : { path: '/works', query: { work: row.id } }">{{ row.title }}</NuxtLink>
+                  <span class="status-tag">{{ titles[row.detail ?? ''] }}</span>
+                </template>
+              </li>
+            </ul>
+          </WorkspaceCard>
+        </template>
       </div>
-      <aside class="dashboard-secondary">
-        <WorkspaceCard title="下一步" icon="check">
-          <template v-if="entry?.relationship === 'UNENTERED'">
-            <h3>让身份成为平台关系</h3>
-            <p>你已登录，接受有效邀请后即可成为访客或成员。</p>
-            <NuxtLink class="button primary" to="/onboarding">接受入站邀请</NuxtLink>
-          </template>
-          <template v-else-if="entry?.initialization.state === 'PENDING_INITIALIZATION'">
-            <h3>完成本人资料初始化</h3>
-            <p>你的平台关系已经建立；补齐资料后即可使用相应的社区功能。邀请附带权益请另查兑换回执。</p>
-            <NuxtLink class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
-          </template>
-          <template v-else-if="entry">
-            <h3>查看你的服务器资格</h3>
-            <p>先读取规则与当前状态，再明确申请、续期或查看权益。</p>
-            <NuxtLink class="button primary" to="/servers">进入服务器空间</NuxtLink>
-          </template>
-          <template v-else>
-            <h3>入站状态尚未确认</h3>
-            <p>服务不可用不代表你没有成员关系。重新检查后继续。</p>
-            <NuxtLink class="text-link" to="/onboarding">检查入站关系</NuxtLink>
-          </template>
-        </WorkspaceCard>
-        <WorkspaceCard title="管理空间" icon="settings">
-          <h3>{{ entry?.administrator ? '平台治理，各归其位' : '管理你负责的服务器' }}</h3>
-          <p>审核、权益、封禁和配置使用独立页面；平台治理仅向当前管理员开放。</p>
-          <NuxtLink class="button secondary" to="/manage/servers">打开管理空间</NuxtLink>
-        </WorkspaceCard>
-        <WorkspaceCard title="首次设置与恢复" icon="key">
-          <p>如果你是安装操作员，使用主机确认流程初始化首位管理员，或恢复不可用的管理关系。</p>
-          <NuxtLink class="text-link" to="/setup">打开设置向导<AppIcon name="arrow" :size="18" />
-          </NuxtLink>
-        </WorkspaceCard>
-      </aside>
-    </div>
+      <div class="home-tools">
+        <button :disabled="busy" @click="refresh">重新检查入站状态</button>
+        <button @click="session.check()">重新检查会话</button>
+      </div>
+      <CommunityDialog v-if="server" :title="server.title || '服务器访问'" @close="server = null; refresh()">
+        <ServerRulesPanel :initial-server="server.id" />
+      </CommunityDialog>
+      <CommunityDialog v-if="announcement && entry?.principalId" title="社区公告" @close="announcement = null">
+        <NuxtLink class="more" :to="{ path: '/announcements', query: { id: announcement.id } }">在公告中心查看</NuxtLink>
+        <AnnouncementDetail :id="announcement.id" :principal-id="entry.principalId" />
+      </CommunityDialog>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.workspace h1 {
+  margin-block: 0 1rem;
+  font-size: 1.5rem;
+}
+
+.workspace {
+  max-width: 1216px;
+  margin-inline: auto;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
+  gap: 22px;
+}
+
+.home-grid :deep(.surface-card) {
+  padding: 22px 26px;
+  border-radius: 16px;
+  box-shadow: 0 7px 30px #4e418008;
+}
+
+.home-grid :deep(.card-heading) {
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.more, .handle, .notice-link, .home-tools button {
+  color: var(--color-primary-hover);
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.more, .notice-link {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+  text-align: left;
+}
+
+.account-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-name h2 {
+  margin-bottom: 6px;
+  font-size: clamp(1.2rem, 1.6vw, 1.6rem);
+}
+
+.profile-actions, .home-tools {
+  display: flex;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.profile-actions a, .home-tools button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 0.875rem;
+}
+.home-tools { justify-content: end; }
+
+.quick-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.quick-links a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  min-height: 58px;
+  border-radius: 12px;
+  color: var(--color-primary-hover);
+  background: #f6f5ff;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.home-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.home-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+}
+.home-list li + li { border-top: 1px solid var(--color-border); }
+
+.home-list .button {
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  flex-shrink: 0;
+}
+.home-list .status-tag, .home-list time { flex-shrink: 0; }
+
+.home-list time, .account-ref {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+.account-ref { display: block; }
+
+.home-list a:hover, .profile-actions a:hover, .home-tools button:hover, .notice-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+.quick-links a:hover { background: #ebe7ff; }
+
+@media (width > 840px) {
+  .block-servers {
+    grid-column: 1;
+    grid-row: 2 / 4;
+  }
+
+  .block-announcements {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .block-identities, .block-projects, .block-works { grid-column: 2; }
+}
+
+@media (width <= 840px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .home-grid :deep(.surface-card) { padding: 16px; }
+  .home-list li { flex-wrap: wrap; }
+  .home-tools { justify-content: center; }
+}
+</style>

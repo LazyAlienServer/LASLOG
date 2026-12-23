@@ -2,10 +2,19 @@ export const workspaceNavigation = [
   { path: '/workspace', label: '工作台', icon: 'home' },
   { path: '/servers', label: '服务器', icon: 'server' },
   { path: '/projects', label: '项目', icon: 'cube' },
+  { path: '/works', label: '作品', icon: 'file' },
   { path: '/notifications', label: '通知', icon: 'bell' },
   { path: '/me/profile', label: '我的', icon: 'user' },
   { path: '/manage/servers', label: '管理', icon: 'settings' },
 
+] as const
+
+export const discoveryNavigation = [
+  { path: '/announcements', label: '公告中心', icon: 'bell' },
+  { path: '/polls', label: '投票中心', icon: 'check' },
+  { path: '/works', label: '作品广场', icon: 'file' },
+  { path: '/people', label: '人员目录', icon: 'users' },
+  { path: '/activity', label: '游戏统计', icon: 'activity' },
 ] as const
 
 export const personalNavigation = [
