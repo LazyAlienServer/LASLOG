@@ -19,34 +19,19 @@ onMounted(() => { void session.check() })
 </script>
 
 <template>
-  <div class="auth-page">
-    <div class="auth-art" aria-hidden="true">
-      <span class="auth-art-brand">LAS / LOG</span>
-      <div class="block-world">
-        <i />
-        <i />
-        <i />
-        <i />
-        <i />
-      </div>
-      <p>每一个世界，<br />都有共同建设的人。</p>
-      <span class="auth-art-note">BUILD TOGETHER. CONNECT WITH TRUST.</span>
-    </div>
-    <div class="auth-content">
-      <div class="page-intro">
-        <p class="eyebrow">WELCOME BACK / 欢迎回来</p>
-        <h1>继续你的协作</h1>
-        <p>使用 SSO 账号登录 LAS LOG。</p>
-      </div>
-      <section v-if="failureCopy" class="auth-failure-banner" role="alert" aria-live="assertive">
-        <span class="status-tag warning">{{ failureCopy.tag }}</span>
-        <h2>{{ failureCopy.title }}</h2>
-        <p>{{ failureCopy.detail }}</p>
-        <p v-if="authFailure?.requestId" class="technical-note">请求编号 · {{ authFailure.requestId }}</p>
-      </section>
-      <SessionPanel :return-to="returnTo" />
-      <NuxtLink class="text-link" to="/">返回概览<AppIcon name="arrow" :size="18" />
-      </NuxtLink>
-    </div>
-  </div>
+  <AccessFrame>
+    <h1>账号验证</h1>
+    <section v-if="failureCopy" class="auth-failure-banner" role="alert" aria-live="assertive">
+      <span class="status-tag warning">{{ failureCopy.tag }}</span>
+      <h2>{{ failureCopy.title }}</h2>
+      <p>{{ failureCopy.detail }}</p>
+      <p v-if="authFailure?.requestId" class="technical-note">请求编号 · {{ authFailure.requestId }}</p>
+    </section>
+    <SessionPanel :return-to="returnTo" />
+    <template #navigation>
+      <NuxtLink v-if="session.state.value.status === 'authenticated'" to="/onboarding">接受邀请</NuxtLink>
+      <NuxtLink v-else-if="returnTo !== '/onboarding'" to="/login?returnTo=/onboarding">登录后接受邀请</NuxtLink>
+      <span v-else>登录后返回入站页</span>
+    </template>
+  </AccessFrame>
 </template>

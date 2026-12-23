@@ -9,7 +9,7 @@ async function identity(page: Page) {
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
 }
-test('invitation inspect never auto-redeems and confirmation checks the current account', async ({ page }) => {
+test('invitation inspect never auto-redeems and confirmation checks the current account', async ({ page }, testInfo) => {
   await identity(page)
   let redeemed = false
   let submissions = 0
@@ -29,6 +29,7 @@ test('invitation inspect never auto-redeems and confirmation checks the current 
   })
   await page.goto('/onboarding')
   await expect(page.getByText('尚未入站', { exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('brand-invite.png') })
   await expect(page.getByRole('heading', { name: '基础邀请管理' })).toHaveCount(0)
   await page.getByLabel('邀请凭据', { exact: true }).fill(token)
   await page.getByRole('button', { name: '检查邀请', exact: true }).click()
@@ -39,8 +40,14 @@ test('invitation inspect never auto-redeems and confirmation checks the current 
   await page.getByRole('button', { name: '确认兑换' }).click()
   await expect(page.getByText('平台成员', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: '前往本人资料初始化' })).toHaveAttribute('href', '/me/profile')
+  await expect(page.getByRole('heading', { name: '邀请兑换成功' })).toBeFocused()
+  await expect(page.getByRole('link', { name: '进入工作台' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('brand-redeemed.png') })
+  await page.getByText('查看本人兑换回执与附带权益', { exact: true }).click()
   await expect(page.getByLabel('邀请兑换回执引用')).toHaveValue(id)
   expect(submissions).toBe(1)
+  await expect(page.getByLabel('邀请凭据', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '检查其他邀请' }).click()
   await expect(page.getByLabel('邀请凭据', { exact: true })).toHaveValue('')
   expect(await page.evaluate(() => `${localStorage.length}:${sessionStorage.length}`)).toBe('0:0')
   await expect(page).toHaveURL(/\/onboarding$/)
@@ -106,7 +113,7 @@ test('entry forms remain usable at small-screen large text without placing beare
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: unentered } }))
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/onboarding')
-  await expect(page.getByRole('heading', { name: '平台入站' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '入站与邀请' })).toBeVisible()
   await page.addStyleTag({ content: ':root { font-size: 24px; }' })
   await page.getByLabel('邀请凭据', { exact: true }).fill(token)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

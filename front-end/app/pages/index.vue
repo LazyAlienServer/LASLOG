@@ -1,35 +1,212 @@
 <script setup lang="ts">
-useHead({ title: '概览 · LAS LOG' })
+useHead({ title: 'LAS LOG · Lazy Alien Server' })
 const session = useSession()
+const state = session.state
 onMounted(() => { void session.check() })
-const areas = [
-  { number: '01', title: '身份与访问', text: '从 SSO 身份开始，明确接受平台邀请。', to: '/onboarding', action: '进入个人空间' },
-  { number: '02', title: '服务器与连接', text: '查看规则、申请与独立权益，确认你的游戏连接。', to: '/servers', action: '浏览服务器' },
-  { number: '03', title: '管理与治理', text: '让审核、授权和执行结果保持清晰。', to: '/manage/servers', action: '打开管理空间' },
-]
 </script>
 
 <template>
-  <div class="overview">
-    <div class="hero-grid">
-      <section class="hero" aria-labelledby="page-title">
-        <p class="eyebrow"><span class="small-line" />一起建设，有序协作</p>
-        <h1 id="page-title">让每一次连接，<br />成为共同的<span>进展。</span></h1>
-        <p class="hero-copy">LAS LOG 将社区身份、服务器访问与项目协作连接起来。<br class="desktop-break" />从一个可信的身份，进入共同建设的空间。</p>
-        <NuxtLink class="text-link" to="/workspace">前往工作台 <span aria-hidden="true">→</span></NuxtLink>
-        <div class="hero-note"><span class="note-mark" aria-hidden="true">L</span><span>统一身份 · 独立授权 · 清晰协作</span></div>
-      </section>
-      <SessionPanel return-to="/workspace" />
-    </div>
-    <section class="areas" aria-labelledby="areas-title">
-      <div class="section-heading"><h2 id="areas-title">一个空间，连接共同的事</h2><span>已接入的业务入口</span></div>
-      <div class="area-grid">
-        <article v-for="area in areas" :key="area.number" class="area-card">
-          <span class="area-number">{{ area.number }}</span>
-          <h3>{{ area.title }}</h3><p>{{ area.text }}</p>
-          <NuxtLink class="text-link" :to="area.to">{{ area.action }}<AppIcon name="arrow" :size="18" /></NuxtLink>
-        </article>
+  <div class="landing">
+    <section aria-labelledby="brand-title" class="intro">
+      <div class="headline">
+        <h1 id="brand-title"><span>LAS</span> <span>LOG</span></h1>
+        <h2>管理您在 LAS 的<strong>一切事务</strong></h2>
+        <ul aria-label="社区功能">
+          <li>交流</li><li>分享</li><li>资料</li><li>归档</li>
+        </ul>
+        <p>Lazy Alien Server 的社区协作平台。申请服务器白名单，参与项目，分享和归档你的作品。</p>
       </div>
+      <img src="/brand/mark.svg" alt="" width="613" height="539" />
     </section>
+    <footer>
+      <div v-if="state.status === 'unavailable'" class="availability" role="status">
+        <h2>暂时无法确认登录状态</h2>
+        <button type="button" @click="session.check()">重新检查</button>
+      </div>
+      <div class="explore">
+        <NuxtLink :to="state.status === 'authenticated' ? '/workspace' : '/login'">
+          <AppIcon name="arrow" :size="22" />{{ state.status === 'authenticated' ? '进入工作台' : '探索 LAS LOG' }}
+        </NuxtLink>
+      </div>
+      <p class="copyright">Copyright © 2026 Lazy Alien Server</p>
+    </footer>
   </div>
 </template>
+
+<style scoped>
+.landing {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-inline: auto;
+  width: min(87%, 100rem);
+  gap: 2rem;
+  padding: clamp(2rem, 7svh, 6rem) 0 clamp(1.5rem, 7svh, 5rem);
+}
+
+.intro {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 3vw;
+}
+
+.headline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+h1 {
+  color: var(--brand);
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  font-size: min(8.8vw, 10rem);
+  line-height: 1;
+}
+
+.headline h2 {
+  color: #64429d;
+  font-size: clamp(1.5rem, 3.35vw, 3.875rem);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+ul {
+  list-style: none;
+  display: flex;
+  gap: clamp(0.5rem, 1vw, 1rem);
+  margin: 0;
+  padding: 0;
+  flex-wrap: wrap;
+}
+
+li {
+  background: #9453b8;
+  padding: 0.1em 0.8em;
+  font-size: clamp(0.875rem, 1.2vw, 1.125rem);
+  border-radius: 2rem;
+  color: white;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+li:nth-child(2) { background: #8257bc; }
+li:nth-child(3) { background: #735cc6; }
+li:nth-child(4) { background: #5869c4; }
+
+.headline p {
+  max-width: 34em;
+  font-size: clamp(1rem, 1.15vw, 1.25rem);
+  color: #80529a;
+  line-height: 1.8;
+  letter-spacing: 0.08em;
+}
+
+.intro img {
+  width: min(100%, 38.3rem);
+  height: auto;
+  justify-self: center;
+}
+
+footer {
+  text-align: center;
+  color: var(--color-primary-hover);
+}
+
+.explore, .availability, .explore a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.availability {
+  margin-bottom: 0.75rem;
+  color: var(--color-muted);
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.availability h2 {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.availability button {
+  background: none;
+  border: 0;
+  font-size: 0.875rem;
+  min-height: 44px;
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+.explore::before, .explore::after {
+  content: '';
+  height: 1px;
+  background: #ada5df;
+  flex: 1;
+}
+
+.explore a {
+  min-height: 3.25rem;
+  padding: 0.625rem 1.75rem;
+  font-size: 1.125rem;
+  letter-spacing: 0.05em;
+  border: 1px solid var(--brand);
+  border-radius: 0.625rem;
+  background: var(--color-surface);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.explore a:hover {
+  background: var(--color-primary-hover);
+  color: white;
+}
+
+.copyright {
+  font-size: 0.8125rem;
+  letter-spacing: 0.06em;
+  margin-top: 1.25rem;
+}
+
+@media (width <= 45rem) {
+  .intro {
+    grid-template-columns: minmax(0, 1fr);
+    text-align: center;
+  }
+
+  .headline {
+    align-items: center;
+    gap: 1.375rem;
+  }
+
+  h1 {
+    font-size: min(27vw, 8.5rem);
+    letter-spacing: 0.035em;
+  }
+  h1 span { display: block; }
+
+  ul {
+    justify-content: center;
+    order: 1;
+  }
+
+  .headline h2 {
+    order: 2;
+    font-size: min(6.5vw, 2.25rem);
+  }
+  strong { display: block; }
+  .intro img, .headline p { display: none; }
+  .explore { gap: 0.5rem; }
+
+  .explore a {
+    font-size: 1rem;
+    gap: 0.5rem;
+    padding-inline: 1rem;
+  }
+}
+</style>

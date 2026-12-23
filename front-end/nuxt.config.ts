@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
   modules: ['@nuxt/eslint'],
-  css: ['@fontsource/poppins/latin-400.css', '@fontsource/poppins/latin-500.css', '@fontsource/poppins/latin-600.css', '@fontsource/poppins/latin-700.css', '~/assets/css/main.css'],
+  css: ['@fontsource/poppins/latin-400.css', '@fontsource/poppins/latin-500.css', '@fontsource/poppins/latin-600.css', '@fontsource/poppins/latin-700.css', '@fontsource/poppins/latin-800.css', '~/assets/css/main.css'],
   app: {
     head: {
       title: 'LAS LOG',

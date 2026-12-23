@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { loginHref } from '~/utils/navigation'
+import { loginHref, safeReturnTo } from '~/utils/navigation'
 defineProps<{ returnTo?: string }>()
 const session = useSession()
 const state = session.state
@@ -54,7 +54,7 @@ const persistLogin = ref(true)
         :href="loginHref(returnTo, persistLogin)"
       >使用 SSO 登录 <span aria-hidden="true">↗</span>
       </a>
-      <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" to="/workspace">进入工作台 <span aria-hidden="true">→</span>
+      <NuxtLink v-else-if="state.status === 'authenticated'" class="button primary" :to="safeReturnTo(returnTo)">{{ safeReturnTo(returnTo) === '/workspace' ? '进入工作台' : '继续访问' }} <span aria-hidden="true">→</span>
       </NuxtLink>
       <button
         v-else

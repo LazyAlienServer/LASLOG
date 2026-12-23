@@ -2,6 +2,7 @@
 import { discoveryNavigation } from '~/utils/workspace-navigation'
 
 const route = useRoute()
+const isPortal = computed(() => ['/', '/login', '/signed-out', '/onboarding'].includes(route.path))
 useHead(() => ({
   meta: [
     {
@@ -24,10 +25,10 @@ function closeExplore() {
 watch([account, () => route.path], () => {
   if (explore.value) explore.value.open = false
   if (!account.value) reset()
-  else void refresh()
+  else if (!isPortal.value) void refresh()
 }, { immediate: true })
 function onVisibilityChange() {
-  if (!document.hidden && account.value) void refresh()
+  if (!document.hidden && account.value && !isPortal.value) void refresh()
 }
 onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange))
@@ -44,8 +45,8 @@ watch(
 <template>
   <NuxtRouteAnnouncer />
   <a class="skip-link" href="#main-content">跳到主要内容</a>
-  <div class="site-shell">
-    <header class="site-header">
+  <div :class="isPortal ? 'portal-shell' : 'site-shell'">
+    <header v-if="!isPortal" class="site-header">
       <NuxtLink class="brand" to="/" aria-label="LAS LOG 首页">
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <rect width="40" height="40" rx="10" fill="currentColor" />
@@ -80,11 +81,11 @@ watch(
     <main id="main-content" ref="main" tabindex="-1">
       <NuxtPage />
     </main>
-    <footer class="site-footer">
+    <footer v-if="!isPortal" class="site-footer">
       <span>LAS LOG · 社区协作空间</span>
       <span>统一身份 · 独立授权 · 清晰协作</span>
     </footer>
-    <WorkspaceDock v-if="account" />
+    <WorkspaceDock v-if="account && !isPortal" />
   </div>
 </template>
 

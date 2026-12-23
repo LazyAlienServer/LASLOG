@@ -125,6 +125,33 @@ test('global logout requires explicit confirmation and retains redirect form sem
   expect(proofs).toBe(1)
 })
 
+test('brand entrance follows a confirmed session and never offers a local password form', async ({ page }, testInfo) => {
+  let authenticated = false
+  await page.route('**/api/auth/session', route => route.fulfill({ json: authenticated
+    ? { authenticated: true, user: { sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture' } }
+    : { authenticated: false, user: null } }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'LAS LOG', exact: true })).toBeVisible()
+  const explore = page.getByRole('link', { name: '探索 LAS LOG' })
+  await expect(explore).toHaveAttribute('href', '/login')
+  await expect(page.getByRole('link', { name: '打开管理空间' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('brand-home.png') })
+  await explore.click()
+  await expect(page.getByRole('heading', { name: '账号验证' })).toBeVisible()
+  await expect(page.locator('input[type="password"]')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fworkspace&persist=true')
+  await page.screenshot({ path: testInfo.outputPath('brand-login.png') })
+  await page.getByRole('link', { name: '登录后接受邀请' }).click()
+  await expect(page.getByRole('link', { name: '使用 SSO 登录' })).toHaveAttribute('href', '/api/auth/login?returnTo=%2Fonboarding&persist=true')
+  await page.setViewportSize({ width: 320, height: 620 })
+  await page.addStyleTag({ content: ':root { font-size: 24px; }' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  authenticated = true
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: '进入工作台' })).toHaveAttribute('href', '/workspace')
+})
+
 test('mobile/reduced-motion/large text keep content usable and keyboard skip works', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
