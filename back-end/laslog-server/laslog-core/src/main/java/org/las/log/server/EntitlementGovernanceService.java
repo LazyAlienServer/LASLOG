@@ -152,6 +152,7 @@ public final class EntitlementGovernanceService {
 
     public EntitlementGovernanceService(
             EntitlementGovernanceMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             WhitelistReviewMapper entitlements,
             WhitelistApplicationMapper applications,
             ServerMapper servers,
@@ -184,7 +185,7 @@ public final class EntitlementGovernanceService {
         this.bans = Objects.requireNonNull(bans);
         this.participation = Objects.requireNonNull(participation);
         this.supports = Objects.requireNonNull(supports);
-        var text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        var text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         details = new EntitlementDetails(mapper, invitations, text);
         browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         audit =

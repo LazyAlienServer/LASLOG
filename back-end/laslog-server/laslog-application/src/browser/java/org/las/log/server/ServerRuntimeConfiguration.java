@@ -29,6 +29,7 @@ public class ServerRuntimeConfiguration {
     @Bean
     ServerLifecycleService serverLifecycle(
             org.las.log.server.infrastructure.ServerLifecycleMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             org.las.log.server.infrastructure.WhitelistApplicationMapper applications,
             WhitelistApplicationLifecycle applicationLifecycle,
@@ -42,6 +43,7 @@ public class ServerRuntimeConfiguration {
             PlatformTransactionManager transactions) {
         return new ServerLifecycleService(
                 mapper,
+                metadata,
                 servers,
                 applications,
                 applicationLifecycle,

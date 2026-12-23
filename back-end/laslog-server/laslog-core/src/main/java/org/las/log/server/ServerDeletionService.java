@@ -60,6 +60,7 @@ public final class ServerDeletionService implements DomainAuthority {
 
     public ServerDeletionService(
             ServerDeletionMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             ServerLifecycleMapper lifecycle,
             PlatformMutation entry,
@@ -80,7 +81,7 @@ public final class ServerDeletionService implements DomainAuthority {
         this.passwords = passwords;
         this.clock = clock;
         this.issuer = issuer;
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         auditTx = new TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -101,24 +102,23 @@ public final class ServerDeletionService implements DomainAuthority {
                 false,
                 caller -> {
                     view(server, mapper.raw(server), mapper.latest(server));
-                    return mapper.historyFor(server).stream()
-                            .map(
-                                    c -> {
-                                        boolean expired =
-                                                text.fields("SERVER_DELETION_CHANGE", c.eventId())
-                                                        .contains("reason");
-                                        return new History(
-                                                c.eventId(),
-                                                c.serverId(),
-                                                c.requestId(),
-                                                c.actorId(),
-                                                c.action(),
-                                                expired ? null : c.reason(),
-                                                c.occurredAt(),
-                                                c.retainUntil(),
-                                                expired);
-                                    })
-                            .toList();
+                    return text.project(
+                            "SERVER_DELETION_CHANGE",
+                            mapper.historyFor(server),
+                            ServerDeletionMapper.Change::eventId,
+                            (c, fields) -> {
+                                boolean expired = fields.contains("reason");
+                                return new History(
+                                        c.eventId(),
+                                        c.serverId(),
+                                        c.requestId(),
+                                        c.actorId(),
+                                        c.action(),
+                                        expired ? null : c.reason(),
+                                        c.occurredAt(),
+                                        c.retainUntil(),
+                                        expired);
+                            });
                 });
     }
 

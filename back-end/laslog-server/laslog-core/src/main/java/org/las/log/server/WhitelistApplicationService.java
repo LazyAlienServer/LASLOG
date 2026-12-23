@@ -99,6 +99,7 @@ public final class WhitelistApplicationService {
 
     public WhitelistApplicationService(
             WhitelistApplicationMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             RuleAcceptanceMapper acceptances,
             WhitelistApplicationLifecycle lifecycle,
@@ -119,7 +120,7 @@ public final class WhitelistApplicationService {
         this.lifecycle = lifecycle;
         this.clock = clock;
         this.reviews = Objects.requireNonNull(reviews);
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         audit =
                 new WhitelistMutationAudit(

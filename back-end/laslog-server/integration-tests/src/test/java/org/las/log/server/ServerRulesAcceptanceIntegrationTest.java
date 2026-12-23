@@ -64,6 +64,7 @@ class ServerRulesAcceptanceIntegrationTest {
     @Autowired WhitelistReviewMapper reviewMapper;
     @Autowired EntitlementGovernanceMapper entitlementGovernanceMapper;
     @Autowired BanMapper banMapper;
+    @Autowired org.las.log.platform.retention.BusinessTextMetadata metadata;
     BanPolicy banPolicy;
     BanLifecycle banLifecycle;
     BanService banService;
@@ -196,6 +197,7 @@ class ServerRulesAcceptanceIntegrationTest {
         serverLifecycle =
                 new ServerLifecycleService(
                         lifecycleMapper,
+                        metadata,
                         servers,
                         applicationMapper,
                         appLifecycle,
@@ -256,6 +258,7 @@ class ServerRulesAcceptanceIntegrationTest {
         banService =
                 new BanService(
                         banMapper,
+                        metadata,
                         banLifecycle,
                         banPolicy,
                         applicationMapper,
@@ -274,6 +277,7 @@ class ServerRulesAcceptanceIntegrationTest {
         applications =
                 new WhitelistApplicationService(
                         applicationMapper,
+                        metadata,
                         servers,
                         mapper,
                         appLifecycle,
@@ -291,6 +295,7 @@ class ServerRulesAcceptanceIntegrationTest {
         reviews =
                 new WhitelistReviewService(
                         reviewMapper,
+                        metadata,
                         applicationMapper,
                         servers,
                         entitlementLifecycle,
@@ -307,6 +312,7 @@ class ServerRulesAcceptanceIntegrationTest {
         entitlementGovernance =
                 new EntitlementGovernanceService(
                         entitlementGovernanceMapper,
+                        metadata,
                         reviewMapper,
                         applicationMapper,
                         servers,
@@ -833,6 +839,7 @@ class ServerRulesAcceptanceIntegrationTest {
         var delayedService =
                 new EntitlementGovernanceService(
                         entitlementGovernanceMapper,
+                        metadata,
                         reviewMapper,
                         applicationMapper,
                         delayed,
@@ -1774,6 +1781,7 @@ class ServerRulesAcceptanceIntegrationTest {
     private ServerDeletionService deletion() {
         return new ServerDeletionService(
                 deletionMapper,
+                metadata,
                 servers,
                 lifecycleMapper,
                 entry,
@@ -4480,6 +4488,7 @@ class ServerRulesAcceptanceIntegrationTest {
         var reader =
                 new WhitelistReviewService(
                         late,
+                        metadata,
                         applicationMapper,
                         servers,
                         entitlementLifecycle,
@@ -5357,9 +5366,7 @@ class ServerRulesAcceptanceIntegrationTest {
 
     @Test
     void joinedExtensionMetadataCannotCrossTimeInEitherDirectionDuringARead() {
-        var projection =
-                new org.las.log.platform.retention.BusinessTextProjection(
-                        entitlementGovernanceMapper, clock);
+        var projection = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         var at = clock.instant();
         assertCode(
                 () ->
@@ -10270,6 +10277,55 @@ class ServerRulesAcceptanceIntegrationTest {
                     .update();
             jdbc.sql("DROP FUNCTION laslog.fixture_wait_ban_notice()").update();
         }
+    }
+
+    private UUID seedBan(UUID server, Instant end, String reason, String ending) {
+        var banId = UUID.randomUUID();
+        var row =
+                new BanMapper.Ban(
+                        banId,
+                        id(member),
+                        server,
+                        id(admin),
+                        reason,
+                        end.minusSeconds(1),
+                        null,
+                        "LIFTED",
+                        1,
+                        end,
+                        id(admin),
+                        ending,
+                        "CHANNEL_UNAVAILABLE");
+        assertThat(banMapper.insertBan(row)).isOne();
+        return banId;
+    }
+
+    @Test
+    void banHistoryHidesOnlyExpiredReasonsWithoutShiftingRowsOrDroppingEvents() {
+        var server = create(true);
+        var boundary = clock.instant().atZone(ZoneOffset.UTC).minusYears(2).toInstant();
+        var older = seedBan(server, boundary, "expired cause", "expired decision");
+        var newer = seedBan(server, boundary.plusSeconds(1), "current cause", "current decision");
+
+        var rows = banService.own(member, server);
+        assertThat(rows).extracting(BanService.BanDetail::banId).containsExactly(newer, older);
+        assertThat(rows.getFirst().reason()).isEqualTo("current cause");
+        assertThat(rows.getFirst().endingReason()).isEqualTo("current decision");
+        assertThat(rows.getLast().reason()).isNull();
+        assertThat(rows.getLast().endingReason()).isNull();
+        assertThat(rows.getLast().expiredTextFields()).containsExactly("endingReason", "reason");
+        assertThat(banService.own(other, server)).isEmpty();
+
+        clock.advance(1);
+        var expired = banService.own(member, server);
+        assertThat(expired).extracting(BanService.BanDetail::banId).containsExactly(newer, older);
+        assertThat(expired)
+                .allSatisfy(
+                        row -> {
+                            assertThat(row.reason()).isNull();
+                            assertThat(row.endingReason()).isNull();
+                            assertThat(row.state()).isEqualTo("LIFTED");
+                        });
     }
 
     private UUID ban(

@@ -5,8 +5,7 @@ import java.util.*;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
-public interface EntitlementGovernanceMapper
-        extends org.las.log.platform.retention.infrastructure.BusinessTextReader {
+public interface EntitlementGovernanceMapper {
     record Grant(
             UUID entitlementId,
             UUID principalId,

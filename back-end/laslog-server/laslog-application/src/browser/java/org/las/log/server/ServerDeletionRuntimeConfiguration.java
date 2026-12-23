@@ -44,6 +44,7 @@ public class ServerDeletionRuntimeConfiguration {
     @Bean
     ServerDeletionService serverDeletion(
             ServerDeletionMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             ServerLifecycleMapper lifecycle,
             org.las.log.platform.PlatformMutation entry,
@@ -55,6 +56,7 @@ public class ServerDeletionRuntimeConfiguration {
             org.springframework.transaction.PlatformTransactionManager transactions) {
         return new ServerDeletionService(
                 mapper,
+                metadata,
                 servers,
                 lifecycle,
                 entry,

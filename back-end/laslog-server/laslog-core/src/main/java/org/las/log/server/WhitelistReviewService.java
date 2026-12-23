@@ -70,6 +70,7 @@ public final class WhitelistReviewService {
 
     public WhitelistReviewService(
             WhitelistReviewMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             WhitelistApplicationMapper applications,
             ServerMapper servers,
             WhitelistEntitlementLifecycle lifecycle,
@@ -95,7 +96,7 @@ public final class WhitelistReviewService {
         this.clock = clock;
         this.bans = Objects.requireNonNull(bans);
         this.participation = Objects.requireNonNull(participation);
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(applications, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         audit = new WhitelistMutationAudit("WHITELIST_REVIEW_ATTEMPT", entry, clock, transactions);
     }

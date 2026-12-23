@@ -93,6 +93,7 @@ public final class BanService {
 
     public BanService(
             BanMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             BanLifecycle lifecycle,
             BanPolicy policy,
             WhitelistApplicationMapper applications,
@@ -121,7 +122,7 @@ public final class BanService {
         this.passwords = passwords;
         this.clock = clock;
         this.issuer = issuer;
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         auditTx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -143,9 +144,7 @@ public final class BanService {
                                     server,
                                     Long.toString(resource.revision()),
                                     principal.equals(c.caller().id()),
-                                    mapper.history(principal, server).stream()
-                                            .map(this::view)
-                                            .toList(),
+                                    history(principal, server),
                                     servers.people(List.of(principal)).getFirst());
                     management(c, server, "server.ban.manage");
                     return result;
@@ -160,9 +159,7 @@ public final class BanService {
                 c -> {
                     if (servers.share(server) == null) missing();
                     reconcileScope(c.caller().id(), server);
-                    return mapper.history(c.caller().id(), server).stream()
-                            .map(this::view)
-                            .toList();
+                    return history(c.caller().id(), server);
                 });
     }
 
@@ -358,7 +355,11 @@ public final class BanService {
                     return new OwnAppeals(
                             view(mapper.ban(id)),
                             cooldown != null && now().isBefore(cooldown) ? cooldown : null,
-                            mapper.appeals(id).stream().map(this::view).toList());
+                            text.project(
+                                    "APPEAL",
+                                    mapper.appeals(id),
+                                    BanMapper.Appeal::appealId,
+                                    (appeal, expired) -> view(appeal, null, expired)));
                 });
     }
 
@@ -469,9 +470,12 @@ public final class BanService {
                                                 .toList()))
                             people.put(person.principalId(), person);
                     var result =
-                            rows.stream()
-                                    .map(row -> view(row, people.get(row.principalId())))
-                                    .toList();
+                            text.project(
+                                    "APPEAL",
+                                    rows,
+                                    BanMapper.Appeal::appealId,
+                                    (row, expired) ->
+                                            view(row, people.get(row.principalId()), expired));
                     management(c, server, "server.ban_appeal.review");
                     return result;
                 });
@@ -717,8 +721,16 @@ public final class BanService {
         if (row.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
     }
 
+    private List<BanDetail> history(UUID principal, UUID server) {
+        return text.project(
+                "BAN", mapper.history(principal, server), BanMapper.Ban::banId, this::view);
+    }
+
     private BanDetail view(BanMapper.Ban row) {
-        var expired = text.fields("BAN", row.banId());
+        return view(row, text.fields("BAN", row.banId()));
+    }
+
+    private BanDetail view(BanMapper.Ban row, List<String> expired) {
         return new BanDetail(
                 row.banId(),
                 row.principalId(),
@@ -737,11 +749,11 @@ public final class BanService {
     }
 
     private AppealDetail view(BanMapper.Appeal row) {
-        return view(row, null);
+        return view(row, null, text.fields("APPEAL", row.appealId()));
     }
 
-    private AppealDetail view(BanMapper.Appeal row, ServerMapper.Person person) {
-        var expired = text.fields("APPEAL", row.appealId());
+    private AppealDetail view(
+            BanMapper.Appeal row, ServerMapper.Person person, List<String> expired) {
         return new AppealDetail(
                 row.appealId(),
                 row.banId(),

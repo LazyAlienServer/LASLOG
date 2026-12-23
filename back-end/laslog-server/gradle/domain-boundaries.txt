@@ -89,19 +89,6 @@ server.WhitelistReminderService -> platform.governance.infrastructure.Governance
 work.PersonalWorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
 work.WorkDeletionExecutor -> platform.governance.infrastructure.GovernanceMapper
 
-# platform.retention.infrastructure.BusinessTextReader
-server.BanService -> platform.retention.infrastructure.BusinessTextReader
-server.EntitlementGovernanceService -> platform.retention.infrastructure.BusinessTextReader
-server.ServerDeletionService -> platform.retention.infrastructure.BusinessTextReader
-server.ServerLifecycleService -> platform.retention.infrastructure.BusinessTextReader
-server.WhitelistApplicationService -> platform.retention.infrastructure.BusinessTextReader
-server.WhitelistReviewService -> platform.retention.infrastructure.BusinessTextReader
-server.infrastructure.BanMapper -> platform.retention.infrastructure.BusinessTextReader
-server.infrastructure.EntitlementGovernanceMapper -> platform.retention.infrastructure.BusinessTextReader
-server.infrastructure.ServerDeletionMapper -> platform.retention.infrastructure.BusinessTextReader
-server.infrastructure.ServerLifecycleMapper -> platform.retention.infrastructure.BusinessTextReader
-server.infrastructure.WhitelistApplicationMapper -> platform.retention.infrastructure.BusinessTextReader
-
 # project.ProjectMapper
 announcement.AnnouncementAuthority -> project.ProjectMapper
 announcement.AnnouncementVisitorResourceOwner -> project.ProjectMapper

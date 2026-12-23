@@ -22,6 +22,7 @@ public class WhitelistReviewRuntimeConfiguration {
     @Bean
     WhitelistReviewService whitelistReviews(
             WhitelistReviewMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             WhitelistApplicationMapper applications,
             ServerMapper servers,
             WhitelistEntitlementLifecycle lifecycle,
@@ -36,6 +37,7 @@ public class WhitelistReviewRuntimeConfiguration {
             ServerParticipationPolicy participation) {
         return new WhitelistReviewService(
                 mapper,
+                metadata,
                 applications,
                 servers,
                 lifecycle,

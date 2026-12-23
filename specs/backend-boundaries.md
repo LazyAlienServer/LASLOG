@@ -144,3 +144,19 @@ A background or gateway operation that only needs the shared or exclusive author
 These capabilities neither start transactions nor choose when to lock, refresh SSO state or authorize a resource. The existing mapper still issues the same locking reads and conditional login update, in the order chosen by the use case. A rejected command still records its failure in the existing separate transaction where required. The 27 removed cross-domain exceptions cover these cases only. Gateway membership, security and invitation readers that still use entry records require a separate data-ownership change.
 
 The gateway's account observation reads only issuer and subject. It still checks the current link, issuer, subject, terminal and suspension state through the existing eligibility query before confirming. This removes one additional binding-adapter exception; inferring a Java local variable's type did not remove its bytecode dependency.
+
+## Reading historical text as a page
+
+Each owning service still selects and authorizes its rows. The platform supplies visibility metadata by record ID, within the existing transaction. The ban history, appeal history and queue, server lifecycle and deletion history queries fetch that metadata once per non-empty page (at most 100 records). A single detail or write precondition uses the same visibility rules. An empty result does not issue a metadata query. No business text or authorization decision is cached.
+
+The appeal queue still locks and reconciles each ban in order, rereads the queue, excludes the reviewer's own submissions and rechecks the review permission. Read visibility still fails closed if a deadline or clock reversal invalidates the observed window. Do not infer a constant query count for the entire review queue.
+
+Isolated PostgreSQL 18.4: one member reads their own lifted bans for one server, including authorization and transaction completion. Five warm-ups and 21 sequential samples per size, setup excluded. Counts refer to MyBatis statement preparations, not server-side SQL function invocations, network round trips or production capacity.
+
+| Bans | Metadata reads | All prepares | P50 (ms) | P95 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 → 1 | 14 → 14 | 12.775 → 13.575 | 15.078 → 16.196 |
+| 20 | 20 → 1 | 33 → 14 | 48.934 → 14.664 | 54.683 → 15.958 |
+| 100 | 100 → 1 | 113 → 14 | 193.663 → 21.741 | 200.102 → 24.617 |
+
+The one-record sample has higher median and p95 latency at the same statement count. This change targets repeated work across multiple records, not a speedup at every size.

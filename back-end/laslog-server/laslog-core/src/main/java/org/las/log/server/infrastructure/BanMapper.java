@@ -6,8 +6,7 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface BanMapper
-        extends org.las.log.platform.retention.infrastructure.BusinessTextReader,
-                org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper {
+        extends org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper {
     record Ban(
             UUID banId,
             UUID principalId,

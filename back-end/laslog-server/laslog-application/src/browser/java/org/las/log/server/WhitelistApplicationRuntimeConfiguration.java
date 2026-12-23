@@ -28,6 +28,7 @@ public class WhitelistApplicationRuntimeConfiguration {
     @Bean
     WhitelistApplicationService whitelistApplications(
             WhitelistApplicationMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             RuleAcceptanceMapper acceptances,
             WhitelistApplicationLifecycle lifecycle,
@@ -43,6 +44,7 @@ public class WhitelistApplicationRuntimeConfiguration {
             WhitelistSupportService supports) {
         return new WhitelistApplicationService(
                 mapper,
+                metadata,
                 servers,
                 acceptances,
                 lifecycle,

@@ -22,6 +22,7 @@ public class EntitlementGovernanceRuntimeConfiguration {
     @Bean
     EntitlementGovernanceService entitlementGovernance(
             EntitlementGovernanceMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             WhitelistReviewMapper entitlements,
             WhitelistApplicationMapper applications,
             ServerMapper servers,
@@ -40,6 +41,7 @@ public class EntitlementGovernanceRuntimeConfiguration {
             MemberInvitationMapper invitations) {
         return new EntitlementGovernanceService(
                 mapper,
+                metadata,
                 entitlements,
                 applications,
                 servers,

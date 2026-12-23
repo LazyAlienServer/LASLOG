@@ -61,6 +61,7 @@ public final class ServerLifecycleService {
 
     public ServerLifecycleService(
             ServerLifecycleMapper mapper,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             WhitelistApplicationMapper applications,
             WhitelistApplicationLifecycle applicationLifecycle,
@@ -85,7 +86,7 @@ public final class ServerLifecycleService {
         this.passwords = passwords;
         this.clock = clock;
         this.issuer = issuer;
-        this.text = new org.las.log.platform.retention.BusinessTextProjection(mapper, clock);
+        this.text = new org.las.log.platform.retention.BusinessTextProjection(metadata, clock);
         auditTx = new TransactionTemplate(transactions);
         auditTx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -99,24 +100,23 @@ public final class ServerLifecycleService {
                     var proof = authority.inspect(caller, server);
                     if (!proof.candidate()) missing();
                     var result =
-                            mapper.history(server).stream()
-                                    .map(
-                                            c -> {
-                                                boolean expired =
-                                                        text.fields("SERVER_LIFECYCLE", c.eventId())
-                                                                .contains("reason");
-                                                return new History(
-                                                        c.eventId(),
-                                                        c.action(),
-                                                        c.actorPrincipalId(),
-                                                        expired ? null : c.reason(),
-                                                        Long.toString(c.revision()),
-                                                        c.closedApplications(),
-                                                        c.emailStatus(),
-                                                        c.occurredAt(),
-                                                        expired);
-                                            })
-                                    .toList();
+                            text.project(
+                                    "SERVER_LIFECYCLE",
+                                    mapper.history(server),
+                                    ServerLifecycleMapper.Change::eventId,
+                                    (c, fields) -> {
+                                        boolean expired = fields.contains("reason");
+                                        return new History(
+                                                c.eventId(),
+                                                c.action(),
+                                                c.actorPrincipalId(),
+                                                expired ? null : c.reason(),
+                                                Long.toString(c.revision()),
+                                                c.closedApplications(),
+                                                c.emailStatus(),
+                                                c.occurredAt(),
+                                                expired);
+                                    });
                     if (!authority.inspect(caller, server).equals(proof)) conflict();
                     return result;
                 });
