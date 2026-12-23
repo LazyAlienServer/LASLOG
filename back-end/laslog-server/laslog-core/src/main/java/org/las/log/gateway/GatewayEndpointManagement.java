@@ -3,6 +3,7 @@ package org.las.log.gateway;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.infrastructure.*;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.server.ServerText;
@@ -13,10 +14,12 @@ public final class GatewayEndpointManagement {
     private final GatewayEndpointService inventory;
     private final GatewayEndpointMapper endpoints;
     private final GatewayMapper gateways;
+    private final GameExecutionQuery executions;
     private final ServerMapper servers;
 
     public GatewayEndpointManagement(
             GatewayManagementService management,
+            GameExecutionQuery executions,
             GatewayEndpointService inventory,
             GatewayEndpointMapper endpoints,
             GatewayMapper gateways,
@@ -25,6 +28,7 @@ public final class GatewayEndpointManagement {
         this.inventory = inventory;
         this.endpoints = endpoints;
         this.gateways = gateways;
+        this.executions = executions;
         this.servers = servers;
     }
 
@@ -125,7 +129,7 @@ public final class GatewayEndpointManagement {
                     return new org.las.log.gateway.execution.GameExecutionStatus.Outcome<>(
                             GatewayEndpointService.view(endpoints.get(gateway, name)),
                             org.las.log.gateway.execution.GameExecutionStatus.from(
-                                    gateways.gameExecutionCounts("GATEWAY", gateway, null)));
+                                    executions.forGateway(gateway)));
                 });
     }
 

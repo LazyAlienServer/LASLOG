@@ -1,17 +1,48 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper">
-    <resultMap id="counts" type="org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper$Counts"><constructor><arg column="pending" javaType="_long"/><arg column="applied" javaType="_long"/><arg column="unattributed" javaType="_long"/></constructor></resultMap>
-    <select id="gameExecutionCounts" resultMap="counts" useCache="false">
-        SELECT count(*) FILTER(WHERE x.state='PENDING') AS pending,count(*) FILTER(WHERE x.state='APPLIED') AS applied,
-            CASE WHEN #{kind} IN('PRINCIPAL','PRINCIPAL_TARGET') THEN (SELECT count(*) FROM laslog.gateway_execution_commands u WHERE u.state='PENDING' AND NOT EXISTS(SELECT 1 FROM laslog.gateway_execution_subjects s WHERE s.connection_id=u.connection_id)) ELSE 0 END AS unattributed
+    <resultMap id="counts" type="org.las.log.gateway.execution.GameExecutionQuery$Counts">
+        <constructor>
+            <arg column="pending" javaType="_long"/>
+            <arg column="applied" javaType="_long"/>
+            <arg column="unattributed" javaType="_long"/>
+        </constructor>
+    </resultMap>
+    <sql id="totals">
+        count(*) FILTER (WHERE x.state='PENDING') AS pending,
+        count(*) FILTER (WHERE x.state='APPLIED') AS applied
+    </sql>
+    <sql id="resource">
+        SELECT <include refid="totals"/>, 0::bigint AS unattributed
         FROM laslog.gateway_execution_commands x
-        WHERE CASE #{kind}
-            WHEN 'BAN' THEN x.source_type='BAN' AND x.source_id=#{id}
-            WHEN 'SERVER' THEN x.target_id=#{id}
-            WHEN 'GATEWAY' THEN x.gateway_id=#{id}
-            WHEN 'PRINCIPAL' THEN EXISTS(SELECT 1 FROM laslog.gateway_execution_subjects s WHERE s.connection_id=x.connection_id AND s.principal_id=#{id})
-            WHEN 'PRINCIPAL_TARGET' THEN (x.target_id=#{target,jdbcType=OTHER} OR x.target_id IS NULL) AND EXISTS(SELECT 1 FROM laslog.gateway_execution_subjects s WHERE s.connection_id=x.connection_id AND s.principal_id=#{id})
-            ELSE false END
+    </sql>
+    <select id="forBan" resultMap="counts" useCache="false">
+        <include refid="resource"/> WHERE x.source_type='BAN' AND x.source_id=#{ban}
+    </select>
+    <select id="forServer" resultMap="counts" useCache="false">
+        <include refid="resource"/> WHERE x.target_id=#{server}
+    </select>
+    <select id="forGateway" resultMap="counts" useCache="false">
+        <include refid="resource"/> WHERE x.gateway_id=#{gateway}
+    </select>
+    <!-- Missing ownership anywhere in the pending set makes a subject result unprovable. -->
+    <sql id="subject">
+        SELECT <include refid="totals"/>,
+               (SELECT count(*) FROM laslog.gateway_execution_commands u
+                WHERE u.state='PENDING' AND NOT EXISTS (
+                    SELECT 1 FROM laslog.gateway_execution_subjects s
+                    WHERE s.connection_id=u.connection_id
+                )) AS unattributed
+        FROM laslog.gateway_execution_commands x
+        WHERE EXISTS (
+            SELECT 1 FROM laslog.gateway_execution_subjects s
+            WHERE s.connection_id=x.connection_id AND s.principal_id=#{principal}
+        )
+    </sql>
+    <select id="forPrincipal" resultMap="counts" useCache="false">
+        <include refid="subject"/>
+    </select>
+    <select id="forPrincipalOnServer" resultMap="counts" useCache="false">
+        <include refid="subject"/> AND (x.target_id=#{server,jdbcType=OTHER} OR x.target_id IS NULL)
     </select>
 </mapper>

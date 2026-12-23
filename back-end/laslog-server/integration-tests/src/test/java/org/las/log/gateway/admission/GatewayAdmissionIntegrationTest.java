@@ -82,6 +82,7 @@ class GatewayAdmissionIntegrationTest {
     @Autowired GatewayLoginService lifecycle;
     @Autowired GatewayLoginMapper login;
     @Autowired MinecraftBindingMapper links;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired GatewayMapper gateways;
     @Autowired GatewayCredentials credentials;
     @Autowired GatewayServiceIdentity identities;
@@ -1218,7 +1219,7 @@ class GatewayAdmissionIntegrationTest {
         assertThat(execution.status("ENTITLEMENT", source).state()).isEqualTo("APPLIED");
         var owner =
                 org.las.log.gateway.execution.GameExecutionStatus.from(
-                        gateways.gameExecutionCounts("PRINCIPAL", principal, null));
+                        executions.forPrincipal(principal));
         assertThat(owner.state()).isEqualTo("APPLIED");
         assertThat(owner.appliedCommands()).isEqualTo("1");
         assertThatThrownBy(
@@ -1332,6 +1333,21 @@ class GatewayAdmissionIntegrationTest {
     }
 
     @Test
+    void pendingExecutionStaysWithItsHolderAndTarget() throws Exception {
+        UUID connection = connection(true, "UUID_HINT");
+        UUID source = grant(target, null, "MEMBER");
+        post(connection, request(1, target));
+        endSource(source);
+
+        assertThat(executions.forPrincipalOnServer(principal, target).pending()).isOne();
+        assertThat(executions.forServer(target).pending()).isOne();
+        assertThat(executions.forPrincipalOnServer(principal, UUID.randomUUID()).pending())
+                .isZero();
+        assertThat(executions.forPrincipalOnServer(UUID.randomUUID(), target).pending()).isZero();
+        assertThat(executions.forBan(source).pending()).isZero();
+    }
+
+    @Test
     void executionUnknownHistoricalOwnerRefusesSubjectStatusInsteadOfReportingClean()
             throws Exception {
         UUID c = connection(true, "UUID_HINT"), source = grant(target, null, "MEMBER");
@@ -1341,7 +1357,7 @@ class GatewayAdmissionIntegrationTest {
         assertThatThrownBy(
                         () ->
                                 org.las.log.gateway.execution.GameExecutionStatus.from(
-                                        gateways.gameExecutionCounts("PRINCIPAL", principal, null)))
+                                        executions.forPrincipal(principal)))
                 .isInstanceOf(ApiException.class)
                 .satisfies(
                         failure ->
@@ -1349,12 +1365,12 @@ class GatewayAdmissionIntegrationTest {
                                         .isEqualTo(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE));
         assertThat(
                         org.las.log.gateway.execution.GameExecutionStatus.from(
-                                        gateways.gameExecutionCounts("GATEWAY", gateway, null))
+                                        executions.forGateway(gateway))
                                 .state())
                 .isEqualTo("ENFORCEMENT_PENDING");
         assertThat(
                         org.las.log.gateway.execution.GameExecutionStatus.forMutation(
-                                        gateways.gameExecutionCounts("PRINCIPAL", principal, null))
+                                        executions.forPrincipal(principal))
                                 .state())
                 .isEqualTo("ENFORCEMENT_PENDING");
     }

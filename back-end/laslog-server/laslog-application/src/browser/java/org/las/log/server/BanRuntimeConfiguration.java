@@ -21,6 +21,7 @@ public class BanRuntimeConfiguration {
     @Bean
     BanService bans(
             BanMapper mapper,
+            org.las.log.gateway.execution.GameExecutionQuery executions,
             org.las.log.platform.retention.BusinessTextMetadata metadata,
             BanLifecycle lifecycle,
             BanPolicy policy,
@@ -37,6 +38,7 @@ public class BanRuntimeConfiguration {
             org.springframework.transaction.PlatformTransactionManager transactions) {
         return new BanService(
                 mapper,
+                executions,
                 metadata,
                 lifecycle,
                 policy,

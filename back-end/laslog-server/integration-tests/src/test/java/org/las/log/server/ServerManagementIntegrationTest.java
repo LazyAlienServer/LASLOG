@@ -41,6 +41,7 @@ class ServerManagementIntegrationTest {
 
     @Autowired JdbcClient jdbc;
     @Autowired ServerMapper mapper;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired EntryMapper entry;
     @Autowired GovernanceMapper governanceMapper;
     @Autowired AuthorizationSubjects facts;
@@ -156,6 +157,7 @@ class ServerManagementIntegrationTest {
         governance =
                 new PlatformAdministratorService(
                         governanceMapper,
+                        executions,
                         entry,
                         access,
                         sessions,
@@ -185,6 +187,7 @@ class ServerManagementIntegrationTest {
         var assignments =
                 new VisitorAssignmentService(
                         visitors,
+                        executions,
                         entry,
                         governanceMapper,
                         registry,

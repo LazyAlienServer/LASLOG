@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessObservationService;
@@ -65,6 +66,7 @@ public final class PlatformAdministratorService {
             List<SsoAccessObservation> observations) {}
 
     private final GovernanceMapper mapper;
+    private final GameExecutionQuery executions;
     private final EntryMapper entry;
     private final SsoAccessObservationService access;
     private final SessionTokenCustody sessions;
@@ -76,6 +78,7 @@ public final class PlatformAdministratorService {
 
     public PlatformAdministratorService(
             GovernanceMapper mapper,
+            GameExecutionQuery executions,
             EntryMapper entry,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
@@ -85,6 +88,7 @@ public final class PlatformAdministratorService {
             PlatformTransactionManager transactions) {
         this(
                 mapper,
+                executions,
                 entry,
                 access,
                 sessions,
@@ -97,6 +101,7 @@ public final class PlatformAdministratorService {
 
     public PlatformAdministratorService(
             GovernanceMapper mapper,
+            GameExecutionQuery executions,
             EntryMapper entry,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
@@ -106,6 +111,7 @@ public final class PlatformAdministratorService {
             PlatformTransactionManager transactions,
             PlatformResponsibilityRegistry responsibilities) {
         this.mapper = mapper;
+        this.executions = executions;
         this.entry = entry;
         this.access = access;
         this.sessions = sessions;
@@ -505,8 +511,7 @@ public final class PlatformAdministratorService {
             UUID target, boolean member, boolean suspended, String revision, boolean changed) {
         return new GameExecutionStatus.Outcome<>(
                 new AccessResult(target, member, suspended, revision, changed),
-                GameExecutionStatus.forMutation(
-                        mapper.gameExecutionCounts("PRINCIPAL", target, null)));
+                GameExecutionStatus.forMutation(executions.forPrincipal(target)));
     }
 
     /**
@@ -522,8 +527,7 @@ public final class PlatformAdministratorService {
                 () -> {
                     if (target == null || mapper.profile(target) == null)
                         throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-                    return GameExecutionStatus.from(
-                            mapper.gameExecutionCounts("PRINCIPAL", target, null));
+                    return GameExecutionStatus.from(executions.forPrincipal(target));
                 });
     }
 

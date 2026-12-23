@@ -33,6 +33,7 @@ class VisitorAssignmentIntegrationTest {
 
     @Autowired JdbcClient jdbc;
     @Autowired VisitorMapper mapper;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired EntryMapper entry;
     @Autowired GovernanceMapper governance;
     @Autowired SessionCustodyMapper sessionMapper;
@@ -641,6 +642,7 @@ class VisitorAssignmentIntegrationTest {
     private VisitorAssignmentService build() {
         return new VisitorAssignmentService(
                 mapper,
+                executions,
                 entry,
                 governance,
                 new VisitorResourceRegistry(
@@ -669,6 +671,7 @@ class VisitorAssignmentIntegrationTest {
         var adminService =
                 new org.las.log.platform.governance.PlatformAdministratorService(
                         governance,
+                        executions,
                         entry,
                         access,
                         sessions,

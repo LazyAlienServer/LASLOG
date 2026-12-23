@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.las.log.api.*;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
@@ -41,6 +42,7 @@ public final class VisitorAssignmentService {
             Instant supportUntil) {}
 
     private final VisitorMapper mapper;
+    private final GameExecutionQuery executions;
     private final EntryMapper entry;
     private final GovernanceMapper governance;
     private final VisitorResourceRegistry resources;
@@ -54,6 +56,7 @@ public final class VisitorAssignmentService {
 
     public VisitorAssignmentService(
             VisitorMapper mapper,
+            GameExecutionQuery executions,
             EntryMapper entry,
             GovernanceMapper governance,
             VisitorResourceRegistry resources,
@@ -64,6 +67,7 @@ public final class VisitorAssignmentService {
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.entry = entry;
         this.governance = governance;
         this.resources = resources;
@@ -411,22 +415,19 @@ public final class VisitorAssignmentService {
                 });
     }
 
+    private GameExecutionQuery.Counts executionCounts(Row row) {
+        return row.scopeType().equals("SERVER")
+                ? executions.forPrincipalOnServer(row.principalId(), row.scopeId())
+                : executions.forPrincipal(row.principalId());
+    }
+
     private GameExecutionStatus.Outcome<VisitorAssignment> ended(Row row) {
         return new GameExecutionStatus.Outcome<>(
-                view(row),
-                GameExecutionStatus.forMutation(
-                        mapper.gameExecutionCounts(
-                                row.scopeType().equals("SERVER") ? "PRINCIPAL_TARGET" : "PRINCIPAL",
-                                row.principalId(),
-                                row.scopeId())));
+                view(row), GameExecutionStatus.forMutation(executionCounts(row)));
     }
 
     private GameExecutionStatus execution(Row row) {
-        return GameExecutionStatus.from(
-                mapper.gameExecutionCounts(
-                        row.scopeType().equals("SERVER") ? "PRINCIPAL_TARGET" : "PRINCIPAL",
-                        row.principalId(),
-                        row.scopeId()));
+        return GameExecutionStatus.from(executionCounts(row));
     }
 
     public GameExecutionStatus executionStatus(EntryActor actor, UUID id, boolean own) {

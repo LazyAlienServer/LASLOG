@@ -7,6 +7,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
@@ -45,6 +46,7 @@ public final class ServerLifecycleService {
     }
 
     private final ServerLifecycleMapper mapper;
+    private final GameExecutionQuery executions;
     private final ServerMapper servers;
     private final WhitelistApplicationMapper applications;
     private final WhitelistApplicationLifecycle applicationLifecycle;
@@ -61,6 +63,7 @@ public final class ServerLifecycleService {
 
     public ServerLifecycleService(
             ServerLifecycleMapper mapper,
+            GameExecutionQuery executions,
             org.las.log.platform.retention.BusinessTextMetadata metadata,
             ServerMapper servers,
             WhitelistApplicationMapper applications,
@@ -75,6 +78,7 @@ public final class ServerLifecycleService {
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.servers = servers;
         this.applications = applications;
         this.applicationLifecycle = applicationLifecycle;
@@ -241,7 +245,7 @@ public final class ServerLifecycleService {
                         changed,
                         closed,
                         "CHANNEL_UNAVAILABLE"),
-                GameExecutionStatus.from(mapper.gameExecutionCounts("SERVER", row.id(), null)));
+                GameExecutionStatus.from(executions.forServer(row.id())));
     }
 
     public GameExecutionStatus executionStatus(EntryActor actor, UUID server) {
@@ -251,9 +255,7 @@ public final class ServerLifecycleService {
                 caller -> {
                     var proof = authority.inspect(caller, server);
                     if (!proof.candidate()) missing();
-                    var result =
-                            GameExecutionStatus.from(
-                                    mapper.gameExecutionCounts("SERVER", server, null));
+                    var result = GameExecutionStatus.from(executions.forServer(server));
                     if (!authority.inspect(caller, server).equals(proof)) conflict();
                     return result;
                 });

@@ -5,8 +5,7 @@ import java.util.*;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
-public interface ServerLifecycleMapper
-        extends org.las.log.gateway.execution.infrastructure.GameExecutionStatusMapper {
+public interface ServerLifecycleMapper {
     boolean pendingDeletion(@org.apache.ibatis.annotations.Param("server") java.util.UUID server);
 
     record Change(

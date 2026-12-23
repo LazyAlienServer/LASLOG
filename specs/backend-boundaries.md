@@ -160,3 +160,7 @@ Isolated PostgreSQL 18.4: one member reads their own lifted bans for one server,
 | 100 | 100 → 1 | 113 → 14 | 193.663 → 21.741 | 200.102 → 24.617 |
 
 The one-record sample has higher median and p95 latency at the same statement count. This change targets repeated work across multiple records, not a speedup at every size.
+
+## Physical execution observations
+
+Only the gateway execution query reads the command ledger. Select the exact scope (ban, server, gateway, principal, or principal on one server) after the owner's authorization checks. A server-scoped subject observation includes that person's global commands, not another person's or another server's targeted commands. Unknown pending ownership still prevents a definite subject result. A restriction that already committed may report pending; missing attribution must not undo it. Cumulative counts neither grant entry nor prove a specific operation physically succeeded.

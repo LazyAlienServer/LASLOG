@@ -7,6 +7,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
@@ -75,6 +76,7 @@ public final class BanService {
     private record Context(EntryActor actor, Facts caller) {}
 
     private final BanMapper mapper;
+    private final GameExecutionQuery executions;
     private final BanLifecycle lifecycle;
     private final BanPolicy policy;
     private final WhitelistApplicationMapper applications;
@@ -93,6 +95,7 @@ public final class BanService {
 
     public BanService(
             BanMapper mapper,
+            GameExecutionQuery executions,
             org.las.log.platform.retention.BusinessTextMetadata metadata,
             BanLifecycle lifecycle,
             BanPolicy policy,
@@ -109,6 +112,7 @@ public final class BanService {
             String issuer,
             org.springframework.transaction.PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.lifecycle = lifecycle;
         this.policy = policy;
         this.applications = applications;
@@ -286,8 +290,7 @@ public final class BanService {
 
     private GameExecutionStatus.Outcome<Created> created(UUID id, boolean repeated) {
         return new GameExecutionStatus.Outcome<>(
-                new Created(id, repeated),
-                GameExecutionStatus.from(mapper.gameExecutionCounts("BAN", id, null)));
+                new Created(id, repeated), GameExecutionStatus.from(executions.forBan(id)));
     }
 
     public GameExecutionStatus executionStatus(
@@ -301,8 +304,7 @@ public final class BanService {
                     if (own) {
                         if (!row.principalId().equals(c.caller().id())) missing();
                     } else management(c, server, "server.ban.manage");
-                    var result =
-                            GameExecutionStatus.from(mapper.gameExecutionCounts("BAN", id, null));
+                    var result = GameExecutionStatus.from(executions.forBan(id));
                     if (!own) management(c, server, "server.ban.manage");
                     return result;
                 });

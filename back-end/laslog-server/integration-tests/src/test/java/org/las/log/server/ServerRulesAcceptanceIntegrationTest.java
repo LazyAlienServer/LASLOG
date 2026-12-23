@@ -38,6 +38,7 @@ class ServerRulesAcceptanceIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired ServerMapper servers;
     @Autowired RuleAcceptanceMapper mapper;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired EntryMapper entry;
     @Autowired GovernanceMapper governance;
     @Autowired AuthorizationSubjects facts;
@@ -197,6 +198,7 @@ class ServerRulesAcceptanceIntegrationTest {
         serverLifecycle =
                 new ServerLifecycleService(
                         lifecycleMapper,
+                        executions,
                         metadata,
                         servers,
                         applicationMapper,
@@ -241,6 +243,7 @@ class ServerRulesAcceptanceIntegrationTest {
         assignments =
                 new VisitorAssignmentService(
                         visitorMapper,
+                        executions,
                         entry,
                         governance,
                         registry,
@@ -258,6 +261,7 @@ class ServerRulesAcceptanceIntegrationTest {
         banService =
                 new BanService(
                         banMapper,
+                        executions,
                         metadata,
                         banLifecycle,
                         banPolicy,
@@ -364,6 +368,7 @@ class ServerRulesAcceptanceIntegrationTest {
         accessGovernance =
                 new org.las.log.platform.governance.PlatformAdministratorService(
                         governance,
+                        executions,
                         entry,
                         access,
                         sessions,

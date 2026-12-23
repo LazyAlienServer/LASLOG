@@ -42,6 +42,7 @@ class PlatformRecoveryIntegrationTest {
 
     @Autowired JdbcClient jdbc;
     @Autowired RecoveryMapper mapper;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired EntryMapper entry;
     @Autowired SessionCustodyMapper sessionsMapper;
     @Autowired PasswordEvidenceMapper passwordMapper;
@@ -144,6 +145,7 @@ class PlatformRecoveryIntegrationTest {
         governance =
                 new org.las.log.platform.governance.PlatformAdministratorService(
                         governanceMapper,
+                        executions,
                         entry,
                         access,
                         sessions,
@@ -1486,6 +1488,7 @@ class PlatformRecoveryIntegrationTest {
             governance =
                     new org.las.log.platform.governance.PlatformAdministratorService(
                             governanceMapper,
+                            executions,
                             entry,
                             access,
                             sessions,

@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.PlatformAuthority;
+import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
@@ -47,6 +48,7 @@ public final class GatewayManagementService {
 
     private static final UUID CREATE_RESOURCE = new UUID(0, 0);
     private final GatewayMapper mapper;
+    private final GameExecutionQuery executions;
     private final EntryMapper entry;
     private final ServerMapper servers;
     private final GatewayCredentials credentials;
@@ -59,6 +61,7 @@ public final class GatewayManagementService {
 
     public GatewayManagementService(
             GatewayMapper mapper,
+            GameExecutionQuery executions,
             EntryMapper entry,
             ServerMapper servers,
             GatewayCredentials credentials,
@@ -69,6 +72,7 @@ public final class GatewayManagementService {
             String issuer,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
+        this.executions = executions;
         this.entry = entry;
         this.servers = servers;
         this.credentials = credentials;
@@ -341,9 +345,7 @@ public final class GatewayManagementService {
 
     private GameExecutionStatus.Outcome<Issued> outcome(Issued result) {
         return new GameExecutionStatus.Outcome<>(
-                result,
-                GameExecutionStatus.from(
-                        mapper.gameExecutionCounts("GATEWAY", result.gatewayId(), null)));
+                result, GameExecutionStatus.from(executions.forGateway(result.gatewayId())));
     }
 
     public GameExecutionStatus executionStatus(EntryActor actor, UUID id) {
@@ -352,8 +354,7 @@ public final class GatewayManagementService {
                 false,
                 principal -> {
                     required(mapper.share(id));
-                    return GameExecutionStatus.from(
-                            mapper.gameExecutionCounts("GATEWAY", id, null));
+                    return GameExecutionStatus.from(executions.forGateway(id));
                 });
     }
 

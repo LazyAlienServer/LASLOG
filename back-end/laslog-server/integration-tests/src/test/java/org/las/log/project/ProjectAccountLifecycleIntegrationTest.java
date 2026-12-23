@@ -36,6 +36,7 @@ class ProjectAccountLifecycleIntegrationTest {
 
     static final String ISSUER = "https://auth.example";
     @Autowired JdbcClient jdbc;
+    @Autowired org.las.log.gateway.execution.GameExecutionQuery executions;
     @Autowired EntryMapper entry;
     @Autowired AuthorizationSubjects facts;
     @Autowired SessionCustodyMapper custody;
@@ -138,6 +139,7 @@ class ProjectAccountLifecycleIntegrationTest {
         platform =
                 new PlatformAdministratorService(
                         governance,
+                        executions,
                         entry,
                         access,
                         sessions,
