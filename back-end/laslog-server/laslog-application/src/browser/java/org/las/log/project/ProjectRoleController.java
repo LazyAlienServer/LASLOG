@@ -24,14 +24,17 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 @RequestMapping("/api/v1/projects/{project}")
 public final class ProjectRoleController {
+    private final ProjectRoleQueries roleQueries;
     private final ProjectRoleService service;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public ProjectRoleController(
+            ProjectRoleQueries roleQueries,
             ProjectRoleService service,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
+        this.roleQueries = roleQueries;
         this.service = service;
         this.browserSession = browserSession;
         this.errors = errors;
@@ -42,7 +45,8 @@ public final class ProjectRoleController {
             @PathVariable String project, HttpServletRequest request, Authentication auth) {
         query(request, false);
         return response(
-                request, service.capabilities(browserSession.actor(request, auth), uuid(project)));
+                request,
+                roleQueries.capabilities(browserSession.actor(request, auth), uuid(project)));
     }
 
     @GetMapping("/roles")
@@ -51,7 +55,7 @@ public final class ProjectRoleController {
         var page = query(request, true);
         return response(
                 request,
-                service.roles(
+                roleQueries.roles(
                         browserSession.actor(request, auth),
                         uuid(project),
                         page.limit(),
@@ -64,7 +68,7 @@ public final class ProjectRoleController {
         var page = query(request, true, true);
         return response(
                 request,
-                service.assignmentTargets(
+                roleQueries.assignmentTargets(
                         browserSession.actor(request, auth),
                         uuid(project),
                         page.limit(),
@@ -79,7 +83,7 @@ public final class ProjectRoleController {
             HttpServletRequest request,
             Authentication auth) {
         query(request, false);
-        var body = service.role(browserSession.actor(request, auth), uuid(project), uuid(role));
+        var body = roleQueries.role(browserSession.actor(request, auth), uuid(project), uuid(role));
         return stable(body, body.revision());
     }
 
@@ -146,7 +150,8 @@ public final class ProjectRoleController {
     public ResponseEntity<?> administratorRole(
             @PathVariable String project, HttpServletRequest request, Authentication auth) {
         query(request, false);
-        var body = service.administratorRole(browserSession.actor(request, auth), uuid(project));
+        var body =
+                roleQueries.administratorRole(browserSession.actor(request, auth), uuid(project));
         return stable(body, body.revision());
     }
 
@@ -183,7 +188,7 @@ public final class ProjectRoleController {
         var page = query(request, true);
         return response(
                 request,
-                service.assignments(
+                roleQueries.assignments(
                         browserSession.actor(request, auth),
                         uuid(project),
                         administrator(family),
@@ -200,7 +205,7 @@ public final class ProjectRoleController {
             Authentication auth) {
         query(request, false);
         var body =
-                service.assignment(
+                roleQueries.assignment(
                         browserSession.actor(request, auth),
                         uuid(project),
                         administrator(family),

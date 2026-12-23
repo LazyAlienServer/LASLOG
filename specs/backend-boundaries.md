@@ -194,3 +194,7 @@ Entry owns the issuer/subject mapping, profile, readiness and suppression. Brows
 ## Gateway login cleanup
 
 Online login and background cleanup share the end-of-business-records invariant, not a transaction across requests. The scheduler invokes cleanup directly. Each expiry or private-data candidate runs under the platform shared gate and then the native row lock in a separate transaction. A candidate that ended while waiting is not expired a second time. After 90 days private data can be erased in dependency order, with terminal evidence and replay fences retained. Receipt and challenge expiry remain a separate bounded transaction. A business end is not a physical-close signal.
+
+## Role governance
+
+Role lists, details, candidate searches and the capability catalog are query operations. They keep the same cursor binding, filtered audience, batched capabilities and final scope check. A target search requires a mutable project even though the request itself is read-only. Role and assignment changes run under the existing idempotency key, project lock and version checks. Browser identity, SSO observations, delegated permissions and deadlines are checked by the same project role authority. Only the write operation records changes, audit and delivery intents. Platform intervention remains a different use case.

@@ -42,6 +42,7 @@ class ProjectRoleIntegrationTest {
     @Autowired ProjectMembershipMapper memberships;
     @Autowired ProjectRoleMapper roles;
     ProjectRoleService service;
+    ProjectRoleQueries roleQueries;
     ProjectQueryService query;
     TimeAuthority time;
     SessionTokenCustody sessions;
@@ -75,8 +76,8 @@ class ProjectRoleIntegrationTest {
                 new SsoAccessObservationService(
                         this::currentSsoState, observations, "https://auth.example", time, null);
         var cursor = new ProtectedCursor(keys, time);
-        service =
-                new ProjectRoleService(
+        var roleAccess =
+                new ProjectRoleAccess(
                         roles,
                         projects,
                         memberships,
@@ -85,8 +86,9 @@ class ProjectRoleIntegrationTest {
                         sessions,
                         access,
                         time,
-                        cursor,
                         "https://auth.example");
+        roleQueries = new ProjectRoleQueries(roles, roleAccess, cursor, "https://auth.example");
+        service = new ProjectRoleService(roles, memberships, entry, facts, roleAccess, time);
         query =
                 new ProjectQueryService(
                         projects,
@@ -97,6 +99,7 @@ class ProjectRoleIntegrationTest {
                         time,
                         cursor,
                         "https://auth.example");
+
         project = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,'Delegated role project','PROJECT_PRIVATE',:at,:at)")
@@ -122,7 +125,7 @@ class ProjectRoleIntegrationTest {
     @Test
     void ownerCanCreateOrdinaryWorkRoleButCannotInventFutureContentOrGovernanceGrant() {
         var first = create(true);
-        assertThat(service.role(owner, project, first.targetId()).capabilities()).isEmpty();
+        assertThat(roleQueries.role(owner, project, first.targetId()).capabilities()).isEmpty();
         for (String key :
                 List.of(
                         "project.member.manage",
@@ -165,7 +168,7 @@ class ProjectRoleIntegrationTest {
                         etag(g.managementVersion()),
                         UUID.randomUUID().toString(),
                         "role-test");
-        assertThat(service.role(owner, project, workRole.targetId()).capabilities())
+        assertThat(roleQueries.role(owner, project, workRole.targetId()).capabilities())
                 .containsExactly("project.work.edit");
     }
 
@@ -184,7 +187,7 @@ class ProjectRoleIntegrationTest {
         var peerAppointment = assign(owner, peer, null, null, true, "appoint-delegated-peer");
         UUID role = create(true).targetId();
         var grant = assign(admin, memberId, role, now.plusSeconds(5), false, "delegate-grant");
-        var row = service.assignment(owner, project, false, grant.targetId());
+        var row = roleQueries.assignment(owner, project, false, grant.targetId());
         assertThat(row.principalId()).isEqualTo(memberId);
 
         var beforeExtend = governance();
@@ -205,7 +208,7 @@ class ProjectRoleIntegrationTest {
                 etag(row.revision()),
                 "delegate-extend",
                 "role-test");
-        var extended = service.assignment(owner, project, false, row.assignmentId());
+        var extended = roleQueries.assignment(owner, project, false, row.assignmentId());
         assertThat(extended.expiresAt()).isEqualTo(now.plusSeconds(10));
         var beforeRevoke = governance();
         var revokeGuard =
@@ -220,7 +223,7 @@ class ProjectRoleIntegrationTest {
                 etag(extended.revision()),
                 "delegate-revoke",
                 "role-test");
-        assertThat(service.assignment(owner, project, false, row.assignmentId()).endedAt())
+        assertThat(roleQueries.assignment(owner, project, false, row.assignmentId()).endedAt())
                 .isEqualTo(now);
 
         code(
@@ -296,14 +299,14 @@ class ProjectRoleIntegrationTest {
         code(
                 () -> assign(admin, memberId, marked, null, false, "member-manager-grant"),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.assignments(owner, project, false, 20, null).items()).isEmpty();
+        assertThat(roleQueries.assignments(owner, project, false, 20, null).items()).isEmpty();
     }
 
     @Test
     void expiryCannotBeExtendedOrRevivedAndReplacementHasNewIdentifier() {
         UUID role = create(true).targetId();
         var grant = assign(owner, memberId, role, now.plusSeconds(5), false, "expiry-first");
-        var old = service.assignment(owner, project, false, grant.targetId());
+        var old = roleQueries.assignment(owner, project, false, grant.targetId());
         wall.current = now.plusSeconds(5);
         var g = governance();
         assertThatThrownBy(
@@ -327,8 +330,12 @@ class ProjectRoleIntegrationTest {
         var replacement =
                 assign(owner, memberId, role, now.plusSeconds(50), false, "expiry-replacement");
         assertThat(replacement.targetId()).isNotEqualTo(old.assignmentId());
-        assertThat(service.assignment(owner, project, false, old.assignmentId())).isEqualTo(old);
-        assertThat(service.assignment(owner, project, false, replacement.targetId()).expiresAt())
+        assertThat(roleQueries.assignment(owner, project, false, old.assignmentId()))
+                .isEqualTo(old);
+        assertThat(
+                        roleQueries
+                                .assignment(owner, project, false, replacement.targetId())
+                                .expiresAt())
                 .isEqualTo(now.plusSeconds(50));
     }
 
@@ -336,16 +343,16 @@ class ProjectRoleIntegrationTest {
     void administratorDeadlineImmediatelyEndsDelegatedAuthority() {
         configureAndAppoint(now.plusSeconds(5));
         UUID role = create(true).targetId();
-        assertThat(service.roles(admin, project, 20, null).items())
-                .extracting(ProjectRoleService.Role::roleId)
+        assertThat(roleQueries.roles(admin, project, 20, null).items())
+                .extracting(ProjectRoleQueries.Role::roleId)
                 .contains(role);
         wall.current = now.plusSeconds(5);
-        assertThatThrownBy(() -> service.roles(admin, project, 20, null))
+        assertThatThrownBy(() -> roleQueries.roles(admin, project, 20, null))
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> assign(admin, memberId, role, null, false, "after-admin-expiry"))
                 .isInstanceOf(ApiException.class);
         var grant = assign(owner, memberId, role, null, false, "rewind-original");
-        var original = service.assignment(owner, project, false, grant.targetId());
+        var original = roleQueries.assignment(owner, project, false, grant.targetId());
         wall.current = now.plusSeconds(4);
         var g = governance();
         service.revoke(
@@ -357,11 +364,11 @@ class ProjectRoleIntegrationTest {
                 etag(original.revision()),
                 "rewind-revoke",
                 "role-test");
-        var ended = service.assignment(owner, project, false, original.assignmentId());
+        var ended = roleQueries.assignment(owner, project, false, original.assignmentId());
         assertThat(ended.endedAt()).isEqualTo(wall.current).isBefore(original.createdAt());
         assertThat(assign(owner, memberId, role, null, false, "rewind-replacement").targetId())
                 .isNotEqualTo(original.assignmentId());
-        assertThat(service.assignment(owner, project, false, original.assignmentId()))
+        assertThat(roleQueries.assignment(owner, project, false, original.assignmentId()))
                 .isEqualTo(ended);
     }
 
@@ -379,7 +386,7 @@ class ProjectRoleIntegrationTest {
         code(
                 () -> assign(admin, memberId, role, null, false, "expires-during-target-lookup"),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.assignments(owner, project, false, 20, null).items()).isEmpty();
+        assertThat(roleQueries.assignments(owner, project, false, 20, null).items()).isEmpty();
         assertThat(governance()).isEqualTo(g);
     }
 
@@ -401,7 +408,7 @@ class ProjectRoleIntegrationTest {
                 };
 
         code(() -> assign(owner, memberId, role, null, false, key), ApiErrorCode.STATE_CONFLICT);
-        assertThat(service.assignments(owner, project, false, 20, null).items()).isEmpty();
+        assertThat(roleQueries.assignments(owner, project, false, 20, null).items()).isEmpty();
         assertThat(governance()).isEqualTo(g);
 
         onSsoQuery = subject -> {};
@@ -412,24 +419,24 @@ class ProjectRoleIntegrationTest {
                 .update();
         var success = assign(owner, memberId, role, null, false, key);
         assertThat(success.repeated()).isFalse();
-        assertThat(service.assignment(owner, project, false, success.targetId()).principalId())
+        assertThat(roleQueries.assignment(owner, project, false, success.targetId()).principalId())
                 .isEqualTo(memberId);
     }
 
     @Test
     void expiredAdministratorRegrantPreservesOldDetailAndUsesNewAuthority() {
         configureAndAppoint(now.plusSeconds(5));
-        var old = service.assignments(owner, project, true, 20, null).items().getFirst();
+        var old = roleQueries.assignments(owner, project, true, 20, null).items().getFirst();
         wall.current = now.plusSeconds(5);
-        assertThatThrownBy(() -> service.roles(admin, project, 20, null))
+        assertThatThrownBy(() -> roleQueries.roles(admin, project, 20, null))
                 .isInstanceOf(ApiException.class);
         var replacement =
                 assign(owner, adminId, null, now.plusSeconds(50), true, "admin-replacement");
         assertThat(replacement.targetId()).isNotEqualTo(old.assignmentId());
-        assertThat(service.assignment(owner, project, true, old.assignmentId()))
+        assertThat(roleQueries.assignment(owner, project, true, old.assignmentId()))
                 .usingRecursiveComparison()
                 .isEqualTo(old);
-        assertThat(service.roles(admin, project, 20, null).items()).isEmpty();
+        assertThat(roleQueries.roles(admin, project, 20, null).items()).isEmpty();
     }
 
     @Test
@@ -437,10 +444,10 @@ class ProjectRoleIntegrationTest {
         UUID role = create(true).targetId();
         var grant =
                 assign(owner, memberId, role, now.plusSeconds(5), false, "retire-expired-grant");
-        var old = service.assignment(owner, project, false, grant.targetId());
+        var old = roleQueries.assignment(owner, project, false, grant.targetId());
         wall.current = now.plusSeconds(5);
         var g = governance();
-        var definition = service.role(owner, project, role);
+        var definition = roleQueries.role(owner, project, role);
         service.retireRole(
                 owner,
                 project,
@@ -449,7 +456,8 @@ class ProjectRoleIntegrationTest {
                 etag(definition.revision()),
                 "retire-expired-role",
                 "role-test");
-        assertThat(service.assignment(owner, project, false, old.assignmentId())).isEqualTo(old);
+        assertThat(roleQueries.assignment(owner, project, false, old.assignmentId()))
+                .isEqualTo(old);
     }
 
     @Test
@@ -488,7 +496,7 @@ class ProjectRoleIntegrationTest {
                                         "matching-target-outage",
                                         "role-test"))
                 .isInstanceOf(SsoStateUnavailableException.class);
-        assertThat(service.assignments(owner, project, false, 20, null).items()).isEmpty();
+        assertThat(roleQueries.assignments(owner, project, false, 20, null).items()).isEmpty();
     }
 
     @Test
@@ -537,40 +545,41 @@ class ProjectRoleIntegrationTest {
         assertThat(query.authority(admin, project).memberManage()).isFalse();
         assertThatThrownBy(() -> query.members(admin, project, 20, null))
                 .isInstanceOf(ApiException.class);
-        assertThat(service.assignmentTargets(admin, project, 1, null, null).items())
+        assertThat(roleQueries.assignmentTargets(admin, project, 1, null, null).items())
                 .extracting(ProjectRoleAssignmentTarget::principalId)
                 .containsExactly(memberId);
-        assertThat(service.assignmentTargets(admin, project, 1, null, null).nextCursor()).isNull();
-        var first = service.assignmentTargets(owner, project, 1, null, null);
+        assertThat(roleQueries.assignmentTargets(admin, project, 1, null, null).nextCursor())
+                .isNull();
+        var first = roleQueries.assignmentTargets(owner, project, 1, null, null);
         assertThat(first.items()).hasSize(1);
         assertThat(first.nextCursor()).isNotNull();
-        var second = service.assignmentTargets(owner, project, 1, first.nextCursor(), null);
+        var second = roleQueries.assignmentTargets(owner, project, 1, first.nextCursor(), null);
         assertThat(second.items()).hasSize(1);
         assertThat(second.items().getFirst().principalId().toString())
                 .isGreaterThan(first.items().getFirst().principalId().toString());
-        assertThatThrownBy(() -> service.roles(owner, project, 1, first.nextCursor()))
+        assertThatThrownBy(() -> roleQueries.roles(owner, project, 1, first.nextCursor()))
                 .isInstanceOf(ApiException.class);
         jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:u")
                 .param("u", memberId)
                 .update();
-        assertThat(service.assignmentTargets(admin, project, 20, null, null).items()).isEmpty();
+        assertThat(roleQueries.assignmentTargets(admin, project, 20, null, null).items()).isEmpty();
     }
 
     @Test
     void assignmentTargetPickerRechecksCurrentDelegationAndMutableProject() {
         configureAndAppoint(now.plusSeconds(5));
-        var first = service.assignmentTargets(owner, project, 1, null, null);
+        var first = roleQueries.assignmentTargets(owner, project, 1, null, null);
         wall.current = now.plusSeconds(5);
-        assertThatThrownBy(() -> service.assignmentTargets(admin, project, 20, null, null))
+        assertThatThrownBy(() -> roleQueries.assignmentTargets(admin, project, 20, null, null))
                 .isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> service.assignmentTargets(member, project, 20, null, null))
+        assertThatThrownBy(() -> roleQueries.assignmentTargets(member, project, 20, null, null))
                 .isInstanceOf(ApiException.class);
         jdbc.sql("UPDATE laslog.projects SET lifecycle='ARCHIVED' WHERE project_id=:p")
                 .param("p", project)
                 .update();
         assertThatThrownBy(
                         () ->
-                                service.assignmentTargets(
+                                roleQueries.assignmentTargets(
                                         owner, project, 1, first.nextCursor(), null))
                 .isInstanceOf(ApiException.class);
     }
@@ -580,7 +589,8 @@ class ProjectRoleIntegrationTest {
         UUID role = create(false).targetId();
         var ordinary = assign(owner, memberId, role, null, false, "review-role-assignment");
         configureAndAppoint(null);
-        var administrator = service.assignments(owner, project, true, 20, null).items().getFirst();
+        var administrator =
+                roleQueries.assignments(owner, project, true, 20, null).items().getFirst();
         jdbc.sql(
                         "INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:u,true,:at)")
                 .param("u", adminId)
@@ -592,16 +602,16 @@ class ProjectRoleIntegrationTest {
                 .param("p", project)
                 .param("u", adminId)
                 .update();
-        assertThat(service.roles(admin, project, 20, null).items())
-                .extracting(ProjectRoleService.Role::roleId)
+        assertThat(roleQueries.roles(admin, project, 20, null).items())
+                .extracting(ProjectRoleQueries.Role::roleId)
                 .contains(role);
-        assertThat(service.role(admin, project, role).administratorAssignable()).isFalse();
-        assertThat(service.administratorRole(admin, project).capabilities())
+        assertThat(roleQueries.role(admin, project, role).administratorAssignable()).isFalse();
+        assertThat(roleQueries.administratorRole(admin, project).capabilities())
                 .containsExactly("project.role_assignment.manage");
-        assertThat(service.assignments(admin, project, false, 20, null).items())
+        assertThat(roleQueries.assignments(admin, project, false, 20, null).items())
                 .extracting(ProjectRoleAssignmentRow::assignmentId)
                 .contains(ordinary.targetId());
-        assertThat(service.assignment(admin, project, true, administrator.assignmentId()))
+        assertThat(roleQueries.assignment(admin, project, true, administrator.assignmentId()))
                 .usingRecursiveComparison()
                 .isEqualTo(administrator);
         var g = governance();
@@ -625,13 +635,13 @@ class ProjectRoleIntegrationTest {
                         "UPDATE laslog.projects SET lifecycle='ARCHIVED',suspension_imposed=true WHERE project_id=:p")
                 .param("p", project)
                 .update();
-        assertThat(service.role(admin, project, role).roleId()).isEqualTo(role);
-        assertThat(service.administratorRole(admin, project).capabilities())
+        assertThat(roleQueries.role(admin, project, role).roleId()).isEqualTo(role);
+        assertThat(roleQueries.administratorRole(admin, project).capabilities())
                 .containsExactly("project.role_assignment.manage");
         jdbc.sql("UPDATE laslog.platform_administrators SET active=false WHERE principal_id=:u")
                 .param("u", adminId)
                 .update();
-        assertThatThrownBy(() -> service.roles(admin, project, 20, null))
+        assertThatThrownBy(() -> roleQueries.roles(admin, project, 20, null))
                 .isInstanceOf(ApiException.class);
     }
 
@@ -652,7 +662,7 @@ class ProjectRoleIntegrationTest {
                         expected,
                         "original-assignment",
                         "role-test");
-        var current = service.role(owner, project, role);
+        var current = roleQueries.role(owner, project, role);
         g = governance();
         service.retireRole(
                 owner,
@@ -703,7 +713,7 @@ class ProjectRoleIntegrationTest {
     @Test
     void staleChildAndProjectGuardsCannotOverwriteCurrentGovernance() {
         UUID role = create(true).targetId();
-        var stale = service.role(owner, project, role);
+        var stale = roleQueries.role(owner, project, role);
         var g = governance();
         var command =
                 new ProjectRoleService.RoleCommand(
@@ -745,13 +755,13 @@ class ProjectRoleIntegrationTest {
                         e ->
                                 assertThat(((ApiException) e).code())
                                         .isEqualTo(ApiErrorCode.PRECONDITION_FAILED));
-        assertThat(service.role(owner, project, role).name()).isEqualTo("Edited");
+        assertThat(roleQueries.role(owner, project, role).name()).isEqualTo("Edited");
     }
 
     @Test
     void concurrentEditsFromSameInspectedVersionHaveExactlyOneWinner() throws Exception {
         UUID role = create(true).targetId();
-        var original = service.role(owner, project, role);
+        var original = roleQueries.role(owner, project, role);
         var g = governance();
         var command =
                 new ProjectRoleService.RoleCommand(
@@ -810,13 +820,13 @@ class ProjectRoleIntegrationTest {
                                     second.get(20, java.util.concurrent.TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(true, false);
         }
-        assertThat(service.role(owner, project, role).revision()).isEqualTo("1");
+        assertThat(roleQueries.role(owner, project, role).revision()).isEqualTo("1");
     }
 
     @Test
     void administratorConfigurationNeedsCurrentManagementEtagAndReplaysOriginalReceipt() {
         configureAndAppoint(null);
-        var previous = service.administratorRole(owner, project);
+        var previous = roleQueries.administratorRole(owner, project);
         create(true);
         var g = governance();
         var configuration =
@@ -837,7 +847,7 @@ class ProjectRoleIntegrationTest {
                                 key,
                                 "role-test"),
                 ApiErrorCode.PRECONDITION_FAILED);
-        assertThat(service.administratorRole(owner, project).capabilities())
+        assertThat(roleQueries.administratorRole(owner, project).capabilities())
                 .containsExactly("project.role_assignment.manage");
         assertThat(governance()).isEqualTo(g);
 
@@ -846,7 +856,7 @@ class ProjectRoleIntegrationTest {
                 service.configureAdministrator(
                         owner, project, configuration, expected, key, "role-test");
         assertThat(success.repeated()).isFalse();
-        assertThat(service.administratorRole(owner, project).capabilities())
+        assertThat(roleQueries.administratorRole(owner, project).capabilities())
                 .containsExactly("project.member.manage");
         var committed = governance();
         assertThat(committed.managementVersion()).isNotEqualTo(g.managementVersion());
@@ -917,12 +927,12 @@ class ProjectRoleIntegrationTest {
             jdbc.sql("DROP FUNCTION laslog." + fault + "()").update();
         }
 
-        assertThat(service.roles(owner, project, 20, null).items()).isEmpty();
+        assertThat(roleQueries.roles(owner, project, 20, null).items()).isEmpty();
         assertThat(governance()).isEqualTo(g);
         assertRoleCreationEvidence(0);
         var success = service.createRole(owner, project, command, expected, key, "role-test");
         assertThat(success.repeated()).isFalse();
-        var persisted = service.role(owner, project, success.targetId());
+        var persisted = roleQueries.role(owner, project, success.targetId());
         assertThat(persisted.name()).isEqualTo("Atomic role");
         assertThat(persisted.capabilities()).containsExactly("project.work.edit");
         assertThat(service.createRole(owner, project, command, expected, key, "retry"))
@@ -985,7 +995,7 @@ class ProjectRoleIntegrationTest {
         assertThatThrownBy(
                         () -> assign(owner, memberId, role, null, false, "ended-membership-grant"))
                 .isInstanceOf(ApiException.class);
-        assertThat(service.assignments(owner, project, false, 20, null).items()).isEmpty();
+        assertThat(roleQueries.assignments(owner, project, false, 20, null).items()).isEmpty();
     }
 
     ProjectRoleService.Receipt create(boolean marked) {
@@ -1041,7 +1051,7 @@ class ProjectRoleIntegrationTest {
         assertThat(configured.targetId()).isEqualTo(project);
         assertThat(configured.notificationStatus()).isEqualTo("INTENT_RECORDED");
         var appointed = assign(owner, adminId, null, expires, true, "appoint-admin");
-        assertThat(service.assignment(owner, project, true, appointed.targetId()).principalId())
+        assertThat(roleQueries.assignment(owner, project, true, appointed.targetId()).principalId())
                 .isEqualTo(adminId);
     }
 

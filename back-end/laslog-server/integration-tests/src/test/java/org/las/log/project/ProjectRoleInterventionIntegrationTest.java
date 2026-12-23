@@ -39,7 +39,7 @@ class ProjectRoleInterventionIntegrationTest {
     @Autowired ProjectMembershipMapper members;
     @Autowired ProjectRoleMapper roles;
     ProjectRoleInterventionService service;
-    ProjectRoleService ordinary;
+    ProjectRoleQueries roleQueries;
     ProjectQueryService query;
     TimeAuthority time;
     SessionTokenCustody sessions;
@@ -104,8 +104,8 @@ class ProjectRoleInterventionIntegrationTest {
                         access,
                         time,
                         "https://auth.example");
-        ordinary =
-                new ProjectRoleService(
+        var roleAccess =
+                new ProjectRoleAccess(
                         roles,
                         projects,
                         members,
@@ -114,8 +114,8 @@ class ProjectRoleInterventionIntegrationTest {
                         sessions,
                         access,
                         time,
-                        cursor,
                         "https://auth.example");
+        roleQueries = new ProjectRoleQueries(roles, roleAccess, cursor, "https://auth.example");
         query =
                 new ProjectQueryService(
                         projects,
@@ -126,6 +126,7 @@ class ProjectRoleInterventionIntegrationTest {
                         time,
                         cursor,
                         "https://auth.example");
+
         project = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,'Platform role repair project','PROJECT_PRIVATE',:at,:at)")
@@ -152,7 +153,7 @@ class ProjectRoleInterventionIntegrationTest {
     void explicitInterventionCreatesUpdatesAndRetiresRoleWithoutOwnerImpersonation() {
         var created = create();
         UUID role = created.targetId();
-        var row = ordinary.role(owner, project, role);
+        var row = roleQueries.role(owner, project, role);
         var g = governance();
         service.updateRole(
                 admin,
@@ -169,8 +170,8 @@ class ProjectRoleInterventionIntegrationTest {
                 etag(row.revision()),
                 "intervention-update",
                 "request");
-        assertThat(ordinary.role(owner, project, role).name()).isEqualTo("Repaired role");
-        row = ordinary.role(owner, project, role);
+        assertThat(roleQueries.role(owner, project, role).name()).isEqualTo("Repaired role");
+        row = roleQueries.role(owner, project, role);
         g = governance();
         service.retireRole(
                 admin,
@@ -181,7 +182,7 @@ class ProjectRoleInterventionIntegrationTest {
                 etag(row.revision()),
                 "intervention-retire",
                 "request");
-        assertThat(ordinary.role(owner, project, role).retired()).isTrue();
+        assertThat(roleQueries.role(owner, project, role).retired()).isTrue();
         assertThat(query.authority(admin, project).relationship()).isEqualTo("PLATFORM_REVIEW");
         assertThat(created.notificationStatus()).isEqualTo("INTENT_RECORDED");
     }
@@ -197,7 +198,7 @@ class ProjectRoleInterventionIntegrationTest {
                             administrator ? null : role,
                             now.plusSeconds(10),
                             UUID.randomUUID().toString());
-            var row = ordinary.assignment(owner, project, administrator, granted.targetId());
+            var row = roleQueries.assignment(owner, project, administrator, granted.targetId());
             var g = governance();
             var body =
                     new ProjectRoleService.AssignmentCommand(
@@ -217,7 +218,7 @@ class ProjectRoleInterventionIntegrationTest {
                     etag(row.revision()),
                     UUID.randomUUID().toString(),
                     "request");
-            row = ordinary.assignment(owner, project, administrator, row.assignmentId());
+            row = roleQueries.assignment(owner, project, administrator, row.assignmentId());
             assertThat(row.expiresAt()).isEqualTo(now.plusSeconds(20));
             g = governance();
             service.revoke(
@@ -231,7 +232,8 @@ class ProjectRoleInterventionIntegrationTest {
                     UUID.randomUUID().toString(),
                     "request");
             assertThat(
-                            ordinary.assignment(owner, project, administrator, row.assignmentId())
+                            roleQueries
+                                    .assignment(owner, project, administrator, row.assignmentId())
                                     .endedAt())
                     .isEqualTo(now);
         }
@@ -304,7 +306,7 @@ class ProjectRoleInterventionIntegrationTest {
                         etag(g.managementVersion()),
                         "work-role-intervention",
                         "request");
-        assertThat(ordinary.role(owner, project, created.targetId()).capabilities())
+        assertThat(roleQueries.role(owner, project, created.targetId()).capabilities())
                 .containsExactly("project.work.edit");
         g = governance();
         var current = g;
@@ -390,11 +392,12 @@ class ProjectRoleInterventionIntegrationTest {
                         etag(g.managementVersion()),
                         "original-intervention",
                         "request");
-        var old = ordinary.assignment(owner, project, false, original.targetId());
+        var old = roleQueries.assignment(owner, project, false, original.targetId());
         wall.current = now.plusSeconds(5);
         var replacement = assign(false, role, now.plusSeconds(20), "replacement-intervention");
         assertThat(replacement.targetId()).isNotEqualTo(old.assignmentId());
-        assertThat(ordinary.assignment(owner, project, false, old.assignmentId())).isEqualTo(old);
+        assertThat(roleQueries.assignment(owner, project, false, old.assignmentId()))
+                .isEqualTo(old);
         var repeated =
                 service.assign(
                         admin,
@@ -459,7 +462,7 @@ class ProjectRoleInterventionIntegrationTest {
                                 "suspended-role",
                                 "request"),
                 ApiErrorCode.STATE_CONFLICT);
-        assertThat(ordinary.role(owner, project, role).retired()).isFalse();
+        assertThat(roleQueries.role(owner, project, role).retired()).isFalse();
     }
 
     @Test
@@ -507,7 +510,7 @@ class ProjectRoleInterventionIntegrationTest {
                     .update();
             jdbc.sql("DROP FUNCTION laslog." + function + "()").update();
         }
-        assertThat(ordinary.roles(owner, project, 20, null).items()).isEmpty();
+        assertThat(roleQueries.roles(owner, project, 20, null).items()).isEmpty();
         assertThat(governance().managementVersion()).isEqualTo(g.managementVersion());
         assertThat(
                         service.createRole(

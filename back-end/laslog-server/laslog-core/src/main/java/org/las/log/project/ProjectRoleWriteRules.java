@@ -12,6 +12,14 @@ import org.las.log.server.ServerText;
 
 /** Canonical role write inputs only. Actor and target authorization belong to each workflow. */
 final class ProjectRoleWriteRules {
+    static final Set<String> WORK_CAPABILITIES =
+            Set.of(
+                    "project.work.create",
+                    "project.work.edit",
+                    "project.work.publish",
+                    "project.work.archive",
+                    "project.work.attribution.manage",
+                    "project.work.draft.delete");
     static final Set<String> ADMINISTRATOR_CAPABILITIES =
             Set.of(
                     "project.announcement.manage",
@@ -33,8 +41,7 @@ final class ProjectRoleWriteRules {
     }
 
     static List<String> capabilities(List<String> values, boolean administrator) {
-        Set<String> allowed =
-                administrator ? ADMINISTRATOR_CAPABILITIES : ProjectRoleService.WORK_CAPABILITIES;
+        Set<String> allowed = administrator ? ADMINISTRATOR_CAPABILITIES : WORK_CAPABILITIES;
         if (values == null || values.size() > allowed.size()) invalid();
         var seen = new HashSet<String>();
         for (String value : values) {

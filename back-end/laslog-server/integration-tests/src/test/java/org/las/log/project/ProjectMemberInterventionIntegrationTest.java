@@ -20,7 +20,7 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
     @Autowired ProjectMembershipMapper memberships;
     @Autowired ProjectMemberInterventionMapper interventionMapper;
     @Autowired ProjectRoleMapper roleMapper;
-    ProjectRoleService roles;
+    ProjectRoleQueries roleQueries;
     ProjectMemberInterventionService interventions;
     ProjectMembershipService ordinary;
     EntryActor administrator;
@@ -74,8 +74,8 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
                         time,
                         new ProtectedCursor(keys, time),
                         "https://auth.example");
-        roles =
-                new ProjectRoleService(
+        var roleAccess =
+                new ProjectRoleAccess(
                         roleMapper,
                         mapper,
                         memberships,
@@ -84,6 +84,11 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
                         sessions,
                         access,
                         time,
+                        "https://auth.example");
+        roleQueries =
+                new ProjectRoleQueries(
+                        roleMapper,
+                        roleAccess,
                         new ProtectedCursor(keys, time),
                         "https://auth.example");
     }
@@ -293,7 +298,8 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
         assertThat(service.members(owner, project, 100, null).items())
                 .extracting(ProjectMember::principalId)
                 .doesNotContain(readerId);
-        assertThat(roles.assignment(owner, project, false, assignment).endedAt()).isEqualTo(now);
+        assertThat(roleQueries.assignment(owner, project, false, assignment).endedAt())
+                .isEqualTo(now);
         member(project);
         assertThat(service.authority(reader, project).relationship()).isEqualTo("MEMBER");
         assertThatThrownBy(
@@ -405,7 +411,8 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
                                                     ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE));
             assertThat(service.authority(reader, project).relationship())
                     .isEqualTo("ADMINISTRATOR");
-            assertThat(roles.assignment(owner, project, false, assignment).endedAt()).isNull();
+            assertThat(roleQueries.assignment(owner, project, false, assignment).endedAt())
+                    .isNull();
             assertThatThrownBy(() -> ordinary.status(administrator, null, "rollback-role-ending"))
                     .isInstanceOfSatisfying(
                             ApiException.class,
@@ -443,8 +450,9 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
                 etag(g),
                 "expired-row-immutable",
                 "remove");
-        assertThat(roles.assignment(owner, project, false, assignment).endedAt()).isNull();
-        assertThat(roles.assignment(owner, project, false, assignment).revision()).isEqualTo("0");
+        assertThat(roleQueries.assignment(owner, project, false, assignment).endedAt()).isNull();
+        assertThat(roleQueries.assignment(owner, project, false, assignment).revision())
+                .isEqualTo("0");
     }
 
     @Test
