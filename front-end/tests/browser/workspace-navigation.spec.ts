@@ -112,6 +112,53 @@ test('workspace exposes people and activity without adding an activity tab or bu
   await expect(page).toHaveURL(/\/me\/profile$/)
   await expect(page.getByRole('navigation', { name: '个人空间导航' })).toBeVisible()
 })
+test('reminders are on demand, excluded from counters and respect pending renewal and failure', async ({ page }, testInfo) => {
+  await identity(page)
+  const requests: string[] = []
+  page.on('request', request => { if (request.method() !== 'GET') requests.push(request.url()) })
+  let reads = 0
+  await page.route('**/api/v1/me/server-access', route => {
+    reads++
+    const access = accessFixture()
+    if (reads > 2) return route.fulfill({ status: 503, json: {} })
+    if (reads === 2) return route.fulfill({ json: { data: { ...access, items: access.items.map(row => ({ ...row, status: 'RENEWING', renewal: true, pendingApplicationId: applicationId })) } } })
+    return route.fulfill({ json: { data: access } })
+  })
+  await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
+  await page.route(`**/api/v1/servers/${serverId}/preview`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: checkedApplicationRules().preview }))
+  await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: checkedApplicationRules().acceptance } }))
+  await page.route(`**/api/v1/servers/${serverId}/applications/me`, route => route.fulfill({ json: { data: renewalOverview() } }))
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/workspace')
+  const tab = page.getByRole('button', { name: '提醒', exact: true })
+  await expect(page.getByRole('button', { name: '待处理 0' })).toBeVisible()
+  expect(reads).toBe(0)
+  await tab.click()
+  await expect(page.getByText('Managed · 白名单剩余 7 天')).toBeVisible()
+  await page.getByRole('button', { name: '申请续期', exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: '明确提交续期申请' })).toBeDisabled()
+  await page.getByRole('button', { name: '关闭弹窗' }).click()
+  await expect(page.getByText('续期待审，原到期日不变')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('reminders-375.png'), fullPage: true })
+  await page.getByRole('button', { name: '待处理 0' }).click()
+  await tab.click()
+  await expect(page.getByText(/暂时无法确认到期提醒/)).toBeVisible()
+  await expect(page.getByText('续期待审，原到期日不变')).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
+test('incomplete profile reminder avoids a server lookup and never masquerades as a counted item', async ({ page }) => {
+  await identity(page)
+  let calls = 0
+  await page.route('**/api/v1/me/server-access', route => { calls++; return route.abort() })
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator: false, revision: '0', initialization: { state: 'PENDING_INITIALIZATION', missing: ['HANDLE'] } } } }))
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [] } }))
+  await page.goto('/notifications')
+  await page.getByRole('button', { name: '提醒', exact: true }).click()
+  await expect(page.getByRole('link', { name: '完善资料', exact: true })).toHaveAttribute('href', '/me/profile')
+  await expect(page.getByRole('button', { name: '待处理 0' })).toBeVisible()
+  expect(calls).toBe(0)
+})
 test('application dialog follows the current source and refreshes to a pending withdrawal, without commands', async ({ page }, testInfo) => {
   await identity(page)
   const writes: string[] = []

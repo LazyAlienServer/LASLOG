@@ -70,7 +70,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
             <NuxtLink to="/minecraft-confirm"><AppIcon name="network" />连接确认</NuxtLink>
           </div>
         </WorkspaceCard>
-        <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :principal="entry.principalId" compact />
+        <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :entry="entry" compact />
         <template v-if="ready && overview">
           <WorkspaceCard v-for="group in lists" :key="group.section" :title="group.title" :icon="group.icon" :class="'block-' + group.section.toLowerCase()">
             <template #action><NuxtLink class="more" :to="group.path">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
