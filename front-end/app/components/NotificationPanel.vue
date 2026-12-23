@@ -44,15 +44,23 @@ function refresh(target = 1) {
   return run(() => load(target))
 }
 
-function acknowledge(id?: string) {
+function acknowledge(id?: string, destination?: string) {
   return run(async () => {
     if (id) await readNotification(id)
     else if (confirming.value) await readAllNotifications()
     else return
     if (!live) return
     badgeRefresh.value++
-    await load(id && !unread.value ? page.value : 1)
+    if (destination) await navigateTo(destination)
+    else await load(id && !unread.value ? page.value : 1)
   })
+}
+
+function openReminder(event: MouseEvent, notice: Notification) {
+  if (notice.readAt || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+  event.preventDefault()
+  event.stopPropagation()
+  void acknowledge(notice.id, '/server-rules')
 }
 
 onMounted(() => refresh())
@@ -75,7 +83,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="entry-panel" aria-labelledby="notifications-heading" :aria-busy="busy">
     <h3 id="notifications-heading">我的站内通知</h3>
-    <p>站内通知保留 90 天。阅读列表不会标记已读，也不会代替你接受邀请、确认公告或投票。</p>
+    <p>通知保留 90 天。点击未读消息或其关联操作会标记已读。浏览列表不标记已读，也不会替你接受邀请、确认公告或投票。</p>
     <div class="actions">
       <label>分类
         <select v-model="category" :disabled="busy" @change="refresh()">
@@ -101,12 +109,18 @@ onBeforeUnmount(() => {
     <p v-else-if="inbox?.length === 0">{{ unread || category || page > 1 ? '本页没有符合条件的通知。' : '当前没有已投递的通知。' }}</p>
     <ul v-if="inbox?.length" class="notification-list">
       <li v-for="notice in inbox" :key="notice.id" class="entry-confirm">
-        <p>{{ notificationLabel(notice.kind) }}</p>
-        <p>发生时间：{{ notice.createdAt }} · {{ notice.readAt ? '已读' : '未读' }}</p>
+        <button v-if="!notice.readAt" type="button" class="notice-message" :disabled="busy" @click="acknowledge(notice.id)">
+          {{ notificationLabel(notice.kind) }}
+          <span>发生时间：{{ notice.createdAt }} · 未读</span>
+        </button>
+        <div v-else>
+          <p>{{ notificationLabel(notice.kind) }}</p>
+          <p>发生时间：{{ notice.createdAt }} · 已读</p>
+        </div>
         <template v-if="notice.reminder">
           <p>历史汇总提醒 · {{ notice.reminder.stageDays }} 天内阶段 · 当时截止：{{ notice.reminder.effectiveUntil }} · 服务器引用：{{ notice.reminder.serverId }}</p>
           <p>资格可能已续期或结束；此提示不是当前资格、续期条件或游戏许可。</p>
-          <NuxtLink to="/server-rules" class="button secondary">前往明确检查当前资格</NuxtLink>
+          <NuxtLink to="/server-rules" class="button secondary" @click.capture="openReminder($event, notice)">前往明确检查当前资格</NuxtLink>
         </template>
         <button
           v-if="!notice.readAt"
@@ -129,6 +143,27 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.notice-message {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: var(--color-foreground);
+  text-align: left;
+  min-height: 44px;
+  padding: 0;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+
+.notice-message:hover { color: var(--color-primary-hover); }
+
+.notice-message span {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--color-primary-hover);
+}
+
 .notification-list {
   padding: 0;
   list-style: none;

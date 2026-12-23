@@ -22,6 +22,64 @@ test('notification query never marks read until explicit owner acknowledgement',
   await expect(page.getByRole('button', { name: '明确标记已读' })).toHaveCount(0)
   expect(commands).toBe(1)
 })
+test('message activation marks just that notification and refreshes the shared badge once', async ({ page }) => {
+  await identity(page)
+  const entry = { relationship: 'MEMBER', principalId: id, administrator: false, revision: '0', initialization: { state: 'READY', missing: [] } }
+  const empty = { status: 'EMPTY', items: [] }
+  await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: { entry, sections: { MANAGEMENT: empty } } } }))
+  let read = false
+  let counts = 0
+  let writes = 0
+  await page.route('**/api/v1/me/notifications/unread-count', route => {
+    counts++
+    return route.fulfill({ json: { data: read ? '0' : '6' } })
+  })
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [
+    { id, eventId: id, kind: 'INVITATION_ISSUED', createdAt: '2026-10-12T00:00:00Z', readAt: read ? '2026-10-12T00:01:00Z' : null },
+  ] } }))
+  await page.route('**/api/v1/me/notifications/' + id + '/read', route => {
+    expect(route.request().headers()['x-csrf-token']).toBeTruthy()
+    expect(route.request().postDataJSON()).toEqual({ confirmed: true })
+    writes++
+    read = true
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/projects')
+  const badge = page.getByRole('banner').getByRole('link', { name: '消息中心' })
+  await expect(badge).toContainText('6')
+  await badge.click()
+  const message = page.getByRole('button', { name: /项目定向成员邀请已签发/ })
+  await expect(message).toBeVisible()
+  await expect(badge).toContainText('6')
+  expect(counts).toBe(1)
+  expect(writes).toBe(0)
+  await message.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('发生时间：2026-10-12T00:00:00Z · 已读')).toBeVisible()
+  await expect(badge).not.toContainText('6')
+  await expect(page).toHaveURL(/\/notifications$/)
+  expect(writes).toBe(1)
+  expect(counts).toBe(2)
+})
+
+test('a different login does not inherit the prior unread count on a protected transition', async ({ page }) => {
+  await identity(page)
+  const other = 'f3411327-4a62-41ff-8277-c160586ea560'
+  let active = id
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: active, username: 'Fixture' } } }))
+  await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: {
+    entry: { relationship: 'MEMBER', principalId: active, administrator: false, revision: '0', initialization: { state: 'READY', missing: [] } },
+    sections: { MANAGEMENT: { status: 'EMPTY', items: [] } },
+  } } }))
+  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ json: { data: active === id ? '74' : '3' } }))
+  await page.goto('/projects')
+  const badge = page.getByRole('banner').getByRole('link', { name: '消息中心' })
+  await expect(badge).toContainText('74')
+  active = other
+  await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '我的' }).click()
+  await expect(badge).toContainText('3')
+  await expect(badge).not.toContainText('74')
+})
 test('reading every category requires confirmation and refreshes the filtered inbox', async ({ page }) => {
   await identity(page)
   let marked = 0
@@ -147,4 +205,7 @@ test('historical reminder is escaped nonauthoritative and accessible on small an
   await expect(page.getByText('历史汇总提醒', { exact: false })).toBeVisible(); await expect(page.getByText('此提示不是当前资格、续期条件或游戏许可。', { exact: false })).toBeVisible(); await expect(page.getByText('protected server material')).toHaveCount(0); expect(commands).toBe(0)
   const link = page.getByRole('link', { name: '前往明确检查当前资格' }); await expect(link).toHaveAttribute('href', '/server-rules'); await link.focus(); await expect(link).toBeFocused(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.setViewportSize({ width: 812, height: 375 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await link.click()
+  await expect(page).toHaveURL(/\/server-rules$/)
+  expect(commands).toBe(1)
 })

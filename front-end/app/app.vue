@@ -12,7 +12,7 @@ useHead(() => ({
 }))
 const main = useTemplateRef('main')
 const session = useSession()
-const { state: overview, refresh, reset } = useOverview()
+const { refresh, reset } = useOverview()
 const account = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
 
 const explore = useTemplateRef('explore')
@@ -56,10 +56,7 @@ watch(
         </span>
       </NuxtLink>
       <div class="header-context">
-        <NuxtLink v-if="account" to="/notifications" class="inbox-shortcut" aria-label="消息中心">
-          <AppIcon name="bell" :size="22" />
-          <InboxBadge v-if="overview?.entry.initialization.state === 'READY'" :key="overview.entry.principalId ?? ''" />
-        </NuxtLink>
+        <InboxBadge />
         <details ref="explore" class="nav-directory" @keydown.esc="closeExplore">
           <summary ref="exploreTrigger" aria-label="探索"><AppIcon name="globe" :size="18" /><span class="explore-label">探索</span></summary>
           <nav aria-label="探索社区">
@@ -92,17 +89,7 @@ watch(
 </template>
 
 <style scoped>
-.inbox-shortcut {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  color: var(--color-primary-hover);
-  border-radius: 50%;
-}
 
-.inbox-shortcut:hover { background: var(--color-soft); }
 
 .nav-directory { position: relative; }
 
