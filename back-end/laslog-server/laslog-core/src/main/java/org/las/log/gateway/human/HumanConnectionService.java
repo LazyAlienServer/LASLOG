@@ -8,7 +8,7 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
@@ -38,12 +38,11 @@ public final class HumanConnectionService {
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
-    private record Context(
-            EntryActor actor, AuthorizationFactsMapper.Facts caller, UUID generation) {}
+    private record Context(EntryActor actor, AuthorizationSubjects.Facts caller, UUID generation) {}
 
     private final HumanConnectionMapper mapper;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
@@ -55,7 +54,7 @@ public final class HumanConnectionService {
     public HumanConnectionService(
             HumanConnectionMapper mapper,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             ServerAuthority authority,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
@@ -298,7 +297,7 @@ public final class HumanConnectionService {
         return n;
     }
 
-    private static void usable(AuthorizationFactsMapper.Facts p) {
+    private static void usable(AuthorizationSubjects.Facts p) {
         if (p == null || !p.entered()) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
         if (p.terminal()) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
         if (p.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);

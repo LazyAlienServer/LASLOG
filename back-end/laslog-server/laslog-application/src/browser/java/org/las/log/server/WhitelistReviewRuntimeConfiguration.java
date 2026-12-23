@@ -1,6 +1,6 @@
 package org.las.log.server;
 
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -27,7 +27,7 @@ public class WhitelistReviewRuntimeConfiguration {
             WhitelistEntitlementLifecycle lifecycle,
             ServerAuthority authority,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             SsoAccessProperties query,

@@ -47,7 +47,7 @@ public class ServerDeletionRuntimeConfiguration {
             ServerMapper servers,
             ServerLifecycleMapper lifecycle,
             org.las.log.platform.entry.infrastructure.EntryMapper entry,
-            org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts,
+            org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SessionTokenCustody sessions,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,

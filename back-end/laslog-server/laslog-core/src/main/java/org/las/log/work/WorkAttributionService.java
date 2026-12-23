@@ -6,7 +6,7 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.*;
 import org.las.log.project.ProjectAuthority.InterventionContext;
@@ -74,7 +74,7 @@ public final class WorkAttributionService {
     private final WorkAttributionMapper mapper;
     private final WorkAuditMapper audit;
     private final WorkCommands commands;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
     private final TransactionTemplate tx;
@@ -88,7 +88,7 @@ public final class WorkAttributionService {
             WorkAttributionMapper mapper,
             WorkAuditMapper audit,
             WorkCommands commands,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             ProtectedCursor cursors,
             TimeAuthority time,
             PlatformTransactionManager transactions,

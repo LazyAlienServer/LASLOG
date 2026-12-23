@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.BrowserLoginAuthority;
@@ -20,7 +20,7 @@ public final class WorkAccess {
             EntryActor actor, Facts caller, TimeAuthority.Proof proof, Instant deadline) {}
 
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final BrowserLoginAuthority browser;
     private final SsoAccessObservationService access;
@@ -29,7 +29,7 @@ public final class WorkAccess {
 
     public WorkAccess(
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,

@@ -62,7 +62,7 @@ public class PollRuntimeConfiguration {
             TimeAuthority time,
             AnnouncementText text,
             WorkCommands audit,
-            org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts,
+            org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursors,
             ProjectMembershipMapper projects) {
         return new PollService(

@@ -3,7 +3,7 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
@@ -15,7 +15,7 @@ public final class BanLifecycle {
     private final BanMapper mapper;
     private final ServerMapper servers;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final GovernanceMapper governance;
     private final Clock clock;
     private final TransactionTemplate tx;
@@ -24,7 +24,7 @@ public final class BanLifecycle {
             BanMapper mapper,
             ServerMapper servers,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             GovernanceMapper governance,
             Clock clock,
             PlatformTransactionManager transactions) {

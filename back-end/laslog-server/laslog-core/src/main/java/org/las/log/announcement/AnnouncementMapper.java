@@ -115,9 +115,6 @@ public interface AnnouncementMapper {
     @Select("SELECT laslog.delete_announcement_draft(#{id})")
     int deleteDraft(@Param("id") UUID id);
 
-    List<org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts>
-            audienceCandidates(@Param("after") UUID after, @Param("limit") int limit);
-
     @Select(
             "SELECT acknowledged_at FROM laslog.announcement_acknowledgements WHERE revision_id=#{revision} AND principal_id=#{principal}")
     Instant ownAck(@Param("revision") UUID revision, @Param("principal") UUID principal);

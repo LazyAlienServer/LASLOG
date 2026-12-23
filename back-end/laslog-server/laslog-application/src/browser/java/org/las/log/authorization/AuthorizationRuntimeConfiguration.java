@@ -1,6 +1,5 @@
 package org.las.log.authorization;
 
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -34,7 +33,7 @@ public class AuthorizationRuntimeConfiguration {
 
     @Bean
     AuthorizationExplanationService authorizationExplanationService(
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             EntryMapper entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,

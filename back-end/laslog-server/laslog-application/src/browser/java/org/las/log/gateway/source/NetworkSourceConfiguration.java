@@ -1,6 +1,6 @@
 package org.las.log.gateway.source;
 
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
@@ -38,7 +38,7 @@ public class NetworkSourceConfiguration {
             ServerAuthority servers,
             TimeAuthority time,
             PlatformTransactionManager tx,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             org.las.log.identity.bff.BffProperties bff) {
         return new NetworkSourceService(
                 mapper,

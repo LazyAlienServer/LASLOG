@@ -55,7 +55,7 @@
  <insert id="keyInsert">INSERT INTO laslog.announcement_operation_keys VALUES(#{actor},#{key},#{operation},#{fingerprint},#{at},#{at}+interval '86400 seconds')</insert>
  <insert id="audit">INSERT INTO laslog.announcement_changes VALUES(#{event},#{id},#{actor},#{action},#{target},#{reason},#{at},#{until})</insert>
  <select id="recipients" resultType="java.util.UUID">SELECT p.principal_id FROM laslog.platform_principals p JOIN laslog.platform_profiles profile USING(principal_id) WHERE NOT p.terminal AND NOT profile.suspended ORDER BY p.principal_id</select>
- <select id="audienceCandidates" resultMap="org.las.log.authorization.infrastructure.AuthorizationFactsMapper.facts" useCache="false">SELECT <include refid="org.las.log.authorization.infrastructure.AuthorizationFactsMapper.fields"/> FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.platform_administrators a USING(principal_id) WHERE NOT i.terminal AND NOT p.suspended <if test="after != null">AND i.principal_id&gt;#{after}</if> ORDER BY i.principal_id LIMIT #{limit}</select>
+
  <resultMap id="acknowledgementRow" type="org.las.log.announcement.AnnouncementAcknowledgementRow"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="acknowledged" javaType="_boolean"/><arg column="acknowledged_at" javaType="java.time.Instant"/><arg column="handle" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/><arg column="kind" javaType="java.lang.String"/></constructor></resultMap>
  <select id="ackPage" resultMap="acknowledgementRow" useCache="false">
    SELECT p.principal_id,a.acknowledged_at IS NOT NULL AS acknowledged,a.acknowledged_at,

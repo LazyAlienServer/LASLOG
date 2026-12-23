@@ -6706,6 +6706,49 @@ class EntryBffIntegrationTest {
                                                 "poll-1", "poll-2")));
     }
 
+    @Test
+    void acknowledgementAudienceExcludesSuspendedAndCannotBeReadByOrdinaryMembers()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        var reader = login();
+        var ordinary = fixtureMember(reader);
+        var blocked = fixtureMember(login());
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id")
+                .param("id", blocked)
+                .update();
+        var announcement = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcements(announcement_id,scope_kind,priority,requires_ack,created_at,updated_at) VALUES(:id,'PLATFORM','IMPORTANT',true,now(),now())")
+                .param("id", announcement)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcement_revisions(revision_id,announcement_id,ordinal,title,body,published_at) VALUES(gen_random_uuid(),:id,1,'Changes','Please confirm',now())")
+                .param("id", announcement)
+                .update();
+        jdbc.sql(
+                        "UPDATE laslog.announcements a SET state='PUBLISHED',ever_published=true,current_revision=r.revision_id FROM laslog.announcement_revisions r WHERE r.announcement_id=a.announcement_id")
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcement_acknowledgements(announcement_id,revision_id,principal_id,acknowledged_at) SELECT announcement_id,revision_id,:id,now() FROM laslog.announcement_revisions")
+                .param("id", ordinary)
+                .update();
+        var path = "/api/v1/announcements/" + announcement + "/acknowledgements";
+        mvc.perform(get(path).session(reader.session)).andExpect(status().isNotFound());
+        mvc.perform(get(path).session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(
+                        jsonPath("$.data.items[?(@.acknowledged == true)].principalId")
+                                .value(org.hamcrest.Matchers.contains(ordinary.toString())))
+                .andExpect(
+                        jsonPath("$.data.items[*].principalId")
+                                .value(
+                                        org.hamcrest.Matchers.not(
+                                                org.hamcrest.Matchers.hasItem(
+                                                        blocked.toString()))));
+    }
+
     private UUID fixtureMember(Login login) {
         UUID id = UUID.randomUUID();
         mapper.ensurePrincipal(

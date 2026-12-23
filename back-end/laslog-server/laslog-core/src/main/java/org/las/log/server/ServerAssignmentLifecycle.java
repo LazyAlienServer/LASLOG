@@ -3,7 +3,7 @@ package org.las.log.server;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.governance.infrastructure.GovernanceMapper;
@@ -18,7 +18,7 @@ public final class ServerAssignmentLifecycle {
     private final ServerMapper mapper;
     private final EntryMapper entry;
     private final GovernanceMapper governance;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final Clock clock;
     private final TransactionTemplate tx;
 
@@ -26,7 +26,7 @@ public final class ServerAssignmentLifecycle {
             ServerMapper mapper,
             EntryMapper entry,
             GovernanceMapper governance,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;

@@ -6,8 +6,8 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationRequest;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.PlatformAuthority;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.gateway.GatewayServiceIdentity;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
@@ -57,7 +57,7 @@ public final class NetworkSourceService {
     private final TimeAuthority time;
     private final String issuer;
     private final TransactionTemplate denial;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
 
     public NetworkSourceService(
             NetworkSourceMapper mapper,
@@ -72,7 +72,7 @@ public final class NetworkSourceService {
             TimeAuthority time,
             String issuer,
             PlatformTransactionManager transactions,
-            AuthorizationFactsMapper facts) {
+            AuthorizationSubjects facts) {
         policy.validate();
         this.mapper = mapper;
         this.login = login;

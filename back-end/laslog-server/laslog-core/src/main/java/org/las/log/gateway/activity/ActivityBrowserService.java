@@ -8,8 +8,8 @@ import java.util.stream.Collectors;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.AuthorizationRequest;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.PeopleAdmission;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
 import org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
@@ -32,7 +32,7 @@ final class ActivityBrowserService {
     private final CommunityDisplayNames displayNames;
     private final TimeAuthority time;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final ServerParticipationPolicy participation;
     private final ServerAuthority serverAuthority;
     private final ServerMapper servers;
@@ -67,7 +67,7 @@ final class ActivityBrowserService {
     record Leaderboard(List<Rank> items, String nextCursor) {}
 
     private record Viewer(
-            AuthorizationFactsMapper.Facts actor,
+            AuthorizationSubjects.Facts actor,
             UUID loginId,
             UUID loginGeneration,
             boolean qualified) {}
@@ -81,7 +81,7 @@ final class ActivityBrowserService {
             ActivityBrowserMapper mapper,
             TimeAuthority time,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             ServerParticipationPolicy participation,
             ServerAuthority serverAuthority,
             ServerMapper servers,
@@ -404,13 +404,13 @@ final class ActivityBrowserService {
                 });
     }
 
-    private AuthorizationFactsMapper.Facts readyViewer(EntryActor actor) {
+    private AuthorizationSubjects.Facts readyViewer(EntryActor actor) {
         var viewer = usable(facts.ownWithReadiness(issuer, actor.subject()));
         PeopleAdmission.requireCaller(Boolean.TRUE.equals(viewer.ready()));
         return viewer;
     }
 
-    private AuthorizationFactsMapper.Facts usable(AuthorizationFactsMapper.Facts viewer) {
+    private AuthorizationSubjects.Facts usable(AuthorizationSubjects.Facts viewer) {
         if (viewer == null || !viewer.entered()) throw failure(ApiErrorCode.ACCESS_DENIED);
         if (viewer.terminal() || entry.profileSuppressed(viewer.id()))
             throw failure(ApiErrorCode.SSO_ACCESS_DENIED);

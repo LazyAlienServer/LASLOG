@@ -97,7 +97,7 @@ class GatewayAdmissionIntegrationTest {
     @Autowired org.las.log.gateway.GatewayEndpointService endpointService;
     @Autowired org.las.log.gateway.infrastructure.GatewayEndpointMapper endpointMapper;
     @Autowired org.las.log.platform.governance.infrastructure.GovernanceMapper governance;
-    @Autowired org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts;
+    @Autowired org.las.log.authorization.AuthorizationSubjects facts;
     @Autowired WhitelistApplicationMapper applications;
     @Autowired EntitlementGovernanceMapper endings;
     @LocalServerPort int port;

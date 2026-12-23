@@ -1,7 +1,7 @@
 package org.las.log.announcement;
 
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
@@ -67,7 +67,7 @@ public class AnnouncementRuntimeConfiguration {
             EntryMapper entry,
             AnnouncementText text,
             ProtectedCursor cursors,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,

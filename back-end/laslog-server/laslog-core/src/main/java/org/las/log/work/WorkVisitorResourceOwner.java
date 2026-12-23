@@ -3,20 +3,20 @@ package org.las.log.work;
 import static org.las.log.work.WorkCommands.*;
 
 import java.util.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.visitor.*;
 import org.las.log.platform.visitor.VisitorCapability.ScopeType;
 import org.las.log.time.TimeAuthority;
 
 public final class WorkVisitorResourceOwner implements VisitorResourceOwner {
     private final WorkMapper works;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final org.las.log.project.ProjectMembershipMapper projects;
     private final TimeAuthority time;
 
     public WorkVisitorResourceOwner(
             WorkMapper works,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             org.las.log.project.ProjectMembershipMapper projects,
             TimeAuthority time) {
         this.works = works;

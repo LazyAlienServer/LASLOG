@@ -58,7 +58,7 @@ public final class PollService {
     private final TimeAuthority time;
     private final AnnouncementText text;
     private final WorkCommands audit;
-    private final org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts;
+    private final org.las.log.authorization.AuthorizationSubjects facts;
     private final org.las.log.api.pagination.ProtectedCursor cursorCodec;
     private final org.las.log.project.ProjectMembershipMapper projects;
 
@@ -71,7 +71,7 @@ public final class PollService {
             TimeAuthority time,
             AnnouncementText text,
             WorkCommands audit,
-            org.las.log.authorization.infrastructure.AuthorizationFactsMapper facts,
+            org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursorCodec,
             org.las.log.project.ProjectMembershipMapper projects) {
         this.access = access;

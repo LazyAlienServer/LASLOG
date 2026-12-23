@@ -8,7 +8,7 @@ import org.junit.jupiter.api.*;
 import org.las.log.LasLogApplication;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
@@ -36,7 +36,7 @@ abstract class ProjectProfileFixture {
 
     @Autowired JdbcClient jdbc;
     @Autowired EntryMapper entry;
-    @Autowired AuthorizationFactsMapper facts;
+    @Autowired AuthorizationSubjects facts;
     @Autowired SessionCustodyMapper custody;
     @Autowired JdbcSsoAccessObservationRepository observations;
     @Autowired PlatformTransactionManager transactions;

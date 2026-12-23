@@ -6,8 +6,8 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.BrowserLoginAuthority;
@@ -69,7 +69,7 @@ public final class ProjectQueryService {
 
     private final ProjectMapper mapper;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final BrowserLoginAuthority loginAuthority;
     private final TimeAuthority time;
     private final ProtectedCursor cursor;
@@ -78,7 +78,7 @@ public final class ProjectQueryService {
     public ProjectQueryService(
             ProjectMapper mapper,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,

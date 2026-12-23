@@ -4,8 +4,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.BrowserLoginAuthority;
@@ -49,7 +48,7 @@ public final class AuthorizationExplanationService {
             Instant recheckAt,
             List<String> remainingChecks) {}
 
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final EntryMapper entry;
     private final VisitorResourceRegistry resources;
     private final VisitorAssignmentService visitors;
@@ -78,7 +77,7 @@ public final class AuthorizationExplanationService {
     }
 
     public AuthorizationExplanationService(
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             EntryMapper entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,
@@ -101,7 +100,7 @@ public final class AuthorizationExplanationService {
     }
 
     public AuthorizationExplanationService(
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             EntryMapper entry,
             VisitorResourceRegistry resources,
             VisitorAssignmentService visitors,

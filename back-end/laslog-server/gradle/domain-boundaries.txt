@@ -55,59 +55,6 @@ work -> server
 # announcement.AnnouncementMapper
 announcement.AnnouncementController -> announcement.AnnouncementMapper
 
-# authorization.infrastructure.AuthorizationFactsMapper
-announcement.AnnouncementAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-announcement.AnnouncementFileService -> authorization.infrastructure.AuthorizationFactsMapper
-announcement.AnnouncementInvestigationService -> authorization.infrastructure.AuthorizationFactsMapper
-announcement.AnnouncementMapper -> authorization.infrastructure.AuthorizationFactsMapper
-announcement.AnnouncementService -> authorization.infrastructure.AuthorizationFactsMapper
-gateway.activity.ActivityBrowserService -> authorization.infrastructure.AuthorizationFactsMapper
-gateway.human.HumanConnectionService -> authorization.infrastructure.AuthorizationFactsMapper
-gateway.human.ScopedEndService -> authorization.infrastructure.AuthorizationFactsMapper
-gateway.source.NetworkSourceService -> authorization.infrastructure.AuthorizationFactsMapper
-poll.PollAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-poll.PollFileService -> authorization.infrastructure.AuthorizationFactsMapper
-poll.PollInvestigationService -> authorization.infrastructure.AuthorizationFactsMapper
-poll.PollService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectAuditService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectDeletionService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectMemberInterventionService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectMembershipService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectOwnerService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectProfileService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectQueryService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectRoleInterventionService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectRoleService -> authorization.infrastructure.AuthorizationFactsMapper
-project.ProjectVisibilityService -> authorization.infrastructure.AuthorizationFactsMapper
-server.BanLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
-server.BanService -> authorization.infrastructure.AuthorizationFactsMapper
-server.EntitlementGovernanceService -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerAssignmentLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerDeletionService -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerLifecycleService -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerManagementService -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerParticipantAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerParticipationPolicy -> authorization.infrastructure.AuthorizationFactsMapper
-server.ServerRulesAcceptanceService -> authorization.infrastructure.AuthorizationFactsMapper
-server.WhitelistAccess -> authorization.infrastructure.AuthorizationFactsMapper
-server.WhitelistApplicationAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-server.WhitelistApplicationLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
-server.WhitelistApplicationService -> authorization.infrastructure.AuthorizationFactsMapper
-server.WhitelistEntitlementLifecycle -> authorization.infrastructure.AuthorizationFactsMapper
-server.WhitelistReviewService -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkAccess -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkAttributionService -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkAuditService -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkAuthority -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkCommands -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkDeletionService -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkFileService -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkImages -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkService -> authorization.infrastructure.AuthorizationFactsMapper
-work.WorkVisitorResourceOwner -> authorization.infrastructure.AuthorizationFactsMapper
-
 # gateway.execution.infrastructure.GameExecutionStatusMapper
 platform.governance.PlatformAdministratorService -> gateway.execution.infrastructure.GameExecutionStatusMapper
 platform.governance.infrastructure.GovernanceMapper -> gateway.execution.infrastructure.GameExecutionStatusMapper

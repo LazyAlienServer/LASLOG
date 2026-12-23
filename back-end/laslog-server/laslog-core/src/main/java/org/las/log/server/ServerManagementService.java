@@ -5,8 +5,8 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
@@ -54,7 +54,7 @@ public final class ServerManagementService {
 
     private final ServerMapper mapper;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final ServerAssignmentLifecycle lifecycle;
     private final SsoAccessObservationService access;
@@ -67,7 +67,7 @@ public final class ServerManagementService {
     public ServerManagementService(
             ServerMapper mapper,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerAssignmentLifecycle lifecycle,
             SsoAccessObservationService access,

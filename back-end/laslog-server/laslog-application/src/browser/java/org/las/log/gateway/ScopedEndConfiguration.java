@@ -1,7 +1,7 @@
 package org.las.log.gateway;
 
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.human.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
@@ -29,7 +29,7 @@ public class ScopedEndConfiguration {
             ScopedEndMapper mapper,
             GatewayLoginMapper login,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerMapper servers,
             SessionTokenCustody sessions,

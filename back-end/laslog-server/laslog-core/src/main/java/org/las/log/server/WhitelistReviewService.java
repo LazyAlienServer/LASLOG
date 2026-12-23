@@ -6,8 +6,8 @@ import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.entry.EntryActor;
@@ -57,7 +57,7 @@ public final class WhitelistReviewService {
     private final WhitelistEntitlementLifecycle lifecycle;
     private final ServerAuthority authority;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final SsoAccessObservationService access;
     private final String issuer;
     private final Clock clock;
@@ -74,7 +74,7 @@ public final class WhitelistReviewService {
             WhitelistEntitlementLifecycle lifecycle,
             ServerAuthority authority,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
             String issuer,

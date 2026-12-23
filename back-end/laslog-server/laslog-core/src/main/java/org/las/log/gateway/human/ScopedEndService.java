@@ -8,7 +8,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;
@@ -60,7 +60,7 @@ public final class ScopedEndService {
 
     private record Context(
             EntryActor actor,
-            AuthorizationFactsMapper.Facts caller,
+            AuthorizationSubjects.Facts caller,
             DomainAuthority.Proof scope,
             String epoch,
             Instant deadline) {}
@@ -68,7 +68,7 @@ public final class ScopedEndService {
     private final ScopedEndMapper mapper;
     private final GatewayLoginMapper login;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
     private final ServerMapper servers;
     private final SessionTokenCustody sessions;
@@ -84,7 +84,7 @@ public final class ScopedEndService {
             ScopedEndMapper mapper,
             GatewayLoginMapper login,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             ServerAuthority authority,
             ServerMapper servers,
             SessionTokenCustody sessions,

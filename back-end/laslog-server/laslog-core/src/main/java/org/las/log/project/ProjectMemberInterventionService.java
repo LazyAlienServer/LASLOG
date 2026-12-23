@@ -7,8 +7,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.entry.EntryActor;
@@ -27,7 +27,7 @@ public final class ProjectMemberInterventionService {
     private final ProjectMembershipMapper members;
     private final ProjectMemberInterventionMapper effects;
     private final EntryMapper entry;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
     private final TimeAuthority time;
@@ -37,7 +37,7 @@ public final class ProjectMemberInterventionService {
             ProjectMembershipMapper members,
             ProjectMemberInterventionMapper effects,
             EntryMapper entry,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,

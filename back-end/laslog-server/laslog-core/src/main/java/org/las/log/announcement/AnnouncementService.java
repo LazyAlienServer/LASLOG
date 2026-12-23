@@ -9,7 +9,7 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper;
+import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.project.ProjectAuthority.InterventionContext;
@@ -79,7 +79,7 @@ public final class AnnouncementService {
     private final EntryMapper entry;
     private final AnnouncementText text;
     private final ProtectedCursor cursors;
-    private final AuthorizationFactsMapper facts;
+    private final AuthorizationSubjects facts;
     private final org.las.log.time.TimeAuthority time;
     private final AnnouncementFileMapper files;
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
@@ -93,7 +93,7 @@ public final class AnnouncementService {
             EntryMapper entry,
             AnnouncementText text,
             ProtectedCursor cursors,
-            AuthorizationFactsMapper facts,
+            AuthorizationSubjects facts,
             org.las.log.time.TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
@@ -691,7 +691,7 @@ public final class AnnouncementService {
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
                     UUID scanned = page.lastId();
-                    var candidates = mapper.audienceCandidates(scanned, 1001);
+                    var candidates = facts.activeProfilesAfter(scanned, 1001);
                     var principals = new ArrayList<UUID>(limit);
                     boolean more = false;
                     for (var candidate : candidates) {

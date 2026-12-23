@@ -2,7 +2,7 @@ package org.las.log.server;
 
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.infrastructure.AuthorizationFactsMapper.Facts;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.platform.visitor.*;
 import org.las.log.server.infrastructure.ServerMapper;
 
