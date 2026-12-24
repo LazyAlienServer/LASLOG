@@ -28,7 +28,9 @@ watch([account, () => route.path], () => {
   else if (!isPortal.value) void refresh()
 }, { immediate: true })
 function onVisibilityChange() {
-  if (!document.hidden && account.value && !isPortal.value) void refresh()
+  if (!document.hidden && account.value && !isPortal.value) {
+    void refresh({ background: route.path === '/workspace' || route.path === '/activity' })
+  }
 }
 onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange))

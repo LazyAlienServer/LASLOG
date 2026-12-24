@@ -6,7 +6,12 @@ export default defineNuxtPlugin((nuxtApp) => {
   const state = shallowRef<SessionState>({ status: 'unknown' })
   const controller = createSessionController(value => { state.value = value })
   const onPageShow = () => { void controller.check() }
-  const onVisibility = () => { if (document.visibilityState === 'visible') void controller.check() }
+  const onVisibility = () => {
+    if (document.visibilityState !== 'visible') return
+    const background = state.value.status === 'authenticated'
+      && (location.pathname === '/workspace' || location.pathname === '/activity')
+    void controller.check({ background })
+  }
   const stopInvalidation = onSessionInvalidated(() => { void controller.check() })
   window.addEventListener('pageshow', onPageShow)
   document.addEventListener('visibilitychange', onVisibility)

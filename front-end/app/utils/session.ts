@@ -27,10 +27,10 @@ export function createSessionController(publish: (state: SessionState) => void, 
   let generation = 0
   let flight: Promise<SessionState> | null = null
   return {
-    check(): Promise<SessionState> {
+    check({ background = false } = {}): Promise<SessionState> {
       if (flight) return flight
       const current = generation
-      publish({ status: 'checking' })
+      if (!background) publish({ status: 'checking' })
       const pending = requestJson('/api/auth/session', decodeSession, {}, fetcher)
         .catch((error: unknown): SessionState => {
           if (error instanceof ApiFailure) {

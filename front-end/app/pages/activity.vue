@@ -15,7 +15,7 @@ useHead({ title: 'Minecraft 活动 · LAS LOG' })
       </template>
     </PageHeading>
     <SessionBoundary return-to="/activity">
-      <EntryAccess v-slot="{ entry }">
+      <EntryAccess v-slot="{ entry }" refresh-on-resume>
         <div v-if="entry.initialization.state === 'PENDING_INITIALIZATION'" class="state-message">
           <h2>请先完成本人资料初始化</h2>
           <p>资料就绪后才能查看 Minecraft 活动统计。</p>

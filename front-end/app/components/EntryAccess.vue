@@ -2,7 +2,7 @@
 import { fetchEntry } from '~/utils/entry'
 import type { EntryState } from '~/utils/entry'
 
-const props = withDefaults(defineProps<{ administrator?: boolean; entered?: boolean; initialized?: boolean }>(), {
+const props = withDefaults(defineProps<{ administrator?: boolean; entered?: boolean; initialized?: boolean; refreshOnResume?: boolean }>(), {
   administrator: false,
   initialized: false,
   entered: true,
@@ -14,31 +14,45 @@ let generation = 0
 const session = useSession()
 const { canManage } = useOverview()
 
-async function refresh() {
+async function readEntry(background = false) {
   const current = ++generation
-  entry.value = null
-  unavailable.value = false
-  busy.value = true
+  if (!background) {
+    entry.value = null
+    unavailable.value = false
+    busy.value = true
+  }
   try {
     const result = await fetchEntry()
     if (current === generation) entry.value = result
   } catch {
-    if (current === generation) unavailable.value = true
+    if (current === generation) {
+      entry.value = null
+      unavailable.value = true
+    }
   } finally {
     if (current === generation) busy.value = false
   }
 }
 
+const refresh = () => readEntry()
 watch(
   () => (session.state.value.status === 'authenticated' ? session.state.value.user.sub : null),
-  () => {
+  (principal) => {
     generation++
     entry.value = null
+    if (principal) void refresh()
   },
 )
-onMounted(refresh)
+function onVisibility() {
+  if (document.visibilityState === 'visible' && entry.value && !busy.value) void readEntry(true)
+}
+onMounted(() => {
+  void refresh()
+  if (props.refreshOnResume) document.addEventListener('visibilitychange', onVisibility)
+})
 onBeforeUnmount(() => {
   generation++
+  if (props.refreshOnResume) document.removeEventListener('visibilitychange', onVisibility)
 })
 const allowed = computed(
   () =>

@@ -107,7 +107,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
         </template>
       </div>
       <div class="home-tools">
-        <button :disabled="busy" @click="refresh">重新检查入站状态</button>
+        <button :disabled="busy" @click="refresh()">重新检查入站状态</button>
         <button @click="session.check()">重新检查会话</button>
       </div>
       <CommunityDialog v-if="server" :title="server.title || '服务器访问'" @close="server = null; refresh()">

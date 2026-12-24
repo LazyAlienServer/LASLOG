@@ -8,16 +8,17 @@ export function useOverview() {
   const session = useSession()
   const route = useRoute()
   const reset = () => { sequence.value++; state.value = null; busy.value = false }
-  async function refresh() {
-    reset()
+  async function refresh({ background = false } = {}) {
+    if (!background) reset()
     if (session.state.value.status !== 'authenticated' || ['/minecraft-confirm', '/login', '/signed-out', '/', '/setup'].includes(route.path)) return
-    const ticket = sequence.value
+    const ticket = ++sequence.value
     busy.value = true
     try {
       const result = await fetchOverview(route.path !== '/workspace')
       if (ticket === sequence.value) state.value = result
     } catch {
       // A failed identity or scope check cannot leave a previously available card visible.
+      if (ticket === sequence.value) state.value = null
     } finally {
       if (ticket === sequence.value) busy.value = false
     }
