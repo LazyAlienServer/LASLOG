@@ -1,11 +1,19 @@
 <script setup lang="ts">
+import { ApiFailure } from '~/utils/api'
+import { onDraftEvent } from '~/utils/content-draft-store'
+import { cloudDraftImageMarkdown, referencedDraftImages } from '~/utils/draft-images'
 import { fetchProjectAuthority } from '~/utils/projects'
-import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, submitWorkOperation, workFileContent, workProjectCapability, workText } from '~/utils/works'
-import type { Work, WorkAuthority, WorkDeletion, WorkVisibility } from '~/utils/works'
+import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, fetchWorkFile, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workProjectCapability, workText } from '~/utils/works'
+import type { Work, WorkAuthority, WorkDeletion, WorkOperation, WorkText, WorkVisibility } from '~/utils/works'
 import { useWorkOperation } from '~/utils/works-operation'
 import { protectedLocalTime } from '~/utils/protected-page'
 
 const props = defineProps<{ id: string, principal: string | null }>()
+const session = useSession()
+const stopLogout = onDraftEvent((event) => {
+  if ('logout' in event && event.logout === props.principal) session.reset()
+})
+onBeforeUnmount(stopLogout)
 const item = shallowRef<Work | null>(null)
 const authority = shallowRef<WorkAuthority | null>(null)
 const deletion = shallowRef<WorkDeletion | null>(null)
@@ -17,9 +25,27 @@ const loading = ref(false)
 const readError = ref('')
 const governanceError = ref('')
 const removed = ref(false)
-const editor = shallowRef<Work | null>(null)
 const title = ref(''), summary = ref(''), body = ref('')
 const invalidDraft = ref('')
+const draftSaving = ref(false)
+const imageUploads = new Map<string, WorkOperation>()
+let submittedText: WorkText | null = null
+const fieldLabels = { title: '标题', summary: '简介', body: '正文' }
+function snapshot(work: WorkText, version: string) {
+  return { fields: { title: work.title, summary: work.summary ?? '', body: work.body ?? '' }, version }
+}
+async function readEditableWork() {
+  const [current, access] = await Promise.all([fetchWork(props.id), fetchWorkAuthority(props.id)])
+  if (!localDraft.authorized() && localDraft.ready.value) return null
+  item.value = current; authority.value = access
+  return access.mutable ? snapshot(current, current.version) : null
+}
+const localDraft = useContentDraft({
+  key: () => props.principal ? [props.principal, 'work', props.id] : null,
+  fields: () => ({ title: title.value, summary: summary.value, body: body.value }),
+  apply: (fields) => { title.value = fields.title ?? ''; summary.value = fields.summary ?? ''; body.value = fields.body ?? '' },
+  readRemote: readEditableWork,
+})
 const fileBusy = ref(false)
 const creditBusy = ref(false)
 const inventoryGeneration = ref(0)
@@ -28,8 +54,12 @@ const lifecycleLabels = { PUBLISH: '发布', UNPUBLISH: '撤回为草稿', ARCHI
 let generation = 0
 onBeforeUnmount(() => { generation++ })
 const { busy, blocked, message, problem, unresolved, run, lookup, dismiss } = useWorkOperation(async (receipt, intent) => {
-  if (intent.action === 'WORK_DRAFT_DELETED') { removed.value = true; item.value = null; editor.value = null; authority.value = null; return }
-  if (intent.action === 'WORK_CONTENT_UPDATED') editor.value = null
+  if (intent.action === 'WORK_DRAFT_DELETED') { removed.value = true; item.value = null; localDraft.hide(); authority.value = null; return }
+  if (intent.action === 'WORK_CONTENT_UPDATED' && submittedText && receipt.workVersion) {
+    await localDraft.markSynced(snapshot(submittedText, receipt.workVersion).fields, receipt.workVersion)
+    submittedText = null
+    imageUploads.clear()
+  }
   await load(receipt.workVersion, true)
   if (readError.value) throw new Error('Latest work unavailable')
   if (intent.action === 'WORK_CONTENT_UPDATED') inventoryGeneration.value++
@@ -49,6 +79,10 @@ async function load(expected: string | null = null, retain = false) {
       const access = await fetchWorkAuthority(props.id)
       if (stamp !== generation) return
       authority.value = access
+      if (localDraft.ready.value) {
+        if (access.mutable) localDraft.review(snapshot(current, current.version))
+        else localDraft.hide()
+      }
       if (current.everPublished && (access.owner || access.platformReview || current.state === 'ARCHIVED' && current.owner.type === 'PROJECT')) {
         const request = await fetchWorkDeletion(props.id)
         if (stamp !== generation) return
@@ -64,11 +98,16 @@ async function load(expected: string | null = null, retain = false) {
     }
     catch (error) { if (stamp === generation) governanceError.value = describeWorkError(error) }
   }
-  catch (error) { if (stamp === generation) { item.value = null; authority.value = null; readError.value = describeWorkError(error) } }
+  catch (error) {
+    if (stamp === generation) {
+      item.value = null; authority.value = null; readError.value = describeWorkError(error)
+      if (error instanceof ApiFailure && [401, 403, 404].includes(error.status ?? 0)) localDraft.hide()
+    }
+  }
   finally { if (stamp === generation) loading.value = false }
 }
 onMounted(() => { void load() })
-const unavailable = computed(() => blocked.value || loading.value || fileBusy.value || creditBusy.value)
+const unavailable = computed(() => blocked.value || loading.value || fileBusy.value || creditBusy.value || draftSaving.value)
 const inventory = computed(() => !!authority.value && (authority.value.owner || authority.value.platformReview || authority.value.edit || authority.value.publish || authority.value.archive || authority.value.attributionManage || authority.value.draftDelete))
 const pendingDeletion = computed(() => deletion.value?.state === 'CANCELLED' ? null : deletion.value)
 const lifeActions = computed(() => {
@@ -81,28 +120,81 @@ const lifeActions = computed(() => {
   if (state === 'ARCHIVED' && restore.value) actions.push('RESTORE')
   return actions
 })
-function startEdit() {
-  if (!item.value || !authority.value?.mutable || unavailable.value) return
-  if (editor.value && !window.confirm('丢弃未保存内容，从当前版本重新开始？')) return
-  editor.value = item.value
-  title.value = item.value.title; summary.value = item.value.summary ?? ''; body.value = item.value.body ?? ''; invalidDraft.value = ''
+async function startEdit() {
+  if (!item.value || !authority.value?.mutable || unavailable.value) return false
+  draftSaving.value = true; invalidDraft.value = ''
+  try {
+    const remote = await readEditableWork()
+    return remote ? await localDraft.open(remote) : false
+  } catch (error) { invalidDraft.value = describeWorkError(error); return false }
+  finally { draftSaving.value = false }
 }
-function insertImage(markdown: string) {
-  if (!editor.value) startEdit()
-  if (editor.value) body.value = `${body.value}${body.value ? '\n\n' : ''}${markdown}`
+async function insertImage(markdown: string) {
+  if (!localDraft.ready.value && !await startEdit()) return
+  if (!localDraft.conflict.value) body.value = `${body.value}${body.value ? '\n\n' : ''}${markdown}`
 }
 function change(current: Work, action: string, suffix: string, method: 'POST' | 'PUT' | 'DELETE', fields: Record<string, unknown> = {}, request?: WorkDeletion) {
   if (unavailable.value) return
   const version = action === 'WORK_DRAFT_DELETED' ? current.version : String(BigInt(current.version) + 1n)
   return run({ work: current.workId, action, target: request?.requestId ?? (action === 'WORK_DELETION_REQUESTED' ? undefined : current.workId), version }, operation => submitWorkOperation(`/api/v1/works/${current.workId}${suffix}`, method, operation, { version: current.version, ...fields }, request?.revision ?? current.version))
 }
-function save() {
-  if (!editor.value || !item.value || editor.value.version !== item.value.version || !authority.value?.mutable || unavailable.value) return
-  let content
-  try { content = workText(title.value, summary.value, body.value) }
-  catch (error) { invalidDraft.value = (error as Error).message; return }
-  invalidDraft.value = ''
-  return change(editor.value, 'WORK_CONTENT_UPDATED', '/content', 'PUT', content)
+async function save() {
+  if (!authority.value?.mutable || unavailable.value) return
+  draftSaving.value = true; invalidDraft.value = ''
+  try {
+    if (!await localDraft.prepareCommit()) return
+    const version = localDraft.base.value?.version
+    const remote = await localDraft.refreshRemote()
+    if (!version || !remote || remote.version !== version || localDraft.conflict.value) return
+    workText(title.value, summary.value, body.value)
+    const paths = new Map<string, string>()
+    for (const image of referencedDraftImages({ body: body.value }, localDraft.images.value)) {
+      if (!localDraft.authorized()) return
+      let fileId = image.fileId
+      if (fileId) {
+        // Works never automatically removes unused inventory. Do not recreate an explicitly removed file.
+        await fetchWorkFile(props.id, fileId)
+      } else {
+        const prior = imageUploads.get(image.id)
+        const operation = prior ?? { key: crypto.randomUUID(), expect: { action: 'WORK_FILE_UPLOADED', work: props.id, inventoryOnly: true } }
+        try {
+          const receipt = prior ? await readWorkOperation(prior) : await uploadWorkFile(props.id, new File([image.blob], image.name, { type: image.blob.type }), operation)
+          fileId = receipt.targetId
+          imageUploads.delete(image.id)
+        } catch (error) {
+          if (prior || uncertainWorkOperation(error)) {
+            imageUploads.set(image.id, operation)
+            invalidDraft.value = '图片上传结果未知。下次同步将先查询原上传回执，不会重复发送。'
+            return
+          }
+          throw error
+        }
+        if (!localDraft.authorized()) return
+        localDraft.images.value = localDraft.images.value.map(row => row.id === image.id ? { ...row, fileId } : row)
+        if (!await localDraft.flush() || localDraft.conflict.value) return
+      }
+      paths.set(image.id, workFileContent(props.id, fileId, true))
+    }
+    const content = workText(title.value, summary.value, cloudDraftImageMarkdown(body.value, paths))
+    if (!localDraft.authorized()) return
+    submittedText = content
+    await run({ work: props.id, action: 'WORK_CONTENT_UPDATED', target: props.id, version: String(BigInt(version) + 1n) }, async operation => {
+      try { return await submitWorkOperation(`/api/v1/works/${props.id}/content`, 'PUT', operation, { version, ...content }, version) }
+      catch (error) {
+        if (error instanceof ApiFailure && [401, 403, 404, 409, 412].includes(error.status ?? 0)) await localDraft.refreshRemote()
+        throw error
+      }
+    })
+  } catch (error) {
+    invalidDraft.value = error instanceof ApiFailure ? describeWorkError(error) : (error as Error).message
+  } finally {
+    draftSaving.value = false
+    if (!unresolved.value) localDraft.finishSubmission()
+  }
+}
+function dismissOperation() {
+  dismiss()
+  if (!unresolved.value) localDraft.finishSubmission()
 }
 function lifecycle(action: keyof typeof lifecycleLabels) {
   if (!item.value || unavailable.value || !lifeActions.value.includes(action) || !window.confirm(`确认${lifecycleLabels[action]}此作品？`)) return
@@ -156,7 +248,7 @@ function holdDeletion() {
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="problem" role="alert">{{ problem }}</p>
     <p v-if="readError || governanceError" role="alert">{{ readError || governanceError }}</p>
-    <div v-if="unresolved" class="actions"><button class="button secondary" :disabled="busy" @click="lookup">查询原操作</button><button class="button secondary" :disabled="busy" @click="dismiss">结束查证</button></div>
+    <div v-if="unresolved" class="actions"><button class="button secondary" :disabled="busy" @click="lookup">查询原操作</button><button class="button secondary" :disabled="busy" @click="dismissOperation">结束查证</button></div>
     <p v-if="removed">草稿已删除，文件清理由服务端处理。</p>
     <template v-if="item">
       <div class="inline-tags"><span class="status-tag">{{ labels[item.state] }}</span><span class="status-tag">{{ item.owner.type === 'PERSONAL' ? '个人作品' : '项目作品' }}</span></div>
@@ -164,18 +256,21 @@ function holdDeletion() {
       <p v-if="item.summary" class="work-plain">{{ item.summary }}</p>
       <p v-if="item.coverFileId"><a class="text-link" :href="workFileContent(item.workId, item.coverFileId)" download>下载封面文件</a></p>
       <h3>正文原文</h3>
-      <ContentMarkdown v-if="item.body !== null" :source="item.body" :work-id="item.workId" />
+      <ContentMarkdown
+        v-if="item.body !== null" :source="item.body" :work-id="item.workId"
+        :reading-progress="principal && item.state !== 'DRAFT' && item.visibility !== 'PRIVATE' && !localDraft.ready.value ? { principal, revision: item.version } : undefined"
+      />
       <p v-else>这部作品暂无正文。</p>
-      <div v-if="authority?.mutable && !editor" class="actions"><button class="button primary" :disabled="unavailable" @click="startEdit">编辑当前内容</button></div>
-      <form v-if="editor" class="work-form" @submit.prevent="save">
+      <div v-if="authority?.mutable && !localDraft.ready.value" class="actions"><button class="button primary" :disabled="unavailable" @click="startEdit">编辑当前内容</button></div>
+      <p v-if="draftSaving" role="status">{{ localDraft.ready.value ? '正在同步云端…' : '正在核对编辑权限并读取草稿…' }}</p>
+      <p v-if="invalidDraft || !localDraft.ready.value && localDraft.error.value" role="alert">{{ invalidDraft || localDraft.error.value }}</p>
+      <form v-if="localDraft.ready.value && authority?.mutable" class="work-form" @submit.prevent="save">
         <h3>编辑内容</h3>
-        <p v-if="editor.version !== item.version" role="alert">服务器版本已更改，当前草稿不会覆盖新版本。请先保留需要的文字，再从当前版本重新编辑。</p>
-        <p v-if="!authority?.mutable && !loading" role="alert">当前写入权限不可用。可复制未保存文字，但不能提交。</p>
-        <label>标题（必填） <input v-model="title" required :readonly="unavailable"/></label>
-        <label>简介 <textarea v-model="summary" rows="3" :readonly="unavailable" /></label>
-        <ContentEditor v-model="body" label="正文" :readonly="unavailable"  :work-id="item.workId" />
-        <p v-if="invalidDraft" role="alert">{{ invalidDraft }}</p>
-        <div class="actions"><button class="button primary" :disabled="unavailable || !authority?.mutable || editor.version !== item.version">保存内容</button><button type="button" class="button secondary" :disabled="unavailable || !authority?.mutable" @click="startEdit">从当前版本重新编辑</button><button type="button" class="button secondary" :disabled="unavailable" @click="editor = null">关闭编辑</button></div>
+        <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="fieldLabels" :disabled="unavailable" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
+        <label>标题（必填） <input v-model="title" required :readonly="unavailable || !!localDraft.conflict.value"/></label>
+        <label>简介 <textarea v-model="summary" rows="3" :readonly="unavailable || !!localDraft.conflict.value" /></label>
+        <ContentEditor v-model="body" label="正文" :readonly="unavailable || !!localDraft.conflict.value" :work-id="item.workId" :local-images="localDraft.images.value" @images="localDraft.images.value = $event" />
+        <div class="actions"><button class="button primary" :disabled="unavailable || !!localDraft.conflict.value">保存内容</button><button type="button" class="button secondary" :disabled="unavailable" @click="localDraft.close">关闭编辑</button></div>
       </form>
       <details v-if="authority" class="work-governance">
         <summary>状态、可见性与治理</summary>
@@ -201,8 +296,8 @@ function holdDeletion() {
       </details>
     </template>
   </WorkspaceCard>
-  <WorkAttachments v-if="item" :key="item.workId + ':' + inventoryGeneration" :work="item" :management="inventory" :editable="authority?.mutable === true" :blocked="blocked || loading || creditBusy" @image="insertImage" @working="fileBusy = $event" @changed="load($event, true)" />
-  <WorkCredits v-if="item" :work="item" :principal="principal" :manage="authority?.attributionManage === true" :blocked="blocked || loading || fileBusy" @working="creditBusy = $event" @changed="load($event, true)" />
+  <WorkAttachments v-if="item" :key="item.workId + ':' + inventoryGeneration" :work="item" :management="inventory" :editable="authority?.mutable === true" :blocked="blocked || loading || creditBusy || draftSaving" @image="insertImage" @working="fileBusy = $event" @changed="load($event, true)" />
+  <WorkCredits v-if="item" :work="item" :principal="principal" :manage="authority?.attributionManage === true" :blocked="blocked || loading || fileBusy || draftSaving" @working="creditBusy = $event" @changed="load($event, true)" />
   <WorkAudit v-if="item && inventory" :id="item.workId" />
 </template>
 

@@ -8,7 +8,7 @@ useHead({ title: '项目管理 · LAS LOG' })
     <EntryAccess v-slot="scope">
       <WorkspaceCard title="项目治理" icon="cube">
         <p>项目范围自治，服务器或SSO管理员身份不授予项目权限。每个治理动作先检查再明确提交，角色、共识、可见性、归档、暂停与永久删除各自独立；未来内容不伪装为已开放。</p>
-        <ProjectSelectionPanel management />
+        <ProjectSelectionPanel management :principal="scope.entry.principalId" />
       </WorkspaceCard>
       <WorkspaceCard v-if="scope.entry.administrator" title="平台新建项目限制与删除审阅" icon="shield">
         <ProjectPlatformSettingsPanel />

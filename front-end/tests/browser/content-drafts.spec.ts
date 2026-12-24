@@ -1,0 +1,427 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
+
+const workId = '018f0000-0000-7000-8000-000000000001'
+const otherWorkId = '018f0000-0000-7000-8000-000000000002'
+const accountA = '018f0000-0000-7000-8000-000000000031'
+const accountB = '018f0000-0000-7000-8000-000000000032'
+const fileId = '018f0000-0000-7000-8000-000000000041'
+const doneId = '018f0000-0000-7000-8000-000000000051'
+const now = '2026-12-20T12:00:00Z'
+const proof = 'draft-test-proof-0123456789abcdef'
+
+async function serve(context: BrowserContext) {
+  const state = { account: accountA, expired: false, editable: true, version: '9007199254740993', title: 'Server title', summary: 'Server summary', body: 'Server body', rejectSave: false, raceSave: false, image: '' }
+  const calls: { method: string, path: string, tag: string | undefined, body: string | null }[] = []
+  const reads: string[] = []
+  const work = (id: string) => ({ workId: id, owner: { type: 'PERSONAL', id: state.account }, state: 'DRAFT', everPublished: false, visibility: 'PRIVATE', visitorAdmission: false,
+    coverFileId: null, title: id === workId ? state.title : 'Other work', summary: state.summary, body: id === workId ? state.body : 'Other body', version: state.version, createdAt: now, updatedAt: now })
+  const authority = () => ({ readable: true, mutable: state.editable, edit: state.editable, publish: false, archive: false, visibilityManage: false, visitorAdmissionManage: false,
+    attributionManage: false, draftDelete: false, deletionRequest: false, deletionCancel: false, owner: false, platformReview: false })
+  await context.route('**/api/**', async (route) => {
+    const request = route.request()
+    const { pathname, search } = new URL(request.url())
+    const method = request.method()
+    const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : {} })
+    const fail = (status: number, code: string) => route.fulfill({ status, json: { error: { code } } })
+    if (pathname === '/api/auth/session') return state.expired ? fail(401, 'SESSION_EXPIRED') : route.fulfill({ json: { authenticated: true, user: { sub: state.account, username: 'Draft editor' } } })
+    if (pathname === '/api/auth/csrf') return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: proof } })
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      state.expired = true
+      return route.fulfill({ status: 303, headers: { Location: '/signed-out' } })
+    }
+    if (pathname === '/api/v1/entry-state') return data({ relationship: 'MEMBER', principalId: state.account, revision: '1', administrator: false, initialization: { state: 'READY', missing: [] } })
+    if (pathname === '/api/v1/works') return data({ items: [work(workId), work(otherWorkId)], nextCursor: null })
+    const match = /^\/api\/v1\/works\/([^/]+)(.*)$/.exec(pathname)
+    if (!match) return fail(404, 'NOT_FOUND')
+    const id = match[1]!, suffix = match[2]
+    const tag = `"v${state.version}"`
+    if (method !== 'GET') calls.push({ method, path: pathname, tag: request.headers()['if-match'], body: request.postData() })
+    if (!suffix) return data(work(id), tag)
+    if (suffix === '/authority') return data(authority())
+    if (suffix === '/files' && method === 'POST') return data({ action: 'WORK_FILE_UPLOADED', outcome: 'SUCCEEDED', operationId: doneId, targetId: fileId,
+      workId: id, acceptedAt: now, workVersion: null, filesVersion: '2', repeated: false })
+    if (suffix === `/files/${fileId}`) return data({ fileId, name: 'draft.png', size: '64', sha256: 'a'.repeat(64), uses: [], usageState: 'UNUSED', createdAt: now }, '"v2"')
+    if (suffix === `/files/${fileId}/content` && method === 'GET' && state.image) {
+      reads.push(pathname + search)
+      return route.fulfill({ contentType: 'image/png', body: Buffer.from(state.image, 'base64') })
+    }
+    if (suffix === '/files' || suffix === '/attributions') return data({ items: [], nextCursor: null })
+    if (suffix === '/content' && method === 'PUT') {
+      if (state.raceSave) { state.raceSave = false; state.body = 'Racing server body'; state.version = String(BigInt(state.version) + 1n); return fail(412, 'VERSION_CONFLICT') }
+      if (request.headers()['if-match'] !== tag || request.postDataJSON().version !== state.version) return fail(412, 'VERSION_CONFLICT')
+      if (state.rejectSave) { state.rejectSave = false; return fail(422, 'IMAGE_NOT_DISPLAYABLE') }
+      const { title, summary, body } = request.postDataJSON()
+      state.title = title; state.summary = summary; state.body = body; state.version = String(BigInt(state.version) + 1n)
+      return data({ action: 'WORK_CONTENT_UPDATED', outcome: 'SUCCEEDED', operationId: doneId, targetId: id,
+        workId: id, acceptedAt: now, workVersion: state.version, filesVersion: '2', repeated: false })
+    }
+    return fail(404, 'NOT_FOUND')
+  })
+  return { state, calls, reads }
+}
+function body(page: Page) { return page.getByRole('textbox', { name: '正文', exact: true }) }
+async function openWork(page: Page, id = workId) {
+  await page.goto(`/works?work=${id}`)
+  await page.getByRole('button', { name: '编辑当前内容' }).click()
+  await expect(body(page)).toBeEditable()
+}
+async function typeDraft(page: Page, text: string) {
+  await body(page).fill(text)
+  await expect(page.getByText('未同步云端', { exact: true })).toBeVisible()
+  await expect(page.getByText('正在保存到此设备…', { exact: true })).toHaveCount(0)
+}
+
+test('local work drafts restore only in authorized editing and mark the server list', async ({ page, context }) => {
+  const { state, calls } = await serve(context)
+  await openWork(page)
+  await typeDraft(page, 'Local rewrite')
+  expect(calls).toEqual([])
+  await page.goto('/works')
+  await expect(page.getByRole('listitem').filter({ hasText: 'Server title' }).getByText('未同步云端')).toBeVisible()
+  await expect(page.getByText('Local rewrite')).toHaveCount(0)
+  state.editable = false
+  await page.goto(`/works?work=${workId}`)
+  await expect(page.getByText('Server body', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '编辑当前内容' })).toHaveCount(0)
+  await expect(body(page)).toHaveCount(0)
+  state.editable = true
+  await openWork(page, otherWorkId)
+  await expect(body(page)).toHaveValue('Other body')
+  state.account = accountB
+  await openWork(page)
+  await expect(body(page)).toHaveValue('Server body')
+  state.account = accountA
+  await openWork(page)
+  await expect(body(page)).toHaveValue('Local rewrite')
+})
+
+test('two real tabs share one draft and require resolution before a colliding write', async ({ page, context }) => {
+  const { calls } = await serve(context)
+  const other = await context.newPage()
+  await openWork(page)
+  await openWork(other)
+  await typeDraft(page, 'Shared starting text')
+  await expect(body(other)).toHaveValue('Shared starting text')
+  await Promise.all([body(page).fill('First tab'), body(other).fill('Second tab')])
+  const collision = [page, other]
+  await expect.poll(async () => (await Promise.all(collision.map(tab => tab.getByText('存在版本冲突', { exact: true }).isVisible()))).filter(Boolean).length).toBe(1)
+  const loser = await page.getByText('存在版本冲突', { exact: true }).isVisible() ? page : other
+  const winner = loser === page ? other : page
+  await expect(loser.getByRole('button', { name: '保存内容' })).toBeDisabled()
+  await loser.getByRole('textbox', { name: '合并结果 · 正文' }).fill('Both tabs manually reconciled')
+  await loser.getByRole('button', { name: '应用合并结果' }).click()
+  await expect(body(winner)).toHaveValue('Both tabs manually reconciled')
+  expect(calls).toEqual([])
+  await loser.getByRole('button', { name: '保存内容' }).click()
+  await expect(loser.getByText('已同步云端', { exact: true })).toBeVisible()
+  await expect(winner.getByText('已同步云端', { exact: true })).toBeVisible()
+  await expect(body(winner)).toHaveValue('Both tabs manually reconciled')
+  expect(calls.map(call => call.method)).toEqual(['PUT'])
+})
+
+test('cloud conflict compares field changes and preserves strong versions beyond JS integer precision', async ({ page, context }, testInfo) => {
+  const { state, calls } = await serve(context)
+  await page.setViewportSize({ width: 375, height: 760 })
+  await openWork(page)
+  await typeDraft(page, 'Edited on this device')
+  state.version = '9007199254740994'; state.title = 'New server title'
+  await page.getByRole('button', { name: '保存内容' }).click()
+  await expect(page.getByText('不重叠的修改已合并到建议结果。', { exact: false })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  await page.screenshot({ path: testInfo.outputPath('mobile-conflict.png'), fullPage: true })
+  await page.getByRole('button', { name: '应用合并结果' }).click()
+  await expect(page.getByRole('textbox', { name: '标题（必填）' })).toHaveValue('New server title')
+  expect(calls).toEqual([])
+  state.raceSave = true
+  await page.getByRole('button', { name: '保存内容' }).click()
+  await expect(page.getByRole('button', { name: '应用合并结果' })).toBeDisabled()
+  await page.getByRole('textbox', { name: '合并结果 · 正文' }).fill('Reviewed final body')
+  await page.getByRole('button', { name: '应用合并结果' }).click()
+  await page.getByRole('button', { name: '保存内容' }).click()
+  await expect(page.getByText('已同步云端', { exact: true })).toBeVisible()
+  expect(calls.map(call => call.tag)).toEqual(['"v9007199254740994"', '"v9007199254740995"'])
+  expect(state.body).toBe('Reviewed final body')
+  await page.goto('/works')
+  await expect(page.getByText('未同步云端', { exact: true })).toHaveCount(0)
+})
+
+test('expiry hides a draft, confirmed logout clears only this account and fences another tab', async ({ page, context }) => {
+  const { state } = await serve(context)
+  await openWork(page)
+  await typeDraft(page, 'A retained on expiry')
+  state.expired = true
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')))
+  await expect(body(page)).toHaveCount(0)
+  state.expired = false; state.account = accountB
+  await openWork(page)
+  await typeDraft(page, 'B remains after A logs out')
+  state.account = accountA
+  await openWork(page)
+  await expect(body(page)).toHaveValue('A retained on expiry')
+  const logout = await context.newPage()
+  await logout.goto('/me/security')
+  const control = logout.getByRole('button', { name: '退出此浏览器' })
+  logout.once('dialog', dialog => dialog.dismiss())
+  await control.click()
+  await expect(control).toBeEnabled()
+  await expect(body(page)).toHaveValue('A retained on expiry')
+  logout.once('dialog', dialog => dialog.accept())
+  await control.click()
+  await expect(logout).toHaveURL(/\/signed-out$/)
+  await expect(body(page)).toHaveCount(0)
+  state.expired = false
+  await openWork(page)
+  await expect(body(page)).toHaveValue('Server body')
+  state.account = accountB
+  await openWork(page)
+  await expect(body(page)).toHaveValue('B remains after A logs out')
+})
+
+test('device write failure does not claim persistence; offline editing can still persist', async ({ browser, context, page }) => {
+  await serve(context)
+  await openWork(page)
+  await context.setOffline(true)
+  await typeDraft(page, 'Saved while offline')
+  await context.setOffline(false)
+  await openWork(page)
+  await expect(body(page)).toHaveValue('Saved while offline')
+  const faulty = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  await serve(faulty)
+  await faulty.addInitScript(() => {
+    IDBObjectStore.prototype.put = function () { this.transaction.abort(); throw new DOMException('Storage quota exceeded', 'QuotaExceededError') }
+  })
+  const tab = await faulty.newPage()
+  await openWork(tab)
+  await body(tab).fill('Unpersisted working text')
+  await expect(tab.getByText('本地保存失败', { exact: false })).toBeVisible()
+  await expect(tab.getByText('已同步云端', { exact: true })).toHaveCount(0)
+  await expect(body(tab)).toHaveValue('Unpersisted working text')
+  await faulty.close()
+})
+
+test('restored staged images preview in place, revoke on permission loss and replace blobs after a retried save', async ({ page, context }, testInfo) => {
+  const { state, calls, reads } = await serve(context)
+  await openWork(page)
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 128; canvas.height = 96
+    const graphics = canvas.getContext('2d')!
+    graphics.fillStyle = '#15407f'; graphics.fillRect(0, 0, 128, 96)
+    return canvas.toDataURL().split(',')[1]!
+  })
+  const picked = { name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }
+  const picker = page.getByLabel('正文本地图片')
+  await expect(picker).toBeHidden()
+  await picker.setInputFiles(picked)
+  await expect(page.getByRole('group', { name: '检查图片大小，确认插入' })).toBeVisible()
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(body(page)).toHaveValue('Server body')
+  await picker.setInputFiles(picked)
+  await page.getByRole('checkbox', { name: /勾选使用原图/ }).check()
+  await page.getByRole('button', { name: '确认插入图片' }).click()
+  await expect(body(page)).toHaveValue(/laslog-draft-image:/)
+  await body(page).evaluate((node: HTMLTextAreaElement) => {
+    const image = /!\[draft\.png\]\(laslog-draft-image:[^)]+\)/.exec(node.value)!
+    node.setSelectionRange(image.index, image.index + image[0].length)
+  })
+  await page.getByRole('button', { name: '图片排版' }).click()
+  await page.getByLabel('正文宽度').selectOption('50')
+  await page.getByLabel('图注（选填）').fill('Locally framed image')
+  await page.getByRole('button', { name: '应用图片排版' }).click()
+  await expect(page.getByText('未同步云端', { exact: true })).toBeVisible()
+  await expect(page.getByText('正在保存到此设备…', { exact: true })).toHaveCount(0)
+  expect(calls).toEqual([])
+  await openWork(page)
+  await page.getByRole('button', { name: '预览', exact: true }).click()
+  const figure = page.getByRole('figure', { name: 'Locally framed image' })
+  const image = figure.getByRole('img', { name: 'draft.png' })
+  await expect(image).toHaveAttribute('src', /^blob:/)
+  await expect(page.getByRole('img', { name: 'draft.png' })).toHaveCount(1)
+  await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBe(128)
+  expect(reads).toEqual([])
+  await page.screenshot({ path: testInfo.outputPath('restored-inline-draft.png'), fullPage: true })
+  const revokedSource = (await image.getAttribute('src'))!
+  state.editable = false
+  await page.getByRole('button', { name: '重新读取', exact: true }).click()
+  await expect(page.getByText('Server body', { exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'draft.png' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '编辑当前内容' })).toHaveCount(0)
+  expect(await page.evaluate(url => fetch(url).then(response => response.ok, () => false), revokedSource)).toBe(false)
+  state.editable = true
+  await openWork(page)
+  await page.getByRole('button', { name: '预览', exact: true }).click()
+  await expect(image).toHaveAttribute('src', /^blob:/)
+  const stagedSource = (await image.getAttribute('src'))!
+  expect(stagedSource).not.toBe(revokedSource)
+  state.image = png
+  state.rejectSave = true
+  await page.getByRole('button', { name: '保存内容' }).click()
+  await expect(page.getByText('此文件不符合可显示图片要求', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: '保存内容' }).click()
+  await expect(page.getByText('已同步云端', { exact: true })).toBeVisible()
+  expect(calls.map(call => call.method)).toEqual(['POST', 'PUT', 'PUT'])
+  expect(state.body).toContain(`/api/v1/works/${workId}/files/${fileId}/content?disposition=inline`)
+  expect(state.body).not.toContain('laslog-draft-image:')
+  await expect(page.getByText('本地图片 · 未同步云端')).toHaveCount(0)
+  await expect(image).toHaveCount(1)
+  await expect.poll(() => image.getAttribute('src')).not.toBe(stagedSource)
+  expect(reads).toEqual([`/api/v1/works/${workId}/files/${fileId}/content?disposition=inline&variant=preview`])
+  expect(await page.evaluate(url => fetch(url).then(response => response.ok, () => false), stagedSource)).toBe(false)
+})
+
+test('local retention ends at 30 days without touching server content', async ({ page, context }) => {
+  const { calls } = await serve(context)
+  await page.clock.setFixedTime(new Date('2026-11-20T12:00:00Z'))
+  await openWork(page)
+  await typeDraft(page, 'Time-limited local change')
+  await page.clock.setFixedTime(new Date('2026-12-20T11:59:59Z'))
+  await openWork(page)
+  await expect(body(page)).toHaveValue('Time-limited local change')
+  await page.clock.setFixedTime(new Date('2026-12-20T12:00:00Z'))
+  await openWork(page)
+  await expect(body(page)).toHaveValue('Server body')
+  expect(calls).toEqual([])
+})
+
+test('announcement browser restores a correction draft while published readers keep the last revision', async ({ page, context }) => {
+  await serve(context)
+  let editable = true, version = '1', tag = `"${'a'.repeat(64)}"`, draftBody: string | null = null
+  const path = `/api/v1/announcements/${workId}`
+  const sent: string[] = []
+  const announcement = () => ({ announcementId: workId, scopeKind: 'PLATFORM', scopeId: null, state: 'PUBLISHED', priority: 'NORMAL', requiresAck: false,
+    visitorAdmission: false, expiresAt: null, pinPosition: null, version, revisionId: otherWorkId, title: 'Platform notice', body: 'Published notice',
+    updatedAt: now, withdrawnAt: null, withdrawalExplanation: null })
+  await context.route(/\/api\/v1\/announcements(?:[/?]|$)/, (route) => {
+    const request = route.request(), name = new URL(request.url()).pathname
+    const fulfill = (data: unknown, etag?: string) => route.fulfill({ json: { data }, headers: etag ? { ETag: etag } : {} })
+    if (name === '/api/v1/announcements') return fulfill({ items: [announcement()], nextCursor: null })
+    if (name === path) return fulfill(announcement(), tag)
+    if (name === `${path}/authority`) return fulfill({ canManage: editable })
+    if (name === `${path}/draft`) return fulfill(draftBody === null ? null : { announcementId: workId, baseRevision: otherWorkId, title: 'Platform notice', body: draftBody, updatedAt: now })
+    if (name === `${path}/files`) return fulfill([])
+    if (name === `${path}/commands` && request.method() === 'POST') {
+      const { action, body: text } = request.postDataJSON()
+      expect(action).toBe('SAVE_DRAFT')
+      sent.push(request.headers()['if-match']!)
+      draftBody = text; version = '2'; tag = `"${'b'.repeat(64)}"`
+      return fulfill({ announcementId: workId, version, targetId: null, action: 'ANNOUNCEMENT_SAVE_DRAFT', outcome: 'SUCCEEDED', operationId: doneId, acceptedAt: now, repeated: false })
+    }
+    return route.fallback()
+  })
+  await page.goto(`/announcements?id=${workId}`)
+  const editor = page.getByRole('textbox', { name: '草稿正文' })
+  await editor.fill('Local correction')
+  await expect(page.getByText('正在保存到此设备…')).toHaveCount(0)
+  await page.reload()
+  await expect(editor).toHaveValue('Local correction')
+  await expect(page.getByText('Published notice', { exact: true })).toBeVisible()
+  expect(sent).toEqual([])
+  editable = false
+  await page.reload()
+  await expect(page.getByText('Published notice', { exact: true })).toBeVisible()
+  await expect(editor).toHaveCount(0)
+  editable = true
+  await page.reload()
+  await expect(editor).toHaveValue('Local correction')
+  await page.getByRole('combobox', { name: '操作', exact: true }).selectOption('SAVE_DRAFT')
+  await page.getByRole('checkbox', { name: '我确认保存正文草稿' }).check()
+  await page.getByRole('button', { name: '提交保存正文草稿' }).click()
+  await expect(page.getByText('已同步云端', { exact: true })).toBeVisible()
+  await expect(page.getByText('Published notice', { exact: true })).toBeVisible()
+  expect(draftBody).toBe('Local correction')
+  expect(sent).toEqual([`"${'a'.repeat(64)}"`])
+})
+
+test('unopened poll restores edited explanation and options without opening the poll', async ({ page, context }) => {
+  await serve(context)
+  const base = `/api/v1/polls/${workId}`
+  let version = 1, description = 'Server explanation', options = ['One', 'Two']
+  const writes: string[] = []
+  const current = () => ({ effectiveState: 'DRAFT', options: options.map((label, position) => ({ label, position, optionId: position === 0 ? otherWorkId : fileId })),
+    poll: { pollId: workId, scopeKind: 'PLATFORM', projectId: null, serverId: null, title: 'Draft poll', description, state: 'DRAFT', archived: false,
+      version, privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1, abstention: false, resultVisibility: 'AFTER_CLOSE', outcomeType: 'SURVEY',
+      quorum: null, ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false,
+      cancellationReason: null, cancelledAt: null, cancelledBy: null } })
+  await context.route(/\/api\/v1\/polls(?:[/?]|$)/, (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname
+    const fulfill = (data: unknown, tag?: string) => route.fulfill({ json: { data }, headers: tag ? { ETag: tag } : {} })
+    if (path === '/api/v1/polls') return fulfill({ items: [current()], nextCursor: null })
+    if (path === base) return fulfill(current(), `"${String(version).repeat(64)}"`)
+    if (path === `${base}/authority`) return fulfill({ canManage: true, canIntervene: false })
+    if (path === `${base}/files`) return fulfill([])
+    if (path === `${base}/draft` && request.method() === 'PUT') {
+      const payload = request.postDataJSON()
+      writes.push(request.headers()['if-match']!)
+      expect(payload.version).toBe('1')
+      description = payload.description; options = payload.options; version++
+      return fulfill({ operationId: doneId, pollId: workId, action: 'POLL_DRAFT_SAVED', outcome: 'SUCCEEDED', version: String(version), acceptedAt: now })
+    }
+    return route.fallback()
+  })
+  await page.goto(`/polls?poll=${workId}`)
+  const edit = page.getByRole('button', { name: '编辑草稿', exact: true })
+  const editor = page.getByRole('textbox', { name: '说明', exact: true })
+  await edit.click()
+  await editor.fill('Local explanation')
+  await page.getByRole('textbox', { name: '选项（每行一项）' }).fill('One\nLocal option')
+  await expect(page.getByText('正在保存到此设备…')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Server explanation', { exact: true })).toBeVisible()
+  await edit.click()
+  await expect(editor).toHaveValue('Local explanation')
+  await expect(page.getByRole('textbox', { name: '选项（每行一项）' })).toHaveValue('One\nLocal option')
+  expect(writes).toEqual([])
+  await page.getByRole('checkbox', { name: '确认保存此作用域的草稿，不会自动开放。' }).check()
+  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await expect(page.getByText('服务已确认 POLL_DRAFT_SAVED', { exact: false })).toBeVisible()
+  await expect(page.getByText('Local explanation', { exact: true })).toBeVisible()
+  expect(writes).toEqual([`"${'1'.repeat(64)}"`])
+})
+
+test('project profile reopens authorized plain text and keeps the versioned manual commit', async ({ page, context }) => {
+  await serve(context)
+  let summary = 'Current project summary', version = '9'
+  const writes: string[] = []
+  const profile = () => ({ projectId: workId, name: 'Governed project', summary, lifecycle: 'ACTIVE', visibility: 'MEMBER_VISIBLE', createdAt: now })
+  await context.route(/\/api\/v1\/projects(?:[/?]|$)/, (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname
+    const base = `/api/v1/projects/${workId}`
+    const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : {} })
+    if (path === '/api/v1/projects') return data({ items: [profile()], nextCursor: null })
+    if (path === base) return data({ ...profile(), revision: version }, `"v${version}"`)
+    if (path === `${base}/governance`) return data({ ...profile(), managementVersion: version, ownerSetVersion: '7',
+      archiveReason: null, visitorAdmission: false, suspension: { imposed: false, until: null } }, `"v${version}"`)
+    if (path === `${base}/authority`) return data({ projectId: workId, managementVersion: version, ownerSetVersion: '7', relationship: 'OWNER',
+      readable: true, mutable: true, memberManage: false, profileUpdate: true, owner: true, platformReview: false })
+    if (path === `${base}/profile` && request.method() === 'PUT') {
+      const payload = request.postDataJSON()
+      expect(payload.ownerSetVersion).toBe('7'); expect(payload.managementVersion).toBe('9')
+      writes.push(request.headers()['if-match']!)
+      summary = payload.summary; version = '10'
+      return data({ operationId: doneId, projectId: workId, targetId: workId, action: 'PROJECT_PROFILE_CHANGED', outcome: 'SUCCEEDED',
+        acceptedAt: now, repeated: false, notificationStatus: 'INTENT_RECORDED' })
+    }
+    return route.fallback()
+  })
+  const inspect = async () => {
+    await page.getByRole('button', { name: '读取项目第一页' }).click()
+    await page.getByRole('button', { name: `选择项目 ${workId}` }).click()
+    await page.getByRole('button', { name: '检查所选项目治理与当前权限' }).click()
+    await page.getByRole('button', { name: '检查当前项目资料版本' }).click()
+  }
+  await page.goto('/manage/projects')
+  await inspect()
+  const editor = page.getByRole('textbox', { name: /项目简介（可选纯文本/ })
+  await editor.fill('Local <b>plain text</b>')
+  await expect(page.getByText('正在保存到此设备…')).toHaveCount(0)
+  await page.reload()
+  await inspect()
+  await expect(editor).toHaveValue('Local <b>plain text</b>')
+  expect(writes).toEqual([])
+  await page.getByRole('checkbox', { name: /确认保存已检查项目资料/ }).check()
+  await page.getByRole('button', { name: '明确保存项目资料' }).click()
+  await expect(page.getByText('原资料保存回执 PROJECT_PROFILE_CHANGED', { exact: false })).toBeVisible()
+  expect(summary).toBe('Local <b>plain text</b>')
+  expect(writes).toEqual(['"v9"'])
+})

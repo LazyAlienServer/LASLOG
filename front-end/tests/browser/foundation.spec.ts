@@ -81,6 +81,7 @@ test('logout obtains a fresh masked proof and submits one top-level POST', async
     proofs++
     return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
   })
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/auth/logout') && request.method() === 'POST')
   await page.getByRole('button', { name: '退出此浏览器' }).click()
@@ -115,6 +116,7 @@ test('global logout requires explicit confirmation and retains redirect form sem
     proofs++
     return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
   })
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   await page.getByRole('button', { name: '退出 SSO 会话' }).click()
   await expect(page.getByText('将跳转至 SSO 结束当前 SSO 会话', { exact: false })).toBeVisible()

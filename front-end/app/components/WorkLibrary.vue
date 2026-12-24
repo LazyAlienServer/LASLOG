@@ -3,6 +3,7 @@ import { fetchWorks, describeWorkError } from '~/utils/works'
 import type { Work, WorkRelationship } from '~/utils/works'
 
 const props = defineProps<{ member: boolean, principal: string | null, linked: string | null, invalidLink: boolean }>()
+const localMarks = useContentDraftMarks(() => props.principal, 'work')
 const relationship = ref<WorkRelationship>('READABLE')
 const archived = ref(false)
 const rows = shallowRef<Omit<Work, 'body'>[] | null>(null)
@@ -53,7 +54,7 @@ watch(() => [props.linked, props.invalidLink], () => {
         <ul v-else-if="rows" class="work-list">
           <li v-for="item in rows" :key="item.workId">
             <NuxtLink class="text-link" :to="{ path: '/works', query: { work: item.workId } }">{{ item.title }}</NuxtLink>
-            <div class="inline-tags"><span class="status-tag">{{ labels[item.state] }}</span><span class="status-tag">{{ item.owner.type === 'PERSONAL' ? '个人' : '项目' }}</span></div>
+            <div class="inline-tags"><span class="status-tag">{{ labels[item.state] }}</span><span class="status-tag">{{ item.owner.type === 'PERSONAL' ? '个人' : '项目' }}</span><span v-if="localMarks.has(item.workId)" class="status-tag">未同步云端</span></div>
             <p v-if="item.summary" class="work-plain">{{ item.summary }}</p>
           </li>
         </ul>

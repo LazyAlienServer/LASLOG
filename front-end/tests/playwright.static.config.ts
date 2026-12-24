@@ -9,7 +9,7 @@ export default defineConfig({
   outputDir: '../test-results/static',
   testMatch: [
     'activity.spec.ts', 'minecraft-confirmation.spec.ts', 'session-management.spec.ts', 'project-creation.spec.ts',
-    'entry.spec.ts', 'people.spec.ts', 'profile.spec.ts', 'servers.spec.ts',
+    'entry.spec.ts', 'people.spec.ts', 'profile.spec.ts', 'servers.spec.ts', 'content-drafts.spec.ts',
   ],
   use: {
     baseURL,

@@ -1,82 +1,430 @@
-<script lang="ts">
-import { defineComponent, h } from 'vue'
+<script setup lang="ts">
+import { h } from 'vue'
 import type { VNodeChild } from 'vue'
-import MarkdownIt from 'markdown-it'
-type Token = ReturnType<typeof parser.parse>[number]
+import WorkMarkdownFigure from './WorkMarkdownFigure.vue'
+import WorkMarkdownImage from './WorkMarkdownImage.vue'
+import { markdownImage, markdownLink, parseContentMarkdown, readMarkdownAnchor } from '~/utils/content-markdown'
+import type { MarkdownImage, MarkdownPart, MarkdownToken } from '~/utils/content-markdown'
+import type { WorkMediaScope } from '~/utils/work-markdown-media'
+import { readWorkPosition, readingChapterKey, workReadingKey, writeWorkPosition } from '~/utils/work-reading-position'
+import type { WorkReadingPosition } from '~/utils/work-reading-position'
 
-const parser = new MarkdownIt({ html: false, linkify: false, breaks: true })
-const allowed = new Set(['em', 'strong', 's', 'code', 'p', 'blockquote', 'ol', 'ul', 'li', 'table', 'thead', 'tbody', 'th', 'tr', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
-const imagePath = /^\/api\/v1\/works\/([a-f0-9-]{36})\/files\/[a-f0-9-]{36}\/content\?disposition=inline$/i
-const localPage = /^\/(?:projects|servers|profiles|works|announcements|polls|people)(?:\/[a-zA-Z0-9_-]+)*(?:\?(?:id|poll|work)=[a-f0-9-]{36})?$/
+const props = defineProps<{ source: string, workId?: string, preview?: boolean, draftImages?: ReadonlyMap<string, string>, readingProgress?: { principal: string, revision: string } }>()
+const session = useSession()
+const route = useRoute()
+const router = useRouter()
+const pendingHeadingFocus = useState<string | null>('markdown-heading-focus', () => null)
+const documentId = useId()
+const article = useTemplateRef('article')
+const parsed = computed(() => parseContentMarkdown(props.source, props.workId, props.preview))
+const scope = computed<WorkMediaScope | null>(() => session.state.value.status === 'authenticated' && props.workId
+  ? { principal: session.state.value.user.sub, workId: props.workId } : null)
+const viewer = shallowRef<{ url: string | null, localSrc?: string, alt: string, caption: string, trigger: HTMLElement }>()
+const active = ref<string>()
+const notice = ref('')
+const wide = ref(false)
+const toc = useTemplateRef('toc')
+let headings: HTMLElement[] = []
+let headingById = new Map<string, HTMLElement>()
+let frame = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+let positionGeneration = 0
+let stopReading = () => {}
+const readingKey = computed(() => !props.preview && scope.value && props.workId && props.readingProgress
+  ? workReadingKey(props.readingProgress.principal, props.workId) : null)
+const tracking = ref(false)
+const previous = shallowRef<WorkReadingPosition | null>(null)
+const restoration = computed(() => !!previous.value && !route.hash)
+const headingId = (id: string) => props.preview ? `${documentId}-${id}` : id
 
-function safeLink(href: string) {
-  if (localPage.test(href)) return href
-  if (!/^https:\/\//i.test(href)) return null
-  try {
-    const url = new URL(href)
-    return url.username || url.password ? null : url.href
-  } catch { return null }
+function openViewer(image: MarkdownImage, caption: string, trigger: HTMLElement) {
+  const localSrc = props.preview && image.draftId ? props.draftImages?.get(image.draftId) : undefined
+  if (localSrc || (scope.value && image.url)) viewer.value = { url: image.url, localSrc, alt: image.alt, caption, trigger }
 }
 
-// Render Markdown tokens as Vue nodes. No raw HTML, plugin-supplied attributes or third-party images.
-function renderTokens(tokens: Token[], workId?: string) {
+async function closeViewer() {
+  const trigger = viewer.value?.trigger
+  viewer.value = undefined
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+  else article.value?.focus({ preventScroll: true })
+}
+
+watch([scope, () => props.source, () => props.draftImages], () => {
+  if (viewer.value) void closeViewer()
+}, { flush: 'sync' })
+
+function focusHeading(id: string, focus = false) {
+  const target = headingById.get(id)
+  if (!target) return false
+  target.scrollIntoView({ block: 'start' })
+  if (focus) target.focus({ preventScroll: true })
+  active.value = id
+  return true
+}
+
+async function followHeading(event: MouseEvent, id: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !headingById.has(id)) return
+  event.preventDefault()
+  if (props.preview) { focusHeading(id, true); return }
+  if (toc.value && !wide.value) toc.value.open = false
+  if (readMarkdownAnchor(route.hash) === id) { focusHeading(id, true); return }
+  const location = { path: route.path, query: route.query, hash: `#${id}` }
+  // The protected page may remount while the router rechecks the session.
+  pendingHeadingFocus.value = router.resolve(location).fullPath
+  const failure = await router.push(location)
+  if (failure || (article.value?.isConnected && focusHeading(id, true))) pendingHeadingFocus.value = null
+}
+
+async function copyHeading(id: string) {
+  const url = new URL(route.path, window.location.origin)
+  for (const name of ['work', 'id', 'poll']) {
+    const value = route.query[name]
+    if (typeof value === 'string' && /^[a-f\d-]{36}$/.test(value)) url.searchParams.set(name, value)
+  }
+  url.hash = id
+  try {
+    await navigator.clipboard.writeText(url.href)
+    notice.value = '已复制章节链接。'
+  } catch { notice.value = '无法复制。可定位章节后从地址栏复制链接。' }
+}
+
+function activeIndex() {
+  let start = 0, end = headings.length
+  while (start < end) {
+    const mid = (start + end) >>> 1
+    if (headings[mid]!.getBoundingClientRect().top <= 120) start = mid + 1
+    else end = mid
+  }
+  return start - 1
+}
+
+function requestActive() {
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    active.value = headings[activeIndex()]?.dataset.markdownHeading
+  })
+}
+
+function cancelPositionSave() {
+  positionGeneration++
+  clearTimeout(timer)
+  timer = undefined
+}
+
+async function savePosition() {
+  const key = readingKey.value, revision = props.readingProgress?.revision, root = article.value
+  if (!key || !tracking.value || !revision || !root) return
+  const stamp = ++positionGeneration
+  const index = activeIndex()
+  const origin = headings[index] || root
+  const offset = Math.max(0, Math.round(120 - origin.getBoundingClientRect().top))
+  const anchor = headings[index]?.dataset.markdownHeading
+  const chapter = anchor ? await readingChapterKey(key, anchor) : null
+  if (stamp === positionGeneration && readWorkPosition(key).enabled) writeWorkPosition(key, { revision, chapter, offset }, true)
+}
+
+function onScroll() {
+  requestActive()
+  const bounds = article.value?.getBoundingClientRect()
+  if (!tracking.value || !bounds || bounds.top >= 120 || bounds.bottom <= 120) return
+  clearTimeout(timer)
+  timer = setTimeout(() => { void savePosition() }, 250)
+}
+
+function refreshPosition() {
+  cancelPositionSave()
+  const key = readingKey.value
+  const saved = key ? readWorkPosition(key) : { enabled: false, position: null }
+  tracking.value = saved.enabled
+  previous.value = saved.position
+}
+
+function togglePosition(event: Event) {
+  const key = readingKey.value
+  if (!key) return
+  const control = event.target as HTMLInputElement
+  cancelPositionSave()
+  if (!writeWorkPosition(key, null, control.checked)) {
+    control.checked = tracking.value
+    notice.value = '此浏览器无法保存阅读位置。'
+    return
+  }
+  tracking.value = control.checked
+  previous.value = null
+}
+
+async function restorePosition() {
+  const saved = previous.value, key = readingKey.value
+  if (!saved || !key || route.hash) return
+  const stamp = positionGeneration
+  const candidates = saved.chapter ? await Promise.all(headings.map(async (el) =>
+    await readingChapterKey(key, el.dataset.markdownHeading!) === saved.chapter ? el : null)) : []
+  if (stamp !== positionGeneration || route.hash) return
+  previous.value = null
+  const target = candidates.find(Boolean)
+  const sameRevision = saved.revision === props.readingProgress?.revision
+  if (target) {
+    target.scrollIntoView({ block: 'start' })
+    if (sameRevision) window.scrollBy(0, saved.offset)
+    target.focus({ preventScroll: true })
+  } else if (!saved.chapter && sameRevision && article.value) {
+    article.value.scrollIntoView({ block: 'start' })
+    window.scrollBy(0, saved.offset)
+    article.value.focus({ preventScroll: true })
+  } else goToStart()
+}
+
+function goToStart() {
+  article.value?.scrollIntoView({ block: 'start' })
+  article.value?.focus({ preventScroll: true })
+}
+
+function resolveHash() {
+  if (props.preview) return
+  const id = readMarkdownAnchor(route.hash)
+  const focus = pendingHeadingFocus.value === route.fullPath
+  if (id && focusHeading(id, focus) && focus) pendingHeadingFocus.value = null
+}
+
+const bindHeadings = () => {
+  headings = Array.from(article.value?.querySelectorAll<HTMLElement>('[data-markdown-heading]') ?? [])
+  headingById = new Map(headings.map(el => [el.dataset.markdownHeading!, el]))
+  resolveHash()
+  requestActive()
+}
+
+onMounted(() => {
+  const viewport = matchMedia('(width >= 64rem)')
+  const onViewport = () => { wide.value = viewport.matches }
+  const onStorage = (event: StorageEvent) => { if (!event.key || event.key === readingKey.value) refreshPosition() }
+  onViewport()
+  refreshPosition()
+  bindHeadings()
+  const stopKey = watch(readingKey, refreshPosition, { flush: 'sync' })
+  const stopBody = watch(parsed, bindHeadings, { flush: 'post' })
+  const stopHash = watch(() => route.hash, resolveHash, { flush: 'post' })
+  const resize = new ResizeObserver(requestActive)
+  if (article.value) resize.observe(article.value)
+  viewport.addEventListener('change', onViewport)
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('storage', onStorage)
+  stopReading = () => {
+    cancelAnimationFrame(frame)
+    cancelPositionSave()
+    stopKey(); stopBody(); stopHash()
+    resize.disconnect()
+    viewport.removeEventListener('change', onViewport)
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('storage', onStorage)
+  }
+})
+onBeforeUnmount(() => stopReading())
+
+const allowed = /^(?:em|strong|s|code|p|blockquote|ol|ul|li|table|thead|tbody|th|tr|td|h[1-6])$/
+
+// Take only explicit, typed attributes from the parser; everything else becomes text.
+function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
   const root: VNodeChild[] = []
   const stack = [root]
-  for (const token of tokens) {
+  for (const [index, part] of parts.entries()) {
     const output = stack.at(-1)!
+    const nodeKey = `${key}.${index}`
+    if ('media' in part) {
+      output.push(h(WorkMarkdownFigure, { key: nodeKey, media: part.media, scope: scope.value, draftImages: props.preview ? props.draftImages : undefined, onOpen: openViewer }))
+      continue
+    }
+    const token = 'token' in part ? part.token : part
     if (token.nesting === -1) { stack.pop(); continue }
     if (token.nesting === 1) {
       const children: VNodeChild[] = []
-      const href = token.type === 'link_open' ? safeLink(String(token.attrGet('href') ?? '')) : null
-      const tag = allowed.has(token.tag) ? token.tag : 'span'
-      output.push(href ? h('a', { href, rel: 'noreferrer noopener' }, children) : h(tag, children))
+      const tag = allowed.test(token.tag) ? token.tag : 'span'
+      if ('heading' in part && part.heading) {
+        const { id, text } = part.heading
+        const title = h(tag, { id: headingId(id), 'data-markdown-heading': id, tabindex: -1 }, children)
+        output.push(h('div', { class: 'markdown-heading' }, [title, !props.preview && h('button', {
+          type: 'button', class: 'heading-copy', 'aria-label': text ? `复制章节链接：${text}` : '复制章节链接',
+          onClick: () => { void copyHeading(id) },
+        }, '复制链接')]))
+      } else if (token.type === 'link_open') {
+        // Never nest a viewer button inside an anchor. Linked image runs keep their media controls instead.
+        let hasImage = false
+        for (let j = index + 1; j < parts.length; j++) {
+          const next = parts[j]!
+          if ('type' in next && next.type === 'link_close') break
+          if ('type' in next && next.type === 'image') { hasImage = true; break }
+        }
+        const href = hasImage ? null : markdownLink(String(token.attrGet('href') ?? ''))
+        const anchor = href && readMarkdownAnchor(href)
+        output.push(href ? h('a', {
+          href: anchor && props.preview ? `#${encodeURIComponent(headingId(anchor))}` : href,
+          rel: 'noreferrer noopener', referrerpolicy: 'no-referrer',
+          ...(anchor ? { onClick: (event: MouseEvent) => { void followHeading(event, anchor) } } : {}),
+        }, children) : h('span', children))
+      } else output.push(h(tag, children))
       stack.push(children)
-    } else if (token.type === 'inline') output.push(...renderTokens(token.children ?? [], workId))
+    } else if (token.type === 'inline') output.push(...renderTokens(token.children ?? [], nodeKey))
     else if (token.type === 'code_inline') output.push(h('code', token.content))
     else if (token.type === 'fence' || token.type === 'code_block') output.push(h('pre', h('code', token.content)))
     else if (token.type === 'hr') output.push(h('hr'))
     else if (token.type === 'softbreak' || token.type === 'hardbreak') output.push(h('br'))
     else if (token.type === 'image') {
-      const src = String(token.attrGet('src') ?? '')
-      if (workId && imagePath.exec(src)?.[1] === workId) output.push(h('img', { src, alt: token.content, loading: 'lazy', decoding: 'async' }))
-      else output.push(token.content || '图片不可用')
+      const image = markdownImage(token, props.workId, props.preview)
+      const localSrc = props.preview && image.draftId ? props.draftImages?.get(image.draftId) : undefined
+      output.push(h(WorkMarkdownImage, { key: nodeKey, image, scope: scope.value, localSrc, onOpen: trigger => openViewer(image, '', trigger) }))
     } else output.push(token.content)
   }
   return root
 }
 
-export default defineComponent({
-  props: { source: { type: String, required: true }, workId: { type: String, default: undefined } },
-  setup(props) {
-    return () => h('div', { class: 'content-markdown' }, renderTokens(parser.parse(props.source, {}), props.workId))
-  },
-})
+const MarkdownBody = () => renderTokens(parsed.value.parts)
 </script>
+
+<template>
+  <div class="content-markdown" :class="{ 'with-toc': parsed.headings.length >= 3 && !preview }">
+    <details v-if="parsed.headings.length >= 3 && !preview" ref="toc" class="contents" :open="wide">
+      <summary>文章目录</summary>
+      <nav aria-label="文章目录">
+        <ol>
+          <li v-for="heading in parsed.headings" :key="heading.id" :class="`level-${heading.level}`">
+            <a :href="`#${encodeURIComponent(heading.id)}`" :aria-current="active === heading.id ? 'location' : undefined" @click="followHeading($event, heading.id)">{{ heading.text || '无标题章节' }}</a>
+          </li>
+        </ol>
+      </nav>
+    </details>
+    <div class="reader-body">
+      <div v-if="readingKey" class="reading-controls">
+        <label><input type="checkbox" :checked="tracking" @change="togglePosition" /> 在此浏览器记住这部作品的阅读位置</label>
+        <button v-if="restoration" class="button secondary" type="button" @click="restorePosition">继续上次阅读</button>
+        <button v-if="restoration" class="button secondary" type="button" @click="previous = null; goToStart()">返回正文开头</button>
+      </div>
+      <article ref="article" class="markdown-article" tabindex="-1"><MarkdownBody /></article>
+    </div>
+    <p class="reader-notice" role="status">{{ notice }}</p>
+    <WorkMarkdownViewer v-if="viewer" :url="viewer.url" :local-src="viewer.localSrc" :alt="viewer.alt" :caption="viewer.caption" :scope="scope" @close="closeViewer" />
+  </div>
+</template>
 
 <style scoped>
 .content-markdown {
   font-size: 1rem;
   line-height: 1.85;
   overflow-wrap: anywhere;
-  overflow-x: auto;
+  min-inline-size: 0;
 }
+
+.reader-body { min-inline-size: 0; }
+
+.markdown-article {
+  container-type: inline-size;
+  scroll-margin-block-start: 6rem;
+}
+
+.contents {
+  align-self: start;
+  min-inline-size: 0;
+  margin-block-end: 1rem;
+  padding-inline: .75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-soft);
+}
+
+.contents summary {
+  min-block-size: 44px;
+  padding-block: .35rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.contents ol {
+  max-block-size: min(60dvh, 32rem);
+  margin: 0 0 .5rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.contents :is(.level-2, .level-3) { padding-inline-start: .75rem; }
+.contents .level-3 { padding-inline-start: 1.5rem; }
+
+.contents a {
+  display: block;
+  min-block-size: 44px;
+  padding: .4rem .5rem;
+  border-inline-start: 3px solid transparent;
+  border-radius: 4px;
+  line-height: 1.5;
+}
+
+.contents a[aria-current] {
+  border-inline-start-color: var(--color-primary);
+  background: white;
+  font-weight: 650;
+}
+
+@media (width >= 64rem) {
+  .content-markdown.with-toc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 24%);
+    gap: 1rem;
+  }
+
+  .contents {
+    grid-area: 1 / 2;
+    position: sticky;
+    inset-block-start: 5rem;
+  }
+  .with-toc .reader-body { grid-area: 1 / 1; }
+  .with-toc .reader-notice { grid-column: 1 / -1; }
+}
+
+.reading-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+
+.reading-controls label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 44px;
+}
+.reading-controls button { min-block-size: 44px; }
+.reader-notice:empty { margin: 0; }
 
 .content-markdown :deep(a) {
   text-decoration: underline;
   color: var(--color-primary-hover);
 }
 
-.content-markdown :deep(img) {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  border-radius: 12px;
+.content-markdown :deep(.markdown-heading) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .5rem;
+  align-items: baseline;
+}
+.content-markdown :deep([data-markdown-heading]) { scroll-margin-block-start: 6rem; }
+
+.content-markdown :deep(.heading-copy) {
+  min-block-size: 44px;
+  padding: .25rem .45rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+  font-size: .8rem;
 }
 
 .content-markdown :deep(blockquote) {
   margin-inline: 0;
-  border-left: 3px solid var(--color-primary);
-  padding: 0.4rem 1rem;
+  border-inline-start: 3px solid var(--color-primary);
+  padding: .4rem 1rem;
   color: var(--color-muted);
 }
 
@@ -86,10 +434,16 @@ export default defineComponent({
   border-radius: 10px;
   background: var(--color-soft);
 }
-.content-markdown :deep(p + p) { margin-top: 0.7rem; }
+
+.content-markdown :deep(p + p) { margin-block-start: .7rem; }
+
+.content-markdown :deep(table) {
+  max-inline-size: 100%;
+  table-layout: fixed;
+}
 
 .content-markdown :deep(td), .content-markdown :deep(th) {
-  padding: 0.4rem 0.7rem;
+  padding: .4rem .7rem;
   border: 1px solid var(--color-border);
 }
 </style>

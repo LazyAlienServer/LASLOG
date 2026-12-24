@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ApiFailure } from '~/utils/api'
 import {
   acknowledgeAnnouncement, announcementContent, announcementDownload, announcementExpiry, announcementFailure, announcementFileAccept,
   commandAnnouncement, deleteAnnouncementDraft, pinAnnouncement, readAnnouncement, readAnnouncementAudience, readAnnouncementAuthority,
@@ -27,6 +28,26 @@ const audience = shallowRef<Awaited<ReturnType<typeof readAnnouncementAudience>>
 const audienceError = ref('')
 const audienceBusy = ref(false)
 const editing = reactive<Content>({ title: '', body: '' })
+const savingText = ref(false)
+let submittedText: Content | null = null
+const draftLabels = { title: '草稿标题', body: '草稿正文' }
+function draftBase(detail: CheckedAnnouncement, current: typeof draft.value) {
+  return { version: detail.etag, fields: { title: current?.title ?? detail.title ?? '', body: current?.body ?? detail.body ?? '' } }
+}
+const localDraft = useContentDraft({
+  key: () => [props.principalId, 'announcement', props.id],
+  fields: () => ({ ...editing }),
+  apply: (fields) => { editing.title = fields.title ?? ''; editing.body = fields.body ?? '' },
+  async readRemote() {
+    const detail = await readAnnouncement(props.id)
+    if (!['DRAFT', 'PUBLISHED'].includes(detail.state) || !await readAnnouncementAuthority(props.id)) { canManage.value = false; return null }
+    const fresh = await readAnnouncementDraft(detail)
+    const files = fresh ? await readAnnouncementFiles(props.id, true) : null
+    if ((await readAnnouncement(props.id)).etag !== detail.etag) throw new Error('Representation changed')
+    item.value = detail; draft.value = fresh; draftFiles.value = files
+    return draftBase(detail, fresh)
+  },
+})
 const presentation = reactive<Presentation>({ priority: 'NORMAL', requiresAck: false, visitorAdmission: false, expiresAt: null })
 const replaceExpiry = ref(false)
 const expiry = ref('')
@@ -40,9 +61,9 @@ const confirmed = ref(false)
 const inputError = ref('')
 let generation = 0
 const { busy, unknown, error, snapshot, receipt, submit, reconcile } = useAnnouncementOperations()
-const locked = computed(() => loading.value || busy.value || unknown.value || audienceBusy.value)
+const locked = computed(() => loading.value || busy.value || unknown.value || audienceBusy.value || savingText.value)
 const contentEditable = computed(() => item.value?.state === 'DRAFT' || item.value?.state === 'PUBLISHED')
-const textSaved = computed(() => draft.value !== null && editing.title === draft.value.title && editing.body === draft.value.body)
+const textSaved = computed(() => localDraft.ready.value && !localDraft.conflict.value && draft.value !== null && editing.title === draft.value.title && editing.body === draft.value.body)
 const draftClean = computed(() => textSaved.value && omitted.value.length === 0 && file.value === null)
 const restorable = computed(() => !item.value?.expiresAt || Date.parse(item.value.expiresAt) > Date.now())
 type ManageAction = Command | 'PIN_CHANGED' | 'DRAFT_DELETED' | 'DRAFT_FILES_CHANGED' | 'FILE_UPLOADED'
@@ -51,11 +72,12 @@ const labels: Record<ManageAction, string> = {
   ARCHIVE: '归档', RESTORE: '恢复发布', WITHDRAW: '撤回（不可恢复）', CANCEL_DRAFT: '丢弃纠正草稿',
   PIN_CHANGED: '更新置顶位置', DRAFT_DELETED: '删除未发布草稿', DRAFT_FILES_CHANGED: '从草稿移除所选附件', FILE_UPLOADED: '上传附件到草稿',
 }
+const draftWrite = computed((): ManageAction[] => localDraft.ready.value && !localDraft.conflict.value ? ['SAVE_DRAFT'] : [])
 const options = computed((): ManageAction[] => {
   if (!item.value || !canManage.value) return []
   switch (item.value.state) {
-    case 'DRAFT': return ['SAVE_DRAFT', 'PRESENTATION', ...(draftClean.value && draftFiles.value !== null && restorable.value ? ['PUBLISH' as const] : []), 'DRAFT_DELETED']
-    case 'PUBLISHED': return ['SAVE_DRAFT', 'PRESENTATION', ...(draftClean.value && draftFiles.value !== null ? ['CORRECT' as const] : []), ...(draft.value ? ['CANCEL_DRAFT' as const] : []), 'PIN_CHANGED', 'ARCHIVE', 'WITHDRAW']
+    case 'DRAFT': return [...draftWrite.value, 'PRESENTATION', ...(draftClean.value && draftFiles.value !== null && restorable.value ? ['PUBLISH' as const] : []), 'DRAFT_DELETED']
+    case 'PUBLISHED': return [...draftWrite.value, 'PRESENTATION', ...(draftClean.value && draftFiles.value !== null ? ['CORRECT' as const] : []), ...(draft.value ? ['CANCEL_DRAFT' as const] : []), 'PIN_CHANGED', 'ARCHIVE', 'WITHDRAW']
     case 'ARCHIVED': return ['PRESENTATION', ...(restorable.value ? ['RESTORE' as const] : []), ...(draft.value ? ['CANCEL_DRAFT' as const] : []), 'WITHDRAW']
     default: return []
   }
@@ -100,12 +122,22 @@ async function load() {
     if (attachments.status === 'fulfilled') publicFiles.value = attachments.value
     else publicFileError.value = announcementFailure(attachments.reason)
     draft.value = checkedDraft; draftFiles.value = checkedFiles
-    editing.title = checkedDraft?.title ?? detail.title ?? ''; editing.body = checkedDraft?.body ?? detail.body ?? ''
+    if (canManage.value && contentEditable.value && !draftError.value) {
+      const remote = draftBase(detail, checkedDraft)
+      if (localDraft.ready.value) localDraft.review(remote)
+      else await localDraft.open(remote)
+      if (request !== generation) return
+    } else localDraft.hide()
     Object.assign(presentation, { priority: detail.priority, requiresAck: detail.requiresAck, visitorAdmission: detail.visitorAdmission, expiresAt: detail.expiresAt })
     replaceExpiry.value = false; expiry.value = ''; notifyAudience.value = false; explanation.value = ''
     pin.value = detail.pinPosition === 1 ? '1' : detail.pinPosition === 2 ? '2' : detail.pinPosition === 3 ? '3' : ''
   }
-  catch (cause) { if (request === generation) readError.value = announcementFailure(cause) }
+  catch (cause) {
+    if (request === generation) {
+      readError.value = announcementFailure(cause)
+      if (cause instanceof ApiFailure && [401, 403, 404].includes(cause.status ?? 0)) localDraft.hide()
+    }
+  }
   finally { if (request === generation) loading.value = false }
 }
 async function loadAudience(cursor: string | null = null) {
@@ -152,15 +184,36 @@ async function acknowledge() {
 function chooseAction(action: ManageAction) {
   selectedAction.value = action; confirmed.value = false; inputError.value = ''
 }
+async function saveDraftText() {
+  savingText.value = true
+  try {
+    if (!await localDraft.prepareCommit()) return
+    const expected = localDraft.base.value?.version
+    const remote = await localDraft.refreshRemote()
+    const checked = item.value
+    if (!remote || !checked || remote.version !== expected || localDraft.conflict.value) return
+    try { submittedText = announcementContent(editing) }
+    catch { inputError.value = '请检查草稿标题和正文的文本限制。'; return }
+    const content = submittedText
+    const result = await submit({ action: 'ANNOUNCEMENT_SAVE_DRAFT', announcementId: props.id }, async () => (saved: OperationSnapshot) => {
+      return commandAnnouncement(checked, 'SAVE_DRAFT', saved, content)
+    })
+    if (result) await finish(result)
+    else if (!unknown.value) await localDraft.refreshRemote()
+  } finally {
+    savingText.value = false
+    if (!unknown.value) localDraft.finishSubmission()
+  }
+}
 async function apply() {
   const baseline = item.value, action = selectedAction.value
   if (!baseline || !action || !applyable.value || !confirmed.value || locked.value) return
   inputError.value = ''
+  if (action === 'SAVE_DRAFT') { await saveDraftText(); return }
   let input: Partial<Content & Presentation & { explanation: string, notifyAudience: boolean }> = {}
   const selectedFile = file.value, files = draftFiles.value ?? []
   const kept = files.filter(row => !omitted.value.includes(row.fileId))
   try {
-    if (action === 'SAVE_DRAFT') input = announcementContent(editing)
     if (action === 'PRESENTATION') input = { ...presentation, expiresAt: replaceExpiry.value ? announcementExpiry(expiry.value) : baseline.expiresAt }
     if (action === 'PUBLISH' || action === 'CORRECT') input = { notifyAudience: notifyAudience.value }
     if (action === 'WITHDRAW') {
@@ -173,7 +226,7 @@ async function apply() {
   catch { inputError.value = '请检查标题、到期时间、撤回说明或附件选择；文件限额为 10 件、单件 20 MB、总计 50 MB。'; return }
   const position = pin.value || null
   const result = await submit({ action: `ANNOUNCEMENT_${action}` as ReceiptAction, announcementId: props.id }, async () => {
-    const latest = await checkedBeforeWrite(baseline, true, ['SAVE_DRAFT', 'PUBLISH', 'CORRECT', 'CANCEL_DRAFT', 'DRAFT_DELETED', 'DRAFT_FILES_CHANGED', 'FILE_UPLOADED'].includes(action))
+    const latest = await checkedBeforeWrite(baseline, true, ['PUBLISH', 'CORRECT', 'CANCEL_DRAFT', 'DRAFT_DELETED', 'DRAFT_FILES_CHANGED', 'FILE_UPLOADED'].includes(action))
     return (saved: OperationSnapshot) => {
       if (action === 'PIN_CHANGED') return pinAnnouncement(latest, position, saved)
       if (action === 'DRAFT_DELETED') return deleteAnnouncementDraft(latest, saved)
@@ -189,7 +242,11 @@ async function apply() {
 }
 async function finish(result: Receipt) {
   emit('changed')
-  if (result.action === 'ANNOUNCEMENT_DRAFT_DELETED') { deleted.value = true; item.value = null; return }
+  if (result.action === 'ANNOUNCEMENT_DRAFT_DELETED') { deleted.value = true; item.value = null; localDraft.hide(); return }
+  if (result.action === 'ANNOUNCEMENT_SAVE_DRAFT' && submittedText) {
+    await localDraft.markSynced({ ...submittedText }, `saved:${result.operationId}`)
+    submittedText = null
+  }
   await load()
 }
 async function readReceipt() {
@@ -249,11 +306,13 @@ onBeforeUnmount(() => { generation++ })
       <section v-if="canManage" class="announcement-form" aria-label="当前作用域公告管理">
         <h3>公告管理</h3>
         <p v-if="draftError" role="alert">草稿或附件状态未知：{{ draftError }}</p>
-        <fieldset v-if="contentEditable && !draftError" class="announcement-form" :disabled="locked">
+        <p v-if="contentEditable && !localDraft.ready.value && localDraft.error.value" role="alert">{{ localDraft.error.value }}</p>
+        <fieldset v-if="contentEditable && !draftError && localDraft.ready.value" class="announcement-form" :disabled="locked">
           <legend>{{ item.state === 'DRAFT' ? '发布草稿' : '纠正草稿' }}</legend>
           <p v-if="item.state === 'PUBLISHED'">{{ draft ? '已有纠正草稿。当前读者仍看到已发布修订。' : '没有纠正草稿。编辑并明确保存后，才能提交新修订。' }}</p>
-          <label>草稿标题 <input v-model="editing.title" required/></label>
-          <ContentEditor v-model="editing.body" label="草稿正文" />
+          <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="draftLabels" :disabled="locked" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
+          <label>草稿标题 <input v-model="editing.title" required :readonly="!!localDraft.conflict.value"/></label>
+          <ContentEditor v-model="editing.body" label="草稿正文" :readonly="!!localDraft.conflict.value" />
           <p v-if="draft && !draftClean">存在未保存的草稿内容或附件选择。请先保存正文，再逐项提交附件变更。</p>
           <template v-if="draft && draftFiles">
             <h4>草稿附件（{{ draftFiles.length }} / 10）</h4>

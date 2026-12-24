@@ -5,7 +5,8 @@ import type { ProjectPage, ProjectRelationship } from '~/utils/projects'
 import { projectStatuses, projectTypes } from '~/utils/project-state'
 import type { ProjectFilters } from '~/utils/project-state'
 
-const props = withDefaults(defineProps<{ management?: boolean }>(), { management: false })
+const props = withDefaults(defineProps<{ management?: boolean, principal: string | null }>(), { management: false })
+const localMarks = useContentDraftMarks(() => props.principal, 'project')
 const relationship = ref<ProjectRelationship>(props.management ? 'MANAGEABLE' : 'READABLE')
 const projectType = ref<NonNullable<ProjectFilters['projectType']> | ''>('')
 const businessStatus = ref<NonNullable<ProjectFilters['businessStatus']> | ''>('')
@@ -83,6 +84,7 @@ onBeforeUnmount(clear)
       <p v-if="!page.items.length">当前授权查询没有项目，不提供不可读项目计数。</p>
       <div v-for="project in page.items" :key="project.projectId" class="entry-confirm">
         <h4>{{ project.name }}</h4>
+        <span v-if="localMarks.has(project.projectId)" class="status-tag">未同步云端</span>
         <p class="project-summary">{{ project.summary ?? '未设置简介' }}</p>
         <p class="mono-value">项目 {{ project.projectId }}</p>
         <p>类型：{{ project.projectType ? projectTypes[project.projectType] : '未分类' }} · 业务状态：{{ project.businessStatus ? projectStatuses[project.businessStatus] : '未分类' }}</p>

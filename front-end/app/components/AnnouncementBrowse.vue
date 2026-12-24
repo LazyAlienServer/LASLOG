@@ -6,6 +6,7 @@ import { fetchAvailableServers } from '~/utils/server-rules'
 import { fetchManagedServers } from '~/utils/servers'
 
 const props = defineProps<{ principalId: string, selected: string | null, serverId?: string, overview?: boolean }>()
+const localMarks = useContentDraftMarks(() => props.principalId, 'announcement')
 const scopeKind = ref<ScopeKind>('PLATFORM')
 const scopeId = ref('')
 const archived = ref(false)
@@ -106,6 +107,7 @@ onBeforeUnmount(() => { generation++; pickerGeneration++ })
           <li v-for="item in visibleItems" :key="item.announcementId">
             <NuxtLink class="text-link" :to="{ path: '/announcements', query: { id: item.announcementId } }" :aria-current="item.announcementId === selected ? 'true' : undefined">{{ item.title ?? '已撤回公告' }}</NuxtLink>
             <span v-if="item.pinPosition" class="status-tag">置顶 {{ item.pinPosition }}</span>
+            <span v-if="localMarks.has(item.announcementId)" class="status-tag">未同步云端</span>
             <span class="status-tag">{{ { DRAFT: '草稿', PUBLISHED: '已发布', ARCHIVED: '已归档', WITHDRAWN: '已撤回' }[item.state] }}</span>
             <span v-if="item.priority !== 'NORMAL'" class="status-tag">{{ item.priority === 'URGENT' ? '紧急' : '重要' }}</span>
           </li>

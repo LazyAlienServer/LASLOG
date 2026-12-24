@@ -102,6 +102,7 @@ export function pollFiles(pollId: string) { return read<PollFile[]>(`${pollPath(
 const actions = ['POLL_CREATED', 'POLL_DRAFT_SAVED', 'POLL_DRAFT_DELETED', 'POLL_OPEN', 'POLL_CLOSE', 'POLL_EXTEND', 'POLL_CANCEL', 'POLL_ARCHIVE', 'POLL_BALLOT_SUBMITTED', 'POLL_BALLOT_WITHDRAWN', 'POLL_FILE_UPLOADED', 'POLL_FILE_DELETED'] as const
 export type PollAction = typeof actions[number]
 export interface PollReceipt { operationId: string; pollId: string | null; action: PollAction; version: string; acceptedAt: string }
+export type PollDraftOutcome = (receipt: PollReceipt | null) => Promise<void>
 function receipt(v: unknown): PollReceipt {
   const r = record(v), version = text(r.version)
   if (r.outcome !== 'SUCCEEDED' || !/^(0|[1-9]\d{0,18})$/.test(version) || BigInt(version) > 9223372036854775807n) invalid()

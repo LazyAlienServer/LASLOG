@@ -15,9 +15,9 @@ const { canManage } = useOverview()
       </template>
     </PageHeading>
     <SessionBoundary return-to="/projects">
-      <EntryAccess>
+      <EntryAccess v-slot="{ entry }">
         <WorkspaceCard title="当前项目查询" icon="cube">
-          <ProjectSelectionPanel />
+          <ProjectSelectionPanel :principal="entry.principalId" />
         </WorkspaceCard>
         <WorkspaceCard title="建立新协作项目" icon="cube">
           <ProjectCreatePanel :recovery="recovery" />

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
 import type { EntryState } from '~/utils/entry'
-import { futurePollDate, namedBallots, ownBallot, pollAuthority, pollError, pollFiles, pollPath, pollResults } from '~/utils/polls'
-import type { CheckedPoll, PollAuthority, PollBallot, PollFile, PollNamedBallot, PollOwnBallot, PollResult, PollWrite } from '~/utils/polls'
+import { futurePollDate, inspectPoll, namedBallots, ownBallot, pollAuthority, pollError, pollFiles, pollPath, pollResults } from '~/utils/polls'
+import type { CheckedPoll, PollAuthority, PollBallot, PollDraftOutcome, PollFile, PollNamedBallot, PollOwnBallot, PollResult, PollWrite } from '~/utils/polls'
 import { inspectPollEligibility } from '~/utils/polls-eligibility'
 import type { PollEligibility } from '~/utils/polls-eligibility'
 
 const props = defineProps<{ poll: CheckedPoll, entry: EntryState, blocked: boolean, pendingEligible: boolean }>()
-const emit = defineEmits<{ mutate: [command: PollWrite], refresh: [] }>()
+const emit = defineEmits<{ mutate: [command: PollWrite, completion?: PollDraftOutcome], refresh: [] }>()
 const authority = shallowRef<PollAuthority | null>(null), authorityError = ref(''), authorityBusy = ref(true)
 const eligible = shallowRef<PollEligibility | null>(null)
 const own = shallowRef<PollOwnBallot | null>(null), ownError = ref(''), ownBusy = ref(true)
@@ -16,6 +16,7 @@ const named = ref<PollNamedBallot[]>([]), namedCursor = ref<string | null>(null)
 const files = ref<PollFile[]>([]), filesBusy = ref(true), filesError = ref('')
 const ballotConfirmed = ref(false), lifecycleConfirmed = ref(false), picked = ref<string[]>([]), ballotMode = ref<'choices' | 'abstain' | 'withdraw'>('choices')
 const editing = ref(false), feedback = ref(''), ending = ref(''), reason = ref(''), deadline = ref('')
+const editingDirty = ref(false)
 const intervention = ref(false), context = ref(''), interventionReason = ref('')
 const fileInput = ref<File | null>(null)
 const expired = ref(false)
@@ -96,21 +97,29 @@ function mutationFields() {
   if (!context.value || !explanation || [...explanation].length > 512 || /[\p{Cc}]/u.test(explanation)) throw new Error('平台干预需要选择背景并填写简明理由。')
   return { context: context.value, interventionReason: explanation }
 }
-function manageMutation(method: PollWrite['method'], path: string, action: PollWrite['action'], body: Record<string, unknown>) {
-  if (!manages.value || props.blocked) return
+async function readEditableDraft() {
+  const [poll, access] = await Promise.all([inspectPoll(props.poll.id), pollAuthority(props.poll.id)])
+  authority.value = access
+  return manages.value && poll.state === 'DRAFT' && !poll.archived ? poll : null
+}
+function manageMutation(method: PollWrite['method'], path: string, action: PollWrite['action'], body: Record<string, unknown>, checked = props.poll, completion?: PollDraftOutcome) {
+  if (!manages.value || props.blocked) { if (completion) void completion(null); return }
   feedback.value = ''
   try {
     const extra = mutationFields()
     const details = extra.context ? { context: extra.context, [path === 'commands' ? 'interventionReason' : 'reason']: extra.interventionReason } : {}
-    emit('mutate', { path: `${managementPath.value}/${path}`, method, action, tag: props.poll.tag, pollId: props.poll.id,
-      payload: { body: { ...body, ...details, version: props.poll.version, confirmed: true } } })
+    emit('mutate', { path: `${managementPath.value}/${path}`, method, action, tag: checked.tag, pollId: checked.id,
+      payload: { body: { ...body, ...details, version: checked.version, confirmed: true } } }, completion)
   }
-  catch (e) { feedback.value = e instanceof Error ? e.message : '请检查管理操作输入。' }
+  catch (e) {
+    feedback.value = e instanceof Error ? e.message : '请检查管理操作输入。'
+    if (completion) void completion(null)
+  }
 }
 function submitLifecycle() {
   if (!lifecycleConfirmed.value) return
   const action = lifecycle.value.find(a => a === ending.value)
-  if (!action) return
+  if (!action || action === 'OPEN' && editingDirty.value) return
   try {
     const target = action === 'EXTEND' ? futurePollDate(deadline.value) : null
     if (action === 'EXTEND' && (!target || !props.poll.deadline || Date.parse(target) <= Date.parse(props.poll.deadline))) throw new Error('新截止时间必须晚于当前截止时间。')
@@ -243,7 +252,7 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
             <label v-if="requiresReason">操作理由 <input v-model="reason" required/></label>
             <label v-if="ending === 'EXTEND'">新截止时间（本地时间） <input v-model="deadline" type="datetime-local" required/></label>
             <label><input v-model="lifecycleConfirmed" type="checkbox" :disabled="!ending"/> 确认执行所选生命周期操作。</label>
-            <button class="button primary" :disabled="!ending || !lifecycleConfirmed">执行管理动作</button>
+            <button class="button primary" :disabled="!ending || !lifecycleConfirmed || ending === 'OPEN' && editingDirty">执行管理动作</button>
           </fieldset>
         </form>
         <template v-if="isDraft">
@@ -251,7 +260,7 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
             <button class="button secondary" :disabled="blocked" @click="editing = !editing">{{ editing ? '收起草稿编辑' : '编辑草稿' }}</button>
             <button class="button secondary" :disabled="blocked" @click="confirmDraftDelete">删除草稿</button>
           </div>
-          <PollDraftForm v-if="editing" :draft="poll" :kind="poll.kind" :scope-id="poll.scopeId ?? ''" :disabled="blocked" @save="body => manageMutation('PUT', 'draft', 'POLL_DRAFT_SAVED', body)" />
+          <PollDraftForm v-if="editing" :draft="poll" :principal="entry.principalId" :read-draft="readEditableDraft" :kind="poll.kind" :scope-id="poll.scopeId ?? ''" :disabled="blocked" @dirty="editingDirty = $event" @save="(body, checked, completion) => manageMutation('PUT', 'draft', 'POLL_DRAFT_SAVED', body, checked, completion)" />
           <form class="poll-form" @submit.prevent="upload">
             <fieldset :disabled="blocked || filesBusy || !!filesError">
               <legend>编辑草稿附件</legend>

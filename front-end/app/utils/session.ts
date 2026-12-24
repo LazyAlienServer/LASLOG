@@ -27,7 +27,7 @@ export function createSessionController(publish: (state: SessionState) => void, 
   let generation = 0
   let flight: Promise<SessionState> | null = null
   return {
-    check({ background = false } = {}): Promise<SessionState> {
+    check({ background = false, preserveOnNetworkFailure = false } = {}): Promise<SessionState> {
       if (flight) return flight
       const current = generation
       if (!background) publish({ status: 'checking' })
@@ -43,7 +43,7 @@ export function createSessionController(publish: (state: SessionState) => void, 
         })
         .then((state): SessionState => {
           if (current !== generation) return { status: 'unknown' }
-          publish(state)
+          if (!(background && preserveOnNetworkFailure && state.status === 'unavailable' && state.error.kind === 'network')) publish(state)
           return state
         })
         .finally(() => { if (flight === pending) flight = null })

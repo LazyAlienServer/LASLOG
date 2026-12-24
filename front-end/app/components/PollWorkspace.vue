@@ -5,8 +5,10 @@ import { fetchProjectAuthority, fetchProjects } from '~/utils/projects'
 import { fetchAvailableServers } from '~/utils/server-rules'
 import { inspectPoll, listPolls, pendingPolls, pollError, pollUuid, readPollReceipt, submitPoll } from '~/utils/polls'
 import type { EntryState } from '~/utils/entry'
-import type { CheckedPoll, Poll, PollAttempt, PollReceipt, PollScope, PollWrite } from '~/utils/polls'
+import type { CheckedPoll, Poll, PollAttempt, PollDraftOutcome, PollReceipt, PollScope, PollWrite } from '~/utils/polls'
 const props = defineProps<{ entry: EntryState, serverId?: string, overview?: boolean }>()
+const localMarks = useContentDraftMarks(() => props.entry.principalId, 'poll')
+let finishDraft: PollDraftOutcome | undefined
 const route = useRoute(), router = useRouter()
 const kind = ref<PollScope>(props.serverId ? 'SERVER' : 'PLATFORM'), scopeId = ref(props.serverId ?? ''), archived = ref(false)
 const scopes = ref<{ id: string, name: string }[]>([]), scopeCursor = ref<string | null>(null), scopeBusy = ref(false), scopeError = ref('')
@@ -126,6 +128,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { listGeneration++; detailGeneration++; createGeneration++; scopeGeneration++ })
 async function accepted(data: PollReceipt) {
+  await finishDraft?.(data)
+  finishDraft = undefined
   receipt.value = data; unknown.value = false; notice.value = ''; creating.value = false
   if (attempt.value) attempt.value = { ...attempt.value, operationId: data.operationId }
   const selectedId = currentId.value?.toLowerCase()
@@ -134,8 +138,9 @@ async function accepted(data: PollReceipt) {
   else if (selectedId && selectedId === data.pollId) void loadDetail(selectedId)
   void loadList(); void loadPending()
 }
-async function write(command: PollWrite) {
-  if (busy.value || unknown.value) return
+async function write(command: PollWrite, completion?: PollDraftOutcome) {
+  if (busy.value || unknown.value) { await completion?.(null); return }
+  finishDraft = completion
   busy.value = true; notice.value = ''; receipt.value = null
   const snapshot: PollAttempt = { key: crypto.randomUUID(), action: command.action, pollId: command.pollId }
   attempt.value = snapshot
@@ -143,8 +148,12 @@ async function write(command: PollWrite) {
   catch (e) {
     unknown.value = e instanceof ApiFailure && (e.kind === 'network' || e.kind === 'invalid-response' || (e.status !== null && e.status >= 500))
     notice.value = unknown.value ? '提交结果未知。请先用本次请求标识读取回执，不会自动重发。' : pollError(e)
-    if (!unknown.value) attempt.value = null
-    if (e instanceof ApiFailure && [403, 409, 412, 428].includes(e.status ?? 0) && currentId.value?.toLowerCase() === command.pollId) void loadDetail(currentId.value)
+    if (!unknown.value) {
+      attempt.value = null
+      await finishDraft?.(null)
+      finishDraft = undefined
+    }
+    if (!completion && e instanceof ApiFailure && [403, 409, 412, 428].includes(e.status ?? 0) && currentId.value?.toLowerCase() === command.pollId) void loadDetail(currentId.value)
   }
   finally { busy.value = false }
 }
@@ -156,8 +165,10 @@ async function checkReceipt() {
   catch (e) { notice.value = e instanceof ApiFailure && e.status === 404 ? '尚未读到本次回执；这不证明操作未执行。可再次读取，或读取投票状态后结束跟踪。' : pollError(e) }
   finally { busy.value = false }
 }
-function endTracking() {
+async function endTracking() {
   if (!window.confirm('结束跟踪不会撤销可能已执行的操作。确定结束跟踪并重新读取吗？')) return
+  await finishDraft?.(null)
+  finishDraft = undefined
   unknown.value = false; attempt.value = null; notice.value = ''; void loadList(); void loadPending(); void loadDetail(currentId.value)
 }
 </script>
@@ -196,7 +207,7 @@ function endTracking() {
         <button v-if="overview" class="button secondary" type="button" @click="loadList()">重新读取投票</button>
       </div>
       <p v-if="listRead && !list.length && !cursor">{{ overview ? '暂无可展示的进行中投票。' : '此作用域没有当前账号可读的投票。' }}</p>
-      <ul v-if="list.length" class="poll-list"><li v-for="p in list" :key="p.id"><NuxtLink class="text-link" :to="{ path: '/polls', query: { poll: p.id } }">{{ p.title }}</NuxtLink><span v-if="!overview"> · {{ p.state }}</span></li></ul>
+      <ul v-if="list.length" class="poll-list"><li v-for="p in list" :key="p.id"><NuxtLink class="text-link" :to="{ path: '/polls', query: { poll: p.id } }">{{ p.title }}</NuxtLink><span v-if="!overview"> · {{ p.state }}</span> <span v-if="localMarks.has(p.id)" class="status-tag">未同步云端</span></li></ul>
       <button v-if="cursor" class="button secondary" :disabled="listBusy" @click="loadList(true)">更多投票</button>
       <slot name="more" />
     </WorkspaceCard>

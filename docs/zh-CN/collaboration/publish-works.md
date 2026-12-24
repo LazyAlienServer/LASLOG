@@ -2,7 +2,9 @@
 
 [协作概览](use-collaboration.md)
 
-**仅 API：没有网页作品编辑、发布或文件上传入口。** 以下步骤供获准的个人所有者或项目作品管理者使用。项目作品按项目规则决定谁能读取和管理；个人作品独立设置可见性和访客准入。
+在 `/works` 选择或新建作品，再点击「编辑当前内容」。编辑权限核验通过后自动恢复当前账号的有效[本地草稿](../community-workspace.md#此设备上的本地草稿)，云端内容只有在手动保存后才改变。正文新增图片先本地暂存；从作品文件库直接上传仍立即入库。点击「保存内容」后，另行检查正文、可见性和附件并明确发布。项目作品按项目规则决定谁能读取和管理；个人作品独立设置可见性和访客准入。
+
+使用 API 时遵循相同权限和版本边界：
 
 1. 通过 `POST /api/v1/works` 创建草稿，选择正确的所有者类型和项目 ID（个人作品为 null）。读取 `GET /api/v1/works/{w}` 和 `GET /api/v1/works/{w}/authority`。用当前作品版本和 ETag 通过 `PUT /api/v1/works/{w}/content` 更新正文。这里只保存当前内容，不是历史版本库。
 2. 通过 `POST /api/v1/works/{w}/files` 上传原始 `application/octet-stream`，携必需的 `fileName`、`size`、`confirmed=true` 查询参数和原幂等键。上传成功后文件起初未使用，不是公开文件。通过 `GET /api/v1/works/{w}/files?view=MANAGEMENT` 查库存，经 `POST /api/v1/works/{w}/file-uses` 设置下载或封面用途，按规则在正文引用内嵌图片。不要把私有清单地址当作公开文件分享。

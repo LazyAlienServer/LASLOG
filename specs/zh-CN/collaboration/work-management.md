@@ -24,7 +24,7 @@ title必填单行≤128 Unicode scalar；summary可空多行≤2000；body可空
 
 本站图片标准写法为`![说明](/api/v1/works/{workId}/files/{fileId}/content?disposition=inline)`。CommonMark真实图片节点提取完整INLINE_IMAGE集合，含引用式/去重，不计代码/HTML节点/普通链接/未使用定义/alt内嵌图片。仅精确根相对content路径或配置publicOrigin同origin绝对HTTPS，严格UUID、无userinfo/fragment、无query或唯一disposition=inline；不信请求Host。识别到的路径若跨work/不存在/DELETING统一404且保旧正文/用途。其它图片URL保原文但未来渲染不得请求。
 
-未来图片仅规范本站inline或无userinfo绝对HTTPS，禁协议相对/http/data/file/javascript及任意本站页面src；浏览器直连外链lazy/no-referrer，不抓取/代理、不计本站库存，第三方可见IP且可失效。CSP只为图片放self/HTTPS，不放脚本/iframe。保存最终fresh事务原子更新正文/INLINE_IMAGE差集，客户端不提交inlineImageFileIds。
+阅读页只渲染当前作品的受保护内嵌图片，不请求外链或任意本站地址。已获编辑权的作品编辑器可选择、拖入、粘贴新增图片，确认后写入[设备草稿](../engineering/backend-boundaries.md#存储边界与恢复)。手动保存时才上传，使用当前可用文件 ID 替换本地引用；库存中的已有图片不复制到设备草稿。作品文件库直接上传仍立即入库。保存最终事务原子更新正文和 INLINE_IMAGE 差集，客户端不提交 inlineImageFileIds。
 
 ## 统一私有库存与用途
 

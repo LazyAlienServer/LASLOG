@@ -13,6 +13,10 @@ V1 需要领域文件路由、共享布局和清晰的会话导航，采用 Nuxt
 
 保留API/协议path及中间授权重定向，只保留已验本会话展示；Token/fixture/`businessPermissions`不授成员/权限，不恢复归档auth/proxy。固定依赖/lock，验证兼容Node/actual proxy/生成静态。本地HTTP独立于HTTPS Cookie/独立登记/真实OIDC，批准地址后续确定。
 
+## 浏览器内容草稿
+
+不改变静态 SPA 与 BFF 分工。仅资源编辑器在实时核验编辑权后使用[设备草稿存储边界](../engineering/backend-boundaries.md#存储边界与恢复)。IndexedDB 的基准、草稿和新增作品图片不进入服务端自动保存；会话认证、云端版本和最终权限仍由 BFF 与资源所有者决定。无逐字协同、后台写入、服务器历史修订或新增公共身份字段。
+
 ## 影响
 
 2026-11-01补充：[工作空间](../web-security/workspace-ui-contract.md)按个人／参与者／管理文件路由复用卡片与导航。静态托管须支持无扩展名`/servers/<UUID>` fallback，同时保API／OIDC优先及缺资产404。普通HTML使用strict-origin-when-cross-origin保证同源表单Origin，Minecraft确认保no-referrer／fragment清除。V44固定密码返回及导航可见性不改变BFF权威，也不新增生产前端服务。本地HTTPS表单传输通过，完整真人密码／登录验收仍独立。

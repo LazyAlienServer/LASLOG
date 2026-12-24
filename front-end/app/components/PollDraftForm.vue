@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { futurePollDate, pollUuid } from '~/utils/polls'
-import type { Poll, PollScope } from '~/utils/polls'
-const props = defineProps<{ draft?: Poll, kind: PollScope, scopeId: string, disabled: boolean }>()
-const emit = defineEmits<{ save: [body: Record<string, unknown>] }>()
+import type { CheckedPoll, Poll, PollDraftOutcome, PollScope } from '~/utils/polls'
+import type { DraftFields } from '~/utils/content-draft-store'
+
+const props = defineProps<{ draft?: CheckedPoll, principal?: string | null, readDraft?: () => Promise<CheckedPoll | null>, kind: PollScope, scopeId: string, disabled: boolean }>()
+const emit = defineEmits<{
+  save: [body: Record<string, unknown>, version?: CheckedPoll, completion?: PollDraftOutcome],
+  dirty: [dirty: boolean],
+}>()
 const initial = props.draft
 const title = ref(initial?.title ?? ''), description = ref(initial?.description ?? '')
 const privacy = ref<Poll['privacy']>(initial?.privacy ?? 'PROTECTED')
@@ -13,19 +18,72 @@ const outcomeType = ref<Poll['outcomeType']>(initial?.outcomeType ?? 'SURVEY')
 const quorum = ref(String(initial?.quorum ?? '')), numerator = ref(String(initial?.ratioNumerator ?? '')), denominator = ref(String(initial?.ratioDenominator ?? ''))
 const visitorAdmission = ref(initial?.visitorAdmission ?? false), visitorVoting = ref(initial?.visitorVoting ?? false)
 const notifyEligible = ref(initial?.notifyEligible ?? false)
-const originalDeadline = initial?.deadline ?? null
-const deadline = ref(''), changeDeadline = ref(!originalDeadline)
+const checked = shallowRef<CheckedPoll | null>(initial ?? null)
+const originalDeadline = computed(() => checked.value?.deadline ?? null)
+function localDeadline(value: string | null | undefined) {
+  if (!value) return ''
+  const date = new Date(value)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+const deadline = ref(localDeadline(originalDeadline.value)), changeDeadline = ref(!originalDeadline.value)
 const options = ref(initial?.outcomeType === 'SURVEY' ? initial.options.map(o => o.label).join('\n') : '')
-const confirmed = ref(false), error = ref('')
-watch(() => props.disabled, disabled => { if (disabled) confirmed.value = false })
+const confirmed = ref(false), error = ref(''), saving = ref(false)
+const draftLabels = {
+  title: '标题', description: '说明', privacy: '选票隐私', selectionMode: '选择方式', maxSelections: '最多可选',
+  abstention: '允许弃权', resultVisibility: '汇总披露', outcomeType: '投票类型', quorum: '法定人数',
+  numerator: '通过比例分子', denominator: '通过比例分母', visitorAdmission: '访客可读',
+  visitorVoting: '访客可投票', notifyEligible: '开放通知', deadline: '截止时间', options: '选项',
+}
+function fields(poll: Poll): DraftFields {
+  return { title: poll.title, description: poll.description ?? '', privacy: poll.privacy, selectionMode: poll.selectionMode,
+    maxSelections: String(poll.maxSelections), abstention: String(poll.abstention), resultVisibility: poll.resultVisibility,
+    outcomeType: poll.outcomeType, quorum: String(poll.quorum ?? ''), numerator: String(poll.ratioNumerator ?? ''), denominator: String(poll.ratioDenominator ?? ''),
+    visitorAdmission: String(poll.visitorAdmission), visitorVoting: String(poll.visitorVoting), notifyEligible: String(poll.notifyEligible),
+    deadline: localDeadline(poll.deadline), options: poll.outcomeType === 'SURVEY' ? poll.options.map(o => o.label).join('\n') : '' }
+}
+const localDraft = useContentDraft({
+  key: () => props.draft && props.principal ? [props.principal, 'poll', props.draft.id] : null,
+  fields: () => ({ title: title.value, description: description.value, privacy: privacy.value, selectionMode: selectionMode.value,
+    maxSelections: String(maxSelections.value), abstention: String(abstention.value), resultVisibility: resultVisibility.value,
+    outcomeType: outcomeType.value, quorum: quorum.value, numerator: numerator.value, denominator: denominator.value,
+    visitorAdmission: String(visitorAdmission.value), visitorVoting: String(visitorVoting.value), notifyEligible: String(notifyEligible.value),
+    deadline: deadline.value, options: options.value }),
+  apply: (values) => {
+    title.value = values.title ?? ''; description.value = values.description ?? ''; privacy.value = values.privacy as Poll['privacy']
+    selectionMode.value = values.selectionMode as Poll['selectionMode']; maxSelections.value = Number(values.maxSelections)
+    abstention.value = values.abstention === 'true'; resultVisibility.value = values.resultVisibility as Poll['resultVisibility']
+    outcomeType.value = values.outcomeType as Poll['outcomeType']; quorum.value = values.quorum ?? ''
+    numerator.value = values.numerator ?? ''; denominator.value = values.denominator ?? ''
+    visitorAdmission.value = values.visitorAdmission === 'true'; visitorVoting.value = values.visitorVoting === 'true'
+    notifyEligible.value = values.notifyEligible === 'true'; deadline.value = values.deadline ?? ''; options.value = values.options ?? ''
+    changeDeadline.value = !originalDeadline.value || deadline.value !== localDeadline(originalDeadline.value)
+    confirmed.value = false
+  },
+  async readRemote() {
+    checked.value = await props.readDraft?.() ?? null
+    return checked.value ? { version: checked.value.tag, fields: fields(checked.value) } : null
+  },
+})
+const locked = computed(() => props.disabled || saving.value || !!props.draft && (!localDraft.ready.value || !!localDraft.conflict.value))
+watch(locked, disabled => { if (disabled) confirmed.value = false })
+watch([localDraft.unsynced, localDraft.conflict], ([dirty, conflict]) => emit('dirty', dirty || !!conflict))
+onMounted(async () => {
+  if (!props.draft) return
+  try {
+    const fresh = await props.readDraft?.()
+    if (!fresh) { error.value = '草稿目前不可编辑。'; return }
+    checked.value = fresh
+    await localDraft.open({ version: fresh.tag, fields: fields(fresh) })
+  } catch { error.value = '无法核验草稿的当前编辑权限。' }
+})
 function decimal(input: string) {
   const value = input.trim()
   if (!value) return null
   if (!/^[1-9]\d{0,18}$/.test(value) || BigInt(value) > 9223372036854775807n) throw new Error('法定人数与比例必须是正整数。')
   return value
 }
-function save() {
-  if (!confirmed.value || props.disabled) return
+async function save() {
+  if (!confirmed.value || locked.value) return
   error.value = ''
   try {
     const scopeId = props.kind === 'PLATFORM' ? null : props.scopeId
@@ -39,19 +97,42 @@ function save() {
     if (!Number.isInteger(max) || max < 1 || max > labels.length) throw new Error('选择上限应介于 1 与选项总数之间。')
     const q = decision ? decimal(quorum.value) : null, n = decision ? decimal(numerator.value) : null, d = decision ? decimal(denominator.value) : null
     if ((n === null) !== (d === null) || n && d && (BigInt(n) * 2n <= BigInt(d) || BigInt(n) > BigInt(d))) throw new Error('通过比例必须同时填写分子与分母，且大于 50%、不超过 100%。')
-    emit('save', { scopeKind: props.kind, scopeId, title: title.value.trim(), description: description.value, privacy: privacy.value,
+    const body = { scopeKind: props.kind, scopeId, title: title.value.trim(), description: description.value, privacy: privacy.value,
       selectionMode: mode, maxSelections: String(max), abstention: abstention.value, resultVisibility: resultVisibility.value,
       outcomeType: outcomeType.value, quorum: q, ratioNumerator: n, ratioDenominator: d, visitorAdmission: visitorAdmission.value,
-      visitorVoting: visitorAdmission.value && visitorVoting.value, deadline: changeDeadline.value ? futurePollDate(deadline.value) : originalDeadline,
-      options: labels, notifyEligible: notifyEligible.value, confirmed: true })
+      visitorVoting: visitorAdmission.value && visitorVoting.value, deadline: changeDeadline.value ? futurePollDate(deadline.value) : originalDeadline.value,
+      options: labels, notifyEligible: notifyEligible.value, confirmed: true }
+    if (!props.draft) { emit('save', body); return }
+    saving.value = true
+    if (!await localDraft.prepareCommit()) { saving.value = false; return }
+    const expected = localDraft.base.value
+    const remote = await localDraft.refreshRemote()
+    if (!remote || remote.version !== expected?.version || localDraft.conflict.value || !checked.value) {
+      saving.value = false
+      localDraft.finishSubmission()
+      return
+    }
+    const edited = { title: body.title, description: body.description, privacy: body.privacy, selectionMode: mode, maxSelections: String(max), abstention: String(body.abstention),
+      resultVisibility: body.resultVisibility, outcomeType: body.outcomeType, quorum: q ?? '', numerator: n ?? '', denominator: d ?? '',
+      visitorAdmission: String(body.visitorAdmission), visitorVoting: String(body.visitorVoting), notifyEligible: String(body.notifyEligible),
+      options: decision ? '' : labels.join('\n'), deadline: localDeadline(body.deadline) }
+    emit('save', body, checked.value, async (receipt) => {
+      if (receipt) await localDraft.markSynced(edited, `saved:${receipt.operationId}`)
+      else await localDraft.refreshRemote()
+      localDraft.finishSubmission()
+      saving.value = false
+    })
   }
-  catch (e) { error.value = e instanceof Error ? e.message : '无法验证投票草稿。' }
+  catch (e) { saving.value = false; localDraft.finishSubmission(); error.value = e instanceof Error ? e.message : '无法验证投票草稿。' }
 }
 </script>
 
 <template>
   <form class="poll-draft" @submit.prevent="save">
-    <fieldset :disabled="disabled">
+    <ContentDraftStatus v-if="localDraft.ready.value" :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="draftLabels" :disabled="disabled || saving" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
+    <p v-else-if="draft && !error && !localDraft.error.value" role="status">正在核对编辑权限并读取草稿…</p>
+    <p v-else-if="localDraft.error.value" role="alert">{{ localDraft.error.value }}</p>
+    <fieldset :disabled="locked">
       <legend>内容与选项</legend>
       <label>标题 <input v-model="title" required/></label>
       <ContentEditor v-model="description" label="说明" />
@@ -70,7 +151,7 @@ function save() {
       </template>
       <label><input v-model="abstention" type="checkbox"/> 允许弃权</label>
     </fieldset>
-    <fieldset :disabled="disabled">
+    <fieldset :disabled="locked">
       <legend>披露、访客与期限</legend>
       <label>选票隐私 <select v-model="privacy"><option value="PROTECTED">受保护</option><option value="NAMED">署名</option></select></label>
       <p>{{ privacy === 'NAMED' ? '最终署名选票仅在有效关闭后向获准受众披露。' : '普通结果仅披露汇总；受保护不等于匿名。' }}</p>
@@ -78,12 +159,12 @@ function save() {
       <label><input v-model="visitorAdmission" type="checkbox"/> 受众含有读取授权的访客</label>
       <label><input v-model="visitorVoting" type="checkbox" :disabled="!visitorAdmission"/> 允许具有该投票专属授权的访客投票</label>
       <label><input v-model="notifyEligible" type="checkbox"/> 开放时通知符合资格的人员（决策默认通知）</label>
-      <label v-if="originalDeadline"><input v-model="changeDeadline" type="checkbox"/> 替换原截止时间 {{ originalDeadline }}</label>
+      <label v-if="originalDeadline"><input v-model="changeDeadline" type="checkbox" @change="!changeDeadline && (deadline = localDeadline(originalDeadline))"/> 替换原截止时间 {{ originalDeadline }}</label>
       <label v-if="changeDeadline">截止时间（本地时间，留空为不限期） <input v-model="deadline" type="datetime-local"/></label>
     </fieldset>
-    <label><input v-model="confirmed" type="checkbox" :disabled="disabled"/> 确认保存此作用域的草稿，不会自动开放。</label>
+    <label><input v-model="confirmed" type="checkbox" :disabled="locked"/> 确认保存此作用域的草稿，不会自动开放。</label>
     <p v-if="error" role="alert">{{ error }}</p>
-    <button class="button primary" :disabled="disabled || !confirmed">{{ draft ? '保存草稿' : '创建草稿' }}</button>
+    <button class="button primary" :disabled="locked || !confirmed">{{ draft ? '保存草稿' : '创建草稿' }}</button>
   </form>
 </template>
 
