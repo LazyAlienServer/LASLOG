@@ -8,7 +8,7 @@ useHead({ title: 'Minecraft 活动 · LAS LOG' })
     <PageHeading
       eyebrow="MINECRAFT / 游玩统计"
       title="Minecraft 活动"
-      description="查看服务器在线、历史趋势、我的游玩时长与排行。统计来自网关观测，不代表实时连接证明或入服资格。"
+      description="查看服务器在线、历史趋势、游玩参与、个人时长与排行。统计不代表实时连接证明或入服资格。"
     >
       <template #actions>
         <NuxtLink to="/servers" class="text-link">查看服务器<AppIcon name="arrow" :size="18" /></NuxtLink>
@@ -21,7 +21,7 @@ useHead({ title: 'Minecraft 活动 · LAS LOG' })
           <p>资料就绪后才能查看 Minecraft 活动统计。</p>
           <NuxtLink class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
         </div>
-        <ActivityDashboard v-else :key="entry.principalId ?? undefined" :member="entry.relationship === 'MEMBER'" />
+        <ActivityDashboard v-else :key="`${entry.principalId}:${entry.relationship}`" :member="entry.relationship === 'MEMBER'" />
       </EntryAccess>
     </SessionBoundary>
   </div>

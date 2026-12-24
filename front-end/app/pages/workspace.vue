@@ -71,6 +71,13 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
           </div>
         </WorkspaceCard>
         <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :entry="entry" compact />
+        <ActivityOnlineOverview
+          v-if="ready && entry?.principalId && entry.relationship !== 'UNENTERED'"
+          :key="`${state.user.sub}:${entry.principalId}:${entry.relationship}`"
+          class="home-server-status"
+          :member="entry.relationship === 'MEMBER'"
+          compact
+        />
         <template v-if="ready && overview">
           <WorkspaceCard v-for="group in lists" :key="group.section" :title="group.title" :icon="group.icon" :class="'block-' + group.section.toLowerCase()">
             <template #action><NuxtLink class="more" :to="group.path">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
@@ -258,6 +265,12 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   .personal-actions {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .home-server-status {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    align-self: start;
   }
 
   .block-servers {

@@ -10,7 +10,7 @@ const activeScope = computed({
   get: () => props.scopes.find(option => option.value === preferredScope.value)?.value ?? props.scopes[0]?.value,
   set: (value) => { if (value !== undefined) preferredScope.value = value },
 })
-const range = ref<PlaytimeRange>('30d')
+const range = ref<PlaytimeRange>('all')
 const year = ref(businessYear())
 const cursor = ref<string | null>(null)
 const page = ref(1)
@@ -78,7 +78,7 @@ function firstPage() {
           </thead>
           <tbody>
             <tr v-for="(item, index) in ranking.data.items" :key="index">
-              <td>{{ activityNumber(item.rank) }}</td>
+              <td :class="{ gold: item.rank === 1, silver: item.rank === 2, bronze: item.rank === 3 }">{{ activityNumber(item.rank) }}</td>
               <td>{{ item.displayName ?? '匿名玩家' }}</td>
               <td>{{ activityDuration(item.seconds) }}</td>
             </tr>
@@ -110,6 +110,10 @@ function firstPage() {
 .ranking-table td {
   overflow-wrap: anywhere;
 }
+
+.ranking-table td.gold { color: #825900; font-weight: 700; }
+.ranking-table td.silver { color: #4b5c71; font-weight: 700; }
+.ranking-table td.bronze { color: #904628; font-weight: 700; }
 
 .ranking-table td:first-child,
 .ranking-table td:last-child {

@@ -1,36 +1,19 @@
 <script setup lang="ts">
-import { activityScopes } from '~/utils/activity-display'
-import { fetchActivityOverview } from '~/utils/minecraft-activity'
-
 defineProps<{ member: boolean }>()
-
-const { state: overview, retry } = useActivityRead(fetchActivityOverview)
-const scopes = computed(() => overview.value.status === 'ready' ? activityScopes(overview.value.data) : [])
 </script>
 
 <template>
   <div class="activity-dashboard stack-cards">
-    <WorkspaceCard title="当前在线" icon="server" subtitle="按最近有效的网关观测显示。同一位玩家可能出现在多个服，不将分服人数相加。">
-      <template #action>
-        <button v-if="overview.status !== 'error'" class="button secondary" type="button" :disabled="overview.status === 'loading'" @click="retry">刷新当前在线</button>
-      </template>
-      <p v-if="overview.status === 'loading'" class="state-message" role="status">正在读取当前在线人数…</p>
-      <ActivityReadError v-else-if="overview.status === 'error'" :error="overview.error" subject="当前在线人数" @retry="retry" />
-      <template v-else-if="overview.status === 'ready'">
-        <div v-if="overview.data.overall || overview.data.servers.length" class="activity-populations">
-          <ActivityPopulationTile v-if="overview.data.overall" name="全部服务器" :population="overview.data.overall" />
-          <ActivityPopulationTile v-for="server in overview.data.servers" :key="server.serverId" :name="server.name" :population="server.population" />
+    <ActivityOnlineOverview :member="member">
+      <template #details="{ scopes }">
+        <ActivityParticipationPanel v-if="member" :scopes="scopes" />
+        <ActivityHistoryPanel :scopes="scopes" />
+        <div class="activity-bottom">
+          <ActivityPlaytimePanel />
+          <ActivityLeaderboardPanel :member="member" :scopes="scopes" />
         </div>
-        <p v-if="!overview.data.overall" class="activity-note" :class="{ 'activity-followup': overview.data.servers.length }">
-          {{ overview.data.servers.length ? '当前账号不能查看全服汇总。' : '当前没有获准查看的服务器统计范围。' }}
-        </p>
       </template>
-    </WorkspaceCard>
-    <ActivityHistoryPanel :scopes="scopes" />
-    <div class="activity-bottom">
-      <ActivityPlaytimePanel />
-      <ActivityLeaderboardPanel :member="member" :scopes="scopes" />
-    </div>
+    </ActivityOnlineOverview>
   </div>
 </template>
 
@@ -74,12 +57,6 @@ const scopes = computed(() => overview.value.status === 'ready' ? activityScopes
 
 .activity-dashboard .activity-followup {
   margin-top: 16px;
-}
-
-.activity-populations {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 12px;
 }
 
 .activity-bottom {

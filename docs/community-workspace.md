@@ -30,6 +30,14 @@ GET /api/v1/me/action-items reads pending invitations, owner proposals requiring
 
 The first request returns one window per group (limit 1–100, default 5). Continue a group with its kind, unchanged limit and nextCursor. Cursors expire after five minutes and bind the user, login, process and filter. An empty window with a cursor is not the end. Count loaded visible items only; totals are unknown while a cursor remains or a group is unavailable. Current entry is checked again before returning. This is not a cross-domain snapshot.
 
+## Server status and Minecraft activity
+
+The workspace’s Server Status card shows observations for up to six authorized servers and links to the full Minecraft activity page. It refreshes independently every 60 seconds while the page is visible, or when you select Refresh. Returning to a visible tab refreshes only when the previous read is stale. A denied read is not retried automatically.
+
+A complete observation can show zero. A partial observation shows only what was observed, not a total; unavailable or unconfigured observations are unknown. Members see both people and game characters, deduplicated separately across servers. One person can play as two characters; server counts are never added to get the all-server count. Visitors see only people counts for authorized servers. Members can select an online count to open the roster. It lists one row per observed game character, with member or visitor labels when available, and refreshes only on request.
+
+Minecraft activity also shows participation for members with positive recorded playtime: today and the rolling 7 and 30 calendar days (Shanghai time), plus all-time unique participants and recorded duration. The leaderboard starts at all time. Refreshing the online overview preserves other filters and the current ranking page while their selected scopes remain available.
+
 ## My server access
 
 The workspace shows up to six servers in priority order. Select a status to open the existing rules, application, renewal, entitlement and appeal forms. The server centre loads the full visible directory on entry. A review never extends access; expiration during review is still possible. A permanent source keeps the overall term permanent. A warning begins at 30 days, becomes urgent at seven days and shows “expiring” in the final day. Refresh to get a new observation; nothing on this screen grants entry to a game.
