@@ -146,6 +146,36 @@ test('cloud conflict compares field changes and preserves strong versions beyond
   await expect(page.getByText('未同步云端', { exact: true })).toHaveCount(0)
 })
 
+test('a restored document hides the previous account draft before rechecking identity', async ({ page, context }) => {
+  const { state } = await serve(context)
+  await openWork(page)
+  await typeDraft(page, 'A private draft before tab restore')
+
+  const { promise: held, resolve: release } = Promise.withResolvers<undefined>()
+  state.account = accountB
+  await page.route('**/api/auth/session', async (route) => {
+    await held
+    await route.fulfill({ json: { authenticated: true, user: { sub: accountB, username: 'Draft editor B' } } })
+  }, { times: 1 })
+  const sessionRead = page.waitForRequest('**/api/auth/session')
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+  })
+  await sessionRead
+  try {
+    await expect(body(page)).toHaveCount(0)
+  } finally {
+    release(undefined)
+  }
+  await page.getByRole('button', { name: '编辑当前内容' }).click()
+  await expect(body(page)).toHaveValue('Server body')
+
+  state.account = accountA
+  await openWork(page)
+  await expect(body(page)).toHaveValue('A private draft before tab restore')
+})
+
 test('expiry hides a draft, confirmed logout clears only this account and fences another tab', async ({ page, context }) => {
   const { state } = await serve(context)
   await openWork(page)

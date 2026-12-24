@@ -4,9 +4,11 @@ import type { EntryState } from '~/utils/entry'
 import { fetchServerAccess } from '~/utils/server-rules'
 import { fetchServerPresentation } from '~/utils/servers'
 
-const props = defineProps<{ serverId: string, entry: EntryState }>()
+const props = defineProps<{ serverId: string, entry: EntryState, rechecking: boolean }>()
 const route = useRoute()
+const { resuming } = useSession()
 const member = computed(() => props.entry.relationship === 'MEMBER')
+const paused = computed(() => resuming.value || props.rechecking)
 const { state, retry } = useActivityRead(signal => fetchServerPresentation(props.serverId, signal))
 const hidden = computed(() => state.value.status === 'error' && state.value.error instanceof ApiFailure
   && [403, 404].includes(state.value.error.status ?? 0))
@@ -23,16 +25,13 @@ const tabs = computed(() => [
 ])
 const tab = computed(() => tabs.value.find(entry => entry.key === route.query.tab)?.key ?? 'overview')
 const scopes = computed(() => state.value.status === 'ready' ? [{ value: props.serverId, label: state.value.data.name }] : [])
+const scopeKey = computed(() => `${props.serverId}:${props.entry.principalId}:${props.entry.relationship}:${props.entry.revision}`)
 const copyMessage = ref('')
 let live = true
-function recheckOnResume() {
-  if (document.visibilityState === 'visible' && state.value.status === 'ready') retry()
-}
-onMounted(() => document.addEventListener('visibilitychange', recheckOnResume))
-onBeforeUnmount(() => {
-  live = false
-  document.removeEventListener('visibilitychange', recheckOnResume)
+watch(() => props.rechecking, (checking, before) => {
+  if (before && !checking && state.value.status === 'ready') retry()
 })
+onBeforeUnmount(() => { live = false })
 
 function tabPath(key: string) {
   return { path: route.path, query: key === 'overview' ? {} : { tab: key } }
@@ -52,7 +51,7 @@ async function copyAddress() {
 </script>
 
 <template>
-  <div v-if="state.status === 'ready'" class="server-space activity-dashboard">
+  <div v-if="state.status === 'ready'" v-show="!paused" class="server-space activity-dashboard">
     <header class="server-masthead">
       <section class="workspace-card server-summary" aria-labelledby="server-name-heading">
         <NuxtLink class="text-link" to="/servers">返回服务器列表</NuxtLink>
@@ -82,7 +81,7 @@ async function copyAddress() {
           <li v-for="(link, index) in state.data.links" :key="index"><a class="text-link" :href="link.url" rel="noopener noreferrer" target="_blank">{{ link.label }} <span class="section-label">（外部）</span></a></li>
         </ul>
       </section>
-      <ActivityOnlineOverview :server-id="serverId" :member="member" />
+      <ActivityOnlineOverview :server-id="serverId" :entry="entry" :rechecking="rechecking" />
     </header>
     <nav class="server-space-tabs" aria-label="服务器空间分区">
       <NuxtLink v-for="section in tabs" :key="section.key" :to="tabPath(section.key)" :aria-current="tab === section.key ? 'page' : undefined" :class="{ 'is-active': tab === section.key }">{{ section.label }}</NuxtLink>
@@ -102,7 +101,7 @@ async function copyAddress() {
     <PollWorkspace v-else-if="tab === 'polls'" :entry="entry" :server-id="serverId" />
     <div v-else-if="tab === 'activity'" class="stack-cards">
       <ActivityParticipationPanel v-if="member" :scopes="scopes" fixed-scope />
-      <ActivityHistoryPanel :scopes="scopes" fixed-scope />
+      <ActivityHistoryPanel :scopes="scopes" :scope-key="scopeKey" :paused="paused" fixed-scope />
     </div>
     <ActivityLeaderboardPanel v-else-if="tab === 'ranking' && member" :member="member" :scopes="scopes" fixed-scope />
     <WorkspaceCard v-else-if="tab === 'rules' || tab === 'access'" :title="tab === 'rules' ? '服务器规则' : '我的准入'" icon="server">

@@ -22,18 +22,13 @@ function closeExplore() {
   if (explore.value) explore.value.open = false
   exploreTrigger.value?.focus()
 }
-watch([account, () => route.path], () => {
+watch([account, () => route.path, session.resumeRevision], ([id, path, resume], [previousId, previousPath, previousResume]) => {
   if (explore.value) explore.value.open = false
-  if (!account.value) reset()
-  else if (!isPortal.value) void refresh()
+  if (!id || (session.resuming.value && id !== previousId)) reset()
+  if (id && !isPortal.value && !session.resuming.value) void refresh({
+    background: resume !== previousResume && id === previousId && path === previousPath,
+  })
 }, { immediate: true })
-function onVisibilityChange() {
-  if (!document.hidden && account.value && !isPortal.value) {
-    void refresh({ background: route.path === '/workspace' || route.path === '/activity' })
-  }
-}
-onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange))
 
 watch(
   () => route.path,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { broadcastInboxInvalidation } from '~/utils/inbox-invalidation'
 import { fetchNotifications, notificationLabel, readAllNotifications, readNotification } from '~/utils/notifications'
 import type { Notification } from '~/utils/notifications'
 
@@ -47,10 +48,12 @@ function refresh(target = 1) {
 function acknowledge(id?: string, destination?: string) {
   return run(async () => {
     if (id) await readNotification(id)
-    else if (confirming.value) await readAllNotifications()
-    else return
-    if (!live) return
+    else if (confirming.value) {
+      await readAllNotifications()
+      broadcastInboxInvalidation()
+    } else return
     badgeRefresh.value++
+    if (!live) return
     if (destination) await navigateTo(destination)
     else await load(id && !unread.value ? page.value : 1)
   })

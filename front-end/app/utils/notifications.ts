@@ -39,11 +39,11 @@ export function fetchNotifications(page: number, unread: boolean, category: stri
     hasMore: response?.headers.get('X-Has-More') === 'true',
   })))
 }
-export function fetchUnreadCount() {
+export function fetchUnreadCount(signal: AbortSignal) {
   return requestJson('/api/v1/me/notifications/unread-count', decodeEnvelope((value) => {
     if (!count(value)) throw new Error('Invalid unread count')
     return value
-  }))
+  }), {}, (input, init) => fetch(input, { ...init, signal: AbortSignal.any([signal, init.signal!]) }))
 }
 export async function readAllNotifications() {
   await requestJson('/api/v1/me/notifications/read-all', () => undefined, {

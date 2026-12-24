@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', async ({ request }) => {
   const response = await request.post('/api/v1/probe?target=A%2FB', {
@@ -72,15 +73,28 @@ test('logged-out protocol callback reaches BFF instead of SPA', async ({ request
   expect(await response.json()).toMatchObject({ url: '/logged-out?state=fixture-state' })
 })
 
+const logoutProof = 'fixture-proof-123456789012345678901234567890'
+async function countLogoutProofs(page: Page) {
+  const visitProof = 'fixture-foreground-visit-proof-1234567890'
+  let proofs = 0
+  await page.route('**/api/v1/me/foreground-visit', (route) => {
+    expect(route.request().headers()['x-csrf-token']).toBe(visitProof)
+    return route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/auth/csrf', (route) => {
+    // V93 requests its own no-referrer proof for a foreground visit.
+    const visit = !route.request().headers().referer
+    if (!visit) proofs++
+    return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: visit ? visitProof : logoutProof } })
+  })
+  return () => proofs
+}
+
 test('logout obtains a fresh masked proof and submits one top-level POST', async ({ page }) => {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
-  let proofs = 0
-  await page.route('**/api/auth/csrf', route => {
-    proofs++
-    return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
-  })
+  const proofs = await countLogoutProofs(page)
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/auth/logout') && request.method() === 'POST')
@@ -88,8 +102,8 @@ test('logout obtains a fresh masked proof and submits one top-level POST', async
   const request = await submitted
   expect(request.isNavigationRequest()).toBe(true)
   expect(request.headers().origin).toBe('http://127.0.0.1:13000')
-  expect(request.postData()).toBe('_csrf=fixture-proof-123456789012345678901234567890')
-  expect(proofs).toBe(1)
+  expect(request.postData()).toBe(`_csrf=${logoutProof}`)
+  expect(proofs()).toBe(1)
 })
 
 test('CSRF dependency failure keeps identity and sends no logout', async ({ page }) => {
@@ -111,20 +125,18 @@ test('global logout requires explicit confirmation and retains redirect form sem
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
-  let proofs = 0
-  await page.route('**/api/auth/csrf', route => {
-    proofs++
-    return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
-  })
+  const proofs = await countLogoutProofs(page)
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   await page.getByRole('button', { name: '退出 SSO 会话' }).click()
   await expect(page.getByText('将跳转至 SSO 结束当前 SSO 会话', { exact: false })).toBeVisible()
-  expect(proofs).toBe(0)
+  expect(proofs()).toBe(0)
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/auth/logout/global') && request.method() === 'POST')
   await page.getByRole('button', { name: '确认并前往 SSO' }).click()
-  expect((await submitted).isNavigationRequest()).toBe(true)
-  expect(proofs).toBe(1)
+  const request = await submitted
+  expect(request.isNavigationRequest()).toBe(true)
+  expect(request.postData()).toBe(`_csrf=${logoutProof}`)
+  expect(proofs()).toBe(1)
 })
 
 test('brand entrance follows a confirmed session and never offers a local password form', async ({ page }, testInfo) => {

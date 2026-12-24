@@ -8,8 +8,8 @@ const id = computed(() => typeof route.params.serverId === 'string' && /^[0-9a-f
 <template>
   <div class="area-page">
     <SessionBoundary>
-      <EntryAccess v-if="id" v-slot="{ entry }" initialized refresh-on-resume>
-        <ServerSpace v-if="entry.principalId" :key="`${id}:${entry.principalId}:${entry.relationship}`" :server-id="id" :entry="entry" />
+      <EntryAccess v-if="id" v-slot="{ entry, rechecking }" initialized refresh-on-resume>
+        <ServerSpace v-if="entry.principalId" :key="`${id}:${entry.principalId}:${entry.relationship}`" :server-id="id" :entry="entry" :rechecking="rechecking" />
       </EntryAccess>
       <div v-else class="state-message">
         <h1>服务器引用无效</h1>

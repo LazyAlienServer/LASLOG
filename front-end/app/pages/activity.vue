@@ -15,13 +15,13 @@ useHead({ title: 'Minecraft 活动 · LAS LOG' })
       </template>
     </PageHeading>
     <SessionBoundary return-to="/activity">
-      <EntryAccess v-slot="{ entry }" refresh-on-resume>
+      <EntryAccess v-slot="{ entry, rechecking }" refresh-on-resume>
         <div v-if="entry.initialization.state === 'PENDING_INITIALIZATION'" class="state-message">
           <h2>请先完成本人资料初始化</h2>
           <p>资料就绪后才能查看 Minecraft 活动统计。</p>
           <NuxtLink class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
         </div>
-        <ActivityDashboard v-else :key="`${entry.principalId}:${entry.relationship}`" :member="entry.relationship === 'MEMBER'" />
+        <ActivityDashboard v-else :key="`${entry.principalId}:${entry.relationship}:${entry.revision}`" :entry="entry" :rechecking="rechecking" />
       </EntryAccess>
     </SessionBoundary>
   </div>

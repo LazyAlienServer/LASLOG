@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { accessFixture, acceptanceFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
 
-const host = 'http://127.0.0.1:18091'
+const host = `http://127.0.0.1:${process.env.LASLOG_STATIC_TEST_PORT ?? process.env.LASLOG_BROWSER_TEST_STATIC_PORT ?? '18091'}`
 const space = `${host}/servers/${serverId}`
 const otherId = '3e254809-8807-48df-b3be-8b849d233bc8'
 const contentId = '31254809-8807-48df-b3be-8b849d233bc7'
@@ -137,6 +137,39 @@ test('a qualified visitor sees only permitted people counts and cannot ask for r
   await page.getByRole('link', { name: '活动统计' }).click()
   await expect(page.getByText('所选范围内没有可显示的采样记录。')).toBeVisible()
   expect(forbidden).toEqual([])
+})
+
+test('server space keeps online refresh manual and polls only the selected server history', async ({ page }) => {
+  await entrance(page, 'VISITOR')
+  await readPresentation(page)
+  await page.clock.install()
+  let overviewReads = 0
+  const histories: (string | null)[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('/activity/overview')) overviewReads++
+    if (url.pathname.endsWith('/activity/history')) histories.push(url.searchParams.get('serverId'))
+  })
+  await page.route('**/api/v1/minecraft/activity/history?*', route => route.fulfill({ json: { data: { points: [] } } }))
+  await page.goto(`${space}?tab=activity`)
+  await expect(page.getByText('4 人', { exact: true })).toBeVisible()
+  await expect(page.getByText('所选范围内没有可显示的采样记录。')).toBeVisible()
+  expect(histories).toEqual([serverId])
+  const startingReads = overviewReads
+  await page.clock.fastForward(15_000)
+  expect(overviewReads).toBe(startingReads)
+  const nextHistory = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/activity/history'))
+  await page.clock.fastForward(285_000)
+  await nextHistory
+  expect(histories).toEqual([serverId, serverId])
+  expect(overviewReads).toBe(startingReads)
+
+  const nextOverview = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/activity/overview'))
+  await page.getByRole('button', { name: '刷新当前在线', exact: true }).click()
+  await nextOverview
+  expect(overviewReads).toBe(startingReads + 1)
+  await expect(page.getByText('不要显示的另一台服务器')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /查看在线名单/ })).toHaveCount(0)
 })
 
 test('management requires fresh confirmation after field changes and submits explicit inheritance in order', async ({ page }) => {

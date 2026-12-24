@@ -1,16 +1,21 @@
 <script setup lang="ts">
-defineProps<{ member: boolean }>()
+import type { EntryState } from '~/utils/entry'
+
+const props = defineProps<{ entry: EntryState, rechecking: boolean }>()
+const member = computed(() => props.entry.relationship === 'MEMBER')
 </script>
 
 <template>
   <div class="activity-dashboard stack-cards">
-    <ActivityOnlineOverview :member="member">
-      <template #details="{ scopes }">
-        <ActivityParticipationPanel v-if="member" :scopes="scopes" />
-        <ActivityHistoryPanel :scopes="scopes" />
-        <div class="activity-bottom">
-          <ActivityPlaytimePanel />
-          <ActivityLeaderboardPanel :member="member" :scopes="scopes" />
+    <ActivityOnlineOverview :entry="entry" :rechecking="rechecking">
+      <template #details="{ scopes, scopeKey, paused }">
+        <div v-show="!paused" class="stack-cards">
+          <ActivityParticipationPanel v-if="member" :scopes="scopes" />
+          <ActivityHistoryPanel :scopes="scopes" :scope-key="scopeKey" :paused="paused" />
+          <div class="activity-bottom">
+            <ActivityPlaytimePanel />
+            <ActivityLeaderboardPanel :member="member" :scopes="scopes" />
+          </div>
         </div>
       </template>
     </ActivityOnlineOverview>

@@ -10,27 +10,35 @@ const props = withDefaults(defineProps<{ administrator?: boolean; entered?: bool
 const entry = shallowRef<EntryState | null>(null)
 const busy = ref(false)
 const unavailable = ref(false)
+const rechecking = ref(false)
 let generation = 0
 const session = useSession()
 const { canManage } = useOverview()
 
 async function readEntry(background = false) {
+  const login = session.state.value
+  if (login.status !== 'authenticated') return
   const current = ++generation
   if (!background) {
     entry.value = null
     unavailable.value = false
     busy.value = true
   }
+  rechecking.value = true
   try {
     const result = await fetchEntry()
-    if (current === generation) entry.value = result
+    const currentLogin = session.state.value
+    if (current === generation && currentLogin.status === 'authenticated' && currentLogin.user.sub === login.user.sub) entry.value = result
   } catch {
     if (current === generation) {
       entry.value = null
       unavailable.value = true
     }
   } finally {
-    if (current === generation) busy.value = false
+    if (current === generation) {
+      busy.value = false
+      rechecking.value = false
+    }
   }
 }
 
@@ -43,17 +51,11 @@ watch(
     if (principal) void refresh()
   },
 )
-function onVisibility() {
-  if (document.visibilityState === 'visible' && entry.value && !busy.value) void readEntry(true)
-}
-onMounted(() => {
-  void refresh()
-  if (props.refreshOnResume) document.addEventListener('visibilitychange', onVisibility)
+watch(session.resumeRevision, () => {
+  if (props.refreshOnResume && entry.value && !busy.value) void readEntry(true)
 })
-onBeforeUnmount(() => {
-  generation++
-  if (props.refreshOnResume) document.removeEventListener('visibilitychange', onVisibility)
-})
+onMounted(() => { void refresh() })
+onBeforeUnmount(() => { generation++ })
 const allowed = computed(
   () =>
     !!entry.value &&
@@ -83,6 +85,6 @@ const allowed = computed(
       <p v-else>请填写必需的个人资料，再使用社区功能。</p>
       <NuxtLink class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
     </div>
-    <slot v-else :entry="entry!" :refresh="refresh" />
+    <slot v-else :entry="entry!" :refresh="refresh" :rechecking="rechecking" />
   </div>
 </template>

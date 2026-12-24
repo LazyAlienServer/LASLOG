@@ -75,7 +75,8 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
           v-if="ready && entry?.principalId && entry.relationship !== 'UNENTERED'"
           :key="`${state.user.sub}:${entry.principalId}:${entry.relationship}`"
           class="home-server-status"
-          :member="entry.relationship === 'MEMBER'"
+          :entry="entry"
+          :rechecking="busy"
           compact
         />
         <template v-if="ready && overview">

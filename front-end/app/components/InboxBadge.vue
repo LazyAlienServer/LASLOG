@@ -1,75 +1,72 @@
 <script setup lang="ts">
+import { listenForInboxInvalidation } from '~/utils/inbox-invalidation'
 import { fetchUnreadCount } from '~/utils/notifications'
 
-const { state: session } = useSession()
+const { state: session, resuming } = useSession()
 const account = computed(() => session.value.status === 'authenticated' ? session.value.user.sub : null)
 const revision = useState('inbox-refresh', () => 0)
 const { state: overview, busy } = useOverview()
-const principal = computed(() => overview.value?.entry.initialization.state === 'READY' ? overview.value.entry.principalId : null)
-const badge = ref('')
-let owner: string | null = null
-let subject: string | null = null
-let generation = 0
-let timer: ReturnType<typeof setTimeout> | undefined
-let due = true
-
-function clear() {
-  clearTimeout(timer)
-  generation++
-  due = true
-  owner = null
-  subject = null
-  badge.value = ''
-}
-async function refresh() {
-  due = true
-  if (document.hidden || !account.value || !principal.value) return
-  clearTimeout(timer)
-  due = false
-  subject = account.value
-  owner = principal.value
-  const ticket = ++generation
-  try {
-    const value = await fetchUnreadCount()
-    if (ticket === generation) badge.value = value === '0' ? '' : value.length > 2 ? '99+' : value
-  } catch {
-    if (ticket === generation) badge.value = ''
-  } finally {
-    if (ticket === generation) timer = setTimeout(refresh, 60_000)
+const key = computed(() => {
+  if (session.value.status === 'checking' || (account.value && busy.value)) return undefined
+  const entry = overview.value?.entry
+  return account.value && entry?.principalId && entry.initialization.state === 'READY'
+    ? `${account.value}:${entry.principalId}:${entry.relationship}:${entry.revision}`
+    : null
+})
+const { active, data, failure, stale, pending, lastSuccess, refresh, invalidate } = useVisibleRefresh({
+  key: () => key.value,
+  paused: () => resuming.value,
+  policy: 'regular',
+  refreshOnResume: true,
+  read: fetchUnreadCount,
+})
+const badge = computed(() => !data.value || data.value === '0' ? '' : data.value.length > 2 ? '99+' : data.value)
+const retryLabel = computed(() => {
+  if (stale.value && lastSuccess.value !== null) {
+    const last = new Date(lastSuccess.value).toLocaleTimeString('zh-CN')
+    return `未读数更新失败，上次更新于 ${last}。重试读取未读数`
   }
-}
-function scopeChanged() {
-  // Route middleware temporarily publishes checking, even for the same login.
-  if (session.value.status === 'checking') return
-  if (!account.value || subject !== account.value) clear()
-  if (busy.value || !account.value) return
-  if (owner !== principal.value) clear()
-  if (principal.value && due) void refresh()
-}
-function visibilityChanged() {
-  // The application rechecks the visible login before polling can resume.
-  if (document.hidden) clear()
-}
-watch(revision, refresh)
-watch([principal, busy, () => session.value.status, account], scopeChanged)
-onMounted(() => {
-  document.addEventListener('visibilitychange', visibilityChanged)
-  scopeChanged()
+  return '未读数暂不可用。重试读取未读数'
 })
-onBeforeUnmount(() => {
-  clear()
-  document.removeEventListener('visibilitychange', visibilityChanged)
-})
+watch(revision, invalidate)
+let unsubscribe: (() => void) | undefined
+onMounted(() => { unsubscribe = listenForInboxInvalidation(invalidate) })
+onBeforeUnmount(() => { unsubscribe?.() })
 </script>
 
 <template>
-  <NuxtLink v-if="account" to="/notifications" class="inbox-shortcut" aria-label="消息中心">
-    <AppIcon name="bell" :size="22" />
-    <span v-if="principal && badge" aria-hidden="true" class="unread-badge">{{ badge }}</span>
-  </NuxtLink>
+  <div v-if="account" class="inbox-controls">
+    <NuxtLink to="/notifications" class="inbox-shortcut" aria-label="消息中心" :aria-description="active && badge ? `${badge} 条未读消息` : undefined">
+      <AppIcon name="bell" :size="22" />
+      <span v-if="active && badge" aria-hidden="true" class="unread-badge">{{ badge }}</span>
+    </NuxtLink>
+    <button
+      v-if="active && (failure || stale)"
+      class="inbox-retry"
+      type="button"
+      :aria-label="retryLabel"
+      :title="retryLabel"
+      :disabled="pending"
+      @click="refresh"
+    >!</button>
+  </div>
 </template>
 
 <style scoped>
+.inbox-controls {
+  display: flex;
+  align-items: center;
+}
+
+.inbox-retry {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary-hover);
+  font-weight: 700;
+}
+
 .inbox-shortcut {
   position: relative;
   display: grid;
