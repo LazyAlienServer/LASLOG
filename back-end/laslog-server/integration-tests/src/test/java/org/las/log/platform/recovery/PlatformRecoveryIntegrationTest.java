@@ -176,6 +176,7 @@ class PlatformRecoveryIntegrationTest {
         profiles =
                 new org.las.log.platform.profile.PlatformProfileService(
                         profileMapper,
+                        profileActivity,
                         entry,
                         access,
                         sessions,
@@ -187,6 +188,8 @@ class PlatformRecoveryIntegrationTest {
                         avatars,
                         cursors);
     }
+
+    @Autowired org.las.log.platform.profile.ProfileActivity profileActivity;
 
     @Test
     void firstAdministratorRequiresBrowserPasswordHostConfirmationAndDualEvidence() {

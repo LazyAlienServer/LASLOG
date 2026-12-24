@@ -6,7 +6,7 @@ import type { CapturedCommand } from '../fixtures/browser-login'
 
 const projectId = '019a0000-0000-7000-8000-000000000024'
 const operationId = '019a0000-0000-7000-8000-000000000025'
-const project = { name: '仅原登录可恢复的项目 🌱', summary: '原简介\n第二行', confirmed: true }
+const project = { name: '仅原登录可恢复的项目 🌱', summary: '原简介\n第二行', projectType: 'ENGINEERING', businessStatus: 'PREPARING', confirmed: true }
 const until = '2027-01-12T00:00:00Z'
 const receipt = { operationId, projectId, targetId: projectId, action: 'PROJECT_CREATED', outcome: 'SUCCEEDED', acceptedAt: '2026-11-14T12:00:00Z', repeated: true, notificationStatus: 'INTENT_RECORDED' }
 const eligibilityLabel = '检查本人项目创建资格'
@@ -49,6 +49,8 @@ async function confirmCreation(page: Page) {
   await eligibility.click()
   await page.getByLabel(projectNameLabel).fill(project.name)
   await page.getByLabel(/项目简介（可选/).fill(project.summary)
+  await page.getByLabel('项目类型（必选）').selectOption(project.projectType)
+  await page.getByLabel('初始业务状态（必选）').selectOption(project.businessStatus)
   await page.getByRole('checkbox', { name: /确认创建独立项目/ }).check()
 }
 
@@ -181,8 +183,9 @@ test('project management still opens a selected manageable project without a cre
     return route.fulfill({ json: { data: { items: [{ projectId, name: '可管理项目', summary: null, lifecycle: 'ACTIVE', visibility: 'PROJECT_PRIVATE', createdAt: '2026-11-14T12:00:00Z' }], nextCursor: null } } })
   })
   await page.getByRole('link', { name: '项目管理', exact: true }).click()
-  await page.getByRole('button', { name: '读取项目第一页' }).click()
-  await page.getByRole('button', { name: `选择项目 ${projectId}` }).click()
+  const manageable = page.getByRole('region', { name: '选择当前可管理项目' })
+  await manageable.getByRole('button', { name: '读取项目第一页' }).click()
+  await manageable.getByRole('button', { name: `选择项目 ${projectId}` }).click()
   await expect(page.getByRole('button', { name: '检查所选项目治理与当前权限' })).toBeVisible()
   await expect(page.getByRole('button', { name: eligibilityLabel, exact: true })).toHaveCount(0)
   expect(activity.checks).toBe(0)

@@ -29,5 +29,5 @@ const server = createServer(async (request, response) => {
     body: Buffer.concat(chunks).toString('utf8'),
   }))
 })
-server.listen(18090, '127.0.0.1')
+server.listen(Number(process.env.LASLOG_BROWSER_TEST_BFF_PORT ?? '18090'), '127.0.0.1')
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => server.close())

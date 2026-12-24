@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 378,
+    "annotated": 385,
     "protocol": 10,
-    "total": 388,
+    "total": 395,
     "byChannel": {
-      "browser": 363,
+      "browser": 370,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 335
+    "typedEligible": 342
   },
   "routes": [
     {
@@ -755,6 +755,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/me/foreground-visit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/me/invitation-redemptions/{id}",
       "channel": "browser",
@@ -778,6 +786,14 @@
     {
       "method": "GET",
       "path": "/api/v1/me/minecraft-identities",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/minecraft-identities/default",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -2150,12 +2166,36 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/business-status",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/projects/{project}/capabilities",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/classification",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/classification",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
     },
     {
       "method": "DELETE",
@@ -2600,6 +2640,22 @@
     {
       "method": "GET",
       "path": "/api/v1/servers/{id}/lifecycle-history",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/presentation",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/servers/{id}/presentation",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,

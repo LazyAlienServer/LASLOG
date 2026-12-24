@@ -3,6 +3,7 @@ import { ApiFailure } from '~/utils/api'
 import { personName } from '~/utils/known-principals'
 import { fetchGovernancePeople, fetchPeople } from '~/utils/people'
 import type { DirectoryPerson, GovernancePeopleState, GovernancePerson, PeopleRelationship } from '~/utils/people'
+import { gameDuration, profileActivityTime } from '~/utils/profile-activity'
 
 const props = defineProps<{ governance?: boolean }>()
 const query = ref('')
@@ -102,6 +103,11 @@ onBeforeUnmount(reset)
         <p>
           <template v-if="person.handle && person.displayName">@{{ person.handle }} · </template>{{ person.relationship === 'MEMBER' ? '成员' : '访客' }}<template v-if="person.administrator"> · 平台管理员</template>
         </p>
+        <dl v-if="!governance && person.activity" class="people-activity">
+          <div v-if="person.activity.defaultGameName"><dt>Minecraft</dt><dd>{{ person.activity.defaultGameName }}</dd></div>
+          <div v-if="person.activity.playtimeSeconds !== undefined"><dt>累计游玩</dt><dd>{{ gameDuration(person.activity.playtimeSeconds) }}</dd></div>
+          <div v-if="person.activity.lastActive"><dt>最近活跃</dt><dd>{{ profileActivityTime(person.activity.lastActive) }}</dd></div>
+        </dl>
         <template v-if="'suspended' in person">
           <p>{{ person.suspended ? '访问已暂停' : '访问未暂停' }} · {{ person.initializationState === 'READY' ? '已初始化' : '待初始化' }}</p>
           <p class="mono-value">{{ person.principalId }}</p>
@@ -111,3 +117,16 @@ onBeforeUnmount(reset)
     </template>
   </section>
 </template>
+
+<style scoped>
+.people-activity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1.2rem;
+}
+
+.people-activity dd {
+  margin: 0;
+  font-weight: 600;
+}
+</style>

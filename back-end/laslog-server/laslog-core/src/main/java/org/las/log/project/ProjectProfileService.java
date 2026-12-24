@@ -26,7 +26,32 @@ public final class ProjectProfileService {
             @com.fasterxml.jackson.annotation.JsonInclude(
                             com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
                     String summary,
-            String revision) {}
+            String revision,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+                    String projectType,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+                    String businessStatus) {}
+
+    public record AffectedTerm(
+            Instant startsAt,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+                    Instant expiresAt,
+            boolean locallyEligible) {}
+
+    public record ClassificationPreview(
+            UUID projectId,
+            String managementVersion,
+            String ownerSetVersion,
+            String impact,
+            List<AffectedTerm> affectedTerms) {}
+
+    private record Impact(String digest, List<ProjectProfileMapper.Term> terms) {}
+
+    static final Set<String> TYPES = Set.of("LONG_TERM", "ENGINEERING");
+    static final Set<String> STATUSES = Set.of("PREPARING", "IN_PROGRESS", "PAUSED", "COMPLETED");
 
     public record Guard(long managementVersion, long ownerSetVersion, boolean confirmed) {}
 
@@ -89,7 +114,9 @@ public final class ProjectProfileService {
                                                     row.projectId(),
                                                     row.name(),
                                                     row.summary(),
-                                                    Long.toString(row.managementVersion()));
+                                                    Long.toString(row.managementVersion()),
+                                                    row.projectType(),
+                                                    row.businessStatus());
                                     readable(c, project, qualified && platform(c));
                                     return value;
                                 }));
@@ -102,10 +129,35 @@ public final class ProjectProfileService {
             boolean confirmed,
             String key,
             String request) {
+        return create(actor, name, summary, null, null, confirmed, key, request);
+    }
+
+    public ProjectMembershipService.Receipt create(
+            EntryActor actor,
+            String name,
+            String summary,
+            String type,
+            String status,
+            boolean confirmed,
+            String key,
+            String request) {
         validKey(key, confirmed);
+        if (type != null || status != null) {
+            validateState(type, status);
+            if (!status.equals("PREPARING") && !status.equals("IN_PROGRESS")) invalid();
+        }
         String canonicalName = name(name),
                 canonicalSummary = ServerText.text(summary, 500, false, true);
-        String fingerprint = hash("PROJECT_CREATE", canonicalName, canonicalSummary, confirmed);
+        String fingerprint =
+                type == null
+                        ? hash("PROJECT_CREATE", canonicalName, canonicalSummary, confirmed)
+                        : hash(
+                                "PROJECT_CREATE",
+                                canonicalName,
+                                canonicalSummary,
+                                confirmed,
+                                type,
+                                status);
         return browser(
                 actor,
                 false,
@@ -115,13 +167,240 @@ public final class ProjectProfileService {
                     creation(c);
                     Instant at = now();
                     UUID project = BusinessIds.at(at);
-                    require(profiles.create(project, canonicalName, canonicalSummary, at));
+                    require(
+                            profiles.create(
+                                    project, canonicalName, canonicalSummary, type, status, at));
                     require(members.join(BusinessIds.at(at), project, c.caller().id(), at));
                     require(profiles.firstOwner(project, c.caller().id(), at));
-                    record(c, project, "PROJECT_CREATED", null, request, at);
+                    if (type == null) record(c, project, "PROJECT_CREATED", null, request, at);
+                    else
+                        recordState(
+                                c,
+                                project,
+                                "PROJECT_CREATED",
+                                null,
+                                type,
+                                null,
+                                status,
+                                null,
+                                null,
+                                "CHANGE_CONFIRMED",
+                                request,
+                                at);
                     creation(c);
                     return store(c, project, "PROJECT_CREATED", 0, 0, key, fingerprint, at);
                 });
+    }
+
+    public ClassificationPreview classificationPreview(EntryActor actor, UUID project) {
+        return loginAuthority.qualified(
+                actor,
+                (login, deadline) ->
+                        authorized(
+                                actor,
+                                false,
+                                deadline,
+                                c -> {
+                                    var row = stateScope(c, project, true).project();
+                                    if (row.projectType() != null) conflict();
+                                    var impact = impact(row);
+                                    return new ClassificationPreview(
+                                            project,
+                                            Long.toString(row.managementVersion()),
+                                            Long.toString(row.ownerSetVersion()),
+                                            impact.digest(),
+                                            impact.terms().stream()
+                                                    .map(
+                                                            term ->
+                                                                    new AffectedTerm(
+                                                                            term.startsAt(),
+                                                                            term.expiresAt(),
+                                                                            term.locallyEligible()))
+                                                    .toList());
+                                }));
+    }
+
+    public ProjectMembershipService.Receipt classify(
+            EntryActor actor,
+            UUID project,
+            String type,
+            String status,
+            String impact,
+            boolean acknowledged,
+            Guard guard,
+            String match,
+            String key,
+            String request) {
+        validateState(type, status);
+        if (impact == null || !impact.matches("[0-9a-f]{64}")) invalid();
+        return changeState(
+                actor,
+                project,
+                type,
+                status,
+                null,
+                impact,
+                acknowledged,
+                guard,
+                match,
+                key,
+                request);
+    }
+
+    public ProjectMembershipService.Receipt changeBusinessStatus(
+            EntryActor actor,
+            UUID project,
+            String status,
+            String note,
+            Guard guard,
+            String match,
+            String key,
+            String request) {
+        if (status == null || !STATUSES.contains(status)) invalid();
+        String normalizedNote = ServerText.text(note, 512, false, true);
+        if (normalizedNote != null && !status.equals("COMPLETED")) invalid();
+        return changeState(
+                actor,
+                project,
+                null,
+                status,
+                normalizedNote,
+                null,
+                false,
+                guard,
+                match,
+                key,
+                request);
+    }
+
+    private ProjectMembershipService.Receipt changeState(
+            EntryActor actor,
+            UUID project,
+            String type,
+            String status,
+            String note,
+            String checkedImpact,
+            boolean acknowledged,
+            Guard guard,
+            String match,
+            String key,
+            String request) {
+        validate(guard, key);
+        boolean classification = type != null;
+        String action = classification ? "PROJECT_CLASSIFIED" : "PROJECT_BUSINESS_STATUS_CHANGED";
+        String fingerprint =
+                hash(
+                        action,
+                        project,
+                        type,
+                        status,
+                        note,
+                        checkedImpact,
+                        acknowledged,
+                        guard.managementVersion(),
+                        guard.ownerSetVersion(),
+                        guard.confirmed(),
+                        match);
+        return browser(
+                actor,
+                true,
+                c -> {
+                    var prior = replay(c, key, fingerprint);
+                    var locked = members.lock(project);
+                    if (locked == null) missing();
+                    var row = stateScope(c, project, classification).project();
+                    if (prior != null) return prior;
+                    versions(locked, guard, match);
+                    Impact impact = null;
+                    String decision = "CHANGE_CONFIRMED";
+                    if (classification) {
+                        if (row.projectType() != null) conflict();
+                        impact = impact(row);
+                        if (!impact.digest().equals(checkedImpact))
+                            throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                        if (!impact.terms().isEmpty() && !acknowledged) invalid();
+                        decision =
+                                acknowledged
+                                        ? "ADMIN_STATUS_IMPACT_ACKNOWLEDGED"
+                                        : "NO_ADMIN_STATUS_IMPACT";
+                    } else if (row.businessStatus().equals(status)
+                            || (row.businessStatus().equals("COMPLETED")
+                                    && !status.equals("IN_PROGRESS"))) {
+                        conflict();
+                    }
+                    Instant at = now();
+                    require(
+                            profiles.businessState(
+                                    project,
+                                    type,
+                                    row.businessStatus(),
+                                    status,
+                                    locked.managementVersion(),
+                                    at));
+                    recordState(
+                            c,
+                            project,
+                            action,
+                            note,
+                            type,
+                            row.businessStatus(),
+                            status,
+                            checkedImpact,
+                            classification ? acknowledged : null,
+                            decision,
+                            request,
+                            at);
+                    stateScope(c, project, classification);
+                    if (impact != null
+                            && !impact.terms().equals(profiles.affectedTerms(project, now())))
+                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    return store(
+                            c,
+                            project,
+                            action,
+                            locked.managementVersion() + 1,
+                            locked.ownerSetVersion(),
+                            key,
+                            fingerprint,
+                            at);
+                });
+    }
+
+    private ProjectMapper.Access stateScope(Context c, UUID project, boolean classification) {
+        var scope = projects.access(project, c.caller().id(), c.caller().member(), false, now());
+        if (scope == null
+                || !scope.member()
+                || (classification ? !scope.owner() : !scope.businessStatusManager())) missing();
+        if (profiles.suppressed(project)) missing();
+        if (!scope.project().lifecycle().equals("ACTIVE")
+                || scope.suspended()
+                || scope.project().deletionExecuting())
+            throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);
+        if (!scope.owner()) deadline(scope);
+        return scope;
+    }
+
+    private Impact impact(ProjectMapper.Row row) {
+        var terms = profiles.affectedTerms(row.projectId(), now());
+        Instant earliest = null;
+        for (var term : terms)
+            if (term.expiresAt() != null
+                    && (earliest == null || term.expiresAt().isBefore(earliest)))
+                earliest = term.expiresAt();
+        if (earliest != null) time.before(earliest);
+        return new Impact(
+                hash(
+                        "PROJECT_CLASSIFICATION_IMPACT",
+                        row.projectId(),
+                        row.managementVersion(),
+                        row.ownerSetVersion(),
+                        terms),
+                terms);
+    }
+
+    private static void validateState(String type, String status) {
+        if (type == null || status == null || !TYPES.contains(type) || !STATUSES.contains(status))
+            invalid();
     }
 
     public ProjectMembershipService.Receipt update(
@@ -270,6 +549,59 @@ public final class ProjectProfileService {
         require(
                 members.change(
                         event, project, c.caller().id(), action, project, reason, at, until));
+        publish(
+                c,
+                project,
+                action,
+                reason == null ? "CHANGE_CONFIRMED" : "PLATFORM_INTERVENTION",
+                event,
+                request,
+                at,
+                until);
+    }
+
+    private void recordState(
+            Context c,
+            UUID project,
+            String action,
+            String note,
+            String type,
+            String previous,
+            String status,
+            String impact,
+            Boolean acknowledged,
+            String decision,
+            String request,
+            Instant at) {
+        UUID event = BusinessIds.at(at);
+        Instant until = retain(at);
+        require(
+                profiles.stateAudit(
+                        new ProjectProfileMapper.StateAudit(
+                                event,
+                                project,
+                                c.caller().id(),
+                                action,
+                                note,
+                                type,
+                                previous,
+                                status,
+                                impact,
+                                acknowledged,
+                                at,
+                                until)));
+        publish(c, project, action, decision, event, request, at, until);
+    }
+
+    private void publish(
+            Context c,
+            UUID project,
+            String action,
+            String decision,
+            UUID event,
+            String request,
+            Instant at,
+            Instant until) {
         require(
                 entry.audit(
                         new PlatformJournal.Audit(
@@ -279,7 +611,7 @@ public final class ProjectProfileService {
                                 action,
                                 project,
                                 "SUCCEEDED",
-                                reason == null ? "CHANGE_CONFIRMED" : "PLATFORM_INTERVENTION",
+                                decision,
                                 null,
                                 null,
                                 request,
@@ -444,6 +776,10 @@ public final class ProjectProfileService {
 
     private static void missing() {
         throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    private static void conflict() {
+        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
     private static void invalid() {

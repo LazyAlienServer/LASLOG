@@ -148,6 +148,32 @@ public final class ServerController {
                         RequestIdFilter.requestId(request)));
     }
 
+    @PutMapping("/api/v1/servers/{id}/presentation")
+    public ResponseEntity<?> presentation(
+            @PathVariable UUID id,
+            @RequestHeader(value = "If-Match", required = false) String version,
+            HttpServletRequest request,
+            Authentication auth) {
+        JsonNode body = BoundedBrowserJson.read(request, 64 * 1024);
+        shape(body, "connectionAddressOverride", "displayFields", "confirmed");
+        var fields = body.get("displayFields");
+        if (!fields.isArray() || fields.size() > 6) invalid();
+        var rows = new ArrayList<ServerPresentation.Field>(fields.size());
+        for (var field : fields) {
+            shape(field, "label", "value");
+            rows.add(new ServerPresentation.Field(text(field, "label"), text(field, "value")));
+        }
+        return detail(
+                service.presentation(
+                        browserSession.actor(request, auth),
+                        id,
+                        nullable(body, "connectionAddressOverride"),
+                        rows,
+                        confirmed(body),
+                        version,
+                        RequestIdFilter.requestId(request)));
+    }
+
     @PostMapping("/api/v1/servers/{id}/rules")
     public ResponseEntity<?> rules(
             @PathVariable UUID id,

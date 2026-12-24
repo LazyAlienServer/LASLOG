@@ -39,7 +39,7 @@
 | 权限键 | 来源 | 访客 | 成员 | 平台管理员 | 边界 |
 | --- | --- | ---: | ---: | ---: | --- |
 | `profile.self.read/update` | BASELINE | 是 | 是 | 是 | 只读/改自己的 LAS LOG 资料 |
-| `people.directory.read` | MEMBERSHIP | 否 | 是 | 是 | 要求已初始化。可查社区目录、单人详情和社区头像；仅单人详情可披露符合条件的成员 QQ。 |
+| `people.directory.read` | MEMBERSHIP | 否 | 是 | 是 | 要求已初始化。可查社区目录、单人详情和社区头像；可读取经净化的社区活动，仅单人详情可披露符合条件的成员 QQ。 |
 | `platform.people.directory.read` | SYSTEM_ROLE | 否 | 否 | 是 | 已初始化普通管理员可查询本地非终态人员，包括暂停和待初始化主体。结果不含 QQ。 |
 | `notification.self.read` | BASELINE | 是 | 是 | 是 | 查看、确认自己的通知 |
 | `notification.self.preferences.update` | BASELINE | 是 | 是 | 是 | 仅修改本人全局普通白名单提醒；精确版本／确认／审计，无额外密码，不静音安全生命周期、不代改他人。 |
@@ -92,6 +92,8 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 
 `server.profile.update`、`server.rules.manage`、`server.resources.manage`、`server.application_intake.manage`、`server.whitelist_application.review`、`server.whitelist_entitlement.grant/extend/remove`、`server.ban.manage`、`server.ban_appeal.review`、`server.session.read/end`、`server.audit.read`、`server.announcement.manage`、`server.poll.manage`。
 
+`server.profile.update` 同样管理本服公开地址覆盖和有序展示字段（继承平台默认、明确确认、强 `If-Match`、必要配置审计），不授权修改平台默认、网关内部入口或准入。
+
 `server.session.read` 仅查询由本服实际 ALLOW 关联的保留连接历史（含允许查看的归档历史），不表示当前在线；关联来源只有掩码。
 
 他们不能创建/归档/删除服务器、任命管理员、轮换网关凭据或管理项目。可自审/自授予自己的白名单，但必须标记自审并审计；不能对自己施加/解除封禁或审核自己的封禁申诉，需另一名服务器管理员或平台管理员。服务器归档后普通配置、角色及白名单建立／延长停止，但封禁／解封／申诉治理与本人申诉按原限制继续，解封不覆盖归档；独立自动到期及历史读取继续，恢复不会自动开放申请入口。
@@ -108,6 +110,7 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 | `server.relationship.self.read` | 是 | 是 | 查看自己的申请、资格、冷却、封禁、申诉及公开结果 |
 | `server.rules.self.accept` | 是 | 需独立有效`server.access.qualify` | 本人明确接受当前不可变规则，不授qualification/白名单/game；参与者展示同受众 |
 | 本人服务器资格汇总（非可授角色） | 是 | 逐服需独立有效 `server.access.qualify` | `GET /me/server-access` 和工作台服务器卡片只读。仅本人可见、未抑制的活动服务器。展示权益并集、受理、封禁、本人申请、规则和冷却事实，不提供游戏准入、规则同意或命令资格。 |
+| 服务器展示（非可授角色） | 是 | 逐服需独立有效 `server.access.qualify` | `GET /servers/{id}/presentation` 只返回活动且未抑制服的展示资料及生效公开玩家地址；不返回内部端点、个人或管理记录。公告、投票、统计另按各自读权；访客只获准查看统计人数，不查角色数、在线名单或排行。 |
 | `server.whitelist.apply` | 是 | 需 `server.access.qualify` | 还需入口开放、本人接受当前规则、无封禁/冷却或已有有效权益 |
 | `server.whitelist.renew` | 是 | 需 `server.access.qualify` | 明确本人精确来源ID版本／原资格／有效定期／30d窗口／本人currentruleack／OPEN／无待审或冷却／server版本／说明确认，无额外pwd |
 | `server.whitelist.withdraw` | 本人SUBMITTED | 本人SUBMITTED | 明确本人撤回＋checkedapplicationversion，同服24h重新申请冷却，无管理员替人撤回 |
@@ -124,6 +127,9 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 | 单服人数和趋势 | 按当前作用域 | 按当前作用域 | 沿用参与者或单服管理员的历史读取边界；角色数仅成员 |
 | 在线角色名单与游玩参与统计 | 按当前作用域 | 否 | 单服也仅成员；名单按当前资料可见性脱敏，每页复核权限 |
 | 本人时长与 Minecraft 账号明细 | 仅本人 | 仅本人 | 不接受指定他人；不可逆删除中的服务器分项立即隐藏 |
+| 社区资料活动与当前游戏账号概览 | 是 | 否 | 沿用 `people.directory.read`；不展示游戏 UUID、绑定引用或分服活动，不借治理／业务查询披露 |
+| 本人前台网页访问 | 是 | 是 | 已入站且已初始化；沿用本人资料读取门禁，独立 Origin／CSRF，不记录网址 |
+| 选择 Minecraft 默认展示账号 | 是 | 是 | `minecraft.identity_link.self.manage` 当前本人及当前绑定；独立 Origin／CSRF，不要求解绑的密码或执行证据；不改变游戏权限 |
 | 时长排行榜 | 按当前作用域 | 否 | 含单服榜均仅成员，每页重新核权；本地正常且已初始化的上榜者显示昵称或 `@handle`，不返回内部主体 UUID 或 Minecraft 身份 |
 
 以上读取须当前登录、已入站并完成初始化。使用独立浏览器会话时，OP 暂时不可用不撤销仍有效的本地普通读权；仅凭平台继承权限读取归档服仍需当前 SSO 资格。安全或授权状态无法确认则保留拒绝或不可用。机器上报仅写自己网关。统计结果不授资格、白名单、结束连接或治理权限；详见[活动统计契约](../minecraft-gateway/activity-contract.md)。
@@ -144,6 +150,8 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 | `project.member_invitation.respond` | 否 | 否 | 受邀者本人 | 否 |
 | `project.membership.leave` | 是（先退出负责人） | 是 | 是 | 否，仅本人退出 |
 | `project.profile.update` | 是 | 仅被委派时 | 否 | 介入 |
+| 旧项目一次性分类（不可授） | 是，当前成员且项目可变，明确确认受影响任期 | 否 | 否 | 否，平台身份不替代负责人 |
+| 已分类项目业务状态管理（固定权限，不进入旧委派配置） | 是，当前成员且项目可变 | 是，仍在任的当前项目成员 | 否 | 否，平台身份本身不授权 |
 | `project.role_assignment.manage` | 是 | 仅被委派时 | 否 | 介入 |
 | `project.role_definition.manage` | 是 | 否 | 否 | 介入 |
 | `project.administrator.manage` | 是 | 否 | 否 | 介入 |
@@ -156,6 +164,8 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 | `project.audit.read` | 是 | 无通用审计；仅所管理资源历史 | 否 | 有界继承审阅 |
 
 项目负责人自动拥有项目内全部权限；管理员角色只能从发布时允许委派的能力中选择。普通角色可被标记为管理员可分配，但项目管理员不能给自己加角色、任命同级、创建新管理员层级、转移负责人或越出项目作用域。所有角色分配可选到期，负责人不会自动到期。V1 无项目-服务器关联权限。
+
+[项目类型与业务状态](../collaboration/project-management.md#项目类型与业务状态v6)只增加上述两项特定操作，保留原委派集及普通角色。V92 不迁移任何权力。一次性分类需要负责人查看、明确确认并提交当前管理员影响；两项操作均核当前登录／SSO、平台与项目成员、受抑制／冻结状态、版本、确认、幂等和必需审计。未经授权的访问不因读到状态、工作台路径或旧回执而获权。平台人员只有实际拥有同一项目的合法内部关系才可作为该关系执行普通操作；不新增独立的状态干预入口。
 
 普通成员准入仍须邀请并由当前有效平台成员接受，不能由管理者直接添加；受邀者失败不消耗或转让邀请，邀请原始有效期七天。唯一直接建立成员关系的窄例外是下述以特定唯一负责人丧失原因归档的零负责人恢复。普通成员退出结束依赖角色/管理员分配；负责人先走仅结束负责人关系的独立 owner-exit，再显式退出成员关系。普通成员移除不能悄悄改变负责人。
 

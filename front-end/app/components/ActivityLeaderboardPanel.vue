@@ -4,7 +4,7 @@ import { ApiFailure } from '~/utils/api'
 import { fetchActivityLeaderboard, playtimeRanges } from '~/utils/minecraft-activity'
 import type { PlaytimeRange } from '~/utils/minecraft-activity'
 
-const props = defineProps<{ member: boolean, scopes: readonly { value: string, label: string }[] }>()
+const props = defineProps<{ member: boolean, scopes: readonly { value: string, label: string }[], fixedScope?: boolean }>()
 const preferredScope = ref('all')
 const activeScope = computed({
   get: () => props.scopes.find(option => option.value === preferredScope.value)?.value ?? props.scopes[0]?.value,
@@ -49,7 +49,7 @@ function firstPage() {
     <p v-if="!member" class="state-message">带显示名的排行仅向有权限的平台成员开放。</p>
     <template v-else>
       <div v-if="scopes.length" class="activity-controls">
-        <label>
+        <label v-if="!fixedScope">
           <span>排行统计范围</span>
           <select v-model="activeScope">
             <option v-for="option in scopes" :key="option.value" :value="option.value">{{ option.label }}</option>

@@ -5,7 +5,7 @@ import { fetchProjects } from '~/utils/projects'
 import { fetchAvailableServers } from '~/utils/server-rules'
 import { fetchManagedServers } from '~/utils/servers'
 
-const props = defineProps<{ principalId: string, selected: string | null }>()
+const props = defineProps<{ principalId: string, selected: string | null, serverId?: string, overview?: boolean }>()
 const scopeKind = ref<ScopeKind>('PLATFORM')
 const scopeId = ref('')
 const archived = ref(false)
@@ -24,12 +24,17 @@ const detailRef = ref<HTMLElement | null>(null)
 
 async function browse(next: string | null = null) {
   let checked
-  try { checked = next && current.value ? current.value : { scope: announcementScope(scopeKind.value, scopeId.value.trim()), archived: archived.value } }
+  try {
+    checked = next && current.value ? current.value : {
+      scope: props.serverId ? announcementScope('SERVER', props.serverId) : announcementScope(scopeKind.value, scopeId.value.trim()),
+      archived: archived.value,
+    }
+  }
   catch { error.value = '请选择作用域，服务器和项目必须提供有效标识。'; return }
   const request = ++generation
   busy.value = true; error.value = ''; page.value = null
   try {
-    const result = await readAnnouncements(checked.scope, checked.archived, next)
+    const result = await readAnnouncements(checked.scope, checked.archived, next, props.overview)
     if (request !== generation) return
     current.value = checked; page.value = result
   }
@@ -72,8 +77,9 @@ onBeforeUnmount(() => { generation++; pickerGeneration++ })
 
 <template>
   <div class="stack-cards announcement-browse">
-    <WorkspaceCard title="公告列表" icon="bell">
-      <form class="announcement-filter" @submit.prevent="browse()">
+    <WorkspaceCard :title="overview ? '近期公告' : serverId ? '服务器公告' : '公告列表'" icon="bell">
+      <form v-if="!overview" class="announcement-filter" @submit.prevent="browse()">
+        <template v-if="!serverId">
         <label>作用域 <select v-model="scopeKind" :disabled="busy"><option value="PLATFORM">平台</option><option value="SERVER">服务器</option><option value="PROJECT">项目</option></select></label>
         <template v-if="scopeKind !== 'PLATFORM'">
           <label>作用域标识 <input v-model.trim="scopeId" required maxlength="36" :disabled="busy" autocomplete="off" spellcheck="false"/></label>
@@ -85,13 +91,17 @@ onBeforeUnmount(() => { generation++; pickerGeneration++ })
           <p v-else-if="optionsState" role="status">{{ optionsState }}</p>
           <label v-if="options.length">快速选择 <select :value="options.some(option => option.id === scopeId) ? scopeId : ''" :disabled="busy" @change="scopeId = ($event.target as HTMLSelectElement).value"><option value="">请选择</option><option v-for="option in options" :key="option.id" :value="option.id">{{ option.name }}</option></select></label>
         </template>
+        </template>
         <label><input v-model="archived" type="checkbox" :disabled="busy"/> 包含归档公告</label>
         <div class="actions"><button class="button primary" :disabled="busy">读取公告</button></div>
       </form>
       <p v-if="busy" class="state-message" role="status">正在读取当前可见公告…</p>
-      <p v-else-if="error" class="state-message" role="alert">{{ error }}</p>
+      <div v-else-if="error" class="state-message">
+        <p role="alert">{{ error }}</p>
+        <button v-if="overview" class="button secondary" type="button" @click="browse()">重新读取公告</button>
+      </div>
       <template v-else-if="page && current">
-        <p class="caption">当前结果：{{ { PLATFORM: '平台', SERVER: '服务器', PROJECT: '项目' }[current.scope.scopeKind] }}<span v-if="current.scope.scopeId"> · {{ current.scope.scopeId }}</span> · {{ current.archived ? '含归档' : '不含归档' }}</p>
+        <p v-if="!serverId" class="caption">当前结果：{{ { PLATFORM: '平台', SERVER: '服务器', PROJECT: '项目' }[current.scope.scopeKind] }}<span v-if="current.scope.scopeId"> · {{ current.scope.scopeId }}</span> · {{ current.archived ? '含归档' : '不含归档' }}</p>
         <ul v-if="page.items.length" class="announcement-items">
           <li v-for="item in visibleItems" :key="item.announcementId">
             <NuxtLink class="text-link" :to="{ path: '/announcements', query: { id: item.announcementId } }" :aria-current="item.announcementId === selected ? 'true' : undefined">{{ item.title ?? '已撤回公告' }}</NuxtLink>
@@ -100,14 +110,15 @@ onBeforeUnmount(() => { generation++; pickerGeneration++ })
             <span v-if="item.priority !== 'NORMAL'" class="status-tag">{{ item.priority === 'URGENT' ? '紧急' : '重要' }}</span>
           </li>
         </ul>
-        <p v-else role="status">{{ page.nextCursor ? '本页无可读公告，仍可继续查询。' : '本页没有可读公告。' }}</p>
+        <p v-else role="status">{{ overview ? '暂无可展示的近期公告。' : page.nextCursor ? '本页无可读公告，仍可继续查询。' : '本页没有可读公告。' }}</p>
         <div v-if="page.nextCursor" class="actions"><button class="button secondary" @click="browse(page.nextCursor)">下一页公告</button></div>
+        <slot name="more" />
       </template>
     </WorkspaceCard>
     <section v-if="selected" ref="detailRef" tabindex="-1" aria-label="公告详情">
       <AnnouncementDetail :id="selected" :key="selected" :principal-id="principalId" @changed="browse()" />
     </section>
-    <AnnouncementCompose :selected="selected" @created="browse()" />
+    <AnnouncementCompose v-if="!serverId" :selected="selected" @created="browse()" />
   </div>
 </template>
 

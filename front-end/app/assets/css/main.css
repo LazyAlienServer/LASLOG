@@ -162,6 +162,48 @@ th { color: var(--color-muted); font-weight: 600; }
 .resource-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: #f3effc; border-radius: 12px; margin: 24px 0; }
 .resource-tabs button { min-height: 44px; padding: 10px 14px; background: transparent; border: 0; border-radius: 9px; color: var(--color-muted); font-size: 13px; }
 .resource-tabs button.is-active { background: #fff; color: var(--color-primary); box-shadow: 0 2px 6px #483b7721; }
+
+.activity-dashboard .activity-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.activity-dashboard .activity-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.875em;
+  font-weight: 600;
+}
+
+.activity-dashboard .activity-controls select {
+  width: min(100%, 22rem);
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.activity-dashboard .activity-controls select:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.activity-dashboard .activity-note {
+  color: var(--color-muted);
+  font-size: 0.875em;
+}
+
+.activity-dashboard .activity-followup {
+  margin-top: 16px;
+}
+
 .server-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 24px; }
 .server-tile { position: relative; display: block; padding: 24px; border: 1px solid #e2daf6; border-radius: 16px; background: linear-gradient(145deg, #fff, #f7f4ff); }
 .server-tile:hover { border-color: #ae9bec; }

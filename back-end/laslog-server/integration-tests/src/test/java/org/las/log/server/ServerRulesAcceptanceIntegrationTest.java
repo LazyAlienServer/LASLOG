@@ -2620,6 +2620,34 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     @Test
+    void presentationInheritsWithoutChangingVersionedRulesOrExposingOtherScopes() {
+        UUID server = create(true);
+        var preview = service.preview(member, server);
+        assertThat(service.presentation(member, server, null).connectionAddress()).isNull();
+        assertThat(service.presentation(member, server, "first.example.net").connectionAddress())
+                .isEqualTo("first.example.net");
+        assertThat(service.presentation(member, server, "new.example.net").connectionAddress())
+                .isEqualTo("new.example.net");
+        assertThat(service.preview(member, server)).isEqualTo(preview);
+        assertCode(
+                () -> service.presentation(visitor, server, "new.example.net"),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        management.presentation(
+                admin,
+                server,
+                "[2001:db8::15]:25565",
+                List.of(new ServerPresentation.Field("Version", "1.21")),
+                true,
+                etag(server),
+                "override");
+        var view = service.presentation(member, server, "new.example.net");
+        assertThat(view.connectionAddress()).isEqualTo("[2001:db8::15]:25565");
+        assertThat(view.displayFields())
+                .containsExactly(new ServerPresentation.Field("Version", "1.21"));
+        assertThat(service.own(member, server).acceptedAt()).isNull();
+    }
+
+    @Test
     void ownAcceptanceNeedsCurrentBodyAndConfirmationButNoPasswordAndCreatesNoOtherAuthority() {
         UUID server = create(true);
         var first = accept(member, server);

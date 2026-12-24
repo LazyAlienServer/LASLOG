@@ -6,9 +6,9 @@ import { fetchAvailableServers } from '~/utils/server-rules'
 import { inspectPoll, listPolls, pendingPolls, pollError, pollUuid, readPollReceipt, submitPoll } from '~/utils/polls'
 import type { EntryState } from '~/utils/entry'
 import type { CheckedPoll, Poll, PollAttempt, PollReceipt, PollScope, PollWrite } from '~/utils/polls'
-const props = defineProps<{ entry: EntryState }>()
+const props = defineProps<{ entry: EntryState, serverId?: string, overview?: boolean }>()
 const route = useRoute(), router = useRouter()
-const kind = ref<PollScope>('PLATFORM'), scopeId = ref(''), archived = ref(false)
+const kind = ref<PollScope>(props.serverId ? 'SERVER' : 'PLATFORM'), scopeId = ref(props.serverId ?? ''), archived = ref(false)
 const scopes = ref<{ id: string, name: string }[]>([]), scopeCursor = ref<string | null>(null), scopeBusy = ref(false), scopeError = ref('')
 const list = ref<Poll[]>([]), cursor = ref<string | null>(null), listBusy = ref(false), listError = ref(''), listRead = ref(false)
 const pending = ref<Poll[]>([]), pendingCursor = ref<string | null>(null), pendingBusy = ref(false), pendingError = ref(''), pendingRead = ref(false)
@@ -90,7 +90,7 @@ async function loadList(more = false) {
   listBusy.value = true; listError.value = ''
   if (!more) { list.value = []; cursor.value = null; listRead.value = false }
   try {
-    const page = await listPolls(kind.value, scopeId.value.trim().toLowerCase(), archived.value, more ? cursor.value : null)
+    const page = await listPolls(kind.value, scopeId.value.trim().toLowerCase(), archived.value, more ? cursor.value : null, props.overview)
     if (generation !== listGeneration) return
     list.value = [...list.value, ...page.items]; cursor.value = page.cursor; listRead.value = true
   }
@@ -118,9 +118,13 @@ async function loadDetail(id: string | null) {
   catch (e) { if (generation === detailGeneration) detailError.value = pollError(e) }
   finally { if (generation === detailGeneration) detailBusy.value = false }
 }
-const currentId = computed(() => typeof route.query.poll === 'string' ? route.query.poll : null)
+const currentId = computed(() => !props.serverId && typeof route.query.poll === 'string' ? route.query.poll : null)
 watch(currentId, id => { void loadDetail(id) })
-onMounted(() => { void loadList(); void loadPending(); void loadDetail(currentId.value) })
+onMounted(() => {
+  void loadList()
+  if (!props.serverId) { void loadPending(); void loadDetail(currentId.value) }
+})
+onBeforeUnmount(() => { listGeneration++; detailGeneration++; createGeneration++; scopeGeneration++ })
 async function accepted(data: PollReceipt) {
   receipt.value = data; unknown.value = false; notice.value = ''; creating.value = false
   if (attempt.value) attempt.value = { ...attempt.value, operationId: data.operationId }
@@ -160,7 +164,7 @@ function endTracking() {
 
 <template>
   <div class="poll-workspace">
-    <WorkspaceCard title="我的待决策" icon="bell">
+    <WorkspaceCard v-if="!serverId" title="我的待决策" icon="bell">
       <p>这里仅列出服务确认当前有资格、仍开放且没有当前选票的决策。</p>
       <p v-if="pendingBusy" role="status">正在读取待决策…</p>
       <p v-if="pendingError" role="alert">{{ pendingError }}</p>
@@ -169,8 +173,9 @@ function endTracking() {
       <button class="button secondary" :disabled="pendingBusy" @click="loadPending()">刷新待决策</button>
       <button v-if="pendingCursor" class="button secondary" :disabled="pendingBusy" @click="loadPending(true)">更多待决策</button>
     </WorkspaceCard>
-    <WorkspaceCard title="按作用域查找投票" icon="cube">
-      <form class="poll-filter" @submit.prevent="loadList()">
+    <WorkspaceCard :title="overview ? '进行中的投票' : serverId ? '服务器投票' : '按作用域查找投票'" icon="cube">
+      <form v-if="!overview" class="poll-filter" @submit.prevent="loadList()">
+        <template v-if="!serverId">
         <label>作用域 <select v-model="kind"><option value="PLATFORM">平台</option><option value="SERVER">服务器</option><option value="PROJECT">项目</option></select></label>
         <template v-if="kind !== 'PLATFORM'">
           <label v-if="scopes.length">快速选择 <select v-model="scopeId"><option value="">请选择</option><option v-if="scopeId && !scopes.some(s => s.id === scopeId)" :value="scopeId">{{ scopeId }}</option><option v-for="s in scopes" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
@@ -179,16 +184,21 @@ function endTracking() {
           <p v-if="scopeError" role="alert">{{ scopeError }} 也可直接填写已知 UUID。</p>
           <button v-if="scopeCursor || scopeError" type="button" class="button secondary" :disabled="scopeBusy" @click="loadScopes(!!scopeCursor)">{{ scopeCursor ? '更多项目' : '重读作用域' }}</button>
         </template>
+        </template>
         <label><input v-model="archived" type="checkbox"/> 仅查看已归档</label>
-        <div class="poll-actions"><button class="button primary" :disabled="listBusy || !scopeValid">读取投票</button><button v-if="canCreate" class="button secondary" type="button" :disabled="createBusy || busy || unknown" @click="startCreation">{{ creating ? '收起新建表单' : '检查权限并新建草稿' }}</button></div>
+        <div class="poll-actions"><button class="button primary" :disabled="listBusy || !scopeValid">读取投票</button><button v-if="!serverId && canCreate" class="button secondary" type="button" :disabled="createBusy || busy || unknown" @click="startCreation">{{ creating ? '收起新建表单' : '检查权限并新建草稿' }}</button></div>
       </form>
       <p v-if="listBusy" role="status">正在读取投票…</p>
       <p v-if="createBusy" role="status">正在检查所选作用域的管理权限…</p>
       <p v-if="createError" role="alert">{{ createError }}</p>
-      <p v-if="listError" role="alert">{{ listError }}</p>
-      <p v-if="listRead && !list.length && !cursor">此作用域没有当前账号可读的投票。</p>
-      <ul v-if="list.length"><li v-for="p in list" :key="p.id"><NuxtLink :to="{ path: '/polls', query: { poll: p.id } }">{{ p.title }}</NuxtLink> · {{ p.state }}</li></ul>
+      <div v-if="listError">
+        <p role="alert">{{ listError }}</p>
+        <button v-if="overview" class="button secondary" type="button" @click="loadList()">重新读取投票</button>
+      </div>
+      <p v-if="listRead && !list.length && !cursor">{{ overview ? '暂无可展示的进行中投票。' : '此作用域没有当前账号可读的投票。' }}</p>
+      <ul v-if="list.length" class="poll-list"><li v-for="p in list" :key="p.id"><NuxtLink class="text-link" :to="{ path: '/polls', query: { poll: p.id } }">{{ p.title }}</NuxtLink><span v-if="!overview"> · {{ p.state }}</span></li></ul>
       <button v-if="cursor" class="button secondary" :disabled="listBusy" @click="loadList(true)">更多投票</button>
+      <slot name="more" />
     </WorkspaceCard>
     <WorkspaceCard v-if="creating" title="新建投票草稿" icon="cube">
       <p>检查结果仅表示当前作用域存在管理候选。创建时由服务复核，包括项目管理员是否有投票管理委派。</p>
@@ -216,6 +226,10 @@ function endTracking() {
 .poll-workspace, .poll-filter {
   display: grid;
   gap: 1rem;
+}
+
+.poll-list {
+  overflow-wrap: anywhere;
 }
 
 .poll-actions {

@@ -11,11 +11,4 @@
         <if test="lastTime != null">AND (created_at,session_ref)&lt;(#{lastTime},#{lastId})</if>
         ORDER BY created_at DESC,session_ref DESC LIMIT #{limit}
     </select>
-    <resultMap id="link" type="org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper$Link"><constructor>
-        <arg column="link_id" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/><arg column="identity_uuid" javaType="java.util.UUID"/><arg column="created_at" javaType="java.time.Instant"/>
-    </constructor></resultMap>
-    <select id="links" resultMap="link" useCache="false">SELECT link_id,mode,identity_uuid,created_at FROM laslog.minecraft_identity_links WHERE principal_id=#{principal} AND state='ACTIVE'
-        <if test="lastTime != null">AND (created_at,link_id)&lt;(#{lastTime},#{lastId})</if>
-        ORDER BY created_at DESC,link_id DESC LIMIT #{limit}
-    </select>
 </mapper>

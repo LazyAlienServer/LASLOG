@@ -225,6 +225,16 @@ public final class ProfileController {
         }
     }
 
+    @PostMapping("/api/v1/me/foreground-visit")
+    public ResponseEntity<Void> foregroundVisit(HttpServletRequest request, Authentication auth)
+            throws IOException {
+        noQuery(request);
+        if (request.getContentLengthLong() > 0 || request.getInputStream().read() != -1)
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        service.foregroundVisit(browserSession.actor(request, auth));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @GetMapping("/api/v1/people")
     public ResponseEntity<
                     ApiResponse<

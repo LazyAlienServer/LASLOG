@@ -6,6 +6,8 @@ import { fetchProjectCreation } from '~/utils/projects'
 import type { ProjectCreation } from '~/utils/projects'
 import { createProject, fetchProjectProfileOperation, projectProfileText } from '~/utils/project-profile'
 import type { ProjectCreateCommand, ProjectProfileReceipt } from '~/utils/project-profile'
+import { projectStatuses, projectTypes } from '~/utils/project-state'
+import type { ProjectInitialStatus, ProjectType } from '~/utils/project-state'
 import type { BrowserCommandRecovery } from '~/composables/useBrowserCommandRecovery'
 
 const { recovery } = defineProps<{ recovery: BrowserCommandRecovery<ProjectCreateCommand> }>()
@@ -16,6 +18,8 @@ const command = computed(() => pending.value?.command ?? null)
 const eligibility = shallowRef<ProjectCreation | null>(null)
 const name = ref('')
 const summary = ref('')
+const projectType = ref<ProjectType | ''>('')
+const businessStatus = ref<ProjectInitialStatus | ''>('')
 const confirmed = ref(false)
 const retryConfirmed = ref(false)
 const busy = ref(false)
@@ -47,6 +51,8 @@ function resetSensitive() {
   resetChecks()
   name.value = ''
   summary.value = ''
+  projectType.value = ''
+  businessStatus.value = ''
   receipt.value = null
 }
 
@@ -105,10 +111,12 @@ async function submit(retry = false) {
       eligibility.value.creationSuspended ||
       !confirmed.value ||
       !valid.value ||
+      !projectType.value ||
+      !businessStatus.value ||
       original
     )
       return
-    original = { ...projectProfileText(name.value, summary.value), key: crypto.randomUUID() }
+    original = { ...projectProfileText(name.value, summary.value), projectType: projectType.value, businessStatus: businessStatus.value, key: crypto.randomUUID() }
   }
   if (!expectedRef) return
   const current = ++generation
@@ -189,7 +197,7 @@ function discard() {
   error.value = ''
 }
 
-watch([name, summary], () => {
+watch([name, summary, projectType, businessStatus], () => {
   confirmed.value = false
 })
 watch(
@@ -226,21 +234,33 @@ onBeforeUnmount(() => {
         <label for="project-create-summary">项目简介（可选纯文本，最多500个Unicode码点）</label>
         <textarea id="project-create-summary" v-model="summary" rows="4" :disabled="busy" />
         <p>{{ [...summary].length }} / 500 码点；允许换行，空白简介清为未设置。</p>
+        <label for="project-create-type">项目类型（必选）</label>
+        <select id="project-create-type" v-model="projectType" :disabled="busy">
+          <option value="" disabled>选择项目类型</option>
+          <option v-for="(label, type) in projectTypes" :key="type" :value="type">{{ label }}</option>
+        </select>
+        <p>类型与游戏或服务器范围无关，创建后不可更改。</p>
+        <label for="project-create-business-status">初始业务状态（必选）</label>
+        <select id="project-create-business-status" v-model="businessStatus" :disabled="busy">
+          <option value="" disabled>选择初始状态</option>
+          <option value="PREPARING">{{ projectStatuses.PREPARING }}</option>
+          <option value="IN_PROGRESS">{{ projectStatuses.IN_PROGRESS }}</option>
+        </select>
         <p v-if="!valid" role="note">名称和简介须符合Unicode码点长度及纯文本规则；不会截断补充平面字符或按HTML解释。</p>
         <label class="checkbox-label">
           <input
             v-model="confirmed"
             type="checkbox"
-            :disabled="busy || !valid || !eligibility?.member || eligibility.creationSuspended"
+            :disabled="busy || !valid || !projectType || !businessStatus || !eligibility?.member || eligibility.creationSuspended"
           />确认创建独立项目并成为首位负责人和成员，不创建冗余管理员或服务器关系。</label>
         <button
           class="button primary"
-          :disabled="busy || !valid || !confirmed || !eligibility?.member || eligibility.creationSuspended"
+          :disabled="busy || !valid || !projectType || !businessStatus || !confirmed || !eligibility?.member || eligibility.creationSuspended"
         >明确创建项目</button>
       </form>
     </template>
     <div v-else-if="command && !busy" class="entry-confirm">
-      <p>结果未确认，项目可能已创建。原创建名称：{{ command.name }}。原文本与操作键仅在内存保留；重试不会新建命令。</p>
+      <p>结果未确认，项目可能已创建。原创建名称：{{ command.name }}。{{ projectTypes[command.projectType] }} · {{ projectStatuses[command.businessStatus] }}。原命令仅在内存保留；重试不会新建命令。</p>
       <button class="button secondary" @click="lookup">按原操作键只读检查创建结果</button>
       <label class="checkbox-label">
         <input v-model="retryConfirmed" type="checkbox" />确认只重试同一原名称、简介和操作键，不重复创建项目。</label>

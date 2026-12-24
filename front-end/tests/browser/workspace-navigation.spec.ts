@@ -430,6 +430,9 @@ test('participant tile opens checked dynamic details without accepting rules or 
   await page.route('**/api/v1/me/server-access', route => route.fulfill({ json: { data: accessFixture() } }))
   let previews = 0; let commands = 0
   page.on('request', request => { if (request.method() === 'POST') commands++ })
+  await page.route(`**/api/v1/servers/${serverId}/presentation`, route => route.fulfill({ json: { data: {
+    serverId, name: 'Managed', summary: null, intake: 'OPEN', links: [], connectionAddress: null, displayFields: [],
+  } } }))
   await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
   await page.route(`**/api/v1/servers/${serverId}/preview`, route => { previews++; return route.fulfill({ headers: { ETag: '"v3"' }, json: previewFixture() }) })
   await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: acceptanceFixture() } }))
@@ -437,16 +440,19 @@ test('participant tile opens checked dynamic details without accepting rules or 
   await expect(page.getByText('剩余 7 天', { exact: true })).toBeVisible()
   await page.locator('.server-tile').click()
   await expect(page).toHaveURL(new RegExp(`/servers/${serverId}$`))
+  await expect(page.getByRole('heading', { name: 'Managed', level: 1 })).toBeVisible()
+  expect(previews).toBe(0)
+  await page.getByRole('navigation', { name: '服务器空间分区' }).getByRole('link', { name: '服务器规则' }).click()
   await expect(page.getByText('禁止破坏他人建筑。', { exact: false })).toBeVisible()
   expect(previews).toBe(1); expect(commands).toBe(0)
 })
 test('unknown or invalid detail selection never fetches arbitrary server private data', async ({ page }) => {
   await identity(page)
   let reads = 0
-  await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: { qualificationOwnerAvailable: false, items: [] } } }))
+  await page.route(`**/api/v1/servers/${serverId}/presentation`, route => route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } }))
   await page.route(`**/api/v1/servers/${serverId}/preview`, route => { reads++; return route.abort() })
-  await page.goto(`/servers/${serverId}`)
-  await expect(page.getByRole('button', { name: '读取可预览服务器' })).toBeVisible()
+  await page.goto(`/servers/${serverId}?tab=rules`)
+  await expect(page.getByRole('heading', { name: '服务器空间不可查看' })).toBeVisible()
   expect(reads).toBe(0)
   await page.goto('/servers/not-a-uuid')
   await expect(page.getByRole('heading', { name: '服务器引用无效' })).toBeVisible()

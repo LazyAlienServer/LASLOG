@@ -2,6 +2,8 @@ import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import { isPeopleHandle, peopleSearchQuery } from './known-principals'
 import { protectedCursor } from './protected-page'
 import { normalizeProfileText, qqPattern, validHandle } from './profile'
+import { decodeProfileActivity, decodeProfileGameAccounts } from './profile-activity'
+import type { ProfileActivity, ProfileGameAccount } from './profile-activity'
 
 export type PeopleRelationship = 'MEMBER' | 'VISITOR'
 export type GovernancePeopleState = 'NORMAL' | 'SUSPENDED' | 'PENDING_INITIALIZATION'
@@ -12,6 +14,7 @@ export interface DirectoryPerson {
   relationship: PeopleRelationship
   administrator: boolean
   hasAvatar: boolean
+  activity?: ProfileActivity
 }
 export interface GovernancePerson extends DirectoryPerson {
   suspended: boolean
@@ -20,6 +23,7 @@ export interface GovernancePerson extends DirectoryPerson {
 export interface ProfilePresentation extends DirectoryPerson {
   bio: string | null
   qq?: string
+  minecraftAccounts?: ProfileGameAccount[]
 }
 const principalId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -29,7 +33,8 @@ function directoryPerson(value: unknown, governance: boolean): DirectoryPerson {
     || (value.displayName !== null && (typeof value.displayName !== 'string' || normalizeProfileText(value.displayName, 64, false) !== value.displayName))
     || (value.relationship !== 'MEMBER' && value.relationship !== 'VISITOR')
     || typeof value.administrator !== 'boolean' || typeof value.hasAvatar !== 'boolean') throw new Error('Invalid directory person')
-  return { principalId: value.principalId, handle: value.handle as string | null, displayName: value.displayName, relationship: value.relationship, administrator: value.administrator, hasAvatar: value.hasAvatar }
+  const activity = governance ? undefined : decodeProfileActivity(value.activity)
+  return { principalId: value.principalId, handle: value.handle as string | null, displayName: value.displayName, relationship: value.relationship, administrator: value.administrator, hasAvatar: value.hasAvatar, ...(activity ? { activity } : {}) }
 }
 
 function directoryPage<T extends DirectoryPerson>(value: unknown, person: (row: unknown) => T) {
@@ -59,9 +64,11 @@ export function fetchProfilePresentation(selector: string) {
     const person = directoryPerson(value, false)
     if ((byHandle ? `@${person.handle}` : person.principalId) !== selector.toLowerCase()
       || !isRecord(value) || (value.bio !== null && (typeof value.bio !== 'string' || normalizeProfileText(value.bio, 500, true) !== value.bio))) throw new Error('Invalid profile presentation')
+    const accounts = decodeProfileGameAccounts(value.minecraftAccounts)
+    const result = { ...person, bio: value.bio, ...(accounts.length ? { minecraftAccounts: accounts } : {}) }
     const { qq } = value
-    if (qq === undefined) return { ...person, bio: value.bio }
+    if (qq === undefined) return result
     if (person.relationship !== 'MEMBER' || typeof qq !== 'string' || !qqPattern.test(qq)) throw new Error('Invalid disclosed contact')
-    return { ...person, bio: value.bio, qq }
+    return { ...result, qq }
   }))
 }

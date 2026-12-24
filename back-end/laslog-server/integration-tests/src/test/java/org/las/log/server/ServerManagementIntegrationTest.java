@@ -314,6 +314,99 @@ class ServerManagementIntegrationTest {
     }
 
     @Test
+    void presentationReplacementIsScopedOrderedAndNoopUsesTheCheckedVersion() {
+        UUID server = create(), other = create();
+        grant(server, null);
+        assertThat(service.detail(member, server).presentation())
+                .isEqualTo(new ServerPresentation(null, List.of()));
+        var fields =
+                List.of(
+                        new ServerPresentation.Field(" Version ", " 1.21 "),
+                        new ServerPresentation.Field("Description", "<b>literal</b>"));
+        String original = etag(server);
+        assertCode(
+                () -> service.presentation(member, other, null, fields, true, etag(other), "other"),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        var saved =
+                service.presentation(
+                        member, server, " mc.example.net:25566 ", fields, true, original, "save");
+        assertThat(saved.presentation())
+                .isEqualTo(
+                        new ServerPresentation(
+                                "mc.example.net:25566",
+                                List.of(
+                                        new ServerPresentation.Field("Version", "1.21"),
+                                        fields.getLast())));
+        assertCode(
+                () -> service.presentation(member, server, null, fields, true, original, "stale"),
+                ApiErrorCode.PRECONDITION_FAILED);
+        assertThat(
+                        service.presentation(
+                                member,
+                                server,
+                                "mc.example.net:25566",
+                                fields,
+                                true,
+                                etag(server),
+                                "noop"))
+                .isEqualTo(saved);
+        assertThat(service.detail(admin, server)).isEqualTo(saved);
+        var reordered =
+                service.presentation(
+                        member, server, null, fields.reversed(), true, etag(server), "reorder");
+        assertThat(reordered.revision()).isNotEqualTo(saved.revision());
+        assertThat(reordered.presentation().connectionAddressOverride()).isNull();
+        assertThat(reordered.presentation().displayFields())
+                .extracting(ServerPresentation.Field::label)
+                .containsExactly("Description", "Version");
+        var audit =
+                jdbc.sql(
+                                "SELECT request_id,reason FROM laslog.platform_audit_events WHERE action = 'SERVER_PROFILE_CHANGED'")
+                        .query((r, n) -> r.getString("request_id") + ":" + r.getString("reason"))
+                        .list();
+        assertThat(audit)
+                .containsExactlyInAnyOrder(
+                        "save:MANAGEMENT_CONFIRMED", "reorder:MANAGEMENT_CONFIRMED");
+    }
+
+    @Test
+    void concurrentPresentationReplacementCannotOverwriteTheWinningVersion() throws Exception {
+        UUID server = create();
+        String expected = etag(server);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            java.util.function.Function<String, Callable<String>> write =
+                    address ->
+                            () -> {
+                                start.await();
+                                try {
+                                    service.presentation(
+                                            admin, server, address, List.of(), true, expected,
+                                            address);
+                                    return address;
+                                } catch (ApiException conflict) {
+                                    assertThat(conflict.code())
+                                            .isEqualTo(ApiErrorCode.PRECONDITION_FAILED);
+                                    return "";
+                                }
+                            };
+            var a = executor.submit(write.apply("first.example.net"));
+            var b = executor.submit(write.apply("second.example.net"));
+            start.countDown();
+            var winner =
+                    List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)).stream()
+                            .filter(result -> !result.isEmpty())
+                            .toList();
+            assertThat(winner)
+                    .containsExactly(
+                            service.detail(admin, server)
+                                    .presentation()
+                                    .connectionAddressOverride());
+            assertThat(service.detail(admin, server).revision()).isEqualTo("1");
+        }
+    }
+
+    @Test
     void ordinaryEditsNeedNoRecentPasswordButCreateAndRoleChangesDo() {
         UUID server = create();
         grant(server, null);
@@ -1015,6 +1108,58 @@ class ServerManagementIntegrationTest {
                                                 + "','2026-03-28T12:00:00Z','2026-03-29T12:00:00Z')"))
                         .isOne();
             }
+        } finally {
+            try (var c = POSTGRES.createConnection("")) {
+                c.createStatement().execute("DROP DATABASE " + database + " WITH (FORCE)");
+            }
+        }
+    }
+
+    @Test
+    void presentationMigrationPreservesPreviouslyVersionedServersWithoutBackfill()
+            throws Exception {
+        String database = "presentation_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        try (var c = POSTGRES.createConnection("")) {
+            c.createStatement().execute("CREATE DATABASE " + database);
+        }
+        String url =
+                "jdbc:postgresql://"
+                        + POSTGRES.getHost()
+                        + ":"
+                        + POSTGRES.getMappedPort(5432)
+                        + "/"
+                        + database;
+        var source =
+                new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                        url, POSTGRES.getUsername(), POSTGRES.getPassword());
+        try {
+            org.flywaydb.core.Flyway.configure().dataSource(source).target("89").load().migrate();
+            var fixture = JdbcClient.create(source);
+            UUID server = UUID.randomUUID();
+            fixture.sql(
+                            """
+                            INSERT INTO laslog.managed_servers(server_id,name,summary,revision,created_at,updated_at)
+                            VALUES(:server,'Existing','Existing summary',7,now(),now())
+                            """)
+                    .param("server", server)
+                    .update();
+            org.flywaydb.core.Flyway.configure().dataSource(source).target("91").load().migrate();
+            var retained =
+                    fixture.sql(
+                                    """
+                                    SELECT name,summary,revision,connection_address_override,
+                                           CAST(display_fields AS text) fields
+                                    FROM laslog.managed_servers WHERE server_id=:server
+                                    """)
+                            .param("server", server)
+                            .query()
+                            .singleRow();
+            assertThat(retained)
+                    .containsEntry("name", "Existing")
+                    .containsEntry("summary", "Existing summary")
+                    .containsEntry("revision", 7L)
+                    .containsEntry("connection_address_override", null)
+                    .containsEntry("fields", "[]");
         } finally {
             try (var c = POSTGRES.createConnection("")) {
                 c.createStatement().execute("DROP DATABASE " + database + " WITH (FORCE)");

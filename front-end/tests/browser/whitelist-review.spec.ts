@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { entitlementFixture, reviewedFixture, reviewPreviewFixture, reviewQueueFixture } from '../fixtures/whitelist-review'
 import { applicationId, applicationsFixture, checkedApplicationRules } from '../fixtures/whitelist-applications'
-import { managedFixture, principalId, serverId } from '../fixtures/servers'
+import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
 async function identity(page: Page) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
   await page.route('**/api/v1/servers', route => route.fulfill({ json: { data: managedFixture(false) } }))
-  await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: checkedApplicationRules().preview }))
+  await page.route(`**/api/v1/servers/${serverId}`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: { ...serverFixture('3'), ...checkedApplicationRules().preview } }))
   await page.route(`**/api/v1/servers/${serverId}/administrators`, route => route.fulfill({ json: { data: [] } }))
   await page.route(`**/api/v1/servers/${serverId}/applications/review-queue`, route => route.fulfill({ json: { data: reviewQueueFixture() } }))
   await page.route(`**/api/v1/servers/${serverId}/applications/${applicationId}/review-preview`, route => route.fulfill({ headers: { ETag: '"v0"' }, json: reviewPreviewFixture() }))

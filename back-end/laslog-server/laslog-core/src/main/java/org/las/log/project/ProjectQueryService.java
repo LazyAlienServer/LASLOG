@@ -25,7 +25,13 @@ public final class ProjectQueryService {
                     String summary,
             String lifecycle,
             String visibility,
-            Instant createdAt) {}
+            Instant createdAt,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+                    String projectType,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+                    String businessStatus) {}
 
     public record Suspension(boolean imposed, Instant until) {}
 
@@ -49,7 +55,9 @@ public final class ProjectQueryService {
             boolean memberManage,
             boolean owner,
             boolean platformReview,
-            boolean profileUpdate) {}
+            boolean profileUpdate,
+            boolean classificationAvailable,
+            boolean businessStatusManage) {}
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
@@ -65,7 +73,8 @@ public final class ProjectQueryService {
             boolean platform,
             boolean memberManage,
             boolean suspended,
-            boolean profileUpdate) {}
+            boolean profileUpdate,
+            boolean businessStatusManager) {}
 
     private final ProjectMapper mapper;
     private final BrowserGate entry;
@@ -95,17 +104,37 @@ public final class ProjectQueryService {
 
     public Page<Summary> list(
             EntryActor actor, String relationship, Integer requested, String token) {
+        return list(actor, relationship, null, null, requested, token);
+    }
+
+    public Page<Summary> list(
+            EntryActor actor,
+            String relationship,
+            String type,
+            String status,
+            Integer requested,
+            String token) {
         String selected = relationship == null ? "READABLE" : relationship;
         if (!switch (selected) {
             case "READABLE", "MANAGEABLE", "MINE" -> true;
             default -> false;
         }) invalid();
+        if (!validFilter(type, ProjectProfileService.TYPES)
+                || !validFilter(status, ProjectProfileService.STATUSES)) invalid();
+        String filter =
+                type == null && status == null
+                        ? selected
+                        : selected
+                                + "|"
+                                + (type == null ? "" : type)
+                                + "|"
+                                + (status == null ? "" : status);
         int limit = limit(requested);
         return browse(
                 actor,
                 c -> {
                     var binding =
-                            binding(c, "PROJECT_LIST", "PROJECTS", selected, "CREATED_DESC", limit);
+                            binding(c, "PROJECT_LIST", "PROJECTS", filter, "CREATED_DESC", limit);
                     var page = token == null ? cursor.first(binding) : cursor.read(binding, token);
                     var rows =
                             mapper.list(
@@ -113,6 +142,8 @@ public final class ProjectQueryService {
                                     c.caller().member(),
                                     platform(c),
                                     selected,
+                                    type,
+                                    status,
                                     now(),
                                     lastTime(page),
                                     page.lastId(),
@@ -146,7 +177,9 @@ public final class ProjectQueryService {
                                         row.summary(),
                                         row.lifecycle(),
                                         row.visibility(),
-                                        row.createdAt()));
+                                        row.createdAt(),
+                                        row.projectType(),
+                                        row.businessStatus()));
                     }
                     return new Page<>(List.copyOf(output), next);
                 });
@@ -178,6 +211,7 @@ public final class ProjectQueryService {
                 c -> {
                     var p = resolve(c, project);
                     boolean mutable = p.row().lifecycle().equals("ACTIVE") && !p.suspended();
+                    boolean stateMutable = mutable && !p.row().deletionExecuting();
                     String relationship =
                             p.owner()
                                     ? "OWNER"
@@ -196,7 +230,12 @@ public final class ProjectQueryService {
                             p.memberManage(),
                             p.owner(),
                             p.platform(),
-                            p.profileUpdate());
+                            p.profileUpdate(),
+                            stateMutable
+                                    && p.owner()
+                                    && p.member()
+                                    && p.row().projectType() == null,
+                            stateMutable && p.businessStatusManager());
                 });
     }
 
@@ -243,7 +282,8 @@ public final class ProjectQueryService {
                 platform(c),
                 snapshot.memberManage(),
                 snapshot.suspended(),
-                snapshot.profileUpdate());
+                snapshot.profileUpdate(),
+                snapshot.businessStatusManager());
     }
 
     private <T> T browser(EntryActor actor, Function<Context, T> work) {
@@ -311,6 +351,10 @@ public final class ProjectQueryService {
 
     private Instant now() {
         return time.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private static boolean validFilter(String value, Set<String> options) {
+        return value == null || value.equals("UNCLASSIFIED") || options.contains(value);
     }
 
     private static int limit(Integer n) {

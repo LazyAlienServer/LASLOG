@@ -52,10 +52,20 @@ export const pollPath = (pollId: string) => `${base}/${id(pollId)}`
 function read<T>(path: string, decoder: (v: unknown) => T) { return requestJson(path, decodeEnvelope(decoder)) }
 function page<T>(decode: (v: unknown) => T) { return (v: unknown) => { const r = record(v); return { items: array(r.items, decode), cursor: nullable(r.nextCursor, text) } } }
 function pagination(cursor: string | null) { const q = new URLSearchParams({ limit: '25' }); if (cursor !== null) q.set('cursor', cursor); return q }
-export function listPolls(kind: PollScope, scope: string, archived: boolean, cursor: string | null) {
-  const q = pagination(cursor); q.set('scopeKind', kind); q.set('archived', String(archived))
+export function listPolls(kind: PollScope, scope: string, archived: boolean, cursor: string | null, overview = false) {
+  const q = overview ? new URLSearchParams({ view: 'SERVER_OVERVIEW' }) : pagination(cursor)
+  q.set('scopeKind', kind)
+  if (!overview) q.set('archived', String(archived))
   if (kind !== 'PLATFORM') q.set('scopeId', id(scope))
-  return read(`${base}?${q}`, page(value => { const d = detail(value); if (d.kind !== kind || d.scopeId !== q.get('scopeId') || d.archived !== archived) invalid(); return d }))
+  return read(`${base}?${q}`, (value) => {
+    const result = page(row => {
+      const d = detail(row)
+      if (d.kind !== kind || d.scopeId !== q.get('scopeId') || d.archived !== archived || (overview && d.state !== 'OPEN')) invalid()
+      return d
+    })(value)
+    if (overview && (result.items.length > 3 || result.cursor !== null)) invalid()
+    return result
+  })
 }
 export function pendingPolls(cursor: string | null) {
   return read(`/api/v1/me/pending-decisions?${pagination(cursor)}`, page(value => { const d = detail(value); return d.state === 'OPEN' && d.outcomeType === 'DECISION' ? d : invalid() }))

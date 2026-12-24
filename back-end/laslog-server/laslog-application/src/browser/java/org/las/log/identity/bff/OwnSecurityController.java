@@ -51,6 +51,20 @@ public final class OwnSecurityController {
                         browserSession.actor(request, auth), query.limit(), query.cursor()));
     }
 
+    @PutMapping("/api/v1/me/minecraft-identities/default")
+    ResponseEntity<Void> chooseDefault(
+            @RequestBody JsonNode body, HttpServletRequest request, Authentication auth) {
+        if (!request.getParameterMap().isEmpty()
+                || !body.isObject()
+                || body.size() != 1
+                || !body.has("linkRef")
+                || !body.get("linkRef").isString()) invalid();
+        String link = body.get("linkRef").stringValue();
+        if (!link.matches("[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")) invalid();
+        service.chooseMinecraftDefault(browserSession.actor(request, auth), UUID.fromString(link));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @PostMapping("/api/v1/me/browser-sessions/{reference}/end")
     ResponseEntity<?> end(
             @PathVariable String reference,

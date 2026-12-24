@@ -759,6 +759,25 @@ public final class PollService {
                 });
     }
 
+    public Page<Detail> serverOverview(EntryActor actor, UUID server) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var rows = new ArrayList<PollMapper.Row>(3);
+                    for (var row :
+                            polls.openForServer(
+                                    server, c.caller().member(), now(), VisibleWindow.SCAN_LIMIT)) {
+                        if (!authority.audience(c.caller(), row)
+                                || !authority.state(row).equals("OPEN")) continue;
+                        if (row.deadline() != null) time.before(row.deadline());
+                        rows.add(row);
+                        if (rows.size() == 3) break;
+                    }
+                    return new Page<>(pages.details(rows), null);
+                });
+    }
+
     public Page<NamedBallot> named(EntryActor actor, UUID id, Integer requested, String cursor) {
         int limit = PageParameters.of(requested, cursor).limit();
         return access.withCaller(

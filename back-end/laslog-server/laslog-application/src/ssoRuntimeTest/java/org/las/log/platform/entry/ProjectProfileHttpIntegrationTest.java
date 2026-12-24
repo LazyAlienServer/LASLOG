@@ -391,7 +391,7 @@ class ProjectProfileHttpIntegrationTest {
     void current(Login actor, String base, String name, String summary) throws Exception {
         var result = get(actor, base);
         var data = ok(result);
-        fields(data, "projectId", "name", "summary", "revision");
+        fields(data, "projectId", "name", "summary", "revision", "projectType", "businessStatus");
         assertThat(data.path("name").stringValue()).isEqualTo(name);
         if (summary == null) assertThat(data.path("summary").isNull()).isTrue();
         else assertThat(data.path("summary").stringValue()).isEqualTo(summary);
@@ -819,6 +819,118 @@ class ProjectProfileHttpIntegrationTest {
                                 .stringValue())
                 .isEqualTo("DENIED");
         current(owner, base, "平台明确修订🙂 <script>", "Plain \"quoted\" summary");
+    }
+
+    @Test
+    void actualSocketProjectStateUsesCurrentOwnerCsrfVersionsAndOriginalReceipt() throws Exception {
+        identities.seed();
+        var owner = login("wire");
+        var platform = login("platform");
+        String project =
+                ok(send(
+                                owner,
+                                "POST",
+                                "/api/v1/projects",
+                                body(
+                                        "name",
+                                        "Existing wire project",
+                                        "summary",
+                                        null,
+                                        "confirmed",
+                                        true),
+                                key(),
+                                null))
+                        .path("projectId")
+                        .stringValue();
+        String base = "/api/v1/projects/" + project;
+        var old = get(owner, base);
+        assertThat(ok(old).path("projectType").isNull()).isTrue();
+        assertThat(old.data().path("businessStatus").isNull()).isTrue();
+        assertThat(get(platform, base + "/classification").status()).isEqualTo(404);
+        String classificationPath = base + "/classification";
+        var preview = ok(get(owner, classificationPath));
+        fields(
+                preview,
+                "projectId",
+                "managementVersion",
+                "ownerSetVersion",
+                "impact",
+                "affectedTerms");
+        assertThat(preview.path("affectedTerms").size()).isZero();
+        var confirmation = guarded(owner, base);
+        confirmation.putAll(
+                body(
+                        "projectType",
+                        "ENGINEERING",
+                        "businessStatus",
+                        "PREPARING",
+                        "impact",
+                        preview.path("impact").stringValue(),
+                        "acknowledged",
+                        false));
+        String csrf = get(owner, "/api/auth/csrf").root().path("token").stringValue();
+        assertThat(
+                        raw(
+                                        owner,
+                                        "POST",
+                                        classificationPath,
+                                        json.writeValueAsString(confirmation),
+                                        null,
+                                        ORIGIN,
+                                        old.etag())
+                                .status())
+                .isEqualTo(403);
+        assertThat(
+                        raw(
+                                        owner,
+                                        "POST",
+                                        classificationPath,
+                                        json.writeValueAsString(confirmation),
+                                        csrf,
+                                        "https://foreign.invalid",
+                                        old.etag())
+                                .status())
+                .isEqualTo(403);
+        assertThat(send(owner, "POST", classificationPath, confirmation, key(), null).status())
+                .isEqualTo(428);
+        String original = key();
+        var classified =
+                ok(send(owner, "POST", classificationPath, confirmation, original, old.etag()));
+        receipt(classified, "PROJECT_CLASSIFIED", project);
+        var recovered =
+                ok(
+                        send(
+                                owner,
+                                "GET",
+                                "/api/v1/me/project-operations/by-key",
+                                null,
+                                original,
+                                null));
+        assertThat(recovered.path("operationId")).isEqualTo(classified.path("operationId"));
+        var profile = get(owner, base);
+        assertThat(ok(profile).path("projectType").stringValue()).isEqualTo("ENGINEERING");
+        String businessPath = base + "/business-status";
+        var completion = guarded(owner, base);
+        completion.putAll(body("businessStatus", "COMPLETED", "note", "Ready for review"));
+        assertThat(send(platform, "POST", businessPath, completion, key(), profile.etag()).status())
+                .isEqualTo(404);
+        assertThat(send(owner, "POST", businessPath, completion, key(), old.etag()).status())
+                .isEqualTo(412);
+        receipt(
+                ok(send(owner, "POST", businessPath, completion, key(), profile.etag())),
+                "PROJECT_BUSINESS_STATUS_CHANGED",
+                project);
+        var filtered =
+                ok(
+                        get(
+                                owner,
+                                "/api/v1/projects?relationship=MINE&projectType=ENGINEERING&businessStatus=COMPLETED"));
+        assertThat(filtered.path("items").get(0).path("projectId").stringValue())
+                .isEqualTo(project);
+        assertThat(filtered.path("items").get(0).path("businessStatus").stringValue())
+                .isEqualTo("COMPLETED");
+        assertThat(ok(get(owner, base + "/governance")).path("lifecycle").stringValue())
+                .isEqualTo("ACTIVE");
     }
 
     @Test

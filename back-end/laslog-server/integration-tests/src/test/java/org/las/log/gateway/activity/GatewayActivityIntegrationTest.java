@@ -118,6 +118,8 @@ class GatewayActivityIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
     @LocalServerPort int port;
 
+    @Autowired org.las.log.gateway.binding.MinecraftDisplay profileGame;
+
     private HttpClient http;
     private UUID gateway;
     private String bearer;
@@ -161,11 +163,26 @@ class GatewayActivityIntegrationTest {
         var next = send(second);
         var observed = time.instant();
         assertThat(playtimeMicros(player)).isEqualTo(30_000_000);
+        var identity = profileGame.bindings(player.principal(), null, null, 2).getFirst();
+        assertThat(identity.gameName()).isEqualTo("Reporter");
+        assertThat(identity.defaultDisplay()).isTrue();
+        assertThat(identity.lastObservedAt()).isEqualTo(observed);
+        assertThat(identity.playtimeSeconds()).isEqualTo(30);
+        var summary = profileGame.summaries(List.of(player.principal())).getFirst();
+        assertThat(summary.defaultGameName()).isEqualTo("Reporter");
+        assertThat(summary.playtimeSeconds()).isEqualTo(30);
+        assertThat(summary.lastObservedAt()).isEqualTo(observed);
+        assertThat(profileGame.accounts(player.principal()))
+                .containsExactly(
+                        new org.las.log.gateway.binding.MinecraftDisplay.Account(
+                                "OFFLINE", "Reporter", true, observed, 30L));
 
         clock.advance(10);
         assertThat(send(second)).isEqualTo(next);
         assertThat(population(target).observedAt()).isEqualTo(observed);
         assertThat(playtimeMicros(player)).isEqualTo(30_000_000);
+        assertThat(profileGame.bindings(player.principal(), null, null, 2).getFirst())
+                .isEqualTo(identity);
         assertError(post(heartbeat(lease, 2, token)), 409, "STATE_CONFLICT");
 
         clock.advance(79); // One second before the *accepted* heartbeat's freshness deadline.
@@ -386,6 +403,46 @@ class GatewayActivityIntegrationTest {
     }
 
     @Test
+    void overlappingCurrentBindingsDoNotInflatePersonalTimeAndReleaseDoesNotSubtractIt()
+            throws Exception {
+        var first = arrived(target, "FirstPlayer");
+        var second = arrived(target, "SecondPlayer", first);
+        var lease = acquire();
+        var token = send(heartbeat(lease, 1, lease.token(), first.arrival(), second.arrival()));
+        clock.advance(30);
+        send(heartbeat(lease, 2, token, first.arrival(), second.arrival()));
+        var bindings = profileGame.bindings(first.principal(), null, null, 3);
+        assertThat(bindings)
+                .extracting(
+                        org.las.log.identity.session.OwnMinecraftIdentities.Binding
+                                ::playtimeSeconds)
+                .containsExactly(30L, 30L);
+        assertThat(profileGame.summaries(List.of(first.principal())).getFirst().playtimeSeconds())
+                .isEqualTo(30);
+        UUID firstRef =
+                bindings.stream()
+                        .filter(row -> row.gameName().equals("FirstPlayer"))
+                        .findFirst()
+                        .orElseThrow()
+                        .linkRef();
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> {
+                            entry.exclusiveGate();
+                            jdbc.sql(
+                                            "UPDATE laslog.minecraft_identity_links SET state='RELEASED',ended_at=now() WHERE link_id=:id")
+                                    .param("id", firstRef)
+                                    .update();
+                        });
+        assertThat(profileGame.accounts(first.principal()))
+                .containsExactly(
+                        new org.las.log.gateway.binding.MinecraftDisplay.Account(
+                                "OFFLINE", "SecondPlayer", true, time.instant(), 30L));
+        assertThat(profileGame.summaries(List.of(first.principal())).getFirst().playtimeSeconds())
+                .isEqualTo(30);
+    }
+
+    @Test
     void trustedAccountDeletionErasesTheLatestReceiptAndCannotCreateAnotherFromDeletedEvidence()
             throws Exception {
         var present = arrived(target, "Remaining");
@@ -397,6 +454,11 @@ class GatewayActivityIntegrationTest {
         var current = send(second);
         assertThat(playtimeMicros(deleted)).isEqualTo(30_000_000);
         assertThat(population(target).count()).isEqualTo(2);
+        var binding = profileGame.bindings(deleted.principal(), null, null, 2).getFirst();
+        jdbc.sql("INSERT INTO laslog.profile_foreground_visits VALUES (:id,:at)")
+                .param("id", deleted.principal())
+                .param("at", time.instant().atOffset(ZoneOffset.UTC))
+                .update();
 
         clock.advance(5);
         new TransactionTemplate(transactions)
@@ -418,6 +480,22 @@ class GatewayActivityIntegrationTest {
         assertError(post(second), 409, "STATE_CONFLICT");
         assertThat(population(target).count()).isOne();
         assertThat(playtimeMicros(deleted)).isZero();
+        assertThat(profileGame.accounts(deleted.principal())).isEmpty();
+        assertThat(profileGame.summaries(List.of(deleted.principal()))).isEmpty();
+        assertThat(
+                        jdbc.sql(
+                                        """
+                        SELECT NOT EXISTS(SELECT 1 FROM laslog.minecraft_display_defaults WHERE principal_id=:id)
+                           AND NOT EXISTS(SELECT 1 FROM laslog.minecraft_display_names WHERE link_id=:link)
+                           AND NOT EXISTS(SELECT 1 FROM laslog.minecraft_binding_observations WHERE link_id=:link)
+                           AND NOT EXISTS(SELECT 1 FROM laslog.minecraft_binding_activity_days WHERE link_id=:link)
+                           AND NOT EXISTS(SELECT 1 FROM laslog.profile_foreground_visits WHERE principal_id=:id)
+                        """)
+                                .param("id", deleted.principal())
+                                .param("link", binding.linkRef())
+                                .query(Boolean.class)
+                                .single())
+                .isTrue();
 
         var third = heartbeat(lease, 3, current, present.arrival(), deleted.arrival());
         send(third);

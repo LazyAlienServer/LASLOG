@@ -3,6 +3,9 @@ import type { paths } from 'laslog-openapi';
 import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
 import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
 import type { fetchGovernancePeople, fetchPeople, fetchProfilePresentation } from '../../front-end/app/utils/people';
+import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
+import type { fetchProjects, fetchProjectAuthority } from '../../front-end/app/utils/projects';
+import type { editServerPresentation, fetchServer, fetchServerPresentation } from '../../front-end/app/utils/servers';
 
 type Data<Operation extends { responses: { 200: { content: { 'application/json': { data: unknown } } } } }> =
   Operation['responses'][200]['content']['application/json']['data'];
@@ -17,6 +20,8 @@ type EntryShape = Omit<Entry, 'initialization'> & {
 };
 type Redeem = paths['/api/v1/invitations/redeem']['post'];
 type Command = Redeem['requestBody']['content']['application/json'];
+type ServerPresentation = paths['/api/v1/servers/{id}/presentation'];
+type SavePresentation = ServerPresentation['put']['requestBody']['content']['application/json'];
 
 export type BrowserContract = [
   Fits<EntryShape, Data<paths['/api/v1/entry-state']['get']>>,
@@ -28,4 +33,13 @@ export type BrowserContract = [
   Fits<Client<typeof fetchPeople>, Data<paths['/api/v1/people']['get']>>,
   Fits<Client<typeof fetchGovernancePeople>, Data<paths['/api/v1/admin/people']['get']>>,
   Fits<Client<typeof fetchProfilePresentation>, Data<paths['/api/v1/profiles/{selector}']['get']>>,
+  Fits<Client<typeof fetchProjects>, Data<paths['/api/v1/projects']['get']>>,
+  Fits<Client<typeof fetchProjectProfile>, Data<paths['/api/v1/projects/{project}']['get']>>,
+  Fits<Client<typeof fetchProjectAuthority>, Data<paths['/api/v1/projects/{project}/authority']['get']>>,
+  Fits<Client<typeof fetchProjectClassification>, Data<paths['/api/v1/projects/{project}/classification']['get']>>,
+  Fits<Client<typeof changeProjectState>, Data<paths['/api/v1/projects/{project}/classification']['post']>>,
+  Fits<Client<typeof changeProjectState>, Data<paths['/api/v1/projects/{project}/business-status']['post']>>,
+  Fits<Client<typeof fetchServerPresentation>, Data<ServerPresentation['get']>>,
+  Fits<Client<typeof fetchServer>, ServerPresentation['put']['responses'][200]['content']['application/json']>,
+  Fits<SavePresentation, Parameters<typeof editServerPresentation>[1] & { confirmed: true }>,
 ];

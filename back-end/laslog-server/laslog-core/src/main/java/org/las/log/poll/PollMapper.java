@@ -164,6 +164,12 @@ public interface PollMapper {
             @Param("after") UUID after,
             @Param("limit") int limit);
 
+    List<Row> openForServer(
+            @Param("server") UUID server,
+            @Param("member") boolean member,
+            @Param("at") Instant at,
+            @Param("limit") int limit);
+
     List<Ballot> named(
             @Param("poll") UUID poll, @Param("after") UUID after, @Param("limit") int limit);
 

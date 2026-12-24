@@ -22,6 +22,8 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
     record ManagedServer(
             UUID id, String name, long revision, Instant assignmentStart, Instant assignmentEnd) {}
 
+    record Presentation(String connectionAddressOverride, String displayFields) {}
+
     record Rules(
             UUID id,
             UUID serverId,
@@ -100,6 +102,14 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
             @Param("time") Instant time);
 
     int advance(@Param("id") UUID id, @Param("time") Instant time);
+
+    Presentation presentation(@Param("id") UUID id);
+
+    int updatePresentation(
+            @Param("id") UUID id,
+            @Param("address") String address,
+            @Param("fields") String fields,
+            @Param("time") Instant time);
 
     int intake(@Param("id") UUID id, @Param("intake") String intake, @Param("time") Instant time);
 

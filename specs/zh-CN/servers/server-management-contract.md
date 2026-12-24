@@ -45,6 +45,14 @@ list/create/administrator使用标准business envelope；strongETag detail及pro
 
 验PG create-keyrace-upgrade-noseed、scopedinheritance/crossserver/member-suspend-SSO-pwd-expiry、immutablerules/CAS-duplicate-types-noop、link/auditprivacy、history-outboxrollback、锁等deadline、concurrentgrant-revoke-expiry、完整demotionimpact-cleanup/目录scope；BFF strict/CSRF-Origin-ETag，front escapedrender/draftconflict-noauto/mobile。realSSO-TLS/playerqualification-whitelist-rulesacceptance-contentadmission/lifecycle/gameACK/retention仍所属。
 
+## 服务器空间与展示（V91）
+
+- V91 仅在服务器根记录追加可空公开地址覆盖与有序展示字段，已有服务器默认继承、字段为空；不推断或回填地址，不增权限键，不改创建幂等回执。归档沿用普通配置限制，永久删除随根记录移除。
+- `GET /api/v1/servers/{id}/presentation` 使用和 `/preview` 相同的活动服、成员或独立合资格访客读权与最终复核。标准业务信封返回名称、简介、受理状态、资源链接、有序展示字段和 `connectionAddress`。覆盖优先，随后配置的 `laslog.server.default-connection-address`，都没有则为 `null`。不读取网关内部端点、不做 DNS 或网络查询。此响应 `no-store` 且没有 ETag；规则预览及管理详情维持强 ETag，不含随环境改变的生效默认值。
+- `PUT /api/v1/servers/{id}/presentation` 完整替换 `{connectionAddressOverride,displayFields:[{label,value}],confirmed:true}`。`null` 表示继承，显式空字符串或无效地址拒绝；地址为 ASCII 主机名、IPv4 或带方括号的 IPv6，可带有效端口，不接受 URL。最多六条纯文本字段，名称 1–64、内容 1–256 Unicode 码点；首尾空白归一后名称不分大小写唯一，并保留提交顺序。
+- 写入沿用 `server.profile.update`、当前授权、来源和服务器锁顺序、`If-Match`、明确确认和配置审计通知，无额外近期密码。缺失版本 428、弱标记或旧版本 412。相同规范值及顺序无变更；实际变更原子递增服务器版本并写 `SERVER_PROFILE_CHANGED`，审计不复制展示文本或地址。管理详情及配置更新返回独立的 `presentation`（原始覆盖值和字段，不含生效默认）。
+- 概览调用公告和投票所属服务，分别在现有列表加 `scopeKind=SERVER&scopeId={id}&view=SERVER_OVERVIEW`，不带归档、分页或游标参数。按本域权限返回最多三条已发布公告或生效开放投票；无续页，完整浏览沿用原分页。活动、规则、权益和申诉保持各自权限与命令；页面不会组合出新的命令资格。
+
 ## 已执行证据——2026-10-14
 
 已执行验证与局限见[阶段实现记录](../implementation/servers/history-through-v70.md)。此节保留标题供已引用的历史资料定位。

@@ -92,7 +92,8 @@ public final class PlatformProfileService {
             String displayName,
             String relationship,
             boolean administrator,
-            boolean hasAvatar) {}
+            boolean hasAvatar,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ProfileActivity.Summary activity) {}
 
     public record GovernancePerson(
             UUID principalId,
@@ -116,7 +117,10 @@ public final class PlatformProfileService {
             boolean hasAvatar,
             @com.fasterxml.jackson.annotation.JsonInclude(
                             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                    String qq) {
+                    String qq,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ProfileActivity.Summary activity,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY)
+                    List<ProfileActivity.Account> minecraftAccounts) {
         @Override
         public String toString() {
             return "ProfileDetail[REDACTED]";
@@ -131,6 +135,7 @@ public final class PlatformProfileService {
     private final AvatarBudget avatarBudget;
     private final ProtectedCursor cursors;
     private final ProfileMapper mapper;
+    private final ProfileActivity activity;
     private final EntryMapper entry;
     private final ApplicationEventPublisher events;
     private final BrowserLoginAuthority browser;
@@ -141,6 +146,7 @@ public final class PlatformProfileService {
 
     public PlatformProfileService(
             ProfileMapper mapper,
+            ProfileActivity activity,
             EntryMapper entry,
             SsoAccessObservationService access,
             SessionTokenCustody sessions,
@@ -152,6 +158,7 @@ public final class PlatformProfileService {
             AvatarBudget avatarBudget,
             ProtectedCursor cursors) {
         this.mapper = mapper;
+        this.activity = activity;
         this.entry = entry;
         this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);
         this.passwords = passwords;
@@ -526,14 +533,26 @@ public final class PlatformProfileService {
                             token,
                             mapper::community,
                             ProfileMapper.DirectoryRow::id,
-                            row ->
-                                    new DirectoryPerson(
-                                            row.id(),
-                                            row.handle(),
-                                            row.displayName(),
-                                            relationship(row.member()),
-                                            row.administrator(),
-                                            row.hasAvatar()));
+                            rows -> {
+                                var summaries =
+                                        activity.summaries(
+                                                rows.stream()
+                                                        .map(ProfileMapper.DirectoryRow::id)
+                                                        .toList(),
+                                                now());
+                                return rows.stream()
+                                        .map(
+                                                row ->
+                                                        new DirectoryPerson(
+                                                                row.id(),
+                                                                row.handle(),
+                                                                row.displayName(),
+                                                                relationship(row.member()),
+                                                                row.administrator(),
+                                                                row.hasAvatar(),
+                                                                summaries.get(row.id())))
+                                        .toList();
+                            });
                 });
     }
 
@@ -554,6 +573,7 @@ public final class PlatformProfileService {
                     } else id = principalId(selector, ApiErrorCode.RESOURCE_NOT_FOUND);
                     var row = mapper.communityDetail(issuer, id, handle);
                     if (row == null) throw unavailable();
+                    var checkedAt = now();
                     return new Detail(
                             row.id(),
                             row.handle(),
@@ -562,7 +582,20 @@ public final class PlatformProfileService {
                             relationship(row.member()),
                             row.administrator(),
                             row.hasAvatar(),
-                            row.qq());
+                            row.qq(),
+                            activity.summaries(List.of(row.id()), checkedAt).get(row.id()),
+                            activity.accounts(row.id(), checkedAt));
+                });
+    }
+
+    public void foregroundVisit(EntryActor actor) {
+        own(
+                actor,
+                READ,
+                viewer -> {
+                    PeopleAdmission.requireCaller(mapper.callerReady(viewer.id()));
+                    activity.visit(viewer.id(), now());
+                    return null;
                 });
     }
 
@@ -599,16 +632,22 @@ public final class PlatformProfileService {
                             token,
                             mapper::governance,
                             ProfileMapper.GovernanceRow::id,
-                            row ->
-                                    new GovernancePerson(
-                                            row.id(),
-                                            row.handle(),
-                                            row.displayName(),
-                                            relationship(row.member()),
-                                            row.administrator(),
-                                            row.hasAvatar(),
-                                            row.suspended(),
-                                            row.ready() ? "READY" : "PENDING_INITIALIZATION"));
+                            rows ->
+                                    rows.stream()
+                                            .map(
+                                                    row ->
+                                                            new GovernancePerson(
+                                                                    row.id(),
+                                                                    row.handle(),
+                                                                    row.displayName(),
+                                                                    relationship(row.member()),
+                                                                    row.administrator(),
+                                                                    row.hasAvatar(),
+                                                                    row.suspended(),
+                                                                    row.ready()
+                                                                            ? "READY"
+                                                                            : "PENDING_INITIALIZATION"))
+                                            .toList());
                 });
     }
 
@@ -624,7 +663,7 @@ public final class PlatformProfileService {
             String token,
             Function<ProfileMapper.DirectoryFilter, List<R>> select,
             Function<R, UUID> id,
-            Function<R, T> project) {
+            Function<List<R>, List<T>> project) {
         int limit = PageParameters.of(requested, token).limit();
         if (relationship != null
                 && !relationship.equals("MEMBER")
@@ -677,7 +716,7 @@ public final class PlatformProfileService {
             rows = rows.subList(0, limit);
             next = cursors.next(context, cursor, DIRECTORY_ORDER, id.apply(rows.getLast()));
         }
-        return new DirectoryPage<>(rows.stream().map(project).toList(), next);
+        return new DirectoryPage<>(project.apply(rows), next);
     }
 
     private static String relationship(boolean member) {

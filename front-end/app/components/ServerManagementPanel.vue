@@ -5,17 +5,18 @@ import {
   changeServerRole,
   createServer,
   editServer,
+  editServerPresentation,
   fetchManagedServers,
   fetchServer,
   fetchServerRoles,
 } from '~/utils/servers'
-import type { ManagedServers, ServerDetail, ServerLink, ServerRole } from '~/utils/servers'
+import type { ManagedServerDetail, ManagedServers, ServerDetail, ServerLink, ServerPresentationSettings, ServerRole } from '~/utils/servers'
 import type { LifecycleResult } from '~/utils/server-lifecycle'
 import type { ExecutionReference } from '~/utils/game-execution'
 
 const session = useSession()
 const managed = shallowRef<ManagedServers | null>(null)
-const checked = shallowRef<ServerDetail | null>(null)
+const checked = shallowRef<ManagedServerDetail | null>(null)
 const roles = shallowRef<ServerRole[]>([])
 const selected = ref('')
 const creation = useServerCreation()
@@ -176,6 +177,17 @@ function saveEdit(operation: 'PROFILE' | 'RULES' | 'LINKS', name: string, summar
   })
 }
 
+function savePresentation(settings: ServerPresentationSettings) {
+  const current = checked.value
+  if (current?.state !== 'ACTIVE') return
+  return request(() => editServerPresentation(current, settings), result => {
+    checked.value = result
+    message.value = result.revision === current.revision
+      ? '输入未发生变化，已确认当前服务器版本。'
+      : '服务器展示设置已保存，游戏资格与网关配置未改变。'
+  })
+}
+
 watch(
   selected,
   () => {
@@ -245,6 +257,7 @@ onBeforeUnmount(() => {
       <p>状态：{{ checked.state }} · 申请入口：{{ checked.intake }}（{{ checked.intake === 'OPEN' ? '开放' : '暂停' }}）</p>
       <p>已保存名称：{{ checked.name }}</p>
       <p class="server-text">已保存简介：{{ checked.summary ?? '未设置' }}</p>
+      <p class="server-text">已保存连接地址设置：{{ checked.presentation.connectionAddressOverride ?? '继承平台默认地址' }}</p>
       <details>
         <summary>已发布纯文本规则（版本 {{ checked.rulesVersion }}）</summary>
         <p class="server-text">{{ checked.rules ?? '尚未发布' }}</p>
@@ -298,6 +311,7 @@ onBeforeUnmount(() => {
       :platform="platform"
       :busy="busy"
       @edited="message = ''"
+      @presentation="savePresentation"
       @role="saveRole"
       @intake="saveIntake"
       @edit="saveEdit"

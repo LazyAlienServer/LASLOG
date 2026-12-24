@@ -17,3 +17,5 @@
 - [通用 API 约定](common-api-contract.md) 解释错误、分页、并发、幂等和执行结果。[权限矩阵](../platform/permission-matrix.md)及[领域规范](../README.md)决定授权范围。索引不能证明现场已启用、有操作权限或已提供网页。
 
 `v1` 表示 API 代际。`/api/auth/…` 等使用各自声明的路径，不能统一加前缀。发行号标识一套网页和后端，Flyway 版本标识数据库迁移进度，两者都不用作 API 文件名。针对旧版本开发时，查对应标签下的规范和脚本，不用当前分支的类型替代。
+
+项目列表的类型和业务状态筛选、旧项目分类预览／提交及业务状态命令见[项目治理合同](../collaboration/project-management.md#项目类型与业务状态v6)与 [English project API contract](../../project-business-state.md)。

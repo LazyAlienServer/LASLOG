@@ -69,6 +69,7 @@ import tools.jackson.databind.json.JsonMapper;
             "laslog.gateway.execution.check-interval=PT0.01S",
             "laslog.gateway.execution.maximum-concurrent-polls=2",
             "laslog.gateway.execution.maximum-batch=10",
+            "laslog.server.default-connection-address=join.example.net",
             "laslog.onboarding.enabled=true",
             "laslog.sso.enabled=true",
             "laslog.sso.public-origin=https://log.example",
@@ -214,6 +215,11 @@ class EntryBffIntegrationTest {
                         "TRUNCATE laslog.gateway_endpoint_admission_keys,laslog.gateway_endpoints,laslog.gateway_endpoint_inventories")
                 .update();
         jdbc.sql("TRUNCATE laslog.gateway_execution_subjects").update();
+        jdbc.sql(
+                        "TRUNCATE laslog.profile_foreground_visits,laslog.minecraft_display_defaults,"
+                                + "laslog.minecraft_display_names,laslog.minecraft_binding_observations,"
+                                + "laslog.minecraft_binding_activity_days")
+                .update();
         // Match maintain_activity: session rows before live arrivals, including when collection is
         // off.
         jdbc.sql(
@@ -1766,6 +1772,82 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void serverOverviewContentKeepsScopeAndEffectivePublicationBoundaries() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        recent(admin);
+        UUID server = server(admin), other = server(admin);
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.announcements(announcement_id,scope_kind,server_id,priority,created_at,updated_at)
+                        SELECT gen_random_uuid(),'SERVER',scope,'NORMAL',now(),now()
+                        FROM (VALUES (CAST(:server AS uuid)), (CAST(:other AS uuid))) AS scopes(scope)
+                        CROSS JOIN generate_series(1,4)
+                        """)
+                .param("server", server)
+                .param("other", other)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.announcement_revisions(revision_id,announcement_id,ordinal,title,body,published_at)
+                        SELECT gen_random_uuid(),announcement_id,1,server_id::text,'published',now()
+                        FROM laslog.announcements
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        UPDATE laslog.announcements a
+                        SET state='PUBLISHED',ever_published=true,current_revision=r.revision_id
+                        FROM laslog.announcement_revisions r WHERE r.announcement_id=a.announcement_id
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.polls(poll_id,scope_kind,server_id,title,description,state,privacy,selection_mode,max_selections,
+                            abstention,result_visibility,outcome_type,visitor_admission,visitor_voting,created_at,updated_at)
+                        SELECT gen_random_uuid(),'SERVER',scope,title,'ballot','DRAFT','PROTECTED','SINGLE_CHOICE',1,
+                            false,'LIVE','SURVEY',false,false,now(),now()
+                        FROM (VALUES (CAST(:server AS uuid),'welcome'), (CAST(:server AS uuid),'expired'),
+                                     (CAST(:server AS uuid),'draft'), (CAST(:other AS uuid),'other')) AS fixture(scope,title)
+                        """)
+                .param("server", server)
+                .param("other", other)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.poll_options SELECT poll_id,gen_random_uuid(),'Yes',1 FROM laslog.polls")
+                .update();
+        jdbc.sql(
+                        """
+                        UPDATE laslog.polls SET state='OPEN',ever_opened=true,opened_at=now()-interval '1 hour',
+                            deadline=CASE WHEN title='expired' THEN now()-interval '1 minute' END,version=1
+                        WHERE title <> 'draft'
+                        """)
+                .update();
+        for (var path : List.of("/api/v1/announcements", "/api/v1/polls")) {
+            var request =
+                    get(path)
+                            .session(admin.session)
+                            .param("scopeKind", "SERVER")
+                            .param("scopeId", server.toString())
+                            .param("view", "SERVER_OVERVIEW");
+            var response =
+                    mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse();
+            var data = json.readTree(response.getContentAsString()).get("data");
+            assertThat(data.get("nextCursor").isNull()).isTrue();
+            if (path.endsWith("announcements")) {
+                assertThat(data.get("items").size()).isEqualTo(3);
+                for (var item : data.get("items"))
+                    assertThat(item.get("title").stringValue()).isEqualTo(server.toString());
+            } else {
+                assertThat(data.get("items").size()).isOne();
+                assertThat(data.get("items").get(0).get("poll").get("title").stringValue())
+                        .isEqualTo("welcome");
+            }
+            mvc.perform(request.param("limit", "1")).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void homeOverviewKeepsIdentityScopeAndOmitsPrivateContactAndUnrequestedSections()
             throws Exception {
         var user = login();
@@ -2225,15 +2307,7 @@ class EntryBffIntegrationTest {
         UUID id = fixtureMember(user);
         var viewer = login();
         fixtureMember(viewer);
-        org.awaitility.Awaitility.await()
-                .atMost(java.time.Duration.ofSeconds(20))
-                .until(
-                        () ->
-                                mvc.perform(get("/api/v1/profiles/" + id).session(viewer.session))
-                                                .andReturn()
-                                                .getResponse()
-                                                .getStatus()
-                                        == 200);
+        awaitCommunityProfile(viewer, "/api/v1/profiles/" + id);
         mvc.perform(get("/api/v1/profiles/" + id).session(viewer.session))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag"))
@@ -2260,6 +2334,265 @@ class EntryBffIntegrationTest {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
         }
+    }
+
+    @Test
+    void profileActivityRejectsUnauthorizedViewersAndEmbargoesPrivateFields() throws Exception {
+        var target = login();
+        UUID principal = fixtureMember(target);
+        String profile = "/api/v1/profiles/" + principal;
+        var viewer = login();
+        UUID viewerId = fixtureMember(viewer);
+        var pending = login();
+        mapper.ensurePrincipal(
+                new EntryMapper.Principal(
+                        UUID.randomUUID(),
+                        "https://auth.example",
+                        UUID.fromString(pending.auth.getName()),
+                        false));
+        mapper.insertProfile(
+                mapper.findPrincipal(
+                                "https://auth.example", UUID.fromString(pending.auth.getName()))
+                        .id(),
+                Instant.now(),
+                true);
+        var visit = "/api/v1/me/foreground-visit";
+        mvc.perform(get(profile)).andExpect(status().isUnauthorized());
+        mvc.perform(post(visit).session(target.session).header("Origin", "https://log.example"))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post(visit)
+                                .session(pending.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(pending.session)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("PROFILE_INITIALIZATION_REQUIRED"));
+
+        String csrf = proof(target.session);
+        mvc.perform(
+                        post(visit + "?page=/private")
+                                .session(target.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        post(visit)
+                                .session(target.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf)
+                                .content("{}"))
+                .andExpect(status().isBadRequest());
+        awaitCommunityProfile(viewer, profile);
+        mvc.perform(get(profile).session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activity").doesNotExist());
+
+        try (var tasks = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var requests =
+                    java.util.stream.IntStream.range(0, 3)
+                            .mapToObj(
+                                    i ->
+                                            tasks.submit(
+                                                    () ->
+                                                            mvc.perform(
+                                                                            post(visit)
+                                                                                    .session(
+                                                                                            target.session)
+                                                                                    .header(
+                                                                                            "Origin",
+                                                                                            "https://log.example")
+                                                                                    .header(
+                                                                                            "X-CSRF-TOKEN",
+                                                                                            csrf))
+                                                                    .andExpect(
+                                                                            status().isNoContent())))
+                            .toList();
+            for (var request : requests) request.get();
+        }
+        var stamp =
+                jdbc.sql(
+                                "SELECT visited_at FROM laslog.profile_foreground_visits WHERE principal_id=:id")
+                        .param("id", principal)
+                        .query(java.time.OffsetDateTime.class)
+                        .single();
+        mvc.perform(
+                        post(visit)
+                                .session(target.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isNoContent());
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT visited_at FROM laslog.profile_foreground_visits WHERE principal_id=:id")
+                                .param("id", principal)
+                                .query(java.time.OffsetDateTime.class)
+                                .single())
+                .isEqualTo(stamp);
+        mvc.perform(get(profile).session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activity.lastActive.unit").value("MINUTE"))
+                .andExpect(jsonPath("$.data.activity.lastActive.amount").value(0))
+                .andExpect(jsonPath("$.data.activity.playtimeSeconds").doesNotExist());
+        jdbc.sql(
+                        "UPDATE laslog.profile_foreground_visits SET visited_at=visited_at-interval '6 days' WHERE principal_id=:id")
+                .param("id", principal)
+                .update();
+        mvc.perform(get(profile).session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activity.lastActive.unit").value("DAY"))
+                .andExpect(jsonPath("$.data.activity.lastActive.amount").value(6));
+        jdbc.sql(
+                        "UPDATE laslog.profile_foreground_visits SET visited_at=visited_at-interval '1 day' WHERE principal_id=:id")
+                .param("id", principal)
+                .update();
+        mvc.perform(get(profile).session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activity.lastActive.unit").value("DATE"))
+                .andExpect(
+                        jsonPath("$.data.activity.lastActive.date")
+                                .value(
+                                        stamp.minusDays(7)
+                                                .atZoneSameInstant(
+                                                        java.time.ZoneId.of("Asia/Shanghai"))
+                                                .toLocalDate()
+                                                .toString()))
+                .andExpect(jsonPath("$.data.activity.lastActive.amount").doesNotExist());
+        mvc.perform(
+                        post(visit)
+                                .session(target.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/people").session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.data.items[*].activity.lastActive.amount",
+                                org.hamcrest.Matchers.hasItem(0)))
+                .andExpect(jsonPath("$.data.items[*].qq").isEmpty());
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", viewerId)
+                .update();
+        mvc.perform(get(profile).session(viewer.session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/people").session(viewer.session))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post(visit)
+                                .session(viewer.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(viewer.session)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void defaultMinecraftDisplayOnlyAcceptsAnExactOwnedLiveBinding() throws Exception {
+        var user = login();
+        UUID principal = fixtureMember(user);
+        var other = login();
+        UUID otherPrincipal = fixtureMember(other);
+        UUID first = UUID.randomUUID(), selected = UUID.randomUUID(), foreign = UUID.randomUUID();
+        UUID selectedIdentity = UUID.randomUUID();
+        var at = Instant.now().minusSeconds(600);
+        displayTestLink(first, UUID.randomUUID(), principal, "OFFLINE", at);
+        displayTestLink(selected, selectedIdentity, principal, "PREMIUM", at.plusSeconds(1));
+        displayTestLink(foreign, UUID.randomUUID(), otherPrincipal, "OFFLINE", at);
+        String base = "/api/v1/me/minecraft-identities";
+        String change = base + "/default";
+        String csrf = proof(user.session);
+        mvc.perform(get(base).session(user.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[1].linkRef").value(first.toString()))
+                .andExpect(jsonPath("$.data.items[1].defaultDisplay").value(true));
+        mvc.perform(
+                        put(change)
+                                .session(user.session)
+                                .header("Origin", "https://log.example")
+                                .contentType("application/json")
+                                .content("{\"linkRef\":\"" + selected + "\"}"))
+                .andExpect(status().isForbidden());
+        for (UUID missing : List.of(foreign, selectedIdentity)) {
+            mvc.perform(
+                            put(change)
+                                    .session(user.session)
+                                    .header("Origin", "https://log.example")
+                                    .header("X-CSRF-TOKEN", csrf)
+                                    .contentType("application/json")
+                                    .content("{\"linkRef\":\"" + missing + "\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("STATE_CONFLICT"));
+        }
+        mvc.perform(
+                        put(change)
+                                .session(user.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf)
+                                .contentType("application/json")
+                                .content("{\"linkRef\":\"" + selected + "\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(base).session(user.session))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.items[0].identityUuid").value(selectedIdentity.toString()))
+                .andExpect(jsonPath("$.data.items[0].defaultDisplay").value(true));
+        awaitCommunityProfile(other, "/api/v1/profiles/" + principal);
+        var publicly =
+                mvc.perform(get("/api/v1/profiles/" + principal).session(other.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.minecraftAccounts[0].mode").value("PREMIUM"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(publicly)
+                .doesNotContain(
+                        selected.toString(), selectedIdentity.toString(), "linkedAt", "serverId");
+
+        // Simulate the exact link invalidation committed by the owner domain, then rebind its UUID.
+        jdbc.sql(
+                        "UPDATE laslog.minecraft_identity_links SET state='RELEASED',ended_at=now() WHERE link_id=:id")
+                .param("id", selected)
+                .update();
+        UUID rebound = UUID.randomUUID();
+        displayTestLink(rebound, selectedIdentity, principal, "PREMIUM", at.plusSeconds(2));
+        mvc.perform(
+                        put(change)
+                                .session(user.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf)
+                                .contentType("application/json")
+                                .content("{\"linkRef\":\"" + selected + "\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(get(base).session(user.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].linkRef").value(rebound.toString()))
+                .andExpect(jsonPath("$.data.items[0].defaultDisplay").value(false))
+                .andExpect(jsonPath("$.data.items[0].lastObservedAt").doesNotExist())
+                .andExpect(jsonPath("$.data.items[1].linkRef").value(first.toString()))
+                .andExpect(jsonPath("$.data.items[1].defaultDisplay").value(true));
+    }
+
+    private void awaitCommunityProfile(Login viewer, String path) {
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .until(
+                        () ->
+                                mvc.perform(get(path).session(viewer.session))
+                                                .andReturn()
+                                                .getResponse()
+                                                .getStatus()
+                                        == 200);
+    }
+
+    private void displayTestLink(
+            UUID link, UUID identity, UUID principal, String mode, Instant at) {
+        jdbc.sql(
+                        "INSERT INTO laslog.minecraft_identity_links(link_id,mode,identity_uuid,principal_id,created_at,state)"
+                                + " VALUES(:link,:mode,:uuid,:principal,:at,'ACTIVE')")
+                .param("link", link)
+                .param("mode", mode)
+                .param("uuid", identity)
+                .param("principal", principal)
+                .param("at", at.atOffset(java.time.ZoneOffset.UTC))
+                .update();
     }
 
     @Test
@@ -2837,6 +3170,101 @@ class EntryBffIntegrationTest {
                                 .header("Origin", "https://log.example")
                                 .header("X-CSRF-TOKEN", proof(admin.session)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void serverPresentationHttpProtectsTheEffectiveAddressAndRejectsAmbiguousWrites()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        recent(admin);
+        UUID id = server(admin);
+        var visitor = login();
+        UUID principal = fixtureMember(visitor);
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=?")
+                .param(principal)
+                .update();
+        String root = "/api/v1/servers/" + id;
+        String path = root + "/presentation";
+        mvc.perform(get(path).session(visitor.session)).andExpect(status().isNotFound());
+        qualify(admin, principal, id);
+        mvc.perform(get(path).session(visitor.session).header("If-None-Match", "\"v0\""))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.connectionAddress").value("join.example.net"))
+                .andExpect(jsonPath("$.data.connectionAddressOverride").doesNotExist());
+        var managed =
+                mvc.perform(get(root).session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("ETag", "\"v0\""))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(managed).doesNotContain("join.example.net");
+        String body =
+                """
+                {"connectionAddressOverride":"custom.example.net:25566","displayFields":[{"label":"Mode","value":"Survival"}],"confirmed":true}
+                """;
+        for (String malformed :
+                List.of(
+                        body.replace("custom.example.net:25566", ""),
+                        body.replace("custom.example.net:25566", "https://example.net"),
+                        body.replace("custom.example.net:25566", "example.net:65536"),
+                        body.replace("custom.example.net:25566", "example.net:0"),
+                        body.replace("custom.example.net:25566", "x".repeat(64) + ".net"),
+                        body.replace("custom.example.net:25566", "192.0.002.1"),
+                        body.replace("custom.example.net:25566", "[::ffff:192.0.002.1]"),
+                        body.replace("custom.example.net:25566", "[fe80::1%eth0]"),
+                        body.replace("Survival", "one\\u2028two"),
+                        body.replace(
+                                "\"confirmed\":true", "\"confirmed\":false,\"confirmed\":true"),
+                        body.replace("}]", "},{\"label\":\" mode \",\"value\":\"duplicate\"}]"),
+                        body.replace(
+                                "{\"label\":\"Mode\",\"value\":\"Survival\"}",
+                                java.util.stream.IntStream.range(0, 7)
+                                        .mapToObj(i -> "{\"label\":\"F" + i + "\",\"value\":\"v\"}")
+                                        .collect(java.util.stream.Collectors.joining(",")))))
+            mvc.perform(
+                            put(path)
+                                    .session(admin.session)
+                                    .header("Origin", "https://log.example")
+                                    .header("X-CSRF-TOKEN", proof(admin.session))
+                                    .header("If-Match", "\"v0\"")
+                                    .contentType("application/json")
+                                    .content(malformed))
+                    .andExpect(status().isBadRequest());
+        mvc.perform(
+                        put(path)
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .contentType("application/json")
+                                .content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        put(path)
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(admin.session))
+                                .contentType("application/json")
+                                .content(body))
+                .andExpect(status().isPreconditionRequired());
+        mvc.perform(
+                        put(path)
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(admin.session))
+                                .header("If-Match", "\"v0\"")
+                                .contentType("application/json")
+                                .content(body))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"v1\""))
+                .andExpect(jsonPath("$.presentation.displayFields[0].label").value("Mode"));
+        mvc.perform(get(path).session(visitor.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.connectionAddress").value("custom.example.net:25566"))
+                .andExpect(jsonPath("$.data.displayFields[0].value").value("Survival"))
+                .andExpect(jsonPath("$.data.administrators").doesNotExist());
     }
 
     @Test

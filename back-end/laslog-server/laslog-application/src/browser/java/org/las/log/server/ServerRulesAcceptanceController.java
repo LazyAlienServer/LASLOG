@@ -18,14 +18,25 @@ public final class ServerRulesAcceptanceController {
     private final ServerRulesAcceptanceService service;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
+    private final String defaultAddress;
 
     public ServerRulesAcceptanceController(
             ServerRulesAcceptanceService service,
             BrowserSessionAccess browserSession,
-            ApiErrorWriter errors) {
+            ApiErrorWriter errors,
+            org.springframework.core.env.Environment environment) {
         this.service = service;
         this.browserSession = browserSession;
         this.errors = errors;
+        try {
+            defaultAddress =
+                    ServerPresentation.address(
+                            environment.getProperty("laslog.server.default-connection-address"));
+        } catch (ApiException invalid) {
+            throw new IllegalArgumentException(
+                    "laslog.server.default-connection-address must be a host with an optional port",
+                    invalid);
+        }
     }
 
     @InitBinder
@@ -58,6 +69,14 @@ public final class ServerRulesAcceptanceController {
                 .cacheControl(CacheControl.noStore())
                 .eTag(new ResourceVersion(Long.parseLong(detail.revision())).etag())
                 .body(detail);
+    }
+
+    @GetMapping("/api/v1/servers/{id}/presentation")
+    public ResponseEntity<?> presentation(
+            @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
+        return response(
+                request,
+                service.presentation(browserSession.actor(request, auth), id, defaultAddress));
     }
 
     @GetMapping("/api/v1/servers/{id}/rule-acceptance")

@@ -3,7 +3,7 @@ import { businessYear } from '~/utils/activity-display'
 import { fetchActivityHistory, historyRanges } from '~/utils/minecraft-activity'
 import type { HistoryRange } from '~/utils/minecraft-activity'
 
-const props = defineProps<{ scopes: readonly { value: string, label: string }[] }>()
+const props = defineProps<{ scopes: readonly { value: string, label: string }[], fixedScope?: boolean }>()
 const preferredScope = ref('all')
 const activeScope = computed({
   get: () => props.scopes.find(option => option.value === preferredScope.value)?.value ?? props.scopes[0]?.value,
@@ -19,7 +19,7 @@ const { state: history, retry } = useActivityRead(signal => activeScope.value ==
 <template>
   <WorkspaceCard title="在线历史" icon="activity" subtitle="时间按亚洲／上海展示。平均人数和峰值来自采样，不是每个时刻的实际人数。">
     <div v-if="scopes.length" class="activity-controls">
-      <label>
+      <label v-if="!fixedScope">
         <span>历史统计范围</span>
         <select v-model="activeScope">
           <option v-for="option in scopes" :key="option.value" :value="option.value">{{ option.label }}</option>

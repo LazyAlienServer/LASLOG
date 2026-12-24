@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.gateway.binding.infrastructure.MinecraftDisplayMapper">
+    <resultMap id="binding" type="org.las.log.identity.session.OwnMinecraftIdentities$Binding">
+        <constructor>
+            <arg column="link_id" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/>
+            <arg column="identity_uuid" javaType="java.util.UUID"/><arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="game_name" javaType="java.lang.String"/><arg column="selected" javaType="_boolean"/>
+            <arg column="last_observed_at" javaType="java.time.Instant"/><arg column="playtime_seconds" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="account" type="org.las.log.gateway.binding.MinecraftDisplay$Account">
+        <constructor>
+            <arg column="mode" javaType="java.lang.String"/><arg column="game_name" javaType="java.lang.String"/>
+            <arg column="selected" javaType="_boolean"/><arg column="last_observed_at" javaType="java.time.Instant"/>
+            <arg column="playtime_seconds" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="summary" type="org.las.log.gateway.binding.MinecraftDisplay$Summary">
+        <constructor>
+            <arg column="principal_id" javaType="java.util.UUID"/><arg column="game_name" javaType="java.lang.String"/>
+            <arg column="playtime_seconds" javaType="java.lang.Long"/><arg column="last_observed_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <sql id="accountJoins">
+        LEFT JOIN laslog.minecraft_display_defaults p ON p.principal_id=l.principal_id AND p.link_id=l.link_id
+        LEFT JOIN laslog.minecraft_display_names n ON n.link_id=l.link_id
+        LEFT JOIN laslog.minecraft_binding_observations s ON s.link_id=l.link_id
+        LEFT JOIN LATERAL (SELECT trunc(sum(duration_us)/1000000)::bigint AS playtime_seconds
+            FROM laslog.minecraft_binding_activity_days WHERE link_id=l.link_id) t ON true
+    </sql>
+    <select id="bindings" resultMap="binding" useCache="false">
+        WITH page AS (SELECT link_id,principal_id,mode,identity_uuid,created_at FROM laslog.minecraft_identity_links
+            WHERE principal_id=#{principal} AND state='ACTIVE' AND NOT laslog.profile_is_suppressed(#{principal})
+            <if test="lastTime != null">AND (created_at,link_id)&lt;(#{lastTime},#{lastId})</if>
+            ORDER BY created_at DESC,link_id DESC LIMIT #{limit})
+        SELECT l.link_id,l.mode,l.identity_uuid,l.created_at,n.game_name,p.link_id IS NOT NULL AS selected,
+            s.last_observed_at,t.playtime_seconds FROM page l <include refid="accountJoins"/>
+        ORDER BY l.created_at DESC,l.link_id DESC
+    </select>
+    <insert id="choose">
+        INSERT INTO laslog.minecraft_display_defaults(principal_id,link_id)
+        SELECT principal_id,link_id FROM laslog.minecraft_identity_links
+        WHERE principal_id=#{principal} AND link_id=#{linkRef} AND state='ACTIVE'
+          AND NOT laslog.profile_is_suppressed(#{principal}) FOR SHARE
+        ON CONFLICT(principal_id) DO UPDATE SET link_id=excluded.link_id
+    </insert>
+    <select id="summaries" resultMap="summary" useCache="false">
+        WITH chosen(principal_id) AS (VALUES
+            <foreach collection="ids" item="id" separator=",">(#{id}::uuid)</foreach>)
+        SELECT q.principal_id,n.game_name,t.playtime_seconds,greatest(t.last_credited_at,s.last_observed_at) AS last_observed_at
+        FROM chosen q
+        LEFT JOIN laslog.minecraft_display_defaults p USING(principal_id)
+        LEFT JOIN laslog.minecraft_identity_links active ON active.link_id=p.link_id AND active.principal_id=q.principal_id AND active.state='ACTIVE'
+        LEFT JOIN laslog.minecraft_display_names n ON n.link_id=active.link_id
+        LEFT JOIN LATERAL (SELECT trunc(sum(duration_us) FILTER (WHERE scope=0)/1000000)::bigint AS playtime_seconds,
+            max(name_at) FILTER (WHERE scope=2) AS last_credited_at FROM laslog.activity_playtime_daily
+            WHERE principal_id=q.principal_id AND scope IN (0,2)) t ON true
+        LEFT JOIN LATERAL (SELECT max(o.last_observed_at) AS last_observed_at FROM laslog.minecraft_identity_links l
+            JOIN laslog.minecraft_binding_observations o USING(link_id) WHERE l.principal_id=q.principal_id) s ON true
+        WHERE NOT laslog.profile_is_suppressed(q.principal_id)
+    </select>
+    <select id="accounts" resultMap="account" useCache="false">
+        SELECT l.mode,n.game_name,p.link_id IS NOT NULL AS selected,s.last_observed_at,t.playtime_seconds
+        FROM laslog.minecraft_identity_links l <include refid="accountJoins"/>
+        WHERE l.principal_id=#{id} AND l.state='ACTIVE' AND NOT laslog.profile_is_suppressed(#{id})
+        ORDER BY selected DESC,l.created_at,l.link_id
+    </select>
+</mapper>

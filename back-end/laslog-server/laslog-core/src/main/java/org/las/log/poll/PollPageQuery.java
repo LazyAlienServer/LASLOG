@@ -28,7 +28,7 @@ final class PollPageQuery {
         return new PollService.Page<>(details(window.rows()), window.next(cursors, binding, page));
     }
 
-    private List<PollService.Detail> details(List<PollMapper.Row> rows) {
+    List<PollService.Detail> details(List<PollMapper.Row> rows) {
         if (rows.isEmpty()) return List.of();
         var options = new HashMap<UUID, List<PollMapper.Option>>();
         for (var option : polls.pageOptions(rows)) {

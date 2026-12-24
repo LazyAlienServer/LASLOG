@@ -36,6 +36,8 @@ public final class ProjectController {
                 service.list(
                         browserSession.actor(request, auth),
                         q.relationship(),
+                        request.getParameter("projectType"),
+                        request.getParameter("businessStatus"),
                         q.limit(),
                         q.cursor()));
     }
@@ -75,7 +77,7 @@ public final class ProjectController {
         var values = request.getParameterMap();
         Set<String> allowed =
                 relationship
-                        ? Set.of("limit", "cursor", "relationship")
+                        ? Set.of("limit", "cursor", "relationship", "projectType", "businessStatus")
                         : paged ? Set.of("limit", "cursor") : Set.of();
         if (values.keySet().stream().anyMatch(key -> !allowed.contains(key))
                 || values.values().stream().anyMatch(value -> value.length != 1)) invalid();

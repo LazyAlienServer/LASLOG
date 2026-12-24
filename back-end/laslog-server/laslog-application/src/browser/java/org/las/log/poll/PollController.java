@@ -144,13 +144,23 @@ public final class PollController extends WorkHttp {
 
     @GetMapping("/api/v1/polls")
     ResponseEntity<?> list(HttpServletRequest r, Authentication a) {
-        queries(r, "scopeKind", "scopeId", "archived", "limit", "cursor");
+        queries(r, "scopeKind", "scopeId", "archived", "limit", "cursor", "view");
         String scope = query(r, "scopeId");
+        String kind = requiredQuery(r, "scopeKind");
+        String view = query(r, "view");
+        if (view != null) {
+            if (!view.equals("SERVER_OVERVIEW")
+                    || !kind.equals("SERVER")
+                    || scope == null
+                    || r.getParameterMap().size() != 3)
+                throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+            return response(r, service.serverOverview(actor(r, a), uuid(scope)));
+        }
         return response(
                 r,
                 service.list(
                         actor(r, a),
-                        requiredQuery(r, "scopeKind"),
+                        kind,
                         scope == null ? null : uuid(scope),
                         "true".equals(query(r, "archived")),
                         limit(r),

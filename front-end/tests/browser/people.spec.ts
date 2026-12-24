@@ -38,6 +38,100 @@ test('searches the community by handle, then discloses QQ only on eligible membe
   await expect(page.getByText('共同建设', { exact: true })).toBeVisible()
 })
 
+test('foreground visits send only a CSRF proof and the profile renders approved activity', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 780 })
+  await entered(page, 'MEMBER')
+  await page.route('**/api/v1/overview/**', route => route.fulfill({ status: 503 }))
+  const proof = 'a'.repeat(64)
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: proof } }))
+  const visits: string[] = []
+  await page.route('**/api/v1/me/foreground-visit', route => {
+    const request = route.request()
+    expect(request.method()).toBe('POST')
+    expect(request.postData()).toBeNull()
+    expect(new URL(request.url()).search).toBe('')
+    expect(request.headers()['x-csrf-token']).toBe(proof)
+    expect(request.headers()['referer']).toBeUndefined()
+    visits.push(request.method())
+    return route.fulfill({ status: visits.length === 1 ? 503 : 204 })
+  })
+  const activity = { defaultGameName: 'Builder_1', playtimeSeconds: 3780, lastActive: { unit: 'HOUR', amount: 2 } }
+  await page.route('**/api/v1/people?*', route => route.fulfill({
+    json: { data: { items: [{ ...member, activity }], nextCursor: null } },
+  }))
+  await page.route(url => url.pathname.startsWith('/api/v1/profiles/'), route => route.fulfill({
+    json: { data: { ...member, bio: null, activity, minecraftAccounts: [
+      { mode: 'PREMIUM', gameName: 'Builder_1', defaultDisplay: true, lastObserved: { unit: 'DATE', date: '2025-08-16' }, playtimeSeconds: 120 },
+      { mode: 'OFFLINE', defaultDisplay: false },
+    ] } },
+  }))
+  const firstVisit = page.waitForResponse(response => response.url().endsWith('/foreground-visit'))
+  await page.goto('/people')
+  expect((await firstVisit).status()).toBe(503)
+  await page.getByRole('button', { name: '搜索人员' }).click()
+  await expect(page.getByText('1 小时 3 分钟')).toBeVisible()
+  await expect(page.getByText('2小时前')).toBeVisible()
+  const sessionRecheck = page.waitForResponse(response => response.url().endsWith('/api/auth/session'))
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  await sessionRecheck
+  await page.getByRole('button', { name: '搜索人员' }).click()
+  await expect(page.getByText('1 小时 3 分钟')).toBeVisible()
+  expect(visits).toHaveLength(1)
+
+  const secondVisit = page.waitForResponse(response => response.url().endsWith('/foreground-visit'))
+  await page.getByRole('link', { name: '@visible-member', exact: true }).click()
+  expect((await secondVisit).status()).toBe(204)
+  await expect(page.getByRole('heading', { name: '概览 · Minecraft' })).toBeVisible()
+  await expect(page.getByText('2025年8月16日')).toBeVisible()
+  await expect(page.getByText('暂无记录')).toBeVisible()
+  await expect(page.getByText('Minecraft UUID', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '分享 @visible-member 链接' })).toHaveAttribute('href', '/profiles/@visible-member')
+  await expect(page.getByRole('link', { name: '固定资料链接' })).toHaveAttribute('href', `/profiles/${principalId}`)
+  await expect(page.getByRole('tab')).toHaveCount(0)
+})
+
+test('an explicit default change uses a binding reference and does not replay on conflict', async ({ page }) => {
+  await entered(page, 'MEMBER')
+  await page.route('**/api/v1/overview/**', route => route.fulfill({ status: 503 }))
+  await page.route('**/api/v1/me/foreground-visit', route => route.fulfill({ status: 204 }))
+  const proof = 'b'.repeat(64)
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: proof } }))
+  const linkRef = 'a8254809-8807-48df-b3be-8b849d233bc1'
+  const identityUuid = 'b8254809-8807-48df-b3be-8b849d233bc1'
+  let selected = false
+  let writes = 0
+  await page.route('**/api/v1/me/minecraft-identities?*', route => route.fulfill({ json: { data: {
+    observedAt: '2026-12-23T10:00:00Z',
+    account: { serviceAccess: 'ALLOWED', relationship: 'MEMBER', platformAccess: 'ACTIVE' },
+    items: [
+      { mode: 'PREMIUM', identityUuid, linkedAt: '2026-12-23T09:00:00Z', linkRef, gameName: 'NewName', defaultDisplay: selected, lastObservedAt: '2026-12-23T09:55:00Z', playtimeSeconds: 67 },
+      { mode: 'OFFLINE', identityUuid: 'c8254809-8807-48df-b3be-8b849d233bc1', linkedAt: '2026-12-22T09:00:00Z', linkRef: 'd8254809-8807-48df-b3be-8b849d233bc1', gameName: 'OtherName', defaultDisplay: !selected },
+    ],
+    nextCursor: null,
+  } } }))
+  await page.route('**/api/v1/me/minecraft-identities/default', route => {
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().headers()['x-csrf-token']).toBe(proof)
+    expect(route.request().postDataJSON()).toEqual({ linkRef })
+    if (++writes === 1) return route.fulfill({ status: 409, json: { error: { code: 'STATE_CONFLICT' } } })
+    selected = true
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/me/security')
+  const read = page.getByRole('button', { name: '读取本人Minecraft绑定与账号状态' })
+  await read.click()
+  await expect(page.getByText('本次绑定游玩时长：1 分钟')).toBeVisible()
+  await expect(page.getByText('最后游戏观测：5分钟前')).toBeVisible()
+  await page.getByRole('button', { name: '将 NewName 设为默认展示' }).click()
+  await expect(page.getByRole('alert')).toHaveText('此绑定已不可选，请重新读取当前绑定后再选择。')
+  expect(writes).toBe(1)
+  await read.click()
+  await page.getByRole('button', { name: '将 NewName 设为默认展示' }).click()
+  await expect(page.getByText('默认展示账号已保存。', { exact: true })).toBeVisible()
+  await expect(page.locator('article').filter({ has: page.getByRole('heading', { name: 'NewName' }) })).toContainText('当前默认展示')
+  expect(writes).toBe(2)
+})
+
 test('a visitor cannot turn a shared profile link into a community profile or avatar lookup', async ({ page }) => {
   await entered(page, 'VISITOR')
   let protectedReads = 0

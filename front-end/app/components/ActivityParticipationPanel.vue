@@ -2,7 +2,7 @@
 import { activityDuration, activityNumber } from '~/utils/activity-display'
 import { fetchActivityParticipation } from '~/utils/minecraft-activity'
 
-const props = defineProps<{ scopes: readonly { value: string, label: string }[] }>()
+const props = defineProps<{ scopes: readonly { value: string, label: string }[], fixedScope?: boolean }>()
 const preferredScope = ref('all')
 const activeScope = computed({
   get: () => props.scopes.find(option => option.value === preferredScope.value)?.value ?? props.scopes[0]?.value,
@@ -15,7 +15,7 @@ const { state, retry } = useActivityRead(signal => activeScope.value === undefin
 
 <template>
   <WorkspaceCard title="游玩参与统计" icon="users" subtitle="按亚洲／上海日历日计算；最近 7 天和 30 天包含今天。仅统计有正游玩时长记录的参与者。">
-    <div v-if="scopes.length" class="activity-controls">
+    <div v-if="scopes.length && !fixedScope" class="activity-controls">
       <label>
         <span>参与统计范围</span>
         <select v-model="activeScope">

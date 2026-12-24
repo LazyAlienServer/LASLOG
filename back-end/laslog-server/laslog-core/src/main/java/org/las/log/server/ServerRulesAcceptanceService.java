@@ -24,6 +24,26 @@ public final class ServerRulesAcceptanceService {
     public record Acceptance(
             UUID serverId, UUID rulesId, String rulesVersion, Instant acceptedAt) {}
 
+    public record Preview(
+            UUID serverId,
+            String name,
+            String summary,
+            String state,
+            String intake,
+            String revision,
+            String rulesVersion,
+            String rules,
+            List<ServerLink> links) {}
+
+    public record Presentation(
+            UUID serverId,
+            String name,
+            String summary,
+            String intake,
+            List<ServerLink> links,
+            String connectionAddress,
+            List<ServerPresentation.Field> displayFields) {}
+
     private final ServerMapper servers;
     private final RuleAcceptanceMapper acceptances;
     private final ServerParticipationPolicy policy;
@@ -120,7 +140,7 @@ public final class ServerRulesAcceptanceService {
                                 }));
     }
 
-    public ServerManagementService.Detail preview(EntryActor actor, UUID server) {
+    public Preview preview(EntryActor actor, UUID server) {
         return safe(
                 () ->
                         browser(
@@ -129,6 +149,33 @@ public final class ServerRulesAcceptanceService {
                                 subject -> {
                                     var proof = policy.require(subject, server);
                                     var result = view(proof.server());
+                                    policy.recheck(subject, proof);
+                                    return result;
+                                }));
+    }
+
+    public Presentation presentation(EntryActor actor, UUID server, String defaultAddress) {
+        return safe(
+                () ->
+                        browser(
+                                actor,
+                                false,
+                                subject -> {
+                                    var proof = policy.require(subject, server);
+                                    var row = proof.server();
+                                    var settings =
+                                            ServerPresentation.from(servers.presentation(server));
+                                    var result =
+                                            new Presentation(
+                                                    row.id(),
+                                                    row.name(),
+                                                    row.summary(),
+                                                    row.intake(),
+                                                    List.copyOf(servers.links(server)),
+                                                    settings.connectionAddressOverride() == null
+                                                            ? defaultAddress
+                                                            : settings.connectionAddressOverride(),
+                                                    settings.displayFields());
                                     policy.recheck(subject, proof);
                                     return result;
                                 }));
@@ -272,12 +319,12 @@ public final class ServerRulesAcceptanceService {
                 row == null ? null : row.acceptedAt());
     }
 
-    private ServerManagementService.Detail view(ServerMapper.Row row) {
+    private Preview view(ServerMapper.Row row) {
         var rules = row.rulesId() == null ? null : servers.rules(row.rulesId());
         if (rules != null
                 && (!rules.serverId().equals(row.id()) || rules.version() != row.rulesVersion()))
             unavailable();
-        return new ServerManagementService.Detail(
+        return new Preview(
                 row.id(),
                 row.name(),
                 row.summary(),

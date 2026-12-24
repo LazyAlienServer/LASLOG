@@ -89,6 +89,19 @@
         VALUES(#{id},#{name},#{summary,jdbcType=VARCHAR},#{state},#{intake},#{revision},#{rulesId,jdbcType=OTHER},#{rulesVersion},#{createdAt},#{updatedAt})</insert>
     <update id="profile">UPDATE laslog.managed_servers SET name=#{name},summary=#{summary,jdbcType=VARCHAR},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
     <update id="advance">UPDATE laslog.managed_servers SET revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
+    <resultMap id="presentation" type="org.las.log.server.infrastructure.ServerMapper$Presentation"><constructor>
+        <arg column="connection_address_override" javaType="java.lang.String"/>
+        <arg column="display_fields" javaType="java.lang.String"/>
+    </constructor></resultMap>
+    <select id="presentation" resultMap="presentation" useCache="false">
+        SELECT connection_address_override, CAST(display_fields AS text) display_fields
+        FROM laslog.managed_servers WHERE server_id=#{id}
+    </select>
+    <update id="updatePresentation">
+        UPDATE laslog.managed_servers SET connection_address_override=#{address,jdbcType=VARCHAR},
+            display_fields=CAST(#{fields} AS jsonb),revision=revision+1,updated_at=#{time}
+        WHERE server_id=#{id}
+    </update>
     <update id="intake">UPDATE laslog.managed_servers SET application_intake=#{intake},revision=revision+1,updated_at=#{time} WHERE server_id=#{id}</update>
     <select id="rules" resultMap="rules" useCache="false">SELECT * FROM laslog.server_rule_revisions WHERE rules_id=#{id}</select>
     <insert id="insertRules">INSERT INTO laslog.server_rule_revisions(rules_id,server_id,version,body,publisher_principal_id,published_at) VALUES(#{id},#{serverId},#{version},#{body},#{publisher},#{publishedAt})</insert>

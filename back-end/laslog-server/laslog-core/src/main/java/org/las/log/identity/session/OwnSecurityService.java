@@ -1,5 +1,6 @@
 package org.las.log.identity.session;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -33,7 +34,16 @@ public final class OwnSecurityService {
 
     public record Account(String serviceAccess, String relationship, String platformAccess) {}
 
-    public record Identity(String mode, UUID identityUuid, Instant linkedAt) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Identity(
+            String mode,
+            UUID identityUuid,
+            Instant linkedAt,
+            UUID linkRef,
+            String gameName,
+            boolean defaultDisplay,
+            Instant lastObservedAt,
+            Long playtimeSeconds) {}
 
     public record Identities(
             Instant observedAt, Account account, List<Identity> items, String nextCursor) {}
@@ -53,6 +63,7 @@ public final class OwnSecurityService {
             LoginFacts login, EntrySubjects.Principal principal, EntrySubjects.Profile profile) {}
 
     private final OwnSecurityMapper mapper;
+    private final OwnMinecraftIdentities minecraft;
     private final EntrySubjects.Command entry;
     private final SessionTokenCustody sessions;
     private final SsoAccessObservationService access;
@@ -63,6 +74,7 @@ public final class OwnSecurityService {
 
     public OwnSecurityService(
             OwnSecurityMapper mapper,
+            OwnMinecraftIdentities minecraft,
             EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
@@ -70,6 +82,7 @@ public final class OwnSecurityService {
             ProtectedCursor cursors,
             String issuer) {
         this.mapper = mapper;
+        this.minecraft = minecraft;
         this.entry = entry;
         this.sessions = sessions;
         this.access = access;
@@ -81,7 +94,7 @@ public final class OwnSecurityService {
 
     public Browsers browsers(EntryActor actor, Integer requested, String cursor) {
         int limit = limit(requested);
-        return read(
+        return withOwnAuthority(
                 actor,
                 "session.self.manage",
                 context -> {
@@ -129,7 +142,7 @@ public final class OwnSecurityService {
 
     public Identities identities(EntryActor actor, Integer requested, String cursor) {
         int limit = limit(requested);
-        return read(
+        return withOwnAuthority(
                 actor,
                 "minecraft.identity_link.self.manage",
                 context -> {
@@ -137,7 +150,7 @@ public final class OwnSecurityService {
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
                     var rows =
-                            mapper.links(
+                            minecraft.bindings(
                                     context.principal().id(),
                                     lastTime(page),
                                     page.lastId(),
@@ -148,7 +161,7 @@ public final class OwnSecurityService {
                         var last = rows.getLast();
                         next =
                                 cursors.next(
-                                        binding, page, last.createdAt().toString(), last.linkId());
+                                        binding, page, last.linkedAt().toString(), last.linkRef());
                     }
                     return new Identities(
                             now(),
@@ -162,9 +175,25 @@ public final class OwnSecurityService {
                                                     new Identity(
                                                             row.mode(),
                                                             row.identityUuid(),
-                                                            row.createdAt()))
+                                                            row.linkedAt(),
+                                                            row.linkRef(),
+                                                            row.gameName(),
+                                                            row.defaultDisplay(),
+                                                            row.lastObservedAt(),
+                                                            row.playtimeSeconds()))
                                     .toList(),
                             next);
+                });
+    }
+
+    public void chooseMinecraftDefault(EntryActor actor, UUID linkRef) {
+        withOwnAuthority(
+                actor,
+                "minecraft.identity_link.self.manage",
+                context -> {
+                    if (!minecraft.chooseDefault(context.principal().id(), linkRef))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return null;
                 });
     }
 
@@ -297,7 +326,7 @@ public final class OwnSecurityService {
         return observed == null ? command.get() : access.withCurrent(observed, command);
     }
 
-    private <T> T read(EntryActor actor, String capability, Function<Context, T> work) {
+    private <T> T withOwnAuthority(EntryActor actor, String capability, Function<Context, T> work) {
         java.util.function.BiFunction<LoginFacts, Instant, T> operation =
                 (login, deadline) -> {
                     var context = authority(actor, login, null, capability);

@@ -26,7 +26,8 @@ public final class ServerManagementService {
             String revision,
             String rulesVersion,
             String rules,
-            List<ServerLink> links) {}
+            List<ServerLink> links,
+            ServerPresentation presentation) {}
 
     public record Item(
             UUID serverId,
@@ -286,6 +287,43 @@ public final class ServerManagementService {
                                     record(context, id, "SERVER_PROFILE_CHANGED", requestId);
                                 }
                                 return view(mapper.get(id));
+                            });
+                });
+    }
+
+    public Detail presentation(
+            EntryActor actor,
+            UUID id,
+            String address,
+            List<ServerPresentation.Field> fields,
+            boolean confirmed,
+            String expected,
+            String requestId) {
+        return mutation(
+                actor,
+                id,
+                requestId,
+                () -> {
+                    confirm(confirmed);
+                    var normalized = ServerPresentation.normalize(address, fields);
+                    return edit(
+                            actor,
+                            id,
+                            "server.profile.update",
+                            expected,
+                            context -> {
+                                var current = ServerPresentation.from(mapper.presentation(id));
+                                if (!current.equals(normalized)) {
+                                    require(
+                                            mapper.updatePresentation(
+                                                    id,
+                                                    normalized.connectionAddressOverride(),
+                                                    normalized.fieldsJson(),
+                                                    now()));
+                                    record(context, id, "SERVER_PROFILE_CHANGED", requestId);
+                                    return view(mapper.get(id), normalized);
+                                }
+                                return view(mapper.get(id), current);
                             });
                 });
     }
@@ -655,6 +693,10 @@ public final class ServerManagementService {
     }
 
     private Detail view(ServerMapper.Row row) {
+        return view(row, ServerPresentation.from(mapper.presentation(row.id())));
+    }
+
+    private Detail view(ServerMapper.Row row, ServerPresentation presentation) {
         var rule = row.rulesId() == null ? null : mapper.rules(row.rulesId());
         return new Detail(
                 row.id(),
@@ -665,7 +707,8 @@ public final class ServerManagementService {
                 Long.toString(row.revision()),
                 Long.toString(row.rulesVersion()),
                 rule == null ? null : rule.body(),
-                List.copyOf(mapper.links(row.id())));
+                List.copyOf(mapper.links(row.id())),
+                presentation);
     }
 
     private void record(Context context, UUID server, String action, String requestId) {

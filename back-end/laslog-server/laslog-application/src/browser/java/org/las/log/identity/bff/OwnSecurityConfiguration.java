@@ -21,6 +21,7 @@ public class OwnSecurityConfiguration {
     @Bean
     OwnSecurityService ownSecurityService(
             OwnSecurityMapper mapper,
+            OwnMinecraftIdentities minecraft,
             EntrySubjects.Command entry,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
@@ -28,6 +29,6 @@ public class OwnSecurityConfiguration {
             ProtectedCursor cursors,
             SsoAccessProperties query) {
         return new OwnSecurityService(
-                mapper, entry, sessions, access, time, cursors, query.issuer());
+                mapper, minecraft, entry, sessions, access, time, cursors, query.issuer());
     }
 }

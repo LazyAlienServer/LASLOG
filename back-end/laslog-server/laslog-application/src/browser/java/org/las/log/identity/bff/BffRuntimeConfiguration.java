@@ -605,7 +605,12 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/me/minecraft-identities")
                                 .authenticated()
                                 .requestMatchers(
-                                        HttpMethod.POST, "/api/v1/me/browser-sessions/*/end")
+                                        HttpMethod.PUT, "/api/v1/me/minecraft-identities/default")
+                                .authenticated()
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/me/browser-sessions/*/end",
+                                        "/api/v1/me/foreground-visit")
                                 .authenticated();
                         authorize
                                 .requestMatchers(
@@ -630,12 +635,17 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/projects",
                                         "/api/v1/projects/*/governance",
                                         "/api/v1/projects/*/authority",
-                                        "/api/v1/projects/*/members")
+                                        "/api/v1/projects/*/members",
+                                        "/api/v1/projects/*/classification")
                                 .authenticated();
                         authorize
                                 .requestMatchers(HttpMethod.GET, "/api/v1/projects/*")
                                 .authenticated()
-                                .requestMatchers(HttpMethod.POST, "/api/v1/projects")
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/projects",
+                                        "/api/v1/projects/*/classification",
+                                        "/api/v1/projects/*/business-status")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.PUT,
@@ -983,6 +993,7 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/servers/available",
                                         "/api/v1/me/server-access",
                                         "/api/v1/servers/*/preview",
+                                        "/api/v1/servers/*/presentation",
                                         "/api/v1/servers/*/rule-acceptance")
                                 .authenticated()
                                 .requestMatchers(
@@ -1005,6 +1016,7 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.PUT,
                                         "/api/v1/servers/*",
+                                        "/api/v1/servers/*/presentation",
                                         "/api/v1/servers/*/resources")
                                 .authenticated();
                         authorize

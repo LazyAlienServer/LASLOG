@@ -5,7 +5,42 @@
         <arg column="imposed" javaType="_boolean"/><arg column="restriction_until" javaType="java.time.Instant"/>
     </constructor></resultMap>
     <select id="restriction" resultMap="restriction" useCache="false">SELECT imposed,restriction_until FROM laslog.project_creation_restrictions WHERE principal_id=#{principal}</select>
-    <insert id="create">INSERT INTO laslog.projects(project_id,name,summary,lifecycle,visibility,visitor_admission,management_version,owner_set_version,created_at,updated_at) VALUES(#{project},#{name},#{summary,jdbcType=VARCHAR},'ACTIVE','MEMBER_VISIBLE',false,0,0,#{at},#{at})</insert>
+    <insert id="create">INSERT INTO laslog.projects(project_id,name,summary,lifecycle,visibility,visitor_admission,management_version,owner_set_version,created_at,updated_at,project_type,business_status) VALUES(#{project},#{name},#{summary,jdbcType=VARCHAR},'ACTIVE','MEMBER_VISIBLE',false,0,0,#{at},#{at},#{type,jdbcType=VARCHAR},#{status,jdbcType=VARCHAR})</insert>
     <insert id="firstOwner">INSERT INTO laslog.project_owners(project_id,principal_id,established_at,source) VALUES(#{project},#{principal},#{at},'INITIAL_OWNER')</insert>
     <update id="update">UPDATE laslog.projects SET name=#{name},summary=#{summary,jdbcType=VARCHAR},management_version=management_version+1,updated_at=#{at} WHERE project_id=#{project} AND management_version=#{version} AND management_version&lt;9223372036854775807 AND lifecycle='ACTIVE' AND NOT deletion_executing AND (NOT suspension_imposed OR suspension_until&lt;=#{at})</update>
+    <resultMap id="term" type="org.las.log.project.ProjectProfileMapper$Term"><constructor>
+        <arg column="assignment_id" javaType="java.util.UUID"/><arg column="revision" javaType="_long"/>
+        <arg column="membership_id" javaType="java.util.UUID"/><arg column="created_at" javaType="java.time.Instant"/>
+        <arg column="expires_at" javaType="java.time.Instant"/><arg column="locally_eligible" javaType="_boolean"/>
+    </constructor></resultMap>
+    <select id="affectedTerms" resultMap="term" useCache="false">
+        SELECT a.assignment_id,a.revision,m.membership_id,a.created_at,a.expires_at,
+            (m.membership_id IS NOT NULL AND f.member AND NOT f.suspended
+             AND NOT laslog.profile_is_suppressed(a.principal_id)
+             AND laslog.people_ready(a.principal_id)) AS locally_eligible
+        FROM laslog.project_administrator_assignments a
+        JOIN laslog.platform_profiles f ON f.principal_id=a.principal_id
+        LEFT JOIN laslog.project_memberships m ON m.project_id=a.project_id AND m.principal_id=a.principal_id AND m.ended_at IS NULL
+        WHERE a.project_id=#{project} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+           AND NOT EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=a.project_id AND o.principal_id=a.principal_id)
+        ORDER BY a.assignment_id
+    </select>
+    <select id="suppressed" resultType="boolean" useCache="false">
+        SELECT EXISTS(SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=#{project})
+            OR EXISTS(SELECT 1 FROM laslog.project_deletion_tombstones WHERE project_id=#{project})
+    </select>
+    <update id="businessState">
+        UPDATE laslog.projects
+        SET project_type=COALESCE(#{type,jdbcType=VARCHAR},project_type),
+            business_status=#{status}, management_version=management_version+1, updated_at=#{at}
+        WHERE project_id=#{project} AND management_version=#{version} AND management_version&lt;9223372036854775807
+            AND business_status IS NOT DISTINCT FROM #{previous,jdbcType=VARCHAR}
+            AND lifecycle='ACTIVE' AND NOT deletion_executing AND (NOT suspension_imposed OR suspension_until&lt;=#{at})
+    </update>
+    <insert id="stateAudit">
+        INSERT INTO laslog.project_changes(event_id,project_id,actor_id,action,target_id,reason,
+            classified_type,previous_business_status,resulting_business_status,classification_impact,classification_impact_acknowledged,occurred_at,retain_until)
+        VALUES(#{event},#{project},#{actor},#{action},#{project},#{note,jdbcType=VARCHAR},
+            #{type,jdbcType=VARCHAR},#{previous,jdbcType=VARCHAR},#{status},#{impact,jdbcType=VARCHAR},#{acknowledged,jdbcType=BOOLEAN},#{at},#{until})
+    </insert>
 </mapper>

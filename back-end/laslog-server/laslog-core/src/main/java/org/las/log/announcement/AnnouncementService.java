@@ -115,19 +115,34 @@ public final class AnnouncementService {
         this.commandAudit = commandAudit;
     }
 
-    /** Publish-only reader. A manager's private drafts must not fill the public preview window. */
+    /** Publish-only reader. A manager's private drafts must not fill a preview window. */
     public List<Detail> publishedPreview(EntryActor actor) {
+        return publishedPreview(actor, "PLATFORM", null, 5);
+    }
+
+    public Page<Detail> serverOverview(EntryActor actor, UUID server) {
+        return new Page<>(publishedPreview(actor, "SERVER", server, 3), null);
+    }
+
+    private List<Detail> publishedPreview(EntryActor actor, String kind, UUID scope, int limit) {
         return access.withContentReader(
                 actor,
                 true,
                 c -> {
-                    var candidates = mapper.platformPublished(now(), VisibleWindow.SCAN_LIMIT);
-                    var rows = new ArrayList<AnnouncementMapper.Row>(5);
+                    var candidates =
+                            mapper.publishedPreview(
+                                    kind,
+                                    scope,
+                                    c.caller().member(),
+                                    now(),
+                                    VisibleWindow.SCAN_LIMIT);
+                    var rows = new ArrayList<AnnouncementMapper.Row>(limit);
                     for (var row : candidates) {
                         if (!authority.audience(c.caller(), row)
                                 || !authority.effectiveState(row).equals("PUBLISHED")) continue;
+                        if (row.expiresAt() != null) time.before(row.expiresAt());
                         rows.add(row);
-                        if (rows.size() == 5) break;
+                        if (rows.size() == limit) break;
                     }
                     return details.page(rows);
                 });

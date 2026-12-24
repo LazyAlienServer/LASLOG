@@ -7,6 +7,8 @@
         <arg column="suspension_imposed" javaType="_boolean"/><arg column="suspension_until" javaType="java.time.Instant"/><arg column="created_at" javaType="java.time.Instant"/>
         <arg column="archive_reason" javaType="java.lang.String"/>
         <arg column="name" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/>
+        <arg column="project_type" javaType="java.lang.String"/><arg column="business_status" javaType="java.lang.String"/>
+        <arg column="deletion_executing" javaType="_boolean"/>
     </constructor></resultMap>
     <resultMap id="access" type="org.las.log.project.ProjectMapper$Access"><constructor>
         <idArg column="project_id" javaType="java.util.UUID"/>
@@ -38,6 +40,14 @@
         WHERE proof.readable
           <if test="relationship == 'MANAGEABLE'">AND (#{platformAdmin} OR relation.is_owner OR COALESCE(administrator.present,false))</if>
           <if test="relationship == 'MINE'">AND (relation.is_member OR relation.is_owner)</if>
+          <choose>
+              <when test="type == 'UNCLASSIFIED'">AND p.project_type IS NULL</when>
+              <when test="type != null">AND p.project_type=#{type}</when>
+          </choose>
+          <choose>
+              <when test="status == 'UNCLASSIFIED'">AND p.business_status IS NULL</when>
+              <when test="status != null">AND p.business_status=#{status}</when>
+          </choose>
           <if test="lastTime != null">AND (p.created_at,p.project_id)&lt;(#{lastTime},#{lastId})</if>
         ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p
     </select>

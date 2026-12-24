@@ -5,14 +5,14 @@ import type { ActivityOverview } from '~/utils/minecraft-activity'
 
 // Apply card placement to the card, not to the detail panels in the slot.
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ member: boolean, compact?: boolean }>()
+const props = defineProps<{ member: boolean, compact?: boolean, serverId?: string }>()
 const interval = 60_000
 let lastRead = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 const snapshot = shallowRef<ActivityOverview | null>(null)
 const { state, retry } = useActivityRead((signal) => {
   lastRead = Date.now()
-  return fetchActivityOverview(signal, props.compact ? 6 : undefined)
+  return fetchActivityOverview(signal, props.compact && !props.serverId ? 6 : undefined)
 })
 const denied = computed(() => state.value.status === 'error' && activityAccessDenied(state.value.error))
 const scopes = computed(() => snapshot.value ? activityScopes(snapshot.value) : [])
@@ -32,8 +32,13 @@ function schedule() {
 }
 
 watch(state, (current) => {
-  if (current.status === 'ready') snapshot.value = props.member ? current.data : { overall: null, servers: current.data.servers }
-  else if (denied.value) snapshot.value = null
+  if (current.status === 'ready') {
+    const servers = props.serverId
+      ? current.data.servers.filter(server => server.serverId === props.serverId)
+      : current.data.servers
+    snapshot.value = { overall: props.member && !props.serverId ? current.data.overall : null, servers }
+  }
+  else if (denied.value || props.serverId) snapshot.value = null
   if (props.compact && import.meta.client) schedule()
 })
 watch(roster, (current) => { if (!current) requestedRoster.value = null })
@@ -55,7 +60,7 @@ onBeforeUnmount(() => {
     v-bind="$attrs"
     :title="compact ? '服务器状态' : '当前在线'"
     icon="server"
-    :subtitle="compact ? '最近的网关观测，不代表实时连接。' : '按最近有效的网关观测显示。同一人或游戏角色可能出现在多个服，全服统计分别去重。'"
+    :subtitle="compact || serverId ? '最近的网关观测，不代表实时连接。' : '按最近有效的网关观测显示。同一人或游戏角色可能出现在多个服，全服统计分别去重。'"
   >
     <template #action>
       <button v-if="state.status !== 'error'" class="button secondary" type="button" :disabled="state.status === 'loading'" @click="refresh">{{ compact ? '刷新状态' : '刷新当前在线' }}</button>
@@ -76,7 +81,7 @@ onBeforeUnmount(() => {
           @roster="requestedRoster = server.serverId"
         />
       </div>
-      <p v-if="!snapshot.overall" class="overview-note">
+      <p v-if="!snapshot.overall && (!serverId || !scopes.length)" class="overview-note">
         {{ snapshot.servers.length ? '当前账号不能查看全服汇总。' : '当前没有获准查看的服务器统计范围。' }}
       </p>
     </template>

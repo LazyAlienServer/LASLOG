@@ -4,7 +4,9 @@ import { acceptServerRules, fetchAvailableServers, inspectServerRules } from '~/
 import type { AvailableServers, CheckedServerRules } from '~/utils/server-rules'
 
 const session = useSession()
-const props = withDefaults(defineProps<{ initialServer?: string, initialStatus?: string | null }>(), { initialServer: '', initialStatus: null })
+const props = withDefaults(defineProps<{
+  initialServer?: string, initialStatus?: string | null, section?: 'rules' | 'access' | null
+}>(), { initialServer: '', initialStatus: null, section: null })
 const available = shallowRef<AvailableServers | null>(null)
 const checked = shallowRef<CheckedServerRules | null>(null)
 const selected = ref('')
@@ -21,10 +23,15 @@ function firstPanel(): Panel {
     case 'BANNED': return 'appeals'
     case 'ACTIVE': return 'grants'
     case 'EXPIRING': case 'OPEN': case 'PENDING': case 'RENEWING': case 'COOLDOWN': return 'application'
-    default: return 'rules'
+    default: return props.section === 'access' ? 'application' : 'rules'
   }
 }
-const panel = ref<Panel>(firstPanel())
+const panel = ref<Panel>(props.section === 'rules' ? 'rules' : firstPanel())
+const visiblePanels = computed(() => {
+  if (props.section !== 'access') return panels
+  const { application, grants, appeals } = panels
+  return { application, grants, appeals }
+})
 const focused = computed(() => !!props.initialServer)
 const showRules = computed(() => !focused.value || panel.value === 'rules' ||
   (panel.value === 'application' && !checked.value?.acceptance.acceptedAt))
@@ -143,10 +150,10 @@ onBeforeUnmount(() => {
 <template>
   <section class="entry-panel rules-panel" :class="{ focused }" :aria-label="focused ? checked?.preview.name ?? '服务器资格' : undefined" :aria-labelledby="focused ? undefined : 'participant-rules-heading'" :aria-busy="busy">
     <template v-if="focused">
-      <div v-if="checked" class="access-panels" role="group" aria-label="查看我的服务器资格">
-        <button v-for="(label, name) in panels" :key="name" type="button" :aria-pressed="panel === name" :disabled="busy" @click="selectPanel(name)">{{ label }}</button>
+      <div v-if="checked && section !== 'rules'" class="access-panels" role="group" aria-label="查看我的服务器资格">
+        <button v-for="(label, name) in visiblePanels" :key="name" type="button" :aria-pressed="panel === name" :disabled="busy" @click="selectPanel(name)">{{ label }}</button>
       </div>
-      <template v-else-if="!busy">
+      <template v-else-if="!checked && !busy">
         <p v-if="!error">当前服务器不在可预览范围内。你仍可以在服务器规则页查看本人历史。</p>
         <button type="button" class="button secondary" @click="inspectInitial">读取可预览服务器</button>
         <NuxtLink class="text-link" to="/server-rules">查看本人历史</NuxtLink>
@@ -170,11 +177,11 @@ onBeforeUnmount(() => {
     </template>
     <div v-if="checked && showRules" class="entry-confirm">
       <p v-if="!focused">服务器：{{ checked.preview.name }} · {{ checked.preview.serverId }}</p>
-      <h3 v-else-if="!initialStatus">{{ checked.preview.name }}</h3>
-      <p v-if="!focused || checked.preview.summary" class="rules-text">简介：{{ checked.preview.summary ?? '未设置' }}</p>
-      <p v-if="focused">{{ checked.preview.intake === 'OPEN' ? '开放申请' : '暂不接受新申请' }}</p>
-      <p v-else>申请入口：{{ checked.preview.intake }}（{{ checked.preview.intake === 'OPEN' ? '开放' : '暂停' }}） · 已检查服务器版本 {{ checked.preview.revision }}</p>
-      <ul v-if="checked.preview.links.length" class="rules-links">
+      <h3 v-else-if="!section && !initialStatus">{{ checked.preview.name }}</h3>
+      <p v-if="!section && (!focused || checked.preview.summary)" class="rules-text">简介：{{ checked.preview.summary ?? '未设置' }}</p>
+      <p v-if="!section && focused">{{ checked.preview.intake === 'OPEN' ? '开放申请' : '暂不接受新申请' }}</p>
+      <p v-else-if="!focused">申请入口：{{ checked.preview.intake }}（{{ checked.preview.intake === 'OPEN' ? '开放' : '暂停' }}） · 已检查服务器版本 {{ checked.preview.revision }}</p>
+      <ul v-if="!section && checked.preview.links.length" class="rules-links">
         <li v-for="(link, index) in checked.preview.links" :key="index">
           <a :href="link.url" rel="noopener noreferrer" target="_blank">{{ link.label }}（外部 HTTPS 链接）</a>
         </li>

@@ -3375,6 +3375,12 @@
         "operationId": "listAnnouncements",
         "parameters": [
           {
+            "name": "view",
+            "in": "query",
+            "description": "Optional SERVER_OVERVIEW with scopeKind=SERVER and scopeId only. Returns at most three visible, current published announcements (pinned first, newest updates next) and no continuation.",
+            "schema": { "type": "string", "const": "SERVER_OVERVIEW" }
+          },
+          {
             "name": "scopeKind",
             "in": "query",
             "required": true,
@@ -6094,7 +6100,7 @@
         "tags": [
           "Minecraft"
         ],
-        "description": "Owned active identities; OFFLINE ownership is not authentication for a new game connection. Enabled when laslog.onboarding.enabled=true (browser APIs also require the configured BFF).",
+        "description": "Owned active identities. Reliable confirmed names and observed statistics are omitted when unavailable; statistics belong to this exact current binding. OFFLINE ownership is not authentication for a new game connection. Enabled when laslog.onboarding.enabled=true (browser APIs also require the configured BFF).",
         "x-required-properties": [
           "laslog.sso.enabled",
           "laslog.onboarding.enabled"
@@ -6177,6 +6183,31 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
+        },
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java"
+      }
+    },
+    "/api/v1/me/minecraft-identities/default": {
+      "put": {
+        "operationId": "chooseOwnMinecraftDisplayDefault",
+        "tags": ["Minecraft"],
+        "description": "Explicitly selects a current binding for display only, without changing ownership, admission, or past activity. A binding reference from a released or different owner is rejected even when the underlying Minecraft UUID has been rebound.",
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "parameters": [{ "$ref": "#/components/parameters/Origin" }],
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false,
+            "required": ["linkRef"], "properties": { "linkRef": { "$ref": "#/components/schemas/Uuid" } }
+          } } }
+        },
+        "responses": {
+          "204": { "description": "Preference saved.", "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
         },
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/OwnSecurityController.java"
       }
@@ -7724,6 +7755,24 @@
           }
         },
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/PremiumIdentityReleaseController.java"
+      }
+    },
+    "/api/v1/me/foreground-visit": {
+      "post": {
+        "operationId": "recordOwnForegroundVisit",
+        "tags": ["Platform"],
+        "description": "Records a completed foreground LASLOG page visit for the current initialized account. No query or body; no page URL or client time. The server stores at most one time per five minutes per person and responds identically to throttled visits. This action never retries on session or CSRF failure.",
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "parameters": [{ "$ref": "#/components/parameters/Origin" }],
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "responses": {
+          "204": { "description": "Visit accepted or throttled.", "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
       }
     },
     "/api/v1/me/invitation-redemptions/{id}": {
@@ -20526,7 +20575,7 @@
         "operationId": "listCommunityPeople",
         "tags": ["Platform"],
         "summary": "List discoverable local community profiles",
-        "description": "Requires an initialized current member. Returns initialized, unsuspended and unsuppressed local people, ordered by ascending principal UUID. No contact, bio, or SSO identity is returned.",
+        "description": "Requires an initialized current member. Returns initialized, unsuspended and unsuppressed local people, ordered by ascending principal UUID. Optional activity contains display name and personal totals only; no contact, bio, game UUID, or SSO identity is returned.",
         "parameters": [
           { "$ref": "#/components/parameters/PeopleSearch" }, { "$ref": "#/components/parameters/PeopleRelationship" },
           { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }
@@ -20556,6 +20605,12 @@
         "summary": "List polls in a scope",
         "operationId": "listPolls",
         "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "description": "Optional SERVER_OVERVIEW with scopeKind=SERVER and scopeId only. Returns at most three visible, currently open polls (most recently opened first) and no continuation.",
+            "schema": { "type": "string", "const": "SERVER_OVERVIEW" }
+          },
           {
             "name": "scopeKind",
             "in": "query",
@@ -22056,8 +22111,18 @@
           "Projects"
         ],
         "operationId": "listProjects",
-        "description": "List projects authorized for the selected current relationship. Rows are ordered by creation time and UUID descending. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
+        "description": "List projects authorized for the selected current relationship and optional type and business status filters. The filters intersect, UNCLASSIFIED matches null, and continuation tokens are bound to both filters. Rows are ordered by creation time and UUID descending. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
         "parameters": [
+          {
+            "name": "projectType",
+            "in": "query",
+            "schema": { "enum": ["LONG_TERM", "ENGINEERING", "UNCLASSIFIED"] }
+          },
+          {
+            "name": "businessStatus",
+            "in": "query",
+            "schema": { "enum": ["PREPARING", "IN_PROGRESS", "PAUSED", "COMPLETED", "UNCLASSIFIED"] }
+          },
           {
             "name": "relationship",
             "in": "query",
@@ -22165,7 +22230,7 @@
           "Projects"
         ],
         "operationId": "createProject",
-        "description": "Create an active member-visible project with visitor admission off. The current unrestricted Platform Member becomes the first member and owner, without an administrator assignment. Use the original Idempotency-Key for exact replay within its original 24-hour window; a recorded key cannot be reused for a different command or after replay expiry. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
+        "description": "Create an active member-visible project with visitor admission off. Choose a type and initial business status together. Older clients that omit both still create an unclassified project, never an inferred type or status. The current unrestricted Platform Member becomes the first member and owner without an administrator assignment. Use the original Idempotency-Key for exact replay within 24 hours. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -22186,7 +22251,13 @@
                   "summary",
                   "confirmed"
                 ],
+                "dependentRequired": {
+                  "projectType": ["businessStatus"],
+                  "businessStatus": ["projectType"]
+                },
                 "properties": {
+                  "projectType": { "$ref": "#/components/schemas/ProjectType" },
+                  "businessStatus": { "enum": ["PREPARING", "IN_PROGRESS"] },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -22211,6 +22282,8 @@
               "example": {
                 "name": "West Bridge",
                 "summary": null,
+                "projectType": "ENGINEERING",
+                "businessStatus": "PREPARING",
                 "confirmed": true
               }
             }
@@ -23932,6 +24005,39 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java"
       }
     },
+    "/api/v1/projects/{project}/business-status": {
+      "post": {
+        "tags": ["Projects"],
+        "operationId": "changeProjectBusinessStatus",
+        "description": "A current project owner or valid project administrator explicitly changes a classified project’s business status. No ordinary role, delegated capability or platform role substitutes for that relationship. PREPARING, IN_PROGRESS and PAUSED can switch freely or become COMPLETED. COMPLETED can only reopen to IN_PROGRESS. Completion is not archive or a write freeze. The original command may be replayed within 24 hours only with current authority.",
+        "parameters": [
+          { "$ref": "#/components/parameters/ProjectId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/Origin" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectStatusCommand" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ProjectStateReceipt" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "406": { "$ref": "#/components/responses/NotAcceptable" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }]
+      }
+    },
     "/api/v1/projects/{project}/capabilities": {
       "get": {
         "tags": [
@@ -24015,6 +24121,72 @@
           "laslog.onboarding.enabled"
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+      }
+    },
+    "/api/v1/projects/{project}/classification": {
+      "get": {
+        "tags": ["Projects"],
+        "operationId": "previewProjectClassification",
+        "description": "Current project owner only: inspect an unclassified writable project’s non-owner unexpired administrator terms and the exact impact proof. No principal or appointment ID is disclosed. Local eligibility is not live SSO or a permit. There is no preview ETag; use the inspected project management version for If-Match.",
+        "parameters": [{ "$ref": "#/components/parameters/ProjectId" }],
+        "responses": {
+          "200": {
+            "description": "Current classification and permission-impact preview.",
+            "headers": {
+              "Cache-Control": { "schema": { "const": "no-store" } },
+              "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } }
+            },
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["requestId", "data"],
+              "properties": {
+                "requestId": { "$ref": "#/components/schemas/RequestId" },
+                "data": { "$ref": "#/components/schemas/ProjectClassificationPreview" }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "406": { "$ref": "#/components/responses/NotAcceptable" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+      },
+      "post": {
+        "tags": ["Projects"],
+        "operationId": "classifyProject",
+        "description": "Record the current owner’s one-time choice of type and existing business status. The server compares the owner set, project version and exact current administrator impact; acknowledge any affected term explicitly. The project remains unclassified if the preview changed. This does not convert roles or extend any appointment.",
+        "parameters": [
+          { "$ref": "#/components/parameters/ProjectId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/Origin" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectClassificationCommand" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ProjectStateReceipt" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "406": { "$ref": "#/components/responses/NotAcceptable" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }]
       }
     },
     "/api/v1/projects/{project}/deletion": {
@@ -31620,6 +31792,110 @@
         "description": "Read server archive and restore history Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true."
       }
     },
+    "/api/v1/servers/{id}/presentation": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "Managed server identifier.",
+          "schema": { "$ref": "#/components/schemas/Uuid" }
+        }
+      ],
+      "get": {
+        "operationId": "readServerPresentation",
+        "summary": "Read the participant-facing server presentation",
+        "description": "Current participants only, with the same active-server visibility as preview. The effective player address is the explicit override, then the separately configured platform default, else null. Never inferred from a gateway. This representation has no entity tag.",
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
+        "responses": {
+          "200": {
+            "description": "Current authorized presentation.",
+            "headers": {
+              "Cache-Control": { "required": true, "schema": { "type": "string", "const": "no-store" } },
+              "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": { "$ref": "#/components/schemas/RequestId" },
+                    "data": { "$ref": "#/components/schemas/ParticipantServerPresentation" }
+                  },
+                  "required": ["requestId", "data"]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "406": { "$ref": "#/components/responses/NotAcceptable" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      },
+      "put": {
+        "operationId": "replaceManagedServerPresentation",
+        "summary": "Replace the server presentation settings",
+        "description": "Requires current server.profile.update and explicit confirmation on an active server. Null inherits; a blank or invalid string is rejected. The order of the display fields is significant. Identical normalized replacements do not advance the revision.",
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java",
+        "security": [{ "SessionCookie": [], "CsrfProof": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatch", "description": "Strong tag of the checked server revision, in `\"vN\"` form." },
+          { "$ref": "#/components/parameters/Origin" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "connectionAddressOverride": { "$ref": "#/components/schemas/ServerConnectionAddress" },
+                  "displayFields": { "$ref": "#/components/schemas/ServerDisplayFields" },
+                  "confirmed": { "type": "boolean", "const": true }
+                },
+                "required": ["connectionAddressOverride", "displayFields", "confirmed"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current management detail; contains only the configured override, not the effective default.",
+            "headers": {
+              "Cache-Control": { "required": true, "schema": { "type": "string", "const": "no-store" } },
+              "ETag": { "required": true, "schema": { "type": "string", "pattern": "^\"v(?:0|[1-9][0-9]{0,18})\"$" } },
+              "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ManagedServerDetail" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "406": { "$ref": "#/components/responses/NotAcceptable" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "413": { "$ref": "#/components/responses/BrowserJsonBodyTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/api/v1/servers/{id}/preview": {
       "get": {
         "operationId": "previewParticipantServer",
@@ -31674,7 +31950,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ManagedServerDetail"
+                  "$ref": "#/components/schemas/ParticipantServerPreview"
                 }
               }
             }
@@ -41607,6 +41883,13 @@
       "ActivityServer": {"name": "serverId", "in": "query", "description": "Omit for the member-only community scope.", "schema": {"type": "string", "format": "uuid"}},
       "ActivityYear": {"name": "year", "in": "query", "description": "Only with range=year. Defaults to the current Shanghai calendar year and cannot be in the future.", "schema": {"type": "integer", "minimum": 2000, "maximum": 9999}},
       "PlaytimeRange": {"name": "range", "in": "query", "description": "7d and 30d include today and the preceding 6 or 29 Shanghai calendar days. all is all retained recorded time.", "schema": {"type": "string", "enum": ["today", "7d", "30d", "year", "all"], "default": "today"}},
+      "ProjectId": {
+        "name": "project",
+        "in": "path",
+        "required": true,
+        "description": "Project UUID.",
+        "schema": { "$ref": "#/components/schemas/Uuid" }
+      },
       "Origin": {
         "name": "Origin",
         "in": "header",
@@ -42099,6 +42382,22 @@
             }
           }
         }
+      },
+      "ProjectStateReceipt": {
+        "description": "Original committed project state operation receipt; INTENT_RECORDED does not mean delivered.",
+        "headers": {
+          "Cache-Control": { "schema": { "const": "no-store" } },
+          "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } }
+        },
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["requestId", "data"],
+          "properties": {
+            "requestId": { "$ref": "#/components/schemas/RequestId" },
+            "data": { "$ref": "#/components/schemas/ProjectStateOperationReceipt" }
+          }
+        } } }
       },
       "NotAcceptable": {
         "description": "Requested response representation is not supported.",
@@ -46102,7 +46401,62 @@
       },
       "ManagedServerDetail": {
         "type": "object",
+        "allOf": [{ "$ref": "#/components/schemas/ServerPreviewFacts" }],
+        "unevaluatedProperties": false,
+        "properties": {
+          "presentation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "connectionAddressOverride": { "$ref": "#/components/schemas/ServerConnectionAddress" },
+              "displayFields": { "$ref": "#/components/schemas/ServerDisplayFields" }
+            },
+            "required": ["connectionAddressOverride", "displayFields"]
+          }
+        },
+        "required": ["presentation"]
+      },
+      "ParticipantServerPreview": {
+        "type": "object",
+        "allOf": [{ "$ref": "#/components/schemas/ServerPreviewFacts" }],
+        "unevaluatedProperties": false
+      },
+      "ParticipantServerPresentation": {
+        "type": "object",
         "additionalProperties": false,
+        "properties": {
+          "serverId": { "$ref": "#/components/schemas/Uuid" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "summary": { "type": ["string", "null"], "maxLength": 500 },
+          "intake": { "type": "string", "enum": ["OPEN", "PAUSED"] },
+          "links": { "type": "array", "maxItems": 20, "items": { "$ref": "#/components/schemas/ManagedServerResourceLink" } },
+          "connectionAddress": { "$ref": "#/components/schemas/ServerConnectionAddress" },
+          "displayFields": { "$ref": "#/components/schemas/ServerDisplayFields" }
+        },
+        "required": ["serverId", "name", "summary", "intake", "links", "connectionAddress", "displayFields"]
+      },
+      "ServerConnectionAddress": {
+        "type": ["string", "null"],
+        "minLength": 1,
+        "maxLength": 261,
+        "description": "An ASCII DNS host, IPv4 address or bracketed IPv6 address, optionally followed by a port from 1 through 65535. A URL, blank string, userinfo, path and IPv6 zone identifier are invalid."
+      },
+      "ServerDisplayFields": {
+        "type": "array",
+        "maxItems": 6,
+        "description": "Ordered, plain single-line text. Trimmed labels must be unique without regard to case.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "value": { "type": "string", "minLength": 1, "maxLength": 256 }
+          },
+          "required": ["label", "value"]
+        }
+      },
+      "ServerPreviewFacts": {
+        "type": "object",
         "properties": {
           "serverId": {
             "$ref": "#/components/schemas/Uuid"
@@ -46835,12 +47189,19 @@
                 },
                 "linkedAt": {
                   "$ref": "#/components/schemas/Instant"
-                }
+                },
+                "linkRef": { "$ref": "#/components/schemas/Uuid", "description": "Current binding reference for a separate display choice, not a Minecraft UUID or authorization." },
+                "gameName": { "$ref": "#/components/schemas/MinecraftDisplayName" },
+                "defaultDisplay": { "type": "boolean" },
+                "lastObservedAt": { "$ref": "#/components/schemas/Instant" },
+                "playtimeSeconds": { "type": "integer", "format": "int64", "minimum": 0 }
               },
               "required": [
                 "mode",
                 "identityUuid",
-                "linkedAt"
+                "linkedAt",
+                "linkRef",
+                "defaultDisplay"
               ]
             }
           },
@@ -49789,12 +50150,47 @@
         "if": { "properties": { "kind": { "const": "DELETED_USER" } } },
         "then": { "properties": { "handle": { "type": "null" }, "displayName": { "type": "null" }, "hasAvatar": { "const": false } } }
       },
+      "MinecraftDisplayName": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,16}$" },
+      "ProfileActivityTime": {
+        "description": "Computed at disclosure; dates use Asia/Shanghai at or after age seven days. No raw observation timestamp.",
+        "oneOf": [
+          { "type": "object", "additionalProperties": false, "required": ["unit", "amount"], "properties": {
+            "unit": { "const": "MINUTE" }, "amount": { "type": "integer", "minimum": 0, "maximum": 59 }
+          } },
+          { "type": "object", "additionalProperties": false, "required": ["unit", "amount"], "properties": {
+            "unit": { "const": "HOUR" }, "amount": { "type": "integer", "minimum": 1, "maximum": 23 }
+          } },
+          { "type": "object", "additionalProperties": false, "required": ["unit", "amount"], "properties": {
+            "unit": { "const": "DAY" }, "amount": { "type": "integer", "minimum": 1, "maximum": 6 }
+          } },
+          { "type": "object", "additionalProperties": false, "required": ["unit", "date"], "properties": {
+            "unit": { "const": "DATE" }, "date": { "type": "string", "format": "date" }
+          } }
+        ]
+      },
+      "CommunityProfileActivity": {
+        "type": "object", "additionalProperties": false, "minProperties": 1, "properties": {
+          "defaultGameName": { "$ref": "#/components/schemas/MinecraftDisplayName" },
+          "playtimeSeconds": { "type": "integer", "format": "int64", "minimum": 0, "description": "Deduplicated confirmed game time, independent of the current default or previous unbinding." },
+          "lastActive": { "$ref": "#/components/schemas/ProfileActivityTime" }
+        }
+      },
+      "CommunityMinecraftDisplayAccount": {
+        "type": "object", "additionalProperties": false, "required": ["mode", "defaultDisplay"], "properties": {
+          "mode": { "type": "string", "enum": ["PREMIUM", "OFFLINE"] },
+          "defaultDisplay": { "type": "boolean" },
+          "gameName": { "$ref": "#/components/schemas/MinecraftDisplayName" },
+          "playtimeSeconds": { "type": "integer", "format": "int64", "minimum": 0 },
+          "lastObserved": { "$ref": "#/components/schemas/ProfileActivityTime" }
+        }
+      },
       "CommunityPerson": {
         "type": "object", "additionalProperties": false, "required": ["principalId", "handle", "displayName", "relationship", "administrator", "hasAvatar"],
         "properties": {
           "principalId": { "$ref": "#/components/schemas/Uuid" }, "handle": { "$ref": "#/components/schemas/ProfileHandle" },
           "displayName": { "$ref": "#/components/schemas/ProfileDisplayName" }, "relationship": { "$ref": "#/components/schemas/PeopleRelationship" },
-          "administrator": { "type": "boolean" }, "hasAvatar": { "type": "boolean" }
+          "administrator": { "type": "boolean" }, "hasAvatar": { "type": "boolean" },
+          "activity": { "$ref": "#/components/schemas/CommunityProfileActivity" }
         }
       },
       "GovernancePerson": {
@@ -49848,7 +50244,9 @@
           "principalId": { "$ref": "#/components/schemas/Uuid" }, "handle": { "$ref": "#/components/schemas/ProfileHandle" },
           "displayName": { "$ref": "#/components/schemas/ProfileDisplayName" }, "bio": { "type": ["string", "null"], "minLength": 1, "maxLength": 500 },
           "relationship": { "$ref": "#/components/schemas/PeopleRelationship" }, "administrator": { "type": "boolean" },
-          "hasAvatar": { "type": "boolean" }, "qq": { "$ref": "#/components/schemas/ProfileQq" }
+          "hasAvatar": { "type": "boolean" }, "qq": { "$ref": "#/components/schemas/ProfileQq" },
+          "activity": { "$ref": "#/components/schemas/CommunityProfileActivity" },
+          "minecraftAccounts": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/CommunityMinecraftDisplayAccount" } }
         },
         "if": { "properties": { "relationship": { "const": "VISITOR" } } },
         "then": { "not": { "required": ["qq"] } }
@@ -53406,6 +53804,79 @@
           }
         }
       },
+      "ProjectType": {
+        "type": "string",
+        "enum": ["LONG_TERM", "ENGINEERING"]
+      },
+      "ProjectBusinessStatus": {
+        "type": "string",
+        "enum": ["PREPARING", "IN_PROGRESS", "PAUSED", "COMPLETED"]
+      },
+      "ProjectClassificationPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projectId", "managementVersion", "ownerSetVersion", "impact", "affectedTerms"],
+        "properties": {
+          "projectId": { "$ref": "#/components/schemas/Uuid" },
+          "managementVersion": { "$ref": "#/components/schemas/DecimalVersion" },
+          "ownerSetVersion": { "$ref": "#/components/schemas/DecimalVersion" },
+          "impact": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "affectedTerms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["startsAt", "expiresAt", "locallyEligible"],
+              "properties": {
+                "startsAt": { "$ref": "#/components/schemas/Instant" },
+                "expiresAt": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] },
+                "locallyEligible": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      },
+      "ProjectClassificationCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["projectType", "businessStatus", "managementVersion", "ownerSetVersion", "impact", "acknowledged", "confirmed"],
+        "properties": {
+          "projectType": { "$ref": "#/components/schemas/ProjectType" },
+          "businessStatus": { "$ref": "#/components/schemas/ProjectBusinessStatus" },
+          "managementVersion": { "$ref": "#/components/schemas/DecimalVersion" },
+          "ownerSetVersion": { "$ref": "#/components/schemas/DecimalVersion" },
+          "impact": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "acknowledged": { "type": "boolean", "description": "Must be true if the exact current preview has affected administrator terms." },
+          "confirmed": { "const": true }
+        }
+      },
+      "ProjectStatusCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["businessStatus", "managementVersion", "ownerSetVersion", "confirmed"],
+        "properties": {
+          "businessStatus": { "$ref": "#/components/schemas/ProjectBusinessStatus" },
+          "managementVersion": { "$ref": "#/components/schemas/DecimalVersion" },
+          "ownerSetVersion": { "$ref": "#/components/schemas/DecimalVersion" },
+          "note": { "type": ["string", "null"], "description": "Optional plain-text completion note, at most 512 Unicode code points after normalization." },
+          "confirmed": { "const": true }
+        }
+      },
+      "ProjectStateOperationReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operationId", "projectId", "action", "targetId", "outcome", "acceptedAt", "repeated", "notificationStatus"],
+        "properties": {
+          "operationId": { "$ref": "#/components/schemas/Uuid" },
+          "projectId": { "$ref": "#/components/schemas/Uuid" },
+          "action": { "enum": ["PROJECT_CLASSIFIED", "PROJECT_BUSINESS_STATUS_CHANGED"] },
+          "targetId": { "$ref": "#/components/schemas/Uuid" },
+          "outcome": { "const": "SUCCEEDED" },
+          "acceptedAt": { "$ref": "#/components/schemas/Instant" },
+          "repeated": { "type": "boolean" },
+          "notificationStatus": { "const": "INTENT_RECORDED" }
+        }
+      },
       "ProjectAuthority": {
         "type": "object",
         "additionalProperties": false,
@@ -53419,7 +53890,9 @@
           "memberManage",
           "owner",
           "platformReview",
-          "profileUpdate"
+          "profileUpdate",
+          "classificationAvailable",
+          "businessStatusManage"
         ],
         "properties": {
           "projectId": {
@@ -53458,7 +53931,9 @@
           },
           "profileUpdate": {
             "type": "boolean"
-          }
+          },
+          "classificationAvailable": { "type": "boolean" },
+          "businessStatusManage": { "type": "boolean" }
         }
       },
       "ProjectCapability": {
@@ -53927,6 +54402,7 @@
       },
       "ProjectOperationReceipt": {
         "oneOf": [
+          { "$ref": "#/components/schemas/ProjectStateOperationReceipt" },
           {
             "type": "object",
             "additionalProperties": false,
@@ -55725,9 +56201,13 @@
           "projectId",
           "name",
           "summary",
-          "revision"
+          "revision",
+          "projectType",
+          "businessStatus"
         ],
         "properties": {
+          "projectType": { "anyOf": [{ "$ref": "#/components/schemas/ProjectType" }, { "type": "null" }] },
+          "businessStatus": { "anyOf": [{ "$ref": "#/components/schemas/ProjectBusinessStatus" }, { "type": "null" }] },
           "projectId": {
             "$ref": "#/components/schemas/Uuid"
           },
@@ -55992,9 +56472,13 @@
           "summary",
           "lifecycle",
           "visibility",
-          "createdAt"
+          "createdAt",
+          "projectType",
+          "businessStatus"
         ],
         "properties": {
+          "projectType": { "anyOf": [{ "$ref": "#/components/schemas/ProjectType" }, { "type": "null" }] },
+          "businessStatus": { "anyOf": [{ "$ref": "#/components/schemas/ProjectBusinessStatus" }, { "type": "null" }] },
           "projectId": {
             "$ref": "#/components/schemas/Uuid"
           },

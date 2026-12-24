@@ -64,6 +64,7 @@ public class ProfileRuntimeConfiguration {
     @Bean
     PlatformProfileService platformProfileService(
             org.las.log.platform.profile.infrastructure.ProfileMapper mapper,
+            ProfileActivity activity,
             org.las.log.platform.entry.infrastructure.EntryMapper entry,
             org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SessionTokenCustody sessions,
@@ -75,6 +76,7 @@ public class ProfileRuntimeConfiguration {
             ProtectedCursor cursors) {
         return new PlatformProfileService(
                 mapper,
+                activity,
                 entry,
                 access,
                 sessions,

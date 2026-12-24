@@ -2,9 +2,13 @@
 import { ApiFailure } from '~/utils/api'
 import { fetchProjects } from '~/utils/projects'
 import type { ProjectPage, ProjectRelationship } from '~/utils/projects'
+import { projectStatuses, projectTypes } from '~/utils/project-state'
+import type { ProjectFilters } from '~/utils/project-state'
 
 const props = withDefaults(defineProps<{ management?: boolean }>(), { management: false })
 const relationship = ref<ProjectRelationship>(props.management ? 'MANAGEABLE' : 'READABLE')
+const projectType = ref<NonNullable<ProjectFilters['projectType']> | ''>('')
+const businessStatus = ref<NonNullable<ProjectFilters['businessStatus']> | ''>('')
 const page = shallowRef<ProjectPage | null>(null)
 const selected = ref<string | null>(null)
 const busy = ref(false)
@@ -28,7 +32,9 @@ async function load(next = false) {
   busy.value = true
   error.value = ''
   try {
-    const result = await fetchProjects(relationship.value, cursor)
+    const result = await fetchProjects(relationship.value, cursor, {
+      projectType: projectType.value || undefined, businessStatus: businessStatus.value || undefined,
+    })
     if (current === generation) page.value = result
   } catch (value) {
     if (current === generation)
@@ -41,7 +47,7 @@ async function load(next = false) {
   }
 }
 
-watch(relationship, clear, { flush: 'sync' })
+watch([relationship, projectType, businessStatus], clear, { flush: 'sync' })
 onBeforeUnmount(clear)
 </script>
 
@@ -56,6 +62,20 @@ onBeforeUnmount(clear)
         <option value="MINE">我的关系</option>
       </select>
     </template>
+    <div class="entry-confirm">
+      <label for="project-type-filter">项目类型筛选</label>
+      <select id="project-type-filter" v-model="projectType" :disabled="busy">
+        <option value="">所有类型</option>
+        <option value="UNCLASSIFIED">未分类</option>
+        <option v-for="(label, type) in projectTypes" :key="type" :value="type">{{ label }}</option>
+      </select>
+      <label for="project-business-status-filter">项目业务状态筛选</label>
+      <select id="project-business-status-filter" v-model="businessStatus" :disabled="busy">
+        <option value="">所有业务状态</option>
+        <option value="UNCLASSIFIED">未分类</option>
+        <option v-for="(label, status) in projectStatuses" :key="status" :value="status">{{ label }}</option>
+      </select>
+    </div>
     <div class="actions">
       <button class="button secondary" :disabled="busy" @click="load()">读取项目第一页</button>
     </div>
@@ -65,6 +85,7 @@ onBeforeUnmount(clear)
         <h4>{{ project.name }}</h4>
         <p class="project-summary">{{ project.summary ?? '未设置简介' }}</p>
         <p class="mono-value">项目 {{ project.projectId }}</p>
+        <p>类型：{{ project.projectType ? projectTypes[project.projectType] : '未分类' }} · 业务状态：{{ project.businessStatus ? projectStatuses[project.businessStatus] : '未分类' }}</p>
         <p>{{ project.lifecycle }} · {{ project.visibility }} · 创建时间 {{ project.createdAt }}</p>
         <NuxtLink :to="`/projects/${project.projectId}`" class="text-link">查看项目资料</NuxtLink>
         <button

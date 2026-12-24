@@ -4,11 +4,12 @@
 
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. Game identities show their UUID, not a guessed name. Pinned announcements precede newer updates.
 
-- Select a server status to open its rules and application. Opening the dialog neither accepts rules nor applies. View independent entitlement records in the access panel.
+- Select a server status on the workspace to open its rules and application dialog. Choose a server in `/servers` to open its own space. Neither action accepts rules or applies.
 - Explore announcements, polls, works, people and game statistics from the header. The top-right inbox shows 99+ for larger unread counts. Only current platform or scoped server administration reveals the global management shortcut. The sidebar hides inaccessible groups. Project stewardship by itself opens project management from Projects, not the administrative workspace. Returning to the tab rechecks the overview; an unavailable overview clears old shortcuts. Nothing in this menu authorizes a command.
 - The header checks unread notifications every 60 seconds while visible, after returning to the tab and after a successful read. Opening or filtering the inbox does not mark anything read. Click an unread notice or use its related action to mark just that notice read. Marking everything read requires confirmation. None of these operations accepts an invitation or rules, acknowledges an announcement or votes.
 - The icon dock separates administration from regular destinations. Hover, focus or hold for a label. It stays visible in the workspace, moves away while scrolling down in reading and project views, and hides while editing Markdown. Administration uses its own navigation.
 - /announcements supports scoped lists, drafts, publication and revision acknowledgements. /polls supports open decisions, voting and authorized results. /works supports personal and project drafts, publishing, files, credits and lifecycle actions. Each operation rechecks current permissions and its own version.
+- `/projects` and `/manage/projects` can filter visible projects by type and business status. Unclassified projects stay visible under their existing audience; only an owner can classify after inspecting the administrator impact. Owners and current project administrators can change a classified project's business status without archiving it. See the [project workflow and API](../specs/project-business-state.md).
 - The Markdown toolbar supports editing and preview. Raw HTML stays text. External images are not loaded; inline images must identify a file of the current work. Preview does not save, upload or publish.
 
 ## Platform delivery
@@ -38,6 +39,16 @@ A complete observation can show zero. A partial observation shows only what was 
 
 Minecraft activity also shows participation for members with positive recorded playtime: today and the rolling 7 and 30 calendar days (Shanghai time), plus all-time unique participants and recorded duration. The leaderboard starts at all time. Refreshing the online overview preserves other filters and the current ranking page while their selected scopes remain available.
 
+## Server spaces and presentation
+
+From `/servers`, open a server to see its name, description, public Minecraft connection address, custom fields, resources and online count. Copy the address to paste in Minecraft. If no address is configured, the page says so. The overview shows up to three readable published announcements (pinned first, then newest updates), three readable open polls (newest openings first) and your recorded playtime on this server. Use the server tabs for the full scoped lists, rules, historical activity, and your access. Members can open the online roster, participation totals and playtime rankings. Visitors see only authorized people counts and historical aggregates, not role counts, roster names or rankings. Each tab reads on demand; announcement and poll links open the existing detail pages.
+
+In `/manage/servers`, inspect the target server and choose **Connection address and display fields** in the existing settings form. A current administrator for that scope can inherit the platform address or explicitly override it, and add, reorder or remove up to six plain-text fields. Save with the checked server version and explicit confirmation. A change does not configure a game server, alter gateway routing or grant access. Only the server's participant detail resolves the effective address; management shows the stored override or inheritance.
+
+An operator can set `laslog.server.default-connection-address` in the backend configuration and restart. Leave the property absent if there is no default. Both settings accept a DNS host, IPv4 or bracketed IPv6 with an optional port from 1 to 65535, not a URL. No address is derived from discovery or verified by a network probe. A change to the deployment default does not change server or rule ETags.
+
+For API consumers, `GET /api/v1/servers/{id}/presentation` uses the same participant scope as the rule preview and has no ETag. The settings command is a complete `PUT` replacement on that path, using the management ETag from `GET /api/v1/servers/{id}` and the existing `server.profile.update` permission. A `null` override means inherit; a blank or invalid address is rejected. Changing the order of the fields is a change; saving identical normalized settings leaves the version unchanged.
+
 ## My server access
 
 The workspace shows up to six servers in priority order. Select a status to open the existing rules, application, renewal, entitlement and appeal forms. The server centre loads the full visible directory on entry. A review never extends access; expiration during review is still possible. A permanent source keeps the overall term permanent. A warning begins at 30 days, becomes urgent at seven days and shows “expiring” in the final day. Refresh to get a new observation; nothing on this screen grants entry to a game.
@@ -52,6 +63,6 @@ Use /onboarding to inspect the supplied invitation with the correct SSO account.
 
 ## My access to one server
 
-Choose a server on the workspace to open its participation dialog. The summary suggests a section, not a right: the dialog checks the available directory, server preview and current rules receipt again. You can also open a server from /servers and choose rules, applications and renewals, individual grants, or bans and appeals. Opening a section only reads your own records. To read older records that are no longer in the directory, use the original reference on /server-rules.
+Choose a server on the workspace to open its participation dialog. The summary suggests a section, not a right: the dialog checks the available directory, server preview and current rules receipt again. In a server space, use **My access** to read applications and renewals, individual grants, or bans and appeals. Opening a section only reads your own records. To read older records that are no longer in the directory, use the original reference on /server-rules.
 
 A pending application opens for inspection, not resubmission. A renewal is for one finite grant, not the whole account. Select a source if there are several. An active ban with no pending appeal or cooldown allows a separate appeal. Confirm each write explicitly. After a conflict or uncertain response, refresh the relevant records before acting. Approval, expiry, ban removal, and game admission are separate decisions.

@@ -3,6 +3,7 @@ import { ApiFailure } from '~/utils/api'
 import { fetchProfilePresentation } from '~/utils/people'
 import type { ProfilePresentation } from '~/utils/people'
 import { personName } from '~/utils/known-principals'
+import { gameDuration, profileActivityTime } from '~/utils/profile-activity'
 
 const props = defineProps<{ target: string }>()
 const profile = shallowRef<ProfilePresentation | null>(null)
@@ -65,6 +66,30 @@ onBeforeUnmount(reset)
       </p>
       <p class="profile-text">{{ profile.bio ?? '未设置简介' }}</p>
       <p v-if="profile.qq">QQ：{{ profile.qq }}</p>
+      <nav class="profile-links" aria-label="个人资料链接">
+        <NuxtLink class="text-link" :to="`/profiles/@${profile.handle}`">分享 @{{ profile.handle }} 链接</NuxtLink>
+        <NuxtLink class="text-link" :to="`/profiles/${profile.principalId}`">固定资料链接</NuxtLink>
+      </nav>
+      <dl v-if="profile.activity" class="profile-facts">
+        <div v-if="profile.activity.defaultGameName"><dt>默认 Minecraft 账号</dt><dd>{{ profile.activity.defaultGameName }}</dd></div>
+        <div v-if="profile.activity.playtimeSeconds !== undefined"><dt>累计游玩时长</dt><dd>{{ gameDuration(profile.activity.playtimeSeconds) }}</dd></div>
+        <div v-if="profile.activity.lastActive"><dt>最近活跃</dt><dd>{{ profileActivityTime(profile.activity.lastActive) }}</dd></div>
+      </dl>
+      <section v-if="profile.minecraftAccounts?.length" class="profile-overview" aria-labelledby="profile-minecraft">
+        <h3 id="profile-minecraft">概览 · Minecraft</h3>
+        <ul>
+          <li v-for="(account, index) in profile.minecraftAccounts" :key="index">
+            <strong>{{ account.gameName ?? (account.mode === 'PREMIUM' ? '正版身份' : '离线身份') }}</strong>
+            <span v-if="account.gameName"> · {{ account.mode === 'PREMIUM' ? '正版' : '离线' }}</span>
+            <span v-if="account.defaultDisplay"> · 默认</span>
+            <dl class="profile-facts">
+              <div v-if="account.playtimeSeconds !== undefined"><dt>本次绑定游玩时长</dt><dd>{{ gameDuration(account.playtimeSeconds) }}</dd></div>
+              <div v-if="account.lastObserved"><dt>最后游戏观测</dt><dd>{{ profileActivityTime(account.lastObserved) }}</dd></div>
+              <div v-if="account.playtimeSeconds === undefined && !account.lastObserved"><dt>游戏活动</dt><dd>暂无记录</dd></div>
+            </dl>
+          </li>
+        </ul>
+      </section>
     </template>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <button class="button secondary" :disabled="busy" @click="load">重新检查资料</button>
@@ -75,5 +100,24 @@ onBeforeUnmount(reset)
 .profile-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.profile-links,
+.profile-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem 1.4rem;
+}
+
+.profile-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.profile-overview ul {
+  display: grid;
+  padding: 0;
+  gap: .75rem;
+  list-style: none;
 }
 </style>

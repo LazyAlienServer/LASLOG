@@ -76,14 +76,22 @@ function page<T>(value: unknown, decode: (value: unknown) => T, id: (item: T) =>
   if (new Set(items.map(id)).size !== items.length) invalid()
   return { items, nextCursor: protectedCursor(r.nextCursor) }
 }
-export function readAnnouncements(scope: Scope, archived: boolean, cursor: string | null) {
-  const query = new URLSearchParams({ scopeKind: scope.scopeKind, archived: String(archived) })
+export function readAnnouncements(scope: Scope, archived: boolean, cursor: string | null, overview = false) {
+  const query = new URLSearchParams({ scopeKind: scope.scopeKind })
   if (scope.scopeId) query.set('scopeId', scope.scopeId)
-  return requestJson(`${base}${protectedPageQuery(cursor, 20)}&${query}`, decodeEnvelope(value => page(value, row => {
-    const item = detail(row)
-    if (item.scopeKind !== scope.scopeKind || item.scopeId !== scope.scopeId || (!archived && item.state === 'ARCHIVED')) invalid()
-    return item
-  }, row => row.announcementId)))
+  if (overview) query.set('view', 'SERVER_OVERVIEW')
+  else query.set('archived', String(archived))
+  const target = overview ? `${base}?${query}` : `${base}${protectedPageQuery(cursor, 20)}&${query}`
+  return requestJson(target, decodeEnvelope(value => {
+    const result = page(value, row => {
+      const item = detail(row)
+      if (item.scopeKind !== scope.scopeKind || item.scopeId !== scope.scopeId
+        || (overview ? item.state !== 'PUBLISHED' : !archived && item.state === 'ARCHIVED')) invalid()
+      return item
+    }, row => row.announcementId)
+    if (overview && (result.items.length > 3 || result.nextCursor !== null)) invalid()
+    return result
+  }))
 }
 export function readAnnouncement(id: string) {
   return requestJson(path(id), decodeEnvelope((value, response): CheckedAnnouncement => {

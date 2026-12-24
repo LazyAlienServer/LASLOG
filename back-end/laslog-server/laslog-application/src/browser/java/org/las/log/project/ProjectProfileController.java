@@ -33,13 +33,17 @@ public final class ProjectProfileController {
     ResponseEntity<?> create(
             @RequestBody JsonNode body, HttpServletRequest request, Authentication auth) {
         noQuery(request);
-        body(body, "name", "summary", "confirmed");
+        boolean typed = body != null && (body.has("projectType") || body.has("businessStatus"));
+        if (typed) body(body, "name", "summary", "confirmed", "projectType", "businessStatus");
+        else body(body, "name", "summary", "confirmed");
         return response(
                 request,
                 service.create(
                         browserSession.actor(request, auth),
                         text(body, "name"),
                         summary(body),
+                        typed ? text(body, "projectType") : null,
+                        typed ? text(body, "businessStatus") : null,
                         bool(body, "confirmed"),
                         header(request, "Idempotency-Key", true),
                         RequestIdFilter.requestId(request)));
@@ -54,6 +58,75 @@ public final class ProjectProfileController {
                 .cacheControl(CacheControl.noStore())
                 .eTag(new ResourceVersion(Long.parseLong(value.revision())).etag())
                 .body(ApiResponse.versioned(value));
+    }
+
+    @GetMapping("/api/v1/projects/{project}/classification")
+    ResponseEntity<?> classification(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                service.classificationPreview(browserSession.actor(request, auth), uuid(project)));
+    }
+
+    @PostMapping("/api/v1/projects/{project}/classification")
+    ResponseEntity<?> classify(
+            @PathVariable String project,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        noQuery(request);
+        body(
+                body,
+                "projectType",
+                "businessStatus",
+                "impact",
+                "acknowledged",
+                "managementVersion",
+                "ownerSetVersion",
+                "confirmed");
+        return response(
+                request,
+                service.classify(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        text(body, "projectType"),
+                        text(body, "businessStatus"),
+                        text(body, "impact"),
+                        bool(body, "acknowledged"),
+                        guard(body),
+                        header(request, "If-Match", false),
+                        header(request, "Idempotency-Key", true),
+                        RequestIdFilter.requestId(request)));
+    }
+
+    @PostMapping("/api/v1/projects/{project}/business-status")
+    ResponseEntity<?> businessStatus(
+            @PathVariable String project,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        noQuery(request);
+        if (body != null && body.has("note"))
+            body(
+                    body,
+                    "businessStatus",
+                    "note",
+                    "managementVersion",
+                    "ownerSetVersion",
+                    "confirmed");
+        else body(body, "businessStatus", "managementVersion", "ownerSetVersion", "confirmed");
+        return response(
+                request,
+                service.changeBusinessStatus(
+                        browserSession.actor(request, auth),
+                        uuid(project),
+                        text(body, "businessStatus"),
+                        nullableText(body, "note"),
+                        guard(body),
+                        header(request, "If-Match", false),
+                        header(request, "Idempotency-Key", true),
+                        RequestIdFilter.requestId(request)));
     }
 
     @PutMapping("/api/v1/projects/{project}/profile")
@@ -127,9 +200,12 @@ public final class ProjectProfileController {
     }
 
     private static String summary(JsonNode body) {
-        var value = body.get("summary");
-        if (value == null) invalid();
-        return value.isNull() ? null : text(body, "summary");
+        return nullableText(body, "summary");
+    }
+
+    private static String nullableText(JsonNode body, String field) {
+        var value = body.get(field);
+        return value == null || value.isNull() ? null : text(body, field);
     }
 
     private static boolean bool(JsonNode body, String field) {
