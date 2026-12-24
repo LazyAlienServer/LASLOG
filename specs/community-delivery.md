@@ -35,4 +35,6 @@ Apply the same checks to existing and new code. Identify data owners, dependenci
 
 ## Migration decisions that cannot be guessed
 
+Before deciding V6 or V9 conversions, run the read-only [project governance preflight](../docs/operations/project-governance-impact.md) and [work credit preflight](../docs/operations/work-credit-impact.md) on an isolated copy. Findings are review input, not migration approval.
+
 Produce an impact inventory from an isolated copy, comparing conflicts and omissions per resource and principal. Do not perform lossy conversions without an explicit rule for legacy project types, changes to effective role and administrator permissions, or conflicts among creators, dual historical credits and pending invitations. Never infer project type from game scope, promote users automatically, consent on another person's behalf or discard audit evidence. Rebuildable previews do not replace originals. Restore must also reconcile files, terminal identities, permissions and historical events.

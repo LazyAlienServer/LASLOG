@@ -28,6 +28,7 @@
 
 - **当前候选的新装或升级：**[运行手册](operations/runbook.md) · [首位管理员与受限恢复](operations/runbook.md#首位管理员与受限恢复) · [配置参数、默认值与样例](operations/configuration.md) · [独立会话、撤销同步和 RC1 配置迁移](operations/independent-browser-sessions.md)
 - **日常维护：**[监控和告警](operations/monitoring.md) · [删除台账、备份与恢复](operations/recovery.md) · [启动故障排查](operations/runbook.md#排查就绪状态和时钟故障)
+- **社区迁移只读预检（仅限隔离副本）：**[项目治理](operations/project-governance-impact.md) · [作品署名](operations/work-credit-impact.md)
 
 ## 开发与接入
 
