@@ -112,6 +112,107 @@ test('workspace exposes people and activity without adding an activity tab or bu
   await expect(page).toHaveURL(/\/me\/profile$/)
   await expect(page.getByRole('navigation', { name: '个人空间导航' })).toBeVisible()
 })
+test('workspace refreshes only its server card while visible or stale after resuming, but never retries denied reads', async ({ page }, testInfo) => {
+  await identity(page)
+  await page.clock.install()
+  let homeReads = 0, statusReads = 0, rosterReads = 0
+  page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/v1/overview/home') homeReads++ })
+  await page.route('**/api/v1/minecraft/activity/overview?limit=6', route => {
+    const reading = ++statusReads
+    if (reading === 5) return route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } })
+    return route.fulfill({ json: { data: {
+      overall: { status: 'COMPLETE', count: reading, roleCount: reading + 1, observedAt: '2026-10-01T00:00:00Z' },
+      servers: [{ serverId, name: '未配置服务器', population: { status: 'NOT_CONFIGURED', count: null, observedAt: null } }],
+    } } })
+  })
+  await page.route('**/api/v1/minecraft/activity/online', route => {
+    rosterReads++
+    return route.fulfill({ json: { data: { status: 'COMPLETE', observedAt: '2026-10-01T00:00:00Z', items: [], nextCursor: null } } })
+  })
+  await page.goto('/workspace')
+  const card = page.getByRole('heading', { name: '服务器状态' }).locator('xpath=../..')
+  const toggleVisibility = (visible: boolean) => page.evaluate((visible) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: visible ? 'visible' : 'hidden' })
+    Object.defineProperty(document, 'hidden', { configurable: true, value: !visible })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, visible)
+
+  await expect(card.getByText('1 人 · 2 个角色')).toBeVisible()
+  await expect(card.getByText('未配置采集')).toBeVisible()
+  await expect(card.getByRole('link', { name: '查看活动详情' })).toHaveAttribute('href', '/activity')
+  await page.screenshot({ path: testInfo.outputPath('workspace-server-status.png'), fullPage: true })
+  expect(rosterReads).toBe(0)
+  await card.getByRole('button', { name: /全部服务器 · 查看在线名单/ }).click()
+  const dialog = page.getByRole('dialog', { name: '全部服务器 · 在线名单' })
+  await expect(dialog.getByText('本次观测没有在线角色。')).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭弹窗' }).click()
+  expect(rosterReads).toBe(1)
+
+  const before = homeReads
+  await card.getByRole('button', { name: '刷新状态' }).click()
+  await expect(card.getByText('2 人 · 3 个角色')).toBeVisible()
+  expect(homeReads).toBe(before)
+  await page.clock.fastForward(60_001)
+  await expect(card.getByText('3 人 · 4 个角色')).toBeVisible()
+  expect(homeReads).toBe(before)
+
+  await toggleVisibility(false)
+  await page.clock.fastForward(10_000)
+  await toggleVisibility(true)
+  await expect.poll(() => homeReads).toBeGreaterThan(before)
+  await expect(card.getByText('3 人 · 4 个角色')).toBeVisible()
+  expect(statusReads).toBe(3)
+  await toggleVisibility(false)
+  await page.clock.fastForward(60_001)
+  expect(statusReads).toBe(3)
+  await toggleVisibility(true)
+  await expect(card.getByText('4 人 · 5 个角色')).toBeVisible()
+
+  await card.getByRole('button', { name: '刷新状态' }).click()
+  await expect(card.getByRole('alert')).toContainText('当前账号无权查看当前在线人数')
+  await expect(card.getByText('4 人 · 5 个角色')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /刷新|重新读取/ })).toHaveCount(0)
+  await page.clock.fastForward(65_000)
+  await toggleVisibility(false)
+  await toggleVisibility(true)
+  await expect(card.getByRole('alert')).toBeVisible()
+  expect(statusReads).toBe(5)
+})
+
+test('a late server status cannot repopulate the card after the authenticated account changes', async ({ page }) => {
+  await identity(page)
+  const late = Promise.withResolvers<undefined>()
+  let reads = 0
+  await page.route('**/api/v1/minecraft/activity/overview?limit=6', async (route) => {
+    const first = ++reads === 1
+    if (first) await late.promise
+    await route.fulfill({ json: { data: {
+      overall: { status: 'COMPLETE', count: first ? 88 : 1, roleCount: first ? 99 : 2, observedAt: null }, servers: [],
+    } } })
+  })
+  try {
+    await page.goto('/workspace')
+    await expect(page.getByText('正在读取当前在线人数…')).toBeVisible()
+    await expect.poll(() => reads).toBe(1)
+    await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: serverId, username: '新的用户' } } }))
+    const sections = Object.fromEntries(['PROFILE', 'SERVERS', 'MANAGEMENT', 'PROJECTS', 'WORKS', 'IDENTITIES', 'ANNOUNCEMENTS']
+      .map(section => [section, { status: 'EMPTY', items: [] }]))
+    await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: {
+      entry: { relationship: 'MEMBER', principalId: serverId, administrator: false, revision: '0', initialization: { state: 'READY', missing: [] } },
+      sections,
+    } } }))
+    const interrupted = page.waitForEvent('requestfailed', request => request.url().endsWith('/activity/overview?limit=6'))
+    await page.getByRole('button', { name: '重新检查会话' }).click()
+    await interrupted
+    await expect(page.getByText('欢迎，新的用户')).toBeVisible()
+    await expect(page.getByText('1 人 · 2 个角色')).toBeVisible()
+    late.resolve(undefined)
+    await expect(page.getByText('88 人 · 99 个角色')).toHaveCount(0)
+  } finally {
+    late.resolve(undefined)
+  }
+})
+
 test('reminders are on demand, excluded from counters and respect pending renewal and failure', async ({ page }, testInfo) => {
   await identity(page)
   const requests: string[] = []
