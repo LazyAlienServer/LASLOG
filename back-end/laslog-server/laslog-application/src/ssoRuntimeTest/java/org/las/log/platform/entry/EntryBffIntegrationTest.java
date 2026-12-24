@@ -61,6 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
             "laslog.gateway.login.maintenance-interval=PT1H",
             "laslog.gateway.login.maintenance-batch=100",
             "laslog.gateway.admission.enabled=true",
+            "laslog.activity.enabled=true",
             "laslog.gateway.admission.decision-validity=PT2S",
             "laslog.gateway.admission.maximum-operations-per-connection=100",
             "laslog.gateway.execution.enabled=true",
@@ -256,6 +257,287 @@ class EntryBffIntegrationTest {
         query.epoch = "entry-epoch";
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=false,revision=0").update();
         browser.initializeEmptyStream();
+    }
+
+    @Test
+    void activityReadsApplyLimitsAfterAuthorizationAndPreserveScopedVisitorCounts()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        recent(admin);
+        var active = server(admin);
+        UUID archived = UUID.randomUUID(), second = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.managed_servers(server_id,name,state,created_at,updated_at) VALUES (:archived,'A archived','ARCHIVED',now(),now()),(:second,'Z active','ACTIVE',now(),now())")
+                .param("archived", archived)
+                .param("second", second)
+                .update();
+        var member = login();
+        fixtureMember(member);
+        var visitor = login();
+        var visitorId = fixtureMember(visitor);
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", visitorId)
+                .update();
+        qualify(admin, visitorId, active);
+
+        String path = "/api/v1/minecraft/activity/overview";
+        mvc.perform(get(path).session(member.session).param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.overall.status").value("NOT_CONFIGURED"))
+                .andExpect(jsonPath("$.data.servers.length()").value(1))
+                .andExpect(jsonPath("$.data.servers[0].serverId").value(active.toString()));
+        mvc.perform(get(path).session(member.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.servers.length()").value(2));
+        mvc.perform(get(path).session(visitor.session).param("limit", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.overall").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.servers.length()").value(1))
+                .andExpect(jsonPath("$.data.servers[0].serverId").value(active.toString()))
+                .andExpect(
+                        jsonPath("$.data.servers[0].population.roleCount")
+                                .value(org.hamcrest.Matchers.nullValue()));
+        for (String invalid : List.of("", "0", "01", "101", "1.2")) {
+            mvc.perform(get(path).session(member.session).param("limit", invalid))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(path).session(member.session).param("limit", "1", "2"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path).session(member.session).param("serverId", active.toString()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void activityRosterAndParticipationRecheckMemberAndArchivedScopeAndRejectInvalidSelectors()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        recent(admin);
+        var active = server(admin);
+        var archived = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.managed_servers(server_id,name,state,created_at,updated_at) VALUES (:id,'Archived activity','ARCHIVED',now(),now())")
+                .param("id", archived)
+                .update();
+        var member = login();
+        fixtureMember(member);
+        var visitor = login();
+        var visitorId = fixtureMember(visitor);
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", visitorId)
+                .update();
+        qualify(admin, visitorId, active);
+
+        String online = "/api/v1/minecraft/activity/online";
+        String participation = "/api/v1/minecraft/activity/participation";
+        for (String path : List.of(online, participation)) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).session(visitor.session)).andExpect(status().isForbidden());
+            mvc.perform(get(path).session(visitor.session).param("serverId", active.toString()))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(path).session(member.session).param("serverId", archived.toString()))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get(path).session(admin.session).param("serverId", archived.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"));
+            mvc.perform(get(path).session(member.session).param("serverId", "1-1-1-1-1"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(
+                            get(path)
+                                    .session(member.session)
+                                    .param("serverId", active.toString(), active.toString()))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(online).session(member.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("NOT_CONFIGURED"))
+                .andExpect(jsonPath("$.data.items.length()").value(0))
+                .andExpect(jsonPath("$.data.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(get(online).session(member.session).param("cursor", "wrong-scope-or-malformed"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(participation).session(member.session).param("cursor", "unexpected"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(participation).session(member.session).param("serverId", active.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.today").value(0))
+                .andExpect(jsonPath("$.data.week").value(0))
+                .andExpect(jsonPath("$.data.month").value(0))
+                .andExpect(jsonPath("$.data.participants").value(0))
+                .andExpect(jsonPath("$.data.seconds").value(0));
+    }
+
+    @Test
+    void observedRosterPreservesCharactersAndOnlyDisclosesCurrentProfileLabels() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        recent(admin);
+        var server = server(admin);
+        var member = login();
+        var principal = fixtureMember(member);
+        entitlementGovernance.grant(
+                actor(admin),
+                server,
+                principal,
+                null,
+                "test",
+                true,
+                "\"v0\"",
+                "activity-source",
+                "grant");
+        observeActivityCharacter(admin, member, server, "FirstRole");
+        observeActivityCharacter(admin, member, server, "SecondRole");
+        jdbc.sql(
+                        "UPDATE laslog.platform_profiles SET display_name='Current name',profile_updated_at=clock_timestamp() WHERE principal_id=:id")
+                .param("id", principal)
+                .update();
+
+        var viewer = login();
+        fixtureMember(viewer);
+        String online = "/api/v1/minecraft/activity/online";
+        mvc.perform(get("/api/v1/minecraft/activity/overview").session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.overall.status").value("COMPLETE"))
+                .andExpect(jsonPath("$.data.overall.count").value(1))
+                .andExpect(jsonPath("$.data.overall.roleCount").value(2));
+        mvc.perform(get(online).session(viewer.session).param("serverId", server.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(
+                        jsonPath("$.data.items[*].gameName")
+                                .value(
+                                        org.hamcrest.Matchers.containsInAnyOrder(
+                                                "FirstRole", "SecondRole")))
+                .andExpect(jsonPath("$.data.items[0].displayName").value("Current name"))
+                .andExpect(jsonPath("$.data.items[0].profileId").value(principal.toString()))
+                .andExpect(jsonPath("$.data.items[1].profileId").value(principal.toString()))
+                .andExpect(jsonPath("$.data.items[0].relationship").value("MEMBER"))
+                .andExpect(jsonPath("$.data.items[0].hasAvatar").value(false))
+                .andExpect(jsonPath("$.data.items[0].minecraftId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.items[0].connectionId").doesNotHaveJsonPath());
+
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.activity_playtime_daily(principal_id,stat_day,scope,server_id,duration_us)
+                        VALUES (:principal,(now() AT TIME ZONE 'Asia/Shanghai')::date,1,:server,2000000)
+                        """)
+                .param("principal", principal)
+                .param("server", server)
+                .update();
+        mvc.perform(
+                        get("/api/v1/minecraft/playtime/leaderboard")
+                                .session(viewer.session)
+                                .param("serverId", server.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].rank").value(1))
+                .andExpect(jsonPath("$.data.items[0].seconds").value(2))
+                .andExpect(jsonPath("$.data.items[0].displayName").value("Current name"));
+
+        // Disclosure may not wait for another transaction's profile edit or expose stale labels.
+        try (var connection =
+                java.sql.DriverManager.getConnection(
+                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            connection.setAutoCommit(false);
+            try (var lock =
+                    connection.prepareStatement(
+                            "SELECT principal_id FROM laslog.platform_profiles WHERE principal_id=? FOR UPDATE")) {
+                lock.setObject(1, principal);
+                try (var locked = lock.executeQuery()) {
+                    assertThat(locked.next()).isTrue();
+                }
+                mvc.perform(get(online).session(viewer.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items.length()").value(2))
+                        .andExpect(
+                                jsonPath("$.data.items[0].gameName")
+                                        .value(org.hamcrest.Matchers.nullValue()))
+                        .andExpect(
+                                jsonPath("$.data.items[0].displayName")
+                                        .value(org.hamcrest.Matchers.nullValue()))
+                        .andExpect(
+                                jsonPath("$.data.items[0].profileId")
+                                        .value(org.hamcrest.Matchers.nullValue()))
+                        .andExpect(
+                                jsonPath("$.data.items[0].relationship")
+                                        .value(org.hamcrest.Matchers.nullValue()))
+                        .andExpect(jsonPath("$.data.items[0].hasAvatar").value(false));
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    private void observeActivityCharacter(Login admin, Login owner, UUID server, String name)
+            throws Exception {
+        var game = minecraftConnection(name);
+        recent(owner);
+        minecraftBrowser.confirm(actor(owner), game.token(), true, "confirm");
+        var gateway = gatewayIdentities.authenticate(game.credential());
+        endpointInventory.synchronize(
+                gateway,
+                "0",
+                List.of(
+                        new org.las.log.gateway.GatewayEndpointService.Discovered(
+                                "game", "127.0.0.1", 25566)));
+        endpointManagement.bind(
+                actor(admin),
+                gateway.gatewayId(),
+                "game",
+                server,
+                "\"v0\"",
+                true,
+                "fixture bind",
+                "bind");
+        gateway = gatewayIdentities.authenticate(game.credential());
+        var transfer = UUID.randomUUID();
+        assertThat(
+                        gatewayAdmission
+                                .evaluate(
+                                        gateway,
+                                        game.connection(),
+                                        new org.las.log.gateway.admission.GatewayAdmissionService
+                                                .Request(transfer, 1, null, "game", 1L))
+                                .decision())
+                .isEqualTo("ALLOW");
+        String activity = "/api/v1/gateway/activity/";
+        var leaseResponse =
+                mvc.perform(
+                                post(activity + "session")
+                                        .secure(true)
+                                        .header("Authorization", "Bearer " + game.credential())
+                                        .contentType("application/json")
+                                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        var lease = json.readTree(leaseResponse.getResponse().getContentAsString()).get("data");
+        mvc.perform(
+                        post(activity + "heartbeat")
+                                .secure(true)
+                                .header("Authorization", "Bearer " + game.credential())
+                                .contentType("application/json")
+                                .content(
+                                        json.writeValueAsString(
+                                                java.util.Map.of(
+                                                        "generation",
+                                                                lease.get("generation")
+                                                                        .stringValue(),
+                                                        "freshnessToken",
+                                                                lease.get("freshnessToken")
+                                                                        .stringValue(),
+                                                        "sequence", "1",
+                                                        "active",
+                                                                List.of(
+                                                                        java.util.Map.of(
+                                                                                "connectionId",
+                                                                                game.connection(),
+                                                                                "serverId",
+                                                                                server,
+                                                                                "transferId",
+                                                                                transfer,
+                                                                                "arrivalSequence",
+                                                                                "1"))))))
+                .andExpect(status().isOk());
     }
 
     @Test

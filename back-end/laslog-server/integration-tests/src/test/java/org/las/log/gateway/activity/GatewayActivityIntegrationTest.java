@@ -182,6 +182,149 @@ class GatewayActivityIntegrationTest {
     }
 
     @Test
+    void charactersSharePeopleCountsButKeepDistinctRosterPositionsAndFreshness() throws Exception {
+        clock.advance(90); // Exclude reporters assigned by earlier test methods from the aggregate.
+        var first = arrived(target, "FirstRole");
+        var second = arrived(target, "SecondRole", first);
+        var lease = acquire();
+        var token = send(heartbeat(lease, 1, lease.token(), first.arrival(), second.arrival()));
+        var observation = time.instant();
+        assertThat(population(target).count()).isOne();
+        assertThat(population(target).roles()).isEqualTo(2);
+        var community =
+                activityReads.populations(time.generation(), observation, 90, true).stream()
+                        .filter(row -> row.server() == null)
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(community.count()).isOne();
+        assertThat(community.roles()).isEqualTo(2);
+
+        var firstPage =
+                activityReads
+                        .online(time.generation(), observation, 90, target.id(), null, null, 1)
+                        .getFirst();
+        var nextPage =
+                activityReads
+                        .online(
+                                time.generation(),
+                                observation,
+                                90,
+                                target.id(),
+                                firstPage.mode(),
+                                firstPage.minecraftId(),
+                                1)
+                        .getFirst();
+        assertThat(List.of(firstPage.gameName(), nextPage.gameName()))
+                .containsExactlyInAnyOrder("FirstRole", "SecondRole");
+        assertThat(firstPage.principal()).isEqualTo(first.principal());
+        assertThat(nextPage.principal()).isEqualTo(first.principal());
+        var end =
+                activityReads
+                        .online(
+                                time.generation(),
+                                observation,
+                                90,
+                                target.id(),
+                                nextPage.mode(),
+                                nextPage.minecraftId(),
+                                1)
+                        .getFirst();
+        assertThat(end.principal()).isNull();
+        assertThat(end.observedAt()).isEqualTo(observation);
+        assertThat(end.fresh()).isOne();
+
+        clock.advance(30);
+        token = send(heartbeat(lease, 2, token));
+        assertThat(population(target).fresh()).isOne();
+        assertThat(population(target).count()).isZero();
+        assertThat(population(target).roles()).isZero();
+
+        clock.advance(30);
+        send(heartbeat(lease, 3, token, first.arrival(), second.arrival()));
+        addIdleReporter();
+        assertThat(population(target).expected()).isEqualTo(2);
+        assertThat(population(target).fresh()).isOne();
+        assertThat(
+                        activityReads.online(
+                                time.generation(), time.instant(), 90, target.id(), null, null, 21))
+                .hasSize(2)
+                .allSatisfy(
+                        row -> {
+                            assertThat(row.expected()).isEqualTo(2);
+                            assertThat(row.fresh()).isOne();
+                        });
+
+        clock.advance(90);
+        var stale =
+                activityReads
+                        .online(time.generation(), time.instant(), 90, target.id(), null, null, 21)
+                        .getFirst();
+        assertThat(stale.expected()).isEqualTo(2);
+        assertThat(stale.fresh()).isZero();
+        assertThat(stale.observedAt()).isNull();
+        assertThat(stale.principal()).isNull();
+        assertThat(population(target).roles()).isZero();
+    }
+
+    @Test
+    void participationCountsPeopleWithinInclusiveWindowsAndTruncatesOnlyAfterSumming() {
+        var day = time.instant().atZone(ActivityBrowserService.DAY_ZONE).toLocalDate();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        duration(first, day, 600_000);
+        duration(first, day.minusDays(1), 600_000);
+        duration(second, day.minusDays(6), 800_000);
+        duration(second, day.minusDays(7), 100_000);
+        duration(UUID.randomUUID(), day.minusDays(29), 500_000);
+        duration(UUID.randomUUID(), day.minusDays(30), 399_999);
+        duration(UUID.randomUUID(), day.plusDays(1), 99_000_000);
+
+        assertThat(activityReads.participation(target.id(), day))
+                .isEqualTo(new ActivityBrowserMapper.Participation(1, 2, 3, 4, 2));
+    }
+
+    private void duration(UUID person, LocalDate day, long micros) {
+        jdbc.sql(
+                        "INSERT INTO laslog.activity_playtime_daily(principal_id,stat_day,scope,server_id,duration_us) VALUES (:person,:day,1,:server,:micros)")
+                .param("person", person)
+                .param("day", day)
+                .param("server", target.id())
+                .param("micros", micros)
+                .update();
+    }
+
+    private void addIdleReporter() {
+        var idle = UUID.randomUUID();
+        var secret = credentials.issue(idle);
+        var now = time.instant();
+        gateways.insert(
+                new GatewayMapper.Row(
+                        idle,
+                        "Idle reporter",
+                        "ACTIVE",
+                        0,
+                        1,
+                        secret.keyId(),
+                        secret.digest(),
+                        now,
+                        now,
+                        null));
+        gateways.addScope(idle, target.id());
+        endpoints.ensure(idle, now);
+        endpoints.insert(
+                new GatewayEndpointMapper.Endpoint(
+                        UUID.randomUUID(),
+                        idle,
+                        target.name(),
+                        "127.0.0.1",
+                        25566,
+                        true,
+                        0,
+                        target.id(),
+                        now));
+    }
+
+    @Test
     void partialAcceptanceWithLostReplyRequiresRenegotiationWithoutExtendingTheLease()
             throws Exception {
         var present = arrived(target, "Present");
@@ -427,7 +570,7 @@ class GatewayActivityIntegrationTest {
     }
 
     private ActivityBrowserMapper.PopulationRow population(Target scope) {
-        return activityReads.populations(time.generation(), time.instant(), 90).stream()
+        return activityReads.populations(time.generation(), time.instant(), 90, true).stream()
                 .filter(row -> scope.id().equals(row.server()))
                 .findFirst()
                 .orElseThrow();
@@ -466,8 +609,14 @@ class GatewayActivityIntegrationTest {
     }
 
     private Player arrived(Target destination, String name) {
+        return arrived(destination, name, null);
+    }
+
+    private Player arrived(Target destination, String name, Player owner) {
         var now = time.instant();
-        UUID principal = UUID.randomUUID(), subject = UUID.randomUUID(), handle = UUID.randomUUID();
+        UUID principal = owner == null ? UUID.randomUUID() : owner.principal();
+        UUID subject = owner == null ? UUID.randomUUID() : owner.subject();
+        UUID handle = UUID.randomUUID();
         UUID attempt = BusinessIds.at(now),
                 connection = BusinessIds.at(now),
                 identity = GatewayLoginService.offline(name);
@@ -476,8 +625,10 @@ class GatewayActivityIntegrationTest {
         var declared = UUID.randomUUID();
         var fingerprint = "a".repeat(64);
         var attemptEnd = now.plusSeconds(300);
-        entry.ensurePrincipal(new EntryMapper.Principal(principal, ISSUER, subject, false));
-        entry.insertProfile(principal, now, true);
+        if (owner == null) {
+            entry.ensurePrincipal(new EntryMapper.Principal(principal, ISSUER, subject, false));
+            entry.insertProfile(principal, now, true);
+        }
         login.ensureNative(gateway, handle, now);
         login.insertAttempt(
                 new GatewayLoginMapper.Attempt(
@@ -576,30 +727,31 @@ class GatewayActivityIntegrationTest {
                 now);
 
         UUID entitlement = UUID.randomUUID();
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(
-                        status -> {
-                            whitelist.insertEntitlement(
-                                    new WhitelistReviewMapper.Entitlement(
-                                            entitlement,
-                                            principal,
-                                            destination.id(),
-                                            null,
-                                            "DIRECT_GRANT",
-                                            "MEMBER",
-                                            now,
-                                            null,
-                                            "ACTIVE",
-                                            0,
-                                            null));
-                            jdbc.sql(
-                                            "INSERT INTO laslog.whitelist_direct_grants VALUES (:id,:p,:s,:p,'fixture grant',true,:at)")
-                                    .param("id", entitlement)
-                                    .param("p", principal)
-                                    .param("s", destination.id())
-                                    .param("at", now.atOffset(ZoneOffset.UTC))
-                                    .update();
-                        });
+        if (owner == null)
+            new TransactionTemplate(transactions)
+                    .executeWithoutResult(
+                            status -> {
+                                whitelist.insertEntitlement(
+                                        new WhitelistReviewMapper.Entitlement(
+                                                entitlement,
+                                                principal,
+                                                destination.id(),
+                                                null,
+                                                "DIRECT_GRANT",
+                                                "MEMBER",
+                                                now,
+                                                null,
+                                                "ACTIVE",
+                                                0,
+                                                null));
+                                jdbc.sql(
+                                                "INSERT INTO laslog.whitelist_direct_grants VALUES (:id,:p,:s,:p,'fixture grant',true,:at)")
+                                        .param("id", entitlement)
+                                        .param("p", principal)
+                                        .param("s", destination.id())
+                                        .param("at", now.atOffset(ZoneOffset.UTC))
+                                        .update();
+                            });
         UUID transfer = UUID.randomUUID();
         var decision =
                 admission.evaluate(
