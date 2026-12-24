@@ -59,7 +59,14 @@ public final class WorkFileReadScopeFilter extends OncePerRequestFilter {
                             return Collections.enumeration(names);
                         }
                     };
-            chain.doFilter(wrapper, response);
+            try {
+                chain.doFilter(wrapper, response);
+            } catch (IOException | ServletException | RuntimeException error) {
+                scope.failed();
+                throw error;
+            } finally {
+                if (response.getStatus() >= 400) scope.failed();
+            }
         }
     }
 }

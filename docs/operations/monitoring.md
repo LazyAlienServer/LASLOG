@@ -29,6 +29,12 @@ With LASDeploy, select its monitoring component or export and merge its configur
 3. **Off-Host Public HTTPS and TLS Checks:** Run Blackbox Exporter or an independent uptime monitor (such as Uptime Kuma) outside the application host to verify public `/login` HTTP `200`, expected body marker, and TLS certificate expiry (`< 14d` warning, `< 7d` critical) with an independent alert path so host power or network loss still notifies on-call operators. Do not treat arbitrary redirected `200` responses as healthy.
 4. **LAS SSO Scrape Completeness:** Load the SSO repo's `las-sso-alerts.yml` alongside `LasSsoTargetMissing` (`absent_over_time`) and `LasSsoSnapshotMetricMissing` (`up == 1 unless ...`) so removed targets or dropped metrics cannot fail silently. Multi-instance deployments must assert per stable `instance` label.
 
+## Private file storage and transfers
+
+The protected LASLOG service log emits one `private_content_storage_snapshot` sample per storage maintenance interval (default 15 minutes), not one event per file. Ingest it only through restricted operator log collection. It contains fixed aggregate categories for active and allowed upload, original and derivative downloads; cumulative admitted completions/failures, global/principal rejections, processed bytes and summed elapsed nanoseconds; and derivative worker queue/results. Download bytes count representation bytes read by LASLOG, not bytes confirmed by a browser. Process counters reset at restart. Do not page on isolated per-principal rejections.
+
+The sample includes volume size and available bytes, metadata totals by owner domain and recognized image/other-unclassified category, pending-deletion original bytes/count and derivative files/physical bytes observed in the last completed sweep (unknown until the first full rotation). A sweep is not a quota, a transactional volume inventory, or a substitute for host disk alerts. The internal typed snapshot contains no principal or file identifiers; no public management endpoint, time-series store, or web monitoring page is added.
+
 ## 3. Validation and Release Verification
 
 1. **Static validation on the monitoring host** (replace the sample `/etc` paths with the files you deployed; require exit code `0` before start/reload):

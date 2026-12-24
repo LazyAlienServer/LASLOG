@@ -381,9 +381,15 @@ public final class AnnouncementController extends WorkHttp {
             @PathVariable String f,
             HttpServletRequest r,
             Authentication a) {
-        queries(r);
-        var opened = files.open(actor(r, a), uuid(id), uuid(f), WorkFileReadScope.current(r));
+        queries(r, "variant");
         var scope = WorkFileReadScope.current(r);
+        var opened =
+                files.open(
+                        actor(r, a),
+                        uuid(id),
+                        uuid(f),
+                        ContentFileStore.Variant.parse(query(r, "variant")),
+                        scope);
         String tag = "\"" + opened.sha256() + "\"";
         String range = header(r, "If-Range", false);
         if (range != null && !range.equals(tag)) scope.suppressRange(true);
@@ -400,7 +406,7 @@ public final class AnnouncementController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r);
-        var opened = files.open(actor(r, a), uuid(id), uuid(f), WorkFileReadScope.current(r));
+        var opened = files.open(actor(r, a), uuid(id), uuid(f), null, WorkFileReadScope.current(r));
         var h = fileHeaders(opened);
         h.setContentLength(opened.size());
         WorkFileReadScope.current(r).binaryHandoff();
@@ -415,7 +421,10 @@ public final class AnnouncementController extends WorkHttp {
         h.set(HttpHeaders.ACCEPT_RANGES, "bytes");
         h.setContentType(MediaType.parseMediaType(f.mediaType()));
         h.setContentDisposition(
-                ContentDisposition.attachment()
+                ContentDisposition.builder(
+                                f.mode() == WorkFileService.ReadMode.INLINE
+                                        ? "inline"
+                                        : "attachment")
                         .filename(f.name(), java.nio.charset.StandardCharsets.UTF_8)
                         .build());
         return h;

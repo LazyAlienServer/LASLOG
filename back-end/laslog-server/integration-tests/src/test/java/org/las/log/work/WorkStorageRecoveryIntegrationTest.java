@@ -48,7 +48,7 @@ class WorkStorageRecoveryIntegrationTest {
                 new WorkProperties.Text(128, 2000, 100000),
                 new WorkProperties.Transfer(Duration.ofMinutes(1), 4096),
                 new WorkProperties.Upload(4, 2),
-                new WorkProperties.Download(8),
+                new WorkProperties.Download(8, 6, 4, 2),
                 new WorkProperties.Cleanup(Duration.ofMinutes(15), 100, Duration.ofHours(24)),
                 new WorkProperties.Http(1572864),
                 new WorkProperties.Uses(100),
@@ -73,7 +73,7 @@ class WorkStorageRecoveryIntegrationTest {
                 new EntryMapper.Principal(owner, "https://auth.example", UUID.randomUUID(), false));
         var work = new UUID(0, 65);
         var last = new UUID(0, 257);
-        try (var store = new LocalContentFileStore(size, coordinator, time)) {
+        try (var store = new LocalContentFileStore(size, coordinator, time, catalog::known)) {
             recover(store, size);
             jdbc.sql(
                             """
@@ -108,9 +108,15 @@ class WorkStorageRecoveryIntegrationTest {
                 Files.write(path, new byte[] {1});
             }
         }
-        try (var store = new LocalContentFileStore(size, coordinator, time)) {
+        try (var store = new LocalContentFileStore(size, coordinator, time, catalog::known)) {
             recover(store, full);
             assertThat(store.ready()).isTrue();
+            var operations = new ContentStorageOperations(store, catalog, coordinator, time);
+            operations.sample();
+            assertThat(operations.snapshot().usage().originals())
+                    .containsExactly(new ContentFileMapper.Usage("WORK", "IMAGE", 257, 257));
+            assertThat(operations.snapshot().usage().pending())
+                    .isEqualTo(new ContentFileMapper.Pending(0, 0));
             Files.write(object(last), new byte[] {2});
             recover(store, size);
             assertThat(store.ready()).isTrue();
@@ -142,7 +148,7 @@ class WorkStorageRecoveryIntegrationTest {
     void pinnedReadAndCommitDuringSweepBothProtectOldObjects() throws Exception {
         var p = properties(WorkProperties.VerificationMode.SIZE);
         var coordinator = new ContentStorageCoordinator(p);
-        try (var store = new LocalContentFileStore(p, coordinator, time)) {
+        try (var store = new LocalContentFileStore(p, coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
             var pinned = new UUID(1, 0);

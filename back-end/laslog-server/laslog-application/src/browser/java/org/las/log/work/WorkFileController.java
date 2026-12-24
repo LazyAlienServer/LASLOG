@@ -170,7 +170,7 @@ public final class WorkFileController extends WorkHttp {
             @PathVariable String f,
             HttpServletRequest request,
             Authentication auth) {
-        var opened = open(w, f, request, auth);
+        var opened = open(w, f, request, auth, true);
         var scope = WorkFileReadScope.current(request);
         String etag = etag(opened);
         String ifRange = header(request, "If-Range", false);
@@ -185,7 +185,7 @@ public final class WorkFileController extends WorkHttp {
             @PathVariable String f,
             HttpServletRequest request,
             Authentication auth) {
-        var opened = open(w, f, request, auth);
+        var opened = open(w, f, request, auth, false);
         var headers = headers(opened, request);
         headers.setContentLength(opened.size());
         WorkFileReadScope.current(request).binaryHandoff();
@@ -193,19 +193,27 @@ public final class WorkFileController extends WorkHttp {
     }
 
     private WorkFileService.OpenedFile open(
-            String work, String file, HttpServletRequest request, Authentication auth) {
-        queries(request, "disposition");
+            String work,
+            String file,
+            HttpServletRequest request,
+            Authentication auth,
+            boolean get) {
+        if (get) queries(request, "disposition", "variant");
+        else queries(request, "disposition");
+        var variant = get ? ContentFileStore.Variant.parse(query(request, "variant")) : null;
         String disposition = query(request, "disposition");
         if (disposition != null
                 && !disposition.equals("attachment")
                 && !disposition.equals("inline")) invalid();
+        if (variant != null && "attachment".equals(disposition)) invalid();
         return service.open(
                 actor(request, auth),
                 uuid(work),
                 uuid(file),
-                "inline".equals(disposition)
+                variant != null || "inline".equals(disposition)
                         ? WorkFileService.ReadMode.INLINE
                         : WorkFileService.ReadMode.ATTACHMENT,
+                variant,
                 WorkFileReadScope.current(request));
     }
 

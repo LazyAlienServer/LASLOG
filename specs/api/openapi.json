@@ -3,7 +3,7 @@
   "info": {
     "title": "LAS LOG browser API",
     "version": "v1",
-    "description": "Browser API v1: JSON operations and private avatar transfers. The API version is independent of product releases and database migrations. See the route index for other transports. Examples are fictitious; use fresh credentials and inspected versions. Declaring a route neither enables it nor grants access."
+    "description": "Browser API v1: JSON operations and selected private binary transfers. The API version is independent of product releases and database migrations. See the route index for other transports. Examples are fictitious; use fresh credentials and inspected versions. Declaring a route neither enables it nor grants access."
   },
   "security": [
     {
@@ -4638,6 +4638,34 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/announcements/{id}/files/{f}/content": {
+      "get": {
+        "tags": ["Announcements"],
+        "summary": "Read an authorized announcement file or its image variant",
+        "operationId": "getAnnouncementFileContent",
+        "description": "Uses the current announcement's existing audience and file inventory, not retained history or an administrative bypass. Omit variant for the original attachment. An authorized variant image is inline. HEAD and the separate retained-file investigation POST do not accept variant.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "f", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"$ref": "#/components/parameters/ContentVariant"}
+        ],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PrivateFileContent"},
+          "206": {"$ref": "#/components/responses/PrivateFileRange"},
+          "304": {"description": "The selected representation's strong ETag matched; no body."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "416": {"$ref": "#/components/responses/PrivateFileInvalidRange"},
+          "422": {"$ref": "#/components/responses/PrivateFileNotDisplayable"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
+        "security": [{"SessionCookie": []}]
       }
     },
     "/api/v1/announcements/{id}/files": {
@@ -21761,6 +21789,34 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/polls/{id}/files/{file}/content": {
+      "get": {
+        "tags": ["Polls"],
+        "summary": "Read an authorized poll file or its image variant",
+        "operationId": "getPollFileContent",
+        "description": "Uses the poll's current audience and file inventory; it never grants access to personal ballots. Omit variant for the original attachment. An authorized variant image is inline. HEAD does not accept variant.",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "file", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"$ref": "#/components/parameters/ContentVariant"}
+        ],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PrivateFileContent"},
+          "206": {"$ref": "#/components/responses/PrivateFileRange"},
+          "304": {"description": "The selected representation's strong ETag matched; no body."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "416": {"$ref": "#/components/responses/PrivateFileInvalidRange"},
+          "422": {"$ref": "#/components/responses/PrivateFileNotDisplayable"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollFileController.java",
+        "security": [{"SessionCookie": []}]
       }
     },
     "/api/v1/polls/{id}/files": {
@@ -41356,6 +41412,35 @@
         ]
       }
     },
+    "/api/v1/works/{w}/files/{f}/content": {
+      "get": {
+        "tags": ["Works"],
+        "summary": "Read an authorized work file or its image variant",
+        "operationId": "getWorkFileContent",
+        "description": "A used file requires current work read access and an unused file requires current manager-read. With no variant the default is the original attachment. Variant implies inline; explicit disposition=attachment with variant is invalid. HEAD does not accept variant.",
+        "parameters": [
+          {"name": "w", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "f", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "disposition", "in": "query", "schema": {"type": "string", "enum": ["attachment", "inline"]}},
+          {"$ref": "#/components/parameters/ContentVariant"}
+        ],
+        "responses": {
+          "200": {"$ref": "#/components/responses/PrivateFileContent"},
+          "206": {"$ref": "#/components/responses/PrivateFileRange"},
+          "304": {"description": "The selected representation's strong ETag matched; no body."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "416": {"$ref": "#/components/responses/PrivateFileInvalidRange"},
+          "422": {"$ref": "#/components/responses/PrivateFileNotDisplayable"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkFileController.java",
+        "security": [{"SessionCookie": []}]
+      }
+    },
     "/api/v1/works/{w}/files/summary": {
       "get": {
         "tags": [
@@ -41880,6 +41965,12 @@
       "ActivityNoStore": {"description": "Do not store the response.", "schema": {"type": "string", "const": "no-store"}}
     },
     "parameters": {
+      "ContentVariant": {
+        "name": "variant",
+        "in": "query",
+        "description": "Request a server-classified raster image: thumbnail at most 480 px, preview at most 1600 px on the long edge. The server may return the original raster when no useful derivative is ready. Metadata, range and ETag describe the exact selected bytes; original fallback uses ordinary download capacity. A non-displayable file is 422.",
+        "schema": {"type": "string", "enum": ["thumbnail", "preview"]}
+      },
       "ActivityServer": {"name": "serverId", "in": "query", "description": "Omit for the member-only community scope.", "schema": {"type": "string", "format": "uuid"}},
       "ActivityYear": {"name": "year", "in": "query", "description": "Only with range=year. Defaults to the current Shanghai calendar year and cannot be in the future.", "schema": {"type": "integer", "minimum": 2000, "maximum": 9999}},
       "PlaytimeRange": {"name": "range", "in": "query", "description": "7d and 30d include today and the preceding 6 or 29 Shanghai calendar days. all is all retained recorded time.", "schema": {"type": "string", "enum": ["today", "7d", "30d", "year", "all"], "default": "today"}},
@@ -41932,6 +42023,35 @@
       }
     },
     "responses": {
+      "PrivateFileContent": {
+        "description": "Selected file bytes. Source and derivative use independent SHA-256 validators. If-Range only applies to the selected representation's matching strong ETag. Responses are never shared or stored.",
+        "headers": {
+          "ETag": {"schema": {"type": "string"}},
+          "Content-Disposition": {"schema": {"type": "string"}},
+          "Content-Length": {"schema": {"type": "integer"}},
+          "Accept-Ranges": {"schema": {"type": "string", "const": "bytes"}},
+          "Cache-Control": {"schema": {"type": "string", "const": "no-store"}},
+          "X-Content-Type-Options": {"schema": {"type": "string", "const": "nosniff"}}
+        },
+        "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}
+      },
+      "PrivateFileRange": {
+        "description": "One or more byte ranges of the selected representation. Single-range responses identify the bytes and full length in Content-Range.",
+        "headers": {
+          "ETag": {"schema": {"type": "string"}},
+          "Cache-Control": {"schema": {"type": "string", "const": "no-store"}},
+          "Content-Range": {"schema": {"type": "string"}}
+        },
+        "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}
+      },
+      "PrivateFileInvalidRange": {
+        "description": "No satisfiable range for the selected representation; no body.",
+        "headers": {"Content-Range": {"schema": {"type": "string"}}}
+      },
+      "PrivateFileNotDisplayable": {
+        "$ref": "#/components/responses/UnprocessableEntity",
+        "description": "IMAGE_NOT_DISPLAYABLE: the selected source is not a supported raster image."
+      },
       "BrowserJsonBodyTooLarge": {
         "$ref": "#/components/responses/ProfileBodyTooLarge",
         "description": "FILE_LIMIT_EXCEEDED: command exceeded its bounded request length."

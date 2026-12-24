@@ -61,8 +61,20 @@ public class WorkRuntimeConfiguration {
 
     @Bean(destroyMethod = "close")
     RecoverableContentFileStore workFileStore(
-            WorkProperties properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
-        return new LocalContentFileStore(properties, coordinator, time);
+            WorkProperties properties,
+            ContentStorageCoordinator coordinator,
+            TimeAuthority time,
+            ContentFileMapper catalog) {
+        return new LocalContentFileStore(properties, coordinator, time, catalog::known);
+    }
+
+    @Bean
+    ContentStorageOperations contentStorageOperations(
+            ContentFileStore store,
+            ContentFileMapper catalog,
+            ContentStorageCoordinator coordinator,
+            TimeAuthority time) {
+        return new ContentStorageOperations(store, catalog, coordinator, time);
     }
 
     @Bean
@@ -205,12 +217,19 @@ public class WorkRuntimeConfiguration {
     WorkMaintenanceScheduler workMaintenance(
             WorkAttributionService attributions,
             ContentFileMaintenance files,
+            ContentStorageOperations operations,
             BffProperties bff,
             WorkProperties properties,
             org.las.log.announcement.AnnouncementMaintenance announcements,
             org.las.log.poll.PollMaintenance polls) {
         return new WorkMaintenanceScheduler(
-                attributions, files, bff.workerInterval(), properties, announcements, polls);
+                attributions,
+                files,
+                operations,
+                bff.workerInterval(),
+                properties,
+                announcements,
+                polls);
     }
 
     // REQUEST-only content filters are synchronous, but must not disable async for unrelated

@@ -14,7 +14,7 @@ public final class WorkFileReadScope implements AutoCloseable {
     private final TimeAuthority time;
     private final Set<InputStream> handles = Collections.newSetFromMap(new IdentityHashMap<>());
     private ContentFileStore.FileReadLease lease;
-    private AutoCloseable slot;
+    private ContentStorageCoordinator.DownloadPermit slot;
     private InputStream first;
     private TimeAuthority.Proof proof;
     private Instant deadline;
@@ -28,18 +28,62 @@ public final class WorkFileReadScope implements AutoCloseable {
         this.time = time;
     }
 
-    public synchronized void acquire() {
-        if (slot != null || closed) throw new IllegalStateException("Read scope reused");
-        slot = coordinator.download();
-        started = time.nanoTime();
-    }
-
     public synchronized void adopt(
-            ContentFileStore.FileReadLease lease, TimeAuthority.Proof proof, Instant deadline) {
-        if (this.lease != null || closed) throw new IllegalStateException("Read scope reused");
+            UUID principal,
+            ContentFileStore.FileReadLease lease,
+            TimeAuthority.Proof proof,
+            Instant deadline) {
+        try {
+            if (this.lease != null || closed) throw new IllegalStateException("Read scope reused");
+            slot = coordinator.download(principal, lease);
+        } catch (RuntimeException error) {
+            try {
+                lease.close();
+            } catch (IOException close) {
+                coordinator.unsafeClose();
+                error.addSuppressed(close);
+            }
+            throw error;
+        }
         this.lease = lease;
         this.proof = proof;
         this.deadline = deadline;
+        started = time.nanoTime();
+    }
+
+    public boolean derived() {
+        return lease instanceof ContentFileStore.VariantReadLease;
+    }
+
+    public void requireRaster(String media) {
+        if (!derived()
+                && !WorkImageInspector.inspect(lease, properties.images().headerMaxBytes())
+                        .mediaType()
+                        .equals(media))
+            throw new org.las.log.api.ApiException(
+                    org.las.log.api.ApiErrorCode.IMAGE_NOT_DISPLAYABLE);
+    }
+
+    public WorkFileService.OpenedFile response(
+            String name, String originalMedia, WorkFileService.ReadMode mode) {
+        String media = originalMedia;
+        if (lease instanceof ContentFileStore.VariantReadLease variant) {
+            media = variant.mediaType();
+            int dot = name.lastIndexOf('.');
+            if (dot > 0) name = name.substring(0, dot);
+            name += media.equals("image/png") ? ".png" : ".jpg";
+        }
+        return new WorkFileService.OpenedFile(
+                new PinnedWorkFileResource(this, lease.fileId(), name, lease.length()),
+                name,
+                lease.length(),
+                lease.sha256(),
+                media,
+                mode);
+    }
+
+    public synchronized void failed() {
+        if (slot != null) slot.failed();
     }
 
     public synchronized void narrow(Instant value) {
@@ -71,6 +115,7 @@ public final class WorkFileReadScope implements AutoCloseable {
                         check();
                         int n = in.read();
                         check();
+                        if (n >= 0) slot.read(1);
                         return n;
                     }
 
@@ -79,6 +124,7 @@ public final class WorkFileReadScope implements AutoCloseable {
                         check();
                         int n = in.read(b, o, l);
                         check();
+                        if (n > 0) slot.read(n);
                         return n;
                     }
 
@@ -169,13 +215,9 @@ public final class WorkFileReadScope implements AutoCloseable {
             }
         if (failure != null) {
             coordinator.unsafeClose();
-            throw failure;
+            failed();
         }
-        if (slot != null)
-            try {
-                slot.close();
-            } catch (Exception error) {
-                throw new IOException("Read slot release failed", error);
-            }
+        if (slot != null) slot.close();
+        if (failure != null) throw failure;
     }
 }

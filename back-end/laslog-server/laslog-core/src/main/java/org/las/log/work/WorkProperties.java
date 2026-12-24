@@ -67,9 +67,28 @@ public record WorkProperties(
         }
     }
 
-    public record Download(@DefaultValue("8") int concurrent) {
+    public record Download(
+            @DefaultValue("32") int concurrent,
+            @DefaultValue("24") int nonPreviewConcurrent,
+            @DefaultValue("8") int perActorConcurrent,
+            @DefaultValue("4") int perActorNonPreviewConcurrent) {
         public Download {
             positive(concurrent);
+            positive(nonPreviewConcurrent);
+            positive(perActorConcurrent);
+            positive(perActorNonPreviewConcurrent);
+        }
+
+        int ordinaryLimit() {
+            return Math.min(concurrent, nonPreviewConcurrent);
+        }
+
+        int actorLimit() {
+            return Math.min(concurrent, perActorConcurrent);
+        }
+
+        int actorOrdinaryLimit() {
+            return Math.min(Math.min(actorLimit(), ordinaryLimit()), perActorNonPreviewConcurrent);
         }
     }
 

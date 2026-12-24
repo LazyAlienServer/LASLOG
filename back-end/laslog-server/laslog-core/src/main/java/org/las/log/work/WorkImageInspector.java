@@ -17,6 +17,10 @@ public final class WorkImageInspector {
     }
 
     public ImageInfo inspect(ContentFileStore.FileReadLease lease) {
+        return inspect(lease, maximum);
+    }
+
+    public static ImageInfo inspect(ContentFileStore.FileReadLease lease, int maximum) {
         try (InputStream source = lease.open();
                 var prefix = new Limited(source, maximum);
                 var image = new MemoryCacheImageInputStream(prefix)) {

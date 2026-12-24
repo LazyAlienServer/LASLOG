@@ -65,7 +65,7 @@ version为当前内容/治理；filesVersion为库存/用途，初值0。正文/
 | POST /works/{w}/files | raw application/octet-stream；query必填fileName/size非负decimal long/confirmed=true＋key/CSRF；无client hash/work If-Match，Content-Length可选且须匹配size，合法chunked可用；201 UNUSED receipt |
 | POST /works/{w}/file-uses | `{version,addDownloadFileIds,removeDownloadFileIds,coverFileId,confirmed}`＋work If-Match；数组各≤100无重复/重叠，同work ACTIVE；保INLINE_IMAGE |
 | DELETE /works/{w}/files/{f} | `{filesVersion,confirmed}`＋files If-Match；当前edit且零用途才DELETING/排intent；仍用409；非unlink证明 |
-| GET/HEAD /works/{w}/files/{f}/content | 唯一binary路径；disposition=attachment默认/inline；有用途跟当前read，UNUSED仅manager；跨scope/DELETING/未授权404 |
+| GET/HEAD /works/{w}/files/{f}/content | 唯一 binary 路径；`disposition=attachment` 默认、`inline` 仅图片。仅 GET 接受 `variant=thumbnail\|preview`，隐含 inline，与显式 attachment 冲突。原文件、派生图和回落共用授权：有用途跟当前 read，UNUSED 仅 manager，跨 scope/DELETING/未授权 404。 |
 | GET /works/{w}/files/summary | manager-only `{filesVersion,fileBytes,usedBytes,unusedBytes,maxTotalBytes}`全decimal字符串；used/unused互斥非用途相加；no-store无ETag |
 | GET /works/{w}/attributions | 当前关系/profile或最小deleted-user，动态无ETag |
 | GET /works/{w}/attributions/{a} | 当前reader/精确本人/manager；`{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag，不嵌profile |
@@ -90,7 +90,9 @@ receipt=`{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVer
 
 单应用/单writer/独占私有卷。LASLOG_WORK_STORAGE_ROOT必须已存在绝对私有目录，不在源码/build/static/易失层；LASLOG_WORK_STORAGE_ID显式UUID与PG及.laslog-store-id一致。已有数据缺/错marker/卷拒绝，不造空卷。.writer.lock持至关闭，第二writer拒绝；UUID路径staging/{fileId}.part、objects/{末两hex}/{fileId}.bin，NOFOLLOW/root/普通文件检查；operator ACL，POSIX0700/0600或Windows受管继承ACL。
 
-上传非阻塞抢global4/per-actor2槽，下载8；满503 FILE_TRANSFER_BUSY不无限排队。内存预留声明磁盘bytes，安全水位1GiB。65536固定buffer流式长度/SHA，最多读声明剩余+1；超声明/容量413，EOF短422，零字节可用。force并同卷ATOMIC_MOVE不覆盖，不支持503不copy降级。最终短事务fresh identity/精确edit/父barrier/真实容量再ACTIVE/receipt/audit/必需intent；长I/O无DB锁/连接。提交未知保私有blob待reconcile，不误删可能已提交库存。丢成功回复查原key/明确原样重试，禁止自动POST/新key重放；进度100%仅已传输/提交中，201或原成功receipt才完成。
+上传非阻塞抢全站 4/每人 2 槽；下载全站 32/普通 24、每人总计 8/普通 4，满时返回 503 `FILE_TRANSFER_BUSY`。仅服务器命中的就绪派生图可用预留槽；原图回落、原图、附件和调查均走普通预算。内存预留声明磁盘 bytes，安全水位 1 GiB。65536 固定 buffer 流式长度/SHA，最多读声明剩余+1；超声明/容量 413，EOF 短 422，零字节可用。force 并同卷 ATOMIC_MOVE 不覆盖，不支持时 503，不 copy 降级。最终短事务 fresh identity/精确 edit/父 barrier/真实容量再 ACTIVE/receipt/audit/必需 intent；长 I/O 无 DB 锁/连接。提交未知保私有 blob 待核对，不误删可能已提交库存。丢成功回复查原 key/明确原样重试，禁止自动 POST/新 key 重放；进度 100% 仅已传输/提交中，201 或原成功 receipt 才完成。
+
+`thumbnail` 最大长边 480 px、`preview` 最大长边 1600 px，不放大。仅 PNG/JPEG/WebP/GIF 光栅可作 inline 原图回落，非可显示文件返回 422 `IMAGE_NOT_DISPLAYABLE`。原图不变；过小、未就绪、生成不划算或不可生成时回落并使用普通预算。原图及每个派生表示使用其实际媒体类型、长度、强 ETag 和 Range；始终 `no-store`、`nosniff`。派生图不计入作品限额并随原图删除。
 
 同步请求scope持不可变blob pin及所有子流直到Spring转换真正结束，含multipart尾/HEAD/304/416/异常/断连。所有unlink共用coordinator；子流close不还pin，filter finally先关全部handle再pin再槽；不安全close保删除阻挡/health DOWN。逻辑删除拒新pin，既有pin可读完。复制无事务；PT30M软预算/原proof检查只在I/O返回后协作，不硬取消阻塞socket/disk，不即时回收已发/代理缓冲字节。
 
@@ -124,7 +126,9 @@ purge先为全部UNUSED/DELETING等库存持久化无FK的storeId/fileId/期望s
 | files.max-total-bytes | 50000000，正long小于2000000000，全部ACTIVE含UNUSED |
 | text.title-max-codepoints / summary-max-codepoints / body-max-codepoints | 128 / 2000 / 100000 |
 | transfer.soft-timeout / buffer-bytes | PT30M / 65536上传buffer，不自写下载转换器 |
-| upload.concurrent / per-actor-concurrent / download.concurrent | 4 / 2 / 8，非阻塞取槽 |
+| upload.concurrent / upload.per-actor-concurrent | 4 / 2，非阻塞取槽 |
+| download.concurrent / download.non-preview-concurrent | 32 / 24，非阻塞取槽 |
+| download.per-actor-concurrent / download.per-actor-non-preview-concurrent | 8 / 4，由全局上限截断 |
 | storage.min-free-bytes | 1073741824，保守扣全部活跃声明bytes整笔预留 |
 | cleanup.interval / batch / orphan-grace | PT15M / 100 / PT24H，无UNUSED TTL |
 | http.json-max-bytes / uses.batch-max | 1572864 / 100，不是永久文件数限制 |

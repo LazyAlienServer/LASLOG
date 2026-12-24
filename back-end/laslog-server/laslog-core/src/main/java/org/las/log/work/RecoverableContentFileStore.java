@@ -8,5 +8,7 @@ interface RecoverableContentFileStore extends ContentFileStore {
 
     FileReadLease pinForVerification(UUID file, long length, String sha256);
 
+    void verifySize(UUID file, long length) throws java.io.IOException;
+
     void markReady();
 }

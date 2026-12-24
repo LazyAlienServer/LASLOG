@@ -214,6 +214,10 @@ manager-read仅edit/publish/archive/attribution.manage/draft.delete五键当前�
 
 READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻结摘要，不代表每项可写；MINE为当前可读且personal owner=caller或project immutable creator=caller，加入/拥有/管理项目或署名不纳入他人作品。退出后本人创建的published仅在仍有正常受众read时留MINE；筛选只收窄，cursor绑定relationship。有用途文件随当前work read，UNUSED/summary需manager-read。读取不授权写。
 
+### 私有文件的图片预览
+
+`variant=thumbnail` 或 `variant=preview` 仅改变作品、公告和投票各自的文件 GET 表示，不授予新能力或扩大受众。作品未用文件仍要求管理读取；公告历史附件仍只通过原调查权限、近期密码及证据流程读取；投票附件不扩大选票披露。HEAD 和历史调查传输仅原件。没有按文件 ID 绕过所属域、公开 URL 或平台管理员专用底层下载接口。
+
 ## 公告能力
 
 - `platform.announcement.manage`：平台管理员管理平台公告。

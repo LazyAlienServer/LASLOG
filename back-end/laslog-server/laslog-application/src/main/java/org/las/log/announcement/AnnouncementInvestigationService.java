@@ -142,8 +142,8 @@ public final class AnnouncementInvestigationService {
                                                                                     new ApiException(
                                                                                             ApiErrorCode
                                                                                                     .RESOURCE_NOT_FOUND));
-                                                    scope.acquire();
                                                     scope.adopt(
+                                                            c.caller().id(),
                                                             store.pinRead(
                                                                     file,
                                                                     descriptor.size(),

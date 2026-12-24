@@ -64,9 +64,12 @@ public final class WorkStorageRecovery {
 
     private void verifyObject(ContentFileMapper.Blob file, byte[] buffer) throws IOException {
         if (!store.storeId().equals(file.storeId())) invalid();
+        if (buffer == null) {
+            store.verifySize(file.fileId(), file.size());
+            return;
+        }
         try (var lease = store.pinForVerification(file.fileId(), file.size(), file.sha256());
                 var input = lease.open()) {
-            if (buffer == null) return;
             var digest = ContentFileStore.sha();
             long size = 0;
             for (int n; (n = input.read(buffer)) >= 0; ) {

@@ -8,6 +8,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 public final class WorkMaintenanceScheduler implements SmartLifecycle, DisposableBean {
     private final WorkAttributionService attributions;
     private final ContentFileMaintenance files;
+    private final ContentStorageOperations operations;
     private final Duration worker;
     private final WorkProperties properties;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
@@ -18,12 +19,14 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
     public WorkMaintenanceScheduler(
             WorkAttributionService attributions,
             ContentFileMaintenance files,
+            ContentStorageOperations operations,
             Duration worker,
             WorkProperties properties,
             org.las.log.announcement.AnnouncementMaintenance announcements,
             org.las.log.poll.PollMaintenance polls) {
         this.attributions = attributions;
         this.files = files;
+        this.operations = operations;
         this.worker = worker;
         this.properties = properties;
         this.announcements = announcements;
@@ -53,6 +56,10 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
         scheduler.scheduleWithFixedDelay(
                 () -> run(files::cleanup),
                 Instant.now().plus(properties.cleanup().interval()),
+                properties.cleanup().interval());
+        scheduler.scheduleWithFixedDelay(
+                () -> run(operations::sample),
+                Instant.now().plus(worker),
                 properties.cleanup().interval());
     }
 

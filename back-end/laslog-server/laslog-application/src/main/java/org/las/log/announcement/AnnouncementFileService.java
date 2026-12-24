@@ -114,38 +114,48 @@ public final class AnnouncementFileService {
             try (var lease = store.pinRead(file, size, received.sha256())) {
                 actual = types.validate(filename, media, lease);
             }
-            return caller(
-                    actor,
-                    intervention,
-                    c -> {
-                        var owner = mutable(c, id, intervention);
-                        var replay = commands.replay(c, key, fingerprint);
-                        if (replay != null) return replay;
-                        capacity(id, size);
-                        var descriptor =
-                                new AnnouncementFileMapper.File(
+            var receipt =
+                    caller(
+                            actor,
+                            intervention,
+                            c -> {
+                                var owner = mutable(c, id, intervention);
+                                var replay = commands.replay(c, key, fingerprint);
+                                if (replay != null) return replay;
+                                capacity(id, size);
+                                var descriptor =
+                                        new AnnouncementFileMapper.File(
+                                                file,
+                                                id,
+                                                filename,
+                                                actual,
+                                                size,
+                                                received.sha256(),
+                                                store.storeId());
+                                required(files.blob(descriptor, time.instant()));
+                                required(files.insert(descriptor, c.caller().id()));
+                                required(files.attach(id, file));
+                                mutable(c, id, intervention);
+                                commands.record(
+                                        c,
+                                        owner,
+                                        "ANNOUNCEMENT_FILE_UPLOADED",
                                         file,
-                                        id,
-                                        filename,
-                                        actual,
-                                        size,
-                                        received.sha256(),
-                                        store.storeId());
-                        required(files.blob(descriptor, time.instant()));
-                        required(files.insert(descriptor, c.caller().id()));
-                        required(files.attach(id, file));
-                        mutable(c, id, intervention);
-                        commands.record(
-                                c,
-                                owner,
-                                "ANNOUNCEMENT_FILE_UPLOADED",
-                                file,
-                                intervention,
-                                request,
-                                false);
-                        return commands.store(
-                                c, owner, "ANNOUNCEMENT_FILE_UPLOADED", file, key, fingerprint);
-                    });
+                                        intervention,
+                                        request,
+                                        false);
+                                return commands.store(
+                                        c,
+                                        owner,
+                                        "ANNOUNCEMENT_FILE_UPLOADED",
+                                        file,
+                                        key,
+                                        fingerprint);
+                            });
+            permit.completed();
+            if (file.equals(receipt.targetId()))
+                store.queueVariants(file, size, received.sha256(), actual);
+            return receipt;
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_TRANSFER_FAILED);
         }
@@ -195,7 +205,11 @@ public final class AnnouncementFileService {
     }
 
     public WorkFileService.OpenedFile open(
-            EntryActor actor, UUID id, UUID file, WorkFileReadScope scope) {
+            EntryActor actor,
+            UUID id,
+            UUID file,
+            ContentFileStore.Variant variant,
+            WorkFileReadScope scope) {
         var selected =
                 access.withCaller(
                         actor,
@@ -217,23 +231,31 @@ public final class AnnouncementFileService {
                                                             new ApiException(
                                                                     ApiErrorCode
                                                                             .RESOURCE_NOT_FOUND));
-                            scope.acquire();
-                            var lease =
-                                    store.pinRead(file, selectedFile.size(), selectedFile.sha256());
-                            scope.adopt(lease, c.proof(), c.deadline());
+                            scope.adopt(
+                                    c.caller().id(),
+                                    store.selectRead(
+                                            file,
+                                            selectedFile.size(),
+                                            selectedFile.sha256(),
+                                            selectedFile.mediaType(),
+                                            variant),
+                                    c.proof(),
+                                    c.deadline());
                             authority.read(c.caller(), id);
                             return selectedFile;
                         });
         try {
             scope.preflight();
-            return new WorkFileService.OpenedFile(
-                    new PinnedWorkFileResource(
-                            scope, file, selected.displayName(), selected.size()),
+            if (variant != null && !scope.derived()) {
+                scope.requireRaster(selected.mediaType());
+                store.queueVariants(file, selected.size(), selected.sha256(), selected.mediaType());
+            }
+            return scope.response(
                     selected.displayName(),
-                    selected.size(),
-                    selected.sha256(),
                     selected.mediaType(),
-                    WorkFileService.ReadMode.ATTACHMENT);
+                    variant == null
+                            ? WorkFileService.ReadMode.ATTACHMENT
+                            : WorkFileService.ReadMode.INLINE);
         } catch (IOException unavailable) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }

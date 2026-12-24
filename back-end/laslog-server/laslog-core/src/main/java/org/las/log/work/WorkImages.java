@@ -64,13 +64,19 @@ public final class WorkImages {
                 result.put(entry.getKey(), inspector.inspect(entry.getValue()));
             return Map.copyOf(result);
         } finally {
-            for (var lease : leases.values())
-                try {
-                    lease.close();
-                } catch (IOException failure) {
-                    throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
-                }
+            closeLeases(leases.values());
         }
+    }
+
+    static void closeLeases(Collection<ContentFileStore.FileReadLease> leases) {
+        boolean unsafe = false;
+        for (var lease : leases)
+            try {
+                lease.close();
+            } catch (IOException failure) {
+                unsafe = true;
+            }
+        if (unsafe) throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
     }
 
     public void lockAndCache(

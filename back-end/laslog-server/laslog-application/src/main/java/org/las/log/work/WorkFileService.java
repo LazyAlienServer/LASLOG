@@ -331,6 +331,8 @@ public final class WorkFileService {
                                         fingerprint);
                             });
             committed = true;
+            permit.completed();
+            store.queueVariants(file, stored.size(), stored.sha256(), null);
             return receipt;
         } catch (IOException error) {
             throw new ApiException(ApiErrorCode.FILE_TRANSFER_FAILED);
@@ -511,7 +513,12 @@ public final class WorkFileService {
     }
 
     public OpenedFile open(
-            EntryActor actor, UUID work, UUID file, ReadMode mode, WorkFileReadScope scope) {
+            EntryActor actor,
+            UUID work,
+            UUID file,
+            ReadMode mode,
+            ContentFileStore.Variant variant,
+            WorkFileReadScope scope) {
         if (mode == null || scope == null) invalid();
         var row =
                 access.withContentReader(
@@ -524,27 +531,24 @@ public final class WorkFileService {
                             if (locked.size() != 1) missing();
                             current = locked.getFirst();
                             WorkImages.active(current);
-                            scope.acquire();
-                            ContentFileStore.FileReadLease lease =
-                                    store.pinRead(file, current.size(), current.sha256());
-                            try {
-                                scope.adopt(lease, c.proof(), c.deadline());
-                                scope.narrow(permission.supportUntil());
-                                return current;
-                            } catch (RuntimeException failure) {
-                                try {
-                                    lease.close();
-                                } catch (IOException close) {
-                                    failure.addSuppressed(close);
-                                }
-                                throw failure;
-                            }
+                            scope.adopt(
+                                    c.caller().id(),
+                                    store.selectRead(
+                                            file,
+                                            current.size(),
+                                            current.sha256(),
+                                            current.imageMediaType(),
+                                            variant),
+                                    c.proof(),
+                                    c.deadline());
+                            scope.narrow(permission.supportUntil());
+                            return current;
                         });
         try {
             scope.preflight();
             String media = "application/octet-stream";
             WorkImageInspector.ImageInfo info = null;
-            if (mode == ReadMode.INLINE) {
+            if (mode == ReadMode.INLINE && !scope.derived()) {
                 if (row.imageMediaType() != null) media = row.imageMediaType();
                 else {
                     try (var lease = store.pinRead(file, row.size(), row.sha256())) {
@@ -573,13 +577,9 @@ public final class WorkFileService {
                                             inspected.height()));
                         return null;
                     });
-            return new OpenedFile(
-                    new PinnedWorkFileResource(scope, file, row.displayName(), row.size()),
-                    row.displayName(),
-                    row.size(),
-                    row.sha256(),
-                    media,
-                    mode);
+            if (variant != null && !scope.derived())
+                store.queueVariants(file, row.size(), row.sha256(), media);
+            return scope.response(row.displayName(), media, mode);
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }

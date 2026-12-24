@@ -8,6 +8,10 @@ import org.apache.ibatis.annotations.*;
 public interface ContentFileMapper {
     record Blob(UUID fileId, UUID storeId, long size, String sha256) {}
 
+    record Usage(String ownerKind, String contentKind, long files, long bytes) {}
+
+    record Pending(long files, long bytes) {}
+
     @Select("SELECT store_id FROM laslog.content_file_store WHERE singleton")
     UUID storeId();
 
@@ -35,4 +39,33 @@ public interface ContentFileMapper {
     @Select(
             "<script>SELECT file_id FROM laslog.content_files WHERE state='ACTIVE' AND file_id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
     Set<UUID> activeIds(@Param("ids") List<UUID> ids);
+
+    @Select(
+            """
+            SELECT c.owner_kind, CASE WHEN COALESCE(w.image_media_type, a.media_type, p.media_type)
+                IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif') THEN 'IMAGE'
+                ELSE 'OTHER_OR_UNCLASSIFIED' END AS content_kind,
+                count(*) AS files, sum(c.size)::bigint AS bytes
+            FROM laslog.content_files c
+            LEFT JOIN laslog.work_files w ON c.owner_kind='WORK' AND w.file_id=c.file_id
+            LEFT JOIN laslog.announcement_files a ON c.owner_kind='ANNOUNCEMENT' AND a.file_id=c.file_id
+            LEFT JOIN laslog.poll_files p ON c.owner_kind='POLL' AND p.file_id=c.file_id
+            WHERE c.state='ACTIVE'
+            GROUP BY 1, 2 ORDER BY 1, 2
+            """)
+    @ConstructorArgs({
+        @Arg(column = "owner_kind", javaType = String.class),
+        @Arg(column = "content_kind", javaType = String.class),
+        @Arg(column = "files", javaType = long.class),
+        @Arg(column = "bytes", javaType = long.class)
+    })
+    List<Usage> usage();
+
+    @Select(
+            "SELECT count(*) AS files, COALESCE(sum(expected_size),0)::bigint AS bytes FROM laslog.content_file_deletions")
+    @ConstructorArgs({
+        @Arg(column = "files", javaType = long.class),
+        @Arg(column = "bytes", javaType = long.class)
+    })
+    Pending pending();
 }

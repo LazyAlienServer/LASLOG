@@ -62,9 +62,15 @@ public final class PollFileController extends WorkHttp {
             @PathVariable String file,
             HttpServletRequest r,
             Authentication a) {
-        queries(r);
-        var opened = files.open(actor(r, a), uuid(id), uuid(file), WorkFileReadScope.current(r));
+        queries(r, "variant");
         var scope = WorkFileReadScope.current(r);
+        var opened =
+                files.open(
+                        actor(r, a),
+                        uuid(id),
+                        uuid(file),
+                        ContentFileStore.Variant.parse(query(r, "variant")),
+                        scope);
         String tag = "\"" + opened.sha256() + "\"";
         String range = header(r, "If-Range", false);
         if (range != null && !range.equals(tag)) scope.suppressRange(true);
@@ -79,7 +85,8 @@ public final class PollFileController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r);
-        var opened = files.open(actor(r, a), uuid(id), uuid(file), WorkFileReadScope.current(r));
+        var opened =
+                files.open(actor(r, a), uuid(id), uuid(file), null, WorkFileReadScope.current(r));
         var headers = headers(opened);
         headers.setContentLength(opened.size());
         WorkFileReadScope.current(r).binaryHandoff();
@@ -122,7 +129,10 @@ public final class PollFileController extends WorkHttp {
         h.set(HttpHeaders.ACCEPT_RANGES, "bytes");
         h.setContentType(MediaType.parseMediaType(file.mediaType()));
         h.setContentDisposition(
-                ContentDisposition.attachment()
+                ContentDisposition.builder(
+                                file.mode() == WorkFileService.ReadMode.INLINE
+                                        ? "inline"
+                                        : "attachment")
                         .filename(file.name(), java.nio.charset.StandardCharsets.UTF_8)
                         .build());
         return h;
