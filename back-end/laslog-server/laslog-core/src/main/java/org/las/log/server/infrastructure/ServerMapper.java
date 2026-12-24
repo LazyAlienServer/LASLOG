@@ -80,6 +80,8 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
 
     List<Row> shareActiveRows(@Param("ids") List<UUID> ids);
 
+    List<Row> shareOrderedRows(@Param("ids") List<UUID> ids);
+
     List<ManagedServer> managed(
             @Param("principal") UUID principal,
             @Param("platform") boolean platform,

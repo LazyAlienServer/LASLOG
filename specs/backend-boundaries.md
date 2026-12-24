@@ -123,6 +123,18 @@ Against 83ea5fa, isolated PostgreSQL 18.4, one recipient, fresh pending intents,
 | 20 | 61 → 3 | 31.592 → 6.746 | 37.368 → 8.047 |
 | 100 | 301 → 3 | 134.748 → 54.198 | 157.124 → 58.480 |
 
+## Live activity reads (development V90)
+
+V90 appends character columns to the live-presence view without changing cleanup, heartbeat evidence, or the people-only sampler interface. Roster pages and population share fresh, credential-matched observations. Profile disclosure stays with the profile owner; it batches current labels and does not return hidden profiles. Server participation locks and rechecks member directory candidates in the original name/ID order before falling back to archived-server authority. Visitor proofs remain individual.
+
+Against 9a205a72, isolated PostgreSQL 18.4, active servers, one initialized member, no live players, 4 warm-ups and 21 timed MockMvc calls per size, always 1 → 20 → 100 servers. Counts are MyBatis prepares, not total round trips. One-server median and p95 regressed. The sample was small and one server always ran first; this does not isolate causes or predict production throughput.
+
+| Servers | Statements (server locks) | P50 ms | P95 ms |
+|---:|---:|---:|---:|
+| 1 | 16 (2) → 16 (2) | 15.138 → 15.543 | 88.817 → 180.844 |
+| 20 | 54 (40) → 16 (2) | 32.374 → 15.484 | 35.337 → 23.257 |
+| 100 | 214 (200) → 16 (2) | 101.167 → 17.504 | 110.364 → 22.159 |
+
 ## Publishing a business notice
 
 A domain decides whether an event requires a notice, determines its recipients under the existing authorization and locks, and selects a fixed kind. Use NotificationPublisher to write an intent, or PlatformJournal if the same use case also appends audit evidence. The current MyBatis adapter uses the original EntryMapper XML and table; neither public contract exposes MyBatis, starts a transaction, or makes an HTTP call. Append audit evidence before the dependent intents. If a required insert does not produce one row, abort the business transaction. A zero count is a conflict, not a delivery receipt. The project and work deletion replay paths additionally verify the exact existing intent before accepting that case.

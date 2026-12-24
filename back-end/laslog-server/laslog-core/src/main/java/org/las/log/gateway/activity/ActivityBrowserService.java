@@ -25,7 +25,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class ActivityBrowserService {
     static final ZoneId DAY_ZONE = ZoneId.of("Asia/Shanghai");
     private static final int PAGE_SIZE = 20;
-    private static final Population NOT_CONFIGURED = new Population("NOT_CONFIGURED", null, null);
+    private static final Population NOT_CONFIGURED =
+            new Population("NOT_CONFIGURED", null, null, null);
+    private static final OnlineItem ANONYMOUS = new OnlineItem(null, null, null, null, false);
     private static final int MICROS_PER_SECOND = 1_000_000;
     private final ActivitySettings settings;
     private final ActivityBrowserMapper mapper;
@@ -40,11 +42,22 @@ final class ActivityBrowserService {
     private final ProtectedCursor cursor;
     private final String issuer;
 
-    record Population(String status, Long count, Instant observedAt) {}
+    record Population(String status, Long count, Instant observedAt, Long roleCount) {}
 
     record ServerPopulation(UUID serverId, String name, Population population) {}
 
     record Overview(Population overall, List<ServerPopulation> servers) {}
+
+    record OnlineItem(
+            String gameName,
+            String displayName,
+            UUID profileId,
+            String relationship,
+            boolean hasAvatar) {}
+
+    record Online(String status, Instant observedAt, List<OnlineItem> items, String nextCursor) {}
+
+    record Participation(long today, long week, long month, long participants, long seconds) {}
 
     record HistoryPoint(
             Instant at,
@@ -103,43 +116,144 @@ final class ActivityBrowserService {
         this.issuer = issuer;
     }
 
-    Overview overview(EntryActor actor) {
+    Overview overview(EntryActor actor, Integer limit) {
         return guarded(
                 actor,
                 viewer -> {
-                    var now = time.instant();
+                    boolean member = viewer.actor().member();
                     var rows = new HashMap<UUID, Population>();
                     for (var row :
                             mapper.populations(
-                                    settings.processGeneration(), now, settings.staleSeconds())) {
-                        Population population =
-                                row.expected() == 0
-                                        ? NOT_CONFIGURED
-                                        : row.fresh() == 0
-                                                ? new Population("UNAVAILABLE", null, null)
-                                                : new Population(
-                                                        row.fresh() < row.expected()
-                                                                ? "PARTIAL"
-                                                                : "COMPLETE",
-                                                        row.count(),
-                                                        row.observedAt());
-                        rows.put(row.server(), population);
+                                    settings.processGeneration(),
+                                    time.instant(),
+                                    settings.staleSeconds(),
+                                    member)) {
+                        rows.put(
+                                row.server(),
+                                new Population(
+                                        status(row.expected(), row.fresh()),
+                                        row.fresh() == 0 ? null : row.count(),
+                                        row.observedAt(),
+                                        member && row.fresh() > 0 ? row.roles() : null));
                     }
+                    var candidates = mapper.servers();
+                    Set<UUID> active =
+                            member
+                                    ? participation.memberActivityScopes(
+                                            viewer.actor(),
+                                            candidates.stream()
+                                                    .map(ActivityBrowserMapper.Server::id)
+                                                    .toList())
+                                    : Set.of();
                     var servers = new ArrayList<ServerPopulation>();
-                    for (var server : mapper.servers())
-                        if (eligible(viewer, server.id())) {
+                    for (var server : candidates) {
+                        if (active.contains(server.id()) || eligible(viewer, server.id())) {
                             servers.add(
                                     new ServerPopulation(
                                             server.id(),
                                             server.name(),
                                             rows.getOrDefault(server.id(), NOT_CONFIGURED)));
+                            if (limit != null && servers.size() == limit) break;
                         }
+                    }
                     return new Overview(
-                            viewer.actor().member()
-                                    ? rows.getOrDefault(null, NOT_CONFIGURED)
-                                    : null,
+                            member ? rows.getOrDefault(null, NOT_CONFIGURED) : null,
                             List.copyOf(servers));
                 });
+    }
+
+    Online online(EntryActor actor, UUID server, String token) {
+        return guarded(
+                actor,
+                viewer -> {
+                    requireMemberScope(viewer, server);
+                    var binding =
+                            new ProtectedCursor.Context(
+                                    "ACTIVITY_ONLINE",
+                                    viewer.actor().id(),
+                                    viewer.loginId(),
+                                    viewer.loginGeneration(),
+                                    scopeKey(server),
+                                    "",
+                                    "IDENTITY",
+                                    PAGE_SIZE);
+                    var cursorPage =
+                            token == null ? cursor.first(binding) : cursor.read(binding, token);
+                    var rows =
+                            mapper.online(
+                                    settings.processGeneration(),
+                                    time.instant(),
+                                    settings.staleSeconds(),
+                                    server,
+                                    cursorPage.lastTime(),
+                                    cursorPage.lastId(),
+                                    PAGE_SIZE + 1);
+                    var coverage = rows.getFirst();
+                    String next = null;
+                    List<OnlineItem> items = List.of();
+                    if (coverage.principal() != null) {
+                        if (rows.size() > PAGE_SIZE) {
+                            var last = rows.get(PAGE_SIZE - 1);
+                            next =
+                                    cursor.next(
+                                            binding, cursorPage, last.mode(), last.minecraftId());
+                            rows = rows.subList(0, PAGE_SIZE);
+                        }
+                        var labels =
+                                displayNames.labels(
+                                        rows.stream()
+                                                .map(ActivityBrowserMapper.OnlineRow::principal)
+                                                .distinct()
+                                                .toList());
+                        items =
+                                rows.stream()
+                                        .map(
+                                                row -> {
+                                                    var label = labels.get(row.principal());
+                                                    return label == null
+                                                            ? ANONYMOUS
+                                                            : new OnlineItem(
+                                                                    row.gameName(),
+                                                                    label.name(),
+                                                                    row.principal(),
+                                                                    label.member()
+                                                                            ? "MEMBER"
+                                                                            : "VISITOR",
+                                                                    label.hasAvatar());
+                                                })
+                                        .toList();
+                    }
+                    requireMemberScope(viewer, server);
+                    return new Online(
+                            status(coverage.expected(), coverage.fresh()),
+                            coverage.observedAt(),
+                            items,
+                            next);
+                });
+    }
+
+    Participation participation(EntryActor actor, UUID server) {
+        return guarded(
+                actor,
+                viewer -> {
+                    requireMemberScope(viewer, server);
+                    var result =
+                            mapper.participation(
+                                    server, time.instant().atZone(DAY_ZONE).toLocalDate());
+                    requireMemberScope(viewer, server);
+                    return new Participation(
+                            result.today(),
+                            result.week(),
+                            result.month(),
+                            result.participants(),
+                            result.seconds());
+                });
+    }
+
+    private static String status(long expected, long fresh) {
+        if (expected == 0) return "NOT_CONFIGURED";
+        if (fresh == 0) return "UNAVAILABLE";
+        return fresh < expected ? "PARTIAL" : "COMPLETE";
     }
 
     History history(EntryActor actor, UUID server, String range, Integer year) {
@@ -262,7 +376,7 @@ final class ActivityBrowserService {
         return guarded(
                 actor,
                 viewer -> {
-                    requireRanking(viewer, server);
+                    requireMemberScope(viewer, server);
                     var binding = rankBinding(viewer, server, range, year);
                     var page = token == null ? cursor.first(binding) : cursor.read(binding, token);
                     var dates = dates(page.issuedAt(), range, year);
@@ -298,7 +412,7 @@ final class ActivityBrowserService {
                                     rows.stream()
                                             .map(ActivityBrowserMapper.Ranked::principal)
                                             .toList());
-                    requireRanking(viewer, server);
+                    requireMemberScope(viewer, server);
                     requireUnexpiredAtCommit(expires);
                     return new Leaderboard(
                             rows.stream()
@@ -341,13 +455,17 @@ final class ActivityBrowserService {
                 viewer.actor().id(),
                 viewer.loginId(),
                 viewer.loginGeneration(),
-                server == null ? "COMMUNITY" : "SERVER:" + server,
+                scopeKey(server),
                 range + ":" + year,
                 "DURATION_DESC",
                 PAGE_SIZE);
     }
 
-    private void requireRanking(Viewer viewer, UUID server) {
+    private static String scopeKey(UUID server) {
+        return server == null ? "COMMUNITY" : "SERVER:" + server;
+    }
+
+    private void requireMemberScope(Viewer viewer, UUID server) {
         if (!viewer.actor().member()) throw failure(ApiErrorCode.ACCESS_DENIED);
         requireScope(viewer, server);
     }

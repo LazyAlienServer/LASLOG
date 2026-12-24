@@ -64,6 +64,28 @@ public final class ServerParticipationPolicy {
         return current;
     }
 
+    /**
+     * Batch member locks in directory order, including archived candidates for manager fallback.
+     */
+    public Set<UUID> memberActivityScopes(Facts subject, List<UUID> candidates) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive()
+                || !subject.entered()
+                || subject.terminal()
+                || subject.suspended()
+                || !subject.member())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if (candidates.isEmpty()) return Set.of();
+        var current = servers.shareOrderedRows(candidates);
+        if (current.isEmpty()) return Set.of();
+        if (!current.equals(
+                servers.shareOrderedRows(current.stream().map(ServerMapper.Row::id).toList())))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        var active = new HashSet<UUID>();
+        for (var row : current) if ("ACTIVE".equals(row.state())) active.add(row.id());
+        return active;
+    }
+
     public Proof resolve(Facts subject, UUID serverId) {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager
                 .isActualTransactionActive())

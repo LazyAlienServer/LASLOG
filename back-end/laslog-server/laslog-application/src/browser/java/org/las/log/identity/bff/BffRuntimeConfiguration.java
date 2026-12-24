@@ -395,6 +395,8 @@ public class BffRuntimeConfiguration {
                                             HttpMethod.GET,
                                             "/api/v1/minecraft/activity/overview",
                                             "/api/v1/minecraft/activity/history",
+                                            "/api/v1/minecraft/activity/online",
+                                            "/api/v1/minecraft/activity/participation",
                                             "/api/v1/me/playtime",
                                             "/api/v1/minecraft/playtime/leaderboard")
                                     .authenticated();

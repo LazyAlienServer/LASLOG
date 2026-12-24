@@ -10332,11 +10332,43 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java"
       }
     },
+    "/api/v1/minecraft/activity/online": {
+      "get": {
+        "operationId": "readMinecraftActivityOnline",
+        "tags": ["Minecraft"],
+        "description": "For current initialized members only. Scope is checked on every page, including archived-server authority. Returns at most 20 characters, deduplicated by verified Minecraft identity mode and UUID. Coverage refers to the latest observation; a cursor does not freeze the roster. Unavailable or unconfigured coverage is not measured zero. Only currently disclosable profiles receive a game name, display name, local profile reference, relationship or avatar availability. No raw game identity or network identifiers are returned.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ActivityServer"},
+          {"name": "cursor", "in": "query", "description": "Use unchanged with the same login and scope within five minutes.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,2048}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Current online roster page, including coverage for an empty page.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/ActivityNoStore"}},
+            "content": {"application/json": {"schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/ActivityOnline"}}
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java"
+      }
+    },
     "/api/v1/minecraft/activity/overview": {
       "get": {
         "operationId": "readMinecraftActivityOverview",
         "tags": ["Minecraft"],
-        "description": "Latest observed population for authorized server scopes, requiring platform entry and completed profile setup. Visitors receive no community aggregate. Measured zero is distinct from partial, unavailable and unconfigured data. Ordinary reads with a valid local session do not require SSO connectivity; inherited platform review of archived servers still requires current SSO authority.",
+        "description": "Latest observed population for authorized server scopes, requiring platform entry and completed profile setup. Visitors receive no community aggregate or role counts. Measured zero is distinct from partial, unavailable and unconfigured data. Ordinary reads with a valid local session do not require SSO connectivity; inherited platform review of archived servers still requires current SSO authority.",
+        "parameters": [
+          {"name": "limit", "in": "query", "description": "Optional maximum number of authorized server rows, ordered by name and server ID. The member aggregate is separate and unaffected.", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}
+        ],
         "responses": {
           "200": {
             "description": "Observed population.",
@@ -10349,6 +10381,32 @@
           "400": {"$ref": "#/components/responses/BadRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
           "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/activity/ActivityBrowserController.java"
+      }
+    },
+    "/api/v1/minecraft/activity/participation": {
+      "get": {
+        "operationId": "readMinecraftActivityParticipation",
+        "tags": ["Minecraft"],
+        "description": "For current initialized members only. Single-server reads require current participant or scoped manager history access, including the archived-server authority check. Participation counts distinct people with positive recorded duration for today, the rolling 7 and 30 Shanghai calendar days including today, and all retained records. Whole seconds are calculated after summing recorded duration.",
+        "parameters": [{"$ref": "#/components/parameters/ActivityServer"}],
+        "responses": {
+          "200": {
+            "description": "Participation counts and recorded duration.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/ActivityNoStore"}},
+            "content": {"application/json": {"schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/ActivityParticipation"}}
+            }}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
           "503": {"$ref": "#/components/responses/Unavailable"}
         },
         "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled", "laslog.activity.enabled", "laslog.gateway.enabled", "laslog.gateway.login.enabled", "laslog.gateway.admission.enabled", "laslog.gateway.binding.enabled"],
@@ -43018,11 +43076,12 @@
         "description": "A complete observation may be zero. Partial is incomplete coverage; unavailable is missing; not configured means no collection was configured. Do not treat those states as zero."
       },
       "ActivityPopulation": {
-        "type": "object", "additionalProperties": false, "required": ["status", "count", "observedAt"],
+        "type": "object", "additionalProperties": false, "required": ["status", "count", "observedAt", "roleCount"],
         "properties": {
           "status": {"$ref": "#/components/schemas/ActivityObservationStatus"},
-          "count": {"type": ["integer", "null"], "minimum": 0},
-          "observedAt": {"type": ["string", "null"], "format": "date-time"}
+          "count": {"description": "Distinct LASLOG people, including online visitors.", "type": ["integer", "null"], "minimum": 0},
+          "observedAt": {"type": ["string", "null"], "format": "date-time"},
+          "roleCount": {"description": "Distinct verified Minecraft characters, based on identity mode and UUID. Null for visitors and missing or unconfigured coverage.", "type": ["integer", "null"], "minimum": 0}
         }
       },
       "ActivityOverview": {
@@ -43033,6 +43092,34 @@
             "type": "object", "additionalProperties": false, "required": ["serverId", "name", "population"],
             "properties": {"serverId": {"type": "string", "format": "uuid"}, "name": {"type": "string"}, "population": {"$ref": "#/components/schemas/ActivityPopulation"}}
           }}
+        }
+      },
+      "ActivityOnline": {
+        "type": "object", "additionalProperties": false, "required": ["status", "observedAt", "items", "nextCursor"],
+        "properties": {
+          "status": {"$ref": "#/components/schemas/ActivityObservationStatus"},
+          "observedAt": {"type": ["string", "null"], "format": "date-time"},
+          "items": {"type": "array", "maxItems": 20, "items": {
+            "type": "object", "additionalProperties": false, "required": ["gameName", "displayName", "profileId", "relationship", "hasAvatar"],
+            "properties": {
+              "gameName": {"type": ["string", "null"]},
+              "displayName": {"type": ["string", "null"]},
+              "profileId": {"type": ["string", "null"], "format": "uuid"},
+              "relationship": {"type": ["string", "null"], "enum": ["MEMBER", "VISITOR", null]},
+              "hasAvatar": {"type": "boolean"}
+            }
+          }},
+          "nextCursor": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,2048}$"}
+        }
+      },
+      "ActivityParticipation": {
+        "type": "object", "additionalProperties": false, "required": ["today", "week", "month", "participants", "seconds"],
+        "properties": {
+          "today": {"type": "integer", "minimum": 0},
+          "week": {"type": "integer", "minimum": 0},
+          "month": {"type": "integer", "minimum": 0},
+          "participants": {"type": "integer", "minimum": 0},
+          "seconds": {"type": "integer", "minimum": 0}
         }
       },
       "ActivityHistoryPoint": {
