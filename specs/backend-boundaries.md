@@ -135,6 +135,17 @@ Against 9a205a72, isolated PostgreSQL 18.4, active servers, one initialized memb
 | 20 | 54 (40) → 16 (2) | 32.374 → 15.484 | 35.337 → 23.257 |
 | 100 | 214 (200) → 16 (2) | 101.167 → 17.504 | 110.364 → 22.159 |
 
+A separate warm SQL probe compared V87 and V90 on the same isolated PostgreSQL 18.4 database with one server. Each fixture used 20 warm-up pairs and 101 timed pairs, alternating which version ran first. Other worktrees could share host resources. The probe timed SQL inside PostgreSQL, not JDBC, application authorization, or HTTP.
+
+| One-server fixture | V87 population p50 / p95 (ms) | V90 population p50 / p95 (ms) |
+|---|---:|---:|
+| No reporters (original fixture) | 0.769 / 1.253 | 0.692 / 1.024 |
+| Fresh reporter, no arrivals | 0.735 / 1.244 | 0.774 / 1.218 |
+| 512 fresh characters | 9.374 / 17.081 | 10.747 / 17.226 |
+| Same 512 arrivals at the 90-second cutoff | 7.537 / 9.668 | 7.283 / 10.219 |
+
+With no reporters, the lock-pair p50/p95 was 0.169/0.243 → 0.168/0.270 ms. With 512 fresh characters, the paired median population query took 1.352 ms longer in V90. At the stale cutoff both plans scanned all 512 arrivals but counted none. The original one-server HTTP p95 remains 88.817 → 180.844 ms; the warm SQL probe did not reproduce or explain that regression.
+
 ## Publishing a business notice
 
 A domain decides whether an event requires a notice, determines its recipients under the existing authorization and locks, and selects a fixed kind. Use NotificationPublisher to write an intent, or PlatformJournal if the same use case also appends audit evidence. The current MyBatis adapter uses the original EntryMapper XML and table; neither public contract exposes MyBatis, starts a transaction, or makes an HTTP call. Append audit evidence before the dependent intents. If a required insert does not produce one row, abort the business transaction. A zero count is a conflict, not a delivery receipt. The project and work deletion replay paths additionally verify the exact existing intent before accepting that case.
