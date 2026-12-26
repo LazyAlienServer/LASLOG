@@ -67,6 +67,94 @@ test('admin can search and drill into only owner file routes, and an authorizati
   await expect(page.getByText(row.title, { exact: true })).toHaveCount(0)
 })
 
+test('shows project media in physical inventory even when the authorized resource list is empty', async ({ page }) => {
+  await identity(page, true)
+  await page.route('**/api/v1/admin/storage/summary', route => route.fulfill({ json: { data: {
+    ...snapshot,
+    volume: {
+      observedAt: '2026-12-24T00:00:00Z', totalBytes: '8192', usableBytes: '4096', pendingFiles: '0', pendingBytes: '0',
+      originals: [
+        { ownerKind: 'PROJECT_MEDIA', contentKind: 'IMAGE', files: '2', bytes: '2048' },
+        { ownerKind: 'WORK', contentKind: 'OTHER_OR_UNCLASSIFIED', files: '1', bytes: '1024' },
+      ],
+    },
+  } } }))
+  await page.route(/\/api\/v1\/admin\/storage\/resources\?/, route => route.fulfill({ json: { data: { items: [], nextCursor: null } } }))
+  await page.goto('/admin/storage')
+  await page.getByText('按存储归属查看原件分布', { exact: true }).click()
+  await expect(page.getByText('项目媒体 · 已识别图片 · 2 件 · 2 KiB')).toBeVisible()
+  await expect(page.getByText('作品 · 其他或未分类 · 1 件 · 1 KiB')).toBeVisible()
+  await expect(page.getByText('未找到匹配的资源。', { exact: false })).toBeVisible()
+  await expect(page.getByLabel('业务类型').locator('option[value="PROJECT"]')).toHaveText('项目')
+  await expect(page.getByLabel('业务类型').locator('option[value="PROJECT_MEDIA"]')).toHaveCount(0)
+})
+
+for (const action of ['clear project scope', 'submit different filters'] as const) {
+  test(`can ${action} while paging without accepting the late rows or cursor`, async ({ page }) => {
+    await identity(page, true)
+    const project = { ...row, id, kind: 'PROJECT', title: '存储测试项目' }
+    const child = { ...row, projectId: project.id, title: '项目第一页' }
+    const stale = { ...child, title: '过期的项目下一页' }
+    const fresh = { ...row, projectId: action === 'clear project scope' ? null : project.id, title: '新筛选结果' }
+    const oldPage = Promise.withResolvers<undefined>()
+    await page.route('**/api/v1/admin/storage/summary', route => route.fulfill({ json: { data: snapshot } }))
+    await page.route(`**/api/v1/admin/storage/resources/PROJECT/${project.id}`, route => route.fulfill({ json: { data: project } }))
+    await page.route(/\/api\/v1\/admin\/storage\/resources\?/, async (route) => {
+      const params = new URL(route.request().url()).searchParams
+      if (params.get('cursor') === 'project_page_2') {
+        await oldPage.promise
+        return route.fulfill({ json: { data: { items: [stale], nextCursor: 'stale_cursor' } } })
+      }
+      const items = params.get('kind') === 'PROJECT'
+        ? [project]
+        : params.get('q') === '新筛选' || !params.has('projectId') ? [fresh] : [child]
+      return route.fulfill({ json: { data: { items, nextCursor: items[0] === child ? 'project_page_2' : null } } })
+    })
+
+    await page.goto('/admin/storage')
+    await page.getByLabel('业务类型').selectOption('PROJECT')
+    await page.getByRole('button', { name: '查看资源', exact: true }).click()
+    await page.getByRole('button', { name: `查看 ${project.title} 的存储详情` }).click()
+    await page.getByRole('button', { name: '查看项目内资源' }).click()
+    const next = page.getByRole('button', { name: '下一页资源' })
+    const continuation = /[?&]cursor=project_page_2(?:&|$)/
+    const sent = page.waitForRequest(continuation)
+    const late = page.waitForResponse(continuation)
+    try {
+      await next.click()
+      await sent
+      await expect(page.getByText('正在读取资源占用…')).toBeVisible()
+      const replacement = page.waitForRequest((request) => {
+        const { pathname, searchParams } = new URL(request.url())
+        return pathname === '/api/v1/admin/storage/resources' && !searchParams.has('cursor')
+      })
+      if (action === 'clear project scope') {
+        await page.getByRole('button', { name: '清除项目范围' }).click()
+      }
+      else {
+        await page.getByLabel('资源名称').fill('新筛选')
+        await page.getByLabel('资源名称').press('Enter')
+      }
+      const query = new URL((await replacement).url()).searchParams
+      expect(query.get('projectId')).toBe(fresh.projectId)
+      expect(query.get('q')).toBe(action === 'clear project scope' ? null : '新筛选')
+      await expect(page.getByText(fresh.title)).toBeVisible()
+    }
+    finally {
+      oldPage.resolve(undefined)
+    }
+    await (await late).finished()
+    await page.evaluate(() => {
+      const { promise, resolve } = Promise.withResolvers<undefined>()
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))
+      return promise
+    })
+    await expect(page.getByText(fresh.title)).toBeVisible()
+    await expect(page.getByText(stale.title)).toHaveCount(0)
+    await expect(next).toHaveCount(0)
+  })
+}
+
 test('direct management navigation does not query storage for an ordinary member', async ({ page }) => {
   await identity(page, false)
   let requests = 0
