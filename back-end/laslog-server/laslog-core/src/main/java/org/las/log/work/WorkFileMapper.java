@@ -82,5 +82,7 @@ public interface WorkFileMapper {
 
     int completed(@Param("store") UUID store, @Param("file") UUID file);
 
+    int deferBusy(@Param("store") UUID store, @Param("file") UUID file, @Param("at") Instant at);
+
     int failed(@Param("store") UUID store, @Param("file") UUID file, @Param("at") Instant at);
 }

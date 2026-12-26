@@ -1,11 +1,15 @@
 package org.las.log.work;
 
 import java.time.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 public final class WorkMaintenanceScheduler implements SmartLifecycle, DisposableBean {
+    private static final Logger LOG = LoggerFactory.getLogger(WorkMaintenanceScheduler.class);
+
     private final WorkAttributionService attributions;
     private final ContentFileMaintenance files;
     private final ContentStorageOperations operations;
@@ -44,40 +48,35 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
         scheduler.initialize();
         running = true;
         scheduler.scheduleWithFixedDelay(
-                () ->
-                        run(
-                                () -> {
-                                    polls.reconcileOverdue(
-                                            Math.min(100, properties.cleanup().batch()));
-                                    attributions.expireDueBatch(
-                                            Math.min(100, properties.cleanup().batch()));
-                                    announcements.expire(
-                                            Math.min(100, properties.cleanup().batch()));
-                                }),
-                Instant.now().plus(worker),
-                worker);
+                this::reconcileOverdue, Instant.now().plus(worker), worker);
         scheduler.scheduleWithFixedDelay(
                 () -> {
                     run(
-                            () ->
-                                    projectMedia.expireBatch(
-                                            Math.min(100, properties.cleanup().batch())));
-                    run(files::cleanup);
+                            "project media expiration",
+                            () -> projectMedia.expireBatch(Math.min(100, properties.cleanup().batch())));
+                    run("physical file cleanup", files::cleanup);
                 },
                 Instant.now().plus(properties.cleanup().interval()),
                 properties.cleanup().interval());
         scheduler.scheduleWithFixedDelay(
-                () -> run(operations::sample),
+                () -> run("storage sampling", operations::sample),
                 Instant.now().plus(worker),
                 properties.cleanup().interval());
     }
 
-    private static void run(Runnable work) {
+    void reconcileOverdue() {
+        int batch = Math.min(100, properties.cleanup().batch());
+        run("poll reconciliation", () -> polls.reconcileOverdue(batch));
+        run("attribution expiration", () -> attributions.expireDueBatch(batch));
+        run("announcement expiration", () -> announcements.expire(batch));
+    }
+
+    private static void run(String lane, Runnable work) {
         try {
             work.run();
         } catch (RuntimeException failure) {
-            org.slf4j.LoggerFactory.getLogger(WorkMaintenanceScheduler.class)
-                    .warn("Work maintenance pending; required state unavailable");
+            // Database exceptions can include private content; record the failing lane and type.
+            LOG.warn("Work maintenance failed: {} ({})", lane, failure.getClass().getSimpleName());
         }
     }
 

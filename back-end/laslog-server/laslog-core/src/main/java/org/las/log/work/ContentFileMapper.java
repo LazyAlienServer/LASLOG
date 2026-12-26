@@ -49,9 +49,17 @@ public interface ContentFileMapper {
     })
     List<Blob> active(@Param("after") UUID after, @Param("limit") int limit);
 
-    @Select(
-            "<script>SELECT file_id FROM laslog.content_files WHERE state='ACTIVE' AND file_id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>")
-    Set<UUID> activeIds(@Param("ids") List<UUID> ids);
+    @Select("""
+            <script>
+            WITH candidates(file_id) AS (
+              VALUES <foreach collection="ids" item="id" separator=",">(CAST(#{id} AS uuid))</foreach>
+            )
+            SELECT file_id FROM candidates c
+            WHERE EXISTS(SELECT 1 FROM laslog.content_files f WHERE f.file_id=c.file_id AND f.state='ACTIVE')
+               OR EXISTS(SELECT 1 FROM laslog.content_file_deletions d WHERE d.file_id=c.file_id)
+            </script>
+            """)
+    Set<UUID> trackedIds(@Param("ids") List<UUID> ids);
 
     @Select(
             """

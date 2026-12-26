@@ -24,7 +24,8 @@
  <delete id="removeUse">DELETE FROM laslog.work_file_uses WHERE work_id=#{work} AND file_id=#{file} AND purpose=#{purpose}</delete>
  <update id="deleting">UPDATE laslog.work_files f SET state='DELETING' WHERE work_id=#{work} AND file_id=#{id} AND state='ACTIVE' AND NOT EXISTS(SELECT 1 FROM laslog.work_file_uses u WHERE u.work_id=f.work_id AND u.file_id=f.file_id)</update>
  <insert id="intent">INSERT INTO laslog.content_file_deletions(store_id,file_id,expected_size,expected_sha256,created_at,retry_at) VALUES(#{file.storeId},#{file.fileId},#{file.size},#{file.sha256},#{at},#{at}) ON CONFLICT(store_id,file_id) DO UPDATE SET retry_at=LEAST(laslog.content_file_deletions.retry_at,EXCLUDED.retry_at) WHERE laslog.content_file_deletions.expected_size=EXCLUDED.expected_size AND laslog.content_file_deletions.expected_sha256=EXCLUDED.expected_sha256</insert>
- <select id="intents" resultMap="deletion" useCache="false">SELECT * FROM laslog.content_file_deletions WHERE retry_at&lt;=#{at} ORDER BY retry_at,file_id LIMIT #{limit}</select>
+ <select id="intents" resultMap="deletion" useCache="false">SELECT * FROM laslog.content_file_deletions WHERE retry_at&lt;=#{at} ORDER BY retry_at,file_id,store_id LIMIT #{limit}</select>
  <delete id="completed">DELETE FROM laslog.content_file_deletions WHERE store_id=#{store} AND file_id=#{file}</delete>
+ <update id="deferBusy">UPDATE laslog.content_file_deletions SET retry_at=GREATEST(retry_at,#{at}+interval '15 seconds') WHERE store_id=#{store} AND file_id=#{file}</update>
  <update id="failed">UPDATE laslog.content_file_deletions SET attempts=LEAST(attempts,2147483646)+1,retry_at=#{at}+interval '900 seconds',last_code='DELETE_IO_FAILED' WHERE store_id=#{store} AND file_id=#{file}</update>
 </mapper>

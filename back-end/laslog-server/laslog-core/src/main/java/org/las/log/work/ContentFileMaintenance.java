@@ -10,7 +10,7 @@ import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Retire committed deletion intents before sweeping untracked files from the shared volume. */
+/** Retire committed deletion intents and sweep untracked files with separate bounded budgets. */
 public final class ContentFileMaintenance {
     private final WorkFileMapper files;
     private final ContentFileMapper catalog;
@@ -46,34 +46,40 @@ public final class ContentFileMaintenance {
         }
     }
 
-    int processDeletions() {
-        if (!store.ready()) return 0;
+    void processDeletions() {
+        if (!store.ready()) return;
         var intents = tx.execute(s -> files.intents(now(), properties.cleanup().batch()));
         for (var intent : intents) {
             if (!store.storeId().equals(intent.storeId())) {
                 store.fail();
                 throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
             }
+            boolean deleted;
             try {
-                if (store.delete(intent.fileId()))
-                    tx.executeWithoutResult(
-                            s -> required(files.completed(intent.storeId(), intent.fileId())));
+                deleted = store.delete(intent.fileId());
             } catch (IOException failure) {
                 tx.executeWithoutResult(
                         s -> required(files.failed(intent.storeId(), intent.fileId(), now())));
+                continue;
             }
+            if (deleted)
+                tx.executeWithoutResult(
+                        s -> required(files.completed(intent.storeId(), intent.fileId())));
+            else
+                // The holder can finish deletion and retire the intent before this update.
+                tx.executeWithoutResult(
+                        s -> files.deferBusy(intent.storeId(), intent.fileId(), now()));
         }
-        return intents.size();
     }
 
     public void cleanup() {
-        int remaining = properties.cleanup().batch() - processDeletions();
-        if (remaining <= 0 || !store.ready()) return;
+        processDeletions();
+        if (!store.ready()) return;
         try {
             store.cleanupOrphans(
                     now().minus(properties.cleanup().orphanGrace()),
-                    ids -> tx.execute(s -> catalog.activeIds(ids)),
-                    remaining);
+                    ids -> tx.execute(s -> catalog.trackedIds(ids)),
+                    properties.cleanup().batch());
         } catch (IOException error) {
             store.fail();
         }

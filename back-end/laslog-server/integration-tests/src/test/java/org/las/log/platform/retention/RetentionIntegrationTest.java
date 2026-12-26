@@ -241,8 +241,9 @@ class RetentionIntegrationTest {
     }
 
     @Test
-    void skippedRequiredDeleteRollsBackBatchAndDoesNotRecordSuccessfulProgress() {
+    void failedSharedRetentionRollsBackButRuntimeStillPurgesIndependentSecurityHistory() {
         UUID event = audit(clock.instant().minusSeconds(100), clock.instant(), "EXPIRED");
+        UUID ended = login(false, false);
         jdbc.sql(
                         "CREATE FUNCTION laslog.fixture_skip_retention() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$")
                 .update();
@@ -250,7 +251,11 @@ class RetentionIntegrationTest {
                         "CREATE TRIGGER fixture_skip_retention BEFORE DELETE ON laslog.platform_audit_events FOR EACH ROW EXECUTE FUNCTION laslog.fixture_skip_retention()")
                 .update();
         try {
+            assertThatThrownBy(retention::reconcileStartup).isInstanceOf(RuntimeException.class);
+            assertThat(loginExists(ended)).isTrue();
             assertThatThrownBy(() -> retention.runBatch(100)).isInstanceOf(RuntimeException.class);
+            assertThat(loginExists(ended)).isFalse();
+            assertThat(mapper.businessStatus(clock.instant()).completedAt()).isEqualTo(clock.instant());
         } finally {
             jdbc.sql("DROP TRIGGER fixture_skip_retention ON laslog.platform_audit_events")
                     .update();

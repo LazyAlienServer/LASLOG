@@ -45,6 +45,10 @@ class WorkStorageRecoveryIntegrationTest {
             new WorkImageReferences(URI.create("https://community.example"));
 
     private WorkProperties properties(WorkProperties.VerificationMode mode) {
+        return properties(mode, 100);
+    }
+
+    private WorkProperties properties(WorkProperties.VerificationMode mode, int batch) {
         return new WorkProperties(
                 new WorkProperties.Storage(root, volume, 0, mode),
                 new WorkProperties.Files(50000000),
@@ -52,7 +56,7 @@ class WorkStorageRecoveryIntegrationTest {
                 new WorkProperties.Transfer(Duration.ofMinutes(1), 4096),
                 new WorkProperties.Upload(4, 2),
                 new WorkProperties.Download(8, 6, 4, 2),
-                new WorkProperties.Cleanup(Duration.ofMinutes(15), 100, Duration.ofHours(24)),
+                new WorkProperties.Cleanup(Duration.ofMinutes(15), batch, Duration.ofHours(24)),
                 new WorkProperties.Http(1572864),
                 new WorkProperties.Uses(100),
                 new WorkProperties.Images(262144));
@@ -153,6 +157,136 @@ class WorkStorageRecoveryIntegrationTest {
             assertThatThrownBy(() -> recover(store, size)).isInstanceOf(ApiException.class);
             assertThat(store.ready()).isFalse();
         }
+    }
+
+    @Test
+    void aBusyIntentDoesNotStarveLaterIntentsOrOrphansWithABatchOfOne() throws Exception {
+        var p = properties(WorkProperties.VerificationMode.SIZE, 1);
+        var coordinator = new ContentStorageCoordinator(p);
+        var cutoff = Instant.parse("2026-01-01T00:00:00Z");
+        var cutoffTime = new TimeAuthority(Clock.fixed(cutoff, ZoneOffset.UTC), System::nanoTime);
+        var pinned = new UUID(1, 1);
+        var orphan = new UUID(2, 1);
+        try (var store = new LocalContentFileStore(p, coordinator, time, catalog::known)) {
+            store.initialize(null, true);
+            store.markReady();
+            var maintenance = new ContentFileMaintenance(files, catalog, store, p, cutoffTime, tx);
+            var held = store.receive(pinned, 1, new ByteArrayInputStream(new byte[] {1}));
+            intent(pinned, held.sha256(), cutoff.minusSeconds(10));
+            Files.setLastModifiedTime(object(pinned), FileTime.from(Instant.EPOCH));
+            store.receive(orphan, 1, new ByteArrayInputStream(new byte[] {2}));
+            Files.setLastModifiedTime(object(orphan), FileTime.from(Instant.EPOCH));
+            try (var lease = store.pinRead(pinned, 1, held.sha256())) {
+                var next = new UUID(3, 0);
+                var other = store.receive(next, 1, new ByteArrayInputStream(new byte[] {3}));
+                intent(next, other.sha256(), cutoff.minusSeconds(9));
+                Files.setLastModifiedTime(object(next), FileTime.from(Instant.EPOCH));
+                maintenance.cleanup();
+                assertThat(object(orphan)).doesNotExist();
+                assertThat(object(next)).exists();
+                assertThat(intentAttempts(pinned)).isZero();
+                assertThat(intentCode(pinned)).isEmpty();
+
+                var laterOrphan = new UUID(2, 64);
+                store.receive(laterOrphan, 1, new ByteArrayInputStream(new byte[] {2}));
+                Files.setLastModifiedTime(object(laterOrphan), FileTime.from(Instant.EPOCH));
+                // Keep another intent due on every pass, including one waiting behind this batch.
+                for (int i = 4; i < 8; i++) {
+                    var following = new UUID(i, 1);
+                    var queued = store.receive(following, 1, new ByteArrayInputStream(new byte[] {4}));
+                    intent(following, queued.sha256(), cutoff.minusSeconds(8 - i));
+                    maintenance.cleanup();
+                    assertThat(object(next)).doesNotExist();
+                    assertThat(object(following)).exists();
+                    next = following;
+                }
+                assertThat(object(laterOrphan)).doesNotExist();
+                try (var input = lease.open()) {
+                    assertThat(input.read()).isEqualTo(1);
+                }
+                maintenance.cleanup();
+                assertThat(object(next)).doesNotExist();
+            }
+            var later =
+                    new TimeAuthority(
+                            Clock.fixed(cutoff.plus(Duration.ofMinutes(15)), ZoneOffset.UTC),
+                            System::nanoTime);
+            new ContentFileMaintenance(files, catalog, store, p, later, tx).cleanup();
+            assertThat(object(pinned)).doesNotExist();
+            assertThat(intentCode(pinned)).isEmpty();
+            assertThat(
+                            jdbc.sql("SELECT count(*) FROM laslog.content_file_deletions WHERE store_id=:store")
+                                    .param("store", volume)
+                                    .query(Integer.class)
+                                    .single())
+                    .isZero();
+        } finally {
+            clearIntents();
+        }
+    }
+
+    @Test
+    void physicalIoFailureRemainsPendingAndIsRecordedAsAFailure() throws Exception {
+        var p = properties(WorkProperties.VerificationMode.SIZE, 1);
+        var coordinator = new ContentStorageCoordinator(p);
+        var id = new UUID(1, 1);
+        try (var store = new LocalContentFileStore(p, coordinator, time, catalog::known)) {
+            store.initialize(null, true);
+            store.markReady();
+            var saved = store.receive(id, 1, new ByteArrayInputStream(new byte[] {1}));
+            intent(id, saved.sha256(), time.instant().minusSeconds(1));
+            var invalidVariant = object(id).resolveSibling(id + ".thumb");
+            Files.createDirectory(invalidVariant);
+            var maintenance = new ContentFileMaintenance(files, catalog, store, p, time, tx);
+            maintenance.processDeletions();
+            assertThat(object(id)).exists();
+            assertThat(intentAttempts(id)).isOne();
+            assertThat(intentCode(id)).contains("DELETE_IO_FAILED");
+            Files.delete(invalidVariant);
+            maintenance.processDeletions();
+            assertThat(object(id)).exists();
+            assertThat(intentAttempts(id)).isOne();
+        } finally {
+            clearIntents();
+        }
+    }
+
+    private void intent(UUID id, String sha256, Instant at) {
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.content_file_deletions
+                          (store_id,file_id,expected_size,expected_sha256,created_at,retry_at)
+                        VALUES(:store,:file,1,:hash,:at,:at)
+                        """)
+                .param("store", volume)
+                .param("file", id)
+                .param("hash", sha256)
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    private int intentAttempts(UUID file) {
+        return jdbc.sql(
+                        "SELECT attempts FROM laslog.content_file_deletions WHERE store_id=:store AND file_id=:file")
+                .param("store", volume)
+                .param("file", file)
+                .query(Integer.class)
+                .single();
+    }
+
+    private Optional<String> intentCode(UUID file) {
+        return jdbc.sql(
+                        "SELECT last_code FROM laslog.content_file_deletions WHERE store_id=:store AND file_id=:file")
+                .param("store", volume)
+                .param("file", file)
+                .query(String.class)
+                .optional();
+    }
+
+    private void clearIntents() {
+        jdbc.sql("DELETE FROM laslog.content_file_deletions WHERE store_id=:store")
+                .param("store", volume)
+                .update();
     }
 
     @Test
