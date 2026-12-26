@@ -5,15 +5,19 @@ import { principalId, serverId } from '../fixtures/servers'
 import { reviewedFixture, reviewPreviewFixture } from '../fixtures/whitelist-review'
 import { queueEntrance, queuePage, queueRecord } from '../fixtures/server-queues'
 
+test.use({ timezoneId: 'Asia/Shanghai' })
+
 const next = '3e254809-8807-48df-b3be-8b849d233bc8'
 const last = '4e254809-8807-48df-b3be-8b849d233bc9'
+const submittedAt = '2026-10-14T00:02:00.123456Z'
 const player = (id: string) => queueRecord(id, 'SUBMITTED', {
-  kind: 'INITIAL', at: id === applicationId ? '2026-10-14T00:02:00Z' : id === next ? '2026-10-14T00:01:00Z' : '2026-10-14T00:00:00Z',
+  kind: 'INITIAL', at: id === applicationId ? submittedAt : id === next ? '2026-10-14T00:01:00Z' : '2026-10-14T00:00:00Z',
   person: { ...queueRecord(id, 'SUBMITTED').person, displayName: `成员 ${id.slice(0, 2)}` },
 })
 
 test('scoped worklists keep exact targets and skip without a write; conflicts stop continuous processing', async ({ page }, info) => {
   await queueEntrance(page)
+  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ json: { data: '2' } }))
   let filtered = false
   let continuation = 0
   let mutations = 0
@@ -79,6 +83,16 @@ test('scoped worklists keep exact targets and skip without a write; conflicts st
   await page.setViewportSize({ width: 390, height: 844 })
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '消息中心' })).toHaveAccessibleDescription('2 条未读消息')
+  await expect(page.getByRole('button', { name: /重试读取未读数/ })).toHaveCount(0)
+  const clock = page.locator(`time[datetime="${submittedAt}"]`).getByText('GMT+8 08:02:00.123456', { exact: true })
+  await expect(clock).toBeVisible()
+  const clockLines = await clock.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size
+  })
+  expect(clockLines).toBe(1)
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('server-queues-mobile.png'), fullPage: true })
 })

@@ -48,7 +48,9 @@ onBeforeUnmount(() => { unsubscribe?.() })
       :title="retryLabel"
       :disabled="pending"
       @click="refresh"
-    >!</button>
+    >
+      <AppIcon name="refresh" :size="20" />
+    </button>
   </div>
 </template>
 
@@ -59,13 +61,17 @@ onBeforeUnmount(() => { unsubscribe?.() })
 }
 
 .inbox-retry {
+  display: grid;
+  place-items: center;
   min-width: 44px;
   min-height: 44px;
   border: 0;
+  border-radius: 50%;
   background: transparent;
   color: var(--color-primary-hover);
-  font-weight: 700;
 }
+
+.inbox-retry:hover:enabled { background: var(--color-soft); }
 
 .inbox-shortcut {
   position: relative;

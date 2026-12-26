@@ -12,7 +12,7 @@ const detailPath = `/api/v1/me/minecraft/premium-identities/${identityUuid}`
 const releasePath = `/api/v1/me/minecraft/premium-identities/${linkRef}/release`
 const statusPath = `/api/v1/me/minecraft/premium-unlink-operations/${operationRef}`
 const keyPath = '/api/v1/me/minecraft/premium-unlink-operations/by-key'
-const linkedAt = '2026-11-12T09:00:00Z'
+const linkedAt = '2026-11-12T09:00:00.123456Z'
 const observedAt = '2026-11-14T12:00:00Z'
 const revision = '9007199254740993'
 const released = { operationRef, linkRef, identityUuid, mode: 'PREMIUM', state: 'RELEASED', revision: '9007199254740994', releasedAt: observedAt }
@@ -76,12 +76,15 @@ test('mobile owner checks the default and risk, requires recent proof, and disti
   await inspect(page)
   const panel = scope(page)
   await expect(panel.getByText(/已核对绑定/)).toBeFocused()
+  await expect(panel.locator(`time[datetime="${linkedAt}"]`)).toContainText(/:00:00\.123456/)
   await expect(panel.getByText('VerifiedBuilder', { exact: false }).first()).toBeVisible()
   await expect(panel.getByText(/读取清单时为默认展示/)).toBeVisible()
   await expect(panel.getByText(/不会删除或迁移游戏存档/)).toBeVisible()
   await expect(panel.getByRole('checkbox')).toHaveCount(1)
   await expect(panel.getByRole('button', { name: '明确解绑本人正版账号' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: /选择管理离线身份/ })).toBeVisible()
+  const selectOffline = page.getByRole('button', { name: '选择管理离线身份', exact: true })
+  await expect(selectOffline).toBeVisible()
+  await expect(selectOffline).toHaveAccessibleDescription(`Minecraft UUID：${offlineUuid}`)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   await panel.scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('premium-release-mobile.png') })
@@ -99,6 +102,31 @@ test('mobile owner checks the default and risk, requires recent proof, and disti
   physicallyClosed = true
   await panel.getByRole('button', { name: '读取本次正版解绑执行状态' }).click()
   await expect(panel.getByText(/本次涉及的连接均有实际关闭证据/)).toBeVisible()
+})
+
+test('identical unnamed actions identify the selected offline row without putting UUIDs in action names', async ({ page }) => {
+  await browserLoginFixture(page)
+  const otherUuid = '019a0000-0000-7000-8000-000000000026'
+  const otherLink = '019a0000-0000-7000-8000-000000000027'
+  await page.route('**/api/v1/me/minecraft-identities?*', route => data(route, {
+    observedAt, account: { serviceAccess: 'ALLOWED', relationship: 'MEMBER', platformAccess: 'ACTIVE' },
+    items: [
+      { mode: 'OFFLINE', linkRef: offlineLink, identityUuid: offlineUuid, linkedAt, defaultDisplay: false },
+      { mode: 'OFFLINE', linkRef: otherLink, identityUuid: otherUuid, linkedAt, defaultDisplay: false },
+    ],
+    nextCursor: null,
+  }))
+  await page.goto('/me/security')
+  await page.getByRole('button', { name: '读取本人Minecraft绑定与账号状态' }).click()
+  for (const uuid of [offlineUuid, otherUuid]) {
+    const row = page.getByRole('article').filter({ hasText: uuid })
+    await expect(row.getByText(`Minecraft UUID：${uuid}`)).toBeVisible()
+    await expect(row.getByRole('button', { name: '设为默认展示', exact: true })).toHaveAccessibleDescription(`Minecraft UUID：${uuid}`)
+    const select = row.getByRole('button', { name: '选择管理离线身份', exact: true })
+    await expect(select).toHaveAccessibleDescription(`Minecraft UUID：${uuid}`)
+    await select.click()
+    await expect(page.getByRole('region', { name: '仅本人OFFLINE身份解绑' })).toContainText(`待检查离线角色UUID：${uuid}`)
+  }
 })
 
 test('desktop recovers by key first, then allows only one explicitly confirmed identical retry', async ({ page }, testInfo) => {

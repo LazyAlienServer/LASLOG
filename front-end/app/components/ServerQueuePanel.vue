@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
 import { personName } from '~/utils/known-principals'
-import { pageTimeKey, protectedLocalTime } from '~/utils/protected-page'
+import { pageTimeKey } from '~/utils/protected-page'
 import { fetchServerQueue, queueStates, serverQueueId } from '~/utils/server-queues'
 import type { LedgerEntry, QueuePage, QueueRecord, QueueView, ServerQueueFilters } from '~/utils/server-queues'
 import { fetchManagedServers } from '~/utils/servers'
@@ -249,13 +249,16 @@ onBeforeUnmount(() => { live = false; generation++ })
         <template v-else>
           <div><strong>{{ personName(row.person) }}</strong><p>{{ row.serverName }} · {{ row.person.handle ? '@' + row.person.handle : row.principalId }}</p></div>
           <div v-if="'sourceCount' in row" class="queue-actions">
-            <span>{{ row.sourceCount }} 个有效来源 · {{ row.effectiveUntil ? protectedLocalTime(row.effectiveUntil) : '无限期' }}</span>
+            <span>{{ row.sourceCount }} 个有效来源 · <ProtectedLocalTime v-if="row.effectiveUntil" :instant="row.effectiveUntil" /><template v-else>无限期</template></span>
             <button class="button secondary" type="button" :disabled="busy" @click="selected = row">查看独立来源</button>
           </div>
           <div v-else class="queue-actions">
             <span v-if="row.kind">{{ row.kind === 'INITIAL' ? '首次申请' : '续期申请' }}</span>
-            <span>{{ captions[view][row.state] }} · {{ protectedLocalTime(row.at) }}</span>
-            <span v-if="view === 'bans' || view === 'administrators'">{{ row.expiresAt ? '到期：' + protectedLocalTime(row.expiresAt) : '无限期' }}</span>
+            <span>{{ captions[view][row.state] }} · <ProtectedLocalTime :instant="row.at" /></span>
+            <span v-if="view === 'bans' || view === 'administrators'">
+              <template v-if="row.expiresAt">到期：<ProtectedLocalTime :instant="row.expiresAt" /></template>
+              <template v-else>无限期</template>
+            </span>
             <NuxtLink v-if="!containsActions" class="button secondary" :to="{ path: '/manage/servers', query: { serverId: row.serverId, assignment: row.id } }">管理精确任命</NuxtLink>
             <button v-else class="button secondary" type="button" :disabled="busy" @click="selected = row">查看详情</button>
           </div>

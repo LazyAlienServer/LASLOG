@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
-import { fetchCurrentBrowserSessionRef, securityLocalTime } from '~/utils/browser-sessions'
+import { fetchCurrentBrowserSessionRef } from '~/utils/browser-sessions'
 import { fetchProof } from '~/utils/csrf'
 import { fetchPremiumIdentity, fetchPremiumReleaseByKey, fetchPremiumReleaseStatus, releasePremiumIdentity } from '~/utils/premium-identity-release'
 import type { PremiumIdentity, PremiumReleaseCommand, PremiumReleaseReceipt, PremiumReleaseStatus } from '~/utils/premium-identity-release'
@@ -192,7 +192,7 @@ onBeforeUnmount(() => { active = false })
       <p class="mono-value">Minecraft UUID：{{ selected.identityUuid }}</p>
       <button v-if="!target" class="button secondary" :disabled="busy" @click="inspect">读取本人正版绑定管理详情</button>
       <form v-if="target" class="entry-confirm" @submit.prevent="submit">
-        <p ref="review" tabindex="-1">已核对绑定 · 绑定时间：<time :datetime="target.detail.linkedAt">{{ securityLocalTime(target.detail.linkedAt) }}</time></p>
+        <p ref="review" tabindex="-1">已核对绑定 · 绑定时间：<ProtectedLocalTime :instant="target.detail.linkedAt" /></p>
         <div class="notice warning">
           <strong>解绑会使旧绑定的准入失效，并可能结束该绑定下的游戏连接。</strong>
           <p>不会转移 Mojang 账号或凭据，不会删除或迁移游戏存档。再次绑定需要新的正版验证与授权。</p>

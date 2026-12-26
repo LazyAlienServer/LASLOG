@@ -2,7 +2,6 @@
 import { ApiFailure } from '~/utils/api'
 import { chooseMinecraftDefault, fetchMinecraftIdentities } from '~/utils/minecraft-identities'
 import type { MinecraftIdentities, MinecraftIdentity } from '~/utils/minecraft-identities'
-import { securityLocalTime } from '~/utils/browser-sessions'
 import { bindingObservationTime, gameDuration } from '~/utils/profile-activity'
 
 const emit = defineEmits<{ recheckCurrent: [message: string]; invalidateSibling: [] }>()
@@ -14,6 +13,7 @@ const defaultSaved = ref(false)
 const savingDefault = ref(false)
 const selectedOffline = ref('')
 const offlineSelection = ref(0)
+const rowDescription = useId()
 const selectedPremium = shallowRef<MinecraftIdentity | null>(null)
 const premiumLocked = ref(false)
 const readButton = useTemplateRef<HTMLButtonElement>('readButton')
@@ -138,29 +138,32 @@ onBeforeUnmount(() => {
       <div class="notice">
         <p>本次授权检查：SSO服务访问允许 · LASLOG平台访问正常 · {{ page.account.relationship === 'MEMBER' ? '正式成员' : '平台访客' }}。这是本次读取时状态，不是持续有效的准入许可。</p>
         <p>
-          <time :datetime="page.observedAt">{{ securityLocalTime(page.observedAt) }}</time> · UTC {{ page.observedAt }}</p>
+          <ProtectedLocalTime :instant="page.observedAt" /> · UTC {{ page.observedAt }}
+        </p>
       </div>
       <p v-if="!page.items.length">本页没有本人当前有效的Minecraft绑定。这是已确认的空页，不是连接在线状态。</p>
-      <article v-for="row in page.items" :key="row.linkRef" class="entry-confirm">
+      <article v-for="(row, index) in page.items" :key="row.linkRef" class="entry-confirm">
         <h4>{{ row.gameName ?? (row.mode === 'PREMIUM' ? '正版身份' : '离线身份') }}</h4>
         <p>{{ row.mode === 'PREMIUM' ? 'PREMIUM · 正版身份' : 'OFFLINE · 离线身份' }}<template v-if="row.defaultDisplay"> · 当前默认展示</template></p>
-        <p class="mono-value">Minecraft UUID：{{ row.identityUuid }}</p>
-        <p>绑定时间：{{ securityLocalTime(row.linkedAt) }} · UTC {{ row.linkedAt }}</p>
+        <p :id="`${rowDescription}-${index}`" class="mono-value">Minecraft UUID：{{ row.identityUuid }}</p>
+        <p>绑定时间：<ProtectedLocalTime :instant="row.linkedAt" /> · UTC {{ row.linkedAt }}</p>
         <p v-if="row.playtimeSeconds !== undefined">本次绑定游玩时长：{{ gameDuration(row.playtimeSeconds) }}</p>
         <p v-if="row.lastObservedAt">最后游戏观测：{{ bindingObservationTime(row.lastObservedAt, page.observedAt) }}</p>
         <p v-if="row.playtimeSeconds === undefined && !row.lastObservedAt">本次绑定暂无游戏活动记录。</p>
-        <button v-if="!row.defaultDisplay" class="button secondary" :disabled="busy || savingDefault || premiumLocked" @click="setDefault(row)">
-          将 {{ row.gameName ?? row.identityUuid }} 设为默认展示
+        <button v-if="!row.defaultDisplay" class="button secondary" :aria-describedby="`${rowDescription}-${index}`" :disabled="busy || savingDefault || premiumLocked" @click="setDefault(row)">
+          {{ row.gameName ? `将 ${row.gameName} 设为默认展示` : '设为默认展示' }}
         </button>
         <button
           v-if="row.mode === 'OFFLINE'"
           class="button secondary"
+          :aria-describedby="`${rowDescription}-${index}`"
           :disabled="busy || savingDefault || premiumLocked"
           @click="clearPremium(); selectedOffline = row.identityUuid; offlineSelection++"
-        >选择管理离线身份 {{ row.identityUuid }}</button>
+        >选择管理离线身份</button>
         <button
           v-else
           class="button secondary"
+          :aria-describedby="`${rowDescription}-${index}`"
           :disabled="busy || savingDefault || premiumLocked || selectedPremium?.linkRef === row.linkRef"
           @click="selectPremium(row, $event)"
         >解绑正版身份{{ row.gameName ? ` ${row.gameName}` : '' }}</button>
