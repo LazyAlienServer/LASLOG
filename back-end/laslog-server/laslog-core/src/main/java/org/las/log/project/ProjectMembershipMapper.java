@@ -41,6 +41,7 @@ public interface ProjectMembershipMapper {
     record ContentParent(
             long managementVersion,
             boolean visitorAdmission,
+            boolean active,
             boolean deleting,
             boolean suspensionImposed,
             Instant suspensionUntil) {}

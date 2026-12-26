@@ -59,9 +59,9 @@ public final class WorkVisitorResourceOwner implements VisitorResourceOwner {
             if (project == null || !parent.id().equals(project.scope().id())) return null;
             return new Resource(
                     id,
-                    parent,
+                    project.scope(),
                     Long.toString(row.version()),
-                    row.state().equals("PUBLISHED") && parent.assignable() && !deleting(row),
+                    row.state().equals("PUBLISHED") && project.usable() && !deleting(row),
                     project.visitorAdmitted());
         }
         var scope = scope(row);
@@ -104,6 +104,6 @@ public final class WorkVisitorResourceOwner implements VisitorResourceOwner {
                         true,
                         false,
                         time.instant());
-        return scope == null || scope.frozen();
+        return scope == null || scope.deleting();
     }
 }

@@ -212,11 +212,12 @@ public final class WorkAuthority implements DomainAuthority {
                     || key.equals("project.work.deletion.request")
                     || key.equals("project.work.deletion.cancel")) {
                 String source = "SCOPED_ASSIGNMENT";
+                boolean creation = key.equals("project.work.create");
                 ProjectAuthority.WorkScopeProof proof;
                 try {
                     proof =
                             projects.requireWorkCapability(
-                                    caller, request.resourceId(), key, false, null);
+                                    caller, request.resourceId(), key, creation, null);
                 } catch (ApiException denied) {
                     if (denied.code() != ApiErrorCode.RESOURCE_NOT_FOUND
                             || !caller.member()
@@ -226,7 +227,7 @@ public final class WorkAuthority implements DomainAuthority {
                                     caller,
                                     request.resourceId(),
                                     key,
-                                    false,
+                                    creation,
                                     new ProjectAuthority.InterventionContext(
                                             "OWNER_REQUEST",
                                             "Explicit platform intervention candidate"));

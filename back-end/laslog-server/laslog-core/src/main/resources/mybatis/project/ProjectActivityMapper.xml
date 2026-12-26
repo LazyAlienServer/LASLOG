@@ -56,7 +56,7 @@
                <if test="afterAt != null">AND (published_at,post_id,1)&lt;(#{afterAt},#{afterId},#{afterSource})</if>
              ORDER BY published_at DESC,post_id DESC LIMIT #{limit}) UNION ALL
           </if>
-          <if test="workVisible and (filter == 'ALL' or filter == 'WORK')">
+          <if test="filter == 'ALL' or filter == 'WORK'">
             (SELECT work_id AS id, 2 AS source, first_published_at AS occurred_at FROM laslog.work_project_activity_source
              WHERE project_id=#{project}
                <if test="afterAt != null">AND (first_published_at,work_id,2)&lt;(#{afterAt},#{afterId},#{afterSource})</if>

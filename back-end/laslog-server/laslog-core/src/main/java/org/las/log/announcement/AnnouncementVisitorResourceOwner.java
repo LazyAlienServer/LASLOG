@@ -57,7 +57,7 @@ public final class AnnouncementVisitorResourceOwner implements VisitorResourceOw
                     id,
                     parent,
                     Long.toString(row.version()),
-                    available(row) && parent.assignable(),
+                    available(row) && p.usable(),
                     row.visitorAdmission() && p.visitorAdmitted());
         } else if (capability == VisitorCapability.SERVER_CONTENT_READ && row.serverId() != null) {
             var s = servers.shareScope(row.serverId());

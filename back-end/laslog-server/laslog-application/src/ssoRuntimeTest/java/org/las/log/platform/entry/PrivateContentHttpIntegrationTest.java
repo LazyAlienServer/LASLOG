@@ -1944,6 +1944,112 @@ class PrivateContentHttpIntegrationTest {
         assertThat(twoWorks).containsExactlyElementsOf(oneWork).hasSize(4);
     }
 
+    @Test
+    void archivedProjectVisitorCanReadPublishedWorkAndAttachmentButCannotGainNewGrants()
+            throws Exception {
+        browser.initializeEmptyStream();
+        var owner = login(true);
+        var admitted = login(false);
+        var ungranted = login(false);
+        for (Login visitor : List.of(admitted, ungranted)) {
+            jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                    .param("id", visitor.principal())
+                    .update();
+        }
+        String csrf = proof(owner);
+        UUID project = referenceProject(owner, csrf, "Archived visitor work fixture", "ENGINEERING");
+        String workCollection = "/api/v1/works";
+        var payload = Map.of(
+                "ownerType", "PROJECT", "projectId", project, "title", "Retained published work",
+                "summary", "Original project audience", "body", "Historical material",
+                "confirmed", true, "tags", List.of());
+        var created = mvc.perform(referenceCommand(post(workCollection), owner, csrf, null, payload))
+                .andExpect(status().isCreated())
+                .andReturn();
+        UUID work = UUID.fromString(responseData(created).path("workId").stringValue());
+        byte[] bytes = "Retained project attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var file = upload(owner, new Target("works", work), "history.txt", "text/plain", bytes);
+        jdbc.sql("INSERT INTO laslog.work_file_uses VALUES(:work,:file,'DOWNLOAD_ATTACHMENT')")
+                .param("work", work)
+                .param("file", file.id())
+                .update();
+        jdbc.sql(
+                        """
+                        UPDATE laslog.works SET state='PUBLISHED',ever_published=true,first_published_at=now()
+                        WHERE work_id=:work
+                        """)
+                .param("work", work)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.visitor_access_assignments
+                        (assignment_id,principal_id,capability,scope_type,scope_id,created_at,state)
+                        VALUES(uuidv7(),:visitor,'project.content.read','PROJECT',:project,now(),'ACTIVE')
+                        """)
+                .param("visitor", admitted.principal())
+                .param("project", project)
+                .update();
+        jdbc.sql(
+                        """
+                        UPDATE laslog.projects SET lifecycle='ARCHIVED',visibility='PROJECT_PRIVATE',
+                            visitor_admission=true WHERE project_id=:project
+                        """)
+                .param("project", project)
+                .update();
+
+        String detail = workCollection + "/" + work;
+        mvc.perform(get(workCollection + "/catalogue").session(admitted.session())
+                        .param("project", project.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].workId").value(work.toString()));
+        mvc.perform(get(detail).session(admitted.session())).andExpect(status().isOk());
+        mvc.perform(get(file.path()).session(admitted.session())
+                        .param("disposition", "attachment").param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(bytes));
+        mvc.perform(get(detail).session(ungranted.session())).andExpect(status().isNotFound());
+        mvc.perform(get(file.path()).session(ungranted.session())
+                        .param("disposition", "attachment").param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isNotFound());
+        mvc.perform(referenceCommand(post(workCollection), owner, csrf, null, payload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROJECT_READ_ONLY"));
+
+        recent(owner);
+        String grants = "/api/v1/admin/visitor-assignments";
+        var target = mvc.perform(get(grants + "/targets/" + ungranted.principal())
+                        .session(owner.session()))
+                .andExpect(status().isOk()).andReturn();
+        var grant = json.createObjectNode()
+                .put("principalId", ungranted.principal().toString())
+                .put("capability", "project.content.read")
+                .put("scopeId", project.toString())
+                .putNull("expiresAt")
+                .put("reason", "Confirm exact archived scope")
+                .put("confirmed", true)
+                .put("expectedRevision", responseData(target).path("revision").stringValue());
+        mvc.perform(post(grants).session(owner.session()).header("Origin", ORIGIN)
+                        .header("X-CSRF-TOKEN", csrf).contentType("application/json")
+                        .content(json.writeValueAsString(grant)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("STATE_CONFLICT"));
+        jdbc.sql("UPDATE laslog.projects SET suspension_imposed=true WHERE project_id=:project")
+                .param("project", project)
+                .update();
+        mvc.perform(get(detail).session(admitted.session())).andExpect(status().isNotFound());
+        jdbc.sql(
+                        """
+                        UPDATE laslog.projects SET suspension_imposed=false,deletion_executing=true
+                        WHERE project_id=:project
+                        """)
+                .param("project", project)
+                .update();
+        mvc.perform(get(detail).session(admitted.session())).andExpect(status().isNotFound());
+        mvc.perform(get(file.path()).session(admitted.session())
+                        .param("disposition", "attachment").param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isNotFound());
+    }
+
     private UUID createCatalogueWork(
             Login login, String csrf, String title, String tags, String body) throws Exception {
         var result =

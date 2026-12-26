@@ -51,7 +51,6 @@ public interface ProjectActivityMapper {
     List<Row> timeline(
             @Param("project") UUID project,
             @Param("filter") String filter,
-            @Param("workVisible") boolean workVisible,
             @Param("progressVisible") boolean progressVisible,
             @Param("afterAt") Instant afterAt,
             @Param("afterId") UUID afterId,

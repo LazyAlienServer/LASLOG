@@ -32,7 +32,9 @@
     CROSS JOIN LATERAL(SELECT reader.is_member AND (COALESCE(w.owner_principal_id=reader.principal_id,false) OR EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=w.project_id AND o.principal_id=reader.principal_id)) AS is_owner,
       reader.is_member AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=w.project_id AND m.principal_id=reader.principal_id AND m.ended_at IS NULL) AS project_member,
       COALESCE(p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}),false) AS suspended,
-      (EXISTS(SELECT 1 FROM laslog.work_deletion_requests d WHERE d.work_id=w.work_id AND d.state IN('WAITING','HELD','EXECUTING')) OR (w.owner_type='PERSONAL' AND EXISTS(SELECT 1 FROM laslog.work_principal_purge_requests d WHERE d.principal_id=w.owner_principal_id AND NOT d.completed))) AS deleting) relation
+      (EXISTS(SELECT 1 FROM laslog.work_deletion_requests d WHERE d.work_id=w.work_id AND d.state IN('WAITING','HELD','EXECUTING'))
+        OR EXISTS(SELECT 1 FROM laslog.work_suppression_roots s WHERE s.work_id=w.work_id)
+        OR (w.owner_type='PERSONAL' AND EXISTS(SELECT 1 FROM laslog.work_principal_purge_requests d WHERE d.principal_id=w.owner_principal_id AND NOT d.completed))) AS deleting) relation
     LEFT JOIN LATERAL(
       SELECT true AS present,a.expires_at FROM laslog.project_administrator_assignments a
       WHERE relation.project_member AND a.project_id=w.project_id AND a.principal_id=reader.principal_id
@@ -65,7 +67,8 @@
       AND (NOT collaborator.coeditor OR base.manager OR NOT p.deletion_executing)
       AND (base.manager OR collaborator.coeditor OR base.audience_base OR (
         ${stateForReader}='PUBLISHED' AND NOT relation.deleting AND base.visitor_eligible
-        AND (w.owner_type='PERSONAL' OR (NOT relation.suspended AND NOT p.deletion_executing))
+        AND (w.owner_type='PERSONAL' OR (NOT relation.suspended AND NOT p.deletion_executing
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)))
         AND EXISTS (
           SELECT 1 FROM laslog.visitor_access_assignments v
           WHERE v.principal_id=reader.principal_id AND v.state='ACTIVE' AND v.created_at&lt;=#{at}

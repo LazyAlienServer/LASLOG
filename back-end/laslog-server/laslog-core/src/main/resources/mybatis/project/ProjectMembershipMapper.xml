@@ -11,14 +11,19 @@
         <constructor>
             <arg column="management_version" javaType="_long"/>
             <arg column="visitor_admission" javaType="_boolean"/>
-            <arg column="deletion_executing" javaType="_boolean"/>
+            <arg column="active" javaType="_boolean"/>
+            <arg column="deleting" javaType="_boolean"/>
             <arg column="suspension_imposed" javaType="_boolean"/>
             <arg column="suspension_until" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
     <select id="contentParent" resultMap="contentParent" useCache="false">
-        SELECT management_version,visitor_admission,deletion_executing,suspension_imposed,suspension_until
-        FROM laslog.projects WHERE project_id=#{id} FOR SHARE
+        SELECT p.management_version,p.visitor_admission,p.lifecycle='ACTIVE' AS active,
+            p.deletion_executing OR EXISTS (
+                SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id
+            ) AS deleting,
+            p.suspension_imposed,p.suspension_until
+        FROM laslog.projects p WHERE p.project_id=#{id} FOR SHARE
     </select>
     <select id="keyLock" resultType="boolean" useCache="false" flushCache="true">SELECT true FROM (SELECT pg_advisory_xact_lock(hashtextextended('project-key:'||#{actor}::text||':'||#{key},0))) acquired</select>
     <select id="key" resultMap="key" useCache="false">SELECT * FROM laslog.project_operation_keys WHERE actor_id=#{actor} AND idempotency_key=#{key}</select>

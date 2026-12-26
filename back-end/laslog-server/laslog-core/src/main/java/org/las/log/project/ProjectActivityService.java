@@ -118,9 +118,6 @@ public final class ProjectActivityService {
                 c -> {
                     var scope = read(c, project);
                     boolean progressVisible = ProjectAuthority.baseRead(c.facts(), scope.access());
-                    boolean workVisible =
-                            progressVisible
-                                    || scope.access().project().lifecycle().equals("ACTIVE");
                     UUID pin =
                             category.equals("ALL") || category.equals("POST")
                                     ? mapper.pinned(project)
@@ -143,18 +140,15 @@ public final class ProjectActivityService {
                     int source = position == null ? 0 : position.charAt(0) - '0';
                     int window = params.limit() + 1;
                     var found =
-                            !workVisible && category.equals("WORK")
-                                    ? List.<Row>of()
-                                    : mapper.timeline(
-                                            project,
-                                            category,
-                                            workVisible,
-                                            progressVisible,
-                                            after,
-                                            page.lastId(),
-                                            source,
-                                            pin,
-                                            window);
+                            mapper.timeline(
+                                    project,
+                                    category,
+                                    progressVisible,
+                                    after,
+                                    page.lastId(),
+                                    source,
+                                    pin,
+                                    window);
                     var works = ids(found, 2);
                     if (!works.isEmpty()) {
                         if (mapper.shareWorks(works).size() != works.size()
@@ -162,7 +156,6 @@ public final class ProjectActivityService {
                                         mapper.timeline(
                                                 project,
                                                 category,
-                                                workVisible,
                                                 progressVisible,
                                                 after,
                                                 page.lastId(),

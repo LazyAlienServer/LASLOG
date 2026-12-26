@@ -21,15 +21,12 @@ public final class ProjectVisitorResourceOwner implements VisitorResourceOwner {
         transaction();
         var row = mapper.contentParent(id);
         if (row == null) return null;
+        boolean usable =
+                !row.deleting() && !suspended(row.suspensionImposed(), row.suspensionUntil());
         var scope =
                 new Scope(
-                        type(),
-                        id,
-                        Long.toString(row.managementVersion()),
-                        !row.deleting()
-                                && !suspended(row.suspensionImposed(), row.suspensionUntil()));
-        return new Resource(
-                id, scope, scope.revision(), scope.assignable(), row.visitorAdmission());
+                        type(), id, Long.toString(row.managementVersion()), usable && row.active());
+        return new Resource(id, scope, scope.revision(), usable, row.visitorAdmission());
     }
 
     @Override
@@ -46,19 +43,15 @@ public final class ProjectVisitorResourceOwner implements VisitorResourceOwner {
     public Scope assignmentScope(UUID id, VisitorCapability capability) {
         transaction();
         if (!supports(capability)) unavailable();
-        var row = mapper.lock(id);
-        return row == null ? null : scope(row);
+        if (mapper.lock(id) == null) return null;
+        return shareParent(id).scope();
     }
 
     @Override
     public Resource resolve(UUID id, VisitorCapability capability) {
         transaction();
         if (!supports(capability)) unavailable();
-        var row = mapper.lock(id);
-        if (row == null) return null;
-        var scope = scope(row);
-        return new Resource(
-                id, scope, scope.revision(), scope.assignable(), row.visitorAdmission());
+        return shareParent(id);
     }
 
     @Override
@@ -71,15 +64,6 @@ public final class ProjectVisitorResourceOwner implements VisitorResourceOwner {
         if (!supports(capability) || scope.type() != type() || mapper.lock(scope.id()) == null)
             unavailable();
         if (mapper.advance(scope.id(), time.instant()) != 1) unavailable();
-    }
-
-    private Scope scope(ProjectMapper.Row row) {
-        return new Scope(
-                type(),
-                row.projectId(),
-                Long.toString(row.managementVersion()),
-                !mapper.executing(row.projectId())
-                        && !suspended(row.suspensionImposed(), row.suspensionUntil()));
     }
 
     private boolean suspended(boolean imposed, java.time.Instant until) {

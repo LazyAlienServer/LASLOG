@@ -590,6 +590,41 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
+    void archivedProjectPreservesAuthorizedWorkFeedWithoutReopeningWrites() {
+        UUID project = createProject();
+        var visitor = actor(false);
+        jdbc.sql("UPDATE laslog.projects SET visitor_admission=true WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.visitor_access_assignments
+                        (assignment_id,principal_id,capability,scope_type,scope_id,created_at,expires_at,state)
+                        VALUES (uuidv7(),:u,'project.content.read','PROJECT',:p,:from,:until,'ACTIVE')
+                        """)
+                .param("u", id(visitor))
+                .param("p", project)
+                .param("from", date(at))
+                .param("until", date(at.plusSeconds(15)))
+                .update();
+        UUID work = seedWork(project, "Published work kept in the read-only feed");
+        seedWork(project, "Draft excluded from the read-only feed");
+        works.state(work, "PUBLISHED", at);
+        jdbc.sql("UPDATE laslog.projects SET lifecycle='ARCHIVED' WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        var page = feed.list(visitor, project, "WORK", 20, null);
+        assertThat(page.items()).extracting(ProjectActivityService.Activity::id).containsExactly(work);
+        assertThat(page.readOnly()).isTrue();
+        assertThat(page.canPost()).isFalse();
+        code(
+                () -> feed.create(owner, project, "Not published", List.of(), null, key(), "test"),
+                ApiErrorCode.PROJECT_READ_ONLY);
+        wall.current = at.plusSeconds(15);
+        code(() -> feed.list(visitor, project, "WORK", 20, null), ApiErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
     void necessaryPinOutboxFailsAtomicallyAndApprovedStageEventsRemainSeparate() {
         UUID project = createProject();
         UUID first = feed.create(owner, project, "First", List.of(), null, key(), "test").postId();
