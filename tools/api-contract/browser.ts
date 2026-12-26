@@ -10,12 +10,13 @@ import type { fetchGovernancePeople, fetchManagedPerson, fetchPeoplePage, fetchP
 import type { fetchMemberConnections, fetchMemberGames, fetchMemberProjects, fetchMemberWorks } from '../../front-end/app/utils/managed-members';
 import type { fetchNotificationContext } from '../../front-end/app/utils/notifications';
 import type { fetchPersonSummary, fetchPersonProjects } from '../../front-end/app/utils/person-overview';
-import type { fetchProjectActivity } from '../../front-end/app/utils/project-activity';
+import type { fetchProjectActivity, fetchProjectPost } from '../../front-end/app/utils/project-activity';
 import type { fetchDocumentBudget, fetchProjectMedia } from '../../front-end/app/utils/project-media';
 import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
 import type { fetchProjects, fetchProjectAuthority } from '../../front-end/app/utils/projects';
 import type { fetchProjectTaskGraph } from '../../front-end/app/utils/project-task-graph';
 import type { editServerPresentation, fetchServer, fetchServerPresentation } from '../../front-end/app/utils/servers';
+import type { storageDetail, storageResources, storageSummary } from '../../front-end/app/utils/storage-admin';
 
 type Data<Operation extends { responses: { 200: { content: { 'application/json': { data: unknown } } } } }> =
   Operation['responses'][200]['content']['application/json']['data'];
@@ -23,6 +24,7 @@ type Client<F extends (...args: never[]) => unknown> = Awaited<ReturnType<F>>;
 
 // Server responses must fit the corresponding client projection. For inputs the direction reverses.
 type Fits<Expected, Actual extends Expected> = Actual;
+type Matches<Expected, Actual> = [Expected, Actual] extends [Actual, Expected] ? true : false;
 type Entry = Client<typeof fetchEntry>;
 // The decoder additionally checks the state/missing correlation; OpenAPI describes an array, not tuples.
 type EntryShape = Omit<Entry, 'initialization'> & {
@@ -44,6 +46,20 @@ type SavePresentation = ServerPresentation['put']['requestBody']['content']['app
 type Timeline = Data<paths['/api/v1/projects/{project}/activity']['get']>;
 type Activity = Client<typeof fetchProjectActivity>;
 type ActivityKey = Pick<Activity['items'][number], 'id' | 'type' | 'occurredAt'>;
+type PostDetail = paths['/api/v1/projects/{project}/posts/{post}']['get'];
+type PostResponse = PostDetail['responses'][200];
+type VersionedPost = Exclude<PostResponse['content']['application/json'], { requestId: unknown }>;
+type Post = Client<typeof fetchProjectPost>;
+type PostRow = VersionedPost['data'];
+// The detail schema reuses the timeline row. Only the POST branch guarantees these fields;
+// author and editedAt can still be null. The decoder checks both token formats at runtime.
+type PostProjection = {
+  [K in keyof Post]: K extends 'type' ? Extract<PostRow[K], 'POST'>
+    : K extends 'body' | 'etag' | 'likes' ? NonNullable<PostRow[K]> : PostRow[K];
+};
+type StorageList = paths['/api/v1/admin/storage/resources']['get'];
+type StorageDetail = paths['/api/v1/admin/storage/resources/{kind}/{id}']['get'];
+type StorageFilters = Parameters<typeof storageResources>[0];
 type BulletinProjection<Fields extends keyof BulletinItem> =
   Omit<Client<typeof fetchBulletins>, 'items'> & { items: Pick<BulletinItem, Fields>[] };
 type CommonBulletinFields = 'id' | 'scopeKind' | 'scopeId' | 'scopeName' | 'title' | 'state' | 'updatedAt';
@@ -88,6 +104,16 @@ export type BrowserContract = [
   Fits<Client<typeof readAnnouncementConfirmation>, Data<paths['/api/v1/announcements/{id}/acknowledgements/summary']['get']>>,
   // The activity decoder also checks each row type and that the pinned entry is a post.
   Fits<Omit<Activity, 'items' | 'pinned'> & { items: ActivityKey[]; pinned: ActivityKey | null }, Timeline>,
+  Fits<true, Matches<'versioned' | undefined, NonNullable<PostDetail['parameters']['query']>['representation']>>,
+  Fits<true, Matches<'data', keyof VersionedPost>>,
+  Fits<{ ETag?: string }, Pick<PostResponse['headers'], 'ETag'>>,
+  Fits<true, Matches<Post, PostProjection>>,
+  // Generated types preserve nullable fields, but not ready/volume or PROJECT/projectId constraints.
+  Fits<true, Matches<Client<typeof storageSummary>, Data<paths['/api/v1/admin/storage/summary']['get']>>>,
+  Fits<true, Matches<Client<typeof storageResources>, Data<StorageList>>>,
+  Fits<true, Matches<Client<typeof storageDetail>, Data<StorageDetail>>>,
+  Fits<true, Matches<Exclude<StorageFilters['kind'], ''> | undefined, NonNullable<StorageList['parameters']['query']>['kind']>>,
+  Fits<true, Matches<Parameters<typeof storageDetail>[0], StorageDetail['parameters']['path']['kind']>>,
   Fits<Client<typeof fetchNotificationContext>, Data<paths['/api/v1/me/notifications/{id}/context']['get']>>,
   Fits<Client<typeof fetchProjectMedia>, Data<paths['/api/v1/projects/{project}/media']['get']>>,
   Fits<Client<typeof fetchDocumentBudget>, Data<paths['/api/v1/projects/{project}/media/{kind}/{document}/uploads']['get']>>,
