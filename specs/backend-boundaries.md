@@ -12,11 +12,12 @@ This is a modular monolith. Keep the Java 21, Spring Boot, MyBatis and PostgreSQ
 | server | Server rules, applications, entitlement sources, bans, reminders, deletion and the separate suppression ledger. |
 | gateway | Machine identities, endpoints, bindings, connections, execution receipts and activity. Server eligibility is not physical execution. |
 | project | Projects, visibility, ownership, memberships, fixed governance, progress and tasks. |
-| work | Works, attribution, file references and private storage coordination. Storage access is not content authorization. |
+| work | Works, attribution, file references and access to work content. Storage inventory is not content authorization. |
 | announcement | Drafts, revisions, pins, file links and acknowledgements. Reading a notification does not acknowledge an announcement. |
 | poll | Polls, options, ballots, results, de-identification and closure. Check reading, voting and investigating separately. |
 | bulletin | Common restricted text, attachment inspection and authorized numbered-page mechanics for announcements and polls. Each owner supplies and checks its own lifecycle filters. |
 | storage | Shared physical file mechanics. Consumers own file authorization, reference SQL and business lifecycle. |
+| storageadmin | Authorized, read-only storage administration. Neither file access nor physical storage ownership. |
 | api, time, persistence, config | Protocol, cursors, deadlines, adapters and wiring, not business workflows. |
 
 ## Change one use case at a time
@@ -37,9 +38,9 @@ At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 
 
 ## Coverage and open work
 
-The exception counts in individual comparisons are historical. The domain manifest retains the V104 receiver's 62 approved directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+The counts in the comparisons below describe their own revisions. The checked-in direction table is the source of truth for allowed edges; cross-owner persistence and controller persistence have **no** exceptions. This is not a release sign-off.
 
-The six reference directions point from announcement, poll, platform, project, server and work into the reference graph. The graph reads targets through narrow owner contracts and has no reverse business-domain dependency. Owner operations authorize reads and commit required reference and notice changes with publication. Completion history, private legacy evidence, ordered post images and credit consent remain with their exact business owners.
+The reference graph owns edges, not target authorization. Resource owners own visibility SQL for their reference projections. In particular, announcement and poll target and backlink reads use current owner checks; they do not reuse center browse or direct-management predicates as grants. Preserve the intended differences in effective state and redacted display. Publishing commits required reference and notice changes together. Completion history, private legacy evidence, ordered post images and credit consent remain with their exact owners.
 
 V105 keeps the same suppression roots, lock order, transaction guards and retention policy. For each repeated purge step, one ordered manifest supplies both the checked owner list and the only table names allowed to execute. Catalog checks can reject an unknown owner but never supply a table name to the purge. Special cleanup stays explicit. Amend the owner's literal manifest, SQL or reviewed FK in an additive migration; do not patch rendered function definitions. See [ADR-0030](zh-CN/adr/0030-separate-server-suppression-database-from-business-restores.md).
 
@@ -61,9 +62,13 @@ The V104 receiver inventory contained 103 Flyway migrations (V1–V104, excludin
 
 `ContentAccess` checks the current browser login, platform state, caller facts and applicable deadlines. It is neither a grant nor a replacement for owner locks and rechecks. Platform capability checks remain with the platform; identity does not call the authorization implementation. Bulletin state and priority, ballot disclosure and credit consent stay in their owners. Work credit detail can still record expiry and audit in the same locked transaction.
 
-Bulletin text and numbered paging share only the formats and lock-and-recheck mechanism common to both owners. Profile text and lifecycle policy remain local. Generic command checks preserve strong `If-Match` and body versions as separate conditions and keep the persisted fingerprint encoding. Each owner retains receipt/replay scope, cursor filters, audit and outbox ordering.
+`InputText` shares neutral text validation and normalization. Owners still choose field semantics and limits; the server owner validates HTTPS links. Bulletin numbered paging shares its mechanism, not filters or lifecycle policy. Generic command checks preserve strong `If-Match` and body versions as separate conditions and keep the persisted fingerprint encoding. Each owner retains receipt and replay scope, cursor filters, audit and Outbox ordering.
 
-Announcement and poll consumers depend on `bulletin`; cross-feature scheduling is assembled with named, bounded callbacks. Retention requires poll catch-up before cleanup, while the periodic maintenance lanes isolate failures. The bytecode gate rejects retired identity, poll, platform and work reverse edges and keeps bulletin and storage free of business-domain dependencies. Remaining approved directions are not blanket permission; SQL joins, lock order, policy checks and runtime composition still require review. Revert the Java, SQL fragments, wiring, direction table and source locators together. No schema or HTTP representation changes are required.
+`WorkAuthoring` keeps editing and publication with the work owner. `ProjectProfileQueries` serves profile reads; shared impact calculation does not decide project governance. `PollBallotCommands` handles ballot writes and `PollOperations` handles operation receipts inside the poll owner. `PlatformAccessTransition` keeps shared access-change effects in platform. Keep proof collection, ordered locks, re-reads and required writes in one protected flow; moving one step to another transaction can leave the final decision based on stale evidence.
+
+Authorization reads identity and platform facts; platform operations consume current identity and authority evidence. Server supplies target eligibility and restrictions to gateway, and server and platform can consume confirmed gateway connection or execution evidence. These approved calls, including some in both directions, do not transfer ownership. A policy decision is not physical execution, and gateway evidence is not a business grant.
+
+Announcement and poll consumers depend on `bulletin`; cross-feature scheduling uses named, bounded callbacks. Retention requires poll catch-up before cleanup, while periodic maintenance isolates failures. Keep `bulletin` and physical `storage` free of outgoing business dependencies. Review SQL joins, lock order and runtime wiring even for approved directions. To revert a slice, restore its Java callers and wiring, any affected SQL and cursor logic, and its direction table and route source locators together. Do not reverse migrations or change the wire representation to undo a code-only change.
 
 ## V104 bounded query comparison
 
@@ -77,7 +82,7 @@ Reference: `99e6776f14`. Same JDK 21, reviewed SDK, PostgreSQL 18.4 Alpine fixtu
 
 Restore pages still check exact live owners, referenced image IDs and all retained usage. Post and completion owners retain their separate proof hooks. Activity keeps audit and all intents in the original transaction, writes recipients in order, rejects a short write and rechecks the exact recipient list. Scoped storage used `work_project` to read 100 instead of 1,200 work rows; its inventory join, authorization, keyset and tie order are unchanged. No migration or new dependency.
 
-No changes to the deadline candidate, catalogue, global storage sort or exact work lookup. With 108 already-recorded overdue notices, the deadline query's ordered index/lateral trial still took one SQL statement but regressed from 3.056/5.399 to 12.458/13.467 ms median/p95, so it was discarded. The catalogue used 20 statements for both one and 20 cards (baseline medians 24.553/24.844 ms), including locks and final authorization checks. The global 21-row storage sort still aggregates eligible inventory to rank by files (one statement, baseline 6.482 ms median); exact-work lookup already identifies one owner (one statement, 1.984 ms median).
+That comparison did not change the deadline candidate, catalogue, global storage sort or exact work lookup. With 108 already-recorded overdue notices, the deadline query's ordered index/lateral trial still took one SQL statement but regressed from 3.056/5.399 to 12.458/13.467 ms median/p95, so it was discarded. The catalogue used 20 statements for both one and 20 cards (baseline medians 24.553/24.844 ms), including locks and final authorization checks. At that baseline, the 21-row global storage sort took one statement (6.482 ms median) and exact-work lookup took one statement (1.984 ms median). Those timings do not measure the `storageadmin` query.
 
 ## Inbox service benchmark
 
@@ -154,7 +159,7 @@ Committed deletion intents are the durable retry queue. A busy lease defers its 
 
 The physical originals sample groups by storage owner (`WORK`, `ANNOUNCEMENT`, `POLL`, `PROJECT_MEDIA`) and content classification (image or other/unclassified), at most eight buckets. `PROJECT_MEDIA` identifies physical project media, not an authorized resource row; the `PROJECT` resource is a rollup of current visible children, not a physical owner.
 
-M11 uses the platform administrator's qualified current login and existing protected snapshot; no new role or migration. The resource projection only joins owner inventory metadata with current relationships, suppression barriers and the selected announcement revision. A resource page uses one grouped metadata query, plus a bounded exact parent check for a project filter; no per-resource file walk or body query. Project rows roll up visible child inventories. Project announcement drafts still need an exact direct owner/delegated read path with its current deadline. File drill-through uses each domain's existing list and content authorization, not a shared file access endpoint. Roll back the browser page, three read routes, their capability definition and metadata query together; the underlying content storage remains unchanged.
+`storageadmin` houses the administration controller and authorized inventory queries, outside both `work` and physical `storage`. It uses the qualified current administrator login and protected snapshot. The global resource query assembles visible owner inventory and project rollups in a CTE, then applies one order and cursor across all kinds. Visibility precedes the page boundary; separate per-kind pages cannot preserve the global cut. A project filter still checks the exact parent, and an announcement draft still needs a current owner or delegated grant. This query reads metadata, not bodies or the filesystem. File drill-through still uses each owner's list and content authorization. Revert placement, query and cursor together with their direction entries and route source locators; the physical catalog and volume are not part of this rollback.
 
 ### Project media and restore (V99)
 
@@ -164,11 +169,11 @@ Project media uses the existing physical store, reader pins and deletion queue. 
 
 Resource owners use AuthorizationSubjects for their caller and target projections, explicit readiness, ordered shared locks and active audience candidates. The MyBatis adapter implements this contract directly; no second persistence facade or request cache. A missing readiness projection is not a grant. sameAuthorization compares authorization state, not profile completeness. Locks, re-reads and decisions remain in the calling use case's transaction. The announcement domain still filters candidates using its own current scope and disclosure rules. No controller, certificate, claim, table or public response changes.
 
-This migration removes 51 direct and signature-only cross-domain persistence references (203 → 152). The entry mapper, login row and legacy controller references require separate changes. The count is not a count of performance fixes.
+This historical slice removed 51 direct and signature-only cross-domain persistence references (203 → 152). Entry mapper, login row and controller references were handled by separate slices. The count is not a count of performance fixes.
 
 ## HTTP adapters
 
-A controller may decode an authenticated request and translate a result. It cannot take a persistence type, open a transaction, issue SQL or use another controller as a library. Runtime configuration may wire adapters. The dependency check recognizes Spring controller annotations as well as names. The six former controller exceptions are removed and forbidden even if someone edits the baseline. The remaining 146 exceptions are legacy cross-owner dependencies, not a count of unsafe routes.
+A browser controller composes the session reader and uses neutral request validation and response helpers, not a work superclass. It cannot take a persistence type, open a transaction, issue SQL or use another controller as a library. Scoped advice maps session and authorization-state failures only for opted-in controllers and does not rewrite a response after binary handoff. Preserve exact Origin and CSRF checks, validation, strong ETags and `If-Match` where the route requires them. Bulletin filters and intervention payloads stay with their owners. Runtime configuration wires adapters; it does not run a use case. The compiled gate recognizes controllers by annotation or name.
 
 - ReadSsoReconciliationStatus uses fresh SSO qualification, a locked current login with its epoch pinned, then the platform gate, current administrator and shared profile/readiness checks. The response stays aggregate-only and non-cacheable.
 - ScopedAvatarQuery performs thumbnail selection inside the work or poll owner’s authorized callback. A visible work does not make unrelated profiles visible. Named voter avatars require closed voting and a current ballot. The transport retains the original budget, deadlines and release lifecycle.
@@ -179,7 +184,7 @@ A controller may decode an authenticated request and translate a result. It cann
 - The outbox still uses one REQUIRES_NEW transaction per locked window (1–100 intents). Bulk inbox writes preserve the existing identity, read time and retention anchor on exact replay. A mismatched kind or timestamp never overwrites an existing inbox row. Acknowledgement and expiry anchoring commit with delivery. Claim locks precede the savepoint; rollback to it cannot give another worker a rejected row.
 - Only invalid kinds, future event times, inbox mismatches and confirmed check or length violations on the inbox write allow subdivision. An isolated repeated failure delays that intent from 30 seconds up to an hour. Acknowledgement errors, connectivity and unknown failures roll back all groups, including retry evidence. Pending rows retain the parent audit. Diagnostics are aggregate-only; successful delivery clears the retry fields. Source grouping is shared with inbox filters.
 - V89 adds fields and a constraint to the existing table. Quiesce the worker and take paired backups before migration. An older worker cannot honor delayed rows. Do not pair the RC4 inventory checker with a V89 JAR, drop columns in place, or restart the old worker on outstanding delayed rows. Fix forward or use the normal paired restore procedure. This is not a release upgrade claim.
-- WhitelistInbox owns the preference and immediate-delivery interaction. It joins the existing eligibility transaction and retains its lock order, receipt, audit and final deadline checks. WhitelistReminderService no longer imports notification or entry persistence types. The domain guard now accepts 50 directions and 144 remaining persistence exceptions.
+- WhitelistInbox owns the preference and immediate-delivery interaction. It joins the existing eligibility transaction and retains its lock order, receipt, audit and final deadline checks. WhitelistReminderService no longer imports notification or entry persistence types. At the V89 checkpoint, the guard listed 50 directions and 144 remaining persistence exceptions.
 
 Against 83ea5fa, isolated PostgreSQL 18.4, one recipient, fresh pending intents, 5 warm-ups and 21 measured calls per size. The fixture reset is outside the timed service call. Statement counts are MyBatis prepares, not total round trips; timings include JDBC savepoints. The single-notice path regressed. Measure the production batch distribution before tuning or claiming a throughput gain.
 
@@ -220,15 +225,28 @@ List count and page rows share an authorized statement snapshot. The owner-local
 
 ## Publishing a business notice
 
-A domain decides whether an event requires a notice, determines its recipients under the existing authorization and locks, and selects a fixed kind. Use NotificationPublisher to write an intent, or PlatformJournal if the same use case also appends audit evidence. The current MyBatis adapter uses the original EntryMapper XML and table; neither public contract exposes MyBatis, starts a transaction, or makes an HTTP call. Append audit evidence before the dependent intents. If a required insert does not produce one row, abort the business transaction. A zero count is a conflict, not a delivery receipt. The project and work deletion replay paths additionally verify the exact existing intent before accepting that case.
+A domain decides whether an event requires a notice, determines its recipients under the existing authorization and locks, and selects a fixed kind. Use `NotificationPublisher` to write an intent, or `PlatformJournal` when the same use case also appends audit evidence. Neither contract starts a transaction or makes an HTTP call. Append audit before dependent intents. A required single insert must write one row. Zero is not a delivery receipt; project and work deletion replay accept it only after verifying the exact existing intent.
 
-Thirteen consumers, including poll and announcement commands, deletion executors, work commands and server lifecycle helpers, now take the narrower contracts. Callers that still need login, gate or profile operations continue to use the existing adapter. The guard removes 11 more persistence exceptions (133 remain), not 11 service endpoints. The notification type and recipient rule live with the business owner; only display-safe values belong in the outbox. This change adds no global subscription rules, policy bypass or synchronous push.
+`MentionNoticePublisher` runs in the owning publication transaction; configuration only supplies the binding. The owner retains current recipient checks and rechecks. An empty audience writes no mention Outbox batch. Otherwise write ordered intents in one batch and require the exact recipient count. A short write rolls back publication and its required audit and intents, not just the batch. This adds no subscription policy or synchronous delivery; the Outbox carries only display-safe values.
+
+An earlier narrow-contract slice migrated thirteen callers and removed eleven persistence exceptions (133 remained at that checkpoint), not eleven endpoints.
+
+### Mention publication comparison
+
+The same real PostgreSQL publication test counted mention Outbox insert statements separately from all MyBatis statement preparations, which include ordinary publication. This is a fixture comparison, not an HTTP latency or capacity measurement.
+
+| Eligible recipients | Mention Outbox inserts before → after | Total MyBatis prepares before → after |
+| ---: | ---: | ---: |
+| 0 | 0 → 0 | 29 → 29 |
+| 1 | 1 → 1 | 38 → 38 |
+| 8 | 8 → 1 | 45 → 38 |
+| 32 | 32 → 1 | 69 → 38 |
 
 ## Login facts inside a business transaction
 
 Use SessionTokenCustody.withCurrentLogin or BrowserLoginAuthority for the selected browser operation. LoginFacts exposes only login ID, process generation, issuer, subject and the earlier of idle and absolute expiry. The session row implements the view directly. The identity package retains session management, SSO session references, browser bindings and password evidence. Logging the backing row redacts its fields. This is a compile-time dependency boundary, not an authorization decision or serialized token.
 
-Do not cache the view or use it to enter another transaction. The session owner still locks and checks the active login and rechecks invalidation and both deadlines after the callback. SSO observation, password, visitor and resource deadlines may be earlier. Domain checks, lock order, login generation pinning and rollback stay in the invoking flow. The compiled dependency gate removes 34 references to the persistence mapper, including inferred callback signatures; 99 legacy exceptions remain.
+Do not cache the view or use it to enter another transaction. The session owner still locks and checks the active login and rechecks invalidation and both deadlines after the callback. SSO observation, password, visitor and resource deadlines may be earlier. Domain checks, lock order, login generation pinning and rollback stay in the invoking flow. This historical slice removed 34 mapper references, including inferred callback signatures, with 99 exceptions left at that checkpoint.
 
 For a persisted scoped-end request, capture the initiating login against the stored issuer and subject. No session row or digest crosses into the gateway. A missing or mismatched owner is an authority loss. The non-locking snapshot is not proof: after pinning SSO, the claim must still lock the login, validate the machine and recheck the recorded generation, authority and target.
 
@@ -311,7 +329,7 @@ Before (`705284e2c9`) and after, the same fixture used PostgreSQL 18.4 Alpine, J
 
 ## Current gate and entry boundary
 
-The baseline's 204 distinct implementation exceptions have been removed. The 51 reviewed package directions are not a count of exceptions; they include bidirectional contracts. This gate does not prove the absence of business cycles or certify that every service has been decomposed.
+The original 204 implementation exceptions were removed. Approved directions can still include two-way owner contracts; they are not persistence exceptions. The gate does not prove the absence of business cycles or certify that every service has been decomposed.
 
 Entry owns the issuer/subject mapping, profile, readiness and suppression. Browser commands retain the same login epoch, gate, profile locks and final authorization checks. A membership grant receives only invitation ID, issuer ID and kind. It checks redemption and the original seal in the invitation transaction, not the token, digest, or contact fields. Deferred activation follows the same contract. Neither a read model nor a dashboard response grants a capability.
 
