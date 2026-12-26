@@ -1240,6 +1240,38 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/recovery/operations/*/apply")
                                 .authenticated();
                     }
+                    authorize
+                            .requestMatchers(
+                                    HttpMethod.GET,
+                                    "/api/v1/announcements/*/content",
+                                    "/api/v1/polls/*/content",
+                                    "/api/v1/works/*/content",
+                                    "/api/v1/announcements/*/publication-mentions",
+                                    "/api/v1/polls/*/publication-mentions",
+                                    "/api/v1/works/*/publication-mentions",
+                                    "/api/v1/announcements/*/referenced-by",
+                                    "/api/v1/polls/*/referenced-by",
+                                    "/api/v1/works/*/referenced-by",
+                                    "/api/v1/projects/*/referenced-by",
+                                    "/api/v1/profiles/*/referenced-by",
+                                    "/api/v1/servers/*/referenced-by",
+                                    "/api/v1/projects/*/tasks/*/referenced-by",
+                                    "/api/v1/projects/*/progress/stages/*/referenced-by",
+                                    "/api/v1/projects/*/tasks/*/content",
+                                    "/api/v1/projects/*/progress/stages/*/content",
+                                    "/api/v1/projects/*/media/description")
+                            .authenticated()
+                            .requestMatchers(
+                                    HttpMethod.POST,
+                                    "/api/v1/announcements/*/reference-targets",
+                                    "/api/v1/polls/*/reference-targets",
+                                    "/api/v1/works/*/reference-targets",
+                                    "/api/v1/projects/*/media/description/reference-targets",
+                                    "/api/v1/projects/*/tasks/reference-targets",
+                                    "/api/v1/projects/*/tasks/*/reference-targets",
+                                    "/api/v1/projects/*/progress/stages/reference-targets",
+                                    "/api/v1/projects/*/progress/stages/*/reference-targets")
+                            .authenticated();
                     authorize.anyRequest().denyAll();
                 });
         http.requestCache(cache -> cache.requestCache(new NullRequestCache()));

@@ -5,9 +5,14 @@
     <select id="progress" resultType="org.las.log.project.ProjectTaskMapper$Progress">
         SELECT revision,manual,manual_percent,last_activity FROM laslog.project_progress WHERE project_id=#{project}
     </select>
+    <sql id="stageColumns">stage_id,title,description,position,primary_stage,completed_at</sql>
     <select id="stages" resultType="org.las.log.project.ProjectTaskMapper$Stage">
-        SELECT stage_id,title,description,position,primary_stage,completed_at FROM laslog.project_progress_stages
+        SELECT <include refid="stageColumns"/> FROM laslog.project_progress_stages
         WHERE project_id=#{project} ORDER BY position
+    </select>
+    <select id="stage" resultType="org.las.log.project.ProjectTaskMapper$Stage" useCache="false">
+        SELECT <include refid="stageColumns"/> FROM laslog.project_progress_stages
+        WHERE project_id=#{project} AND stage_id=#{stage}
     </select>
     <select id="primaryForPage" resultType="org.las.log.project.ProjectTaskMapper$PrimaryRow">
         SELECT p.project_id,p.project_type,g.last_activity,s.stage_id,s.title,s.completed_at,

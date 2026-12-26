@@ -75,7 +75,7 @@ export function decodeRuleAcceptance(value: unknown): RuleAcceptance {
   return { serverId: value.serverId, rulesId: value.rulesId as string | null, rulesVersion: value.rulesVersion, acceptedAt: value.acceptedAt as string | null }
 }
 function path(id: string) { if (!uuid.test(id)) throw new Error('Invalid server reference'); return `/api/v1/servers/${id}` }
-export function fetchAvailableServers() { return requestJson('/api/v1/servers/available', decodeEnvelope(decodeAvailableServers)) }
+export function fetchAvailableServers(signal?: AbortSignal) { return requestJson('/api/v1/servers/available', decodeEnvelope(decodeAvailableServers), { signal }) }
 export async function inspectServerRules(id: string): Promise<CheckedServerRules> {
   const base = path(id)
   const preview = await requestJson(`${base}/preview`, decodeServerDetail)

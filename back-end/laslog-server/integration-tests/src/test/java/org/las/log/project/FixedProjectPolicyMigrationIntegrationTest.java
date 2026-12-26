@@ -332,7 +332,8 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void orderedUpgradePreservesV98OwnersPurgesV99MediaAndKeepsLegacyV100Text() throws Exception {
+    void orderedUpgradeThroughV101PreservesLegacyBodiesAndEnforcesReferencePurgeManifests()
+            throws Exception {
         String name = "events_" + UUID.randomUUID().toString().replace("-", "");
         String user = PG.getUsername(), pass = PG.getPassword();
         try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
@@ -619,6 +620,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                     .isFalse();
 
             UUID announcement = UUID.randomUUID(), legacyRevision = UUID.randomUUID();
+            String legacyBody = "Legacy :user[]{id=\"" + person + "\"}";
             db.sql(
                             """
                     INSERT INTO laslog.announcements(announcement_id,scope_kind,state,ever_published,priority,created_at,updated_at)
@@ -629,10 +631,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
             db.sql(
                             """
                     INSERT INTO laslog.announcement_revisions(revision_id,announcement_id,ordinal,title,body,published_at)
-                    VALUES(:revision,:announcement,1,'Legacy bulletin','Legacy body without a search summary',now())
+                    VALUES(:revision,:announcement,1,'Legacy bulletin',:body,now())
                     """)
                     .param("revision", legacyRevision)
                     .param("announcement", announcement)
+                    .param("body", legacyBody)
                     .update();
             db.sql(
                             "UPDATE laslog.announcements SET current_revision=:revision WHERE announcement_id=:announcement")
@@ -640,6 +643,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                     .param("announcement", announcement)
                     .update();
             migrate(url, user, pass, "100");
+            migrate(url, user, pass, "101");
             assertThat(
                             db.sql(
                                             """
@@ -652,14 +656,166 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                     .query()
                                     .singleRow())
                     .containsEntry("title", "Legacy bulletin")
-                    .containsEntry("body", "Legacy body without a search summary")
+                    .containsEntry("body", legacyBody)
                     .containsEntry("never_indexed", true);
+            assertThat(
+                            db.sql("SELECT count(*) FROM laslog.reference_documents")
+                                    .query(Long.class)
+                                    .single())
+                    .isZero();
+            assertThat(
+                            db.sql("SELECT count(*) FROM laslog.reference_mention_state")
+                                    .query(Long.class)
+                                    .single())
+                    .isZero();
+            proveReferencePurgeManifests(db, person, announcement, legacyRevision);
+            db.sql(
+                            "UPDATE public.flyway_schema_history SET checksum=checksum # 1 WHERE version='101'")
+                    .update();
+            assertThatThrownBy(
+                            () ->
+                                    Flyway.configure()
+                                            .dataSource(url, user, pass)
+                                            .target("101")
+                                            .load()
+                                            .validate())
+                    .hasMessageContaining("Migration checksum mismatch for migration version 101");
         } finally {
             try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
                     var statement = connection.createStatement()) {
                 statement.execute("DROP DATABASE " + name + " WITH (FORCE)");
             }
         }
+    }
+
+    private static void proveReferencePurgeManifests(
+            JdbcClient db, UUID person, UUID announcement, UUID revision) {
+        UUID root = UUID.randomUUID(), work = UUID.randomUUID(), poll = UUID.randomUUID();
+        db.sql(
+                        """
+                    INSERT INTO laslog.projects
+                        (project_id,name,visibility,project_type,business_status,created_at,updated_at)
+                    VALUES(:root,'Reference fixture','PROJECT_PRIVATE','ENGINEERING','IN_PROGRESS',now(),now())
+                    """)
+                .param("root", root)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.works
+                        (work_id,owner_type,owner_principal_id,created_by_principal_id,title,state,visibility,created_at,updated_at)
+                    VALUES(:work,'PERSONAL',:person,:person,'Referenced draft','DRAFT','PRIVATE',now(),now())
+                    """)
+                .param("work", work)
+                .param("person", person)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.polls(poll_id,scope_kind,project_id,title,description,state,privacy,
+                        selection_mode,max_selections,abstention,result_visibility,outcome_type,
+                        visitor_admission,visitor_voting,created_at,updated_at)
+                    VALUES(:poll,'PROJECT',:root,'Scoped poll','Poll body','DRAFT','PROTECTED',
+                        'SINGLE_CHOICE',1,false,'AFTER_CLOSE','SURVEY',false,false,now(),now())
+                    """)
+                .param("poll", poll)
+                .param("root", root)
+                .update();
+
+        db.sql(
+                        """
+                    WITH source AS (
+                        INSERT INTO laslog.reference_documents(source_field,source_id,announcement_revision)
+                        VALUES('ANNOUNCEMENT_BODY',:announcement,:revision) RETURNING document_id
+                    )
+                    INSERT INTO laslog.resource_references(document_id,target_kind,target_id,frozen_title)
+                    SELECT source.document_id,target.kind,target.id,target.title
+                    FROM source CROSS JOIN (VALUES
+                        ('WORK',CAST(:work AS uuid),'Work title'),
+                        ('POLL',CAST(:poll AS uuid),'Poll title'),
+                        ('USER',CAST(:person AS uuid),'Surviving user')
+                    ) AS target(kind,id,title)
+                    """)
+                .param("announcement", announcement)
+                .param("revision", revision)
+                .param("work", work)
+                .param("poll", poll)
+                .param("person", person)
+                .update();
+        db.sql(
+                        """
+                    WITH sources AS (
+                        INSERT INTO laslog.reference_documents(source_field,source_id,work_id,poll_id)
+                        VALUES('WORK_BODY',:work,:work,NULL),('POLL_DESCRIPTION',:poll,NULL,:poll)
+                        RETURNING document_id
+                    )
+                    INSERT INTO laslog.resource_references(document_id,target_kind,target_id)
+                    SELECT document_id,'USER',:person FROM sources
+                    """)
+                .param("work", work)
+                .param("poll", poll)
+                .param("person", person)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.reference_mention_state(source_field,source_id,recipient,included,notified,work_id,poll_id)
+                    VALUES('WORK_BODY',:work,:person,true,false,:work,NULL),
+                        ('POLL_DESCRIPTION',:poll,:person,true,false,NULL,:poll)
+                    """)
+                .param("work", work)
+                .param("poll", poll)
+                .param("person", person)
+                .update();
+        db.sql(
+                        "INSERT INTO laslog.project_suppression_roots VALUES(:root,uuidv7(),1,now(),1,uuidv7(),uuidv7())")
+                .param("root", root)
+                .update();
+
+        db.sql("CREATE TABLE laslog.v101_unknown_work_owner(work_id uuid NOT NULL)").update();
+        assertThatThrownBy(
+                        () ->
+                                db.sql("SELECT laslog.purge_work_draft(:work)")
+                                        .param("work", work)
+                                        .query(Integer.class)
+                                        .single())
+                .hasMessageContaining("Unregistered work deletion owner: v101_unknown_work_owner");
+        db.sql("DROP TABLE laslog.v101_unknown_work_owner").update();
+        db.sql("CREATE TABLE laslog.v101_unknown_poll_owner(poll_id uuid NOT NULL)").update();
+        assertThatThrownBy(
+                        () ->
+                                db.sql("SELECT laslog.purge_suppressed_project(:root)")
+                                        .param("root", root)
+                                        .query(Integer.class)
+                                        .single())
+                .hasMessageContaining("Unregistered poll deletion owner: v101_unknown_poll_owner");
+        db.sql("DROP TABLE laslog.v101_unknown_poll_owner").update();
+        assertThat(
+                        db.sql("SELECT count(*) FROM laslog.resource_references")
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(5);
+
+        db.sql("SELECT laslog.purge_work_draft(:work)")
+                .param("work", work)
+                .query(Integer.class)
+                .single();
+        db.sql("SELECT laslog.purge_suppressed_project(:root)")
+                .param("root", root)
+                .query(Integer.class)
+                .single();
+        assertThat(
+                        db.sql("SELECT source_id FROM laslog.reference_documents")
+                                .query(UUID.class)
+                                .list())
+                .containsExactly(announcement);
+        assertThat(
+                        db.sql("SELECT frozen_title FROM laslog.resource_references")
+                                .query(String.class)
+                                .list())
+                .containsExactly("Surviving user");
+        assertThat(
+                        db.sql("SELECT count(*) FROM laslog.reference_mention_state")
+                                .query(Long.class)
+                                .single())
+                .isZero();
     }
 
     private static <T> Boot<T> boot(

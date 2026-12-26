@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { browserLoginFixture } from '../fixtures/browser-login'
+import { browserLoginFixture, holdReply } from '../fixtures/browser-login'
 import { principalId, serverId } from '../fixtures/servers'
 
 const after = '2027-06-15T10:00:00.123456Z'
@@ -88,6 +88,29 @@ test('appearance follows the device, persists only an override and applies befor
   await theme(page).selectOption('system')
   await expect(root(page)).toHaveCSS('background-color', 'rgb(244, 245, 250)')
   expect(await page.evaluate(() => localStorage.length)).toBe(0)
+})
+
+test('the busy session check keeps a readable disabled control in light and dark on a phone', async ({ page }, testInfo) => {
+  const response = holdReply()
+  await page.route('**/api/auth/session', async route => {
+    await response.wait
+    await route.fulfill({ json: { authenticated: false, user: null } })
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  try {
+    await page.goto('/login')
+    const check = page.getByRole('button', { name: '重新检查' })
+    await expect(check).toBeDisabled()
+    for (const mode of ['light', 'dark'] as const) {
+      await theme(page).selectOption(mode)
+      await expect(check).toHaveCSS('opacity', '1')
+      await expect(check).toHaveCSS('color', mode === 'light' ? 'rgb(97, 96, 117)' : 'rgb(198, 189, 216)')
+      await expect(check).toHaveCSS('background-color', mode === 'light' ? 'rgb(244, 241, 251)' : 'rgb(49, 41, 65)')
+      expect(await fits(page)).toBe(true)
+      await page.screenshot({ path: testInfo.outputPath(`login-checking-375-${mode}.png`), fullPage: true })
+    }
+  } finally { response.release() }
+  await expect(page.getByRole('button', { name: '刷新会话' })).toBeEnabled()
 })
 
 test('storage denial leaves a usable theme selector and cannot interfere with the session guard', async ({ page }, testInfo) => {

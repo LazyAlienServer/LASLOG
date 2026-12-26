@@ -9,7 +9,7 @@
   <resultMap id="access" type="org.las.log.work.WorkMapper$Access"><constructor>
     <idArg column="work_id" javaType="java.util.UUID"/><arg resultMap="row" javaType="org.las.log.work.WorkMapper$Row"/>
     <arg column="readable" javaType="_boolean"/><arg column="manager" javaType="_boolean"/><arg column="is_owner" javaType="_boolean"/><arg column="daily_manager" javaType="_boolean"/><arg column="coeditor" javaType="_boolean"/><arg column="frozen" javaType="_boolean"/><arg column="support_until" javaType="java.time.Instant"/>
-    <arg column="deleting" javaType="_boolean"/><arg column="parent_frozen" javaType="_boolean"/><arg column="visitor_read" javaType="_boolean"/>
+    <arg column="deleting" javaType="_boolean"/><arg column="parent_frozen" javaType="_boolean"/><arg column="visitor_read" javaType="_boolean"/><arg column="reference_content" javaType="_boolean"/>
   </constructor></resultMap>
   <select id="find" resultMap="row" useCache="false">SELECT * FROM laslog.works WHERE work_id=#{id}</select>
   <sql id="ownerSecurity">EXISTS(SELECT 1 FROM laslog.observed_sso_access o JOIN laslog.sso_access_epoch_barrier e ON e.issuer=o.issuer WHERE o.issuer=i.issuer AND o.subject=i.subject AND o.decision='ALLOWED' AND NOT o.conflicted AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch)</sql>
@@ -24,43 +24,88 @@
   <update id="admission">UPDATE laslog.works SET visitor_admission=#{enabled},version=version+1,updated_at=#{at} WHERE work_id=#{id} AND owner_type='PERSONAL' AND version&lt;9223372036854775807</update>
   <update id="advance">UPDATE laslog.works SET version=version+1,files_version=files_version+CASE WHEN #{files} THEN 1 ELSE 0 END,updated_at=#{at} WHERE work_id=#{id} AND version&lt;9223372036854775807 AND (NOT #{files} OR files_version&lt;9223372036854775807)</update>
   <update id="inventory">UPDATE laslog.works SET files_version=files_version+1,file_bytes=file_bytes+#{delta} WHERE work_id=#{id} AND files_version&lt;9223372036854775807 AND file_bytes+#{delta}&gt;=0</update>
+  <sql id="proofReader">
+    CROSS JOIN (SELECT CAST(#{principal} AS uuid) AS principal_id,CAST(#{member} AS boolean) AS is_member,CAST(#{platform} AS boolean) AS is_admin) reader
+  </sql>
   <sql id="proofJoins">
     LEFT JOIN laslog.projects p ON p.project_id=w.project_id
-    CROSS JOIN LATERAL(SELECT #{member} AND (COALESCE(w.owner_principal_id=#{principal},false) OR EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=w.project_id AND o.principal_id=#{principal})) AS is_owner,
-      #{member} AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=w.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL) AS project_member,
+    CROSS JOIN LATERAL(SELECT reader.is_member AND (COALESCE(w.owner_principal_id=reader.principal_id,false) OR EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=w.project_id AND o.principal_id=reader.principal_id)) AS is_owner,
+      reader.is_member AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=w.project_id AND m.principal_id=reader.principal_id AND m.ended_at IS NULL) AS project_member,
       COALESCE(p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}),false) AS suspended,
       (EXISTS(SELECT 1 FROM laslog.work_deletion_requests d WHERE d.work_id=w.work_id AND d.state IN('WAITING','HELD','EXECUTING')) OR (w.owner_type='PERSONAL' AND EXISTS(SELECT 1 FROM laslog.work_principal_purge_requests d WHERE d.principal_id=w.owner_principal_id AND NOT d.completed))) AS deleting) relation
     LEFT JOIN LATERAL(
       SELECT true AS present,a.expires_at FROM laslog.project_administrator_assignments a
-      WHERE relation.project_member AND a.project_id=w.project_id AND a.principal_id=#{principal}
+      WHERE relation.project_member AND a.project_id=w.project_id AND a.principal_id=reader.principal_id
         AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
     ) administrator ON true
-    CROSS JOIN LATERAL(SELECT relation.project_member AND w.created_by_principal_id=#{principal} AS creator,
+    CROSS JOIN LATERAL(SELECT relation.project_member AND w.created_by_principal_id=reader.principal_id AS creator,
       relation.project_member AND EXISTS(SELECT 1 FROM laslog.work_attributions a
         JOIN laslog.project_memberships m ON m.membership_id=a.author_edit_membership_id AND m.project_id=w.project_id
            AND m.principal_id=a.principal_id AND m.ended_at IS NULL
-        WHERE a.work_id=w.work_id AND a.principal_id=#{principal} AND a.type='AUTHOR' AND a.author_edit_request_id IS NOT NULL) AS coeditor
+        WHERE a.work_id=w.work_id AND a.principal_id=reader.principal_id AND a.type='AUTHOR' AND a.author_edit_request_id IS NOT NULL) AS coeditor
     ) collaborator
     CROSS JOIN LATERAL(SELECT count(*)&gt;0 AS supported,CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS until
-      FROM laslog.visitor_access_assignments v WHERE v.principal_id=#{principal} AND v.state='ACTIVE' AND (v.expires_at IS NULL OR v.expires_at&gt;#{at}) AND
+      FROM laslog.visitor_access_assignments v WHERE v.principal_id=reader.principal_id AND v.state='ACTIVE' AND (v.expires_at IS NULL OR v.expires_at&gt;#{at}) AND
       ((w.owner_type='PERSONAL' AND v.scope_type='WORK' AND v.scope_id=w.work_id AND v.capability='work.read') OR (w.owner_type='PROJECT' AND v.scope_type='PROJECT' AND v.scope_id=w.project_id AND v.capability='project.content.read'))) visitor
-    CROSS JOIN LATERAL(SELECT #{platform} OR relation.is_owner OR collaborator.creator OR COALESCE(administrator.present,false) AS manager,
+    CROSS JOIN LATERAL(SELECT reader.is_admin OR relation.is_owner OR collaborator.creator OR COALESCE(administrator.present,false) AS manager,
       relation.is_owner OR collaborator.creator OR COALESCE(administrator.present,false) AS daily_manager,
-      (w.owner_type='PERSONAL' AND #{member} AND w.visibility='MEMBER_VISIBLE') OR (w.owner_type='PROJECT' AND (#{platform} OR relation.is_owner OR (#{member} AND (relation.project_member OR p.visibility='MEMBER_VISIBLE')))) AS audience_base,
-      w.owner_type='PERSONAL' OR ((NOT relation.suspended OR relation.is_owner OR #{platform}) AND (#{platform} OR relation.is_owner OR (#{member} AND (relation.project_member OR p.visibility='MEMBER_VISIBLE')) OR (p.visitor_admission AND visitor.supported))) AS parent_read,
+      (w.owner_type='PERSONAL' AND reader.is_member AND w.visibility='MEMBER_VISIBLE') OR (w.owner_type='PROJECT' AND ((reader.is_member AND reader.is_admin) OR relation.is_owner OR (reader.is_member AND (relation.project_member OR p.visibility='MEMBER_VISIBLE')))) AS audience_base,
+      w.owner_type='PERSONAL' OR ((NOT relation.suspended OR relation.is_owner OR (reader.is_member AND reader.is_admin)) AND ((reader.is_member AND reader.is_admin) OR relation.is_owner OR (reader.is_member AND (relation.project_member OR p.visibility='MEMBER_VISIBLE')) OR (p.visitor_admission AND visitor.supported))) AS parent_read,
       CASE WHEN w.owner_type='PERSONAL' THEN (w.visitor_admission AND EXISTS(SELECT 1 FROM laslog.platform_profiles own JOIN laslog.platform_principals i USING(principal_id) WHERE own.principal_id=w.owner_principal_id AND own.member AND NOT own.suspended AND NOT i.terminal AND <include refid="ownerSecurity"/>)) ELSE p.visitor_admission END AS visitor_eligible) base
-    CROSS JOIN LATERAL(SELECT base.parent_read AND (base.manager OR (NOT relation.deleting AND (collaborator.coeditor OR (w.state&lt;&gt;'DRAFT' AND ((#{member} AND (w.owner_type='PROJECT' OR w.visibility='MEMBER_VISIBLE')) OR (w.state='PUBLISHED' AND base.visitor_eligible AND visitor.supported)))))) AS readable,
+    CROSS JOIN LATERAL(SELECT base.parent_read AND (base.manager OR (NOT relation.deleting AND (collaborator.coeditor OR (${stateForReader}&lt;&gt;'DRAFT' AND ((reader.is_member AND (w.owner_type='PROJECT' OR w.visibility='MEMBER_VISIBLE')) OR (${stateForReader}='PUBLISHED' AND base.visitor_eligible AND visitor.supported)))))) AS readable,
       w.state='ARCHIVED' OR relation.deleting OR (w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing)) AS frozen,
       CASE WHEN relation.is_owner OR collaborator.creator THEN NULL WHEN COALESCE(administrator.present,false) THEN administrator.expires_at WHEN NOT base.audience_base THEN visitor.until ELSE NULL END AS support_until) proof
   </sql>
   <sql id="proofFields">w.*,proof.readable,base.manager,relation.is_owner,base.daily_manager,collaborator.coeditor,proof.frozen,proof.support_until,relation.deleting,COALESCE(w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing),false) AS parent_frozen,NOT base.manager AND NOT collaborator.coeditor AND NOT base.audience_base AS visitor_read</sql>
-  <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.works w <include refid="proofJoins"/> WHERE w.work_id=#{id}</select>
+  <sql id="referenceContent">EXISTS (SELECT 1 FROM laslog.reference_documents r WHERE r.work_id=w.work_id)</sql>
+  <sql id="singleReaderProof"><include refid="proofReader"/><include refid="proofJoins"><property name="stateForReader" value="w.state"/></include></sql>
+  <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/>, <include refid="referenceContent"/> AS reference_content FROM laslog.works w <include refid="singleReaderProof"/> WHERE w.work_id=#{id}</select>
+  <sql id="referenceRead">
+      AND proof.readable
+      AND (NOT collaborator.coeditor OR base.manager OR NOT p.deletion_executing)
+      AND (base.manager OR collaborator.coeditor OR base.audience_base OR (
+        ${stateForReader}='PUBLISHED' AND NOT relation.deleting AND base.visitor_eligible
+        AND (w.owner_type='PERSONAL' OR (NOT relation.suspended AND NOT p.deletion_executing))
+        AND EXISTS (
+          SELECT 1 FROM laslog.visitor_access_assignments v
+          WHERE v.principal_id=reader.principal_id AND v.state='ACTIVE' AND v.created_at&lt;=#{at}
+          AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})
+          AND ((w.owner_type='PERSONAL' AND v.scope_type='WORK' AND v.scope_id=w.work_id AND v.capability='work.read')
+            OR (w.owner_type='PROJECT' AND v.scope_type='PROJECT' AND v.scope_id=w.project_id AND v.capability='project.content.read'))
+        )
+      ))
+  </sql>
+  <select id="referenceTargets" resultMap="access" useCache="false">
+    SELECT <include refid="proofFields"/>,false AS reference_content FROM laslog.works w <include refid="singleReaderProof"/>
+    WHERE w.work_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    <include refid="referenceRead"><property name="stateForReader" value="w.state"/></include>
+    ORDER BY w.work_id
+  </select>
+  <select id="referenceSources" resultMap="access" useCache="false">
+    SELECT <include refid="proofFields"/>,false AS reference_content FROM laslog.resource_references edge
+    JOIN laslog.reference_documents document USING (document_id)
+    JOIN laslog.works w ON w.work_id=document.work_id
+    <include refid="singleReaderProof"/>
+    WHERE edge.target_kind=#{target.kind} AND edge.target_id=#{target.id}
+      AND w.state IN ('PUBLISHED','ARCHIVED') AND NOT relation.deleting
+      <if test="after != null">AND w.work_id&gt;#{after}</if>
+    <include refid="referenceRead"><property name="stateForReader" value="w.state"/></include>
+    ORDER BY w.work_id LIMIT #{limit}
+  </select>
+  <select id="mentionReaders" resultType="java.util.UUID" useCache="false" flushCache="true">
+    SELECT reader.principal_id FROM laslog.works w
+    <include refid="org.las.log.reference.ReferenceMentionAudienceSql.readers"/>
+    <include refid="proofJoins"><property name="stateForReader" value="'PUBLISHED'"/></include>
+    WHERE w.work_id=#{id} AND w.state IN ('DRAFT','PUBLISHED') AND NOT relation.deleting
+    <include refid="referenceRead"><property name="stateForReader" value="'PUBLISHED'"/></include>
+    ORDER BY reader.principal_id
+  </select>
   <sql id="listRelationship">
     <if test="${prefix}relationship == 'MANAGEABLE'">AND base.manager</if>
     <if test="${prefix}relationship == 'MINE'">AND ((w.owner_type='PERSONAL' AND w.owner_principal_id=#{principal}) OR (w.owner_type='PROJECT' AND w.created_by_principal_id=#{principal}))</if>
   </sql>
   <select id="list" resultMap="access" useCache="false">
-    SELECT <include refid="proofFields"/> FROM laslog.works w <include refid="proofJoins"/>
+    SELECT <include refid="proofFields"/>, <include refid="referenceContent"/> AS reference_content FROM laslog.works w <include refid="singleReaderProof"/>
     WHERE proof.readable
     <include refid="listRelationship"><property name="prefix" value=""/></include>
     <if test="ownerType != null">AND w.owner_type=#{ownerType}</if><if test="ownerId != null">AND COALESCE(w.owner_principal_id,w.project_id)=#{ownerId}</if>
@@ -175,7 +220,7 @@
           </when>
           <otherwise>0</otherwise>
         </choose> AS match_rank,proof.support_until,proof.frozen,relation.deleting
-      FROM laslog.works w <include refid="proofJoins"/> <include refid="catalogueProse"/>
+      FROM laslog.works w <include refid="singleReaderProof"/> <include refid="catalogueProse"/>
       <include refid="catalogueScope"/>
       <if test="!query.tokens.isEmpty()">AND ranking.matches</if>
       <if test="point != null and point.time == null">AND w.work_id=#{point.id}</if>
@@ -252,7 +297,7 @@
   </resultMap>
   <select id="tagSuggestions" resultMap="tagSuggestion" useCache="false" flushCache="true">
     SELECT l.tag_key,min(l.label COLLATE "C") AS label,count(*) AS uses,min(proof.support_until) AS support_until
-    FROM laslog.works w <include refid="proofJoins"/>
+    FROM laslog.works w <include refid="singleReaderProof"/>
     JOIN laslog.work_tag_links l ON l.work_id=w.work_id
     <include refid="catalogueScope"/>
     AND starts_with(l.tag_key,#{tagPrefix})

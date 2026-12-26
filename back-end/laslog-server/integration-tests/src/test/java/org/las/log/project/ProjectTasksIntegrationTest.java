@@ -43,17 +43,19 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                 new ProjectTaskAccess(
                         entry, authority, facts, taskMapper, sessions, this.access, time, ISSUER);
         var commands = new ProjectTaskWrite(access, taskMapper, members, entry);
-        taskReads = new ProjectTaskQueries(access, taskMapper, cursor);
+        var references = references();
+        taskReads = new ProjectTaskQueries(access, taskMapper, cursor, references);
         graph = new ProjectTaskGraph(access, graphMapper);
         documents = documents();
-        taskWrites = new ProjectTaskCommands(taskMapper, access, commands, documents);
+        taskWrites = new ProjectTaskCommands(taskMapper, access, commands, documents, references);
         taskMedia = new ProjectTaskMedia(access, taskMapper, members, documents, time);
         progressWrites =
                 new ProjectProgressCommands(
                         taskMapper,
                         commands,
                         documents,
-                        new ProjectActivityEvents(activityMapper, entry));
+                        new ProjectActivityEvents(activityMapper, entry),
+                        references);
     }
 
     @Test

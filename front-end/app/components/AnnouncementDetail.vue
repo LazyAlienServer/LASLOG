@@ -3,18 +3,23 @@ import type { RouteLocationRaw } from 'vue-router'
 import { ApiFailure } from '~/utils/api'
 import {
   acknowledgeAnnouncement, announcementContent, announcementDownload, announcementExpiry, announcementFailure, announcementFileAccept,
-  commandAnnouncement, deleteAnnouncementDraft, pinAnnouncement, readAnnouncement, readAnnouncementAudience, readAnnouncementAuthority,
-  readAnnouncementDraft, readAnnouncementFiles, readAnnouncementOwnAck, replaceAnnouncementFiles, uploadAnnouncementFile, validateAnnouncementFile,
+  commandAnnouncement, deleteAnnouncementDraft, pinAnnouncement, readAnnouncement, readAnnouncementAudience, readAnnouncementAuthority, readAnnouncementBody,
+  readAnnouncementDraft, readAnnouncementFiles, readAnnouncementOwnAck, readAnnouncementPublicationMentions, replaceAnnouncementFiles, uploadAnnouncementFile, validateAnnouncementFile,
 } from '~/utils/announcements'
 import type { Acknowledgement, Attachment, CheckedAnnouncement, Command, Content, OperationSnapshot, Presentation, Receipt, ReceiptAction } from '~/utils/announcements'
 import { useAnnouncementOperations } from '~/utils/announcements-operations'
 import { bulletinPriorities, bulletinScopeLabels, readAnnouncementConfirmation } from '~/utils/bulletins'
 import type { BulletinScope, Confirmation } from '~/utils/bulletins'
 import { protectedLocalTime } from '~/utils/protected-page'
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 
 const props = defineProps<{ id: string, principalId: string, returnTo?: RouteLocationRaw, scope?: BulletinScope }>()
 const emit = defineEmits<{ changed: [] }>()
 const item = shallowRef<CheckedAnnouncement | null>(null)
+const referenceAuthoring = computed(() => item.value
+  ? scopedReferenceAuthoring({ kind: 'announcement', id: item.value.announcementId, bulletinScope: { scopeKind: item.value.scopeKind, scopeId: item.value.scopeId } })
+  : undefined)
+const referenceBody = shallowRef<Awaited<ReturnType<typeof readAnnouncementBody>>>()
 const readError = ref('')
 const loading = ref(false)
 const deleted = ref(false)
@@ -37,8 +42,9 @@ const editing = reactive<Content>({ title: '', body: '' })
 const savingText = ref(false)
 let submittedText: Content | null = null
 const draftLabels = { title: '草稿标题', body: '草稿正文' }
-function draftBase(detail: CheckedAnnouncement, current: typeof draft.value) {
-  return { version: detail.etag, fields: { title: current?.title ?? detail.title ?? '', body: current?.body ?? detail.body ?? '' }, updatedAt: current?.updatedAt ?? detail.updatedAt }
+async function draftBase(detail: CheckedAnnouncement, current: typeof draft.value) {
+  const source = !current && detail.referenceContent ? await readAnnouncementBody(detail, 'author') : undefined
+  return { version: detail.etag, fields: { title: current?.title ?? detail.title ?? '', body: current?.body ?? source?.markdown ?? detail.body ?? '' }, updatedAt: current?.updatedAt ?? detail.updatedAt }
 }
 const localDraft = useContentDraft({
   key: () => [props.principalId, 'announcement', props.id],
@@ -49,15 +55,21 @@ const localDraft = useContentDraft({
     if (!['DRAFT', 'PUBLISHED'].includes(detail.state) || !await readAnnouncementAuthority(props.id)) { canManage.value = false; return null }
     const fresh = await readAnnouncementDraft(detail)
     const files = fresh ? await readAnnouncementFiles(props.id, true) : null
+    const remote = await draftBase(detail, fresh)
     if ((await readAnnouncement(props.id)).etag !== detail.etag) throw new Error('Representation changed')
+    if (item.value?.etag !== detail.etag) referenceBody.value = undefined
     item.value = detail; draft.value = fresh; draftFiles.value = files
-    return draftBase(detail, fresh)
+    return remote
   },
 })
 const presentation = reactive<Presentation>({ priority: 'NORMAL', requiresAck: false, visitorAdmission: false, expiresAt: null })
 const replaceExpiry = ref(false)
 const expiry = ref('')
 const notifyAudience = ref(false)
+const notifyMentions = ref<string[]>([])
+function mentionCandidates(signal: AbortSignal) {
+  return item.value ? readAnnouncementPublicationMentions(item.value, signal) : Promise.resolve([])
+}
 const explanation = ref('')
 const file = shallowRef<File | null>(null)
 const omitted = ref<string[]>([])
@@ -94,7 +106,7 @@ watch(() => presentation.priority, (priority) => { if (priority === 'NORMAL') pr
 
 async function load() {
   const request = ++generation
-  loading.value = true; item.value = null; readError.value = ''; ownAck.value = null; ownAckError.value = ''
+  loading.value = true; item.value = null; referenceBody.value = undefined; readError.value = ''; ownAck.value = null; ownAckError.value = ''
   publicFiles.value = null; publicFileError.value = ''; canManage.value = null; authorityError.value = ''
   draft.value = null; draftFiles.value = null; draftError.value = ''; audience.value = null; audienceError.value = ''
   progress.value = null; progressError.value = ''; progressBusy.value = false
@@ -106,10 +118,11 @@ async function load() {
       readError.value = '未找到记录，或当前没有读取权限。'
       return
     }
-    const [authority, ack, attachments] = await Promise.allSettled([
+    const [authority, ack, attachments, references] = await Promise.allSettled([
       detail.state === 'WITHDRAWN' ? Promise.resolve(false) : readAnnouncementAuthority(props.id),
       detail.state === 'PUBLISHED' && detail.requiresAck ? readAnnouncementOwnAck(props.id, props.principalId) : Promise.resolve(null),
       detail.state === 'PUBLISHED' || detail.state === 'ARCHIVED' ? readAnnouncementFiles(props.id, false) : Promise.resolve(null),
+      detail.referenceContent ? readAnnouncementBody(detail, 'reader') : Promise.resolve(undefined),
     ])
     if (request !== generation) return
     let checkedDraft: Awaited<ReturnType<typeof readAnnouncementDraft>> = null
@@ -126,6 +139,7 @@ async function load() {
     if ((await readAnnouncement(props.id)).etag !== detail.etag) throw new Error('Representation changed')
     if (request !== generation) return
     item.value = detail
+    if (references.status === 'fulfilled') referenceBody.value = references.value
     if (authority.status === 'fulfilled') canManage.value = authority.value
     else authorityError.value = announcementFailure(authority.reason)
     if (ack.status === 'fulfilled') ownAck.value = ack.value
@@ -134,13 +148,14 @@ async function load() {
     else publicFileError.value = announcementFailure(attachments.reason)
     draft.value = checkedDraft; draftFiles.value = checkedFiles
     if (canManage.value && contentEditable.value && !draftError.value) {
-      const remote = draftBase(detail, checkedDraft)
+      const remote = await draftBase(detail, checkedDraft)
+      if (request !== generation) return
       if (localDraft.ready.value) localDraft.review(remote)
       else await localDraft.open(remote)
       if (request !== generation) return
     } else localDraft.hide()
     Object.assign(presentation, { priority: detail.priority, requiresAck: detail.requiresAck, visitorAdmission: detail.visitorAdmission, expiresAt: detail.expiresAt })
-    replaceExpiry.value = false; expiry.value = ''; notifyAudience.value = false; explanation.value = ''
+    replaceExpiry.value = false; expiry.value = ''; notifyAudience.value = false; notifyMentions.value = []; explanation.value = ''
     pin.value = detail.pinPosition === 1 ? '1' : detail.pinPosition === 2 ? '2' : detail.pinPosition === 3 ? '3' : ''
     if (canManage.value && detail.state === 'PUBLISHED' && detail.requiresAck) void loadProgress()
   }
@@ -206,7 +221,7 @@ async function acknowledge() {
   if (result) await finish(result)
 }
 function chooseAction(action: ManageAction) {
-  selectedAction.value = action; confirmed.value = false; inputError.value = ''
+  selectedAction.value = action; confirmed.value = false; inputError.value = ''; notifyMentions.value = []
 }
 async function saveDraftText() {
   savingText.value = true
@@ -234,12 +249,12 @@ async function apply() {
   if (!baseline || !action || !applyable.value || !confirmed.value || locked.value) return
   inputError.value = ''
   if (action === 'SAVE_DRAFT') { await saveDraftText(); return }
-  let input: Partial<Content & Presentation & { explanation: string, notifyAudience: boolean }> = {}
+  let input: Partial<Content & Presentation & { explanation: string, notifyAudience: boolean, notifyMentions: string[] }> = {}
   const selectedFile = file.value, files = draftFiles.value ?? []
   const kept = files.filter(row => !omitted.value.includes(row.fileId))
   try {
     if (action === 'PRESENTATION') input = { ...presentation, expiresAt: replaceExpiry.value ? announcementExpiry(expiry.value) : baseline.expiresAt }
-    if (action === 'PUBLISH' || action === 'CORRECT') input = { notifyAudience: notifyAudience.value }
+    if (action === 'PUBLISH' || action === 'CORRECT') input = { notifyAudience: notifyAudience.value, notifyMentions: [...notifyMentions.value] }
     if (action === 'WITHDRAW') {
       if (!explanation.value.trim() || /(?![\t\n\r])[\p{Cc}\p{Cs}]/u.test(explanation.value)) throw new Error('Invalid explanation')
       input = { explanation: explanation.value }
@@ -310,7 +325,9 @@ onBeforeUnmount(() => { generation++ })
         <template v-else-if="item.withdrawnAt"><dt>撤回时间</dt><dd>{{ protectedLocalTime(item.withdrawnAt) }}</dd></template>
       </dl>
       <p v-if="item.state === 'WITHDRAWN'" class="announcement-text">{{ item.withdrawalExplanation }}</p>
-      <ContentMarkdown v-else-if="item.body" :source="item.body" />
+      <p v-else-if="item.referenceContent && !referenceBody" role="alert">当前无法读取公告正文，请重新读取详情。</p>
+      <ContentMarkdown v-else-if="referenceBody?.markdown || item.body" :source="referenceBody?.markdown ?? item.body ?? ''" :resources="referenceBody?.resources" />
+      <LazyResourceBacklinks v-if="item.revisionId" :id="item.announcementId" kind="announcement" :revision="item.version" />
       <section v-if="item.state === 'PUBLISHED' || item.state === 'ARCHIVED'" aria-label="当前修订附件">
         <h4>当前修订附件</h4>
         <p v-if="publicFileError" role="alert">{{ publicFileError }}</p>
@@ -336,7 +353,7 @@ onBeforeUnmount(() => { generation++ })
           <p v-if="item.state === 'PUBLISHED'">{{ draft ? '已有纠正草稿。当前读者仍看到已发布修订。' : '没有纠正草稿。编辑并明确保存后，才能提交新修订。' }}</p>
           <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="draftLabels" :disabled="locked" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
           <label>草稿标题 <input v-model="editing.title" required :readonly="!!localDraft.conflict.value"/></label>
-          <LazyContentEditor v-model="editing.body" label="草稿正文" :readonly="!!localDraft.conflict.value" />
+          <LazyContentEditor v-model="editing.body" label="草稿正文" :readonly="!!localDraft.conflict.value" :reference-authoring="referenceAuthoring" />
           <p v-if="draft && !draftClean">存在未保存的草稿内容或附件选择。请先保存正文，再逐项提交附件变更。</p>
           <template v-if="draft && draftFiles">
             <h4>草稿附件（{{ draftFiles.length }} / 10）</h4>
@@ -377,6 +394,7 @@ onBeforeUnmount(() => { generation++ })
               <p>{{ item.requiresAck ? '需确认此修订' : '无需阅读确认' }} · {{ item.visitorAdmission ? '接纳获授权访客' : '不接纳访客' }} · {{ item.expiresAt ? `到期 ${protectedLocalTime(item.expiresAt)}` : '不限期' }}。</p>
               <label v-if="item.priority === 'NORMAL'"><input v-model="notifyAudience" type="checkbox"/> 向当前受众发送站内通知</label>
               <p v-else>会向当前受众发送站内通知。</p>
+              <LazyPublicationMentions :key="`${item.version}:${selectedAction}`" v-model="notifyMentions" :candidates="mentionCandidates" :disabled="locked" />
             </div>
             <label v-if="selectedAction === 'WITHDRAW'">公开撤回说明（不含敏感信息） <textarea v-model="explanation" rows="3" required /></label>
             <label v-if="selectedAction === 'PIN_CHANGED'">置顶位置 <select v-model="pin"><option value="">取消置顶</option><option value="1">第 1 位</option><option value="2">第 2 位</option><option value="3">第 3 位</option></select></label>

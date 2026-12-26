@@ -2,13 +2,20 @@
 import { defaultDraftImageBudget, draftImageLimit, draftImageMarkdown, referencedDraftImages } from '~/utils/draft-images'
 import type { DraftImageBudget } from '~/utils/draft-images'
 import type { DraftImage } from '~/utils/content-draft-store'
-import { markdownLink } from '~/utils/content-markdown'
+import { contentReferenceKeys, markdownLink } from '~/utils/content-markdown'
+import { onSessionInvalidated } from '~/utils/api'
+import { resourceFromLocation, resourceMarkdown } from '~/utils/resource-references'
+import type { ResourceReference } from '~/utils/resource-references'
+import { resourceName } from '~/utils/resource-picker'
+import type { ReferenceForm, ResourceKey, ResourceKind, ResourcePickerAdapter, ResourceProjection } from '~/utils/resource-picker'
+import type { ReferenceAuthoring } from '~/utils/reference-authoring'
 import { needsLiteralSource, sourceEdit } from '~/utils/markdown-authoring'
 import type { EditorCommand, EditorMode, EditorRange, MarkdownSurface } from '~/utils/markdown-authoring'
 
 import type { ProjectMediaDocument } from '~/utils/content-markdown'
 
-const props = defineProps<{ label: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, disabled?: boolean, readonly?: boolean, localImages?: DraftImage[], imageBudget?: DraftImageBudget | null, saving?: boolean, savedVersion?: string }>()
+const props = defineProps<{ label: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, disabled?: boolean, readonly?: boolean,
+  localImages?: DraftImage[], imageBudget?: DraftImageBudget | null, saving?: boolean, savedVersion?: string, referenceAuthoring?: ReferenceAuthoring }>()
 const text = defineModel<string>({ required: true })
 const emit = defineEmits<{ images: [images: DraftImage[]] }>()
 const mode = ref<EditorMode>(needsLiteralSource(text.value) ? 'source' : 'visual')
@@ -20,9 +27,31 @@ const modeError = ref(false)
 const visualError = ref(false)
 const literal = computed(() => needsLiteralSource(text.value))
 const locked = computed(() => !!(props.disabled || props.readonly))
+const authSession = useSession()
 const selected = shallowRef<DOMRect | null>(null)
 const fullscreen = ref(false)
 const menu = ref<'insert' | 'link'>()
+const pickerOpen = ref(false)
+const pickerError = ref(false)
+const pickerKind = ref<ResourceKind>()
+const mentionShortcut = ref(false)
+const referencePicker = computed<ResourcePickerAdapter | undefined>(() => {
+  const picker = props.referenceAuthoring?.picker
+  return picker && (pickerKind.value ? { ...picker, kinds: [pickerKind.value] } : picker)
+})
+const previewResources = shallowRef<readonly ResourceProjection[]>()
+const pasteOffer = shallowRef<{ target: ResourceKey & { projectId?: string }, source: string, replace: (markdown: string) => boolean }>()
+const pastePending = ref(false)
+const pasteError = ref('')
+let pasteRequest: AbortController | undefined
+let activeReferenceRequest: AbortController | undefined
+const activeReference = shallowRef<{ target: ResourceReference, replace: (markdown?: string) => boolean, trigger: HTMLButtonElement }>()
+const inspectedReference = shallowRef<ResourceProjection>()
+const inspector = useTemplateRef('inspector')
+const referenceLabel = ref('')
+const referenceForm = ref<ReferenceForm>('inline')
+const referenceError = ref(false)
+const referenceLoading = ref(false)
 const menuRoot = useTemplateRef('menuRoot')
 const linkInput = ref('')
 const linkError = ref('')
@@ -62,6 +91,8 @@ function chooseMode(value: EditorMode) {
   if (value === mode.value) return
   selected.value = null
   menu.value = undefined
+  discardPaste()
+  closeReference()
   modeError.value = false
   mode.value = value
 }
@@ -84,6 +115,12 @@ watch([mode, root], async ([kind, host], _, cleanup) => {
     },
     selection: (rect: DOMRect | null) => { if (!cancelled) selected.value = rect },
     slash: () => { if (!cancelled && !locked.value) openMenu('insert') },
+    mention: () => !cancelled && openReferencePicker('user', true),
+    siteLink: (raw: string) => !cancelled ? siteLink(raw) : undefined,
+    pastedSiteLink: (href: string, replace: (markdown: string) => boolean) => { if (!cancelled) offerPaste(href, replace) },
+    reference: (target: ResourceReference, replace: (markdown?: string) => boolean, trigger: HTMLButtonElement) => {
+      if (!cancelled) void inspectReference(target, replace, trigger)
+    },
   }
   try {
     const originalText = text.value
@@ -111,13 +148,39 @@ watch([mode, root], async ([kind, host], _, cleanup) => {
 }, { flush: 'post' })
 
 watch(text, (value) => {
+  if (pasteOffer.value && pasteOffer.value.source !== value) discardPaste()
+  if (activeReference.value) closeReference()
   if (mode.value === 'visual' && needsLiteralSource(value)) chooseMode('source')
   else surface.value?.write(value)
 })
 watch(locked, (value) => {
   surface.value?.readonly(value)
-  if (value) { selected.value = null; menu.value = undefined }
+  if (value) { selected.value = null; menu.value = undefined; pickerOpen.value = false; discardPaste(); closeReference() }
 })
+
+watch([preview, () => props.referenceAuthoring, text, locked, () => props.saving, authSession.state], async ([shown, adapter, source, blocked, saving, state], _, cleanup) => {
+  previewResources.value = undefined
+  if (!shown || !adapter || blocked || saving || state.status !== 'authenticated') return
+  const targets = contentReferenceKeys(source)
+  if (!targets.length) return
+  const request = new AbortController()
+  previewResources.value = []
+  cleanup(() => request.abort())
+  try {
+    const resolved = await adapter.resolve(targets, request.signal)
+    if (!request.signal.aborted) previewResources.value = resolved
+  } catch {
+    // Leave each unqualified preview reference non-interactive and without a label.
+  }
+}, { flush: 'sync' })
+watch([() => props.referenceAuthoring, authSession.state], () => {
+  pickerOpen.value = false
+  surface.value?.holdSelection(false)
+  discardPaste()
+  closeReference()
+}, { flush: 'sync' })
+const stopReferenceSession = onSessionInvalidated(() => { closeReference(); discardPaste(); previewResources.value = [] })
+onBeforeUnmount(stopReferenceSession)
 
 watch(() => props.savedVersion, () => {
   if (preview.value) chooseMode(literal.value ? 'source' : 'visual')
@@ -219,14 +282,141 @@ function leaveFullscreen() {
   surface.value?.focus()
 }
 
-// The future resource picker can insert an already authorized directive without teaching this editor to fetch resource data.
-async function insertMarkdown(value: string) {
+async function inspectReference(target: ResourceReference, replace: (markdown?: string) => boolean, trigger: HTMLButtonElement) {
+  const adapter = props.referenceAuthoring
+  if (locked.value || !adapter || authSession.state.value.status !== 'authenticated') return
+  closeReference()
+  activeReference.value = { target, replace, trigger }
+  referenceForm.value = target.form
+  referenceLoading.value = true
+  const request = new AbortController()
+  activeReferenceRequest = request
+  void nextTick(() => inspector.value?.focus())
+  try {
+    const result = await adapter.picker.qualify(target, request.signal)
+    if (!request.signal.aborted && activeReferenceRequest === request && result) {
+      inspectedReference.value = result
+      referenceLabel.value = target.label
+    }
+  } catch {
+    // An unavailable check never exposes the author label or the target id.
+  } finally {
+    if (activeReferenceRequest === request) referenceLoading.value = false
+  }
+}
+
+function closeReference(refocus = false) {
+  activeReferenceRequest?.abort()
+  activeReferenceRequest = undefined
+  const trigger = activeReference.value?.trigger
+  activeReference.value = undefined
+  inspectedReference.value = undefined
+  referenceLabel.value = ''
+  referenceLoading.value = false
+  referenceError.value = false
+  if (refocus) trigger?.focus()
+}
+
+function editReference(remove = false) {
+  const active = activeReference.value
+  if (!active || locked.value) return
+  const target = inspectedReference.value
+  const markdown = !remove && target ? resourceMarkdown(target, referenceForm.value, referenceLabel.value) : undefined
+  if (!remove && !markdown) { referenceError.value = true; return }
+  closeReference()
+  if (!active.replace(markdown)) surface.value?.focus()
+}
+
+function openReferencePicker(kind?: ResourceKind, mention = false) {
+  if (!props.referenceAuthoring || locked.value || preview.value || (kind && !props.referenceAuthoring.picker.kinds.includes(kind))) return false
+  if (!menu.value) surface.value?.holdSelection(true)
+  menu.value = undefined
+  discardPaste()
+  pickerError.value = false
+  pickerKind.value = kind
+  mentionShortcut.value = mention
+  pickerOpen.value = true
+  return true
+}
+
+async function closeReferencePicker() {
+  pickerOpen.value = false
+  if (mentionShortcut.value) {
+    if (mode.value === 'visual') {
+      // Keep the typed @ as ordinary text, with normal visual typing/undo.
+      if (!surface.value?.insertText?.('@')) await insertMarkdown('@', false)
+    } else await insertMarkdown('@', false)
+  }
+  surface.value?.holdSelection(false)
+}
+
+async function insertReference(target: ResourceProjection, form: ReferenceForm, label: string) {
+  const markdown = resourceMarkdown(target, form, label)
+  if (!markdown) { pickerError.value = true; return }
+  pickerOpen.value = false
+  await insertMarkdown(markdown, form !== 'inline')
+}
+
+function siteLink(raw: string) {
+  if (locked.value || preview.value || !props.referenceAuthoring || !resourceFromLocation(raw, window.location.origin)) return
+  const url = new URL(raw, window.location.origin)
+  return url.pathname + url.search
+}
+
+function offerPaste(href: string, replace: (markdown: string) => boolean) {
+  const target = resourceFromLocation(href, window.location.origin)
+  if (!target || !props.referenceAuthoring) return
+  discardPaste()
+  pasteOffer.value = { target, source: text.value, replace }
+}
+
+function discardPaste() {
+  pasteRequest?.abort()
+  pasteRequest = undefined
+  pasteOffer.value = undefined
+  pastePending.value = false
+  pasteError.value = ''
+}
+
+async function convertPaste(form: ReferenceForm) {
+  const offer = pasteOffer.value, adapter = props.referenceAuthoring
+  if (!offer || !adapter || locked.value || preview.value || pastePending.value) return
+  const request = new AbortController()
+  pastePending.value = true
+  pasteRequest = request
+  try {
+    const [target] = await adapter.resolve([offer.target], request.signal)
+    if (pasteRequest !== request || pasteOffer.value !== offer || offer.source !== text.value) return
+    if (!target || (offer.target.projectId && offer.target.projectId !== target.projectId)) { discardPaste(); return }
+    const value = resourceMarkdown(target, form)
+    if (value) {
+      const replacement = form === 'inline' ? value : `\n\n${value}\n\n`
+      discardPaste()
+      offer.replace(replacement)
+    }
+  } catch { if (pasteRequest === request) pasteError.value = '暂时无法转换，已保留普通链接。' }
+  finally { if (pasteRequest === request) { pasteRequest = undefined; pastePending.value = false } }
+}
+
+function pasteKeys(event: KeyboardEvent) {
+  if (!pasteOffer.value || event.isComposing) return
+  if (event.key === 'Escape') {
+    discardPaste()
+    event.stopPropagation()
+  } else if (event.key === 'Enter' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault()
+    void convertPaste('inline')
+  }
+}
+
+async function insertMarkdown(value: string, block = true) {
   if (locked.value || preview.value) return false
   const range = selectedRange() ?? { start: text.value.length, end: text.value.length }
   menu.value = undefined
-  if (mode.value === 'visual' && surface.value?.insertLiteral) return surface.value.insertLiteral(`\n\n${value}\n\n`)
+  const insertion = block ? `\n\n${value}\n\n` : value
+  if (mode.value === 'visual' && surface.value?.insertLiteral) return surface.value.insertLiteral(insertion)
   if (mode.value === 'visual') chooseMode('source')
-  await replaceRange(range.start, range.end, `\n\n${value}\n\n`)
+  await replaceRange(range.start, range.end, insertion)
   return true
 }
 defineExpose({ insertMarkdown })
@@ -269,6 +459,7 @@ async function replaceRange(start: number, end: number, value: string, selection
     <div v-if="menu" ref="menuRoot" class="editor-menu" :aria-label="menu === 'insert' ? '插入到正文' : '添加链接'" @keydown="menuKeys">
       <template v-if="menu === 'insert'">
         <button v-for="tool in insertTools" :key="tool.command" class="button secondary" type="button" @click="format(tool.command)">{{ tool.title }}</button>
+        <button v-if="referencePicker" class="button secondary" type="button" @click="openReferencePicker()">插入站内资源</button>
         <button v-for="tool in extensions" :key="tool.title" class="button secondary" type="button" @click="insertMarkdown(tool.value)">{{ tool.title }}</button>
         <button class="button secondary" type="button" @click="insertMarkdown('/')">插入 /</button>
       </template>
@@ -282,15 +473,43 @@ async function replaceRange(start: number, end: number, value: string, selection
     <p v-if="literal && !preview" class="editor-mode-note">此文档包含仅在源码中编辑的扩展语法；切换预览可查看，源码不会被转换。</p>
     <p v-else-if="visualError && mode === 'source'" class="editor-mode-note" role="status">可视化编辑器无法载入，已切换到源码，正文未改变。</p>
     <p v-if="preview && !saving && previewImages?.size" class="editor-image-status">本地图片 · 未同步云端</p>
-    <ContentMarkdown v-if="preview && !saving" :source="text" :work-id="locked ? undefined : workId" :project-id="locked ? undefined : projectId" :media-document="locked ? undefined : mediaDocument" :draft-images="previewImages" preview />
+    <LazyResourcePicker v-if="pickerOpen && referencePicker && !preview" :adapter="referencePicker" :auto-search="mentionShortcut" :invalid-label="pickerError" @close="closeReferencePicker" @select="insertReference" />
+    <ContentMarkdown v-if="preview && !saving" :source="text" :work-id="locked ? undefined : workId" :project-id="locked ? undefined : projectId" :media-document="locked ? undefined : mediaDocument" :draft-images="previewImages" :resources="previewResources" preview />
     <template v-else-if="!preview">
       <ContentMarkdownTools v-if="mode === 'source' && !locked" :source="text" :work-id="workId" :project-id="projectId" :media-document="mediaDocument" :selection="selectedRange" @replace="replaceRange" />
       <p v-if="modeError" class="editor-mode-note" role="status">源码编辑器无法载入，已保留纯文本编辑。</p>
       <textarea v-if="modeError" ref="input" v-model="text" :aria-label="label" rows="8" :disabled="disabled" :readonly="readonly" @paste="transferImages" @drop="transferImages" @dragover="mayInsert && $event.dataTransfer?.types.includes('Files') && $event.preventDefault()" />
       <div
         v-else :key="mode" ref="surfaceRoot" class="editor-surface" :aria-busy="!surface"
-        @paste.capture="transferImages" @drop.capture="transferImages" @dragover="mayInsert && $event.dataTransfer?.types.includes('Files') && $event.preventDefault()"
+        @paste.capture="transferImages" @drop.capture="transferImages" @keydown.capture="pasteKeys" @dragover="mayInsert && $event.dataTransfer?.types.includes('Files') && $event.preventDefault()"
       />
+      <div v-if="activeReference && !locked" ref="inspector" class="editor-menu" role="group" aria-label="编辑站内资源" tabindex="-1" @keydown.esc.stop.prevent="closeReference(true)">
+        <span v-if="referenceLoading" role="status">正在验证站内资源…</span>
+        <template v-else-if="inspectedReference">
+          <strong>{{ inspectedReference.title }}</strong>
+          <label>显示名称 <input v-model="referenceLabel" maxlength="120" placeholder="留空使用资源名称" @keydown.enter.prevent="editReference()" /></label>
+          <label>展示方式
+            <select v-model="referenceForm">
+              <option value="inline">行内引用</option>
+              <option value="compact">紧凑卡片</option>
+              <option value="full">完整卡片</option>
+            </select>
+          </label>
+          <button type="button" class="button secondary" @click="editReference()">应用引用</button>
+        </template>
+        <span v-else role="status">资源不可用</span>
+        <button type="button" class="button secondary" @click="editReference(true)">移除引用</button>
+        <button type="button" class="button secondary" @click="closeReference(true)">关闭</button>
+        <span v-if="referenceError" role="alert">显示名称无效。</span>
+      </div>
+      <div v-if="pasteOffer && !locked" class="editor-menu" role="group" aria-label="转换站内链接">
+        <span>已识别{{ resourceName[pasteOffer.target.kind] }}链接</span>
+        <button type="button" class="button secondary" :disabled="pastePending" @click="convertPaste('inline')">行内引用</button>
+        <button type="button" class="button secondary" :disabled="pastePending" @click="convertPaste('compact')">紧凑卡片</button>
+        <button type="button" class="button secondary" :disabled="pastePending" @click="convertPaste('full')">完整卡片</button>
+        <button type="button" class="button secondary" @click="discardPaste">保留普通链接</button>
+        <span v-if="pasteError" role="status">{{ pasteError }}</span>
+      </div>
       <div
         v-if="selected && !locked && !menu" class="editor-floating" role="group" aria-label="选中文字的格式"
         :style="{ left: `${Math.max(8, Math.min(selected.left, 0.55 * (root?.ownerDocument.defaultView?.innerWidth ?? 0)))}px`, top: `${Math.max(0, selected.top - 52)}px` }"

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.reference.ReferenceMentionAudienceSql">
+    <!-- Bounded current candidates only. The source owner still decides visibility. -->
+    <sql id="readers">
+        CROSS JOIN (
+            SELECT i.principal_id,p.member AS is_member,p.member AND COALESCE(a.active,false) AS is_admin
+            FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING (principal_id)
+            LEFT JOIN laslog.platform_administrators a USING (principal_id)
+            WHERE i.issuer=#{issuer} AND NOT i.terminal AND NOT p.suspended
+                AND NOT laslog.profile_is_suppressed(i.principal_id) AND laslog.people_ready(i.principal_id)
+                AND EXISTS (
+                    SELECT 1 FROM laslog.observed_sso_access observation
+                    JOIN laslog.sso_access_epoch_barrier epoch USING (issuer)
+                    WHERE observation.issuer=i.issuer AND observation.subject=i.subject
+                      AND observation.decision='ALLOWED' AND NOT observation.conflicted
+                      AND observation.security_effects_eligible AND NOT epoch.blocked
+                      AND epoch.current_epoch=observation.state_epoch
+                )
+                AND i.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ) reader
+    </sql>
+</mapper>

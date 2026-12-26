@@ -10,16 +10,36 @@ import { displayedImages } from '~/utils/work-markdown-media'
 import type { ImageViewerEntry, WorkMediaScope } from '~/utils/work-markdown-media'
 import { readWorkPosition, readingChapterKey, workReadingKey, writeWorkPosition } from '~/utils/work-reading-position'
 import type { WorkReadingPosition } from '~/utils/work-reading-position'
+import { resourceKey, resourceName } from '~/utils/resource-picker'
+import type { ResourceProjection } from '~/utils/resource-picker'
+import { resourceLocation } from '~/utils/resource-references'
+import type { ResourceReference } from '~/utils/resource-references'
 
-const props = defineProps<{ source: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, preview?: boolean, draftImages?: ReadonlyMap<string, string>, readingProgress?: { principal: string, revision: string } }>()
+const props = defineProps<{ source: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, preview?: boolean,
+  draftImages?: ReadonlyMap<string, string>, readingProgress?: { principal: string, revision: string }, resources?: readonly ResourceProjection[] }>()
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const pendingHeadingFocus = useState<string | null>('markdown-heading-focus', () => null)
 const documentId = useId()
 const article = useTemplateRef('article')
-const parsed = computed(() => parseContentMarkdown(props.source, props.workId, props.preview, props.mediaDocument ?? props.projectId))
+const parsed = computed(() => parseContentMarkdown(props.source, props.workId, props.preview, props.mediaDocument ?? props.projectId, !!props.resources))
 const principal = computed(() => session.state.value.status === 'authenticated' && !session.resuming.value ? session.state.value.user.sub : null)
+const referencePrincipal = shallowRef<string | null>(null)
+watch(() => props.resources, (value) => {
+  referencePrincipal.value = value ? principal.value : null
+}, { immediate: true, flush: 'sync' })
+watch(principal, () => { referencePrincipal.value = null }, { flush: 'sync' })
+const resources = computed(() => props.resources && new Map(principal.value && principal.value === referencePrincipal.value
+  ? props.resources.map(value => [resourceKey(value), value]) : []))
+const forwardResources = computed(() => {
+  const links = []
+  for (const value of resources.value?.values() ?? []) {
+    const href = resourceLocation(value)
+    if (href) links.push({ value, href })
+  }
+  return links
+})
 const scope = computed<WorkMediaScope | null>(() => {
   if (!principal.value) return null
   if (props.mediaDocument) return { principal: principal.value, ...props.mediaDocument }
@@ -293,6 +313,27 @@ function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
         output.push(h('input', { type: 'checkbox', checked: token.meta.taskChecked, disabled: true, 'aria-label': token.meta.taskChecked ? '已完成' : '未完成' }), ' ')
       }
       output.push(...renderTokens(token.children ?? [], nodeKey))
+    } else if (token.type === 'laslog_resource' && resources.value) {
+      const reference = token.meta as ResourceReference
+      const entry = resources.value.get(resourceKey(reference))
+      const href = entry && resourceLocation(entry)
+      if (!entry || !href) output.push(h('span', { class: 'resource-unavailable' }, '资源不可用'))
+      else {
+        const label = reference.label || entry.frozenLabel || entry.title
+        const link = h('a', { href, class: 'markdown-resource-link' }, label)
+        if (reference.form === 'inline') {
+          output.push(h('span', { class: 'markdown-resource-inline' }, [
+            link,
+            h('span', { class: 'markdown-resource-tooltip' }, [resourceName[entry.kind], ' · ', entry.title, entry.state && ` · ${entry.state}`]),
+          ]))
+        } else {
+          output.push(h('div', { class: 'markdown-resource-card' }, [
+            h('span', resourceName[entry.kind]), ' · ', link,
+            entry.state && h('p', entry.state),
+            reference.form === 'full' && entry.summary && h('p', entry.summary),
+          ]))
+        }
+      }
     } else if (token.type === 'code_inline') output.push(h('code', token.content))
     else if (token.type === 'fence' && token.info.trim() === 'mermaid') output.push(h(MermaidPreview, { source: token.content }))
     else if (token.type === 'fence' || token.type === 'code_block') {
@@ -350,6 +391,14 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
         <button v-if="restoration" class="button secondary" type="button" @click="previous = null; goToStart()">返回正文开头</button>
       </div>
       <article ref="article" class="markdown-article" tabindex="-1"><MarkdownBody /></article>
+      <details v-if="!preview && forwardResources.length">
+        <summary>引用了</summary>
+        <ul>
+          <li v-for="{ value, href } in forwardResources" :key="resourceKey(value)">
+            {{ resourceName[value.kind] }} · <a :href="href">{{ value.title }}</a>
+          </li>
+        </ul>
+      </details>
     </div>
     <p class="reader-notice" role="status">{{ notice }}</p>
     <WorkMarkdownViewer v-if="viewer" :images="images" :initial="viewer.initial" @close="closeViewer" />
@@ -366,6 +415,28 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 }
 
 .reader-body { min-inline-size: 0; }
+
+.markdown-article :deep(.markdown-resource-card) {
+  border: 1px solid var(--color-border);
+  padding: .75rem;
+}
+
+.markdown-article :deep(.markdown-resource-inline) { position: relative; }
+
+.markdown-article :deep(.markdown-resource-tooltip) {
+  display: none;
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 1;
+  inline-size: max-content;
+  max-inline-size: min(14rem, 70vw);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: .5rem;
+}
+
+.markdown-article :deep(.markdown-resource-inline:is(:hover, :focus-within) > .markdown-resource-tooltip) { display: block; }
 
 .markdown-article {
   container-type: inline-size;

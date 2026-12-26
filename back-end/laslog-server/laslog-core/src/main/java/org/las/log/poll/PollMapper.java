@@ -39,11 +39,47 @@ public interface PollMapper {
             Instant createdAt,
             Instant updatedAt,
             boolean notifyEligible)
-            implements Audience {}
+            implements Audience {
+        Row withDescription(String body) {
+            if (Objects.equals(description, body)) return this;
+            return new Row(
+                    pollId,
+                    scopeKind,
+                    serverId,
+                    projectId,
+                    title,
+                    body,
+                    state,
+                    archived,
+                    everOpened,
+                    version,
+                    privacy,
+                    selectionMode,
+                    maxSelections,
+                    abstention,
+                    resultVisibility,
+                    outcomeType,
+                    quorum,
+                    ratioNumerator,
+                    ratioDenominator,
+                    visitorAdmission,
+                    visitorVoting,
+                    deadline,
+                    openedAt,
+                    closedAt,
+                    cancelledAt,
+                    cancellationReason,
+                    cancelledBy,
+                    createdAt,
+                    updatedAt,
+                    notifyEligible);
+        }
+    }
 
     record Option(UUID optionId, String label, int position) {}
 
-    record PageOption(UUID pollId, UUID optionId, String label, Integer position) {}
+    record PageOption(
+            UUID pollId, UUID optionId, String label, Integer position, boolean referenceContent) {}
 
     List<PageOption> pageOptions(@Param("rows") List<Row> rows);
 

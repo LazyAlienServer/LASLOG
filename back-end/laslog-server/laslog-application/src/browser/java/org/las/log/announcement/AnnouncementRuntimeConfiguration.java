@@ -6,11 +6,14 @@ import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceMentions;
 import org.las.log.server.*;
 import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 
@@ -65,7 +68,11 @@ public class AnnouncementRuntimeConfiguration {
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
             ProjectContentAccess projects,
-            WorkCommands commandAudit) {
+            WorkCommands commandAudit,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            @Qualifier("announcementReferenceOwner")
+                    ReferenceMentions.PublicationAudience referenceReaders) {
         return new AnnouncementService(
                 access,
                 authority,
@@ -78,7 +85,10 @@ public class AnnouncementRuntimeConfiguration {
                 files,
                 passwords,
                 projects,
-                commandAudit);
+                commandAudit,
+                references,
+                mentions,
+                referenceReaders);
     }
 
     @Bean

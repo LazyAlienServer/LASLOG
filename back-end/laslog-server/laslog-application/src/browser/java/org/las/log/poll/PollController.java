@@ -57,6 +57,34 @@ public final class PollController extends WorkHttp {
                 .body(ApiResponse.versioned(data));
     }
 
+    @GetMapping("/api/v1/polls/{id}/content")
+    ResponseEntity<?> content(@PathVariable String id, HttpServletRequest r, Authentication a) {
+        queries(r);
+        return response(r, service.readerBody(actor(r, a), uuid(id)));
+    }
+
+    @PostMapping(value = "/api/v1/polls/{id}/reference-targets", consumes = "application/json")
+    ResponseEntity<?> referenceTargets(
+            @PathVariable String id,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        return response(
+                request,
+                service.referenceTargets(actor(request, auth), uuid(id), referenceKeys(body)));
+    }
+
+    @GetMapping("/api/v1/polls/{id}/publication-mentions")
+    ResponseEntity<?> publicationMentions(
+            @PathVariable String id, HttpServletRequest r, Authentication a) {
+        queries(r, "version");
+        return response(
+                r,
+                service.publicationMentions(
+                        actor(r, a), uuid(id), decimal(requiredQuery(r, "version"))));
+    }
+
     @GetMapping("/api/v1/polls/{id}/authority")
     ResponseEntity<?> authority(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r);
@@ -75,18 +103,28 @@ public final class PollController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r);
-        if (platform(r))
-            fields(
-                    b,
-                    false,
-                    "version",
-                    "action",
-                    "deadline",
-                    "reason",
-                    "confirmed",
-                    "context",
-                    "interventionReason");
-        else fields(b, false, "version", "action", "deadline", "reason", "confirmed");
+        var notify =
+                platform(r)
+                        ? optionalIds(
+                                b,
+                                false,
+                                "notifyMentions",
+                                "version",
+                                "action",
+                                "deadline",
+                                "reason",
+                                "confirmed",
+                                "context",
+                                "interventionReason")
+                        : optionalIds(
+                                b,
+                                false,
+                                "notifyMentions",
+                                "version",
+                                "action",
+                                "deadline",
+                                "reason",
+                                "confirmed");
         var context =
                 platform(r)
                         ? new org.las.log.project.ProjectAuthority.InterventionContext(
@@ -105,7 +143,8 @@ public final class PollController extends WorkHttp {
                         bool(b, "confirmed"),
                         key(r),
                         requestId(r),
-                        context));
+                        context,
+                        notify));
     }
 
     @PostMapping(value = "/api/v1/polls/{id}/ballots", consumes = "application/json")

@@ -11,6 +11,10 @@ import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceMentions;
+import org.las.log.reference.ReferenceProjection;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 
@@ -37,7 +41,12 @@ public final class PollService {
             boolean confirmed) {}
 
     public record Detail(
-            PollMapper.Row poll, List<PollMapper.Option> options, String effectiveState) {}
+            PollMapper.Row poll,
+            List<PollMapper.Option> options,
+            String effectiveState,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+                    boolean referenceContent) {}
 
     public record Receipt(
             UUID operationId,
@@ -62,6 +71,9 @@ public final class PollService {
     private final org.las.log.authorization.AuthorizationSubjects facts;
     private final org.las.log.api.pagination.ProtectedCursor cursorCodec;
     private final org.las.log.project.ProjectContentAccess projects;
+    private final ReferenceDocuments references;
+    private final ReferenceMentions mentions;
+    private final ReferenceMentions.PublicationAudience referenceReaders;
 
     public PollService(
             WorkAccess access,
@@ -74,7 +86,10 @@ public final class PollService {
             WorkCommands audit,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursorCodec,
-            org.las.log.project.ProjectContentAccess projects) {
+            org.las.log.project.ProjectContentAccess projects,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            ReferenceMentions.PublicationAudience referenceReaders) {
         this.access = access;
         this.authority = authority;
         this.polls = polls;
@@ -87,6 +102,9 @@ public final class PollService {
         this.facts = facts;
         this.cursorCodec = cursorCodec;
         this.projects = projects;
+        this.references = references;
+        this.mentions = mentions;
+        this.referenceReaders = referenceReaders;
     }
 
     public byte[] avatar(
@@ -117,8 +135,33 @@ public final class PollService {
                 true,
                 c -> {
                     var row = authority.read(c.caller(), id);
-                    return new Detail(row, List.copyOf(polls.options(id)), authority.state(row));
+                    return view(row);
                 });
+    }
+
+    public record Body(
+            String version,
+            String markdown,
+            List<org.las.log.reference.ReferenceProjection> resources) {}
+
+    public Body readerBody(EntryActor actor, UUID id) {
+        return access.withContentReader(
+                actor,
+                true,
+                caller -> {
+                    var row = authority.read(caller.caller(), id);
+                    var page =
+                            references.read(
+                                    caller.caller(), referenceSource(id), row.description(), true);
+                    if (!row.equals(authority.read(caller.caller(), id))) conflict();
+                    return new Body(
+                            Long.toString(row.version()), page.markdown(), page.resources());
+                });
+    }
+
+    private static org.las.log.reference.ReferenceSource referenceSource(UUID id) {
+        return new org.las.log.reference.ReferenceSource(
+                org.las.log.reference.ReferenceSource.Field.POLL_DESCRIPTION, id, null);
     }
 
     public record Availability(boolean canManage, boolean canIntervene) {}
@@ -217,6 +260,39 @@ public final class PollService {
                 });
     }
 
+    public List<ReferenceProjection> referenceTargets(
+            EntryActor actor, UUID id, List<ReferenceKey> targets) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var source = authority.manage(caller.caller(), id, null);
+                    if (!authority.state(source).equals("DRAFT")) conflict();
+                    return references.qualify(caller.caller(), targets);
+                });
+    }
+
+    public List<ReferenceProjection> publicationMentions(EntryActor actor, UUID id, long expected) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var current = authority.manage(caller.caller(), id, null);
+                    if (current.version() != expected)
+                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    if (!authority.state(current).equals("DRAFT")) conflict();
+                    return mentions.candidates(
+                            caller.caller(),
+                            referenceSource(id),
+                            current.description(),
+                            mentionAudience(caller, id));
+                });
+    }
+
+    private ReferenceMentions.Audience mentionAudience(WorkAccess.Context caller, UUID id) {
+        return ids -> referenceReaders.readableRecipients(id, ids, caller.caller().issuer(), now());
+    }
+
     public Receipt lifecycle(
             EntryActor actor,
             UUID id,
@@ -229,7 +305,8 @@ public final class PollService {
             String key,
             String request) {
         return lifecycle(
-                actor, id, action, version, match, deadline, reason, confirmed, key, request, null);
+                actor, id, action, version, match, deadline, reason, confirmed, key, request, null,
+                List.of());
     }
 
     public Receipt lifecycle(
@@ -243,7 +320,11 @@ public final class PollService {
             boolean confirmed,
             String key,
             String request,
-            org.las.log.project.ProjectAuthority.InterventionContext intervention) {
+            org.las.log.project.ProjectAuthority.InterventionContext intervention,
+            List<UUID> notifyMentions) {
+        if (notifyMentions == null
+                || notifyMentions.size() > 100
+                || (!notifyMentions.isEmpty() && !"OPEN".equals(action))) invalid();
         return audit.mutation(
                 actor,
                 id,
@@ -266,6 +347,8 @@ public final class PollService {
                                                 deadline,
                                                 reason,
                                                 intervention);
+                                if (!notifyMentions.isEmpty())
+                                    fingerprint = hash(fingerprint, notifyMentions);
                                 var prior = replay(c, key, fingerprint);
                                 if (prior != null) return prior;
                                 requireMatch(row, match);
@@ -350,6 +433,19 @@ public final class PollService {
                                                 at,
                                                 row.notifyEligible());
                                 required(polls.update(changed));
+                                if (action.equals("OPEN")) {
+                                    var source = referenceSource(id);
+                                    var prepared = ReferenceDocuments.prepare(row.description());
+                                    references.replace(c.caller(), source, prepared, true);
+                                    mentions.publish(
+                                            c.caller(),
+                                            source,
+                                            prepared,
+                                            notifyMentions,
+                                            mentionAudience(c, id),
+                                            request,
+                                            at);
+                                }
                                 if (state.equals("CLOSED") || state.equals("CANCELLED"))
                                     polls.anchor(id);
                                 authority.manage(
@@ -621,7 +717,22 @@ public final class PollService {
     }
 
     private Detail view(PollMapper.Row row) {
-        return new Detail(row, List.copyOf(polls.options(row.pollId())), authority.state(row));
+        return readerDetail(
+                row,
+                List.copyOf(polls.options(row.pollId())),
+                authority.state(row),
+                references.tracked(referenceSource(row.pollId()), row.description()));
+    }
+
+    static Detail readerDetail(
+            PollMapper.Row row, List<PollMapper.Option> options, String state, boolean tracked) {
+        return new Detail(
+                row.withDescription(
+                        org.las.log.reference.ReferenceDocuments.neutralBody(
+                                row.description(), tracked)),
+                options,
+                state,
+                tracked);
     }
 
     void requireMatch(PollMapper.Row row, String match) {

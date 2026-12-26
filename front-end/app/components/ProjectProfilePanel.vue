@@ -159,6 +159,7 @@ onBeforeUnmount(() => { generation++; proposalGeneration++ })
           <p v-if="profile.summary" class="project-summary">{{ profile.summary }}</p>
           <p v-else>项目暂未填写简介。</p>
           <ProjectMediaPanel v-if="entry.principalId" :key="`${profile.projectId}:${entry.principalId}`" :project-id="profile.projectId" :principal="entry.principalId" />
+          <LazyResourceBacklinks :id="profile.projectId" kind="project" :revision="profile.revision" />
         </section>
         <aside class="detail-secondary" aria-label="项目信息和快捷入口">
           <section v-if="authority || settingsError" class="detail-block">

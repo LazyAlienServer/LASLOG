@@ -2,8 +2,13 @@ package org.las.log.work;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.las.log.api.ApiErrorCode;
+import org.las.log.api.ApiException;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -48,7 +53,10 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> create(
             @RequestBody JsonNode body, HttpServletRequest request, Authentication auth) {
         queries(request);
-        textFields(body, false, "ownerType", "projectId", "title", "summary", "body", "confirmed");
+        fields(
+                body,
+                false,
+                withTags(body, "ownerType", "projectId", "title", "summary", "body", "confirmed"));
         return created(
                 request,
                 service.create(
@@ -75,7 +83,10 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        textFields(body, true, "ownerType", "projectId", "title", "summary", "body", "confirmed");
+        fields(
+                body,
+                true,
+                withTags(body, "ownerType", "projectId", "title", "summary", "body", "confirmed"));
         if (!"PROJECT".equals(text(body, "ownerType"))
                 || !uuid(p).equals(nullableId(body, "projectId"))) invalid();
         return created(
@@ -173,7 +184,6 @@ public final class WorkController extends WorkHttp {
                 "cursor",
                 "anchor");
         var tags = query(request, "tags");
-        List<String> selected = tags == null ? List.of() : parseTags(tags);
         return response(
                 request,
                 service.catalogue(
@@ -185,7 +195,7 @@ public final class WorkController extends WorkHttp {
                                 query(request, "author"),
                                 optionalId(request, "person"),
                                 query(request, "q"),
-                                selected,
+                                tags == null ? List.of() : parseTags(tags),
                                 query(request, "tagMatch"),
                                 query(request, "sort"),
                                 limit(request),
@@ -198,7 +208,7 @@ public final class WorkController extends WorkHttp {
         queries(request, "q", "project", "person", "state");
         return response(
                 request,
-                java.util.Map.of(
+                Map.of(
                         "items",
                         catalogue.suggest(
                                 actor(request, auth),
@@ -226,17 +236,15 @@ public final class WorkController extends WorkHttp {
         try {
             return tagArray(QUERY_JSON.readTree(query));
         } catch (tools.jackson.core.JacksonException failure) {
-            invalid();
-            return null;
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
         }
     }
 
-    private static void textFields(JsonNode body, boolean intervention, String... names) {
-        if (body != null && body.has("tags")) {
-            var extra = java.util.Arrays.copyOf(names, names.length + 1);
-            extra[names.length] = "tags";
-            fields(body, intervention, extra);
-        } else fields(body, intervention, names);
+    private static String[] withTags(JsonNode body, String... fields) {
+        if (body == null || !body.has("tags")) return fields;
+        var additional = Arrays.copyOf(fields, fields.length + 1);
+        additional[fields.length] = "tags";
+        return additional;
     }
 
     private static List<String> tags(JsonNode body) {
@@ -261,6 +269,58 @@ public final class WorkController extends WorkHttp {
         return versioned(result, result.version());
     }
 
+    @GetMapping("/api/v1/works/{w}/content")
+    ResponseEntity<?> body(
+            @PathVariable String w, HttpServletRequest request, Authentication auth) {
+        queries(request, "view");
+        var actor = actor(request, auth);
+        var id = uuid(w);
+        return switch (requiredQuery(request, "view")) {
+            case "reader" -> response(request, service.readerBody(actor, id));
+            case "author" -> response(request, service.authorBody(actor, id));
+            default -> throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        };
+    }
+
+    @PostMapping(value = "/api/v1/works/{w}/reference-targets", consumes = "application/json")
+    ResponseEntity<?> referenceTargets(
+            @PathVariable String w,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        return response(
+                request,
+                service.referenceTargets(actor(request, auth), uuid(w), referenceKeys(body)));
+    }
+
+    @GetMapping("/api/v1/works/{w}/publication-mentions")
+    ResponseEntity<?> publicationMentions(
+            @PathVariable String w, HttpServletRequest request, Authentication auth) {
+        queries(request, "version");
+        return response(
+                request,
+                service.publicationMentions(
+                        actor(request, auth), uuid(w), decimal(requiredQuery(request, "version"))));
+    }
+
+    @PostMapping(value = "/api/v1/works/{w}/publication-mentions", consumes = "application/json")
+    ResponseEntity<?> editPublicationMentions(
+            @PathVariable String w,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        fields(body, false, "version", "users");
+        var users = ids(body, "users");
+        var distinct = Set.copyOf(users);
+        if (users.isEmpty() || users.size() > 100 || distinct.size() != users.size()) invalid();
+        return response(
+                request,
+                service.editPublicationMentions(
+                        actor(request, auth), uuid(w), version(body, "version"), distinct));
+    }
+
     @GetMapping("/api/v1/works/{w}/authority")
     ResponseEntity<?> authority(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
@@ -280,7 +340,12 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        textFields(body, platform(request), "version", "title", "summary", "body", "confirmed");
+        var notify =
+                optionalIds(
+                        body,
+                        platform(request),
+                        "notifyMentions",
+                        withTags(body, "version", "title", "summary", "body", "confirmed"));
         return response(
                 request,
                 service.content(
@@ -292,7 +357,8 @@ public final class WorkController extends WorkHttp {
                                 nullable(body, "summary"),
                                 nullable(body, "body"),
                                 bool(body, "confirmed"),
-                                tags(body)),
+                                tags(body),
+                                notify),
                         match(request),
                         key(request),
                         requestId(request),
@@ -311,7 +377,14 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "action", "confirmed");
+        var notify =
+                optionalIds(
+                        body,
+                        platform(request),
+                        "notifyMentions",
+                        "version",
+                        "action",
+                        "confirmed");
         return response(
                 request,
                 service.lifecycle(
@@ -320,7 +393,8 @@ public final class WorkController extends WorkHttp {
                         new WorkService.Lifecycle(
                                 version(body, "version"),
                                 text(body, "action"),
-                                bool(body, "confirmed")),
+                                bool(body, "confirmed"),
+                                notify),
                         match(request),
                         key(request),
                         requestId(request),

@@ -1,5 +1,6 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
+import { decodeMentionCandidates, decodeReferenceBody } from './resource-references'
 
 export const pollScopes = ['PLATFORM', 'SERVER', 'PROJECT'] as const
 export type PollScope = typeof pollScopes[number]
@@ -17,7 +18,7 @@ function choice<const T extends string>(value: unknown, choices: readonly T[]): 
 function array<T>(value: unknown, decode: (v: unknown) => T) { return Array.isArray(value) ? value.map(decode) : invalid() }
 function labelOption(value: unknown) { const r = record(value); return { id: id(r.optionId), label: text(r.label), position: uint(r.position) } }
 export interface Poll {
-  id: string; kind: PollScope; scopeId: string | null; title: string; description: string
+  id: string; kind: PollScope; scopeId: string | null; title: string; description: string; referenceContent?: true
   state: 'DRAFT' | 'OPEN' | 'CLOSED' | 'CANCELLED'; archived: boolean; version: string
   privacy: 'PROTECTED' | 'NAMED'; selectionMode: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE'; maxSelections: number
   abstention: boolean; resultVisibility: 'AFTER_CLOSE' | 'AFTER_VOTE' | 'LIVE'; outcomeType: 'DECISION' | 'SURVEY'
@@ -27,6 +28,7 @@ export interface Poll {
 }
 function detail(value: unknown): Poll {
   const a = record(value), r = record(a.poll)
+  if (a.referenceContent !== undefined && a.referenceContent !== true) invalid()
   const kind = choice(r.scopeKind, pollScopes), project = nullable(r.projectId, id), server = nullable(r.serverId, id)
   if ((kind === 'PROJECT') !== !!project || (kind === 'SERVER') !== !!server) invalid()
   const options = array(a.options, labelOption).sort((a, b) => a.position - b.position)
@@ -39,7 +41,7 @@ function detail(value: unknown): Poll {
   if ((state !== storedState && !(storedState === 'OPEN' && state === 'CLOSED')) || (selectionMode === 'SINGLE_CHOICE' && maxSelections !== 1)
     || (outcomeType === 'DECISION' && (selectionMode !== 'SINGLE_CHOICE' || options.map(o => o.label).join(',') !== 'APPROVE,REJECT'))) invalid()
   return { id: id(r.pollId), kind, scopeId: project ?? server, title: text(r.title), description: text(r.description),
-    state, archived: boolean(r.archived), version: String(uint(r.version)),
+    state, archived: boolean(r.archived), version: String(uint(r.version)), ...(a.referenceContent === true ? { referenceContent: true as const } : {}),
     privacy: choice(r.privacy, ['PROTECTED', 'NAMED']), selectionMode, maxSelections,
     abstention: boolean(r.abstention), resultVisibility: choice(r.resultVisibility, ['AFTER_CLOSE', 'AFTER_VOTE', 'LIVE']), outcomeType,
     quorum: nullable(r.quorum, uint), ratioNumerator: nullable(r.ratioNumerator, uint), ratioDenominator: nullable(r.ratioDenominator, uint),
@@ -49,10 +51,10 @@ function detail(value: unknown): Poll {
 export type CheckedPoll = Poll & { tag: string, updatedAt: string }
 const base = '/api/v1/polls'
 export const pollPath = (pollId: string) => `${base}/${id(pollId)}`
-function read<T>(path: string, decoder: (v: unknown) => T) { return requestJson(path, decodeEnvelope(decoder)) }
+function read<T>(path: string, decoder: (v: unknown) => T, signal?: AbortSignal) { return requestJson(path, decodeEnvelope(decoder), { signal }) }
 function page<T>(decode: (v: unknown) => T) { return (v: unknown) => { const r = record(v); return { items: array(r.items, decode), cursor: nullable(r.nextCursor, text) } } }
 function pagination(cursor: string | null) { const q = new URLSearchParams({ limit: '25' }); if (cursor !== null) q.set('cursor', cursor); return q }
-export function listPolls(kind: PollScope, scope: string, archived: boolean, cursor: string | null, overview = false) {
+export function listPolls(kind: PollScope, scope: string, archived: boolean, cursor: string | null, overview = false, signal?: AbortSignal) {
   const q = overview ? new URLSearchParams({ view: 'SERVER_OVERVIEW' }) : pagination(cursor)
   q.set('scopeKind', kind)
   if (!overview) q.set('archived', String(archived))
@@ -65,7 +67,7 @@ export function listPolls(kind: PollScope, scope: string, archived: boolean, cur
     })(value)
     if (overview && (result.items.length > 3 || result.cursor !== null)) invalid()
     return result
-  })
+  }, signal)
 }
 export function pendingPolls(cursor: string | null) {
   return read(`/api/v1/me/pending-decisions?${pagination(cursor)}`, page(value => { const d = detail(value); return d.state === 'OPEN' && d.outcomeType === 'DECISION' ? d : invalid() }))
@@ -76,6 +78,13 @@ export function inspectPoll(pollId: string) {
     if (d.id !== pollId || !tag || !tagPattern.test(tag)) return invalid()
     return { ...d, tag, updatedAt: instant(record(record(value).poll).updatedAt) }
   }))
+}
+export function readPollBody(poll: CheckedPoll, signal?: AbortSignal) {
+  return requestJson(`${pollPath(poll.id)}/content`, decodeEnvelope((value, response) =>
+    decodeReferenceBody(value, response, { version: poll.version })), { signal })
+}
+export function readPollPublicationMentions(poll: CheckedPoll, signal?: AbortSignal) {
+  return read(`${pollPath(poll.id)}/publication-mentions?${new URLSearchParams({ version: poll.version })}`, decodeMentionCandidates, signal)
 }
 export interface PollAuthority { canManage: boolean; canIntervene: boolean }
 export interface PollBallot { abstention: boolean; optionIds: string[] }

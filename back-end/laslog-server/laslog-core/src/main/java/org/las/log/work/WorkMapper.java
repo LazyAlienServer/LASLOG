@@ -41,7 +41,8 @@ public interface WorkMapper {
             Instant supportUntil,
             boolean deleting,
             boolean parentFrozen,
-            boolean visitorRead) {
+            boolean visitorRead,
+            boolean referenceContent) {
         boolean canEdit() {
             return dailyManager || coeditor;
         }
@@ -192,6 +193,28 @@ public interface WorkMapper {
             @Param("member") boolean member,
             @Param("platform") boolean platform,
             @Param("participants") List<UUID> participants,
+            @Param("at") Instant at);
+
+    List<Access> referenceTargets(
+            @Param("ids") Collection<UUID> ids,
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("at") Instant at);
+
+    List<Access> referenceSources(
+            @Param("target") org.las.log.reference.ReferenceKey target,
+            @Param("after") UUID after,
+            @Param("limit") int limit,
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("at") Instant at);
+
+    List<UUID> mentionReaders(
+            @Param("id") UUID id,
+            @Param("ids") Set<UUID> ids,
+            @Param("issuer") String issuer,
             @Param("at") Instant at);
 
     List<Access> list(

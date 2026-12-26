@@ -3,12 +3,13 @@ import { decodeLikeState } from './content-likes'
 import type { LikeState } from './content-likes'
 import { fetchProof } from './csrf'
 import { pageInstant, protectedCursor, protectedPageQuery } from './protected-page'
+import { decodeMentionCandidates, decodeReferenceBody } from './resource-references'
 
 export type WorkState = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
 export type WorkVisibility = 'MEMBER_VISIBLE' | 'PRIVATE'
 export type WorkRelationship = 'READABLE' | 'MANAGEABLE' | 'MINE' | 'PARTICIPATING'
 export type WorkText = { title: string, summary: string | null, body: string | null }
-export type Work = WorkText & { workId: string, owner: { type: 'PERSONAL' | 'PROJECT', id: string }, state: WorkState, everPublished: boolean, visibility: WorkVisibility | null, visitorAdmission: boolean | null, coverFileId: string | null, version: string, createdAt: string, updatedAt: string, likes: LikeState | null }
+export type Work = WorkText & { workId: string, owner: { type: 'PERSONAL' | 'PROJECT', id: string }, state: WorkState, everPublished: boolean, visibility: WorkVisibility | null, visitorAdmission: boolean | null, coverFileId: string | null, version: string, createdAt: string, updatedAt: string, likes: LikeState | null, referenceContent?: true }
 const flags = ['readable', 'mutable', 'edit', 'publish', 'archive', 'visibilityManage', 'visitorAdmissionManage', 'attributionManage', 'draftDelete', 'deletionRequest', 'deletionCancel', 'owner', 'platformReview'] as const
 export type WorkAuthority = Record<typeof flags[number], boolean>
 const uses = ['INLINE_IMAGE', 'COVER', 'DOWNLOAD_ATTACHMENT'] as const
@@ -44,7 +45,12 @@ function work(value: unknown): Work {
   if (owner.type === 'PERSONAL' ? ((visibility !== 'MEMBER_VISIBLE' && visibility !== 'PRIVATE') || typeof visitorAdmission !== 'boolean') : (visibility !== null || visitorAdmission !== null)) return fail()
   const likes = value.likes == null ? null : decodeLikeState(value.likes)
   if ((value.state === 'DRAFT' && likes !== null) || (value.state === 'ARCHIVED' && likes?.canLike)) return fail()
-  return { workId: value.workId, owner: { type: owner.type as Work['owner']['type'], id: owner.id as string }, title: value.title, summary: value.summary, body: value.body, state: value.state, everPublished: value.everPublished, visibility: visibility as Work['visibility'], visitorAdmission: visitorAdmission as Work['visitorAdmission'], coverFileId: value.coverFileId, version: value.version, createdAt: value.createdAt, updatedAt: value.updatedAt, likes }
+  const tracked = value.referenceContent === true
+  if (value.referenceContent !== undefined && (!tracked || value.body !== '')) return fail()
+  return { workId: value.workId, owner: { type: owner.type as Work['owner']['type'], id: owner.id as string }, title: value.title, summary: value.summary,
+    body: tracked ? null : value.body, state: value.state, everPublished: value.everPublished, visibility: visibility as Work['visibility'],
+    visitorAdmission: visitorAdmission as Work['visitorAdmission'], coverFileId: value.coverFileId, version: value.version, createdAt: value.createdAt, updatedAt: value.updatedAt,
+    likes, ...(tracked && { referenceContent: true }) }
 }
 function page<T>(v: unknown, decode: (v: unknown) => T, id: (v: T) => string): WorkPage<T> {
   if (!isRecord(v) || !Array.isArray(v.items) || v.items.length > 20) return fail()
@@ -58,6 +64,20 @@ export function fetchWork(id: string) {
     if (item.workId !== id || response?.headers.get('ETag') !== etag(item.version)) return fail()
     return item
   }))
+}
+export function fetchWorkPublicationMentions(id: string, version: string, signal?: AbortSignal) {
+  if (!decimal(version)) return fail()
+  return requestJson(`${path(id)}/publication-mentions?${new URLSearchParams({ version })}`, decodeEnvelope(decodeMentionCandidates), { signal })
+}
+export async function fetchWorkEditMentionCandidates(id: string, version: string, users: readonly string[], signal: AbortSignal) {
+  if (!decimal(version) || users.length < 1 || users.length > 100 || users.some(user => !isWorkId(user))) return fail()
+  const csrf = await fetchProof()
+  signal.throwIfAborted()
+  return requestJson(`${path(id)}/publication-mentions`, decodeEnvelope(decodeMentionCandidates), { method: 'POST', body: { version, users }, csrf, signal })
+}
+export function fetchWorkBody(id: string, view: 'reader' | 'author', expectedVersion: string, signal?: AbortSignal) {
+  return requestJson(`${path(id)}/content?view=${view}`, decodeEnvelope((value, response) =>
+    decodeReferenceBody(value, response, { version: expectedVersion, author: view === 'author' })), { signal })
 }
 export function fetchWorkAuthority(id: string) {
   return requestJson(`${path(id)}/authority`, decodeEnvelope((v, response): WorkAuthority => {

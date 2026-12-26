@@ -40,7 +40,7 @@ const outcomeLabels = { SUCCEEDED: '成功', DENIED: '拒绝', UNAVAILABLE: '未
         <button class="button secondary" type="button" @click="refresh">刷新概览</button>
       </div>
       <WorkspaceCard v-if="totals" :title="overview.scope === 'PLATFORM' ? '平台概况' : '服务器概况'" icon="server">
-        <dl class="summary-metrics">
+        <dl class="summary-metrics" :class="{ 'platform-metrics': overview.scope === 'PLATFORM' }">
           <div v-if="'members' in totals"><dt>正式成员</dt><dd>{{ number.format(totals.members) }}</dd></div>
           <div v-if="'visitors' in totals"><dt>访客</dt><dd>{{ number.format(totals.visitors) }}</dd></div>
           <div v-if="'projects' in totals"><dt>项目</dt><dd>{{ number.format(totals.projects) }}</dd></div>
@@ -69,7 +69,7 @@ const outcomeLabels = { SUCCEEDED: '成功', DENIED: '拒绝', UNAVAILABLE: '未
       <WorkspaceCard v-if="overview.scope === 'PLATFORM'" title="文件与存储" icon="cube">
         <template v-if="storage">
           <p class="caption">采样时间：{{ protectedLocalTime(storage.observedAt) }}<strong v-if="storage.aged"> · 样本已过时</strong></p>
-          <dl class="summary-metrics">
+          <dl class="summary-metrics storage-metrics">
             <div><dt>原始文件</dt><dd>{{ number.format(BigInt(storage.files)) }}</dd></div>
             <div><dt>原始文件占用（字节）</dt><dd>{{ number.format(BigInt(storage.bytes)) }}</dd></div>
             <div><dt>卷可用空间（字节）</dt><dd>{{ number.format(BigInt(storage.usableBytes)) }}</dd></div>
@@ -137,6 +137,16 @@ const outcomeLabels = { SUCCEEDED: '成功', DENIED: '拒绝', UNAVAILABLE: '未
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+.platform-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.storage-metrics {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.storage-metrics > div { flex: 1 1 10rem; }
+.storage-metrics dd { font-size: 1.125rem; }
 
 .summary-list,
 .summary-links {

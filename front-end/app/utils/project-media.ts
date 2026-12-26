@@ -2,6 +2,7 @@ import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
 import { pageInstant } from './protected-page'
 import { normalizeServerText } from './servers'
+import { decodeReferenceBody } from './resource-references'
 import type { ProjectImageOwner, ProjectWorkDocument } from './content-markdown'
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
@@ -9,7 +10,7 @@ const revision = (value: unknown): value is string => typeof value === 'string' 
 export const projectImageBytes = 10_000_000
 export const projectDocumentImageBytes = 50_000_000
 export type ProjectMediaPurpose = 'description' | 'cover'
-export interface ProjectMedia { projectId: string, version: string, ownerSetVersion: string, description: string | null, summary: string | null, coverId: string | null }
+export interface ProjectMedia { projectId: string, version: string, ownerSetVersion: string, description: string | null, summary: string | null, coverId: string | null, referenceContent?: true }
 
 function id(value: unknown): string {
   if (typeof value !== 'string' || !uuid.test(value)) throw new Error('Invalid project media reference')
@@ -24,11 +25,20 @@ export const projectDescriptionText = (text: string) => normalizeServerText(text
 export function fetchProjectMedia(projectId: string) {
   return requestJson(path(projectId), decodeEnvelope((value, response): ProjectMedia => {
     if (!isRecord(value) || value.projectId !== id(projectId) || !revision(value.version) || !revision(value.ownerSetVersion) || response?.headers.get('ETag') !== `"v${value.version}"`) throw new Error('Invalid stable project media')
-    if (value.description != null && (typeof value.description !== 'string' || projectDescriptionText(value.description) !== value.description)) throw new Error('Invalid project description')
+    const tracking = value.referenceContent === true
+    if (value.referenceContent !== undefined && !tracking
+      || (tracking ? value.description !== '' : value.description != null && (typeof value.description !== 'string' || projectDescriptionText(value.description) !== value.description))) throw new Error('Invalid project description')
     if (value.summary != null && typeof value.summary !== 'string') throw new Error('Invalid project summary')
-    return { projectId: value.projectId as string, version: value.version, ownerSetVersion: value.ownerSetVersion, description: value.description as string ?? null, summary: value.summary as string ?? null, coverId: value.coverId == null ? null : id(value.coverId) }
+    return { projectId: value.projectId as string, version: value.version, ownerSetVersion: value.ownerSetVersion,
+      description: tracking ? null : value.description as string ?? null, summary: value.summary as string ?? null,
+      coverId: value.coverId == null ? null : id(value.coverId), ...(tracking && { referenceContent: true }) }
   }))
 }
+export function fetchProjectDescriptionBody(media: ProjectMedia, author: boolean, signal?: AbortSignal) {
+  return requestJson(`${path(media.projectId)}/description?view=${author ? 'author' : 'reader'}`,
+    decodeEnvelope((value, response) => decodeReferenceBody(value, response, { version: media.version, author })), { signal })
+}
+
 export function fetchProjectMediaAuthority(projectId: string) {
   return requestJson(`${path(projectId)}/authority`, decodeEnvelope((value, response) => {
     if (!isRecord(value) || value.projectId !== id(projectId) || typeof value.canEditDescription !== 'boolean' || typeof value.canEditCover !== 'boolean' || response?.headers.has('ETag')) throw new Error('Invalid project media authority')

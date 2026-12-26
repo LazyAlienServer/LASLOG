@@ -1,13 +1,33 @@
 <script setup lang="ts">
 import ProjectCoverCrop from './ProjectCoverCrop.vue'
 import ProjectCoverImage from './ProjectCoverImage.vue'
-import { ApiFailure } from '~/utils/api'
+import { ApiFailure, onSessionInvalidated } from '~/utils/api'
 import { cloudDraftImageMarkdown, referencedDraftImages } from '~/utils/draft-images'
-import { fetchDocumentBudget, fetchProjectMedia, fetchProjectMediaAuthority, projectDescriptionText, projectImagePath, stageProjectImage, updateProjectMedia } from '~/utils/project-media'
+import { fetchDocumentBudget, fetchProjectDescriptionBody, fetchProjectMedia, fetchProjectMediaAuthority, projectDescriptionText, projectImagePath, stageProjectImage, updateProjectMedia } from '~/utils/project-media'
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 import type { ProjectMedia, ProjectMediaPurpose } from '~/utils/project-media'
 
 const props = defineProps<{ projectId: string, principal: string }>()
 const server = shallowRef<ProjectMedia | null>(null)
+const projection = shallowRef<Awaited<ReturnType<typeof fetchProjectDescriptionBody>>>()
+const projectionPending = ref(false)
+const referenceAuthoring = computed(() => scopedReferenceAuthoring({ kind: 'description', projectId: props.projectId }))
+watch([() => server.value?.version, () => props.principal], async (_, __, cleanup) => {
+  projection.value = undefined
+  projectionPending.value = false
+  if (!server.value?.referenceContent || !props.principal) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  projectionPending.value = true
+  try {
+    const value = await fetchProjectDescriptionBody(server.value, false, request.signal)
+    if (!request.signal.aborted) projection.value = value
+  } catch {
+    // Leave the stable project metadata intact, never recover prose from the authoring endpoint.
+  } finally {
+    if (!request.signal.aborted) projectionPending.value = false
+  }
+}, { flush: 'sync' })
 const body = ref('')
 const mode = ref<'description' | 'cover' | null>(null)
 const permitted = shallowRef<{ description: boolean, cover: boolean } | null>(null)
@@ -25,7 +45,7 @@ let readVersion: ProjectMedia | null = null
 let coverAttempt: { key: string, blob: Blob } | undefined
 let command: { key: string, purpose: ProjectMediaPurpose, version: string, value: string | null } | undefined
 
-function remote(value: ProjectMedia) { return { version: value.version, fields: { body: value.description ?? '' } } }
+function remote(value: ProjectMedia, markdown: string | null) { return { version: value.version, fields: { body: markdown ?? '' } } }
 async function readEditable() {
   const stamp = generation
   const authority = await fetchProjectMediaAuthority(props.projectId)
@@ -37,10 +57,12 @@ async function readEditable() {
     fetchDocumentBudget({ projectId: props.projectId, purpose: 'description' }),
   ])
   if (stamp !== generation) return null
+  const markdown = value.referenceContent ? (await fetchProjectDescriptionBody(value, true)).markdown : value.description
+  if (stamp !== generation) return null
   capacity.value = usage
   server.value = value
   readVersion = value
-  return remote(value)
+  return remote(value, markdown)
 }
 const draft = useContentDraft({
   key: () => props.principal ? [props.principal, 'project-description', props.projectId] : null,
@@ -54,8 +76,9 @@ function revoke() {
   mode.value = null; readVersion = null; permitted.value = null; server.value = null; capacity.value = null
   busy.value = false; notice.value = ''; error.value = ''; coverAttempt = undefined; command = undefined
 }
-watch(() => props.principal, revoke, { flush: 'sync' })
-onBeforeUnmount(revoke)
+watch([() => props.principal, () => props.projectId], revoke, { flush: 'sync' })
+const stopRevocation = onSessionInvalidated(revoke)
+onBeforeUnmount(() => { stopRevocation(); revoke() })
 watch(ready, (allowed, wasAllowed) => { if (!allowed && wasAllowed && mode.value === 'description') mode.value = null })
 
 function message(failure: unknown) {
@@ -190,7 +213,10 @@ async function saveCover(blob?: Blob) {
     </div>
     <div v-if="server" class="entry-confirm">
       <ProjectCoverImage v-if="server.coverId" :project-id="projectId" :image-id="server.coverId" :principal="principal" />
-      <ContentMarkdown v-if="server.description" :source="server.description" :project-id="projectId" />
+      <ContentMarkdown
+        v-if="server.description || projection?.markdown" :source="projection?.markdown ?? server.description ?? ''"
+        :resources="projection?.resources" :project-id="projectId" />
+      <p v-else-if="server.referenceContent" role="status">{{ projectionPending ? '正在读取项目长说明…' : '当前无法读取项目长说明。' }}</p>
       <p v-else>尚未添加项目长说明。</p>
       <div v-if="!mode" class="actions">
         <button v-if="permitted?.description" type="button" class="button secondary" :disabled="busy" @click="openDescription">编辑项目长说明</button>
@@ -201,7 +227,9 @@ async function saveCover(blob?: Blob) {
     <div v-if="mode === 'description' && ready" class="entry-confirm">
       <p>自动保存仅限此设备。点击「同步长说明」才会上传图片和更新云端。</p>
       <ProjectMediaCapacity :capacity="capacity" />
-      <ContentEditor v-model="body" label="编辑项目长说明" :project-id="projectId" :disabled="busy || !!conflict" :local-images="images" :image-budget="budget" @images="images = $event" />
+      <ContentEditor
+        v-model="body" label="编辑项目长说明" :project-id="projectId" :disabled="busy || !!conflict"
+        :local-images="images" :image-budget="budget" :reference-authoring="referenceAuthoring" @images="images = $event" />
       <ContentDraftStatus :unsynced="unsynced" :writing="writing" :error="draftError" :conflict="conflict" :labels="{ body: '长说明' }" :disabled="busy" @discard="draft.discard" @review="draft.refreshRemote" @resolve="draft.resolve" />
       <div class="actions">
         <button class="button primary" type="button" :disabled="busy || !unsynced || !!conflict" @click="saveDescription">同步长说明</button>

@@ -14,6 +14,9 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.project.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceMentions;
+import org.las.log.reference.ReferenceRuntimeConfiguration;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -31,7 +34,8 @@ import org.springframework.transaction.PlatformTransactionManager;
     ProjectInviteeThumbnailController.class,
     WorkFileController.class,
     WorkAttributionController.class,
-    WorkFileRangeResponseAdvice.class
+    WorkFileRangeResponseAdvice.class,
+    ReferenceRuntimeConfiguration.class
 })
 public class WorkRuntimeConfiguration {
     @Bean
@@ -142,7 +146,8 @@ public class WorkRuntimeConfiguration {
             SsoAccessObservationService access,
             SsoAccessProperties query,
             TimeAuthority time,
-            ProjectMediaDocuments documents) {
+            ProjectMediaDocuments documents,
+            ReferenceDocuments references) {
         return new ProjectMediaService(
                 mapper,
                 projects,
@@ -152,7 +157,8 @@ public class WorkRuntimeConfiguration {
                 subjects,
                 new BrowserLoginAuthority(platform, sessions, access, query.issuer()),
                 time,
-                documents);
+                documents,
+                references);
     }
 
     @Bean
@@ -198,7 +204,9 @@ public class WorkRuntimeConfiguration {
             ProtectedCursor cursors,
             WorkCatalogue catalogue,
             ContentLikes likes,
-            ProjectActivityEvents activity) {
+            ProjectActivityEvents activity,
+            ReferenceDocuments referenceDocuments,
+            ReferenceMentions referenceMentions) {
         return new WorkService(
                 access,
                 authority,
@@ -213,7 +221,9 @@ public class WorkRuntimeConfiguration {
                 cursors,
                 catalogue,
                 likes,
-                activity);
+                activity,
+                referenceDocuments,
+                referenceMentions);
     }
 
     @Bean

@@ -9,6 +9,7 @@ import org.las.log.platform.BrowserGate;
 import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.notification.ImmediateInbox;
+import org.las.log.reference.ReferenceDocuments;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.WorkMapper;
 import org.las.log.work.WorkRosterCredits;
@@ -67,8 +68,11 @@ public class ProjectRuntimeConfiguration {
 
     @Bean
     ProjectTaskQueries projectTaskQueries(
-            ProjectTaskAccess access, ProjectTaskMapper mapper, ProtectedCursor cursors) {
-        return new ProjectTaskQueries(access, mapper, cursors);
+            ProjectTaskAccess access,
+            ProjectTaskMapper mapper,
+            ProtectedCursor cursors,
+            ReferenceDocuments references) {
+        return new ProjectTaskQueries(access, mapper, cursors, references);
     }
 
     @Bean
@@ -98,8 +102,9 @@ public class ProjectRuntimeConfiguration {
             ProjectTaskMapper mapper,
             ProjectTaskAccess access,
             ProjectTaskWrite commands,
-            ProjectMediaDocuments documents) {
-        return new ProjectTaskCommands(mapper, access, commands, documents);
+            ProjectMediaDocuments documents,
+            ReferenceDocuments references) {
+        return new ProjectTaskCommands(mapper, access, commands, documents, references);
     }
 
     @Bean
@@ -107,8 +112,9 @@ public class ProjectRuntimeConfiguration {
             ProjectTaskMapper mapper,
             ProjectTaskWrite commands,
             ProjectMediaDocuments documents,
-            ProjectActivityEvents events) {
-        return new ProjectProgressCommands(mapper, commands, documents, events);
+            ProjectActivityEvents events,
+            ReferenceDocuments references) {
+        return new ProjectProgressCommands(mapper, commands, documents, events, references);
     }
 
     @Bean

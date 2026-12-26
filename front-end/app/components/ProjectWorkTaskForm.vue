@@ -3,8 +3,10 @@ import { taskPriorities, workMarkdown, workTitle } from '~/utils/project-work'
 import type { WorkStage, WorkTaskInput } from '~/utils/project-work'
 import type { DraftImage } from '~/utils/content-draft-store'
 import type { ProjectMediaDocument } from '~/utils/content-markdown'
+import type { ReferenceAuthoring } from '~/utils/reference-authoring'
 const props = defineProps<{ initial: WorkTaskInput, latest?: WorkTaskInput, stages: WorkStage[], stageLabel: string, disabled: boolean, stale?: boolean, update?: boolean,
-  mediaDocument?: ProjectMediaDocument, localImages?: DraftImage[], imageBudget?: { perImageBytes: number, remainingBytes: number }, mediaConflict?: boolean }>()
+  mediaDocument?: ProjectMediaDocument, localImages?: DraftImage[], imageBudget?: { perImageBytes: number, remainingBytes: number }, mediaConflict?: boolean,
+  referenceAuthoring?: ReferenceAuthoring }>()
 const emit = defineEmits<{ save: [WorkTaskInput], cancel: [], dirty: [boolean], rebase: [], images: [DraftImage[]] }>()
 const mediaBody = defineModel<string>('mediaBody')
 
@@ -73,7 +75,9 @@ function save() {
       <label>截止时间（本地时间，可选） <input v-model="deadline" type="datetime-local" :disabled="disabled" /></label>
       <label>执行人数上限（可选） <input v-model.number="capacity" type="number" min="1" max="100" step="1" :disabled="disabled" /></label>
     </div>
-    <ContentEditor v-model="description" label="任务说明（可选）" :disabled="disabled || !!mediaConflict" :media-document="mediaDocument" :local-images="localImages" :image-budget="imageBudget" @images="emit('images', $event)" />
+    <ContentEditor
+      v-model="description" label="任务说明（可选）" :disabled="disabled || !!mediaConflict" :media-document="mediaDocument"
+      :local-images="localImages" :image-budget="imageBudget" :reference-authoring="referenceAuthoring" @images="emit('images', $event)" />
     <slot name="draft" />
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="work-form-actions"><button class="button primary" :disabled="disabled || !!stale || !!mediaConflict || (update && !dirty)">{{ update ? '保存任务资料' : '创建任务' }}</button><button type="button" class="button secondary" :disabled="disabled" @click="emit('cancel')">取消</button></div>

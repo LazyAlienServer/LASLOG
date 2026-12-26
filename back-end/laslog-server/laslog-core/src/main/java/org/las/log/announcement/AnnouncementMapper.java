@@ -37,7 +37,7 @@ public interface AnnouncementMapper {
             UUID withdrawalAuditId)
             implements Audience {}
 
-    record PageText(UUID announcementId, String title, String body) {}
+    record PageText(UUID announcementId, String title, String body, boolean referenceContent) {}
 
     List<PageText> pageTexts(@Param("rows") List<Row> rows);
 

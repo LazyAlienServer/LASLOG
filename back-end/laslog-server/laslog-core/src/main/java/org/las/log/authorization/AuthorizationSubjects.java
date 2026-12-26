@@ -2,6 +2,7 @@ package org.las.log.authorization;
 
 import java.util.List;
 import java.util.UUID;
+import org.las.log.api.ResourceReader;
 
 /**
  * Current local authorization inputs. Callers still establish identity and decide resource access.
@@ -18,7 +19,8 @@ public interface AuthorizationSubjects {
             boolean suspended,
             long revision,
             boolean administrator,
-            Boolean ready) {
+            Boolean ready)
+            implements ResourceReader {
         public boolean sameAuthorization(Facts other) {
             return id.equals(other.id)
                     && issuer.equals(other.issuer)

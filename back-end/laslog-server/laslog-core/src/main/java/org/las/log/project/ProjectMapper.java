@@ -99,6 +99,22 @@ public interface ProjectMapper {
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
 
+    List<Access> referenceTargets(
+            @Param("ids") Set<UUID> ids,
+            @Param("principal") UUID principal,
+            @Param("platformMember") boolean platformMember,
+            @Param("platformAdmin") boolean platformAdmin,
+            @Param("at") Instant at);
+
+    List<Access> referenceSources(
+            @Param("target") org.las.log.reference.ReferenceKey target,
+            @Param("principal") UUID principal,
+            @Param("platformMember") boolean platformMember,
+            @Param("platformAdmin") boolean platformAdmin,
+            @Param("at") Instant at,
+            @Param("after") UUID after,
+            @Param("limit") int limit);
+
     record Display(UUID projectId, String derivedSummary) {}
 
     @Select(

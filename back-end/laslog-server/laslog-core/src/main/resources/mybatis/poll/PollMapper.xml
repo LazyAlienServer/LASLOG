@@ -16,10 +16,13 @@
   <arg column="option_id" javaType="java.util.UUID"/>
   <arg column="label" javaType="java.lang.String"/>
   <arg column="position" javaType="java.lang.Integer"/>
+  <arg column="reference_content" javaType="_boolean"/>
  </constructor>
 </resultMap>
 <select id="pageOptions" resultMap="pageOption" useCache="false">
- SELECT p.poll_id,o.option_id,o.label,o.position FROM laslog.polls p
+ SELECT p.poll_id,o.option_id,o.label,o.position,
+   EXISTS (SELECT 1 FROM laslog.reference_documents doc WHERE doc.poll_id=p.poll_id) AS reference_content
+ FROM laslog.polls p
  LEFT JOIN laslog.poll_options o USING(poll_id)
  WHERE (p.poll_id,p.version) IN
  <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.pollId},#{row.version})</foreach>

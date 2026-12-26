@@ -5,11 +5,14 @@ import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
 import org.las.log.project.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceMentions;
 import org.las.log.server.*;
 import org.las.log.server.infrastructure.*;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 
@@ -63,10 +66,26 @@ public class PollRuntimeConfiguration {
             WorkCommands audit,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursors,
-            ProjectContentAccess projects) {
+            ProjectContentAccess projects,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            @Qualifier("pollReferenceOwner")
+                    ReferenceMentions.PublicationAudience referenceReaders) {
         return new PollService(
-                access, authority, polls, results, entry, time, text, audit, facts, cursors,
-                projects);
+                access,
+                authority,
+                polls,
+                results,
+                entry,
+                time,
+                text,
+                audit,
+                facts,
+                cursors,
+                projects,
+                references,
+                mentions,
+                referenceReaders);
     }
 
     @Bean

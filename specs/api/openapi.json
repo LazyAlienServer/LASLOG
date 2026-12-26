@@ -38534,6 +38534,81 @@
             "CsrfProof": []
           }
         ]
+      },
+      "get": {
+        "tags": [
+          "Works"
+        ],
+        "summary": "Read an authorized work body",
+        "description": "Reader mode excludes denied IDs and labels; current editors can request original Markdown in author mode. This response has no ETag.",
+        "operationId": "getWorkContent",
+        "parameters": [
+          {
+            "name": "w",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reader",
+                "author"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-authorized Markdown for the requested mode and current version.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceBodyEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/api/v1/works/{w}/deletion-requests": {
@@ -47401,6 +47476,81 @@
             "CsrfProof": []
           }
         ]
+      },
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Read current protected Markdown or exact authorized authoring source",
+        "description": "Reader mode excludes denied IDs and labels; current editors can request original Markdown in author mode. This response has no ETag.",
+        "operationId": "getProjectDescriptionReferenceContent",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reader",
+                "author"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-authorized Markdown for the requested mode and current version.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceBodyEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/api/v1/projects/{project}/media/cover": {
@@ -48949,6 +49099,1477 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
       }
+    },
+    "/api/v1/announcements/{id}/content": {
+      "get": {
+        "tags": [
+          "Announcements"
+        ],
+        "summary": "Read the current announcement revision body",
+        "description": "Reader mode returns only currently authorized reference metadata; author mode requires current correction authority. This response has no ETag.",
+        "operationId": "getAnnouncementContent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reader",
+                "author"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The exact current revision, with caller-independent entity validation handled separately.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceBodyEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/announcements/{id}/publication-mentions": {
+      "get": {
+        "tags": [
+          "Announcements"
+        ],
+        "summary": "Qualify new mention recipients for a saved announcement publication or correction",
+        "operationId": "getAnnouncementPublicationMentions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferencePublicationVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/announcements/{id}/reference-targets": {
+      "post": {
+        "tags": [
+          "Announcements"
+        ],
+        "summary": "Qualify site reference candidates for an authorized announcement editor",
+        "operationId": "qualifyAnnouncementReferenceTargets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/announcements/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Announcements"
+        ],
+        "summary": "List readable published sources that reference this announcement",
+        "operationId": "getAnnouncementBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/polls/{id}/content": {
+      "get": {
+        "tags": [
+          "Polls"
+        ],
+        "summary": "Read the poll description with currently authorized resource metadata",
+        "operationId": "getPollContent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Poll description; dynamic reference projections do not contribute to the poll ETag.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceBodyEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/polls/{id}/publication-mentions": {
+      "get": {
+        "tags": [
+          "Polls"
+        ],
+        "summary": "Qualify new mention recipients before opening this poll",
+        "operationId": "getPollPublicationMentions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferencePublicationVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/polls/{id}/reference-targets": {
+      "post": {
+        "tags": [
+          "Polls"
+        ],
+        "summary": "Qualify site reference candidates for an authorized poll draft editor",
+        "operationId": "qualifyPollReferenceTargets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/polls/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Polls"
+        ],
+        "summary": "List readable published sources that reference this poll",
+        "operationId": "getPollBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/works/{w}/publication-mentions": {
+      "get": {
+        "tags": [
+          "Works"
+        ],
+        "summary": "Qualify new mention recipients for a saved work draft",
+        "operationId": "getWorkPublicationMentions",
+        "parameters": [
+          {
+            "name": "w",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferencePublicationVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Works"
+        ],
+        "summary": "Qualify proposed mention recipients for editing a published work",
+        "operationId": "qualifyWorkEditPublicationMentions",
+        "parameters": [
+          {
+            "name": "w",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "users"
+                ],
+                "properties": {
+                  "version": {
+                    "$ref": "#/components/schemas/DecimalVersion"
+                  },
+                  "users": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/NotifyMentionRecipients"
+                      }
+                    ],
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/works/{w}/reference-targets": {
+      "post": {
+        "tags": [
+          "Works"
+        ],
+        "summary": "Qualify site reference candidates for an authorized work editor",
+        "operationId": "qualifyWorkReferenceTargets",
+        "parameters": [
+          {
+            "name": "w",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/works/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Works"
+        ],
+        "summary": "List readable published sources that reference this work",
+        "operationId": "getWorkBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profiles/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "List readable published sources that reference this resource",
+        "operationId": "getProfileBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/servers/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Servers"
+        ],
+        "summary": "List readable published sources that reference this resource",
+        "operationId": "getServerBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "List readable published sources that reference this resource",
+        "operationId": "getProjectBacklinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/tasks/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "List readable published sources that reference this resource",
+        "operationId": "getProjectTaskBacklinks",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/progress/stages/{id}/referenced-by": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "List readable published sources that reference this resource",
+        "operationId": "getProjectProgressBacklinks",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "stage",
+                "milestone"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ReferenceBacklinkCursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceBacklinks"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/tasks/{task}/content": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Read current protected Markdown or exact authorized authoring source",
+        "description": "Reader mode excludes denied IDs and labels; current editors can request original Markdown in author mode. This response has no ETag.",
+        "operationId": "getProjectTaskReferenceContent",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reader",
+                "author"
+              ]
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "description",
+                "completion"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-authorized Markdown for the requested mode and current version.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceBodyEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/progress/stages/{stage}/content": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Read current protected Markdown or exact authorized authoring source",
+        "description": "Reader mode excludes denied IDs and labels; current editors can request original Markdown in author mode. This response has no ETag.",
+        "operationId": "getProjectStageReferenceContent",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reader",
+                "author"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner-authorized Markdown for the requested mode and current version.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceBodyEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/description/reference-targets": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Qualify reference candidates under the exact project authoring owner",
+        "operationId": "qualifyProjectDescriptionReferenceTargets",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/tasks/reference-targets": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Qualify reference candidates under the exact project authoring owner",
+        "operationId": "qualifyNewProjectTaskReferenceTargets",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "description",
+                "completion"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/tasks/{task}/reference-targets": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Qualify reference candidates under the exact project authoring owner",
+        "operationId": "qualifyProjectTaskReferenceTargets",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "description",
+                "completion"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/progress/stages/reference-targets": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Qualify reference candidates under the exact project authoring owner",
+        "operationId": "qualifyNewProjectStageReferenceTargets",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/progress/stages/{stage}/reference-targets": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Qualify reference candidates under the exact project authoring owner",
+        "operationId": "qualifyProjectStageReferenceTargets",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "stage",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -49064,6 +50685,22 @@
             "description",
             "cover"
           ]
+        }
+      },
+      "ReferencePublicationVersion": {
+        "name": "version",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/DecimalVersion"
+        }
+      },
+      "ReferenceBacklinkCursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "Opaque continuation for the same login and target.",
+        "schema": {
+          "type": "string"
         }
       }
     },
@@ -50782,6 +52419,92 @@
             }
           }
         }
+      },
+      "ReferenceTargets": {
+        "description": "Only requested targets that currently qualify. Omitted resources have no denial detail.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestId",
+                "data"
+              ],
+              "properties": {
+                "requestId": {
+                  "$ref": "#/components/schemas/RequestId"
+                },
+                "data": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "$ref": "#/components/schemas/ResourceReferenceProjection"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReferenceBacklinks": {
+        "description": "Current readable source projections only; no total or hidden counts. Cursor derives only from readable rows.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestId",
+                "data"
+              ],
+              "properties": {
+                "requestId": {
+                  "$ref": "#/components/schemas/RequestId"
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "$ref": "#/components/schemas/ReferenceBacklinkSource"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -51476,6 +53199,9 @@
           "confirmed": {
             "type": "boolean",
             "const": true
+          },
+          "notifyMentions": {
+            "$ref": "#/components/schemas/NotifyMentionRecipients"
           }
         },
         "allOf": [
@@ -51859,6 +53585,10 @@
                 "type": "null"
               }
             ]
+          },
+          "referenceContent": {
+            "const": true,
+            "description": "Use the exact revision content projection. Indexed Markdown is absent from the inline body."
           }
         }
       },
@@ -52094,6 +53824,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 512
+          },
+          "notifyMentions": {
+            "$ref": "#/components/schemas/NotifyMentionRecipients"
           }
         },
         "allOf": [
@@ -53188,6 +54921,9 @@
           "confirmed": {
             "type": "boolean",
             "const": true
+          },
+          "notifyMentions": {
+            "$ref": "#/components/schemas/NotifyMentionRecipients"
           }
         }
       },
@@ -59606,6 +61342,9 @@
           "confirmed": {
             "type": "boolean",
             "const": true
+          },
+          "notifyMentions": {
+            "$ref": "#/components/schemas/NotifyMentionRecipients"
           }
         },
         "allOf": [
@@ -59989,6 +61728,10 @@
               "CLOSED",
               "CANCELLED"
             ]
+          },
+          "referenceContent": {
+            "const": true,
+            "description": "Use the protected content projection. Indexed Markdown is absent from the inline description."
           }
         }
       },
@@ -67490,6 +69233,9 @@
           },
           "tags": {
             "$ref": "#/components/schemas/WorkTagInput"
+          },
+          "notifyMentions": {
+            "$ref": "#/components/schemas/NotifyMentionRecipients"
           }
         }
       },
@@ -68291,6 +70037,10 @@
                 "type": "null"
               }
             ]
+          },
+          "referenceContent": {
+            "const": true,
+            "description": "Use the protected reader or author content projection. Indexed Markdown is absent from the inline body."
           }
         }
       },
@@ -68933,6 +70683,10 @@
           },
           "tasks": {
             "$ref": "#/components/schemas/ProjectProgressCounts"
+          },
+          "referenceContent": {
+            "const": true,
+            "description": "The stable representation omits indexed Markdown. Use the exact protected content endpoint."
           }
         },
         "required": [
@@ -69276,6 +71030,14 @@
             "items": {
               "$ref": "#/components/schemas/Uuid"
             }
+          },
+          "descriptionReferences": {
+            "const": true,
+            "description": "This field uses the exact protected task content endpoint; indexed Markdown is absent inline."
+          },
+          "completionReferences": {
+            "const": true,
+            "description": "This field uses the exact protected task content endpoint; indexed Markdown is absent inline."
           }
         },
         "required": [
@@ -70965,6 +72727,10 @@
                 "type": "null"
               }
             ]
+          },
+          "referenceContent": {
+            "const": true,
+            "description": "The stable representation omits indexed Markdown. Use the exact protected content endpoint."
           }
         }
       },
@@ -71778,6 +73544,185 @@
           "publishedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "NotifyMentionRecipients": {
+        "type": "array",
+        "description": "Explicitly chosen, newly introduced, currently eligible recipients. Omit or pass an empty array to send none.",
+        "maxItems": 100,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "ResourceReferenceKind": {
+        "type": "string",
+        "enum": [
+          "user",
+          "project",
+          "work",
+          "server",
+          "announcement",
+          "poll",
+          "task",
+          "stage",
+          "milestone"
+        ]
+      },
+      "ReferenceBacklinkSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "field": {
+            "enum": [
+              "WORK_BODY",
+              "PROJECT_DESCRIPTION",
+              "ANNOUNCEMENT_BODY",
+              "POLL_DESCRIPTION",
+              "TASK_DESCRIPTION",
+              "TASK_COMPLETION",
+              "STAGE_DESCRIPTION",
+              "MILESTONE_DESCRIPTION"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ResourceReferenceKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ResourceReferenceKind"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      },
+      "ReferenceBodyEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "data"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "version",
+              "markdown",
+              "resources"
+            ],
+            "properties": {
+              "version": {
+                "$ref": "#/components/schemas/DecimalVersion"
+              },
+              "revisionId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "markdown": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resources": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "description": "Only currently readable distinct targets. Null denotes unindexed legacy content or raw authoring source.",
+                "maxItems": 100,
+                "items": {
+                  "$ref": "#/components/schemas/ResourceReferenceProjection"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ResourceReferenceProjection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ResourceReferenceKind"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "frozenLabel": {
+            "type": "string",
+            "description": "Publication-time label disclosed only while the target remains readable."
+          }
+        }
+      }
+    },
+    "requestBodies": {
+      "ReferenceTargetLookup": {
+        "required": true,
+        "description": "Web authoring convenience; no Markdown or draft text is transmitted.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "targets"
+              ],
+              "properties": {
+                "targets": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "#/components/schemas/ResourceReferenceKey"
+                  }
+                }
+              }
+            }
           }
         }
       }

@@ -143,6 +143,18 @@ public final class ProjectMediaController extends WorkHttp {
                         request.getInputStream()));
     }
 
+    @GetMapping("/description")
+    ResponseEntity<?> descriptionBody(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        queries(request, "view");
+        String view = requiredQuery(request, "view");
+        if (!"reader".equals(view) && !"author".equals(view)) invalid();
+        return response(
+                request,
+                projects.descriptionBody(
+                        actor(request, auth), uuid(project), "author".equals(view)));
+    }
+
     @PutMapping(value = "/description", consumes = "application/json")
     ResponseEntity<?> description(
             @PathVariable String project,

@@ -36,6 +36,11 @@ public interface ProfileMapper {
 
     record CommunityName(UUID principal, String name, boolean member, boolean hasAvatar) {}
 
+    record ReferenceName(UUID principal, String name) {}
+
+    List<ReferenceName> referenceNames(
+            @Param("issuer") String issuer, @Param("ids") java.util.Set<UUID> ids);
+
     record DirectoryRow(
             UUID id,
             String handle,

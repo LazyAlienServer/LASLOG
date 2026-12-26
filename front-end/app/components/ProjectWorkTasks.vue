@@ -2,6 +2,7 @@
 import { exactActivityTime } from '~/utils/activity-display'
 import { fetchProgressAuthority, fetchProjectWorkList, fetchWorkProgress, taskPriorities, taskStates, workReadError, workReference } from '~/utils/project-work'
 import type { ProjectWorkRow, TaskState, WorkTaskInput } from '~/utils/project-work'
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 
 const props = defineProps<{ projectId: string, principal: string | null }>()
 const taskMarks = useContentDraftMarks(() => props.principal, 'task')
@@ -32,6 +33,7 @@ const participant = computed<{ assignee?: string, completedBy?: string } | null>
 const taskId = computed(() => workReference(route.query.task))
 const malformedTask = computed(() => route.query.task !== undefined && !taskId.value)
 const project = computed(() => workReference(props.projectId))
+const newTaskAuthoring = computed(() => project.value ? scopedReferenceAuthoring({ kind: 'task', projectId: project.value }) : undefined)
 const root = useTemplateRef('root')
 const listHeading = useTemplateRef('listHeading')
 const quickTitle = useTemplateRef('quickTitle')
@@ -270,7 +272,9 @@ function cancelCreate() {
           <button class="button primary" :disabled="disabled || !quick.trim()">添加任务</button>
           <button type="button" class="button secondary" :disabled="disabled" @click="openCreate">填写完整任务</button>
         </form>
-        <ProjectWorkTaskForm v-else :initial="form" :stages="progress?.stages ?? []" :stage-label="stageName" :disabled="disabled" @dirty="formDirty = $event" @save="create" @cancel="cancelCreate" />
+        <ProjectWorkTaskForm
+          v-else :initial="form" :stages="progress?.stages ?? []" :stage-label="stageName" :disabled="disabled"
+          :reference-authoring="newTaskAuthoring" @dirty="formDirty = $event" @save="create" @cancel="cancelCreate" />
       </div>
       <ProjectWorkFeedback v-model:retry-confirmed="retryConfirmed" :busy="busy" :error="error" :pending="!!command" :saved="!!receipt" @lookup="lookup" @retry="retry" @forget="forget" />
       <ProjectWorkFilters v-model="filters">

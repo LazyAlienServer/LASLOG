@@ -87,6 +87,7 @@ async function copyAddress() {
       <NuxtLink v-for="section in tabs" :key="section.key" :to="tabPath(section.key)" :aria-current="tab === section.key ? 'page' : undefined" :class="{ 'is-active': tab === section.key }">{{ section.label }}</NuxtLink>
     </nav>
     <div v-if="tab === 'overview'" class="server-overview">
+      <LazyResourceBacklinks v-if="!paused" :id="serverId" kind="server" :revision="scopeKey" />
       <div class="stack-cards">
         <AnnouncementBrowse :principal-id="entry.principalId!" :selected="null" :server-id="serverId" overview>
           <template #more><NuxtLink class="text-link" :to="tabPath('announcements')">查看全部服务器公告</NuxtLink></template>

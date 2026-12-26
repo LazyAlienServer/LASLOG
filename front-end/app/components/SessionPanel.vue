@@ -58,7 +58,8 @@ const persistLogin = ref(true)
       </NuxtLink>
       <button
         v-else
-        class="button primary"
+        class="button"
+        :class="state.status === 'checking' ? 'secondary' : 'primary'"
         :disabled="state.status === 'checking'"
         @click="session.check()"
       >重新检查</button>
@@ -72,3 +73,11 @@ const persistLogin = ref(true)
     <p class="caption">账号与密码由 SSO 管理。此页面不收集密码。</p>
   </section>
 </template>
+
+<style scoped>
+.button.secondary:disabled {
+  opacity: 1;
+  color: var(--color-muted);
+  background: var(--color-soft);
+}
+</style>

@@ -57,7 +57,8 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                         facts,
                         new BrowserLoginAuthority(entry, sessions, access, ISSUER),
                         time,
-                        documents);
+                        documents,
+                        references());
         roster =
                 new ProjectRosterService(
                         taskAccess,

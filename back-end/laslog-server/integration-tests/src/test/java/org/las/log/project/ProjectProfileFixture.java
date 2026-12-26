@@ -16,6 +16,12 @@ import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.reference.PlanningReferenceMapper;
+import org.las.log.reference.PlanningReferenceOwner;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceMapper;
+import org.las.log.reference.ReferenceResolver;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.ContentFileMapper;
 import org.las.log.work.ProjectMediaStoreFixture;
@@ -50,6 +56,8 @@ abstract class ProjectProfileFixture {
     @Autowired ProjectProfileMapper profiles;
     @Autowired ProjectActivityMapper activityMapper;
     @Autowired ProjectMediaMapper documentMedia;
+    @Autowired ReferenceMapper referenceMapper;
+    @Autowired PlanningReferenceMapper planningReferences;
     @Autowired ContentFileMapper mediaCatalog;
     @Autowired WorkFileMapper mediaFiles;
     @TempDir static Path mediaFixtureRoot;
@@ -64,6 +72,20 @@ abstract class ProjectProfileFixture {
     TimeAuthority time;
     Instant at;
     EntryActor owner, other, admin;
+
+    ReferenceDocuments references() {
+        return new ReferenceDocuments(
+                referenceMapper,
+                new ReferenceResolver(
+                        List.of(
+                                new ProjectReferenceOwner(projects, time),
+                                new PlanningReferenceOwner(
+                                        ReferenceKey.Kind.TASK, planningReferences, time),
+                                new PlanningReferenceOwner(
+                                        ReferenceKey.Kind.STAGE, planningReferences, time),
+                                new PlanningReferenceOwner(
+                                        ReferenceKey.Kind.MILESTONE, planningReferences, time))));
+    }
 
     @BeforeEach
     void setup() {

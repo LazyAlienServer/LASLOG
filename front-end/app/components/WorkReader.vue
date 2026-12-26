@@ -6,7 +6,9 @@ import { cloudDraftImageMarkdown, draftImageLimit, referencedDraftImages } from 
 import type { DraftImageBudget } from '~/utils/draft-images'
 import { fetchWorkTags } from '~/utils/work-catalogue'
 import type { Tag } from '~/utils/work-catalogue'
-import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, fetchWorkFile, fetchWorkFileSummary, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workText } from '~/utils/works'
+import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkBody, fetchWorkDeletion, fetchWorkEditMentionCandidates, fetchWorkFile, fetchWorkFileSummary, fetchWorkPublicationMentions, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workText } from '~/utils/works'
+import { contentReferenceKeys } from '~/utils/content-markdown'
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 import type { Work, WorkAuthority, WorkDeletion, WorkOperation, WorkText, WorkVisibility } from '~/utils/works'
 import { useWorkOperation } from '~/utils/works-operation'
 import { protectedLocalTime } from '~/utils/protected-page'
@@ -19,6 +21,25 @@ const stopLogout = onDraftEvent((event) => {
 })
 onBeforeUnmount(stopLogout)
 const item = shallowRef<Work | null>(null)
+const referenceAuthoring = computed(() => item.value ? scopedReferenceAuthoring({ kind: 'work', id: item.value.workId }) : undefined)
+const referenceBody = shallowRef<Awaited<ReturnType<typeof fetchWorkBody>>>()
+const publication = shallowRef<{ work: Work, edit?: { source: string, users: string[] } }>()
+const publicationDialog = useTemplateRef('publicationDialog')
+const publicationTitle = useId()
+const notifyMentions = ref<string[]>([])
+watch([() => item.value?.version, () => props.id, () => props.principal, session.resumeRevision, session.resuming], async (_, __, cleanup) => {
+  referenceBody.value = undefined
+  const current = item.value
+  if (!current?.referenceContent || !props.principal || current.workId !== props.id || session.resuming.value) return
+  const abort = new AbortController()
+  cleanup(() => abort.abort())
+  try {
+    const body = await fetchWorkBody(current.workId, 'reader', current.version, abort.signal)
+    if (!abort.signal.aborted) referenceBody.value = body
+  } catch {
+    // The stable entity projection never carries indexed text as a fallback.
+  }
+}, { flush: 'sync' })
 const likeSession = ref<string | null>(null)
 const authority = shallowRef<WorkAuthority | null>(null)
 const deletion = shallowRef<WorkDeletion | null>(null)
@@ -62,7 +83,9 @@ async function readEditableWork() {
     const [current, access] = await Promise.all([fetchWork(props.id), fetchWorkAuthority(props.id)])
     if (!currentScope()) return null
     item.value = current; authority.value = access
-    return access.mutable ? snapshot(current, current.version) : null
+    if (!access.mutable) return null
+    const source = current.referenceContent ? (await fetchWorkBody(current.workId, 'author', current.version)).markdown : current.body
+    return currentScope() ? snapshot({ ...current, body: source }, current.version) : null
   } catch (error) {
     if (currentScope() && error instanceof ApiFailure && [401, 403, 404, 410].includes(error.status ?? 0)) {
       item.value = null; authority.value = null; readError.value = describeWorkError(error)
@@ -125,7 +148,9 @@ async function load(expected: string | null = null, retain = false) {
         : access
       if (localDraft.ready.value) {
         if (access.mutable) {
-          localDraft.review(snapshot(current, current.version))
+          const source = current.referenceContent ? (await fetchWorkBody(current.workId, 'author', current.version)).markdown : current.body
+          if (stamp !== generation) return
+          localDraft.review(snapshot({ ...current, body: source }, current.version))
           await refreshImageBudget()
           if (stamp !== generation) return
         } else localDraft.hide()
@@ -198,7 +223,19 @@ function change(current: Work, action: string, suffix: string, method: 'POST' | 
   const version = action === 'WORK_DRAFT_DELETED' ? current.version : String(BigInt(current.version) + 1n)
   return run({ work: current.workId, action, target: request?.requestId ?? (action === 'WORK_DELETION_REQUESTED' ? undefined : current.workId), version }, operation => submitWorkOperation(`/api/v1/works/${current.workId}${suffix}`, method, operation, { version: current.version, ...fields }, request?.revision ?? current.version))
 }
-async function save() {
+async function prepareSave() {
+  const work = item.value
+  if (!work || !authority.value?.mutable || unavailable.value || localDraft.conflict.value) return
+  if (work.state === 'PUBLISHED' && body.value !== localDraft.base.value?.fields.body) {
+    const users = contentReferenceKeys(body.value).flatMap(target => target.kind === 'user' ? [target.id] : [])
+    if (users.length && users.length <= 100) {
+      await openPublication({ work, edit: { source: body.value, users } })
+      return
+    }
+  }
+  await save()
+}
+async function save(notify: string[] = []) {
   if (!authority.value?.mutable || unavailable.value) return
   draftSaving.value = true; invalidDraft.value = ''
   try {
@@ -255,7 +292,8 @@ async function save() {
     if (!localDraft.authorized()) return
     submittedText = content
     await run({ work: props.id, action: 'WORK_CONTENT_UPDATED', target: props.id, version: String(BigInt(version) + 1n) }, async operation => {
-      try { return await submitWorkOperation(`/api/v1/works/${props.id}/content`, 'PUT', operation, { version, ...content, ...tags }, version) }
+      try { return await submitWorkOperation(`/api/v1/works/${props.id}/content`, 'PUT', operation,
+        { version, ...content, ...tags, ...(notify.length ? { notifyMentions: notify } : {}) }, version) }
       catch (error) {
         if (error instanceof ApiFailure && [401, 403, 404, 409, 412].includes(error.status ?? 0)) await localDraft.refreshRemote()
         throw error
@@ -272,10 +310,47 @@ function dismissOperation() {
   dismiss()
   if (!unresolved.value) localDraft.finishSubmission()
 }
-function lifecycle(action: keyof typeof lifecycleLabels) {
-  if (!item.value || unavailable.value || !lifeActions.value.includes(action) || !window.confirm(`确认${lifecycleLabels[action]}此作品？`)) return
+async function lifecycle(action: keyof typeof lifecycleLabels) {
+  if (!item.value || unavailable.value || !lifeActions.value.includes(action)) return
+  if (action === 'PUBLISH' && item.value.referenceContent) return openPublication({ work: item.value })
+  if (!window.confirm(`确认${lifecycleLabels[action]}此作品？`)) return
   const receipt = { PUBLISH: 'WORK_PUBLISHED', UNPUBLISH: 'WORK_UNPUBLISHED', ARCHIVE: 'WORK_ARCHIVED', RESTORE: 'WORK_RESTORED' }
   return change(item.value, receipt[action], '/lifecycle', 'PUT', { action })
+}
+async function openPublication(target: NonNullable<typeof publication.value>) {
+  notifyMentions.value = []
+  publication.value = target
+  await nextTick()
+  if (publication.value === target) publicationDialog.value?.showModal()
+}
+function closePublication() {
+  publicationDialog.value?.close()
+  publication.value = undefined
+  notifyMentions.value = []
+}
+watch([() => item.value?.version, () => authority.value?.publish, () => authority.value?.mutable, () => props.principal], closePublication, { flush: 'sync' })
+watch(body, (value) => {
+  if (publication.value?.edit && publication.value.edit.source !== value) closePublication()
+}, { flush: 'sync' })
+function publicationCandidates(signal: AbortSignal) {
+  const target = publication.value
+  if (!target) return Promise.resolve([])
+  const { work, edit } = target
+  return edit ? fetchWorkEditMentionCandidates(work.workId, work.version, edit.users, signal)
+    : fetchWorkPublicationMentions(work.workId, work.version, signal)
+}
+function publishSelected() {
+  const target = publication.value
+  if (!target || item.value !== target.work || unavailable.value) return
+  const selected = [...notifyMentions.value]
+  if (target.edit) {
+    if (!authority.value?.mutable || target.edit.source !== body.value) return
+    closePublication()
+    return save(selected)
+  }
+  if (!lifeActions.value.includes('PUBLISH')) return
+  closePublication()
+  return change(target.work, 'WORK_PUBLISHED', '/lifecycle', 'PUT', { action: 'PUBLISH', ...(selected.length ? { notifyMentions: selected } : {}) })
 }
 function changeVisibility() {
   const current = item.value
@@ -333,15 +408,17 @@ function holdDeletion() {
       <p v-if="item.coverFileId"><a class="text-link" :href="workFileContent(item.workId, item.coverFileId)" download>下载封面文件</a></p>
       <ContentLikeControl v-if="!platformConsole && item.likes" :target="{ kind: 'WORK', id: item.workId }" :state="item.likes" :session-ref="likeSession" @invalidated="load()" />
       <h3>正文原文</h3>
+      <p v-if="item.referenceContent && !referenceBody" role="status">请重新读取作品正文。</p>
       <ContentMarkdown
-        v-if="item.body !== null" :source="item.body" :work-id="item.workId"
+        v-else-if="referenceBody?.markdown || item.body !== null" :source="referenceBody?.markdown ?? item.body ?? ''" :work-id="item.workId" :resources="referenceBody?.resources"
         :reading-progress="!platformConsole && principal && item.state !== 'DRAFT' && item.visibility !== 'PRIVATE' && !localDraft.ready.value ? { principal, revision: item.version } : undefined"
       />
       <p v-else>这部作品暂无正文。</p>
+      <LazyResourceBacklinks v-if="!localDraft.ready.value && item.state !== 'DRAFT'" :id="item.workId" kind="work" :revision="item.version" />
       <div v-if="authority?.mutable && !localDraft.ready.value" class="actions"><button class="button primary" :disabled="unavailable" @click="startEdit">编辑当前内容</button></div>
       <p v-if="draftSaving" role="status">{{ localDraft.ready.value ? '正在同步云端…' : '正在核对编辑权限并读取草稿…' }}</p>
       <p v-if="invalidDraft || !localDraft.ready.value && localDraft.error.value" role="alert">{{ invalidDraft || localDraft.error.value }}</p>
-      <form v-if="localDraft.ready.value && authority?.mutable" class="work-form" @submit.prevent="save">
+      <form v-if="localDraft.ready.value && authority?.mutable" class="work-form" @submit.prevent="prepareSave">
         <h3>编辑内容</h3>
         <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="fieldLabels" :disabled="unavailable" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
         <label>标题（必填） <input v-model="title" required :readonly="unavailable || !!localDraft.conflict.value"/></label>
@@ -351,7 +428,9 @@ function holdDeletion() {
           <WorkTagInput v-if="tagVersion" v-model="chosenTags" :project="item.owner.type === 'PROJECT' ? item.owner.id : undefined" :state="item.state" :disabled="unavailable || !!localDraft.conflict.value" />
           <ListState v-else :loading="tagRead.status === 'loading'" :error="tagRead.status === 'error' ? describeWorkError(tagRead.error) : ''" :empty="false" empty-message="" @retry="refreshTags" />
         </template>
-        <LazyContentEditor v-model="body" label="正文" :readonly="unavailable || !!localDraft.conflict.value" :saving="draftSaving" :saved-version="savedVersion" :work-id="item.workId" :local-images="localDraft.images.value" :image-budget="workImageBudget" @images="localDraft.images.value = $event" />
+        <LazyContentEditor
+          v-model="body" label="正文" :readonly="unavailable || !!localDraft.conflict.value" :saving="draftSaving" :saved-version="savedVersion"
+          :work-id="item.workId" :local-images="localDraft.images.value" :image-budget="workImageBudget" :reference-authoring="referenceAuthoring" @images="localDraft.images.value = $event" />
         <div class="actions"><button class="button primary" :disabled="unavailable || !!localDraft.conflict.value">保存内容</button><button type="button" class="button secondary" :disabled="unavailable" @click="localDraft.close">关闭编辑</button></div>
       </form>
       <details v-if="authority" class="work-governance">
@@ -363,6 +442,17 @@ function holdDeletion() {
           <button v-if="authority.visibilityManage" class="button secondary" :disabled="unavailable" @click="changeVisibility">{{ item.visibility === 'PRIVATE' ? '改为成员可见' : '改为私有' }}</button>
           <button v-if="authority.visitorAdmissionManage" class="button secondary" :disabled="unavailable" @click="changeAdmission">{{ item.visitorAdmission ? '关闭' : '开启' }}访客准入</button>
         </div>
+        <dialog v-if="publication" ref="publicationDialog" :aria-labelledby="publicationTitle" @cancel.prevent="closePublication">
+          <form @submit.prevent="publishSelected">
+            <h3 :id="publicationTitle">{{ publication.edit ? '确认保存已发布作品' : '确认发布作品' }}</h3>
+            <p>{{ publication.work.title }}</p>
+            <LazyPublicationMentions v-model="notifyMentions" :candidates="publicationCandidates" :disabled="unavailable" />
+            <div class="actions">
+              <button type="button" class="button secondary" @click="closePublication">取消</button>
+              <button type="submit" class="button primary" :disabled="unavailable">{{ publication.edit ? '保存' : '发布' }}</button>
+            </div>
+          </form>
+        </dialog>
         <p v-if="pendingDeletion">永久删除：{{ deletionLabels[pendingDeletion.state] }} · 原定时间 {{ protectedLocalTime(pendingDeletion.dueAt) }}</p>
         <div v-if="authority.draftDelete || authority.deletionRequest || authority.deletionCancel" class="actions">
           <button v-if="authority.draftDelete && !item.everPublished && item.state === 'DRAFT'" class="button secondary" :disabled="unavailable" @click="deleteDraft">永久删除未发布草稿</button>

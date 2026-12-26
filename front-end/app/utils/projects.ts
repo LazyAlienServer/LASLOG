@@ -35,7 +35,7 @@ function decodeProjects(value: unknown): ProjectPage {
   if (new Set(items.map(row => row.projectId.toLowerCase())).size !== items.length || items.some((row, index) => index > 0 && (pageTimeKey(row.createdAt) > pageTimeKey(items[index - 1]!.createdAt) || (pageTimeKey(row.createdAt) === pageTimeKey(items[index - 1]!.createdAt) && row.projectId.toLowerCase() >= items[index - 1]!.projectId.toLowerCase())))) throw new Error('Invalid project page order')
   return { items, nextCursor: protectedCursor(value.nextCursor) }
 }
-export function fetchProjects(relationship: ProjectRelationship = 'READABLE', cursor: string | null = null, filters?: ProjectFilters) {
+export function fetchProjects(relationship: ProjectRelationship = 'READABLE', cursor: string | null = null, filters?: ProjectFilters, signal?: AbortSignal) {
   if (!['READABLE', 'MANAGEABLE', 'MINE'].includes(relationship)) throw new Error('Invalid project relationship')
   const query = new URLSearchParams(protectedPageQuery(cursor, 20))
   if (filters?.projectType) query.set('projectType', filters.projectType)
@@ -50,7 +50,7 @@ export function fetchProjects(relationship: ProjectRelationship = 'READABLE', cu
       || (filters?.lifecycle && item.lifecycle !== filters.lifecycle),
     )) throw new Error('Project page does not match filters')
     return page
-  }))
+  }), { signal })
 }
 const revision = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 function projectPath(projectId: string) {

@@ -31,7 +31,9 @@ final class PollPageQuery {
     List<PollService.Detail> details(List<PollMapper.Row> rows) {
         if (rows.isEmpty()) return List.of();
         var options = new HashMap<UUID, List<PollMapper.Option>>();
+        var tracked = new HashSet<UUID>();
         for (var option : polls.pageOptions(rows)) {
+            if (option.referenceContent()) tracked.add(option.pollId());
             var list = options.computeIfAbsent(option.pollId(), ignored -> new ArrayList<>());
             if (option.optionId() != null)
                 list.add(
@@ -43,7 +45,12 @@ final class PollPageQuery {
             var list = options.get(row.pollId());
             // A missing version is not a poll with zero choices.
             if (list == null) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            result.add(new PollService.Detail(row, List.copyOf(list), authority.state(row)));
+            result.add(
+                    PollService.readerDetail(
+                            row,
+                            List.copyOf(list),
+                            authority.state(row),
+                            tracked.contains(row.pollId())));
         }
         return List.copyOf(result);
     }

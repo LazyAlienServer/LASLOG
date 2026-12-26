@@ -53,6 +53,14 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY server_id FOR SHARE
     </select>
+    <select id="referenceGrants" resultType="org.las.log.server.infrastructure.ServerMapper$ReferenceGrant" useCache="false" flushCache="true">
+        SELECT scope_id AS id, CASE WHEN NOT bool_or(expires_at IS NULL) THEN max(expires_at) END AS until
+        FROM laslog.visitor_access_assignments
+        WHERE principal_id=#{principal} AND scope_type='SERVER' AND capability='server.access.qualify'
+          AND state='ACTIVE' AND created_at&lt;=#{at} AND (expires_at IS NULL OR expires_at&gt;#{at})
+          AND scope_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY scope_id ORDER BY scope_id
+    </select>
     <select id="shareActiveIds" resultType="java.util.UUID" useCache="false" flushCache="true">
         SELECT server_id FROM laslog.managed_servers
         WHERE state='ACTIVE' AND <include refid="notSuppressed"/> AND server_id IN

@@ -432,6 +432,79 @@ test('chapters honor stable hashes, editor order, and an opt-in isolated reading
   expect(await page.evaluate(k => localStorage.getItem(k), otherKey)).toMatch(/"chapter":"[a-f0-9]{64}"/)
 })
 
+test('owner-qualified resources stay opaque until authorized and can be inserted directly in visual mode', async ({ page }) => {
+  const target = '00000000-0000-0000-0000-000000000017'
+  const denied = '00000000-0000-0000-0000-000000000018'
+  const allowedToken = `:user[]{id="${target}"}`
+  const deniedToken = `:user[Confidential alias]{id="${denied}"}`
+  const canonical = `# Indexed reader\n\nOne ${allowedToken} and ${deniedToken}.\n\nNext paragraph.`
+  const requests: string[] = []
+  const projection = { kind: 'user', id: target, title: 'Authorized person' }
+  let backlinksAllowed = true
+  await fixture(page, { body: '' }, async route => route.abort())
+  await page.route(`**${workAPI}`, route => route.fulfill({ headers: { ETag: '"v7"' }, json: { data: {
+    workId: work, owner: { type: 'PERSONAL', id: principal }, state: 'PUBLISHED', everPublished: true,
+    visibility: 'MEMBER_VISIBLE', visitorAdmission: false, title: 'Reference fixture', summary: null, body: '',
+    referenceContent: true, coverFileId: null, version: '7', createdAt: '2026-12-12T12:00:00Z', updatedAt: '2026-12-12T12:00:00Z',
+  } } }))
+  await page.route(`**${workAPI}/content?**`, (route) => {
+    const view = new URL(route.request().url()).searchParams.get('view')!
+    requests.push(view)
+    return route.fulfill({ json: { data: { version: '7', markdown: view === 'author' ? canonical : canonical.replace(deniedToken, '资源不可用'), resources: view === 'author' ? null : [projection] } } })
+  })
+  await page.route(`**${workAPI}/reference-targets`, async (route) => {
+    requests.push('qualify')
+    expect(route.request().method()).toBe('POST')
+    expect(await route.request().headerValue('x-csrf-token')).toMatch(/^fixture-proof/)
+    const body = route.request().postDataJSON()
+    expect(body).toEqual({ targets: [{ kind: 'user', id: target }] })
+    return route.fulfill({ json: { data: [projection] } })
+  })
+  await page.route(`**${workAPI}/referenced-by`, (route) => {
+    requests.push('backlinks')
+    return backlinksAllowed
+      ? route.fulfill({ json: { data: { items: [{ field: 'ANNOUNCEMENT_BODY', id: other, title: 'Shared bulletin' }], nextCursor: null } } })
+      : route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
+  })
+
+  await page.goto(readURL)
+  await expect(page.getByRole('link', { name: 'Authorized person' })).toHaveAttribute('href', `/profiles/${target}`)
+  await expect(page.getByText(/One .*资源不可用/)).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('Confidential alias')
+  await expect(page.locator(`a[href*="${denied}"]`)).toHaveCount(0)
+  expect(requests).toEqual(['reader'])
+
+  const backlinks = page.getByText('被引用', { exact: true })
+  await backlinks.click()
+  await expect(page.getByRole('link', { name: 'Shared bulletin' })).toHaveAttribute('href', `/announcements?id=${other}`)
+  await backlinks.click()
+  backlinksAllowed = false
+  await backlinks.click()
+  await expect(page.getByText('当前无法读取引用。')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Shared bulletin' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '编辑当前内容' }).click()
+  const visual = page.locator('.ProseMirror[role="textbox"]')
+  await expect(visual.getByText('站内资源', { exact: true })).toHaveCount(2)
+  await expect(visual).not.toContainText('Confidential alias')
+  await expect(visual.locator('a[href], img[src]')).toHaveCount(0)
+  expect(await markdownSource(await openMarkdownSource(page))).toBe(canonical)
+  await page.getByRole('button', { name: '可视化', exact: true }).click()
+  await visual.press('Control+End')
+  await page.getByRole('button', { name: '插入', exact: true }).click()
+  await page.getByRole('button', { name: '插入站内资源', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '插入站内资源' })
+  await picker.getByRole('searchbox', { name: '搜索资源' }).fill(target)
+  await picker.getByRole('button', { name: '搜索', exact: true }).click()
+  await picker.getByRole('button', { name: 'Authorized person' }).click()
+  await picker.getByRole('button', { name: '插入', exact: true }).click()
+  await expect(visual.getByText('站内资源', { exact: true })).toHaveCount(3)
+  const updated = await markdownSource(await openMarkdownSource(page))
+  expect(updated.split(allowedToken)).toHaveLength(3)
+  expect(updated).toContain(deniedToken)
+  expect(requests).toEqual(['reader', 'backlinks', 'backlinks', 'author', 'qualify', 'qualify'])
+})
+
 test('Crepe edits and round-trips real Markdown without loading image or link targets', async ({ page }, testInfo) => {
   const external: string[] = []
   await page.route('https://example.invalid/**', (route) => { external.push(route.request().url()); return route.abort() })

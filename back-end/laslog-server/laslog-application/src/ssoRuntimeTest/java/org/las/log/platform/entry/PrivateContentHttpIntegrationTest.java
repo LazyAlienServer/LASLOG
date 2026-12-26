@@ -8,10 +8,12 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.*;
 import java.net.URI;
+import java.sql.Connection;
 import java.time.*;
 import java.util.*;
 import javax.imageio.ImageIO;
 import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.plugin.*;
 import org.apache.ibatis.session.ResultHandler;
@@ -70,6 +72,11 @@ class PrivateContentHttpIntegrationTest {
         @Bean
         GovernanceSql governanceSql() {
             return new GovernanceSql();
+        }
+
+        @Bean
+        ReferenceStatementCount referenceStatementCount() {
+            return new ReferenceStatementCount();
         }
 
         @Bean
@@ -152,7 +159,806 @@ class PrivateContentHttpIntegrationTest {
     @Autowired ContentFileStore store;
     @Autowired WorkProperties workFiles;
     @Autowired ContentStorageCoordinator coordinator;
+    @Autowired ReferenceStatementCount referenceStatements;
     private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void referenceOwnerKeepsCanonicalMarkdownOutOfReadsAndReauthorizesEdges() throws Exception {
+        browser.initializeEmptyStream();
+        var writer = login(true);
+        var reader = login(false);
+        String csrf = proof(writer);
+        UUID target =
+                createCatalogueWork(
+                        writer, csrf, "Current eligible target", "[]", "No references here");
+        publishWork(writer, csrf, target, 0, "PUBLISH");
+        String privateAlias = "Reference author label";
+        String marker = ":work[" + privateAlias + "]{id=\"" + target + "\"}";
+        String body = "Before " + marker + " and " + marker + " after.";
+        UUID source =
+                createCatalogueWork(
+                        writer,
+                        csrf,
+                        "Published reference owner",
+                        "[]",
+                        body.replace("\"", "\\\""));
+        String path = "/api/v1/works/" + source;
+        String reverse = "/api/v1/works/" + target + "/referenced-by";
+        mvc.perform(get(reverse).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        publishWork(writer, csrf, source, 0, "PUBLISH");
+        mvc.perform(get(path).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"v1\""))
+                .andExpect(jsonPath("$.data.referenceContent").value(true))
+                .andExpect(jsonPath("$.data.body").value(""));
+        mvc.perform(get(path + "/content").queryParam("view", "author").session(reader.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(path + "/content").queryParam("view", "author").session(writer.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.data.markdown").value(body));
+        mvc.perform(get(path + "/content").queryParam("view", "reader").session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.data.resources.length()").value(1))
+                .andExpect(jsonPath("$.data.resources[0].title").value("Current eligible target"));
+        mvc.perform(get(reverse).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(source.toString()));
+
+        mvc.perform(
+                        put("/api/v1/works/" + target + "/visibility")
+                                .session(writer.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("If-Match", "\"v1\"")
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType("application/json")
+                                .content(
+                                        "{\"version\":\"1\",\"visibility\":\"PRIVATE\",\"confirmed\":true}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(path).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"v1\""))
+                .andExpect(jsonPath("$.data.body").value(""));
+        var denied =
+                mvc.perform(
+                                get(path + "/content")
+                                        .queryParam("view", "reader")
+                                        .session(reader.session()))
+                        .andExpect(status().isOk())
+                        .andExpect(header().doesNotExist("ETag"))
+                        .andExpect(jsonPath("$.data.resources").isEmpty())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(denied)
+                .doesNotContain(target.toString(), privateAlias, "Current eligible target")
+                .contains("资源不可用");
+        mvc.perform(get(reverse).session(reader.session())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void announcementRevisionFreezesImplicitNamesButNeverOverridesCurrentWorkAccess()
+            throws Exception {
+        browser.initializeEmptyStream();
+        var writer = login(true);
+        var reader = login(false);
+        String csrf = proof(writer);
+        UUID target =
+                createCatalogueWork(writer, csrf, "Original linked work", "[]", "Ordinary content");
+        publishWork(writer, csrf, target, 0, "PUBLISH");
+        var create =
+                json.createObjectNode()
+                        .put("scopeKind", "PLATFORM")
+                        .putNull("scopeId")
+                        .put("title", "Announcement current revision")
+                        .put(
+                                "body",
+                                ":work[]{id=\""
+                                        + target
+                                        + "\"} :user[]{id=\""
+                                        + reader.principal()
+                                        + "\"}")
+                        .put("priority", "NORMAL")
+                        .put("requiresAck", false)
+                        .put("visitorAdmission", false)
+                        .putNull("expiresAt")
+                        .put("confirmed", true);
+        var created =
+                mvc.perform(
+                                post("/api/v1/announcements")
+                                        .session(writer.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", csrf)
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/json")
+                                        .content(json.writeValueAsString(create)))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        var receipt = json.readTree(created).path("data");
+        UUID announcement = UUID.fromString(receipt.path("announcementId").stringValue());
+        String path = "/api/v1/announcements/" + announcement;
+        var draft =
+                mvc.perform(get(path).session(writer.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        mvc.perform(
+                        get(path + "/publication-mentions")
+                                .param("version", receipt.path("version").stringValue())
+                                .session(writer.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(reader.principal().toString()));
+        var action =
+                json.createObjectNode()
+                        .put("version", receipt.path("version").stringValue())
+                        .put("action", "PUBLISH")
+                        .putNull("title")
+                        .putNull("body")
+                        .putNull("priority")
+                        .put("requiresAck", false)
+                        .put("visitorAdmission", false)
+                        .putNull("expiresAt")
+                        .putNull("explanation")
+                        .put("notifyAudience", false)
+                        .putNull("revisionId")
+                        .put("confirmed", true);
+        action.putArray("notifyMentions").add(reader.principal().toString());
+        var published =
+                mvc.perform(
+                                post(path + "/commands")
+                                        .session(writer.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", csrf)
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .header("If-Match", draft.getHeader("ETag"))
+                                        .contentType("application/json")
+                                        .content(json.writeValueAsString(action)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String revision = json.readTree(published).path("data").path("targetId").stringValue();
+        assertThat(revision).isNotBlank();
+        assertThat(mentionRecipients(announcement, "ANNOUNCEMENT_MENTIONED"))
+                .containsExactly(reader.principal());
+
+        mvc.perform(
+                        put("/api/v1/works/" + target + "/content")
+                                .session(writer.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .header("If-Match", "\"v1\"")
+                                .contentType("application/json")
+                                .content(
+                                        "{\"version\":\"1\",\"title\":\"Renamed linked work\",\"summary\":null,\"body\":\"Ordinary content\",\"confirmed\":true}"))
+                .andExpect(status().isOk());
+        var stable =
+                mvc.perform(get(path).session(reader.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        assertThat(stable.getContentAsString()).doesNotContain(target.toString());
+        mvc.perform(
+                        get(path + "/content")
+                                .queryParam("view", "reader")
+                                .queryParam("revision", revision)
+                                .session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(
+                        jsonPath("$.data.resources[?(@.kind == 'work')].title")
+                                .value(org.hamcrest.Matchers.contains("Renamed linked work")))
+                .andExpect(
+                        jsonPath("$.data.resources[?(@.kind == 'work')].frozenLabel")
+                                .value(org.hamcrest.Matchers.contains("Original linked work")));
+
+        mvc.perform(
+                        put("/api/v1/works/" + target + "/visibility")
+                                .session(writer.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .header("If-Match", "\"v2\"")
+                                .contentType("application/json")
+                                .content(
+                                        "{\"version\":\"2\",\"visibility\":\"PRIVATE\",\"confirmed\":true}"))
+                .andExpect(status().isOk());
+        var denied =
+                mvc.perform(
+                                get(path + "/content")
+                                        .queryParam("view", "reader")
+                                        .queryParam("revision", revision)
+                                        .session(reader.session()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.resources.length()").value(1))
+                        .andExpect(
+                                jsonPath("$.data.resources[0].id")
+                                        .value(reader.principal().toString()))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(denied)
+                .doesNotContain(target.toString(), "Original linked work", "Renamed linked work")
+                .contains("资源不可用");
+        mvc.perform(get(path).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", stable.getHeader("ETag")));
+    }
+
+    @Test
+    void openPollIndexesCurrentPeopleButDropsSuppressedProfilesAndFrozenNames() throws Exception {
+        browser.initializeEmptyStream();
+        var writer = login(true);
+        var reader = login(false);
+        var target = login(false);
+        jdbc.sql(
+                        """
+                UPDATE laslog.platform_profiles SET display_name='V101 Suppression Example',profile_updated_at=clock_timestamp()
+                WHERE principal_id=:id
+                """)
+                .param("id", target.principal())
+                .update();
+        String csrf = proof(writer);
+        String marker = ":user[]{id=\"" + target.principal() + "\"}";
+        var create =
+                json.createObjectNode()
+                        .put("scopeKind", "PLATFORM")
+                        .putNull("scopeId")
+                        .put("title", "Poll reference owner")
+                        .put("description", marker)
+                        .put("privacy", "NAMED")
+                        .put("selectionMode", "SINGLE_CHOICE")
+                        .put("maxSelections", "1")
+                        .put("abstention", false)
+                        .put("resultVisibility", "LIVE")
+                        .put("outcomeType", "SURVEY")
+                        .putNull("quorum")
+                        .putNull("ratioNumerator")
+                        .putNull("ratioDenominator")
+                        .put("visitorAdmission", false)
+                        .put("visitorVoting", false)
+                        .putNull("deadline")
+                        .put("notifyEligible", false)
+                        .put("confirmed", true);
+        create.putArray("options").add("One").add("Two");
+        var created =
+                mvc.perform(
+                                post("/api/v1/polls")
+                                        .session(writer.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", csrf)
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/json")
+                                        .content(json.writeValueAsString(create)))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        var receipt = json.readTree(created).path("data");
+        String poll = receipt.path("pollId").stringValue();
+        String path = "/api/v1/polls/" + poll;
+        var draft =
+                mvc.perform(get(path).session(writer.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        assertThat(draft.getContentAsString()).contains(target.principal().toString());
+        mvc.perform(get(path + "/content").session(reader.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        get(path + "/publication-mentions")
+                                .param("version", receipt.path("version").stringValue())
+                                .session(writer.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(target.principal().toString()));
+        var open =
+                json.createObjectNode()
+                        .put("version", receipt.path("version").stringValue())
+                        .put("action", "OPEN")
+                        .putNull("deadline")
+                        .putNull("reason")
+                        .put("confirmed", true);
+        open.putArray("notifyMentions").add(target.principal().toString());
+        mvc.perform(
+                        post(path + "/commands")
+                                .session(writer.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .header("If-Match", draft.getHeader("ETag"))
+                                .contentType("application/json")
+                                .content(json.writeValueAsString(open)))
+                .andExpect(status().isOk());
+        assertThat(mentionRecipients(UUID.fromString(poll), "POLL_MENTIONED"))
+                .containsExactly(target.principal());
+        var stable =
+                mvc.perform(get(path).session(reader.session()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.referenceContent").value(true))
+                        .andExpect(jsonPath("$.data.poll.description").value(""))
+                        .andReturn()
+                        .getResponse();
+        mvc.perform(get(path + "/content").session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(
+                        jsonPath("$.data.resources[0].frozenLabel")
+                                .value("V101 Suppression Example"));
+        String reverse = "/api/v1/profiles/" + target.principal() + "/referenced-by";
+        mvc.perform(get(reverse).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(poll));
+
+        jdbc.sql("UPDATE laslog.platform_principals SET terminal=true WHERE principal_id=:id")
+                .param("id", target.principal())
+                .update();
+        var denied =
+                mvc.perform(get(path + "/content").session(reader.session()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.resources").isEmpty())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(denied)
+                .doesNotContain(target.principal().toString(), "V101 Suppression Example")
+                .contains("资源不可用");
+        mvc.perform(get(path).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", stable.getHeader("ETag")));
+        mvc.perform(get(reverse).session(reader.session())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void workPublicationMentionsRequireOptInAndRollbackUnavailableAudienceWithoutDuplicateOutbox()
+            throws Exception {
+        browser.initializeEmptyStream();
+        var writer = login(true);
+        var eligible = login(false);
+        var revoked = login(false);
+        String csrf = proof(writer);
+        String canonical =
+                ":user[]{id=\\\""
+                        + eligible.principal()
+                        + "\\\"} and :user[]{id=\\\""
+                        + revoked.principal()
+                        + "\\\"}";
+        UUID silent =
+                createCatalogueWork(
+                        writer, csrf, "Publish without opted-in mentions", "[]", canonical);
+        UUID source =
+                createCatalogueWork(
+                        writer, csrf, "Publish with authorized consent", "[]", canonical);
+        String path = "/api/v1/works/" + source;
+        assertThat(mentionRecipients(silent)).isEmpty();
+        assertThat(mentionRecipients(source)).isEmpty();
+        publishWork(writer, csrf, silent, 0, "PUBLISH");
+        assertThat(mentionRecipients(silent)).isEmpty();
+
+        mvc.perform(
+                        get(path + "/publication-mentions")
+                                .param("version", "0")
+                                .session(writer.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+        mvc.perform(
+                        get(path + "/publication-mentions")
+                                .param("version", "0")
+                                .session(eligible.session()))
+                .andExpect(status().isNotFound());
+        assertThat(mentionRecipients(source)).isEmpty();
+
+        jdbc.sql("UPDATE laslog.platform_principals SET terminal=true WHERE principal_id=:id")
+                .param("id", revoked.principal())
+                .update();
+        mvc.perform(
+                        get(path + "/publication-mentions")
+                                .param("version", "0")
+                                .session(writer.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(eligible.principal().toString()));
+        var publish =
+                json.createObjectNode()
+                        .put("version", "0")
+                        .put("action", "PUBLISH")
+                        .put("confirmed", true);
+        publish.putArray("notifyMentions")
+                .add(eligible.principal().toString())
+                .add(revoked.principal().toString());
+        var denied =
+                mvc.perform(
+                                put(path + "/lifecycle")
+                                        .session(writer.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", csrf)
+                                        .header("If-Match", "\"v0\"")
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/json")
+                                        .content(json.writeValueAsString(publish)))
+                        .andExpect(status().isConflict())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(denied)
+                .doesNotContain(eligible.principal().toString(), revoked.principal().toString());
+        mvc.perform(get(path).session(writer.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"v0\""))
+                .andExpect(jsonPath("$.data.state").value("DRAFT"));
+        assertThat(mentionRecipients(source)).isEmpty();
+
+        publish.putArray("notifyMentions").add(eligible.principal().toString());
+        String key = UUID.randomUUID().toString();
+        String payload = json.writeValueAsString(publish);
+        for (int request = 0; request < 2; request++) {
+            mvc.perform(
+                            put(path + "/lifecycle")
+                                    .session(writer.session())
+                                    .header("Origin", ORIGIN)
+                                    .header("X-CSRF-TOKEN", csrf)
+                                    .header("If-Match", "\"v0\"")
+                                    .header("Idempotency-Key", key)
+                                    .contentType("application/json")
+                                    .content(payload))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get(path).session(eligible.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"v1\""))
+                .andExpect(jsonPath("$.data.state").value("PUBLISHED"));
+        assertThat(mentionRecipients(source)).containsExactly(eligible.principal());
+    }
+
+    private List<UUID> mentionRecipients(UUID source) {
+        return mentionRecipients(source, "WORK_MENTIONED");
+    }
+
+    private List<UUID> mentionRecipients(UUID source, String kind) {
+        return jdbc.sql(
+                        """
+                SELECT o.recipient_id FROM laslog.platform_notification_outbox o
+                JOIN laslog.platform_audit_events e ON e.event_id=o.event_id
+                WHERE e.target_id=:source AND o.kind=:kind
+                """)
+                .param("source", source)
+                .param("kind", kind)
+                .query(UUID.class)
+                .list();
+    }
+
+    @Test
+    void publishedWorkReadsBatchTargetsWithoutAddingQueriesToTheStableDetail() throws Exception {
+        browser.initializeEmptyStream();
+        var writer = login(true);
+        var reader = login(false);
+        String csrf = proof(writer);
+        var markup = new ArrayList<String>();
+        for (int i = 0; i < 5; i++) {
+            UUID target =
+                    createCatalogueWork(
+                            writer, csrf, "Batch target " + i, "[]", "No references here");
+            publishWork(writer, csrf, target, 0, "PUBLISH");
+            markup.add(":work[]{id=\\\"" + target + "\\\"}");
+        }
+        UUID small = createCatalogueWork(writer, csrf, "One reference", "[]", markup.getFirst());
+        UUID large =
+                createCatalogueWork(
+                        writer, csrf, "Five references", "[]", String.join(" ", markup));
+        publishWork(writer, csrf, small, 0, "PUBLISH");
+        publishWork(writer, csrf, large, 0, "PUBLISH");
+        int plainSmall = countedReferenceRead(reader, small, 0);
+        int plainLarge = countedReferenceRead(reader, large, 0);
+        int bodySmall = countedReferenceRead(reader, small, 1);
+        int bodyLarge = countedReferenceRead(reader, large, 5);
+        assertThat(plainLarge).isLessThanOrEqualTo(plainSmall + 1);
+        assertThat(bodyLarge).isLessThanOrEqualTo(bodySmall + 1);
+    }
+
+    private int countedReferenceRead(Login reader, UUID work, int length) throws Exception {
+        var count = new int[1];
+        var request =
+                get("/api/v1/works/" + work + (length == 0 ? "" : "/content"))
+                        .session(reader.session());
+        if (length > 0) request.queryParam("view", "reader");
+        referenceStatements.current.set(count);
+        try {
+            var result = mvc.perform(request).andExpect(status().isOk());
+            if (length > 0) result.andExpect(jsonPath("$.data.resources.length()").value(length));
+            else result.andExpect(jsonPath("$.data.body").value(""));
+            assertThat(count[0]).isPositive().isLessThan(80);
+            return count[0];
+        } finally {
+            referenceStatements.current.remove();
+        }
+    }
+
+    @Intercepts(
+            @Signature(
+                    type = StatementHandler.class,
+                    method = "prepare",
+                    args = {Connection.class, Integer.class}))
+    static class ReferenceStatementCount implements Interceptor {
+        final ThreadLocal<int[]> current = new ThreadLocal<>();
+
+        @Override
+        public Object intercept(Invocation invocation) throws Throwable {
+            var count = current.get();
+            if (count != null) count[0]++;
+            return invocation.proceed();
+        }
+    }
+
+    @Test
+    void projectReferenceBodiesAndBacklinksUseCurrentProjectAndTaskScope() throws Exception {
+        browser.initializeEmptyStream();
+        var editor = login(true);
+        var reader = login(false);
+        String csrf = proof(editor);
+        UUID target = referenceProject(editor, csrf, "Visible reference fixture", "ENGINEERING");
+        UUID engineering =
+                referenceProject(editor, csrf, "Engineering reference owner", "ENGINEERING");
+        UUID longTerm = referenceProject(editor, csrf, "Long-term reference owner", "LONG_TERM");
+        String source = "/api/v1/projects/" + engineering;
+        String longSource = "/api/v1/projects/" + longTerm;
+        String targetPath = "/api/v1/projects/" + target + "/referenced-by";
+        String directive = ":project[Writer label]{id=\"" + target + "\"}";
+
+        var media =
+                responseData(
+                        mvc.perform(get(source + "/media").session(editor.session()))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        mvc.perform(
+                        referenceCommand(
+                                put(source + "/media/description"),
+                                editor,
+                                csrf,
+                                "\"v" + media.path("version").stringValue() + "\"",
+                                Map.of(
+                                        "managementVersion",
+                                        media.path("version").stringValue(),
+                                        "ownerSetVersion",
+                                        media.path("ownerSetVersion").stringValue(),
+                                        "confirmed",
+                                        true,
+                                        "markdown",
+                                        directive)))
+                .andExpect(status().isOk());
+        String stage =
+                referencePlanning(
+                        editor,
+                        csrf,
+                        source,
+                        "/progress/stages",
+                        Map.of(
+                                "title",
+                                "Exact stage",
+                                "description",
+                                directive,
+                                "confirmed",
+                                true));
+        String milestone =
+                referencePlanning(
+                        editor,
+                        csrf,
+                        longSource,
+                        "/progress/stages",
+                        Map.of(
+                                "title",
+                                "Exact milestone",
+                                "description",
+                                directive,
+                                "confirmed",
+                                true));
+        String task =
+                referencePlanning(
+                        editor,
+                        csrf,
+                        source,
+                        "/tasks",
+                        Map.of(
+                                "title",
+                                "Member-only task",
+                                "description",
+                                directive,
+                                "priority",
+                                "NORMAL",
+                                "confirmed",
+                                true));
+        String taskPath = source + "/tasks/" + task;
+        String taskVersion =
+                mvc.perform(get(taskPath).session(editor.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        mvc.perform(
+                        referenceCommand(
+                                post(taskPath + "/complete"),
+                                editor,
+                                csrf,
+                                taskVersion,
+                                Map.of("note", directive, "confirmed", true)))
+                .andExpect(status().isOk());
+
+        mvc.perform(get(source + "/media").session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.referenceContent").value(true))
+                .andExpect(jsonPath("$.data.description").value(""));
+        mvc.perform(
+                        get(source + "/media/description")
+                                .param("view", "author")
+                                .session(reader.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        get(source + "/media/description")
+                                .param("view", "author")
+                                .session(editor.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.markdown").value(directive));
+        mvc.perform(
+                        get(taskPath + "/content")
+                                .param("field", "description")
+                                .param("view", "reader")
+                                .session(reader.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(targetPath).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.data.items[*].field",
+                                org.hamcrest.Matchers.containsInAnyOrder(
+                                        "PROJECT_DESCRIPTION",
+                                        "STAGE_DESCRIPTION",
+                                        "MILESTONE_DESCRIPTION")));
+        UUID membership = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:id,:p,:u,now())")
+                .param("id", membership)
+                .param("p", engineering)
+                .param("u", reader.principal())
+                .update();
+        mvc.perform(get(taskPath).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.descriptionReferences").value(true))
+                .andExpect(jsonPath("$.data.completionReferences").value(true));
+        for (String field : List.of("description", "completion")) {
+            mvc.perform(
+                            get(taskPath + "/content")
+                                    .param("view", "reader")
+                                    .param("field", field)
+                                    .session(reader.session()))
+                    .andExpect(status().isOk())
+                    .andExpect(header().doesNotExist("ETag"))
+                    .andExpect(jsonPath("$.data.resources[0].id").value(target.toString()));
+        }
+        for (String path :
+                List.of(
+                        source + "/progress/stages/" + stage,
+                        longSource + "/progress/stages/" + milestone)) {
+            mvc.perform(get(path + "/content").param("view", "reader").session(reader.session()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.resources[0].id").value(target.toString()));
+        }
+        mvc.perform(get(targetPath).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.data.items[*].field",
+                                org.hamcrest.Matchers.hasItem("TASK_DESCRIPTION")));
+
+        jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=:p")
+                .param("p", target)
+                .update();
+        mvc.perform(
+                        get(source + "/media/description")
+                                .param("view", "reader")
+                                .session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.resources").isEmpty());
+        mvc.perform(get(targetPath).session(reader.session())).andExpect(status().isNotFound());
+        jdbc.sql("UPDATE laslog.projects SET visibility='MEMBER_VISIBLE' WHERE project_id=:p")
+                .param("p", target)
+                .update();
+        mvc.perform(
+                        get(source + "/media/description")
+                                .param("view", "reader")
+                                .session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.resources[0].id").value(target.toString()));
+        jdbc.sql(
+                        "UPDATE laslog.project_memberships SET ended_at=now(),end_reason='REMOVED' WHERE membership_id=:id")
+                .param("id", membership)
+                .update();
+        mvc.perform(
+                        get(taskPath + "/content")
+                                .param("field", "completion")
+                                .param("view", "reader")
+                                .session(reader.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(targetPath).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath(
+                                "$.data.items[*].field",
+                                org.hamcrest.Matchers.containsInAnyOrder(
+                                        "PROJECT_DESCRIPTION",
+                                        "STAGE_DESCRIPTION",
+                                        "MILESTONE_DESCRIPTION")));
+    }
+
+    private UUID referenceProject(Login editor, String csrf, String name, String type)
+            throws Exception {
+        var result =
+                mvc.perform(
+                                referenceCommand(
+                                        post("/api/v1/projects"),
+                                        editor,
+                                        csrf,
+                                        null,
+                                        Map.of(
+                                                "name",
+                                                name,
+                                                "summary",
+                                                "Reference project fixture",
+                                                "projectType",
+                                                type,
+                                                "businessStatus",
+                                                "PREPARING",
+                                                "confirmed",
+                                                true)))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        return UUID.fromString(responseData(result).path("projectId").stringValue());
+    }
+
+    private String referencePlanning(
+            Login editor, String csrf, String project, String route, Map<String, ?> body)
+            throws Exception {
+        String etag =
+                mvc.perform(get(project + "/progress").session(editor.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        var result =
+                mvc.perform(referenceCommand(post(project + route), editor, csrf, etag, body))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        return responseData(result).path("targetId").stringValue();
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+            referenceCommand(
+                    org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+                            request,
+                    Login editor,
+                    String csrf,
+                    String etag,
+                    Map<String, ?> body) {
+        if (etag != null) request.header("If-Match", etag);
+        return request.session(editor.session())
+                .header("Origin", ORIGIN)
+                .header("X-CSRF-TOKEN", csrf)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType("application/json")
+                .content(json.writeValueAsString(body));
+    }
+
+    private tools.jackson.databind.JsonNode responseData(
+            org.springframework.test.web.servlet.MvcResult result) throws Exception {
+        return json.readTree(result.getResponse().getContentAsString()).path("data");
+    }
 
     @Test
     void privateContentRoutesPreserveOwnershipAndDeliverExactRepresentations() throws Exception {

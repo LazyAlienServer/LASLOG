@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { exactActivityTime } from '~/utils/activity-display'
-import { fetchTaskAuthority, fetchWorkTask, taskPriorities, taskStates, workReadError } from '~/utils/project-work'
+import { fetchProjectTaskBody, fetchTaskAuthority, fetchWorkTask, taskPriorities, taskStates, workReadError } from '~/utils/project-work'
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 import type { TaskPriority, TaskState, WorkAction, WorkStage, WorkTaskInput } from '~/utils/project-work'
 import type { ProjectWorkDocument } from '~/utils/content-markdown'
 
@@ -21,9 +22,14 @@ const taskText = ref('')
 function document(purpose: 'task' | 'task-completion'): ProjectWorkDocument {
   return { projectId: props.projectId, purpose, documentId: props.taskId }
 }
+const authoring = computed(() => scopedReferenceAuthoring({ kind: 'task', projectId: props.projectId, id: props.taskId }))
+const completionAuthoring = computed(() => scopedReferenceAuthoring({ kind: 'task-completion', projectId: props.projectId, id: props.taskId }))
 async function readText(owner: ProjectWorkDocument) {
   const latest = await fetchWorkTask(owner.projectId, owner.documentId)
-  return { version: latest.tag, body: (owner.purpose === 'task-completion' ? latest.completionNote : latest.description) ?? '' }
+  if (owner.purpose === 'task-completion' && latest.state === 'COMPLETED') return null
+  const raw = owner.purpose === 'task-completion' ? latest.completionNote
+    : latest.descriptionReferences ? (await fetchProjectTaskBody(latest, 'description', true)).markdown : latest.description
+  return { version: latest.tag, body: raw ?? '' }
 }
 const taskDraft = useProjectDocumentDraft(taskText, readText)
 const noteDraft = useProjectDocumentDraft(note, readText)
@@ -34,7 +40,11 @@ const { data, loading, failure, login, refresh } = useProjectWorkRead(() => prop
     fetchWorkTask(props.projectId, taskId, signal),
     fetchTaskAuthority(props.projectId, taskId, signal),
   ])
-  return { task, authority }
+  const [description, completion] = await Promise.all([
+    task.descriptionReferences ? fetchProjectTaskBody(task, 'description', false, signal).catch(() => undefined) : undefined,
+    task.completionReferences ? fetchProjectTaskBody(task, 'completion', false, signal).catch(() => undefined) : undefined,
+  ])
+  return { task, authority, description, completion }
 })
 const task = computed(() => data.value?.task)
 const authority = computed(() => data.value?.authority ?? null)
@@ -141,15 +151,22 @@ async function copyLink() {
   try { await navigator.clipboard.writeText(url); copied.value = '已复制任务链接。' }
   catch { copied.value = '无法访问剪贴板；可从地址栏复制当前任务链接。' }
 }
-function changePriority(event: Event) {
+async function changePriority(event: Event) {
   const row = task.value
   const select = event.target as HTMLSelectElement
   if (!row || editing.value || !authority.value?.canEdit) return
   const priority = select.value as TaskPriority
   select.value = row.priority
   if (priority !== row.priority) {
-    const { title, description, stageId, deadline, participantCap } = row
-    submit({ kind: 'taskEdit', taskId: row.taskId, input: { title, description, stageId, deadline, participantCap, priority } })
+    const { title, stageId, deadline, participantCap } = row
+    const caller = login.value
+    try {
+      const description = row.descriptionReferences ? (await fetchProjectTaskBody(row, 'description', true)).markdown : row.description
+      if (caller !== login.value || row.tag !== task.value?.tag || !authority.value?.canEdit || editing.value) return
+      submit({ kind: 'taskEdit', taskId: row.taskId, input: { title, description, stageId, deadline, participantCap, priority } })
+    } catch {
+      if (caller === login.value) notice.value = '未能确认当前任务说明与版本，优先级未更改。'
+    }
   }
 }
 function changeStatus(event: Event) {
@@ -205,15 +222,16 @@ function changeStatus(event: Event) {
         <form v-if="completing && authority?.canComplete && noteDraft.ready.value" class="entry-confirm" @submit.prevent="finish">
           <ProjectMediaCapacity :capacity="noteDraft.capacity.value" />
           <p>完成备注仅自动保存在此设备。确认完成后才同步到云端。</p>
-          <ContentEditor v-model="note" label="完成备注（可选）" :disabled="disabled || !!noteDraft.conflict.value" :media-document="document('task-completion')" :local-images="noteDraft.images.value" :image-budget="noteDraft.budget.value ?? undefined" @images="noteDraft.images.value = $event" />
+          <ContentEditor v-model="note" label="完成备注（可选）" :disabled="disabled || !!noteDraft.conflict.value" :media-document="document('task-completion')" :local-images="noteDraft.images.value" :image-budget="noteDraft.budget.value ?? undefined" :reference-authoring="completionAuthoring" @images="noteDraft.images.value = $event" />
           <ContentDraftStatus :unsynced="noteDraft.unsynced.value" :writing="noteDraft.writing.value" :error="noteDraft.mediaError.value || noteDraft.error.value" :conflict="noteDraft.conflict.value" :labels="{ body: '完成备注' }" :disabled="disabled" @discard="noteDraft.discard" @review="noteDraft.refreshRemote" @resolve="noteDraft.resolve" />
           <div class="drawer-actions"><button class="button primary" :disabled="disabled || !!noteDraft.conflict.value">确认完成任务</button><button type="button" class="button secondary" :disabled="disabled" @click="discardCompletion">取消完成</button></div>
         </form>
         <section class="drawer-section">
           <h3>任务说明</h3>
-          <ContentMarkdown v-if="task.description" :source="task.description" :media-document="document('task')" />
+          <ContentMarkdown v-if="task.description || data?.description?.markdown" :source="data?.description?.markdown ?? task.description ?? ''" :resources="data?.description?.resources" :media-document="document('task')" />
+          <p v-else-if="task.descriptionReferences" role="status">当前无法读取任务说明。</p>
           <p v-else>暂无说明。</p>
-          <ProjectWorkTaskForm v-if="editing && authority?.canEdit && taskDraft.ready.value" v-model:media-body="taskText" :initial="editing.initial" :latest="task" :stages="stages" :stage-label="stageLabel" :disabled="disabled" :stale="stale" :media-document="document('task')" :local-images="taskDraft.images.value" :image-budget="taskDraft.budget.value ?? undefined" :media-conflict="!!taskDraft.conflict.value" update @images="taskDraft.images.value = $event" @dirty="editDirty = $event" @save="saveEdit" @cancel="cancelEdit" @rebase="editing = { ...editing, tag: task.tag }">
+          <ProjectWorkTaskForm v-if="editing && authority?.canEdit && taskDraft.ready.value" v-model:media-body="taskText" :initial="editing.initial" :latest="task" :stages="stages" :stage-label="stageLabel" :disabled="disabled" :stale="stale" :media-document="document('task')" :local-images="taskDraft.images.value" :image-budget="taskDraft.budget.value ?? undefined" :media-conflict="!!taskDraft.conflict.value" :reference-authoring="authoring" update @images="taskDraft.images.value = $event" @dirty="editDirty = $event" @save="saveEdit" @cancel="cancelEdit" @rebase="editing = { ...editing, tag: task.tag }">
             <template #draft>
               <ProjectMediaCapacity :capacity="taskDraft.capacity.value" />
               <p>任务说明仅自动保存在此设备。保存任务资料时才同步到云端。</p>
@@ -224,8 +242,10 @@ function changeStatus(event: Event) {
         <section v-if="task.completedAt" class="drawer-section">
           <h3>完成记录</h3>
           <ActivityTimeDisclosure :at="task.completedAt" label="完成于" />
-          <ContentMarkdown v-if="task.completionNote" :source="task.completionNote" :media-document="document('task-completion')" />
+          <ContentMarkdown v-if="task.completionNote || data?.completion?.markdown" :source="data?.completion?.markdown ?? task.completionNote ?? ''" :resources="data?.completion?.resources" :media-document="document('task-completion')" />
+          <p v-else-if="task.completionReferences" role="status">当前无法读取完成备注。</p>
         </section>
+        <ResourceBacklinks :id="task.taskId" kind="task" :project-id="task.projectId" :revision="task.tag" />
         <ProjectWorkAssignments ref="assignments" class="drawer-section" :task="task" :login="login" :authority="authority" :disabled="disabled" @action="submit" />
         <ProjectWorkChecklist ref="checklist" class="drawer-section" :task="task" :authority="authority" :disabled="disabled" @action="submit" @dirty="checklistDirty = $event" />
         <ProjectWorkDependencies v-if="authority" ref="dependencies" class="drawer-section" :task="task" :login="login" :can-edit="authority.canManageDependencies" :disabled="disabled" @action="submit" @open="emit('open', $event)" />

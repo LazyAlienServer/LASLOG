@@ -33,7 +33,7 @@ import org.commonmark.parser.block.ParserState;
 public final class ReferenceMarkdown {
     private static final Parser PARSER = parser().build();
     private static final Pattern FOOTNOTE =
-            Pattern.compile("\\[\\^[a-z0-9_-]{1,32}\\]:[ \\t]+.+", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("\\[\\^[a-z0-9_-]{1,32}\\]:(?:[ \\t]+.*)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTAINER =
             Pattern.compile(":::(note|tip|warning|important|details)(?:[ \\t]+.{1,100})?[ \\t]*");
     private static final String UUID_SHAPE = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}";
@@ -51,7 +51,7 @@ public final class ReferenceMarkdown {
                             + ")\""
                             + "(?:[ \\t]+size=\"(compact|full)\")?\\}");
 
-    public record Occurrence(ReferenceKey key, int start, int end) {}
+    public record Occurrence(ReferenceKey key, int start, int end, boolean implicitLabel) {}
 
     private ReferenceMarkdown() {}
 
@@ -97,7 +97,11 @@ public final class ReferenceMarkdown {
                                                                         UUID.fromString(
                                                                                 matcher.group(4))),
                                                                 start,
-                                                                stop));
+                                                                stop,
+                                                                labelBlank(
+                                                                        source,
+                                                                        matcher.start(3),
+                                                                        matcher.end(3))));
                                                 consumed = stop;
                                                 start = stop - 1;
                                             }
@@ -165,6 +169,15 @@ public final class ReferenceMarkdown {
         }
     }
 
+    private static boolean labelBlank(String source, int from, int end) {
+        for (int i = from; i < end; ) {
+            int value = source.codePointAt(i);
+            if (!whitespace(value) && value != 0xfeff) return false;
+            i += Character.charCount(value);
+        }
+        return true;
+    }
+
     private static boolean whitespace(int codePoint) {
         return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint);
     }
@@ -195,7 +208,7 @@ public final class ReferenceMarkdown {
             int start = state.getNextNonSpaceIndex();
             String first = content.subSequence(start, content.length()).toString();
             if (first.startsWith("[^") && FOOTNOTE.matcher(first).matches()) {
-                return BlockStart.of(new Display(false, -1)).atIndex(content.length());
+                return BlockStart.of(new OpaqueNote()).atIndex(content.length());
             }
             boolean math = first.stripTrailing().equals("$$");
             if (!math && (!first.startsWith(":::") || !CONTAINER.matcher(first).matches()))
@@ -233,6 +246,22 @@ public final class ReferenceMarkdown {
                     return false;
             }
             return true;
+        }
+    }
+
+    private static final class OpaqueNote extends AbstractBlockParser {
+        private final CustomBlock block = new DisplayBlock(-1);
+
+        @Override
+        public Block getBlock() {
+            return block;
+        }
+
+        @Override
+        public BlockContinue tryContinue(ParserState state) {
+            return state.isBlank() || state.getIndent() >= 4
+                    ? BlockContinue.atIndex(state.getLine().getContent().length())
+                    : BlockContinue.none();
         }
     }
 
@@ -298,7 +327,11 @@ public final class ReferenceMarkdown {
     }
 
     public static String stripForSummary(String source) {
-        return replace(source, occurrences(source), ignored -> false, " ");
+        return stripForSummary(source, occurrences(source));
+    }
+
+    static String stripForSummary(String source, List<Occurrence> occurrences) {
+        return replace(source, occurrences, ignored -> false, " ");
     }
 
     static String redact(

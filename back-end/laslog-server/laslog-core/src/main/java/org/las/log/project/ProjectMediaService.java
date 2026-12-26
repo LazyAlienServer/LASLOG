@@ -18,6 +18,10 @@ import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectMediaDocuments.Budget;
 import org.las.log.project.ProjectMediaDocuments.Key;
 import org.las.log.project.ProjectMediaDocuments.Kind;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceProjection;
+import org.las.log.reference.ReferenceSource;
 import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
@@ -36,7 +40,10 @@ public final class ProjectMediaService {
             String ownerSetVersion,
             String description,
             String summary,
-            UUID coverId) {}
+            UUID coverId,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
+                    boolean referenceContent) {}
 
     public record Authority(UUID projectId, boolean canEditDescription, boolean canEditCover) {}
 
@@ -73,6 +80,7 @@ public final class ProjectMediaService {
     private final BrowserLoginAuthority login;
     private final TimeAuthority time;
     private final ProjectMediaDocuments documents;
+    private final ReferenceDocuments references;
 
     public ProjectMediaService(
             ProjectMediaMapper media,
@@ -83,7 +91,8 @@ public final class ProjectMediaService {
             AuthorizationSubjects subjects,
             BrowserLoginAuthority login,
             TimeAuthority time,
-            ProjectMediaDocuments documents) {
+            ProjectMediaDocuments documents,
+            ReferenceDocuments references) {
         this.media = media;
         this.projects = projects;
         this.membership = membership;
@@ -93,6 +102,7 @@ public final class ProjectMediaService {
         this.login = login;
         this.time = time;
         this.documents = documents;
+        this.references = references;
     }
 
     public Projection read(EntryActor actor, UUID project) {
@@ -103,17 +113,69 @@ public final class ProjectMediaService {
                     var row = scope.access().project();
                     var article = media.article(project);
                     var cover = media.cover(project);
+                    var markdown = article == null ? null : article.description();
+                    boolean tracked = references.tracked(descriptionSource(project), markdown);
                     authority.recheckRead(caller.facts(), scope);
                     return new Projection(
                             project,
                             Long.toString(row.managementVersion()),
                             Long.toString(row.ownerSetVersion()),
-                            article == null ? null : article.description(),
+                            ReferenceDocuments.neutralBody(markdown, tracked),
                             row.summary() != null
                                     ? row.summary()
                                     : article == null ? null : article.derivedSummary(),
-                            cover);
+                            cover,
+                            tracked);
                 });
+    }
+
+    public ProjectTaskQueries.ContentBody descriptionBody(
+            EntryActor actor, UUID project, boolean author) {
+        if (author)
+            return writing(
+                    actor,
+                    caller -> {
+                        var proof = edit(caller, new Scope(project, Purpose.DESCRIPTION));
+                        var row = media.article(project);
+                        authority.recheckMember(caller.facts(), proof);
+                        return new ProjectTaskQueries.ContentBody(
+                                Long.toString(proof.access().project().managementVersion()),
+                                row == null ? null : row.description(),
+                                null);
+                    });
+        return reading(
+                actor,
+                project,
+                (caller, proof) -> {
+                    var row = media.article(project);
+                    var projection =
+                            references.read(
+                                    caller.facts(),
+                                    descriptionSource(project),
+                                    row == null ? null : row.description(),
+                                    false);
+                    authority.recheckRead(caller.facts(), proof);
+                    return new ProjectTaskQueries.ContentBody(
+                            Long.toString(proof.access().project().managementVersion()),
+                            projection.markdown(),
+                            projection.resources());
+                });
+    }
+
+    public List<ReferenceProjection> qualifyDescription(
+            EntryActor actor, UUID project, List<ReferenceKey> targets) {
+        return writing(
+                actor,
+                caller -> {
+                    var proof = edit(caller, new Scope(project, Purpose.DESCRIPTION));
+                    var result = references.qualify(caller.facts(), targets);
+                    authority.recheckMember(caller.facts(), proof);
+                    return result;
+                });
+    }
+
+    private static ReferenceSource descriptionSource(UUID project) {
+        return new ReferenceSource(ReferenceSource.Field.PROJECT_DESCRIPTION, project, null);
     }
 
     public Authority editAuthority(EntryActor actor, UUID project) {
@@ -236,6 +298,8 @@ public final class ProjectMediaService {
             String key,
             String requestId) {
         String canonical = ServerText.text(description, 16000, false, true);
+        var graph = ReferenceDocuments.prepare(canonical);
+        String summary = MarkdownSummary.extract(graph.summarySource());
         var scope = new Scope(project, Purpose.DESCRIPTION);
         return change(
                 actor,
@@ -245,13 +309,14 @@ public final class ProjectMediaService {
                 match,
                 key,
                 requestId,
-                at -> {
+                (caller, at) -> {
+                    var prior = media.article(project);
                     documents.adopt(scope.key(), canonical, Budget.DOCUMENT, at);
-                    require(
-                            media.saveArticle(
-                                    project,
-                                    canonical,
-                                    canonical == null ? null : MarkdownSummary.extract(canonical)));
+                    require(media.saveArticle(project, canonical, summary));
+                    if (!Objects.equals(prior == null ? null : prior.description(), canonical)) {
+                        references.replace(
+                                caller.facts(), descriptionSource(project), graph, false);
+                    }
                 });
     }
 
@@ -272,7 +337,7 @@ public final class ProjectMediaService {
                 match,
                 key,
                 requestId,
-                at -> documents.adoptCover(scope.key(), image, at));
+                (caller, at) -> documents.adoptCover(scope.key(), image, at));
     }
 
     private ProjectMembershipService.Receipt change(
@@ -283,7 +348,7 @@ public final class ProjectMediaService {
             String match,
             String key,
             String requestId,
-            java.util.function.Consumer<Instant> change) {
+            java.util.function.BiConsumer<Caller, Instant> change) {
         if (guard == null
                 || !guard.confirmed()
                 || key == null
@@ -330,7 +395,7 @@ public final class ProjectMediaService {
                         conflict(ApiErrorCode.PRECONDITION_FAILED);
                     Instant at = now(),
                             retain = at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
-                    change.accept(at);
+                    change.accept(caller, at);
                     UUID event = BusinessIds.at(at);
                     require(
                             membership.change(

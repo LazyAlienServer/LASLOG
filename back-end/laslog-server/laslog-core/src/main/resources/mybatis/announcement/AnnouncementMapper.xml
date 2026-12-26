@@ -23,15 +23,18 @@
    <arg column="announcement_id" javaType="java.util.UUID"/>
    <arg column="title" javaType="java.lang.String"/>
    <arg column="body" javaType="java.lang.String"/>
+   <arg column="reference_content" javaType="_boolean"/>
   </constructor>
  </resultMap>
  <select id="pageTexts" resultMap="pageText" useCache="false">
   SELECT a.announcement_id,
          CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END AS title,
-         CASE WHEN a.current_revision IS NULL THEN d.body ELSE r.body END AS body
+         CASE WHEN doc.document_id IS NOT NULL THEN '' WHEN a.current_revision IS NULL THEN d.body ELSE r.body END AS body,
+         doc.document_id IS NOT NULL AS reference_content
   FROM laslog.announcements a
   LEFT JOIN laslog.announcement_revisions r ON r.announcement_id=a.announcement_id AND r.revision_id=a.current_revision
   LEFT JOIN laslog.announcement_drafts d ON d.announcement_id=a.announcement_id AND a.current_revision IS NULL
+  LEFT JOIN laslog.reference_documents doc ON doc.source_id=a.announcement_id AND doc.announcement_revision=a.current_revision
   WHERE a.state &lt;&gt; 'WITHDRAWN' AND (a.announcement_id,a.version) IN
   <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.announcementId},#{row.version})</foreach>
  </select>

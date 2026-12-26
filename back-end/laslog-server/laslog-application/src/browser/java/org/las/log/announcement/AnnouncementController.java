@@ -38,6 +38,45 @@ public final class AnnouncementController extends WorkHttp {
                 .body(ApiResponse.versioned(data));
     }
 
+    @GetMapping("/api/v1/announcements/{id}/content")
+    ResponseEntity<?> content(@PathVariable String id, HttpServletRequest r, Authentication a) {
+        queries(r, "revision", "view");
+        var actor = actor(r, a);
+        var owner = uuid(id);
+        var revision = uuid(requiredQuery(r, "revision"));
+        return switch (requiredQuery(r, "view")) {
+            case "reader" -> response(r, service.readerBody(actor, owner, revision));
+            case "author" -> response(r, service.authorBody(actor, owner, revision));
+            default ->
+                    throw new org.las.log.api.ApiException(
+                            org.las.log.api.ApiErrorCode.INVALID_REQUEST);
+        };
+    }
+
+    @PostMapping(
+            value = "/api/v1/announcements/{id}/reference-targets",
+            consumes = "application/json")
+    ResponseEntity<?> referenceTargets(
+            @PathVariable String id,
+            @RequestBody JsonNode body,
+            HttpServletRequest request,
+            Authentication auth) {
+        queries(request);
+        return response(
+                request,
+                service.referenceTargets(actor(request, auth), uuid(id), referenceKeys(body)));
+    }
+
+    @GetMapping("/api/v1/announcements/{id}/publication-mentions")
+    ResponseEntity<?> publicationMentions(
+            @PathVariable String id, HttpServletRequest r, Authentication a) {
+        queries(r, "version");
+        return response(
+                r,
+                service.publicationMentions(
+                        actor(r, a), uuid(id), decimal(requiredQuery(r, "version"))));
+    }
+
     @GetMapping("/api/v1/announcements/{id}/authority")
     ResponseEntity<?> authority(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r);
@@ -166,21 +205,23 @@ public final class AnnouncementController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r);
-        fields(
-                b,
-                platform(r),
-                "version",
-                "action",
-                "title",
-                "body",
-                "priority",
-                "requiresAck",
-                "visitorAdmission",
-                "expiresAt",
-                "explanation",
-                "notifyAudience",
-                "revisionId",
-                "confirmed");
+        var notify =
+                optionalIds(
+                        b,
+                        platform(r),
+                        "notifyMentions",
+                        "version",
+                        "action",
+                        "title",
+                        "body",
+                        "priority",
+                        "requiresAck",
+                        "visitorAdmission",
+                        "expiresAt",
+                        "explanation",
+                        "notifyAudience",
+                        "revisionId",
+                        "confirmed");
         var command =
                 new AnnouncementService.Change(
                         version(b, "version"),
@@ -194,7 +235,8 @@ public final class AnnouncementController extends WorkHttp {
                         nullable(b, "explanation"),
                         bool(b, "notifyAudience"),
                         nullableId(b, "revisionId"),
-                        bool(b, "confirmed"));
+                        bool(b, "confirmed"),
+                        notify);
         return response(
                 r,
                 platform(r)

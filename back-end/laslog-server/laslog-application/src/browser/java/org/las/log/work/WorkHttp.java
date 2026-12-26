@@ -7,6 +7,7 @@ import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
+import org.las.log.reference.ReferenceKey;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,6 +30,20 @@ public abstract class WorkHttp {
                 || body.size() != names.length + (intervention ? 2 : 0)) invalid();
         for (String field : names) if (!body.has(field)) invalid();
         if (intervention && (!body.has("context") || !body.has("reason"))) invalid();
+    }
+
+    protected static List<UUID> optionalIds(
+            JsonNode body, boolean intervention, String optional, String... requiredFields) {
+        if (body == null || !body.has(optional)) {
+            fields(body, intervention, requiredFields);
+            return List.of();
+        }
+        var allowed = java.util.Arrays.copyOf(requiredFields, requiredFields.length + 1);
+        allowed[requiredFields.length] = optional;
+        fields(body, intervention, allowed);
+        var values = ids(body, optional);
+        if (values.size() > 100) invalid();
+        return values;
     }
 
     protected static String text(JsonNode body, String field) {
@@ -88,6 +103,21 @@ public abstract class WorkHttp {
             result.add(uuid(item.stringValue()));
         }
         return List.copyOf(result);
+    }
+
+    protected static List<ReferenceKey> referenceKeys(JsonNode body) {
+        fields(body, false, "targets");
+        var items = body.get("targets");
+        if (!items.isArray() || items.size() < 1 || items.size() > 100) invalid();
+        var keys = new ArrayList<ReferenceKey>(items.size());
+        for (var item : items) {
+            fields(item, false, "kind", "id");
+            keys.add(
+                    new ReferenceKey(
+                            ReferenceKey.fromDirective(text(item, "kind")),
+                            uuid(text(item, "id"))));
+        }
+        return keys;
     }
 
     protected static void queries(HttpServletRequest request, String... allowed) {

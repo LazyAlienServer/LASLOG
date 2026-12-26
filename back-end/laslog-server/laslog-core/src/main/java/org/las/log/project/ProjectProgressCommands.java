@@ -13,6 +13,8 @@ import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectMembershipService.Receipt;
 import org.las.log.project.ProjectTaskMapper.Stage;
 import org.las.log.project.ProjectTaskWrite.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceSource;
 import org.las.log.server.ServerText;
 
 /** Explicit stage and milestone decisions, never derived from task completion. */
@@ -21,16 +23,19 @@ public final class ProjectProgressCommands {
     private final ProjectTaskWrite commands;
     private final ProjectMediaDocuments documents;
     private final ProjectActivityEvents events;
+    private final ReferenceDocuments references;
 
     ProjectProgressCommands(
             ProjectTaskMapper mapper,
             ProjectTaskWrite commands,
             ProjectMediaDocuments documents,
-            ProjectActivityEvents events) {
+            ProjectActivityEvents events,
+            ReferenceDocuments references) {
         this.mapper = mapper;
         this.commands = commands;
         this.documents = documents;
         this.events = events;
+        this.references = references;
     }
 
     public Receipt mode(
@@ -83,6 +88,11 @@ public final class ProjectProgressCommands {
                                             null)));
                     documents.adopt(
                             key(c, id), description, ProjectMediaDocuments.Budget.DOCUMENT, c.at());
+                    references.replace(
+                            c.caller().facts(),
+                            source(project, id, engineering(c)),
+                            description,
+                            false);
                     return Change.changed(id);
                 });
     }
@@ -114,6 +124,13 @@ public final class ProjectProgressCommands {
                                             stage.position(),
                                             stage.primary(),
                                             stage.completedAt())));
+                    if (!Objects.equals(stage.description(), description)) {
+                        references.replace(
+                                c.caller().facts(),
+                                source(project, id, engineering(c)),
+                                description,
+                                false);
+                    }
                     return Change.changed(id);
                 });
     }
@@ -239,6 +256,15 @@ public final class ProjectProgressCommands {
                     if (change.changed()) require(mapper.advanceProgress(project, c.at()));
                     return change;
                 });
+    }
+
+    static ReferenceSource source(UUID project, UUID stage, boolean engineering) {
+        return ReferenceSource.inProject(
+                engineering
+                        ? ReferenceSource.Field.STAGE_DESCRIPTION
+                        : ReferenceSource.Field.MILESTONE_DESCRIPTION,
+                project,
+                stage);
     }
 
     private static Stage withPrimary(Stage stage, boolean primary) {

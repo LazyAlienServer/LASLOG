@@ -1,10 +1,14 @@
 import MarkdownIt from 'markdown-it'
 import type { Token } from 'markdown-it'
 import { addMarkdownExtensions } from './markdown-extensions'
+import { addResourceReferences } from './resource-references'
+import type { ResourceReference } from './resource-references'
+import { resourceKey } from './resource-picker'
+import type { ResourceKey } from './resource-picker'
 
 export type { Token as MarkdownToken } from 'markdown-it'
 
-const parser = new MarkdownIt({ html: false, linkify: false, breaks: true }).use(addMarkdownExtensions)
+const parser = new MarkdownIt({ html: false, linkify: false, breaks: true }).use(addMarkdownExtensions).use(addResourceReferences)
 const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const imagePath = new RegExp(`^/api/v1/works/(${uuid})/files/(${uuid})/content(?:\\?disposition=inline)?$`)
 const localPage = /^\/(?:projects|servers|profiles|works|announcements|polls|people)(?:\/[a-zA-Z0-9_-]+)*(?:\?(?:id|poll|work)=[a-f0-9-]{36})?$/
@@ -63,6 +67,7 @@ export function markdownLink(href: string) {
 
 function plainText(tokens: Token[]): string {
   return tokens.map(token => token.type === 'image' ? imageAlt(token)
+    : token.type === 'laslog_resource' ? '资源引用'
     : token.type === 'softbreak' || token.type === 'hardbreak' ? ' ' : token.nesting === 0 ? token.content : '').join('')
 }
 
@@ -138,8 +143,23 @@ function requestedAnchor(token: Token) {
   return match[1]!
 }
 
-export function parseContentMarkdown(source: string, workId?: string, authorPreview = false, projectId?: string | ProjectMediaDocument) {
-  const tokens = parser.parse(source, {})
+export function contentReferenceKeys(source: string): ResourceKey[] {
+  if (!source.includes(':')) return []
+  const keys = new Map<string, ResourceKey>()
+  const visit = (tokens: readonly Token[]) => {
+    for (const token of tokens) {
+      if (token.type === 'laslog_resource') {
+        const { kind, id } = token.meta as ResourceReference
+        keys.set(resourceKey({ kind, id }), { kind, id })
+      } else if (token.children?.length && token.type !== 'image') visit(token.children)
+    }
+  }
+  visit(parser.parse(source, { laslogReferences: true }))
+  return [...keys.values()]
+}
+
+export function parseContentMarkdown(source: string, workId?: string, authorPreview = false, projectId?: string | ProjectMediaDocument, references = false) {
+  const tokens = parser.parse(source, { laslogReferences: references })
   const parts: MarkdownPart[] = []
   const headings: MarkdownHeading[] = []
   const reserved = new Set<string>()

@@ -2,6 +2,7 @@ package org.las.log.project;
 
 import static org.las.log.project.ProjectTaskAccess.*;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.ApiErrorCode;
@@ -14,6 +15,10 @@ import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.CandidateSearch;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectTaskMapper.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceProjection;
+import org.las.log.reference.ReferenceSource;
 import org.las.log.server.ServerText;
 
 /** Current project and assignee views. Lists never read Markdown, checklists or edge bodies. */
@@ -149,7 +154,9 @@ public final class ProjectTaskQueries {
             String revision,
             List<Participant> participants,
             List<Item> checklist,
-            List<UUID> dependencies) {}
+            List<UUID> dependencies,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean descriptionReferences,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean completionReferences) {}
 
     public record Counts(long total, long completed, Integer percent) {}
 
@@ -160,7 +167,8 @@ public final class ProjectTaskQueries {
             int position,
             boolean primary,
             Instant completedAt,
-            Counts tasks) {}
+            Counts tasks,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
 
     public record ProgressView(
             UUID projectId,
@@ -185,6 +193,9 @@ public final class ProjectTaskQueries {
             Integer overallPercent) {}
 
     public record Versioned<T>(T body, String etag) {}
+
+    public record ContentBody(
+            String version, String markdown, List<ReferenceProjection> resources) {}
 
     record TaskRepresentation(List<Assignment> assignments, List<UUID> suppressed) {
         String tag(Task task) {
@@ -212,12 +223,17 @@ public final class ProjectTaskQueries {
     private final ProjectTaskAccess access;
     private final ProjectTaskMapper mapper;
     private final ProtectedCursor cursors;
+    private final ReferenceDocuments references;
 
     ProjectTaskQueries(
-            ProjectTaskAccess access, ProjectTaskMapper mapper, ProtectedCursor cursors) {
+            ProjectTaskAccess access,
+            ProjectTaskMapper mapper,
+            ProtectedCursor cursors,
+            ReferenceDocuments references) {
         this.access = access;
         this.mapper = mapper;
         this.cursors = cursors;
+        this.references = references;
     }
 
     public Versioned<ProgressView> progress(EntryActor actor, UUID project) {
@@ -229,6 +245,14 @@ public final class ProjectTaskQueries {
                     String type = proof.access().project().projectType();
                     var progress = progressRow(mapper, project);
                     var stageRows = mapper.stages(project);
+                    var tracked =
+                            stageRows.isEmpty()
+                                    ? Set.<UUID>of()
+                                    : references.scopedDocuments(
+                                            project,
+                                            type.equals("ENGINEERING")
+                                                    ? ReferenceSource.Field.STAGE_DESCRIPTION
+                                                    : ReferenceSource.Field.MILESTONE_DESCRIPTION);
                     var totals = new HashMap<UUID, Counts>();
                     for (var row : mapper.totals(project))
                         totals.put(row.stageId(), counts(row.total(), row.completed()));
@@ -241,15 +265,19 @@ public final class ProjectTaskQueries {
                     UUID primary = null;
                     for (var s : stageRows) {
                         if (s.primary()) primary = s.stageId();
+                        boolean hasReferences =
+                                s.description() != null && tracked.contains(s.stageId());
                         stages.add(
                                 new StageView(
                                         s.stageId(),
                                         s.title(),
-                                        s.description(),
+                                        ReferenceDocuments.neutralBody(
+                                                s.description(), hasReferences),
                                         s.position(),
                                         s.primary(),
                                         s.completedAt(),
-                                        totals.getOrDefault(s.stageId(), empty)));
+                                        totals.getOrDefault(s.stageId(), empty),
+                                        hasReferences));
                     }
                     access.finishRead(c, proof);
                     Integer percent =
@@ -570,6 +598,14 @@ public final class ProjectTaskQueries {
                     var row = mapper.task(project, taskId);
                     if (row == null) missing();
                     var projection = representation(mapper, project, row);
+                    boolean description =
+                            references.tracked(
+                                    ProjectTaskCommands.descriptionSource(project, taskId),
+                                    row.description());
+                    boolean completion =
+                            references.tracked(
+                                    ProjectTaskCommands.completionSource(project, taskId),
+                                    row.completionNote());
                     var participants =
                             projection.assignments().stream()
                                     .map(
@@ -587,7 +623,7 @@ public final class ProjectTaskQueries {
                                             ? null
                                             : row.creatorId(),
                                     row.title(),
-                                    row.description(),
+                                    ReferenceDocuments.neutralBody(row.description(), description),
                                     Priority.values()[row.priority()],
                                     State.valueOf(row.state()),
                                     row.deadline(),
@@ -599,16 +635,125 @@ public final class ProjectTaskQueries {
                                                             .contains(row.completedBy())
                                             ? null
                                             : row.completedBy(),
-                                    row.completionNote(),
+                                    ReferenceDocuments.neutralBody(
+                                            row.completionNote(), completion),
                                     row.createdAt(),
                                     row.updatedAt(),
                                     Long.toString(row.revision()),
                                     participants,
                                     mapper.checklist(project, row.taskId()),
-                                    mapper.dependencies(project, row.taskId()));
+                                    mapper.dependencies(project, row.taskId()),
+                                    description,
+                                    completion);
                     access.finishRead(c, proof);
                     return new Versioned<>(detail, projection.tag(row));
                 });
+    }
+
+    public ContentBody taskContent(
+            EntryActor actor, UUID project, UUID task, boolean completion, boolean author) {
+        return access.run(
+                actor,
+                false,
+                c -> {
+                    var proof = access.read(c, project, true);
+                    var row = mapper.task(project, task);
+                    if (row == null) missing();
+                    if (author
+                            && (completion
+                                    || !access.canWrite(proof)
+                                    || !(proof.dailyManager() || c.id().equals(row.creatorId()))))
+                        missing();
+                    if (completion && !row.state().equals("COMPLETED")) missing();
+                    var source =
+                            completion
+                                    ? ProjectTaskCommands.completionSource(project, task)
+                                    : ProjectTaskCommands.descriptionSource(project, task);
+                    var body =
+                            content(
+                                    c,
+                                    source,
+                                    row.revision(),
+                                    completion ? row.completionNote() : row.description(),
+                                    author);
+                    access.finishRead(c, proof);
+                    return body;
+                });
+    }
+
+    public ContentBody stageContent(EntryActor actor, UUID project, UUID stage, boolean author) {
+        return access.run(
+                actor,
+                false,
+                c -> {
+                    var proof = access.read(c, project, false);
+                    if (author && (!access.canWrite(proof) || !proof.dailyManager())) missing();
+                    var row = mapper.stage(project, stage);
+                    if (row == null) missing();
+                    var progress = progressRow(mapper, project);
+                    var source =
+                            ProjectProgressCommands.source(
+                                    project,
+                                    stage,
+                                    proof.access().project().projectType().equals("ENGINEERING"));
+                    var body = content(c, source, progress.revision(), row.description(), author);
+                    access.finishRead(c, proof);
+                    return body;
+                });
+    }
+
+    public List<ReferenceProjection> qualifyTask(
+            EntryActor actor,
+            UUID project,
+            UUID task,
+            boolean completion,
+            List<ReferenceKey> targets) {
+        return access.run(
+                actor,
+                false,
+                c -> {
+                    var proof = access.read(c, project, true);
+                    if (!access.canWrite(proof)) missing();
+                    if (task != null) {
+                        var facts = taskFacts(project, task, c.id());
+                        if (completion) {
+                            if (facts.state().equals("COMPLETED")
+                                    || !mayExecute(proof.dailyManager(), facts.assigned()))
+                                missing();
+                        } else if (!mayEdit(proof.dailyManager(), facts.creatorId(), c.id()))
+                            missing();
+                    } else if (completion) missing();
+                    var result = references.qualify(c.facts(), targets);
+                    access.finishRead(c, proof);
+                    return result;
+                });
+    }
+
+    public List<ReferenceProjection> qualifyStage(
+            EntryActor actor, UUID project, UUID stage, List<ReferenceKey> targets) {
+        return access.run(
+                actor,
+                false,
+                c -> {
+                    var proof = access.read(c, project, false);
+                    if (!access.canWrite(proof)
+                            || !proof.dailyManager()
+                            || (stage != null && mapper.stage(project, stage) == null)) missing();
+                    var result = references.qualify(c.facts(), targets);
+                    access.finishRead(c, proof);
+                    return result;
+                });
+    }
+
+    private ContentBody content(
+            ProjectTaskAccess.Caller caller,
+            ReferenceSource source,
+            long version,
+            String markdown,
+            boolean author) {
+        if (author) return new ContentBody(Long.toString(version), markdown, null);
+        var body = references.read(caller.facts(), source, markdown, false);
+        return new ContentBody(Long.toString(version), body.markdown(), body.resources());
     }
 
     private NumberedPage<Summary> page(

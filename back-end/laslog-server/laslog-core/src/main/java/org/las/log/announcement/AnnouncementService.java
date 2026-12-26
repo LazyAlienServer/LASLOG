@@ -3,6 +3,7 @@ package org.las.log.announcement;
 import static org.las.log.announcement.AnnouncementAuthority.scopeId;
 import static org.las.log.work.WorkCommands.*;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
@@ -16,7 +17,11 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
-import org.las.log.reference.ReferenceMarkdown;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceMentions;
+import org.las.log.reference.ReferenceProjection;
+import org.las.log.reference.ReferenceSource;
 import org.las.log.work.*;
 
 /** The caller's current short transaction is owned by WorkAccess, not an old operation receipt. */
@@ -44,7 +49,8 @@ public final class AnnouncementService {
             String explanation,
             boolean notifyAudience,
             UUID revisionId,
-            boolean confirmed) {}
+            boolean confirmed,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> notifyMentions) {}
 
     public record Receipt(
             UUID operationId,
@@ -72,7 +78,14 @@ public final class AnnouncementService {
             String body,
             Instant updatedAt,
             Instant withdrawnAt,
-            String withdrawalExplanation) {}
+            String withdrawalExplanation,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
+
+    public record Body(
+            String version,
+            UUID revisionId,
+            String markdown,
+            List<ReferenceProjection> resources) {}
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
@@ -89,6 +102,9 @@ public final class AnnouncementService {
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
     private final org.las.log.project.ProjectContentAccess projects;
     private final WorkCommands commandAudit;
+    private final ReferenceDocuments references;
+    private final ReferenceMentions mentions;
+    private final ReferenceMentions.PublicationAudience referenceReaders;
 
     public AnnouncementService(
             WorkAccess access,
@@ -102,10 +118,16 @@ public final class AnnouncementService {
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
             org.las.log.project.ProjectContentAccess projects,
-            WorkCommands commandAudit) {
+            WorkCommands commandAudit,
+            ReferenceDocuments references,
+            ReferenceMentions mentions,
+            ReferenceMentions.PublicationAudience referenceReaders) {
         this.access = access;
         this.authority = authority;
         this.mapper = mapper;
+        this.references = references;
+        this.mentions = mentions;
+        this.referenceReaders = referenceReaders;
         this.details = new AnnouncementDetails(mapper, authority);
         this.journal = journal;
         this.text = text;
@@ -154,6 +176,88 @@ public final class AnnouncementService {
     public Detail detail(EntryActor actor, UUID id) {
         return access.withContentReader(
                 actor, true, c -> details.view(authority.read(c.caller(), id)));
+    }
+
+    public List<ReferenceProjection> referenceTargets(
+            EntryActor actor, UUID id, List<ReferenceKey> targets) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var source = authority.manage(caller.caller(), id, false, null);
+                    if (!Set.of("DRAFT", "PUBLISHED").contains(authority.effectiveState(source)))
+                        conflict();
+                    return references.qualify(caller.caller(), targets);
+                });
+    }
+
+    public List<ReferenceProjection> publicationMentions(EntryActor actor, UUID id, long expected) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var current = authority.manage(caller.caller(), id, true, null);
+                    if (current.version() != expected)
+                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    var draft = mapper.draft(id);
+                    if (!Set.of("DRAFT", "PUBLISHED").contains(authority.effectiveState(current))
+                            || draft == null
+                            || !Objects.equals(draft.baseRevision(), current.currentRevision()))
+                        conflict();
+                    return mentions.candidates(
+                            caller.caller(),
+                            referenceSource(id, null),
+                            draft.body(),
+                            mentionAudience(caller, id));
+                });
+    }
+
+    private ReferenceMentions.Audience mentionAudience(WorkAccess.Context caller, UUID id) {
+        return ids -> referenceReaders.readableRecipients(id, ids, caller.caller().issuer(), now());
+    }
+
+    public Body authorBody(EntryActor actor, UUID id, UUID revisionId) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                caller -> {
+                    var current = authority.manage(caller.caller(), id, false, null);
+                    if (!authority.effectiveState(current).equals("PUBLISHED")
+                            || !revisionId.equals(current.currentRevision())) missing();
+                    var revision = mapper.revision(revisionId);
+                    if (revision == null) missing();
+                    return new Body(
+                            Long.toString(current.version()), revisionId, revision.body(), null);
+                });
+    }
+
+    public Body readerBody(EntryActor actor, UUID id, UUID revisionId) {
+        return access.withContentReader(
+                actor,
+                true,
+                caller -> {
+                    var current = authority.read(caller.caller(), id);
+                    if (current.state().equals("WITHDRAWN")
+                            || !revisionId.equals(current.currentRevision())) missing();
+                    var revision = mapper.revision(revisionId);
+                    if (revision == null) missing();
+                    var page =
+                            references.read(
+                                    caller.caller(),
+                                    referenceSource(id, revisionId),
+                                    revision.body(),
+                                    true);
+                    if (!current.equals(authority.read(caller.caller(), id))) conflict();
+                    return new Body(
+                            Long.toString(current.version()),
+                            revisionId,
+                            page.markdown(),
+                            page.resources());
+                });
+    }
+
+    static ReferenceSource referenceSource(UUID id, UUID revisionId) {
+        return new ReferenceSource(ReferenceSource.Field.ANNOUNCEMENT_BODY, id, revisionId);
     }
 
     public boolean management(EntryActor actor, UUID id) {
@@ -244,6 +348,10 @@ public final class AnnouncementService {
         if (body == null || body.action() == null) invalid();
         confirmed(body.confirmed());
         validKey(key);
+        if (body.notifyMentions() == null
+                || body.notifyMentions().size() > 100
+                || (!body.notifyMentions().isEmpty()
+                        && !Set.of("PUBLISH", "CORRECT").contains(body.action()))) invalid();
         String fingerprint = hash(id, body, match, intervention);
         return caller(
                 actor,
@@ -265,6 +373,7 @@ public final class AnnouncementService {
                     Instant expires = row.expiresAt(), withdrawn = null;
                     Integer pin = state.equals("PUBLISHED") ? row.pinPosition() : null;
                     String explanation = null;
+                    ReferenceDocuments.Prepared publishedReferences = null;
                     UUID audit = null;
                     switch (action) {
                         case "SAVE_DRAFT" -> {
@@ -296,6 +405,7 @@ public final class AnnouncementService {
                                 mapper.endAcks(id, retain(at));
                             }
                             target = BusinessIds.at(at);
+                            publishedReferences = ReferenceDocuments.prepare(draft.body());
                             required(
                                     mapper.revisionInsert(
                                             new AnnouncementMapper.Revision(
@@ -308,8 +418,7 @@ public final class AnnouncementService {
                                                     null,
                                                     null),
                                             MarkdownSummary.extract(
-                                                    ReferenceMarkdown.stripForSummary(
-                                                            draft.body()))));
+                                                    publishedReferences.summarySource())));
                             revision = target;
                             files.freeze(id, revision);
                             files.clearDraft(id);
@@ -385,6 +494,18 @@ public final class AnnouncementService {
                                     explanation,
                                     audit);
                     required(mapper.update(changed));
+                    if (publishedReferences != null) {
+                        var source = referenceSource(id, revision);
+                        references.replace(c.caller(), source, publishedReferences, true);
+                        mentions.publish(
+                                c.caller(),
+                                source,
+                                publishedReferences,
+                                body.notifyMentions(),
+                                mentionAudience(c, id),
+                                request,
+                                at);
+                    }
                     if (action.equals("WITHDRAW")) mapper.anchorWithdrawal(id);
                     var after = mapper.find(id);
                     record(

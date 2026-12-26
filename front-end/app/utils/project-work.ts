@@ -4,6 +4,7 @@ import { pageInstant, protectedCursor } from './protected-page'
 import { projectStatuses, projectTypes } from './project-state'
 import { normalizeServerText } from './servers'
 import { numberedPage } from './numbered-page'
+import { decodeReferenceBody } from './resource-references'
 import type { ProjectBusinessStatus, ProjectType } from './project-state'
 
 export const taskStates = { TODO: '待办', IN_PROGRESS: '进行中', BLOCKED: '受阻', COMPLETED: '已完成' } as const
@@ -69,7 +70,7 @@ const projectPath = (projectId: string) => `/api/v1/projects/${id(projectId)}`
 const taskPath = (projectId: string, taskId: string) => `${projectPath(projectId)}/tasks/${id(taskId)}`
 
 interface WorkCounts { total: number, completed: number, percent: number | null }
-export interface WorkStage { stageId: string, title: string, description: string | null, position: number, primary: boolean, completedAt: string | null, tasks: WorkCounts }
+export interface WorkStage { stageId: string, title: string, description: string | null, position: number, primary: boolean, completedAt: string | null, tasks: WorkCounts, referenceContent?: true }
 export interface WorkProgress {
   projectId: string
   tag: string
@@ -111,8 +112,10 @@ export function decodePrimaryProgress(value: unknown, project: string, type: Pro
 function stage(value: unknown, index: number): WorkStage {
   const row = object(value)
   if (row.position !== index) invalid()
+  const tracking = referenceFlag(row.referenceContent, row.description)
   return {
-    stageId: id(row.stageId), title: string(row.title, 120), description: nullable(row.description, value => string(value, 16000)),
+    stageId: id(row.stageId), title: string(row.title, 120), description: tracking ? null : nullable(row.description, value => string(value, 16000)),
+    ...(tracking && { referenceContent: true }),
     position: index, primary: bool(row.primary), completedAt: nullable(row.completedAt, instant), tasks: counts(row.tasks),
   }
 }
@@ -165,6 +168,8 @@ export interface WorkTask extends BasicTask {
   completedAt: string | null
   completedBy: string | null
   completionNote: string | null
+  descriptionReferences?: true
+  completionReferences?: true
   participants: Participant[]
   checklist: ChecklistItem[]
   dependencies: string[]
@@ -200,15 +205,39 @@ export function fetchWorkTask(projectId: string, taskId: string, signal?: AbortS
     const basic = basicTask(row)
     const completedAt = nullable(row.completedAt, instant)
     const completedBy = nullable(row.completedBy, id)
-    const completionNote = nullable(row.completionNote, value => string(value, 16000))
+    const descriptionReferences = referenceFlag(row.descriptionReferences, row.description)
+    const completionReferences = referenceFlag(row.completionReferences, row.completionNote)
+    const completionNote = completionReferences ? null : nullable(row.completionNote, value => string(value, 16000))
+    if (completionReferences && basic.state !== 'COMPLETED') invalid()
     if (basic.state === 'COMPLETED' ? !completedAt : (completedAt !== null || completedBy !== null || completionNote !== null)) invalid()
     return {
       ...basic, tag, completedAt, completedBy, completionNote, creatorId: nullable(row.creatorId, id),
-      description: nullable(row.description, value => string(value, 16000)), participantCap: nullable(row.participantCap, value => integer(value, 1, 100)),
+      description: descriptionReferences ? null : nullable(row.description, value => string(value, 16000)),
+      ...(descriptionReferences && { descriptionReferences: true }), ...(completionReferences && { completionReferences: true }),
+      participantCap: nullable(row.participantCap, value => integer(value, 1, 100)),
       participants: array(row.participants, Number.MAX_SAFE_INTEGER, participant), checklist: array(row.checklist, 100, checklistItem), dependencies: array(row.dependencies, 100, id),
     }
   }), { signal })
 }
+function referenceFlag(flag: unknown, body: unknown): boolean {
+  if (flag !== undefined && (flag !== true || body !== '')) invalid()
+  return flag === true
+}
+
+export function fetchProjectTaskBody(task: WorkTask, field: 'description' | 'completion', author: boolean, signal?: AbortSignal) {
+  const version = task.tag.slice(`"task-${id(task.taskId)}-`.length).split('-', 1)[0]!
+  const query = new URLSearchParams({ field, view: author ? 'author' : 'reader' })
+  return requestJson(`${taskPath(id(task.projectId), task.taskId)}/content?${query}`,
+    decodeEnvelope((value, response) => decodeReferenceBody(value, response, { version, author })), { signal })
+}
+
+export function fetchProjectStageBody(progress: WorkProgress, stageId: string, author: boolean, signal?: AbortSignal) {
+  const project = id(progress.projectId)
+  const version = progress.tag.slice(`"progress-${project}-`.length, -1)
+  return requestJson(`${projectPath(project)}/progress/stages/${id(stageId)}/content?view=${author ? 'author' : 'reader'}`,
+    decodeEnvelope((value, response) => decodeReferenceBody(value, response, { version, author })), { signal })
+}
+
 function listParams(filters: TaskListFilters) {
   const query = new URLSearchParams({ page: String(integer(filters.page, 1, 2147483647)), limit: String(integer(filters.limit, 1, 100)) })
   const q = normalizeServerText(filters.q, 120, false, false)

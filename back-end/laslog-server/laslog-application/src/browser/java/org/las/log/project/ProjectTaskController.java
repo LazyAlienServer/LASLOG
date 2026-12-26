@@ -82,11 +82,43 @@ public final class ProjectTaskController {
         return versioned(r, queries.progress(browser.actor(r, a), uuid(project)));
     }
 
+    @GetMapping("/projects/{project}/progress/stages/{stage}/content")
+    ResponseEntity<?> stageContent(
+            @PathVariable String project,
+            @PathVariable String stage,
+            HttpServletRequest r,
+            Authentication a) {
+        contentQuery(r, Set.of("view"));
+        return response(
+                r,
+                queries.stageContent(
+                        browser.actor(r, a), uuid(project), uuid(stage), authorView(r)));
+    }
+
     @GetMapping("/projects/{project}/progress/authority")
     ResponseEntity<?> progressAuthority(
             @PathVariable String project, HttpServletRequest r, Authentication a) {
         noQuery(r);
         return response(r, queries.progressAuthority(browser.actor(r, a), uuid(project)));
+    }
+
+    @GetMapping("/projects/{project}/tasks/{task}/content")
+    ResponseEntity<?> taskContent(
+            @PathVariable String project,
+            @PathVariable String task,
+            HttpServletRequest r,
+            Authentication a) {
+        contentQuery(r, Set.of("field", "view"));
+        String field = r.getParameter("field");
+        if (!field.equals("description") && !field.equals("completion")) invalid();
+        return response(
+                r,
+                queries.taskContent(
+                        browser.actor(r, a),
+                        uuid(project),
+                        uuid(task),
+                        field.equals("completion"),
+                        authorView(r)));
     }
 
     @GetMapping("/projects/{project}/tasks")
@@ -633,6 +665,19 @@ public final class ProjectTaskController {
         var values = Collections.list(r.getHeaders(name));
         if (values.size() > 1) invalid();
         return values.isEmpty() ? null : values.getFirst();
+    }
+
+    private static void contentQuery(HttpServletRequest request, Set<String> required) {
+        var query = request.getParameterMap();
+        if (!query.keySet().equals(required)
+                || query.values().stream().anyMatch(values -> values.length != 1)) invalid();
+    }
+
+    private static boolean authorView(HttpServletRequest request) {
+        String view = request.getParameter("view");
+        if ("author".equals(view)) return true;
+        if ("reader".equals(view)) return false;
+        throw new ApiException(ApiErrorCode.INVALID_REQUEST);
     }
 
     private static void noQuery(HttpServletRequest r) {

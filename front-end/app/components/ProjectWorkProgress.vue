@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { fetchProgressAuthority, fetchWorkProgress, workReadError, workReference } from '~/utils/project-work'
+import { fetchProgressAuthority, fetchProjectStageBody, fetchWorkProgress, workReadError, workReference } from '~/utils/project-work'
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 import type { WorkAction, WorkStage } from '~/utils/project-work'
 import type { ProjectWorkDocument } from '~/utils/content-markdown'
 
@@ -51,13 +52,34 @@ function stageDocument(id: string): ProjectWorkDocument {
 const stageDraft = useProjectDocumentDraft(description, async owner => {
   const current = await fetchWorkProgress(owner.projectId)
   const stage = current.stages.find(row => row.stageId === owner.documentId)
-  return stage ? { version: current.tag, body: stage.description ?? '' } : null
+  if (!stage) return null
+  const source = stage.referenceContent ? (await fetchProjectStageBody(current, owner.documentId, true)).markdown : stage.description
+  return { version: current.tag, body: source ?? '' }
 })
 const primary = computed(() => progress.value?.stages.find(stage => stage.primary))
 const selected = computed(() => progress.value?.stages.find(stage => stage.stageId === queryStage.value) ?? primary.value ?? progress.value?.stages[0])
 const deleting = computed(() => progress.value?.stages.find(stage => stage.stageId === deletingId.value))
 const deletionSuccessor = computed(() => deleting.value?.primary && progress.value?.projectType === 'ENGINEERING'
   ? progress.value.stages.find(stage => stage.stageId !== deletingId.value) : undefined)
+const stageAuthoring = computed(() => edit.value ? scopedReferenceAuthoring({ kind: 'stage', projectId: props.projectId, id: edit.value.stage?.stageId }) : undefined)
+const stageBody = shallowRef<Awaited<ReturnType<typeof fetchProjectStageBody>>>()
+const stageBodyPending = ref(false)
+watch([() => progress.value?.tag, () => selected.value?.stageId, login], async (_, __, cleanup) => {
+  stageBody.value = undefined
+  stageBodyPending.value = false
+  if (!progress.value || !selected.value?.referenceContent || !login.value) return
+  const abort = new AbortController()
+  cleanup(() => abort.abort())
+  stageBodyPending.value = true
+  try {
+    const response = await fetchProjectStageBody(progress.value, selected.value.stageId, false, abort.signal)
+    if (!abort.signal.aborted) stageBody.value = response
+  } catch {
+    // A failed body read must not restore stale or canonical authoring text.
+  } finally {
+    if (!abort.signal.aborted) stageBodyPending.value = false
+  }
+}, { flush: 'sync' })
 const width = computed(() => compact.value ? 3 : 6)
 const end = computed(() => Math.max(0, (progress.value?.stages.length ?? 0) - width.value))
 const visible = computed(() => progress.value?.stages.slice(start.value, start.value + width.value) ?? [])
@@ -304,8 +326,14 @@ function saveMode() {
             <h3 :id="detailsHeading">{{ selected.title }}</h3>
             <span v-if="hasDraft(selected.stageId)" class="status-tag">未同步云端</span>
           </header>
-          <ContentMarkdown v-if="selected.description !== null" :source="selected.description" :media-document="stageDocument(selected.stageId)" />
+          <ContentMarkdown
+            v-if="selected.description !== null || stageBody?.markdown" :source="stageBody?.markdown ?? selected.description ?? ''"
+            :resources="stageBody?.resources" :media-document="stageDocument(selected.stageId)" />
+          <p v-else-if="selected.referenceContent" role="status">{{ stageBodyPending ? '正在读取说明…' : '当前无法读取说明。' }}</p>
           <p v-else class="quiet">没有{{ stageName }}说明。</p>
+          <ResourceBacklinks
+            :id="selected.stageId" :kind="progress.projectType === 'ENGINEERING' ? 'stage' : 'milestone'"
+            :project-id="projectId" :revision="progress.tag" />
           <ProjectWorkCounts :label="`${stageName}任务进度`" v-bind="selected.tasks" />
           <p class="quiet">{{ selected.completedAt ? '此项已明确标为完成。' : '此项尚未标为完成。' }}任务进度不会自动变更此状态。</p>
           <NuxtLink v-if="authority?.canReadTasks" class="text-link" :to="{ path: route.path, query: { ...originQuery, tab: 'tasks', stage: selected.stageId } }">查看该{{ stageName }}的任务 →</NuxtLink>
@@ -361,7 +389,9 @@ function saveMode() {
           <button v-if="!edit.stage || progress.stages.some(stage => stage.stageId === edit?.stage?.stageId)" type="button" class="button secondary" :disabled="disabled" @click="rebaseStage">保留草稿并使用当前版本</button>
         </div>
         <label>{{ stageName }}名称 <input v-model="title" required :disabled="disabled" /></label>
-        <ContentEditor v-model="description" :label="`${stageName}说明（可选）`" :disabled="disabled || !!stageDraft.conflict.value" :media-document="edit.stage ? stageDocument(edit.stage.stageId) : undefined" :local-images="edit.stage ? stageDraft.images.value : undefined" :image-budget="stageDraft.budget.value ?? undefined" @images="stageDraft.images.value = $event" />
+        <ContentEditor
+          v-model="description" :label="`${stageName}说明（可选）`" :disabled="disabled || !!stageDraft.conflict.value" :media-document="edit.stage ? stageDocument(edit.stage.stageId) : undefined"
+          :local-images="edit.stage ? stageDraft.images.value : undefined" :image-budget="stageDraft.budget.value ?? undefined" :reference-authoring="stageAuthoring" @images="stageDraft.images.value = $event" />
         <template v-if="edit.stage">
           <ProjectMediaCapacity :capacity="stageDraft.capacity.value" />
           <p>{{ stageName }}说明仅自动保存在此设备。手动保存时才同步到云端。</p>

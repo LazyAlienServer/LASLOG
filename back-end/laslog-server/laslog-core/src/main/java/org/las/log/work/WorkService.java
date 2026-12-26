@@ -13,7 +13,11 @@ import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectActivityEvents;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.project.ProjectAuthority.InterventionContext;
-import org.las.log.reference.ReferenceMarkdown;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceMentions;
+import org.las.log.reference.ReferenceProjection;
+import org.las.log.reference.ReferenceSource;
 
 /** Only current content is persisted; inventory transfers do not advance its CAS version. */
 public final class WorkService {
@@ -42,15 +46,27 @@ public final class WorkService {
             String summary,
             String body,
             boolean confirmed,
-            List<String> tags) {
+            List<String> tags,
+            List<UUID> notifyMentions) {
+        public Content(
+                long version,
+                String title,
+                String summary,
+                String body,
+                boolean confirmed,
+                List<String> tags) {
+            this(version, title, summary, body, confirmed, tags, List.of());
+        }
+
         public Content(long version, String title, String summary, String body, boolean confirmed) {
-            this(version, title, summary, body, confirmed, null);
+            this(version, title, summary, body, confirmed, null, List.of());
         }
     }
 
     public record Tags(List<String> items, String version) {}
 
-    public record Lifecycle(long version, String action, boolean confirmed) {}
+    public record Lifecycle(
+            long version, String action, boolean confirmed, List<UUID> notifyMentions) {}
 
     public record Visibility(long version, String visibility, boolean confirmed) {}
 
@@ -84,7 +100,10 @@ public final class WorkService {
             String version,
             Instant createdAt,
             Instant updatedAt,
-            ContentLikes.State likes) {}
+            ContentLikes.State likes,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
+
+    public record Body(String version, String markdown, List<ReferenceProjection> resources) {}
 
     public record Authority(
             boolean readable,
@@ -117,6 +136,8 @@ public final class WorkService {
     private final WorkCatalogue catalogue;
     private final ContentLikes likes;
     private final ProjectActivityEvents activity;
+    private final ReferenceDocuments referenceDocuments;
+    private final ReferenceMentions referenceMentions;
 
     public WorkService(
             WorkAccess access,
@@ -132,7 +153,9 @@ public final class WorkService {
             ProtectedCursor cursors,
             WorkCatalogue catalogue,
             ContentLikes likes,
-            ProjectActivityEvents activity) {
+            ProjectActivityEvents activity,
+            ReferenceDocuments referenceDocuments,
+            ReferenceMentions referenceMentions) {
         this.access = access;
         this.authority = authority;
         this.projects = projects;
@@ -147,6 +170,8 @@ public final class WorkService {
         this.catalogue = catalogue;
         this.likes = likes;
         this.activity = activity;
+        this.referenceDocuments = referenceDocuments;
+        this.referenceMentions = referenceMentions;
     }
 
     public Receipt create(
@@ -262,10 +287,105 @@ public final class WorkService {
                                             c.caller().member() && !scope.frozen(),
                                             c.caller().member())
                                     : null;
-                    var result = view(scope.work(), null, works.cover(id), state);
+                    var result =
+                            view(
+                                    scope.work(),
+                                    null,
+                                    works.cover(id),
+                                    state,
+                                    scope.referenceContent());
                     authority.read(c.caller(), id);
                     return result;
                 });
+    }
+
+    public List<ReferenceProjection> referenceTargets(
+            EntryActor actor, UUID id, List<ReferenceKey> targets) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                context -> {
+                    authority.write(context.caller(), id, "work.edit", false, null);
+                    return referenceDocuments.qualify(context.caller(), targets);
+                });
+    }
+
+    public List<ReferenceProjection> publicationMentions(EntryActor actor, UUID id, long expected) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                context -> {
+                    var work =
+                            authority
+                                    .write(context.caller(), id, "work.publish", false, null)
+                                    .work();
+                    if (work.version() != expected)
+                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    state(work, "DRAFT");
+                    var source = source(id);
+                    return referenceDocuments.tracked(source, work.body())
+                            ? referenceMentions.candidates(
+                                    context.caller(),
+                                    source,
+                                    work.body(),
+                                    mentionAudience(context, id))
+                            : List.of();
+                });
+    }
+
+    public List<ReferenceProjection> editPublicationMentions(
+            EntryActor actor, UUID id, long expected, Set<UUID> proposedUsers) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                context -> {
+                    var work =
+                            authority.write(context.caller(), id, "work.edit", false, null).work();
+                    if (work.version() != expected)
+                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    state(work, "PUBLISHED");
+                    return referenceMentions.candidates(
+                            context.caller(),
+                            source(id),
+                            proposedUsers,
+                            mentionAudience(context, id));
+                });
+    }
+
+    private ReferenceMentions.Audience mentionAudience(WorkAccess.Context context, UUID id) {
+        return ids ->
+                Set.copyOf(
+                        works.mentionReaders(id, ids, context.caller().issuer(), commands.now()));
+    }
+
+    public Body readerBody(EntryActor actor, UUID id) {
+        return access.withContentReader(
+                actor,
+                true,
+                caller -> {
+                    var work = authority.read(caller.caller(), id).work();
+                    var page =
+                            referenceDocuments.read(
+                                    caller.caller(), source(id), work.body(), false);
+                    authority.read(caller.caller(), id);
+                    return new Body(
+                            Long.toString(work.version()), page.markdown(), page.resources());
+                });
+    }
+
+    public Body authorBody(EntryActor actor, UUID id) {
+        return access.withContentCaller(
+                actor,
+                null,
+                caller -> {
+                    var work =
+                            authority.write(caller.caller(), id, "work.edit", false, null).work();
+                    return new Body(Long.toString(work.version()), work.body(), null);
+                });
+    }
+
+    private static ReferenceSource source(UUID id) {
+        return new ReferenceSource(ReferenceSource.Field.WORK_BODY, id, null);
     }
 
     public Page<Detail> list(EntryActor actor, ListQuery query) {
@@ -370,7 +490,8 @@ public final class WorkService {
                                                                                         && !row
                                                                                                 .frozen(),
                                                                                 c.caller().member())
-                                                                        : null);
+                                                                        : null,
+                                                                row.referenceContent());
                                                     })
                                             .toList(),
                                     next);
@@ -408,11 +529,11 @@ public final class WorkService {
                 true,
                 c -> {
                     var scope = authority.read(c.caller(), id);
-                    boolean edit = can(c, scope, "work.edit"),
-                            publish = can(c, scope, "work.publish"),
-                            archive = can(c, scope, "work.archive"),
-                            attribution = can(c, scope, "work.attribution.manage"),
-                            draft = can(c, scope, "work.draft.delete");
+                    boolean edit = can(scope, "work.edit"),
+                            publish = can(scope, "work.publish"),
+                            archive = can(scope, "work.archive"),
+                            attribution = can(scope, "work.attribution.manage"),
+                            draft = can(scope, "work.draft.delete");
                     boolean personal = scope.work().ownerType().equals("PERSONAL");
                     return new Authority(
                             true,
@@ -420,8 +541,8 @@ public final class WorkService {
                             edit,
                             publish,
                             archive,
-                            personal && can(c, scope, "work.visibility.manage"),
-                            personal && can(c, scope, "work.visitor_admission.manage"),
+                            personal && can(scope, "work.visibility.manage"),
+                            personal && can(scope, "work.visitor_admission.manage"),
                             attribution,
                             draft,
                             scope.owner(),
@@ -456,10 +577,8 @@ public final class WorkService {
                         content,
                         intervention);
         String fingerprint = tagFingerprint(base, tags);
-        String generated =
-                summary == null
-                        ? MarkdownSummary.extract(ReferenceMarkdown.stripForSummary(content))
-                        : null;
+        var graph = ReferenceDocuments.prepare(content);
+        String generated = summary == null ? MarkdownSummary.extract(graph.summarySource()) : null;
         return access.withContentCaller(
                 actor,
                 intervention,
@@ -502,6 +621,7 @@ public final class WorkService {
                     required(works.create(row));
                     if (generated != null) required(works.generatedSummary(id, generated));
                     if (tags != null && !tags.isEmpty()) replaceTags(id, tags);
+                    referenceDocuments.replace(c.caller(), source(id), graph, false);
                     commands.record(
                             c,
                             row,
@@ -540,8 +660,10 @@ public final class WorkService {
         String title = text.title(body.title()),
                 summary = text.summary(body.summary()),
                 content = text.body(body.body());
+        var notify = body.notifyMentions();
+        if (notify == null || notify.size() > 100) invalid();
         var tags = body.tags() == null ? null : WorkTags.normalize(body.tags());
-        String fingerprint =
+        String baselineFingerprint =
                 tagFingerprint(
                         hash(
                                 "CONTENT",
@@ -553,6 +675,8 @@ public final class WorkService {
                                 match,
                                 intervention),
                         tags);
+        String fingerprint =
+                notify.isEmpty() ? baselineFingerprint : hash(baselineFingerprint, notify);
         var replay =
                 access.withContentCaller(
                         actor,
@@ -564,10 +688,8 @@ public final class WorkService {
                             return prior;
                         });
         if (replay != null) return replay;
-        String generated =
-                summary == null
-                        ? MarkdownSummary.extract(ReferenceMarkdown.stripForSummary(content))
-                        : null;
+        var graph = ReferenceDocuments.prepare(content);
+        String generated = summary == null ? MarkdownSummary.extract(graph.summarySource()) : null;
         Set<UUID> ids = references.localImageIds(id, content);
         var prepared = images.prepare(actor, id, ids, intervention);
         return access.withContentCaller(
@@ -588,11 +710,26 @@ public final class WorkService {
                             required(files.removeUse(id, removed, "INLINE_IMAGE"));
                     for (UUID added : ids)
                         if (!old.contains(added)) required(files.addUse(id, added, "INLINE_IMAGE"));
-                    required(
-                            works.content(
-                                    id, title, summary, content, !old.equals(ids), commands.now()));
+                    boolean changedBody = !Objects.equals(before.body(), content);
+                    boolean published = before.state().equals("PUBLISHED");
+                    if (!notify.isEmpty() && (!published || !changedBody)) invalid();
+                    Instant at = commands.now();
+                    required(works.content(id, title, summary, content, !old.equals(ids), at));
                     required(works.generatedSummary(id, generated));
                     if (tags != null) replaceTags(id, tags);
+                    if (changedBody) {
+                        var source = source(id);
+                        referenceDocuments.replace(c.caller(), source, graph, false);
+                        if (published)
+                            referenceMentions.publish(
+                                    c.caller(),
+                                    source,
+                                    graph,
+                                    notify,
+                                    mentionAudience(c, id),
+                                    request,
+                                    at);
+                    }
                     var after = works.find(id);
                     String action = action("WORK_CONTENT_UPDATED", intervention);
                     commands.record(
@@ -636,6 +773,10 @@ public final class WorkService {
             String request,
             InterventionContext intervention) {
         if (body == null || body.action() == null) invalid();
+        var notify = body.notifyMentions();
+        if (notify == null
+                || notify.size() > 100
+                || (!notify.isEmpty() && !body.action().equals("PUBLISH"))) invalid();
         String capability =
                 switch (body.action()) {
                     case "PUBLISH", "UNPUBLISH" -> "work.publish";
@@ -652,7 +793,7 @@ public final class WorkService {
                 request,
                 intervention,
                 capability,
-                body.action(),
+                notify.isEmpty() ? body.action() : List.of(body.action(), notify),
                 c -> {
                     var row = works.find(id);
                     String target =
@@ -675,7 +816,21 @@ public final class WorkService {
                                 }
                                 default -> throw new IllegalStateException();
                             };
-                    required(works.state(id, target, commands.now()));
+                    Instant at = commands.now();
+                    required(works.state(id, target, at));
+                    if (body.action().equals("PUBLISH")) {
+                        var source = source(id);
+                        String authored =
+                                referenceDocuments.tracked(source, row.body()) ? row.body() : null;
+                        referenceMentions.publish(
+                                c.caller(),
+                                source,
+                                ReferenceDocuments.prepare(authored),
+                                notify,
+                                mentionAudience(c, id),
+                                request,
+                                at);
+                    }
                     return switch (body.action()) {
                         case "PUBLISH" -> "WORK_PUBLISHED";
                         case "UNPUBLISH" -> "WORK_UNPUBLISHED";
@@ -803,7 +958,7 @@ public final class WorkService {
                 });
     }
 
-    private boolean can(WorkAccess.Context c, WorkMapper.Access scope, String key) {
+    private static boolean can(WorkMapper.Access scope, String key) {
         if (!WorkAuthority.mutable(scope, key.equals("work.archive"))) return false;
         if (scope.work().ownerType().equals("PERSONAL")) return scope.owner();
         return WorkAuthority.ordinaryProjectAction(scope, key);
@@ -827,13 +982,14 @@ public final class WorkService {
             WorkMapper.Row row,
             WorkAttributionMapper.Person person,
             UUID cover,
-            ContentLikes.State likes) {
+            ContentLikes.State likes,
+            boolean tracked) {
         return new Detail(
                 row.workId(),
                 new Owner(row.ownerType(), row.ownerId(), person),
                 row.title(),
                 row.summary(),
-                row.body(),
+                ReferenceDocuments.neutralBody(row.body(), tracked),
                 row.state(),
                 row.everPublished(),
                 row.visibility(),
@@ -842,7 +998,8 @@ public final class WorkService {
                 Long.toString(row.version()),
                 row.createdAt(),
                 row.updatedAt(),
-                likes);
+                likes,
+                tracked);
     }
 
     public static ProtectedCursor.Context binding(

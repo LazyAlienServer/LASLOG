@@ -49,13 +49,15 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
                 new ProjectTaskAccess(
                         entry, authority, facts, taskMapper, sessions, access, time, ISSUER);
         alerts = new ProjectTaskAlerts(browser, alertMapper);
-        reads = new ProjectTaskQueries(browser, taskMapper, cursor);
+        var references = references();
+        reads = new ProjectTaskQueries(browser, taskMapper, cursor, references);
         writes =
                 new ProjectTaskCommands(
                         taskMapper,
                         browser,
                         new ProjectTaskWrite(browser, taskMapper, members, entry),
-                        documents());
+                        documents(),
+                        references);
         reminders = worker();
     }
 

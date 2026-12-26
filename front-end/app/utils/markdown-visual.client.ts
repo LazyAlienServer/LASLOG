@@ -10,13 +10,15 @@ import { createTable } from '@milkdown/kit/preset/gfm'
 import { setBlockType, toggleMark } from '@milkdown/kit/prose/commands'
 import { redo, undo } from '@milkdown/kit/prose/history'
 import { Slice } from '@milkdown/kit/prose/model'
-import { Plugin, Selection } from '@milkdown/kit/prose/state'
+import { Plugin, Selection, TextSelection } from '@milkdown/kit/prose/state'
 import type { SelectionBookmark } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { callCommand } from '@milkdown/kit/utils'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
 import { needsLiteralSource } from './markdown-authoring'
+import { resourceAtom, resourceRemark } from './markdown-resource.client'
+import { parseResourceDirective } from './resource-references'
 import type { EditorHooks, MarkdownSurface } from './markdown-authoring'
 
 // Replace the schema entries before the document or any clipboard DOM is built.
@@ -48,7 +50,7 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
   let initialized = false
   let compositionFrame = 0
   let emitted = text
-  function insertLiteral(view: EditorView, value: string, at?: number) {
+  function insertLiteral(view: EditorView, value: string, at?: number, replace?: readonly [number, number]) {
     if (!view.editable || !value || view.composing) return false
     const tr = view.state.tr
     if (at !== undefined) tr.setSelection(Selection.near(tr.doc.resolve(at)))
@@ -56,7 +58,7 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
     // Compute the Markdown selection from a throwaway transaction; the
     // unsupported syntax is inserted verbatim in source, not through Crepe.
     const marker = `laslogpaste${crypto.randomUUID().replaceAll('-', '')}`
-    const replacement = view.state.apply(tr.insertText(marker))
+    const replacement = view.state.apply(replace ? tr.replaceWith(...replace, tr.doc.type.schema.text(marker)) : tr.insertText(marker))
     const markdown = crepe.editor.ctx.get(documentSerializerCtx)(replacement.doc, markdownSourceKey.getState(replacement))
     const offset = markdown.indexOf(marker)
     if (offset < 0) return false
@@ -64,6 +66,30 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
     hooks.literal(emitted.endsWith('\n') ? source : source.replace(/\n$/, ''))
     return true
   }
+  function insertReference(view: EditorView, markup: string, range?: readonly [number, number]) {
+    const { tr, schema } = view.state
+    if (!view.editable || view.composing) return false
+    if (range) tr.setSelection(TextSelection.create(tr.doc, ...range))
+    if (!markup) {
+      if (!range) return false
+      view.dispatch(tr.deleteRange(...range).scrollIntoView())
+      return true
+    }
+    const reference = parseResourceDirective(markup)
+    if (!reference) return false
+    const node = schema.nodes.laslog_resource!.create({ markup })
+    const $from = tr.selection.$from
+    if ($from.parent.type.spec.code) return false
+    if (reference.form === 'inline') tr.replaceSelectionWith(node, false)
+    else {
+      if (range && $from.parent.childCount === 1 && $from.parent.firstChild?.type === node.type) tr.replaceSelectionWith(node, false)
+      else tr.replaceSelectionWith(schema.nodes.paragraph!.create(null, node), false)
+    }
+    view.dispatch(tr.scrollIntoView())
+    view.focus()
+    return true
+  }
+
   function publish() {
     if (!initialized || disposed || syncing) return
     const raw = crepe.getMarkdown()
@@ -74,7 +100,7 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
   // LASLOG owns staging; remove the independent upload plugin, not the
   // Markdown image input rule or ProseMirror's selection behavior.
   await crepe.editor.remove([...imageSchema, ...linkSchema, uploadPlugin])
-  crepe.editor.use(inertImage).use(inertLink).config((ctx) => {
+  crepe.editor.use(inertImage).use(inertLink).use(resourceRemark).use(resourceAtom).config((ctx) => {
     function acceptText(view: EditorView, value: string, htmlOnly: boolean, at?: number) {
       if (!view.editable || !value) return
       const tr = view.state.tr
@@ -88,11 +114,46 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
     ctx.update(editorViewOptionsCtx, options => ({
       ...options,
       attributes: { ...options.attributes, dir: 'auto', 'aria-multiline': 'true' },
+      nodeViews: {
+        ...options.nodeViews,
+        laslog_resource(node, view, getPos) {
+          const dom = document.createElement('button')
+          dom.type = 'button'
+          dom.className = 'author-resource-token'
+          dom.contentEditable = 'false'
+          dom.textContent = '站内资源'
+          dom.disabled = !hooks.reference
+          dom.addEventListener('click', () => {
+            const from = getPos()
+            const target = parseResourceDirective(node.attrs.markup)
+            if (from === undefined || !target || !view.editable || !hooks.reference) return
+            const snapshot = view.state.doc
+            hooks.reference(target, (markdown) => snapshot === view.state.doc
+              && insertReference(view, markdown ?? '', [from, from + node.nodeSize]), dom)
+          })
+          return { dom, stopEvent: event => event.type !== 'dragstart' }
+        },
+      },
       handleDOMEvents: {
         paste(view, event) {
           event.preventDefault()
           if (!view.editable || event.clipboardData?.files.length) return true
           const text = event.clipboardData?.getData('text/plain')
+          const raw = text?.trim()
+          const href = !view.composing && raw && !view.state.selection.$from.parent.type.spec.code && hooks.siteLink?.(raw)
+          const mark = view.state.schema.marks.link
+          if (href && raw && mark) {
+            const from = view.state.selection.from
+            const link = view.state.schema.text(raw, [mark.create({ href })])
+            view.dispatch(view.state.tr.replaceSelectionWith(link, false).scrollIntoView())
+            const doc = view.state.doc
+            const end = from + raw.length
+            hooks.pastedSiteLink?.(href, (markup) => {
+              if (view.state.doc !== doc || !view.editable || view.composing) return false
+              return insertReference(view, markup.trim(), [from, end]) || insertLiteral(view, markup, undefined, [from, end])
+            })
+            return true
+          }
           acceptText(view, text || event.clipboardData?.getData('text/html') || '', !text)
           return true
         },
@@ -112,7 +173,9 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
       },
       handleKeyDown(view, event) {
         const { $from, empty } = view.state.selection
-        if (event.key !== '/' || event.isComposing || view.composing || !view.editable || !empty || $from.parentOffset !== 0 || $from.parent.type.name !== 'paragraph') return false
+        if (event.isComposing || view.composing || !view.editable || !empty || $from.parent.type.spec.code || event.ctrlKey || event.metaKey || event.altKey) return false
+        if (event.key === '@' && ($from.parentOffset === 0 || /\s/u.test($from.parent.textBetween($from.parentOffset - 1, $from.parentOffset)))) return hooks.mention?.() ?? false
+        if (event.key !== '/' || $from.parentOffset !== 0 || $from.parent.type.name !== 'paragraph') return false
         hooks.slash()
         return true
       },
@@ -179,7 +242,27 @@ export async function mountVisual(root: HTMLElement, text: string, label: string
       return false
     },
     holdSelection: hold => { held = hold ? view.state.selection.getBookmark() : undefined },
-    insertLiteral(value) { restoreSelection(); return insertLiteral(view, value) },
+    insertText(value) {
+      if (!view.editable || view.composing) return false
+      restoreSelection()
+      view.dispatch(view.state.tr.insertText(value).scrollIntoView())
+      view.focus()
+      return true
+    },
+    insertLiteral(value) {
+      restoreSelection()
+      if (insertReference(view, value.trim())) return true
+      if (!needsLiteralSource(value) && view.editable && !view.composing && !view.state.selection.$from.parent.type.spec.code) {
+        const doc = crepe.editor.ctx.get(parserCtx)(value)
+        if (doc.content.size) {
+          const slice = value.startsWith('\n\n') ? new Slice(doc.content, 0, 0) : Slice.maxOpen(doc.content)
+          view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView())
+          view.focus()
+          return true
+        }
+      }
+      return insertLiteral(view, value)
+    },
     readonly: value => { crepe.setReadonly(value) }, focus: () => view.focus(),
     async destroy() { disposed = true; cancelAnimationFrame(compositionFrame); await crepe.destroy() },
   }

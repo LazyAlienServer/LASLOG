@@ -17,19 +17,12 @@ final class AnnouncementDetails {
     }
 
     Detail view(AnnouncementMapper.Row row) {
-        String state = authority.effectiveState(row), title = null, body = null;
-        if (!state.equals("WITHDRAWN")) {
-            if (row.currentRevision() != null) {
-                var revision = mapper.revision(row.currentRevision());
-                title = revision.title();
-                body = revision.body();
-            } else {
-                var draft = mapper.draft(row.announcementId());
-                title = draft.title();
-                body = draft.body();
-            }
-        }
-        return detail(row, state, title, body);
+        String state = authority.effectiveState(row);
+        if (state.equals("WITHDRAWN")) return detail(row, state, null, null, false);
+        var entries = mapper.pageTexts(List.of(row));
+        if (entries.size() != 1)
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        return fromPageText(row, state, entries.getFirst());
     }
 
     List<Detail> page(List<AnnouncementMapper.Row> rows) {
@@ -42,19 +35,23 @@ final class AnnouncementDetails {
         for (var row : rows) {
             String state = authority.effectiveState(row);
             if (state.equals("WITHDRAWN")) {
-                results.add(detail(row, state, null, null));
+                results.add(detail(row, state, null, null, false));
                 continue;
             }
-            var entry = text.get(row.announcementId());
-            if (entry == null || entry.title() == null || entry.body() == null)
-                throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            results.add(detail(row, state, entry.title(), entry.body()));
+            results.add(fromPageText(row, state, text.get(row.announcementId())));
         }
         return List.copyOf(results);
     }
 
+    private static Detail fromPageText(
+            AnnouncementMapper.Row row, String state, AnnouncementMapper.PageText entry) {
+        if (entry == null || entry.title() == null || entry.body() == null)
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        return detail(row, state, entry.title(), entry.body(), entry.referenceContent());
+    }
+
     private static Detail detail(
-            AnnouncementMapper.Row row, String state, String title, String body) {
+            AnnouncementMapper.Row row, String state, String title, String body, boolean tracked) {
         return new Detail(
                 row.announcementId(),
                 row.scopeKind(),
@@ -71,6 +68,7 @@ final class AnnouncementDetails {
                 body,
                 row.updatedAt(),
                 row.withdrawnAt(),
-                row.withdrawalExplanation());
+                row.withdrawalExplanation(),
+                tracked);
     }
 }

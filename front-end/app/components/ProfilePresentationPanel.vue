@@ -133,6 +133,7 @@ watch(summaryRead, (state) => {
       </div>
       <LazyWorkLibrary v-else-if="tab === 'works'" :person="profile.principalId" :principal="principal" member />
       <LazyProfileProjects v-else :person="profile.principalId" @access-lost="accessLost" />
+      <LazyResourceBacklinks :id="profile.principalId" kind="user" :revision="profile.handle ?? profile.principalId" />
     </template>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <button class="button secondary" :disabled="busy" @click="load">重新检查资料</button>

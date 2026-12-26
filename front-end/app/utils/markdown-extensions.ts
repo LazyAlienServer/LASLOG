@@ -80,8 +80,9 @@ export function addMarkdownExtensions(parser: MarkdownIt) {
     state.line = close + 1
     return true
   }, { alt: ['paragraph', 'reference', 'blockquote'] })
-  // Use the same inline rules and reference definitions as the containing document.
+  // Footnotes share ordinary Markdown links; reference directives remain literal.
   parser.core.ruler.after('inline', 'laslog_footnote_inline', (state) => {
+    const env = { ...state.env, laslogReferences: false }
     for (const token of state.tokens) {
       if (token.type !== 'laslog_footnote_def') continue
       token.children = []
@@ -89,7 +90,7 @@ export function addMarkdownExtensions(parser: MarkdownIt) {
         if (!paragraph.trim()) continue
         const inline = new state.Token('inline', '', 0)
         inline.children = []
-        state.md.inline.parse(paragraph, state.md, state.env, inline.children)
+        state.md.inline.parse(paragraph, state.md, env, inline.children)
         token.children.push(new state.Token('paragraph_open', 'p', 1), inline, new state.Token('paragraph_close', 'p', -1))
       }
     }

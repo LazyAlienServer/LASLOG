@@ -9,6 +9,13 @@ import org.las.log.server.ServerPerson;
 
 @Mapper
 public interface ServerMapper extends org.las.log.server.ServerScopes {
+    record ReferenceGrant(UUID id, Instant until) {}
+
+    List<ReferenceGrant> referenceGrants(
+            @Param("principal") UUID principal,
+            @Param("ids") java.util.Set<UUID> ids,
+            @Param("at") Instant at);
+
     record Row(
             UUID id,
             String name,

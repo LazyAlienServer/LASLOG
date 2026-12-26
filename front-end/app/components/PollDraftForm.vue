@@ -4,7 +4,12 @@ import { futurePollDate, pollUuid } from '~/utils/polls'
 import type { CheckedPoll, Poll, PollDraftOutcome, PollScope } from '~/utils/polls'
 import type { DraftFields } from '~/utils/content-draft-store'
 
+import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
+
 const props = defineProps<{ draft?: CheckedPoll, principal?: string | null, readDraft?: () => Promise<CheckedPoll | null>, kind: PollScope, scopeId: string, disabled: boolean }>()
+const referenceAuthoring = computed(() => props.draft?.state === 'DRAFT'
+  ? scopedReferenceAuthoring({ kind: 'poll', id: props.draft.id, bulletinScope: { scopeKind: props.draft.kind, scopeId: props.draft.scopeId } })
+  : undefined)
 const emit = defineEmits<{
   save: [body: Record<string, unknown>, version?: CheckedPoll, completion?: PollDraftOutcome],
   dirty: [dirty: boolean],
@@ -142,7 +147,7 @@ async function save() {
     <fieldset :disabled="locked">
       <legend>内容与选项</legend>
       <label>标题 <input v-model="title" required/></label>
-      <LazyContentEditor v-model="description" label="说明" :readonly="locked" />
+      <LazyContentEditor v-model="description" label="说明" :readonly="locked" :reference-authoring="referenceAuthoring" />
       <label>投票类型 <select v-model="outcomeType"><option value="SURVEY">调查</option><option value="DECISION">决策</option></select></label>
       <template v-if="outcomeType === 'SURVEY'">
         <label>选项（每行一项） <textarea v-model="options" rows="4" required /></label>

@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 486,
+    "annotated": 512,
     "protocol": 10,
-    "total": 496,
+    "total": 522,
     "byChannel": {
-      "browser": 471,
+      "browser": 497,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 435
+    "typedEligible": 461
   },
   "routes": [
     {
@@ -554,6 +554,14 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/announcements/{id}/draft",
       "channel": "browser",
@@ -631,6 +639,35 @@
           "application/json"
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/publication-mentions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/announcements/{id}/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
     },
     {
       "method": "GET",
@@ -2300,6 +2337,14 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/polls/{id}/draft",
       "channel": "browser",
@@ -2372,6 +2417,35 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/polls/{id}/publication-mentions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/polls/{id}/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/polls/{id}/results",
       "channel": "browser",
       "transport": "json",
@@ -2385,6 +2459,14 @@
       "transport": "binary-download",
       "typedEligible": false,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ScopedAvatarController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
     },
     {
       "method": "GET",
@@ -2449,6 +2531,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
     },
     {
       "method": "GET",
@@ -2664,6 +2754,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/media/description",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/projects/{project}/media/description",
       "channel": "browser",
@@ -2675,6 +2773,14 @@
           "application/json"
         ]
       }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/media/description/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java"
     },
     {
       "method": "GET",
@@ -3000,6 +3106,30 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/progress/stages/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/projects/{project}/progress/stages/{stage}/delete",
       "channel": "browser",
       "transport": "json",
@@ -3040,6 +3170,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/projects/{project}/progress/stages/{stage}/reopen",
       "channel": "browser",
       "transport": "json",
@@ -3077,6 +3215,22 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskGraphController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/tasks/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
     },
     {
       "method": "GET",
@@ -3183,6 +3337,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/tasks/{task}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/projects/{project}/tasks/{task}/delete",
       "channel": "browser",
@@ -3221,6 +3383,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java"
     },
     {
       "method": "POST",
@@ -3437,6 +3607,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
     },
     {
       "method": "PUT",
@@ -3917,6 +4095,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/works/{id}/referenced-by",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ReferenceBacklinkController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/works/{workId}/people/{principalId}/avatar",
       "channel": "browser",
       "transport": "binary-download",
@@ -4069,6 +4255,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/works/{w}/content",
       "channel": "browser",
@@ -4192,6 +4386,40 @@
     {
       "method": "PUT",
       "path": "/api/v1/works/{w}/lifecycle",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/publication-mentions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/publication-mentions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/works/{w}/reference-targets",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,

@@ -1,3 +1,6 @@
+import { resourceDirectiveAt } from './resource-references'
+import type { ResourceReference } from './resource-references'
+
 export interface EditorRange { start: number, end: number }
 export type EditorCommand = 'undo' | 'redo' | 'heading' | 'bold' | 'italic' | 'strike' | 'list' | 'ordered' | 'quote' | 'code' | 'block' | 'table' | 'rule' | 'link'
 export type EditorMode = 'visual' | 'source' | 'preview'
@@ -6,6 +9,10 @@ export interface EditorHooks {
   literal: (value: string) => void
   selection: (rectangle: DOMRect | null) => void
   slash: () => void
+  mention?: () => boolean
+  siteLink?: (raw: string) => string | undefined
+  pastedSiteLink?: (href: string, replace: (markdown: string) => boolean) => void
+  reference?: (entry: ResourceReference, replace: (markdown?: string) => boolean, trigger: HTMLButtonElement) => void
 }
 export interface MarkdownSurface {
   command: (action: EditorCommand, url?: string) => boolean
@@ -15,8 +22,23 @@ export interface MarkdownSurface {
   holdSelection: (hold: boolean) => void
   range?: () => EditorRange
   replace?: (range: EditorRange, value: string, select?: EditorRange) => void
+  insertText?: (value: string) => boolean
   insertLiteral?: (value: string) => boolean
   destroy: () => void | Promise<void>
+}
+
+function withoutResourceDirectives(line: string) {
+  let output = ''
+  let cursor = 0
+  for (let i = line.indexOf(':'); i >= 0; i = line.indexOf(':', i + 1)) {
+    if (line[i - 1] === ':') continue
+    const match = resourceDirectiveAt(line, i)
+    if (!match) continue
+    output += line.slice(cursor, i)
+    cursor = match.end
+    i = cursor - 1
+  }
+  return cursor ? output + line.slice(cursor) : line
 }
 
 export function needsLiteralSource(markdown: string) {
@@ -32,7 +54,7 @@ export function needsLiteralSource(markdown: string) {
     // is empty. It never carries attributes and must not eject a live editor.
     if (/^[ \t]*(?:>[ \t]*)*(?:(?:[*+-]|\d+[.)])[ \t]+)?<br \/>[ \t]*$/.test(line)) continue
     // These extensions are not represented by the visual document schema. Never round-trip them through it.
-    if (/(?:^|[^\\]):{1,3}[a-z][\w-]*\[|(?:^|\s):::+|\{#[^}\r\n]+\}|\[\^[^\]\r\n]+\]|^\s{0,3}\[[^\]]+\]:|(?:^|[^\\])\$(?!\s)[^$]*\$|^\s*\$\$\s*$|<(?:!--|\/?[a-z][\w-]*(?:[ \t/>]))/i.test(line)) return true
+    if (/(?:^|[^\\]):{1,3}[a-z][\w-]*\[|(?:^|\s):::+|\{#[^}\r\n]+\}|\[\^[^\]\r\n]+\]|^\s{0,3}\[[^\]]+\]:|(?:^|[^\\])\$(?!\s)[^$]*\$|^\s*\$\$\s*$|<(?:!--|\/?[a-z][\w-]*(?:[ \t/>]))/i.test(withoutResourceDirectives(line))) return true
   }
   return false
 }

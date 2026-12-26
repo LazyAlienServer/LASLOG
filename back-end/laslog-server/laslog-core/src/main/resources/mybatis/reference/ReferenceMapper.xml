@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.reference.ReferenceMapper">
+  <select id="document" resultType="long" useCache="false">
+    SELECT document_id FROM laslog.reference_documents
+    WHERE source_field=#{field} AND source_id=#{id}
+    AND announcement_revision IS NOT DISTINCT FROM #{revision,jdbcType=OTHER}
+    AND source_project IS NOT DISTINCT FROM CASE WHEN #{field}='PROJECT_DESCRIPTION' THEN #{id} ELSE #{projectId,jdbcType=OTHER} END
+  </select>
+  <select id="scopedDocuments" resultType="java.util.UUID" useCache="false">
+    SELECT source_id FROM laslog.reference_documents WHERE source_project=#{project} AND source_field=#{field}
+  </select>
+  <select id="create" resultType="long" affectData="true" useCache="false" flushCache="true">
+    INSERT INTO laslog.reference_documents(source_field,source_id,work_id,announcement_revision,poll_id,source_project,task_id,stage_id)
+    VALUES (#{field},#{id},
+      CASE WHEN #{field}='WORK_BODY' THEN #{id} END,
+      #{revision,jdbcType=OTHER},
+      CASE WHEN #{field}='POLL_DESCRIPTION' THEN #{id} END,
+      CASE WHEN #{field}='PROJECT_DESCRIPTION' THEN #{id} ELSE #{projectId,jdbcType=OTHER} END,
+      CASE WHEN #{field} IN ('TASK_DESCRIPTION','TASK_COMPLETION') THEN #{id} END,
+      CASE WHEN #{field} IN ('STAGE_DESCRIPTION','MILESTONE_DESCRIPTION') THEN #{id} END)
+    RETURNING document_id
+  </select>
+  <select id="edges" resultType="org.las.log.reference.ReferenceMapper$Edge" useCache="false">
+    SELECT target_kind AS kind,target_id AS id,frozen_title FROM laslog.resource_references
+    WHERE document_id=#{document} ORDER BY target_kind,target_id
+  </select>
+  <delete id="removeEdges">DELETE FROM laslog.resource_references WHERE document_id=#{document}</delete>
+  <insert id="insertEdges">
+    INSERT INTO laslog.resource_references(document_id,target_kind,target_id,frozen_title) VALUES
+    <foreach collection="edges" item="edge" separator=",">
+      (#{document},#{edge.kind},#{edge.id},#{edge.frozenTitle})
+    </foreach>
+  </insert>
+</mapper>

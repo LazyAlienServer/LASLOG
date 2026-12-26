@@ -1,6 +1,7 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
 import { protectedCursor, protectedPageQuery } from './protected-page'
+import { decodeMentionCandidates, decodeReferenceBody } from './resource-references'
 
 const base = '/api/v1/announcements'
 const operations = '/api/v1/me/announcement-operations'
@@ -19,7 +20,7 @@ export interface Presentation { priority: Priority, requiresAck: boolean, visito
 export interface Content { title: string, body: string }
 export interface Announcement extends Scope, Presentation {
   announcementId: string, state: AnnouncementState, pinPosition: number | null, version: string, revisionId: string | null,
-  title: string | null, body: string | null, updatedAt: string, withdrawnAt: string | null, withdrawalExplanation: string | null
+  title: string | null, body: string | null, updatedAt: string, withdrawnAt: string | null, withdrawalExplanation: string | null, referenceContent?: true
 }
 export interface CheckedAnnouncement extends Announcement { etag: string }
 export interface Attachment { fileId: string, displayName: string, mediaType: string, size: number }
@@ -61,12 +62,14 @@ function detail(value: unknown): Announcement {
     || typeof r.visitorAdmission !== 'boolean' || (r.expiresAt !== null && !time(r.expiresAt)) || !version(r.version) || !time(r.updatedAt)
     || (r.pinPosition !== null && (r.state !== 'PUBLISHED' || typeof r.pinPosition !== 'number' || ![1, 2, 3].includes(r.pinPosition)))
     || (r.state === 'DRAFT' || r.state === 'WITHDRAWN' ? r.revisionId !== null : !announcementId(r.revisionId))
+    || (r.referenceContent !== undefined && (r.referenceContent !== true || !r.revisionId))
     || (r.state === 'WITHDRAWN' ? (r.title !== null || r.body !== null || !time(r.withdrawnAt) || !plain(r.withdrawalExplanation) || !r.withdrawalExplanation.trim())
       : (!title(r.title) || !plain(r.body) || r.withdrawnAt !== null || r.withdrawalExplanation !== null))) invalid()
   return { announcementId: r.announcementId, scopeKind: r.scopeKind, scopeId: r.scopeId as string | null, state: r.state, priority: r.priority,
     requiresAck: r.requiresAck, visitorAdmission: r.visitorAdmission, expiresAt: r.expiresAt, pinPosition: r.pinPosition,
     version: r.version, revisionId: r.revisionId as string | null, title: r.title as string | null, body: r.body as string | null,
-    updatedAt: r.updatedAt, withdrawnAt: r.withdrawnAt as string | null, withdrawalExplanation: r.withdrawalExplanation as string | null }
+    updatedAt: r.updatedAt, withdrawnAt: r.withdrawnAt as string | null, withdrawalExplanation: r.withdrawalExplanation as string | null,
+    ...(r.referenceContent === true ? { referenceContent: true as const } : {}) }
 }
 function page<T>(value: unknown, decode: (value: unknown) => T, id: (item: T) => string) {
   const r = record(value)
@@ -75,7 +78,7 @@ function page<T>(value: unknown, decode: (value: unknown) => T, id: (item: T) =>
   if (new Set(items.map(id)).size !== items.length) invalid()
   return { items, nextCursor: protectedCursor(r.nextCursor) }
 }
-export function readAnnouncements(scope: Scope, archived: boolean, cursor: string | null, overview = false) {
+export function readAnnouncements(scope: Scope, archived: boolean, cursor: string | null, overview = false, signal?: AbortSignal) {
   const query = new URLSearchParams({ scopeKind: scope.scopeKind })
   if (scope.scopeId) query.set('scopeId', scope.scopeId)
   if (overview) query.set('view', 'SERVER_OVERVIEW')
@@ -90,7 +93,7 @@ export function readAnnouncements(scope: Scope, archived: boolean, cursor: strin
     }, row => row.announcementId)
     if (overview && (result.items.length > 3 || result.nextCursor !== null)) invalid()
     return result
-  }))
+  }), { signal })
 }
 export function readAnnouncement(id: string) {
   return requestJson(path(id), decodeEnvelope((value, response): CheckedAnnouncement => {
@@ -99,6 +102,15 @@ export function readAnnouncement(id: string) {
     if (item.announcementId !== id || !etag || !tag.test(etag)) invalid()
     return { ...item, etag }
   }))
+}
+export function readAnnouncementBody(detail: CheckedAnnouncement, view: 'reader' | 'author') {
+  if (!detail.revisionId) invalid()
+  const revisionId = detail.revisionId
+  return requestJson(`${path(detail.announcementId)}/content?${new URLSearchParams({ revision: revisionId, view })}`,
+    decodeEnvelope((value, response) => decodeReferenceBody(value, response, { version: detail.version, revisionId, author: view === 'author' })))
+}
+export function readAnnouncementPublicationMentions(item: CheckedAnnouncement, signal?: AbortSignal) {
+  return requestJson(`${path(item.announcementId)}/publication-mentions?${new URLSearchParams({ version: item.version })}`, decodeEnvelope(decodeMentionCandidates), { signal })
 }
 export function readAnnouncementAuthority(id: string) {
   return requestJson(`${path(id)}/authority`, decodeEnvelope(value => {
@@ -176,13 +188,14 @@ async function write(path: string, method: 'PUT' | 'POST' | 'DELETE', snapshot: 
 export function createAnnouncement(scope: Scope, content: Content, presentation: Presentation, snapshot: OperationSnapshot) {
   return write(base, 'POST', snapshot, { ...scope, ...announcementContent(content), ...presentation })
 }
-export function commandAnnouncement(item: CheckedAnnouncement, action: Command, snapshot: OperationSnapshot, input: Partial<Content & Presentation & { explanation: string, notifyAudience: boolean }> = {}) {
+export function commandAnnouncement(item: CheckedAnnouncement, action: Command, snapshot: OperationSnapshot, input: Partial<Content & Presentation & { explanation: string, notifyAudience: boolean, notifyMentions: string[] }> = {}) {
   if (!commandList.includes(action) || (action === 'WITHDRAW' && (!plain(input.explanation) || !input.explanation.trim()))) invalid()
   return write(`${path(item.announcementId)}/commands`, 'POST', snapshot, {
     version: item.version, action, title: input.title ?? null, body: input.body ?? null,
     priority: input.priority ?? null, expiresAt: input.expiresAt ?? null, explanation: input.explanation ?? null,
     requiresAck: input.requiresAck ?? false, visitorAdmission: input.visitorAdmission ?? false,
     notifyAudience: input.notifyAudience ?? false, revisionId: item.revisionId,
+    ...(input.notifyMentions?.length ? { notifyMentions: input.notifyMentions } : {}),
   }, item.etag)
 }
 export function acknowledgeAnnouncement(item: CheckedAnnouncement, snapshot: OperationSnapshot) {

@@ -150,6 +150,8 @@ public interface ProjectTaskMapper {
 
     List<Stage> stages(UUID project);
 
+    Stage stage(@Param("project") UUID project, @Param("stage") UUID stage);
+
     List<PrimaryRow> primaryForPage(@Param("projects") List<UUID> projects);
 
     List<Totals> totals(UUID project);

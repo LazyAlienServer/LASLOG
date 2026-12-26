@@ -12,6 +12,8 @@ import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectMembershipService.Receipt;
 import org.las.log.project.ProjectTaskMapper.*;
 import org.las.log.project.ProjectTaskWrite.*;
+import org.las.log.reference.ReferenceDocuments;
+import org.las.log.reference.ReferenceSource;
 import org.las.log.server.ServerText;
 
 /** Commands borrow the same project lock for ancestry, assignments, ordering and graph edits. */
@@ -65,16 +67,19 @@ public final class ProjectTaskCommands {
     private final ProjectTaskAccess access;
     private final ProjectTaskWrite commands;
     private final ProjectMediaDocuments documents;
+    private final ReferenceDocuments references;
 
     ProjectTaskCommands(
             ProjectTaskMapper mapper,
             ProjectTaskAccess access,
             ProjectTaskWrite commands,
-            ProjectMediaDocuments documents) {
+            ProjectMediaDocuments documents,
+            ReferenceDocuments references) {
         this.mapper = mapper;
         this.access = access;
         this.commands = commands;
         this.documents = documents;
+        this.references = references;
     }
 
     public Receipt create(EntryActor actor, UUID project, Request request, TaskSpec input) {
@@ -115,6 +120,11 @@ public final class ProjectTaskCommands {
                             input.description(),
                             ProjectMediaDocuments.Budget.DOCUMENT,
                             c.at());
+                    references.replace(
+                            c.caller().facts(),
+                            descriptionSource(project, task),
+                            input.description(),
+                            false);
                     require(mapper.advanceProgress(project, c.at()));
                     return Change.changed(task);
                 });
@@ -166,6 +176,13 @@ public final class ProjectTaskCommands {
                                             row.createdAt(),
                                             c.at(),
                                             row.revision())));
+                    if (!Objects.equals(row.description(), input.description())) {
+                        references.replace(
+                                c.caller().facts(),
+                                descriptionSource(project, id),
+                                input.description(),
+                                false);
+                    }
                     require(mapper.advanceProgress(project, c.at()));
                     var change =
                             deadlineChanged
@@ -250,6 +267,8 @@ public final class ProjectTaskCommands {
                             ProjectMediaDocuments.Budget.DOCUMENT,
                             c.at());
                     transition(c, s.task(), State.COMPLETED, note);
+                    references.replace(
+                            c.caller().facts(), completionSource(project, id), note, false);
                     return readiness(
                             c,
                             notice(c, id, "COMPLETED", id, s.task().creatorId()),
@@ -276,6 +295,11 @@ public final class ProjectTaskCommands {
                             c.at());
                     mapper.clearEndedAssignments(project, id);
                     transition(c, s.task(), State.IN_PROGRESS, null);
+                    references.replace(
+                            c.caller().facts(),
+                            completionSource(project, id),
+                            (String) null,
+                            false);
                     return notice(c, id, "REOPENED", id, s.task().creatorId());
                 });
     }
@@ -586,6 +610,14 @@ public final class ProjectTaskCommands {
                             request.match(), s.representation().tag(s.task()));
                     return mutate.apply(c, s);
                 });
+    }
+
+    static ReferenceSource descriptionSource(UUID project, UUID task) {
+        return ReferenceSource.inProject(ReferenceSource.Field.TASK_DESCRIPTION, project, task);
+    }
+
+    static ReferenceSource completionSource(UUID project, UUID task) {
+        return ReferenceSource.inProject(ReferenceSource.Field.TASK_COMPLETION, project, task);
     }
 
     private static ProjectMediaDocuments.Key descriptionKey(UUID project, UUID task) {

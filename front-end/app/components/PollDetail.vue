@@ -2,7 +2,7 @@
 import { ApiFailure } from '~/utils/api'
 import { bulletinScopeLabels } from '~/utils/bulletins'
 import type { EntryState } from '~/utils/entry'
-import { futurePollDate, inspectPoll, ownBallot, pollAuthority, pollError, pollFiles, pollPath, pollResults } from '~/utils/polls'
+import { futurePollDate, inspectPoll, ownBallot, pollAuthority, pollError, pollFiles, pollPath, pollResults, readPollBody, readPollPublicationMentions } from '~/utils/polls'
 import type { CheckedPoll, PollAuthority, PollBallot, PollDraftOutcome, PollFile, PollOwnBallot, PollResult, PollWrite } from '~/utils/polls'
 import { inspectPollEligibility } from '~/utils/polls-eligibility'
 import type { PollEligibility } from '~/utils/polls-eligibility'
@@ -10,6 +10,21 @@ import type { PollEligibility } from '~/utils/polls-eligibility'
 const props = defineProps<{ poll: CheckedPoll, entry: EntryState, blocked: boolean, pendingEligible: boolean }>()
 const emit = defineEmits<{ mutate: [command: PollWrite, completion?: PollDraftOutcome], refresh: [] }>()
 const authority = shallowRef<PollAuthority | null>(null), authorityError = ref(''), authorityBusy = ref(true)
+const referenceBody = shallowRef<Awaited<ReturnType<typeof readPollBody>>>()
+const referenceError = ref(false)
+watch([() => props.poll, () => props.entry.principalId], async ([poll, principal], _previous, onCleanup) => {
+  referenceBody.value = undefined
+  referenceError.value = false
+  if (!poll.referenceContent || !principal) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  try {
+    const body = await readPollBody(poll, request.signal)
+    if (!request.signal.aborted) referenceBody.value = body
+  } catch {
+    if (!request.signal.aborted) referenceError.value = true
+  }
+}, { immediate: true, flush: 'sync' })
 const eligible = shallowRef<PollEligibility | null>(null)
 const own = shallowRef<PollOwnBallot | null>(null), ownError = ref(''), ownBusy = ref(true)
 const result = shallowRef<PollResult | null>(null), resultError = ref(''), resultBusy = ref(false)
@@ -18,6 +33,9 @@ function share(total: number, participation: number) { return participation === 
 const files = ref<PollFile[]>([]), filesBusy = ref(true), filesError = ref('')
 const ballotConfirmed = ref(false), lifecycleConfirmed = ref(false), picked = ref<string[]>([]), ballotMode = ref<'choices' | 'abstain' | 'withdraw'>('choices')
 const editing = ref(false), feedback = ref(''), ending = ref(''), reason = ref(''), deadline = ref('')
+const notifyMentions = ref<string[]>([])
+const mentionCandidates = (signal: AbortSignal) => readPollPublicationMentions(props.poll, signal)
+watch([ending, () => props.poll.version, () => props.entry.principalId], () => { notifyMentions.value = [] }, { flush: 'sync' })
 const editingDirty = ref(false)
 const intervention = ref(false), context = ref(''), interventionReason = ref('')
 const fileInput = ref<File | null>(null)
@@ -80,6 +98,7 @@ function choose(id: string, event: Event) {
 }
 watch(ballotMode, () => { ballotConfirmed.value = false })
 watch([ending, reason, deadline, intervention, context, interventionReason], () => { lifecycleConfirmed.value = false })
+watch([intervention, editingDirty, manages], () => { notifyMentions.value = [] }, { flush: 'sync' })
 watch(() => props.blocked, blocked => { if (blocked) { ballotConfirmed.value = false; lifecycleConfirmed.value = false } })
 function submitBallot() {
   if (!canVote.value || !ballotConfirmed.value || props.blocked || !optionsValid.value) return
@@ -122,7 +141,8 @@ function submitLifecycle() {
     if (action === 'EXTEND' && (!target || !props.poll.deadline || Date.parse(target) <= Date.parse(props.poll.deadline))) throw new Error('新截止时间必须晚于当前截止时间。')
     const explanation = requiresReason.value ? reason.value.trim() : null
     if (requiresReason.value && (!explanation || /[\p{Cc}]/u.test(explanation))) throw new Error('请填写单行理由。')
-    manageMutation('POST', 'commands', `POLL_${action}`, { action, deadline: target, reason: explanation })
+    const notify = action === 'OPEN' && !intervention.value && notifyMentions.value.length ? { notifyMentions: [...notifyMentions.value] } : {}
+    manageMutation('POST', 'commands', `POLL_${action}`, { action, deadline: target, reason: explanation, ...notify })
   }
   catch (e) { feedback.value = e instanceof Error ? e.message : '请检查管理操作输入。' }
 }
@@ -171,7 +191,10 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
   <div class="poll-detail">
     <WorkspaceCard :title="poll.title" icon="cube">
       <p>{{ states[poll.state] }}{{ poll.archived ? ' · 已归档' : '' }} · {{ poll.kind === 'PLATFORM' ? '平台' : poll.kind === 'SERVER' ? '服务器' : '项目' }} <span v-if="poll.scopeId">{{ poll.scopeId }}</span></p>
-      <ContentMarkdown v-if="poll.description" :source="poll.description" />
+      <p v-if="referenceError" role="alert">当前无法读取投票说明。</p>
+      <p v-else-if="poll.referenceContent && !referenceBody" role="status">正在读取投票说明…</p>
+      <ContentMarkdown v-else-if="referenceBody?.markdown || poll.description" :source="referenceBody?.markdown ?? poll.description" :resources="referenceBody?.resources" />
+      <LazyResourceBacklinks v-if="!isDraft" :id="poll.id" kind="poll" :revision="poll.version" />
       <p>{{ poll.outcomeType === 'DECISION' ? '决策' : '调查' }} · {{ poll.privacy === 'NAMED' ? '署名选票' : '受保护选票（非匿名）' }} · 最多选择 {{ poll.maxSelections }} 项 · {{ poll.abstention ? '允许弃权' : '不允许弃权' }}</p>
       <p>汇总披露：{{ resultLabels[poll.resultVisibility] }} · {{ visitorRule }}</p>
       <p v-if="poll.deadline">截止：<time :datetime="poll.deadline">{{ poll.deadline }}</time></p>
@@ -252,6 +275,7 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
               <p v-if="poll.outcomeType === 'DECISION'">法定人数：{{ poll.quorum ?? '不限' }} · 通过比例：{{ decisionRule }}。</p>
               <p>{{ poll.deadline ? `截止 ${poll.deadline}` : '不限期' }} · {{ poll.notifyEligible ? '通知符合资格的人员' : '不发送开放通知' }}。开放后将冻结投票契约。</p>
             </div>
+            <LazyPublicationMentions v-if="ending === 'OPEN' && !editingDirty && !intervention" :key="poll.version" v-model="notifyMentions" :candidates="mentionCandidates" :disabled="blocked" />
             <label><input v-model="lifecycleConfirmed" type="checkbox" :disabled="!ending"/> {{ ending === 'OPEN' ? '确认按以上配置开放投票。' : '确认执行所选生命周期操作。' }}</label>
             <button class="button primary" :disabled="!ending || !lifecycleConfirmed || ending === 'OPEN' && editingDirty">执行管理动作</button>
           </fieldset>

@@ -2,7 +2,7 @@
 
 [中文](zh-CN/community-workspace.md) · [Browser API](../specs/zh-CN/api/README.md)
 
-This guide describes the development source through database migration V100, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
+This guide describes the development source through database migration V101, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
 
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. A missing game name is shown as not recorded. Pinned announcements precede newer updates.
 
@@ -62,6 +62,8 @@ Search by title, filter by status, or focus on a task’s direct relationships. 
 If the project is too large, narrow to a stage or milestone, omit direct neighbors, or start from one task. A narrower view does not include all project relationships. Qualifying current project members can read the graph even for an archived project; the graph cannot change dependencies. See the [task contract](../specs/project-tasks.md#dependency-graph).
 
 ## Editing Markdown
+
+In supported editors, insert a community reference to a currently readable item or person. Readers see links and cards only for targets they can still read. A backlink likewise requires current access to both the source and the target. If a target becomes unavailable, the link and its identifying details are not shown. Mentioning someone does not grant access or automatically notify them; select eligible recipients explicitly when publishing.
 
 Works, announcement bodies and poll descriptions have **Visual**, **Source**, and **Preview** modes. Visual opens by default when it can edit the document safely. Select text for quick formatting or use the toolbar for undo, redo, formatting, insertion and full screen. Type `/` at the start of an editable paragraph to open quick insert. Use **Source** for exact Markdown, image layout and fixed section IDs. Switching modes without edits keeps the original Markdown; documents with unsupported syntax open in Source rather than converting it.
 

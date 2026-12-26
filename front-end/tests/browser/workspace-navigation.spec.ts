@@ -620,7 +620,26 @@ test('management overview reads once, shows actual evidence and remembers its na
   expect(reads).toEqual(['/api/v1/overview/management'])
   const side = page.getByRole('complementary', { name: '管理空间导航' })
   await side.getByRole('button', { name: '系统管理' }).click()
-  await page.screenshot({ path: testInfo.outputPath('management-overview-desktop.png'), fullPage: true })
+  const counts = page.locator('.surface-card').filter({ has: page.getByRole('heading', { name: '平台概况', exact: true }) }).locator('dt')
+  const values = page.locator('.surface-card').filter({ has: page.getByRole('heading', { name: '文件与存储', exact: true }) }).locator('dd')
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 920 })
+    await expect(counts).toHaveCount(4)
+    const [first, second, third, fourth] = await counts.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().top))
+    expect(second).toBe(first)
+    expect(third!).toBeGreaterThan(first!)
+    expect(fourth).toBe(third)
+    const capacity = values.getByText('987,654,321', { exact: true })
+    await expect(capacity).toBeVisible()
+    expect(await capacity.evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getClientRects().length === 1 && node.scrollWidth <= node.clientWidth
+    })).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath(width === 1440 ? 'management-overview-desktop.png' : 'management-overview-mobile.png'), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 920 })
   await page.reload()
   await expect(side.getByRole('button', { name: '系统管理' })).toHaveAttribute('aria-expanded', 'true')
   await page.getByRole('link', { name: '管理服务器', exact: true }).click()
