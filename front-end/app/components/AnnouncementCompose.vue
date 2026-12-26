@@ -88,7 +88,7 @@ async function readReceipt() {
       <fieldset :disabled="busy || unknown" class="announcement-form">
         <legend>初始草稿内容与受众</legend>
         <label>标题 <input v-model="content.title" required/></label>
-        <ContentEditor v-model="content.body" label="正文" />
+        <LazyContentEditor v-model="content.body" label="正文" />
         <details>
           <summary>高级设置</summary>
           <label>优先级 <select v-model="presentation.priority"><option value="NORMAL">普通</option><option value="IMPORTANT">重要</option><option value="URGENT">紧急</option></select></label>

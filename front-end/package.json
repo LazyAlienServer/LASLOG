@@ -20,7 +20,18 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/merge": "6.13.0",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.4",
     "@fontsource/poppins": "5.3.1",
+    "@milkdown/crepe": "7.26.1",
+    "@milkdown/kit": "7.26.1",
+    "katex": "0.19.1",
     "markdown-it": "15.2.1",
     "nuxt": "4.6.4",
     "vue": "3.5.46",

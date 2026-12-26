@@ -98,6 +98,7 @@ class PrivateContentHttpIntegrationTest {
     @Autowired CustodyAuthorizedClientRepository clients;
     @Autowired PasswordEvidenceCustody passwords;
     @Autowired ContentFileStore store;
+    @Autowired WorkProperties workFiles;
     @Autowired ContentStorageCoordinator coordinator;
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -156,7 +157,7 @@ class PrivateContentHttpIntegrationTest {
                             "ordinary text".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }
         var small = upload(admin, new Target("works", work), "small.png", "image/png", additional);
-        awaitDerivatives();
+        awaitDerivatives(6);
 
         for (var file : photoPaths) {
             var original =
@@ -254,6 +255,194 @@ class PrivateContentHttpIntegrationTest {
                 .andExpect(content().bytes(photo));
         assertThat(coordinator.snapshot().downloads()).isZero();
         assertThat(coordinator.snapshot().preview().completed()).isEqualTo(9);
+
+        jdbc.sql(
+                        "UPDATE laslog.works SET state='PUBLISHED', ever_published=true, visibility='MEMBER_VISIBLE' WHERE work_id=:work")
+                .param("work", work)
+                .update();
+        jdbc.sql("INSERT INTO laslog.work_file_uses VALUES(:work,:file,'INLINE_IMAGE')")
+                .param("work", work)
+                .param("file", small.id())
+                .update();
+        var session = outsider.session();
+        mvc.perform(get(small.path()).session(session).param("disposition", "inline"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(additional));
+        mvc.perform(get(small.path()).session(session)).andExpect(status().isNotFound());
+        mvc.perform(get(small.path()).session(session).param("disposition", "attachment"))
+                .andExpect(status().isNotFound());
+        mvc.perform(head(small.path()).session(session)).andExpect(status().isNotFound());
+        mvc.perform(get(small.path()).session(admin.session()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(additional));
+        mvc.perform(
+                        get(small.path())
+                                .session(admin.session())
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        get(small.path())
+                                .session(session)
+                                .param("disposition", "inline")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isBadRequest());
+        jdbc.sql("INSERT INTO laslog.work_file_uses VALUES(:work,:file,'DOWNLOAD_ATTACHMENT')")
+                .param("work", work)
+                .param("file", small.id())
+                .update();
+        mvc.perform(
+                        get(small.path())
+                                .session(session)
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(additional));
+        jdbc.sql(
+                        "DELETE FROM laslog.work_file_uses WHERE work_id=:work AND file_id=:file AND purpose='DOWNLOAD_ATTACHMENT'")
+                .param("work", work)
+                .param("file", small.id())
+                .update();
+        mvc.perform(
+                        get(small.path())
+                                .session(session)
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isNotFound());
+        jdbc.sql("INSERT INTO laslog.work_file_uses VALUES(:work,:file,'COVER')")
+                .param("work", work)
+                .param("file", small.id())
+                .update();
+        mvc.perform(get(small.path()).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(additional));
+        mvc.perform(
+                        get(small.path())
+                                .session(session)
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isNotFound());
+
+        var defaultFrame = fixtureImage("default-frame.png");
+        var separatePoster = fixtureImage("separate-poster.png");
+        var workTarget = new Target("works", work);
+        var first = upload(admin, workTarget, "default-frame.png", "image/png", defaultFrame);
+        var poster = upload(admin, workTarget, "separate-poster.png", "image/png", separatePoster);
+        var announcementPoster =
+                upload(
+                        admin,
+                        new Target("announcements", announcement),
+                        "separate-poster.png",
+                        "image/png",
+                        separatePoster);
+        var pollPoster =
+                upload(
+                        admin,
+                        new Target("polls", poll),
+                        "separate-poster.png",
+                        "image/png",
+                        separatePoster);
+        String version =
+                mvc.perform(get("/api/v1/works/" + work).session(admin.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
+        assertThat(version).isNotNull();
+        String body =
+                """
+                ![First](%s?disposition=inline)
+
+                ![Poster](%s?disposition=inline)
+                """
+                        .formatted(first.path(), poster.path());
+        mvc.perform(
+                        put("/api/v1/works/" + work + "/content")
+                                .session(admin.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", proof(admin))
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .header("If-Match", version)
+                                .contentType("application/json")
+                                .content(
+                                        json.writeValueAsBytes(
+                                                Map.of(
+                                                        "title",
+                                                        "Private work",
+                                                        "summary",
+                                                        "",
+                                                        "body",
+                                                        body,
+                                                        "version",
+                                                        version.substring(2, version.length() - 1),
+                                                        "confirmed",
+                                                        true))))
+                .andExpect(status().isOk());
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT file_id FROM laslog.work_file_uses WHERE work_id=:work AND purpose='INLINE_IMAGE'")
+                                .param("work", work)
+                                .query(UUID.class)
+                                .list())
+                .containsExactlyInAnyOrder(first.id(), poster.id());
+
+        awaitDerivatives(14);
+        assertAnimationPreview(first, outsider, defaultFrame, 0xffff0000);
+        assertAnimationPreview(poster, outsider, separatePoster, 0xff0000ff);
+        assertAnimationPreview(announcementPoster, admin, separatePoster, 0xff0000ff);
+        assertAnimationPreview(pollPoster, admin, separatePoster, 0xff0000ff);
+
+        // Use the isolated cache miss, not a race with the derivative worker.
+        java.nio.file.Files.delete(
+                workFiles
+                        .storage()
+                        .root()
+                        .resolve("objects")
+                        .resolve(poster.id().toString().substring(34))
+                        .resolve(poster.id() + ".preview"));
+        mvc.perform(get(poster.path()).session(session).param("variant", "preview"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("ANIMATED_PREVIEW_UNAVAILABLE"));
+        mvc.perform(get(poster.path()).session(session).param("disposition", "inline"))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(separatePoster));
+        mvc.perform(
+                        get(poster.path())
+                                .session(session)
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
+                .andExpect(status().isNotFound());
+        jdbc.sql("UPDATE laslog.works SET visibility='PRIVATE' WHERE work_id=:work")
+                .param("work", work)
+                .update();
+        mvc.perform(get("/api/v1/works/" + work + "/authority").session(session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(first.path()).session(session).param("variant", "preview"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(poster.path()).session(session).param("disposition", "inline"))
+                .andExpect(status().isNotFound());
+    }
+
+    private void assertAnimationPreview(
+            Uploaded image, Login actor, byte[] source, int defaultPixel) throws Exception {
+        var representation =
+                mvc.perform(get(image.path()).session(actor.session()).param("variant", "preview"))
+                        .andExpect(status().isOk())
+                        .andExpect(content().contentType("image/png"))
+                        .andExpect(header().string("X-Image-Animated", "true"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray();
+        assertThat(representation).isNotEqualTo(source);
+        assertThat(ImageIO.read(new ByteArrayInputStream(representation)).getRGB(0, 0))
+                .isEqualTo(defaultPixel);
+    }
+
+    private static byte[] fixtureImage(String name) throws IOException {
+        try (var input =
+                PrivateContentHttpIntegrationTest.class.getResourceAsStream("/media/" + name)) {
+            return Objects.requireNonNull(input).readAllBytes();
+        }
     }
 
     private Uploaded upload(Login owner, Target target, String name, String media, byte[] bytes)
@@ -341,10 +530,10 @@ class PrivateContentHttpIntegrationTest {
                 Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }
 
-    private void awaitDerivatives() throws Exception {
+    private void awaitDerivatives(int expected) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline) {
-            if (store.derivatives().generated() == 6) return;
+            if (store.derivatives().generated() == expected) return;
             assertThat(store.derivatives().failed()).isZero();
             Thread.sleep(10);
         }

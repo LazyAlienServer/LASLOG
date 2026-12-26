@@ -38,7 +38,7 @@ const savingText = ref(false)
 let submittedText: Content | null = null
 const draftLabels = { title: '草稿标题', body: '草稿正文' }
 function draftBase(detail: CheckedAnnouncement, current: typeof draft.value) {
-  return { version: detail.etag, fields: { title: current?.title ?? detail.title ?? '', body: current?.body ?? detail.body ?? '' } }
+  return { version: detail.etag, fields: { title: current?.title ?? detail.title ?? '', body: current?.body ?? detail.body ?? '' }, updatedAt: current?.updatedAt ?? detail.updatedAt }
 }
 const localDraft = useContentDraft({
   key: () => [props.principalId, 'announcement', props.id],
@@ -336,7 +336,7 @@ onBeforeUnmount(() => { generation++ })
           <p v-if="item.state === 'PUBLISHED'">{{ draft ? '已有纠正草稿。当前读者仍看到已发布修订。' : '没有纠正草稿。编辑并明确保存后，才能提交新修订。' }}</p>
           <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="draftLabels" :disabled="locked" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
           <label>草稿标题 <input v-model="editing.title" required :readonly="!!localDraft.conflict.value"/></label>
-          <ContentEditor v-model="editing.body" label="草稿正文" :readonly="!!localDraft.conflict.value" />
+          <LazyContentEditor v-model="editing.body" label="草稿正文" :readonly="!!localDraft.conflict.value" />
           <p v-if="draft && !draftClean">存在未保存的草稿内容或附件选择。请先保存正文，再逐项提交附件变更。</p>
           <template v-if="draft && draftFiles">
             <h4>草稿附件（{{ draftFiles.length }} / 10）</h4>

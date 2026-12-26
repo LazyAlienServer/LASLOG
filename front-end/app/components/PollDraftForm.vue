@@ -139,7 +139,7 @@ async function save() {
     <fieldset :disabled="locked">
       <legend>内容与选项</legend>
       <label>标题 <input v-model="title" required/></label>
-      <ContentEditor v-model="description" label="说明" />
+      <LazyContentEditor v-model="description" label="说明" :readonly="locked" />
       <label>投票类型 <select v-model="outcomeType"><option value="SURVEY">调查</option><option value="DECISION">决策</option></select></label>
       <template v-if="outcomeType === 'SURVEY'">
         <label>选项（每行一项） <textarea v-model="options" rows="4" required /></label>

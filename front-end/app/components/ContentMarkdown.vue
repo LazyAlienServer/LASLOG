@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { h } from 'vue'
+import { defineAsyncComponent, h } from 'vue'
 import type { VNodeChild } from 'vue'
 import WorkMarkdownFigure from './WorkMarkdownFigure.vue'
 import WorkMarkdownImage from './WorkMarkdownImage.vue'
 import { markdownImage, markdownLink, parseContentMarkdown, readMarkdownAnchor } from '~/utils/content-markdown'
-import type { MarkdownImage, MarkdownPart, MarkdownToken } from '~/utils/content-markdown'
-import type { WorkMediaScope } from '~/utils/work-markdown-media'
+import type { MarkdownPart, MarkdownToken } from '~/utils/content-markdown'
+import { displayedImages } from '~/utils/work-markdown-media'
+import type { ImageViewerEntry, WorkMediaScope } from '~/utils/work-markdown-media'
 import { readWorkPosition, readingChapterKey, workReadingKey, writeWorkPosition } from '~/utils/work-reading-position'
 import type { WorkReadingPosition } from '~/utils/work-reading-position'
 
@@ -17,9 +18,16 @@ const pendingHeadingFocus = useState<string | null>('markdown-heading-focus', ()
 const documentId = useId()
 const article = useTemplateRef('article')
 const parsed = computed(() => parseContentMarkdown(props.source, props.workId, props.preview))
-const scope = computed<WorkMediaScope | null>(() => session.state.value.status === 'authenticated' && props.workId
-  ? { principal: session.state.value.user.sub, workId: props.workId } : null)
-const viewer = shallowRef<{ url: string | null, localSrc?: string, alt: string, caption: string, trigger: HTMLElement }>()
+const principal = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
+const scope = computed<WorkMediaScope | null>(() => principal.value && props.workId
+  ? { principal: principal.value, workId: props.workId } : null)
+const registered = shallowReactive(new Map<HTMLElement, ImageViewerEntry>())
+provide(displayedImages, registered)
+const viewer = shallowRef<{ initial: ImageViewerEntry, trigger: HTMLElement, candidates: HTMLElement[] }>()
+const images = computed(() => viewer.value?.candidates.flatMap(button => {
+  const image = registered.get(button)
+  return image && !!button.getClientRects().length ? [image] : []
+}) ?? [])
 const active = ref<string>()
 const notice = ref('')
 const wide = ref(false)
@@ -37,9 +45,12 @@ const previous = shallowRef<WorkReadingPosition | null>(null)
 const restoration = computed(() => !!previous.value && !route.hash)
 const headingId = (id: string) => props.preview ? `${documentId}-${id}` : id
 
-function openViewer(image: MarkdownImage, caption: string, trigger: HTMLElement) {
-  const localSrc = props.preview && image.draftId ? props.draftImages?.get(image.draftId) : undefined
-  if (localSrc || (scope.value && image.url)) viewer.value = { url: image.url, localSrc, alt: image.alt, caption, trigger }
+function openViewer(trigger: HTMLElement) {
+  const initial = registered.get(trigger)
+  if (!initial || !article.value) return
+  const candidates = [...article.value.querySelectorAll<HTMLElement>('.work-image-trigger')]
+    .filter(button => registered.has(button) && button.checkVisibility({ visibilityProperty: true }))
+  if (candidates.includes(trigger)) viewer.value = { initial, trigger, candidates }
 }
 
 async function closeViewer() {
@@ -57,6 +68,7 @@ watch([scope, () => props.source, () => props.draftImages], () => {
 function focusHeading(id: string, focus = false) {
   const target = headingById.get(id)
   if (!target) return false
+  for (let parent = target.closest('details'); parent; parent = parent.parentElement?.closest('details') ?? null) parent.open = true
   target.scrollIntoView({ block: 'start' })
   if (focus) target.focus({ preventScroll: true })
   active.value = id
@@ -223,6 +235,9 @@ onMounted(() => {
 onBeforeUnmount(() => stopReading())
 
 const allowed = /^(?:em|strong|s|code|p|blockquote|ol|ul|li|table|thead|tbody|th|tr|td|h[1-6])$/
+const MathPreview = defineAsyncComponent(() => import('./MarkdownMath.vue'))
+const MermaidPreview = defineAsyncComponent(() => import('./MarkdownMermaid.vue'))
+const calloutNames: Record<string, string> = { note: '提示', tip: '建议', warning: '警告', important: '重要', details: '查看详情' }
 
 // Take only explicit, typed attributes from the parser; everything else becomes text.
 function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
@@ -240,7 +255,11 @@ function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
     if (token.nesting === 1) {
       const children: VNodeChild[] = []
       const tag = allowed.test(token.tag) ? token.tag : 'span'
-      if ('heading' in part && part.heading) {
+      if (token.type === 'laslog_container_open') {
+        const title = token.content || calloutNames[token.info]
+        children.push(h(token.tag === 'details' ? 'summary' : 'strong', title))
+        output.push(h(token.tag, { class: ['markdown-callout', `callout-${token.info}`] }, children))
+      } else if ('heading' in part && part.heading) {
         const { id, text } = part.heading
         const title = h(tag, { id: headingId(id), 'data-markdown-heading': id, tabindex: -1 }, children)
         output.push(h('div', { class: 'markdown-heading' }, [title, !props.preview && h('button', {
@@ -248,14 +267,14 @@ function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
           onClick: () => { void copyHeading(id) },
         }, '复制链接')]))
       } else if (token.type === 'link_open') {
-        // Never nest a viewer button inside an anchor. Linked image runs keep their media controls instead.
-        let hasImage = false
+        // Leave image controls and footnote links interactive without nesting them in an anchor.
+        let hasInteractive = false
         for (let j = index + 1; j < parts.length; j++) {
           const next = parts[j]!
           if ('type' in next && next.type === 'link_close') break
-          if ('type' in next && next.type === 'image') { hasImage = true; break }
+          if ('type' in next && (next.type === 'image' || next.type === 'laslog_footnote_ref')) { hasInteractive = true; break }
         }
-        const href = hasImage ? null : markdownLink(String(token.attrGet('href') ?? ''))
+        const href = hasInteractive ? null : markdownLink(String(token.attrGet('href') ?? ''))
         const anchor = href && readMarkdownAnchor(href)
         output.push(href ? h('a', {
           href: anchor && props.preview ? `#${encodeURIComponent(headingId(anchor))}` : href,
@@ -264,15 +283,35 @@ function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
         }, children) : h('span', children))
       } else output.push(h(tag, children))
       stack.push(children)
-    } else if (token.type === 'inline') output.push(...renderTokens(token.children ?? [], nodeKey))
-    else if (token.type === 'code_inline') output.push(h('code', token.content))
+    } else if (token.type === 'inline') {
+      if (typeof token.meta?.taskChecked === 'boolean') {
+        output.push(h('input', { type: 'checkbox', checked: token.meta.taskChecked, disabled: true, 'aria-label': token.meta.taskChecked ? '已完成' : '未完成' }), ' ')
+      }
+      output.push(...renderTokens(token.children ?? [], nodeKey))
+    } else if (token.type === 'code_inline') output.push(h('code', token.content))
+    else if (token.type === 'fence' && token.info.trim() === 'mermaid') output.push(h(MermaidPreview, { source: token.content }))
     else if (token.type === 'fence' || token.type === 'code_block') output.push(h('pre', h('code', token.content)))
-    else if (token.type === 'hr') output.push(h('hr'))
+    else if (token.type === 'laslog_math_block' || token.type === 'laslog_math_inline') {
+      output.push(h(MathPreview, { source: token.content, block: token.type === 'laslog_math_block' }))
+    } else if (token.type === 'laslog_footnote_def') {
+      output.push(h('aside', { id: `${documentId}-footnote-${token.info}`, tabindex: -1, class: 'markdown-footnote' }, `${token.info}. ${token.content}`))
+    } else if (token.type === 'laslog_footnote_ref') {
+      const id = `${documentId}-footnote-${token.content}`
+      output.push(parsed.value.footnotes.has(token.content) ? h('sup', h('a', {
+        href: `#${id}`, 'aria-label': `脚注 ${token.content}`,
+        onClick: (event: MouseEvent) => {
+          const footnote = document.getElementById(id)
+          if (!footnote) return
+          event.preventDefault()
+          footnote.focus()
+        },
+      }, token.content)) : `[^${token.content}]`)
+    } else if (token.type === 'hr') output.push(h('hr'))
     else if (token.type === 'softbreak' || token.type === 'hardbreak') output.push(h('br'))
     else if (token.type === 'image') {
       const image = markdownImage(token, props.workId, props.preview)
       const localSrc = props.preview && image.draftId ? props.draftImages?.get(image.draftId) : undefined
-      output.push(h(WorkMarkdownImage, { key: nodeKey, image, scope: scope.value, localSrc, onOpen: trigger => openViewer(image, '', trigger) }))
+      output.push(h(WorkMarkdownImage, { key: nodeKey, image, scope: scope.value, localSrc, onOpen: openViewer }))
     } else output.push(token.content)
   }
   return root
@@ -302,13 +341,12 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
       <article ref="article" class="markdown-article" tabindex="-1"><MarkdownBody /></article>
     </div>
     <p class="reader-notice" role="status">{{ notice }}</p>
-    <WorkMarkdownViewer v-if="viewer" :url="viewer.url" :local-src="viewer.localSrc" :alt="viewer.alt" :caption="viewer.caption" :scope="scope" @close="closeViewer" />
+    <WorkMarkdownViewer v-if="viewer" :images="images" :initial="viewer.initial" @close="closeViewer" />
   </div>
 </template>
 
 <style scoped>
 .content-markdown {
-  max-width: 76ch;
   color: var(--color-foreground);
   font-size: 1rem;
   line-height: 1.7;
@@ -321,6 +359,11 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 .markdown-article {
   container-type: inline-size;
   scroll-margin-block-start: 6rem;
+}
+
+/* Keep prose readable without squeezing the image grid or its breakpoint. */
+.markdown-article :deep(:is(p, ul, ol, blockquote, pre, table, .markdown-heading, .markdown-callout, .markdown-footnote)) {
+  max-inline-size: 76ch;
 }
 
 .contents {
@@ -362,7 +405,7 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 
 .contents a[aria-current] {
   border-inline-start-color: var(--color-primary);
-  background: white;
+  background: var(--color-surface);
   font-weight: 650;
 }
 
@@ -443,6 +486,30 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 .content-markdown :deep(table) {
   max-inline-size: 100%;
   table-layout: fixed;
+}
+
+.content-markdown :deep(.markdown-callout) {
+  margin-block: .75rem;
+  padding: .65rem .85rem;
+  border-inline-start: 3px solid var(--color-primary);
+  border-radius: .4rem;
+  background: var(--color-soft);
+}
+
+.content-markdown :deep(.callout-warning),
+.content-markdown :deep(.callout-important) {
+  border-inline-start-color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.content-markdown :deep(.markdown-callout summary) {
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.content-markdown :deep(.markdown-footnote) {
+  border-block-start: 1px solid var(--color-border);
+  margin-block: .6rem;
 }
 
 .content-markdown :deep(td), .content-markdown :deep(th) {

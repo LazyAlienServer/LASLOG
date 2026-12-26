@@ -1,7 +1,8 @@
 package org.las.log.api;
 
-
-/** Public, audience-safe defaults. Domain-specific decisions do not turn HTTP 200 into permission. */
+/**
+ * Public, audience-safe defaults. Domain-specific decisions do not turn HTTP 200 into permission.
+ */
 public enum ApiErrorCode {
     INVALID_REQUEST(400, "The request is invalid."),
     AUTHENTICATION_REQUIRED(401, "Authentication is required."),
@@ -34,13 +35,15 @@ public enum ApiErrorCode {
     CURRENT_RULES_ACCEPTANCE_REQUIRED(409, "Accept this server's current rules before applying."),
     APPLICATION_ALREADY_PENDING(409, "An application for this server is already pending."),
     APPLICATION_COOLDOWN(409, "The application cooldown has not ended."),
-    WHITELIST_ENTITLEMENT_EXISTS(409, "An effective whitelist entitlement already exists for this server."),
+    WHITELIST_ENTITLEMENT_EXISTS(
+            409, "An effective whitelist entitlement already exists for this server."),
     SERVER_BANNED(409, "An effective server ban blocks this operation."),
     BAN_APPEAL_COOLDOWN(409, "The appeal cooldown has not ended."),
     UUID_SOURCE_UNSUPPORTED(422, "The original client UUID source could not be established."),
     PROFILE_LOOKUP_UNAVAILABLE(503, "The official name profile could not be confirmed."),
     ATTEMPT_EXPIRED(409, "The login attempt has expired."),
-    ADMISSION_NO_LONGER_VALID(409, "The original admission is no longer valid. Request a new evaluation."),
+    ADMISSION_NO_LONGER_VALID(
+            409, "The original admission is no longer valid. Request a new evaluation."),
     CONNECTION_ENDED(409, "The game connection has ended."),
     IDENTITY_EVIDENCE_MISMATCH(409, "The established identity does not match the login attempt."),
     CHALLENGE_UNAVAILABLE(404, "The confirmation link is unavailable."),
@@ -59,6 +62,7 @@ public enum ApiErrorCode {
     FILE_UPLOAD_IN_PROGRESS(409, "This upload is already in progress."),
     FILE_TRANSFER_BUSY(503, "File transfer capacity is busy."),
     FILE_STORAGE_UNAVAILABLE(503, "Private file storage is unavailable."),
+    ANIMATED_PREVIEW_UNAVAILABLE(503, "A static preview of this animation is unavailable."),
     FILE_TRANSFER_FAILED(503, "The file transfer could not be completed."),
     WORK_READ_ONLY(409, "The work is not currently mutable."),
     AUTHORIZATION_STATE_UNAVAILABLE(503, "Authorization state is unavailable."),
@@ -77,7 +81,9 @@ public enum ApiErrorCode {
     }
 
     public String publicCode() {
-        return this == PRECONDITION_FAILED || this == MANAGEMENT_VERSION_CONFLICT ? "VERSION_CONFLICT" : name();
+        return this == PRECONDITION_FAILED || this == MANAGEMENT_VERSION_CONFLICT
+                ? "VERSION_CONFLICT"
+                : name();
     }
 
     public String message() {

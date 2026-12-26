@@ -102,7 +102,7 @@ async function create() {
       </fieldset>
       <label>标题（必填） <input v-model="title" required :disabled="blocked"/></label>
       <label>简介 <textarea v-model="summary" rows="3" :disabled="blocked" /></label>
-      <ContentEditor v-model="body" label="正文" :disabled="blocked" />
+      <LazyContentEditor v-model="body" label="正文" :disabled="blocked" />
       <label><input v-model="confirmed" type="checkbox" :disabled="blocked || loading"/> 确认按所选归属创建草稿</label>
       <div class="actions"><button class="button primary" :disabled="blocked || loading || !confirmed || (owner === 'PROJECT' && !checked)">{{ busy ? '处理中…' : '创建草稿' }}</button></div>
       <p v-if="loading" role="status">正在检查项目…</p>

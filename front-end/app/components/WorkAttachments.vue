@@ -2,6 +2,7 @@
 import { describeWorkError, fetchWorkFile, fetchWorkFiles, fetchWorkFileSummary, submitWorkOperation, uploadWorkFile, validWorkFileName, workFileContent } from '~/utils/works'
 import type { Work, WorkFile } from '~/utils/works'
 import { useWorkOperation } from '~/utils/works-operation'
+import { draftImageLimit } from '~/utils/draft-images'
 
 const props = defineProps<{ work: Work, management: boolean, editable: boolean, blocked: boolean }>()
 const emit = defineEmits<{ image: [markdown: string], changed: [version: string], working: [value: boolean] }>()
@@ -14,6 +15,7 @@ const fileError = ref('')
 const loading = ref(false)
 const candidate = shallowRef<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+const imagePicker = useTemplateRef('imagePicker')
 const approved = ref(false)
 const purposeSelection = ref('')
 const currentSelection = computed(() => rows.value?.find(file => file.fileId === purposeSelection.value))
@@ -30,6 +32,12 @@ const { busy, blocked: operationBlocked, message, problem, unresolved, run, look
 })
 watch(operationBlocked, value => emit('working', value), { flush: 'sync' })
 const unavailable = computed(() => props.blocked || operationBlocked.value || loading.value)
+const imageBudget = computed(() => {
+  const current = inventory.value
+  if (!current) return { perImageBytes: 0, remainingBytes: 0 }
+  const maximum = Number(current.maxTotalBytes)
+  return { perImageBytes: Math.min(maximum, draftImageLimit), remainingBytes: Math.max(0, maximum - Number(current.fileBytes)) }
+})
 const bytes = (value: string) => `${BigInt(value).toLocaleString()} 字节`
 const purposeLabels = { INLINE_IMAGE: '正文图片', COVER: '封面', DOWNLOAD_ATTACHMENT: '读者附件' }
 async function load(cursor: string | null = null) {
@@ -56,6 +64,12 @@ function pick(event: Event) {
   candidate.value = (event.target as HTMLInputElement).files?.[0] ?? null
   approved.value = false; fileError.value = ''
 }
+function chooseImage(files: File[]) {
+  candidate.value = files[0] ?? null
+  approved.value = false; fileError.value = ''
+  if (fileInput.value) fileInput.value.value = ''
+}
+
 function upload() {
   const selected = candidate.value
   if (!selected || !approved.value || !props.editable || unavailable.value) return
@@ -120,8 +134,10 @@ function insertImage() {
     <template v-if="props.management && inventoryView && editable">
       <form class="file-form" @submit.prevent="upload">
         <h3>上传到库存</h3>
-        <p>上传不会自动向读者提供文件。文件按原始字节存储，未经过内容扫描。</p>
+        <p>选择普通文件时保留原始字节；选择图片时可先比较优化结果。上传不会自动向读者提供文件。</p>
         <label>选择文件 <input ref="fileInput" type="file" :disabled="unavailable" @change="pick"/></label>
+        <button class="button secondary" type="button" :disabled="unavailable || !inventory" @click="imagePicker?.open()">选择并优化图片</button>
+        <ContentImagePicker ref="imagePicker" label="库存图片" :enabled="!unavailable && !!inventory" :budget="imageBudget" single confirm-label="选择此图片" @confirm="chooseImage" />
         <p v-if="candidate" class="file-meta">{{ candidate.name }} · {{ bytes(String(candidate.size)) }}</p>
         <label><input v-model="approved" type="checkbox" :disabled="unavailable || !candidate"/> 确认上传所选文件</label>
         <div class="actions"><button class="button primary" :disabled="unavailable || !candidate || !approved || !inventory">上传</button></div>
@@ -155,7 +171,7 @@ function insertImage() {
   margin-block-start: 1.5rem;
 }
 
-.file-form :is(select, input[type="file"]) {
+.file-form :is(select, input[type="file"]:not([hidden])) {
   display: block;
   min-height: 2.75rem;
   max-width: 100%;

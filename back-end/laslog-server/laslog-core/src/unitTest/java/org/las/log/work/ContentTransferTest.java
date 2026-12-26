@@ -7,6 +7,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.*;
 import java.nio.file.*;
+import java.nio.file.attribute.FileTime;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -87,6 +88,158 @@ class ContentTransferTest {
             try (var objects = Files.walk(root.resolve("objects"))) {
                 assertThat(objects.filter(Files::isRegularFile).count()).isZero();
             }
+        }
+    }
+
+    @Test
+    void animatedPreviewsNeverHandOffOriginalsOnColdCacheOrWhenPreviewCostsMore() throws Exception {
+        var properties = properties();
+        var coordinator = new ContentStorageCoordinator(properties);
+        try (var store = storage(properties, coordinator)) {
+            int expected = 0;
+            for (String name :
+                    List.of(
+                            "two-frame.gif",
+                            "two-frame.webp",
+                            "compact-animation.webp",
+                            "default-frame.png",
+                            "separate-poster.png")) {
+                byte[] originalBytes = fixture(name);
+                var original = upload(store, originalBytes);
+                rejects(
+                        name.endsWith(".gif")
+                                ? ApiErrorCode.FILE_STORAGE_UNAVAILABLE
+                                : ApiErrorCode.ANIMATED_PREVIEW_UNAVAILABLE,
+                        () ->
+                                store.selectRead(
+                                        original.fileId(),
+                                        original.size(),
+                                        original.sha256(),
+                                        null,
+                                        PREVIEW));
+                await(store, expected += 2);
+                for (var variant : List.of(PREVIEW, THUMBNAIL)) {
+                    try (var lease =
+                                    store.selectRead(
+                                            original.fileId(),
+                                            original.size(),
+                                            original.sha256(),
+                                            null,
+                                            variant);
+                            var input = lease.open()) {
+                        assertThat(lease)
+                                .isInstanceOfSatisfying(
+                                        ContentFileStore.VariantReadLease.class,
+                                        still -> {
+                                            assertThat(still.animatedSource()).isTrue();
+                                            assertThat(still.mediaType()).isEqualTo("image/png");
+                                        });
+                        byte[] bytes = input.readAllBytes();
+                        if (name.startsWith("compact"))
+                            assertThat(bytes.length).isGreaterThan(originalBytes.length);
+                        var frame = ImageIO.read(new ByteArrayInputStream(bytes));
+                        if (name.endsWith(".png")) {
+                            assertThat(frame.getWidth()).isEqualTo(24);
+                            assertThat(frame.getRGB(0, 0))
+                                    .isEqualTo(
+                                            name.startsWith("separate") ? 0xff0000ff : 0xffff0000);
+                        } else {
+                            assertThat(frame.getWidth())
+                                    .isEqualTo(name.startsWith("compact") ? 20 : 2);
+                            var color = new java.awt.Color(frame.getRGB(0, 0));
+                            assertThat(color.getRed()).isGreaterThan(color.getGreen());
+                        }
+                    }
+                }
+                try (var lease =
+                                store.selectRead(
+                                        original.fileId(),
+                                        original.size(),
+                                        original.sha256(),
+                                        null,
+                                        null);
+                        var input = lease.open()) {
+                    assertThat(input.readAllBytes()).isEqualTo(originalBytes);
+                }
+                assertThat(store.delete(original.fileId())).isTrue();
+            }
+            byte[] stillWebp = fixture("first-frame.webp");
+            var still = upload(store, stillWebp);
+            try (var lease =
+                            store.selectRead(
+                                    still.fileId(),
+                                    still.size(),
+                                    still.sha256(),
+                                    "image/webp",
+                                    PREVIEW);
+                    var input = lease.open()) {
+                assertThat(lease).isNotInstanceOf(ContentFileStore.VariantReadLease.class);
+                assertThat(input.readAllBytes()).isEqualTo(stillWebp);
+            }
+            assertThat(store.delete(still.fileId())).isTrue();
+        }
+    }
+
+    @Test
+    void corruptAnimationCannotUseTheFallbackOrLeaveAPinBehind() throws Exception {
+        var properties = properties();
+        var coordinator = new ContentStorageCoordinator(properties);
+        try (var store = storage(properties, coordinator)) {
+            var original = upload(store, Arrays.copyOf(fixture("two-frame.gif"), 33));
+            rejects(
+                    ApiErrorCode.FILE_STORAGE_UNAVAILABLE,
+                    () ->
+                            store.selectRead(
+                                    original.fileId(),
+                                    original.size(),
+                                    original.sha256(),
+                                    "image/gif",
+                                    PREVIEW));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (store.derivatives().failed() == 0 && System.nanoTime() < deadline)
+                Thread.sleep(10);
+            assertThat(store.derivatives().failed()).isEqualTo(1);
+            rejects(
+                    ApiErrorCode.FILE_STORAGE_UNAVAILABLE,
+                    () ->
+                            store.selectRead(
+                                    original.fileId(),
+                                    original.size(),
+                                    original.sha256(),
+                                    null,
+                                    THUMBNAIL));
+            assertThat(store.delete(original.fileId())).isTrue();
+        }
+    }
+
+    @Test
+    void invalidPngAnimationControlCannotAuthorizePlayOrFallback() throws Exception {
+        var properties = properties();
+        var coordinator = new ContentStorageCoordinator(properties);
+        byte[] bytes = fixture("default-frame.png");
+        // Locate acTL in the real APNG fixture and invalidate its CRC without changing its size.
+        int control =
+                new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("acTL");
+        assertThat(control).isPositive();
+        bytes[control + 12] ^= 1;
+        try (var store = storage(properties, coordinator)) {
+            var original = upload(store, bytes);
+            rejects(
+                    ApiErrorCode.IMAGE_NOT_DISPLAYABLE,
+                    () ->
+                            store.selectRead(
+                                    original.fileId(),
+                                    original.size(),
+                                    original.sha256(),
+                                    "image/png",
+                                    PREVIEW));
+            assertThat(store.delete(original.fileId())).isTrue();
+        }
+    }
+
+    private static byte[] fixture(String name) throws IOException {
+        try (var input = ContentTransferTest.class.getResourceAsStream("/media/" + name)) {
+            return Objects.requireNonNull(input).readAllBytes();
         }
     }
 
@@ -197,21 +350,36 @@ class ContentTransferTest {
         var properties = properties();
         var coordinator = new ContentStorageCoordinator(properties);
         try (var store = storage(properties, coordinator)) {
-            var active = upload(store, new byte[] {1});
-            var part =
-                    Files.createFile(
-                            root.resolve("staging").resolve(active.fileId() + ".thumb.part"));
-            var unknown = Files.createFile(root.resolve("staging").resolve("unknown.thumb.part"));
+            // Shards 01 and 02 are visited in the same bounded pass as staging.
+            var activeId = new UUID(0, 1);
+            var pinnedId = new UUID(0, 2);
+            var active = store.receive(activeId, 1, new ByteArrayInputStream(new byte[] {1}));
+            var pinned = store.receive(pinnedId, 1, new ByteArrayInputStream(new byte[] {2}));
+            var staging = root.resolve("staging");
+            var stale = Files.createFile(staging.resolve(activeId + ".thumb.part"));
+            var fresh = Files.createFile(staging.resolve(activeId + ".preview.part"));
+            var inFlight = Files.createFile(staging.resolve(pinnedId + ".thumb.part"));
+            var unknown = Files.createFile(staging.resolve("unknown.thumb.part"));
             var cutoff = Instant.now().plusSeconds(60);
-            try (var lease = store.pinRead(active.fileId(), active.size(), active.sha256())) {
-                store.cleanupOrphans(cutoff, ids -> Set.of(active.fileId()), 10);
-                assertThat(part).exists();
+            var oldTime = FileTime.from(cutoff.minusSeconds(1));
+            Files.setLastModifiedTime(stale, oldTime);
+            Files.setLastModifiedTime(inFlight, oldTime);
+            Files.setLastModifiedTime(fresh, FileTime.from(cutoff.plusSeconds(1)));
+
+            try (var lease = store.pinRead(pinnedId, pinned.size(), pinned.sha256())) {
+                assertThat(store.cleanupOrphans(cutoff, Set::copyOf, 10)).isEqualTo(1);
+                assertThat(stale).doesNotExist();
+                assertThat(fresh).exists();
+                assertThat(inFlight).exists();
+                try (var input = lease.open()) {
+                    assertThat(input.read()).isEqualTo(2);
+                }
             }
-            for (int i = 0; i < 6; i++)
-                store.cleanupOrphans(cutoff, ids -> Set.of(active.fileId()), 10);
-            assertThat(part).doesNotExist();
+            for (int i = 0; i < 6; i++) store.cleanupOrphans(cutoff, Set::copyOf, 10);
+            assertThat(inFlight).doesNotExist();
+            assertThat(fresh).exists();
             assertThat(unknown).exists();
-            try (var lease = store.pinRead(active.fileId(), active.size(), active.sha256());
+            try (var lease = store.pinRead(activeId, active.size(), active.sha256());
                     var input = lease.open()) {
                 assertThat(input.read()).isEqualTo(1);
             }

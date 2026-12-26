@@ -1,41 +1,85 @@
 <script setup lang="ts">
 import type { MarkdownImage } from '~/utils/content-markdown'
-import { observeWorkMedia, subscribeWorkMedia } from '~/utils/work-markdown-media'
+import { displayedImages, observeWorkMedia, subscribeWorkMedia, workImageDownloadName } from '~/utils/work-markdown-media'
 import type { WorkMediaResult, WorkMediaScope } from '~/utils/work-markdown-media'
+import { staticImagePreview } from '~/utils/raster-image'
 
-const props = defineProps<{ image: MarkdownImage, scope: WorkMediaScope | null, localSrc?: string, fill?: boolean, solo?: boolean }>()
+const props = defineProps<{ image: MarkdownImage, scope: WorkMediaScope | null, localSrc?: string, fill?: boolean, solo?: boolean, caption?: string }>()
 const emit = defineEmits<{ open: [trigger: HTMLElement], ratio: [value: number] }>()
 const frame = useTemplateRef('frame')
+const trigger = useTemplateRef('trigger')
+const gallery = inject(displayedImages, undefined)
 const near = ref(false)
+const attempt = ref(0)
 const result = shallowRef<WorkMediaResult>()
 const failed = ref(false)
-const ratio = ref<number>()
+const natural = shallowRef<{ width: number, height: number }>()
+const ratio = computed(() => natural.value && natural.value.width / natural.value.height)
 const canRead = computed(() => !!props.image.url && !!props.scope)
-const src = computed(() => props.localSrc ?? (result.value?.state === 'ready' ? result.value.src : undefined))
+const src = computed(() => result.value?.state === 'ready' ? result.value.src : undefined)
+const playableWithoutPreview = computed(() => result.value?.state === 'retryable' && result.value.animated === true)
+const animated = computed(() => result.value?.state === 'ready' ? result.value.animated : playableWithoutPreview.value)
 watchEffect((cleanup) => {
   if (frame.value && !near.value && canRead.value) cleanup(observeWorkMedia(frame.value, () => { near.value = true }))
 })
-watch([() => props.scope, () => props.image.url, near, () => props.localSrc], ([scope, url, visible, localSrc], _, cleanup) => {
+watch([() => props.scope, () => props.image.url, near, () => props.localSrc, attempt], ([scope, url, visible, localSrc], _, cleanup) => {
   result.value = undefined
   failed.value = false
-  ratio.value = undefined
-  if (scope && url && visible && !localSrc) cleanup(subscribeWorkMedia(scope, url, false, value => { result.value = value }))
-}, { flush: 'sync' })
+  natural.value = undefined
+  if (localSrc?.startsWith('blob:')) {
+    const controller = new AbortController()
+    let stillUrl: string | undefined
+    cleanup(() => { controller.abort(); if (stillUrl) URL.revokeObjectURL(stillUrl) })
+    void fetch(localSrc, { signal: controller.signal })
+      .then(response => response.blob()).then(staticImagePreview).then(still => {
+        if (!controller.signal.aborted) {
+          if (still.animated) stillUrl = URL.createObjectURL(still.blob)
+          result.value = { state: 'ready', src: stillUrl ?? localSrc, animated: still.animated }
+        }
+      }, () => { if (!controller.signal.aborted) failed.value = true })
+  } else if (scope && url && visible) {
+    cleanup(subscribeWorkMedia(scope, url, 'preview', value => { result.value = value }))
+  }
+}, { flush: 'sync', immediate: true })
+
+watchPostEffect((cleanup) => {
+  const button = trigger.value, preview = src.value
+  if (!gallery || !button || failed.value || (!(preview && natural.value) && !playableWithoutPreview.value)) return
+  const scope = props.scope, url = props.image.url, local = props.localSrc
+  const fileId = url?.split('/').at(-2)
+  gallery.set(button, {
+    src: preview, width: natural.value?.width ?? 0, height: natural.value?.height ?? 0,
+    alt: props.image.alt, caption: props.caption ?? '', animated: animated.value,
+    ...(scope && url && fileId ? {
+      loadOriginal: notify => subscribeWorkMedia(scope, url, 'inline', notify),
+      authorizeDownload: () => workImageDownloadName(scope, fileId),
+      download: notify => subscribeWorkMedia(scope, url, 'download', notify),
+    } : local && animated.value ? {
+      loadOriginal: (notify) => { notify({ state: 'ready', src: local }); return () => {} },
+    } : {}),
+  })
+  cleanup(() => { gallery.delete(button) })
+})
 function measured(event: Event) {
   const image = event.target as HTMLImageElement
   if (!image.naturalHeight || !image.naturalWidth) return
-  ratio.value = image.naturalWidth / image.naturalHeight
-  emit('ratio', ratio.value)
+  natural.value = { width: image.naturalWidth, height: image.naturalHeight }
+  emit('ratio', image.naturalWidth / image.naturalHeight)
 }
 </script>
 
 <template>
   <span ref="frame" class="work-image" :class="{ fill, solo }" :style="fill && ratio ? { '--media-ratio': ratio } : undefined">
-    <button v-if="src && !failed" type="button" class="work-image-trigger" :aria-label="image.alt ? `查看图片：${image.alt}` : '查看图片'" @click="emit('open', $event.currentTarget as HTMLElement)">
-      <img :src="src" :alt="image.alt" :loading="localSrc ? 'lazy' : undefined" decoding="async" @load="measured" @error="failed = true" />
-      <span class="work-image-action" aria-hidden="true">查看</span>
+    <button v-if="src && !failed" ref="trigger" type="button" class="work-image-trigger" :aria-label="image.alt ? `查看图片：${image.alt}` : '查看图片'" :disabled="!ratio" @click="emit('open', $event.currentTarget as HTMLElement)">
+      <img :src="src" :alt="image.alt" decoding="async" @load="measured" @error="failed = true" />
+      <span class="work-image-action" aria-hidden="true">{{ animated ? '动图 · 查看' : '查看' }}</span>
     </button>
-    <span v-else-if="!canRead || result?.state === 'unavailable' || failed" class="work-image-frame unavailable">
+    <span v-else-if="result?.state === 'retryable'" class="work-image-frame unavailable">
+      {{ image.alt ? `${image.alt} · ` : '' }}静态预览暂不可用
+      <button v-if="playableWithoutPreview" ref="trigger" class="button secondary work-image-trigger" type="button" :aria-label="image.alt ? `打开动图播放选项：${image.alt}` : '打开动图播放选项'" @click="emit('open', $event.currentTarget as HTMLElement)">打开动图播放选项</button>
+      <button class="button secondary" type="button" @click="attempt++">重试预览</button>
+    </span>
+    <span v-else-if="(!canRead && !localSrc) || result?.state === 'unavailable' || failed" class="work-image-frame unavailable">
       {{ image.alt ? `${image.alt} · 图片不可用` : '图片不可用' }}
     </span>
     <span v-else class="work-image-frame">等待加载图片</span>

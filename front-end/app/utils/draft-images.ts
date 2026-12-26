@@ -1,7 +1,8 @@
 import type { DraftFields, DraftImage } from './content-draft-store'
+import { checkRasterSize, encodeRaster, inspectRaster } from './raster-image'
 
 export const draftImageLimit = 50_000_000
-export const draftImageAccept = 'image/jpeg,image/png,image/webp,image/gif'
+export const draftImageAccept = 'image/jpeg,image/png,image/apng,.apng,image/webp,image/gif'
 const reference = /laslog-draft-image:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})/g
 
 export function referencedDraftImages(fields: DraftFields, images: DraftImage[]) {
@@ -23,46 +24,47 @@ export function cloudDraftImageMarkdown(body: string, paths: ReadonlyMap<string,
   })
 }
 
-export interface PreparedDraftImage { original: File, optimized: File }
-const utf8 = new TextDecoder()
+/** Owner capacity still available before this picker adds images. Omit remainingImages for unlimited count. */
+export type DraftImageBudget = { perImageBytes: number, remainingBytes: number, remainingImages?: number }
+export type DraftImageOutput = { file: File, width: number, height: number }
+export type PreparedDraftImage = { original: DraftImageOutput, optimized: DraftImageOutput, animated: boolean }
+export const defaultDraftImageBudget: DraftImageBudget = { perImageBytes: draftImageLimit, remainingBytes: draftImageLimit }
 
-async function pngAnimated(file: File) {
-  for (let offset = 8; offset + 8 <= file.size;) {
-    const bytes = await file.slice(offset, offset + 8).arrayBuffer()
-    const name = utf8.decode(bytes.slice(4))
-    if (name === 'acTL') return true
-    if (name === 'IDAT' || name === 'IEND') return false
-    offset += new DataView(bytes).getUint32(0) + 12
-  }
-  return false
+async function decode(file: File) {
+  return createImageBitmap(file).catch(() => { throw new Error('无法解码所选图片。') })
 }
 
 export async function prepareDraftImage(file: File): Promise<PreparedDraftImage> {
-  if (file.size < 1 || file.size > draftImageLimit) throw new Error('图片为空或超过 50 MB。')
-  const bytes = new Uint8Array(await file.slice(0, 24).arrayBuffer())
-  const header = utf8.decode(bytes)
-  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-  const png = bytes[0] === 0x89 && header.slice(1, 8) === 'PNG\r\n\x1a\n'
-  const gif = header.startsWith('GIF87a') || header.startsWith('GIF89a')
-  const webp = header.startsWith('RIFF') && utf8.decode(bytes.subarray(8, 12)) === 'WEBP'
-  if (!jpeg && !png && !gif && !webp) throw new Error('只接受有效的 JPEG、PNG、WebP 或 GIF 图片。')
-  const ext = jpeg ? 'jpeg' : png ? 'png' : gif ? 'gif' : 'webp'
-  const safeName = [...file.name.replace(/\.[^.]*$/, '').replace(/[<>:"/\\|?*\p{Cc}\p{Cs}\u2028\u2029]/gu, '').trim()].slice(0, 245).join('') || '图片'
-  const original = new File([file], `${safeName}.${ext}`, { type: `image/${ext}` })
-  const bitmap = await createImageBitmap(original).catch(() => { throw new Error('无法解码所选图片。') })
+  if (file.size < 1 || file.size > draftImageLimit) throw new Error('图片为空或超过本地处理上限 50 MB。')
+  const info = await inspectRaster(file)
+  if ((file.type === 'image/apng' || /\.apng$/i.test(file.name)) && info.format !== 'png') {
+    throw new Error('APNG 文件不是有效的 PNG 图片。')
+  }
+  checkRasterSize(info)
+  const stem = [...file.name.replace(/\.[^.]*$/, '').replace(/[<>:"/\\|?*\p{Cc}\p{Cs}\u2028\u2029]/gu, '').trim()].slice(0, 245).join('') || '图片'
+  const source = new File([file], `${stem}.${info.format}`, { type: `image/${info.format}` })
+  const bitmap = await decode(source)
   try {
-    if (gif || webp && utf8.decode(bytes.subarray(12, 16)) === 'VP8X' && (bytes[20]! & 2) || png && await pngAnimated(original)) return { original, optimized: original }
-    const canvas = document.createElement('canvas')
-    canvas.width = bitmap.width
-    canvas.height = bitmap.height
-    const context = canvas.getContext('2d')
-    if (!context) return { original, optimized: original }
-    context.drawImage(bitmap, 0, 0)
-    const { promise, resolve } = Promise.withResolvers<Blob | null>()
-    canvas.toBlob(resolve, 'image/webp', 0.85)
-    const encoded = await promise
-    if (encoded?.type !== 'image/webp' || encoded.size >= original.size) return { original, optimized: original }
-    return { original, optimized: new File([encoded], `${safeName}.webp`, { type: encoded.type }) }
+    const { width, height } = bitmap
+    const original = { file: source, width, height }
+    const bytes = !info.animated && await encodeRaster(bitmap, width, height, 'image/webp', .85)
+    const optimized = bytes && bytes.size < source.size
+      ? { file: new File([bytes], `${stem}.webp`, { type: bytes.type }), width, height }
+      : original
+    return { original, optimized, animated: info.animated }
+  } finally { bitmap.close() }
+}
+
+export async function adjustDraftImage(image: PreparedDraftImage, quality: number, longEdge: number): Promise<DraftImageOutput> {
+  const { file, width, height } = image.original
+  if (image.animated) throw new Error('动图必须保留原文件。')
+  const scale = Math.min(1, longEdge / Math.max(width, height))
+  const nextWidth = Math.max(1, Math.round(width * scale)), nextHeight = Math.max(1, Math.round(height * scale))
+  const bitmap = await decode(file)
+  try {
+    const bytes = await encodeRaster(bitmap, nextWidth, nextHeight, 'image/webp', quality / 100)
+    if (!bytes || bytes.size >= file.size) throw new Error('调整后未节省空间。请选择较低质量或较小尺寸。')
+    return { file: new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.webp`, { type: bytes.type }), width: nextWidth, height: nextHeight }
   } finally { bitmap.close() }
 }
 

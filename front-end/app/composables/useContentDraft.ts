@@ -10,6 +10,8 @@ export interface DraftConflict {
   latest: DraftFields
   proposal: DraftFields
   overlaps: string[]
+  savedAt?: number | null
+  latestAt?: string | number | null
 }
 function equal(left: DraftFields, right: DraftFields) {
   return Object.keys(left).length === Object.keys(right).length && Object.keys(left).every(key => left[key] === right[key])
@@ -53,7 +55,9 @@ export function useContentDraft(options: {
   let disposed = false
   let refreshPending = false
   let cloudRefreshPending = false
+  let sharedReady = false
   let submission: { expected: DraftRead | null } | null = null
+  const foreground = () => !session.resuming.value && document.visibilityState === 'visible'
   const identity = () => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null
   const authorized = () => key !== null && subject !== null && identity() === subject && !draftLogoutPending(key[0])
 
@@ -68,6 +72,7 @@ export function useContentDraft(options: {
     clearTimeout(timer)
     ready.value = false; opening.value = false; writing.value = false
     saved = null; cloud = null; original = null; key = null; subject = null; flight = null; submission = null
+    refreshPending = false; cloudRefreshPending = false; sharedReady = false
     conflict.value = null; otherImages = []; base.value = null
     fill({}, [])
   }
@@ -82,48 +87,60 @@ export function useContentDraft(options: {
       if (saved?.data) schedule()
       return
     }
-    conflict.value = compareDraftFields(originalBase.fields, mine, remote.fields, 'cloud')
+    conflict.value = { ...compareDraftFields(originalBase.fields, mine, remote.fields, 'cloud'), savedAt: saved?.savedAt, latestAt: remote.updatedAt }
   }
   async function open(remote: DraftBase) {
     const scope = options.key(), account = identity()
     if (disposed || !scope || !account || draftLogoutPending(scope[0])) return false
-    const stamp = ++generation
-    opening.value = true; error.value = ''; ready.value = false
+    const stamp = ++generation, resume = session.resumeRevision.value
+    opening.value = true; error.value = ''; ready.value = false; sharedReady = false
     key = scope; subject = account; cloud = remote; saved = null
     conflict.value = null; otherImages = []; base.value = remote; original = remote.fields
-    try { saved = await readContentDraft(scope) }
+    let restored: DraftRead | null = null
+    try { restored = await readContentDraft(scope) }
     catch { if (stamp === generation) error.value = '无法读取本地草稿。此设备上的修改可能无法保留。' }
-    if (disposed || stamp !== generation || !authorized()) return false
+    if (disposed || stamp !== generation) return false
+    if (!authorized() || resume !== session.resumeRevision.value) { hide(); return false }
+    saved = restored
     if (saved?.data) {
       base.value = saved.data.base
       original = saved.data.fields
       fill(saved.data.fields, saved.data.images)
       review(remote)
     } else fill(remote.fields, [])
+    sharedReady = foreground()
     opening.value = false; ready.value = true
     if (saved?.data && !unsynced.value) schedule()
     return true
   }
   async function refreshRemote() {
     if (!authorized()) return null
-    const stamp = generation
+    const stamp = generation, resume = session.resumeRevision.value
     try {
       const remote = await options.readRemote()
-      if (stamp !== generation || !authorized()) return null
+      if (stamp !== generation || resume !== session.resumeRevision.value || !authorized()) return null
       if (!remote) { hide(); error.value = '当前编辑权限已失效。本地草稿不会显示或提交。'; return null }
       review(remote)
       return remote
     } catch (cause) {
-      if (stamp === generation) {
-        if (cause instanceof ApiFailure && [401, 403, 404].includes(cause.status ?? 0)) {
+      if (stamp === generation && resume === session.resumeRevision.value) {
+        if (cause instanceof ApiFailure && [401, 403, 404, 410].includes(cause.status ?? 0)) {
           hide(); error.value = '当前编辑权限已失效。本地草稿不会显示或提交。'
         } else error.value = '暂无法核验云端版本。未提交修改仍可留在此设备；请联网后重新读取。'
       }
       return null
     }
   }
-  function acceptShared(next: DraftRead) {
-    if (!authorized()) return
+  async function refreshForeground() {
+    if (!ready.value || !authorized() || !foreground()) return
+    if (submission) { cloudRefreshPending = true; return }
+    const resume = session.resumeRevision.value
+    if (!await refreshRemote() || !foreground() || session.resumeRevision.value !== resume) return
+    sharedReady = true
+    await refreshShared(true)
+  }
+  function acceptShared(next: DraftRead, remoteChecked = false) {
+    if (!authorized() || !sharedReady) return
     if (saved && saved.epoch !== next.epoch) { hide(); return }
     const old = saved
     if (old && old.generation === next.generation) return
@@ -134,7 +151,7 @@ export function useContentDraft(options: {
         if (cloud) { base.value = cloud; fill(cloud.fields, []); original = cloud.fields }
         conflict.value = null; otherImages = []
       }
-      void refreshRemote()
+      if (old?.data && !remoteChecked) void refreshRemote()
       return
     }
     if (original && (equal(mine, original) || equal(mine, next.data.fields))) {
@@ -145,17 +162,17 @@ export function useContentDraft(options: {
       if (cloud) review(cloud)
       return
     }
-    conflict.value = compareDraftFields(original ?? next.data.base.fields, mine, next.data.fields, 'tab')
+    conflict.value = { ...compareDraftFields(original ?? next.data.base.fields, mine, next.data.fields, 'tab'), savedAt: old?.savedAt, latestAt: next.savedAt }
     otherImages = next.data.images
   }
-  async function refreshShared() {
+  async function refreshShared(remoteChecked = false) {
     const scope = key
-    if (!scope || !authorized() || !ready.value) return
+    if (!scope || !authorized() || !ready.value || !sharedReady || !foreground()) return
     if (flight || submission) { refreshPending = true; return }
-    const stamp = generation
+    const stamp = generation, resume = session.resumeRevision.value
     try {
       const latest = await readContentDraft(scope)
-      if (stamp === generation && !flight && !submission) acceptShared(latest)
+      if (stamp === generation && resume === session.resumeRevision.value && foreground() && !flight && !submission) acceptShared(latest, remoteChecked)
     } catch { if (stamp === generation) error.value = '无法检查其他标签页保存的草稿。' }
   }
   async function persist() {
@@ -219,8 +236,10 @@ export function useContentDraft(options: {
   }
   function finishSubmission() {
     submission = null
-    if (refreshPending) { refreshPending = false; void refreshShared() }
-    if (cloudRefreshPending) { cloudRefreshPending = false; void refreshRemote() }
+    if (cloudRefreshPending) {
+      cloudRefreshPending = false; refreshPending = false
+      void refreshForeground()
+    } else if (refreshPending) { refreshPending = false; void refreshShared() }
   }
   async function markSynced(fields: DraftFields, version: string, discard = false) {
     if (!authorized() || !base.value) return
@@ -271,29 +290,27 @@ export function useContentDraft(options: {
   }
   watch(options.fields, () => { if (!applying && ready.value && authorized()) schedule() }, { flush: 'sync' })
   watch(identity, account => { if (subject && account !== subject) hide() }, { flush: 'sync' })
+  watch(session.resuming, paused => { if (paused) sharedReady = false }, { flush: 'sync' })
+  watch(session.resumeRevision, () => { void refreshForeground() })
   const stopTracking = watch(ready, trackContentDraft, { flush: 'sync' })
   const stop = onDraftEvent((event) => {
     if ('logout' in event) {
       if (key?.[0] === event.logout) { hide(); session.reset() }
-    } else if (key && event.key.every((part, i) => part === key?.[i])) {
-      if (event.cloud) {
-        if (submission) cloudRefreshPending = true
-        else void refreshRemote()
-      } else void refreshShared()
+    } else if (key && sharedReady && foreground() && event.key.every((part, i) => part === key?.[i])) {
+      if (event.cloud) void refreshForeground()
+      else void refreshShared()
     }
   })
-  const visible = () => { if (document.visibilityState === 'visible') void refreshShared() }
   const pageHide = () => {
     if (!ready.value || !unsynced.value && !saved?.data) return
     if (flight) void flight.then(flush)
     else void flush()
   }
-  onMounted(() => { document.addEventListener('visibilitychange', visible); window.addEventListener('pagehide', pageHide) })
+  onMounted(() => { window.addEventListener('pagehide', pageHide) })
   onBeforeUnmount(() => {
     disposed = true
     pageHide(); stop(); stopTracking(); clearTimeout(timer)
     if (ready.value) trackContentDraft(false)
-    document.removeEventListener('visibilitychange', visible)
     window.removeEventListener('pagehide', pageHide)
   })
   return { base, images, conflict, error, ready, opening, writing, unsynced, open, close, hide, flush, prepareCommit, finishSubmission, markSynced, refreshRemote, review, resolve, discard, authorized }

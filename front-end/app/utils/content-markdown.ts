@@ -1,9 +1,10 @@
 import MarkdownIt from 'markdown-it'
 import type { Token } from 'markdown-it'
+import { addMarkdownExtensions } from './markdown-extensions'
 
 export type { Token as MarkdownToken } from 'markdown-it'
 
-const parser = new MarkdownIt({ html: false, linkify: false, breaks: true })
+const parser = new MarkdownIt({ html: false, linkify: false, breaks: true }).use(addMarkdownExtensions)
 const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const imagePath = new RegExp(`^/api/v1/works/(${uuid})/files/(${uuid})/content(?:\\?disposition=inline)?$`)
 const localPage = /^\/(?:projects|servers|profiles|works|announcements|polls|people)(?:\/[a-zA-Z0-9_-]+)*(?:\?(?:id|poll|work)=[a-f0-9-]{36})?$/
@@ -126,8 +127,21 @@ export function parseContentMarkdown(source: string, workId?: string, authorPrev
   const headings: MarkdownHeading[] = []
   const reserved = new Set<string>()
   const headingTokens = new Map<Token, MarkdownHeading>()
+  const footnotes = new Set<string>()
   const warnings: { line: number, type: 'duplicate' | 'invalid' }[] = []
   for (const [index, token] of tokens.entries()) {
+    if (token.type === 'laslog_footnote_def') {
+      if (footnotes.has(token.info)) token.type = 'text'
+      else footnotes.add(token.info)
+    }
+    if (token.type === 'inline' && tokens[index - 2]?.type === 'list_item_open') {
+      const first = token.children?.[0]
+      const task = first?.type === 'text' && /^\[([ xX])\][ \t]/.exec(first.content)
+      if (task && first) {
+        token.meta = { taskChecked: task[1]!.trim() !== '' }
+        first.content = first.content.slice(task[0].length)
+      }
+    }
     if (token.type !== 'heading_open' || !/^h[123]$/.test(token.tag)) continue
     const inline = tokens[index + 1]!
     const marker = requestedAnchor(inline)
@@ -178,7 +192,7 @@ export function parseContentMarkdown(source: string, workId?: string, authorPrev
       index++
     }
   }
-  return { parts, headings, warnings }
+  return { parts, headings, warnings, footnotes }
 }
 
 export function parseLayoutSelection(source: string, workId?: string) {

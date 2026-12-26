@@ -60,7 +60,6 @@ final class LocalImageDerivation implements AutoCloseable {
         if (size < 32
                 || size > MAX_SOURCE
                 || (media != null && !raster(media))
-                || "image/gif".equals(media)
                 || worker.isShutdown()) return;
         Long previous = recent.get(file);
         if ((previous != null && System.nanoTime() - previous < COOLDOWN) || !pending.add(file))
@@ -104,6 +103,12 @@ final class LocalImageDerivation implements AutoCloseable {
         // The original pin covers both the worker's read and all publication/temp-file I/O.
         try (var lease = store.pinRead(file, size, hash)) {
             if (!active.test(file)) return 0;
+            ImageMotion motion;
+            try (var source = lease.open()) {
+                motion = ImageMotion.read(source, size, store.imageHeaderLimit());
+            }
+            if (motion == ImageMotion.UNSAFE) return 0;
+            boolean animated = motion != ImageMotion.STILL;
             try (var source = lease.open();
                     var input = new MemoryCacheImageInputStream(source)) {
                 var readers = ImageIO.getImageReaders(input);
@@ -115,11 +120,10 @@ final class LocalImageDerivation implements AutoCloseable {
                                 case "jpeg", "jpg" -> "image/jpeg";
                                 case "png" -> "image/png";
                                 case "webp" -> "image/webp";
+                                case "gif" -> "image/gif";
                                 default -> null;
                             };
-                    if (actual == null
-                            || (media != null && !actual.equals(media))
-                            || animated(input, actual)) return 0;
+                    if (actual == null || (media != null && !actual.equals(media))) return 0;
                     reader.setInput(input, true, true);
                     int width = reader.getWidth(0), height = reader.getHeight(0);
                     int edge = Math.max(width, height);
@@ -127,10 +131,10 @@ final class LocalImageDerivation implements AutoCloseable {
                             || height < 1
                             || edge > MAX_SIDE
                             || (long) width * height > MAX_PIXELS
-                            || edge <= THUMBNAIL.edge) return 0;
-                    long preview =
-                            edge > PREVIEW.edge ? store.variantLength(file, hash, PREVIEW) : 0;
-                    boolean needPreview = edge > PREVIEW.edge && preview == 0;
+                            || (!animated && edge <= THUMBNAIL.edge)) return 0;
+                    boolean hasPreview = animated || edge > PREVIEW.edge;
+                    long preview = hasPreview ? store.variantLength(file, hash, PREVIEW) : 0;
+                    boolean needPreview = hasPreview && preview == 0;
                     boolean needThumb = store.variantLength(file, hash, THUMBNAIL) == 0;
                     if (!needPreview && !needThumb) return 0;
                     check(started);
@@ -147,7 +151,7 @@ final class LocalImageDerivation implements AutoCloseable {
                             preview =
                                     persist(
                                             file, hash, PREVIEW, decoded, width, height, size,
-                                            started);
+                                            animated, started);
                             if (preview > 0) count++;
                         }
                         if (needThumb
@@ -159,6 +163,7 @@ final class LocalImageDerivation implements AutoCloseable {
                                                 width,
                                                 height,
                                                 preview == 0 ? size : preview,
+                                                animated,
                                                 started)
                                         > 0) count++;
                         return count;
@@ -172,31 +177,6 @@ final class LocalImageDerivation implements AutoCloseable {
         }
     }
 
-    // Preserve clients' animations. For PNG, acTL must occur before the first IDAT.
-    private static boolean animated(MemoryCacheImageInputStream input, String media)
-            throws IOException {
-        try {
-            if (media.equals("image/webp")) {
-                input.seek(12);
-                return input.readInt() == 0x56503858
-                        && input.skipBytes(4) == 4
-                        && (input.readUnsignedByte() & 2) != 0;
-            }
-            if (!media.equals("image/png")) return false;
-            input.seek(8);
-            while (input.getStreamPosition() < 262_144) {
-                int size = input.readInt(), kind = input.readInt();
-                if (kind == 0x6163544c) return true;
-                if (kind == 0x49444154) return false;
-                if (size < 0 || size > 262_144) return true;
-                input.seek(input.getStreamPosition() + size + 4L);
-            }
-            return true;
-        } finally {
-            input.seek(0);
-        }
-    }
-
     private long persist(
             UUID file,
             String hash,
@@ -205,10 +185,19 @@ final class LocalImageDerivation implements AutoCloseable {
             int width,
             int height,
             long limit,
+            boolean animated,
             long started)
             throws IOException {
         check(started);
-        double scale = (double) variant.edge / Math.max(width, height);
+        int maximum =
+                animated
+                        ? MAX_ENCODED
+                        : (int)
+                                Math.min(
+                                        MAX_ENCODED,
+                                        limit - LocalContentFileStore.VARIANT_HEADER_BYTES - 1);
+        if (maximum <= 0) return 0;
+        double scale = Math.min(1, (double) variant.edge / Math.max(width, height));
         boolean alpha = decoded.getColorModel().hasAlpha();
         var resized =
                 new BufferedImage(
@@ -223,17 +212,15 @@ final class LocalImageDerivation implements AutoCloseable {
         } finally {
             graphics.dispose();
         }
-        int maximum =
-                (int) Math.min(MAX_ENCODED, limit - LocalContentFileStore.VARIANT_HEADER_BYTES - 1);
-        if (maximum <= 0) return 0;
+        boolean png = animated || alpha;
         var bytes = new Encoded(maximum);
         try {
             try (var output = new MemoryCacheImageOutputStream(bytes)) {
-                if (!ImageIO.write(resized, alpha ? "PNG" : "JPEG", output)) return 0;
+                if (!ImageIO.write(resized, png ? "PNG" : "JPEG", output)) return 0;
             }
             check(started);
             if (!active.test(file)) return 0;
-            store.publishVariant(file, hash, variant, alpha, bytes.buffer(), bytes.size());
+            store.publishVariant(file, hash, variant, png, animated, bytes.buffer(), bytes.size());
             return bytes.size();
         } catch (TooLarge skipped) {
             return 0;

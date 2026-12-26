@@ -21,17 +21,12 @@ watch(() => props.conflict, (conflict) => {
   considered.value = []
   expanded.value = true; clipboard.value = ''
 }, { immediate: true })
-function difference(text: string, other: string) {
-  const a = text.split('\n'), b = other.split('\n')
-  let start = 0, end = 0
-  while (start < a.length && a[start] === b[start]) start++
-  while (end < Math.min(a.length, b.length) - start && a[a.length - end - 1] === b[b.length - end - 1]) end++
-  return { before: a.slice(0, start).join('\n') + (start ? '\n' : ''), change: a.slice(start, a.length - end).join('\n'), after: end ? `\n${a.slice(-end).join('\n')}` : '' }
-}
-const comparisons = computed(() => changed.value.map(key => {
-  const mine = props.conflict?.mine[key] ?? '', latest = props.conflict?.latest[key] ?? ''
-  return { key, mine, latest, localDiff: difference(mine, latest), otherDiff: difference(latest, mine) }
-}))
+const comparisons = computed(() => changed.value.map(key => ({
+  key, mine: props.conflict?.mine[key] ?? '', latest: props.conflict?.latest[key] ?? '',
+})))
+const latestLabel = computed(() => props.conflict?.source === 'tab' ? '其他标签页' : '服务器最新内容')
+const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
+const dateLabel = (value: string | number | null | undefined) => value == null ? '无可用时间' : dateFormat.format(new Date(value))
 function choose(key: string, value: string) {
   resolution.value[key] = value
   if (!considered.value.includes(key)) considered.value.push(key)
@@ -59,19 +54,16 @@ async function copy() {
       <button class="button secondary" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? '稍后处理' : '查看差异' }}</button>
       <div v-if="expanded" class="draft-comparison">
         <p>{{ conflict.overlaps.length ? '双方编辑了相同字段。选择要保留的内容或手动修改结果。' : '不重叠的修改已合并到建议结果。请核对并应用。' }}</p>
+        <div class="draft-versions">
+          <p>我的本地保存时间：{{ dateLabel(conflict.savedAt) }}</p>
+          <p>{{ latestLabel }}修改时间：{{ dateLabel(conflict.latestAt) }}</p>
+        </div>
         <section v-for="field in comparisons" :key="field.key" :aria-label="`${labels[field.key] ?? field.key}差异`">
           <h4>{{ labels[field.key] ?? field.key }}</h4>
+          <LazyMarkdownConflict :mine="field.mine" :latest="field.latest" :latest-label="latestLabel" />
           <div class="draft-versions">
-            <div>
-              <h5>我的修改</h5>
-              <pre>{{ field.localDiff.before }}<mark>{{ field.localDiff.change || (!field.mine ? '（空）' : '') }}</mark>{{ field.localDiff.after }}</pre>
-              <button class="button secondary" type="button" @click="choose(field.key, field.mine)">采用我的修改</button>
-            </div>
-            <div>
-              <h5>{{ conflict.source === 'tab' ? '其他标签页' : '服务器最新内容' }}</h5>
-              <pre>{{ field.otherDiff.before }}<mark>{{ field.otherDiff.change || (!field.latest ? '（空）' : '') }}</mark>{{ field.otherDiff.after }}</pre>
-              <button class="button secondary" type="button" @click="choose(field.key, field.latest)">采用最新内容</button>
-            </div>
+            <button class="button secondary" type="button" :disabled="disabled" @click="choose(field.key, field.mine)">采用我的修改</button>
+            <button class="button secondary" type="button" :disabled="disabled" @click="choose(field.key, field.latest)">采用最新内容</button>
           </div>
           <label v-if="conflict.overlaps.includes(field.key)">合并结果 · {{ labels[field.key] ?? field.key }}<textarea :value="resolution[field.key]" rows="3" @input="choose(field.key, ($event.target as HTMLTextAreaElement).value)" /></label>
           <p v-else>建议结果：{{ resolution[field.key] }}</p>
@@ -96,28 +88,10 @@ async function copy() {
 
 .draft-comparison { border-block-start: 1px solid var(--color-border); }
 .draft-feedback button { min-height: 2.75rem; }
-.draft-feedback h4, .draft-feedback h5 { margin-block: .5rem; }
+.draft-feedback h4 { margin-block: .5rem; }
 
 .draft-versions {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-}
-
-.draft-versions pre {
-  min-width: 0;
-  max-height: 18rem;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  padding: .75rem;
-  border: 1px solid var(--color-border);
-  border-radius: .5rem;
-  background: var(--color-soft);
-  color: inherit;
-}
-
-.draft-versions mark {
-  background: var(--color-border);
-  color: inherit;
-  font-weight: 600;
 }
 
 .draft-feedback textarea {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { ImageLayout, MarkdownImage } from '~/utils/content-markdown'
+import type { ImageLayout } from '~/utils/content-markdown'
 import type { WorkMediaScope } from '~/utils/work-markdown-media'
 
 const props = defineProps<{ media: ImageLayout, scope: WorkMediaScope | null, draftImages?: ReadonlyMap<string, string> }>()
-const emit = defineEmits<{ open: [image: MarkdownImage, caption: string, trigger: HTMLElement] }>()
+const emit = defineEmits<{ open: [trigger: HTMLElement] }>()
 const container = useTemplateRef('container')
 const columns = ref(1)
 const ratios = reactive(new Map<number, number>())
@@ -44,8 +44,8 @@ const tiles = computed(() => {
       <div v-for="(image, index) in media.images" :key="`${index}:${image.url ?? image.draftId}`" class="figure-cell" :style="tiles[index]">
         <WorkMarkdownImage
           :image="image" :scope="scope" :local-src="image.draftId ? draftImages?.get(image.draftId) : undefined"
-          :fill="media.columns > 1" :solo="media.columns > 1 && !tiles[index]?.['--row-gaps']"
-          @ratio="ratios.set(index, $event)" @open="emit('open', image, media.caption, $event)"
+          :fill="media.columns > 1" :solo="media.columns > 1 && !tiles[index]?.['--row-gaps']" :caption="media.caption"
+          @ratio="ratios.set(index, $event)" @open="emit('open', $event)"
         />
       </div>
     </div>

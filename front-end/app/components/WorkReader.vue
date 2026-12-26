@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
 import { onDraftEvent } from '~/utils/content-draft-store'
-import { cloudDraftImageMarkdown, referencedDraftImages } from '~/utils/draft-images'
+import { cloudDraftImageMarkdown, draftImageLimit, referencedDraftImages } from '~/utils/draft-images'
+import type { DraftImageBudget } from '~/utils/draft-images'
 import { fetchProjectAuthority } from '~/utils/projects'
-import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, fetchWorkFile, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workProjectCapability, workText } from '~/utils/works'
+import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, fetchWorkFile, fetchWorkFileSummary, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workProjectCapability, workText } from '~/utils/works'
 import type { Work, WorkAuthority, WorkDeletion, WorkOperation, WorkText, WorkVisibility } from '~/utils/works'
 import { useWorkOperation } from '~/utils/works-operation'
 import { protectedLocalTime } from '~/utils/protected-page'
@@ -28,17 +29,30 @@ const removed = ref(false)
 const title = ref(''), summary = ref(''), body = ref('')
 const invalidDraft = ref('')
 const draftSaving = ref(false)
+const savedVersion = ref<string>()
+const workImageBudget = shallowRef<DraftImageBudget | null>(null)
 const imageUploads = new Map<string, WorkOperation>()
 let submittedText: WorkText | null = null
 const fieldLabels = { title: '标题', summary: '简介', body: '正文' }
-function snapshot(work: WorkText, version: string) {
-  return { fields: { title: work.title, summary: work.summary ?? '', body: work.body ?? '' }, version }
+function snapshot(work: WorkText & { updatedAt?: string }, version: string) {
+  return { fields: { title: work.title, summary: work.summary ?? '', body: work.body ?? '' }, version, updatedAt: work.updatedAt }
 }
 async function readEditableWork() {
-  const [current, access] = await Promise.all([fetchWork(props.id), fetchWorkAuthority(props.id)])
-  if (!localDraft.authorized() && localDraft.ready.value) return null
-  item.value = current; authority.value = access
-  return access.mutable ? snapshot(current, current.version) : null
+  const stamp = generation, resume = session.resumeRevision.value
+  const principal = props.principal
+  const currentScope = () => stamp === generation && resume === session.resumeRevision.value && props.principal === principal
+  try {
+    const [current, access] = await Promise.all([fetchWork(props.id), fetchWorkAuthority(props.id)])
+    if (!currentScope()) return null
+    item.value = current; authority.value = access
+    return access.mutable ? snapshot(current, current.version) : null
+  } catch (error) {
+    if (currentScope() && error instanceof ApiFailure && [401, 403, 404, 410].includes(error.status ?? 0)) {
+      item.value = null; authority.value = null; readError.value = describeWorkError(error)
+      localDraft.hide()
+    }
+    throw error
+  }
 }
 const localDraft = useContentDraft({
   key: () => props.principal ? [props.principal, 'work', props.id] : null,
@@ -57,6 +71,7 @@ const { busy, blocked, message, problem, unresolved, run, lookup, dismiss } = us
   if (intent.action === 'WORK_DRAFT_DELETED') { removed.value = true; item.value = null; localDraft.hide(); authority.value = null; return }
   if (intent.action === 'WORK_CONTENT_UPDATED' && submittedText && receipt.workVersion) {
     await localDraft.markSynced(snapshot(submittedText, receipt.workVersion).fields, receipt.workVersion)
+    savedVersion.value = receipt.workVersion
     submittedText = null
     imageUploads.clear()
   }
@@ -80,8 +95,11 @@ async function load(expected: string | null = null, retain = false) {
       if (stamp !== generation) return
       authority.value = access
       if (localDraft.ready.value) {
-        if (access.mutable) localDraft.review(snapshot(current, current.version))
-        else localDraft.hide()
+        if (access.mutable) {
+          localDraft.review(snapshot(current, current.version))
+          await refreshImageBudget()
+          if (stamp !== generation) return
+        } else localDraft.hide()
       }
       if (current.everPublished && (access.owner || access.platformReview || current.state === 'ARCHIVED' && current.owner.type === 'PROJECT')) {
         const request = await fetchWorkDeletion(props.id)
@@ -120,12 +138,24 @@ const lifeActions = computed(() => {
   if (state === 'ARCHIVED' && restore.value) actions.push('RESTORE')
   return actions
 })
+async function refreshImageBudget() {
+  const stamp = generation
+  const inventory = await fetchWorkFileSummary(props.id).catch(() => null)
+  if (stamp !== generation) return
+  const total = Number(inventory?.maxTotalBytes)
+  workImageBudget.value = inventory
+    ? { perImageBytes: Math.min(total, draftImageLimit), remainingBytes: Math.max(0, total - Number(inventory.fileBytes)) }
+    : null
+}
+
 async function startEdit() {
   if (!item.value || !authority.value?.mutable || unavailable.value) return false
   draftSaving.value = true; invalidDraft.value = ''
   try {
     const remote = await readEditableWork()
-    return remote ? await localDraft.open(remote) : false
+    if (!remote) return false
+    await refreshImageBudget()
+    return await localDraft.open(remote)
   } catch (error) { invalidDraft.value = describeWorkError(error); return false }
   finally { draftSaving.value = false }
 }
@@ -148,7 +178,18 @@ async function save() {
     if (!version || !remote || remote.version !== version || localDraft.conflict.value) return
     workText(title.value, summary.value, body.value)
     const paths = new Map<string, string>()
-    for (const image of referencedDraftImages({ body: body.value }, localDraft.images.value)) {
+    const images = referencedDraftImages({ body: body.value }, localDraft.images.value)
+    const pending = images.filter(image => !image.fileId && !imageUploads.has(image.id))
+    if (pending.length) {
+      await refreshImageBudget()
+      const budget = workImageBudget.value
+      if (!budget || pending.some(image => image.blob.size > budget.perImageBytes)
+          || pending.reduce((sum, image) => sum + image.blob.size, 0) > budget.remainingBytes) {
+        invalidDraft.value = '当前无法确认作品的剩余容量，或待上传图片已超限。草稿仍保留；请释放库存空间，或移除后重新选择较小图片。'
+        return
+      }
+    }
+    for (const image of images) {
       if (!localDraft.authorized()) return
       let fileId = image.fileId
       if (fileId) {
@@ -269,7 +310,7 @@ function holdDeletion() {
         <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="fieldLabels" :disabled="unavailable" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
         <label>标题（必填） <input v-model="title" required :readonly="unavailable || !!localDraft.conflict.value"/></label>
         <label>简介 <textarea v-model="summary" rows="3" :readonly="unavailable || !!localDraft.conflict.value" /></label>
-        <ContentEditor v-model="body" label="正文" :readonly="unavailable || !!localDraft.conflict.value" :work-id="item.workId" :local-images="localDraft.images.value" @images="localDraft.images.value = $event" />
+        <LazyContentEditor v-model="body" label="正文" :readonly="unavailable || !!localDraft.conflict.value" :saving="draftSaving" :saved-version="savedVersion" :work-id="item.workId" :local-images="localDraft.images.value" :image-budget="workImageBudget" @images="localDraft.images.value = $event" />
         <div class="actions"><button class="button primary" :disabled="unavailable || !!localDraft.conflict.value">保存内容</button><button type="button" class="button secondary" :disabled="unavailable" @click="localDraft.close">关闭编辑</button></div>
       </form>
       <details v-if="authority" class="work-governance">
@@ -315,7 +356,7 @@ function holdDeletion() {
   margin-block-start: 1.5rem;
 }
 
-.work-form :is(input, textarea) {
+.work-form :is(input:not([type="checkbox"], [hidden]), textarea) {
   width: 100%;
   display: block;
   min-height: 2.75rem;

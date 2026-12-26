@@ -56,10 +56,11 @@ it('deduplicates per identity, keeps four running and cancels queued and ready w
     return promise
   }))
   const listeners = Array.from({ length: 7 }, () => vi.fn())
-  const release = listeners.map((listener, index) => subscribeWorkMedia(scope, file(Math.max(1, index)), false, listener))
+  const release = listeners.map((listener, index) => subscribeWorkMedia(scope, file(Math.max(1, index)), 'preview', listener))
   try {
     expect(pending.map(flight => flight.url)).toEqual([1, 2, 3, 4].map(id => file(id) + '&variant=preview'))
-    pending[0]!.settle(new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'image/png' } }))
+    const raster = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8z8DAwMDAxMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64'))
+    pending[0]!.settle(new Response(raster, { headers: { 'content-type': 'image/png' } }))
     await vi.waitFor(() => expect(pending).toHaveLength(5))
     expect(listeners[0]!.mock.lastCall).toEqual(listeners[1]!.mock.lastCall)
     expect(listeners[0]!.mock.lastCall?.[0].src).toMatch(/^blob:/)
@@ -79,10 +80,10 @@ it('does not reuse an in-progress request after its last consumer leaves or acro
     return promise
   }))
   const notified = vi.fn()
-  const first = subscribeWorkMedia(scope, file(1), false, notified)
-  const second = subscribeWorkMedia({ principal: work, workId: work }, file(1), false, notified)
+  const first = subscribeWorkMedia(scope, file(1), 'preview', notified)
+  const second = subscribeWorkMedia({ principal: work, workId: work }, file(1), 'preview', notified)
   first()
-  const next = subscribeWorkMedia(scope, file(1), true, notified)
+  const next = subscribeWorkMedia(scope, file(1), 'inline', notified)
   try {
     expect(requests).toHaveLength(3)
     expect(requests.map(signal => signal.aborted)).toEqual([true, false, false])

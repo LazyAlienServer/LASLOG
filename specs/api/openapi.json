@@ -42565,11 +42565,12 @@
         "tags": ["Works"],
         "summary": "Read an authorized work file or its image variant",
         "operationId": "getWorkFileContent",
-        "description": "A used file requires current work read access and an unused file requires current manager-read. With no variant the default is the original attachment. Variant implies inline; explicit disposition=attachment with variant is invalid. HEAD does not accept variant.",
+        "description": "Inline and variants require current work read access for a used file, or current manager-read for unused inventory. The default is the original attachment: current cover and download attachments are readable by the work audience; other inventory requires manager-read. Explicit disposition=attachment with purpose=DOWNLOAD_ATTACHMENT requires that current purpose, including for managers. Removing the purpose cannot turn inline-only content into a reader attachment. Variant implies inline and cannot be combined with attachment. HEAD does not accept variant or purpose.",
         "parameters": [
           {"name": "w", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
           {"name": "f", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
           {"name": "disposition", "in": "query", "schema": {"type": "string", "enum": ["attachment", "inline"]}},
+          {"name": "purpose", "in": "query", "description": "Requires explicit attachment disposition and the file's current designated download purpose.", "schema": {"type": "string", "const": "DOWNLOAD_ATTACHMENT"}},
           {"$ref": "#/components/parameters/ContentVariant"}
         ],
         "responses": {
@@ -43128,7 +43129,7 @@
       "ContentVariant": {
         "name": "variant",
         "in": "query",
-        "description": "Request a server-classified raster image: thumbnail at most 480 px, preview at most 1600 px on the long edge. The server may return the original raster when no useful derivative is ready. Metadata, range and ETag describe the exact selected bytes; original fallback uses ordinary download capacity. A non-displayable file is 422.",
+        "description": "Request a server-classified raster image: thumbnail at most 480 px, preview at most 1600 px on the long edge. Only a confirmed still image can fall back to the original when no useful derivative is ready. Animation returns a ready static first frame or APNG poster with X-Image-Animated: true. A missing preview never includes the source. 503 ANIMATED_PREVIEW_UNAVAILABLE confirms animation only and allows an explicit, separately authorized original request; other errors do not. A non-displayable or unclassifiable image returns 422. Metadata, range and ETag describe the exact selected bytes; still original fallback uses ordinary download capacity.",
         "schema": {"type": "string", "enum": ["thumbnail", "preview"]}
       },
       "ActivityServer": {"name": "serverId", "in": "query", "description": "Omit for the member-only community scope.", "schema": {"type": "string", "format": "uuid"}},
@@ -43286,7 +43287,8 @@
           "Content-Length": {"schema": {"type": "integer"}},
           "Accept-Ranges": {"schema": {"type": "string", "const": "bytes"}},
           "Cache-Control": {"schema": {"type": "string", "const": "no-store"}},
-          "X-Content-Type-Options": {"schema": {"type": "string", "const": "nosniff"}}
+          "X-Content-Type-Options": {"schema": {"type": "string", "const": "nosniff"}},
+          "X-Image-Animated": {"description": "Present only for a static preview (first frame or poster) of an animated source.", "schema": {"type": "string", "const": "true"}}
         },
         "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}
       },
@@ -43295,7 +43297,8 @@
         "headers": {
           "ETag": {"schema": {"type": "string"}},
           "Cache-Control": {"schema": {"type": "string", "const": "no-store"}},
-          "Content-Range": {"schema": {"type": "string"}}
+          "Content-Range": {"schema": {"type": "string"}},
+          "X-Image-Animated": {"description": "Present only for a static preview (first frame or poster) of an animated source.", "schema": {"type": "string", "const": "true"}}
         },
         "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}}
       },
@@ -44648,6 +44651,7 @@
                         "AUTHORIZATION_STATE_UNAVAILABLE",
                         "FILE_TRANSFER_BUSY",
                         "FILE_STORAGE_UNAVAILABLE",
+                        "ANIMATED_PREVIEW_UNAVAILABLE",
                         "FILE_TRANSFER_FAILED"
                       ]
                     },
@@ -46616,6 +46620,7 @@
           "AUTHORIZATION_STATE_UNAVAILABLE",
           "FILE_TRANSFER_BUSY",
           "FILE_STORAGE_UNAVAILABLE",
+          "ANIMATED_PREVIEW_UNAVAILABLE",
           "FILE_TRANSFER_FAILED"
         ]
       },

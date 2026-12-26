@@ -20,7 +20,7 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
     private final ContentStorageCoordinator coordinator;
     private final TimeAuthority time;
     private final LocalImageDerivation images;
-    private static final int VARIANT_MAGIC = 0x4c495631; // LIV1
+    private static final int VARIANT_MAGIC = 0x4c495632; // LIV2, includes source animation
     private static final int SHA_BYTES = 32;
     static final int VARIANT_HEADER_BYTES = Integer.BYTES + SHA_BYTES * 2 + Long.BYTES + 1;
     private Path root;
@@ -226,16 +226,35 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
         requireReady();
         coordinator.pin(file);
         try {
-            if (!"image/gif".equals(media)) {
-                var metadata = variantMetadata(file, sha256, variant);
-                if (metadata != null && metadata.length() < size)
-                    return new LocalVariantLease(file, variant, metadata);
+            var metadata = variantMetadata(file, sha256, variant);
+            if (metadata != null && (metadata.animated() || metadata.length() < size))
+                return new LocalVariantLease(file, variant, metadata);
+            var original = new LocalReadLease(file, size, sha256);
+            ImageMotion motion;
+            try (var input = original.open()) {
+                motion = ImageMotion.read(input, size, properties.images().headerMaxBytes());
             }
-            return new LocalReadLease(file, size, sha256);
+            if (motion == ImageMotion.STILL) return original;
+            if (motion == ImageMotion.UNSAFE)
+                throw new ApiException(ApiErrorCode.IMAGE_NOT_DISPLAYABLE);
+            // The owner has authorized an existing original, but the cache is not ready.
+            // Queue from committed inventory and fail closed instead of handing off the original.
+            images.submit(file, size, sha256, media);
+            throw new ApiException(
+                    motion == ImageMotion.ANIMATED
+                            ? ApiErrorCode.ANIMATED_PREVIEW_UNAVAILABLE
+                            : ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
+        } catch (IOException failure) {
+            coordinator.unpin(file);
+            throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         } catch (RuntimeException failure) {
             coordinator.unpin(file);
             throw failure;
         }
+    }
+
+    int imageHeaderLimit() {
+        return properties.images().headerMaxBytes();
     }
 
     @Override
@@ -255,7 +274,7 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
             throw new IOException("Object length mismatch");
     }
 
-    private record VariantMetadata(long length, String hash, String media) {}
+    private record VariantMetadata(long length, String hash, String media, boolean animated) {}
 
     long variantLength(UUID file, String sha256, Variant variant) {
         var metadata = variantMetadata(file, sha256, variant);
@@ -280,12 +299,12 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
                 header.get(digest);
                 long length = header.getLong();
                 byte format = header.get();
-                if (length != size - VARIANT_HEADER_BYTES || (format != 0 && format != 1))
-                    return null;
+                if (length != size - VARIANT_HEADER_BYTES || format < 0 || format > 3) return null;
                 return new VariantMetadata(
                         length,
                         HexFormat.of().formatHex(digest),
-                        format == 1 ? "image/png" : "image/jpeg");
+                        (format & 1) != 0 ? "image/png" : "image/jpeg",
+                        (format & 2) != 0);
             }
         } catch (IOException unavailable) {
             // Cache loss/corruption does not change original readiness or authorization.
@@ -294,7 +313,13 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
     }
 
     void publishVariant(
-            UUID file, String sha256, Variant variant, boolean alpha, byte[] bytes, int size)
+            UUID file,
+            String sha256,
+            Variant variant,
+            boolean png,
+            boolean animated,
+            byte[] bytes,
+            int size)
             throws IOException {
         requireReady();
         Path part = part(file, "." + variant.suffix + ".part");
@@ -317,7 +342,7 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
                             .put(HexFormat.of().parseHex(sha256))
                             .put(sha.digest())
                             .putLong(size)
-                            .put((byte) (alpha ? 1 : 0))
+                            .put((byte) ((png ? 1 : 0) | (animated ? 2 : 0)))
                             .flip();
                     while (header.hasRemaining()) output.write(header);
                     var data = ByteBuffer.wrap(bytes, 0, size);
@@ -449,11 +474,13 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
     private final class LocalVariantLease extends LocalReadLease implements VariantReadLease {
         private final Variant variant;
         private final String media;
+        private final boolean animated;
 
         LocalVariantLease(UUID file, Variant variant, VariantMetadata metadata) {
             super(file, metadata.length(), metadata.hash());
             this.variant = variant;
             media = metadata.media();
+            animated = metadata.animated();
         }
 
         @Override
@@ -469,6 +496,11 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
         @Override
         public String mediaType() {
             return media;
+        }
+
+        @Override
+        public boolean animatedSource() {
+            return animated;
         }
     }
 
@@ -614,17 +646,24 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
         Map<UUID, ContentStorageCoordinator.Claim> claims = new HashMap<>();
         try {
             for (var item : candidates) {
-                if (retained.contains(item.id()) || claims.containsKey(item.id())) continue;
+                // A retained inventory object does not retain its expired staging files.
+                if (claims.containsKey(item.id())
+                        || (!item.staging() && retained.contains(item.id()))) continue;
                 var claim = coordinator.claimDelete(item.id());
                 if (claim != null) claims.put(item.id(), claim);
             }
             // Recheck in one query after the claims block any new upload/derivative or read pin.
-            var possible = catalogIds.stream().filter(claims::containsKey).toList();
+            var possible =
+                    catalogIds.stream()
+                            .filter(id -> !retained.contains(id) && claims.containsKey(id))
+                            .toList();
             var nowActive = possible.isEmpty() ? Set.<UUID>of() : active.apply(possible);
             int deleted = 0;
             for (var item : candidates) {
                 if (claims.containsKey(item.id())
-                        && (item.staging() || !nowActive.contains(item.id()))
+                        && (item.staging()
+                                || (!retained.contains(item.id())
+                                        && !nowActive.contains(item.id())))
                         && remove(item.path(), before)
                         && ++deleted == maximum) break;
             }

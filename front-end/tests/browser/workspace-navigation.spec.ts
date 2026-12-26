@@ -445,6 +445,7 @@ test('content pages distinguish empty windows and render formatted text without 
   await page.goto('/works')
   await expect(page.getByText('当前范围没有可显示的作品。')).toBeVisible()
   await page.getByRole('button', { name: '新建草稿' }).click()
+  await page.getByRole('button', { name: '源码', exact: true }).click()
   await page.getByRole('textbox', { name: '正文' }).fill('**正文预览**\n\n![remote](https://example.org/track)\n\n<img src=x onerror=alert(1)> [外部](javascript:alert(1))')
   await page.getByRole('button', { name: '预览', exact: true }).click()
   await expect(page.locator('.content-markdown strong')).toHaveText('正文预览')

@@ -453,6 +453,7 @@ public final class AnnouncementController extends WorkHttp {
         h.setETag("\"" + f.sha256() + "\"");
         h.set(HttpHeaders.ACCEPT_RANGES, "bytes");
         h.setContentType(MediaType.parseMediaType(f.mediaType()));
+        if (f.animatedSource()) h.set("X-Image-Animated", "true");
         h.setContentDisposition(
                 ContentDisposition.builder(
                                 f.mode() == WorkFileService.ReadMode.INLINE

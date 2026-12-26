@@ -6,7 +6,10 @@ const baseURL = `http://127.0.0.1:${port}`
 
 export default defineConfig({
   testDir: './tests/browser',
-  testMatch: ['content-reader.spec.ts', 'content-drafts.spec.ts'],
+  projects: [
+    { name: 'protected-editing', testMatch: ['content-reader.spec.ts', 'content-drafts.spec.ts'] },
+    { name: 'workspace-content-caller', testMatch: 'workspace-navigation.spec.ts', grep: /content pages distinguish empty windows/ },
+  ],
   use: {
     baseURL, browserName: 'chromium',
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {},

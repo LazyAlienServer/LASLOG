@@ -14,6 +14,7 @@ import org.springframework.core.io.Resource;
 public final class WorkFileService {
     public enum ReadMode {
         ATTACHMENT,
+        DOWNLOAD_ATTACHMENT,
         INLINE
     }
 
@@ -55,7 +56,8 @@ public final class WorkFileService {
             long size,
             String sha256,
             String mediaType,
-            ReadMode mode) {}
+            ReadMode mode,
+            boolean animatedSource) {}
 
     private final WorkAccess access;
     private final WorkAuthority authority;
@@ -531,6 +533,7 @@ public final class WorkFileService {
                             if (locked.size() != 1) missing();
                             current = locked.getFirst();
                             WorkImages.active(current);
+                            var modeUntil = readModeUntil(c, permission, current, mode);
                             scope.adopt(
                                     c.caller().id(),
                                     store.selectRead(
@@ -542,6 +545,7 @@ public final class WorkFileService {
                                     c.proof(),
                                     c.deadline());
                             scope.narrow(permission.supportUntil());
+                            scope.narrow(modeUntil);
                             return current;
                         });
         try {
@@ -564,6 +568,7 @@ public final class WorkFileService {
                     c -> {
                         var permission = authority.read(c.caller(), work);
                         var current = visible(c, permission, file);
+                        scope.narrow(readModeUntil(c, permission, current, mode));
                         if (current.size() != row.size() || !current.sha256().equals(row.sha256()))
                             unavailable();
                         scope.narrow(c.deadline());
@@ -583,6 +588,22 @@ public final class WorkFileService {
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }
+    }
+
+    private Instant readModeUntil(
+            WorkAccess.Context context,
+            WorkMapper.Access permission,
+            WorkFileMapper.File file,
+            ReadMode mode) {
+        var uses = file.uses();
+        if (mode == ReadMode.DOWNLOAD_ATTACHMENT && !uses.contains("DOWNLOAD_ATTACHMENT"))
+            missing();
+        if (mode == ReadMode.ATTACHMENT
+                && !uses.isEmpty()
+                && !uses.contains("DOWNLOAD_ATTACHMENT")
+                && !uses.contains("COVER"))
+            return authority.manager(context.caller(), permission.workId()).supportUntil();
+        return null;
     }
 
     private WorkFileMapper.File visible(

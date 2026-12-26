@@ -8,7 +8,7 @@ export interface DraftImage {
   fileId?: string
 }
 export interface DraftData {
-  base: { version: string, fields: DraftFields }
+  base: { version: string, fields: DraftFields, updatedAt?: string }
   fields: DraftFields
   images: DraftImage[]
 }
@@ -24,6 +24,7 @@ export interface DraftRead {
   epoch: string | null
   generation: string | null
   data: DraftData | null
+  savedAt: number | null
 }
 type DraftEvent = { key: DraftKey, cloud?: boolean } | { logout: string }
 const retention = 30 * 24 * 60 * 60 * 1000
@@ -101,7 +102,8 @@ function getDraft(drafts: IDBObjectStore, accounts: IDBObjectStore, key: DraftKe
   const record = drafts.get(key)
   record.onsuccess = () => {
     const row: DraftRow | undefined = record.result
-    result({ epoch: epoch.result ?? null, generation: row?.generation ?? null, data: row?.expires && row.expires > Date.now() ? row.data ?? null : null })
+    const data = row && row.expires > Date.now() ? row.data ?? null : null
+    result({ epoch: epoch.result ?? null, generation: row?.generation ?? null, data, savedAt: data && row ? row.expires - retention : null })
   }
 }
 export function readContentDraft(key: DraftKey) {
@@ -115,10 +117,11 @@ export async function writeContentDraft(key: DraftKey, expected: DraftRead, data
         return
       }
       const generation = crypto.randomUUID()
-      const expires = Date.now() + retention
+      const savedAt = Date.now()
+      const expires = savedAt + retention
       const row: DraftRow = { key, account: key[0], generation, expires, ...(data ? { data, activeUntil: expires } : {}) }
       drafts.put(row)
-      result({ state: { ...state, generation, data }, committed: true })
+      result({ state: { ...state, generation, data, savedAt: data ? savedAt : null }, committed: true })
     })
   })
   if (write.committed) notify({ key })

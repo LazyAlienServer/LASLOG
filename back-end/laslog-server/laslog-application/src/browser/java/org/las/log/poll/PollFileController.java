@@ -128,6 +128,7 @@ public final class PollFileController extends WorkHttp {
         h.setETag("\"" + file.sha256() + "\"");
         h.set(HttpHeaders.ACCEPT_RANGES, "bytes");
         h.setContentType(MediaType.parseMediaType(file.mediaType()));
+        if (file.animatedSource()) h.set("X-Image-Animated", "true");
         h.setContentDisposition(
                 ContentDisposition.builder(
                                 file.mode() == WorkFileService.ReadMode.INLINE

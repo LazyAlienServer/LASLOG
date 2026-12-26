@@ -198,7 +198,7 @@ public final class WorkFileController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth,
             boolean get) {
-        if (get) queries(request, "disposition", "variant");
+        if (get) queries(request, "disposition", "variant", "purpose");
         else queries(request, "disposition");
         var variant = get ? ContentFileStore.Variant.parse(query(request, "variant")) : null;
         String disposition = query(request, "disposition");
@@ -206,13 +206,19 @@ public final class WorkFileController extends WorkHttp {
                 && !disposition.equals("attachment")
                 && !disposition.equals("inline")) invalid();
         if (variant != null && "attachment".equals(disposition)) invalid();
+        String purpose = query(request, "purpose");
+        if (purpose != null
+                && (!purpose.equals("DOWNLOAD_ATTACHMENT") || !"attachment".equals(disposition)))
+            invalid();
         return service.open(
                 actor(request, auth),
                 uuid(work),
                 uuid(file),
                 variant != null || "inline".equals(disposition)
                         ? WorkFileService.ReadMode.INLINE
-                        : WorkFileService.ReadMode.ATTACHMENT,
+                        : purpose != null
+                                ? WorkFileService.ReadMode.DOWNLOAD_ATTACHMENT
+                                : WorkFileService.ReadMode.ATTACHMENT,
                 variant,
                 WorkFileReadScope.current(request));
     }
@@ -230,6 +236,7 @@ public final class WorkFileController extends WorkHttp {
         headers.setETag(etag(file));
         headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
         headers.setContentType(MediaType.parseMediaType(file.mediaType()));
+        if (file.animatedSource()) headers.set("X-Image-Animated", "true");
         headers.setContentDisposition(
                 ContentDisposition.builder(
                                 file.mode() == WorkFileService.ReadMode.INLINE

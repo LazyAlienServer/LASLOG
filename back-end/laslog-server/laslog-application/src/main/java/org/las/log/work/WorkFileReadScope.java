@@ -67,8 +67,10 @@ public final class WorkFileReadScope implements AutoCloseable {
     public WorkFileService.OpenedFile response(
             String name, String originalMedia, WorkFileService.ReadMode mode) {
         String media = originalMedia;
+        boolean animated = false;
         if (lease instanceof ContentFileStore.VariantReadLease variant) {
             media = variant.mediaType();
+            animated = variant.animatedSource();
             int dot = name.lastIndexOf('.');
             if (dot > 0) name = name.substring(0, dot);
             name += media.equals("image/png") ? ".png" : ".jpg";
@@ -79,7 +81,8 @@ public final class WorkFileReadScope implements AutoCloseable {
                 lease.length(),
                 lease.sha256(),
                 media,
-                mode);
+                mode,
+                animated);
     }
 
     public synchronized void failed() {

@@ -36,6 +36,8 @@ public interface ContentFileStore extends AutoCloseable {
     /** The only read leases that qualify for the derivative transfer reservation. */
     interface VariantReadLease extends FileReadLease {
         String mediaType();
+
+        boolean animatedSource();
     }
 
     record Derivatives(

@@ -181,7 +181,8 @@ public final class AnnouncementInvestigationService {
                             selected.size(),
                             selected.sha256(),
                             selected.mediaType(),
-                            WorkFileService.ReadMode.ATTACHMENT);
+                            WorkFileService.ReadMode.ATTACHMENT,
+                            false);
                 });
     }
 

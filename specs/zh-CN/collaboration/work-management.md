@@ -65,7 +65,7 @@ version为当前内容/治理；filesVersion为库存/用途，初值0。正文/
 | POST /works/{w}/files | raw application/octet-stream；query必填fileName/size非负decimal long/confirmed=true＋key/CSRF；无client hash/work If-Match，Content-Length可选且须匹配size，合法chunked可用；201 UNUSED receipt |
 | POST /works/{w}/file-uses | `{version,addDownloadFileIds,removeDownloadFileIds,coverFileId,confirmed}`＋work If-Match；数组各≤100无重复/重叠，同work ACTIVE；保INLINE_IMAGE |
 | DELETE /works/{w}/files/{f} | `{filesVersion,confirmed}`＋files If-Match；当前edit且零用途才DELETING/排intent；仍用409；非unlink证明 |
-| GET/HEAD /works/{w}/files/{f}/content | 唯一 binary 路径；`disposition=attachment` 默认、`inline` 仅图片。仅 GET 接受 `variant=thumbnail\|preview`，隐含 inline，与显式 attachment 冲突。原文件、派生图和回落共用授权：有用途跟当前 read，UNUSED 仅 manager，跨 scope/DELETING/未授权 404。 |
+| GET/HEAD /works/{w}/files/{f}/content | `inline` 仅图片：用中图片按当前 read 授权，未用图片需 manager。`attachment` 为默认：当前封面或有下载用途的附件允许读者访问，其余需 manager。查看器下载 GET 须同时传 `disposition=attachment&purpose=DOWNLOAD_ATTACHMENT` 并有当前下载用途。仅 GET 接受 `variant=thumbnail\|preview`，隐含 inline，与显式 attachment 冲突。跨 scope、DELETING 或未授权返回 404。 |
 | GET /works/{w}/files/summary | manager-only `{filesVersion,fileBytes,usedBytes,unusedBytes,maxTotalBytes}`全decimal字符串；used/unused互斥非用途相加；no-store无ETag |
 | GET /works/{w}/attributions | 当前关系/profile或最小deleted-user，动态无ETag |
 | GET /works/{w}/attributions/{a} | 当前reader/精确本人/manager；`{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag，不嵌profile |
@@ -92,7 +92,7 @@ receipt=`{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVer
 
 上传非阻塞抢全站 4/每人 2 槽；下载全站 32/普通 24、每人总计 8/普通 4，满时返回 503 `FILE_TRANSFER_BUSY`。仅服务器命中的就绪派生图可用预留槽；原图回落、原图、附件和调查均走普通预算。内存预留声明磁盘 bytes，安全水位 1 GiB。65536 固定 buffer 流式长度/SHA，最多读声明剩余+1；超声明/容量 413，EOF 短 422，零字节可用。force 并同卷 ATOMIC_MOVE 不覆盖，不支持时 503，不 copy 降级。最终短事务 fresh identity/精确 edit/父 barrier/真实容量再 ACTIVE/receipt/audit/必需 intent；长 I/O 无 DB 锁/连接。提交未知保私有 blob 待核对，不误删可能已提交库存。丢成功回复查原 key/明确原样重试，禁止自动 POST/新 key 重放；进度 100% 仅已传输/提交中，201 或原成功 receipt 才完成。
 
-`thumbnail` 最大长边 480 px、`preview` 最大长边 1600 px，不放大。仅 PNG/JPEG/WebP/GIF 光栅可作 inline 原图回落，非可显示文件返回 422 `IMAGE_NOT_DISPLAYABLE`。原图不变；过小、未就绪、生成不划算或不可生成时回落并使用普通预算。原图及每个派生表示使用其实际媒体类型、长度、强 ETag 和 Range；始终 `no-store`、`nosniff`。派生图不计入作品限额并随原图删除。
+`thumbnail` 最大长边 480 px、`preview` 最大长边 1600 px，不放大。确认静态的光栅图可回落到原图并使用普通预算；动图返回首帧及 `X-Image-Animated: true`，首帧未就绪时返回 503，不能回落到原件。无法识别为安全静态回落或受支持的动图时返回 422 `IMAGE_NOT_DISPLAYABLE`。原图及每个派生表示使用其实际媒体类型、长度、强 ETag 和 Range；始终 `no-store`、`nosniff`。派生图不计入作品限额并随原图删除。
 
 同步请求scope持不可变blob pin及所有子流直到Spring转换真正结束，含multipart尾/HEAD/304/416/异常/断连。所有unlink共用coordinator；子流close不还pin，filter finally先关全部handle再pin再槽；不安全close保删除阻挡/health DOWN。逻辑删除拒新pin，既有pin可读完。复制无事务；PT30M软预算/原proof检查只在I/O返回后协作，不硬取消阻塞socket/disk，不即时回收已发/代理缓冲字节。
 
