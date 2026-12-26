@@ -104,8 +104,13 @@ test('message activation marks just that notification and refreshes the shared b
   await expect(badge).toContainText('6')
   expect(counts).toBe(1)
   expect(writes).toBe(0)
+  const receipt = page.waitForResponse(response => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `/api/v1/me/notifications/${id}/read` && response.status() === 204)
+  const authoritativeCount = page.waitForResponse(async response => new URL(response.url()).pathname === '/api/v1/me/notifications/unread-count'
+    && response.ok() && response.headers()['x-inbox-login'] === login && (await response.json()).data === '5')
   await message.focus()
   await page.keyboard.press('Enter')
+  await Promise.all([receipt, authoritativeCount])
   await expect(page.locator('.notification-list').getByText('已读', { exact: true })).toBeVisible()
   await expect(page.getByText('已接受', { exact: true })).toBeVisible()
   await expect(page.locator('.notification-list').locator(occurrence)).toHaveText(/2026年10月12日.*08:00:00/)
