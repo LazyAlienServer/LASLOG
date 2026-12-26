@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.cursor.Cursor;
 
 @Mapper
 public interface AuditTrailMapper {
@@ -33,7 +34,7 @@ public interface AuditTrailMapper {
     record RecentRow(
             UUID id, Instant occurredAt, String action, String outcome, Instant retainUntil) {}
 
-    List<RecentRow> recent(
+    Cursor<RecentRow> recent(
             @Param("from") Instant from, @Param("until") Instant until, @Param("size") int size);
 
     Row event(@Param("id") UUID id, @Param("now") Instant now);

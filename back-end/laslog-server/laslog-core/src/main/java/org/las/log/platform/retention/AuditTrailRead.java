@@ -1,15 +1,17 @@
 package org.las.log.platform.retention;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.retention.infrastructure.AuditTrailMapper;
 import org.las.log.time.TimeAuthority;
-import org.las.log.authorization.ContentAccess;
 
 /**
  * A bounded current view of retained ordinary central events, separate from CSV and investigations.
@@ -211,30 +213,33 @@ public final class AuditTrailRead {
                 actor,
                 ignored -> {
                     var now = time.instant();
-                    var rows =
-                            audit.recent(now.minus(Duration.ofDays(31)), now, MAX_CANDIDATES + 1);
                     var items = new ArrayList<RecentEvent>(5);
                     Instant cutoff = null;
-                    for (int i = 0;
-                            i < Math.min(rows.size(), MAX_CANDIDATES) && items.size() < 5;
-                            i++) {
-                        var row = rows.get(i);
-                        if (!ordinary(row.action(), row.retainUntil(), now)) continue;
-                        if (cutoff == null || row.retainUntil().isBefore(cutoff))
-                            cutoff = row.retainUntil();
-                        items.add(
-                                new RecentEvent(
-                                        row.id(),
-                                        row.occurredAt(),
-                                        module(row.action()),
-                                        row.action(),
-                                        Outcome.valueOf(row.outcome())));
+                    boolean limited;
+                    try (var candidates =
+                            audit.recent(now.minus(Duration.ofDays(31)), now, MAX_CANDIDATES + 1)) {
+                        var rows = candidates.iterator();
+                        int scanned = 0;
+                        while (items.size() < 5 && scanned < MAX_CANDIDATES && rows.hasNext()) {
+                            var row = rows.next();
+                            scanned++;
+                            if (!ordinary(row.action(), row.retainUntil(), now)) continue;
+                            if (cutoff == null || row.retainUntil().isBefore(cutoff))
+                                cutoff = row.retainUntil();
+                            items.add(
+                                    new RecentEvent(
+                                            row.id(),
+                                            row.occurredAt(),
+                                            module(row.action()),
+                                            row.action(),
+                                            Outcome.valueOf(row.outcome())));
+                        }
+                        limited = items.size() < 5 && scanned == MAX_CANDIDATES && rows.hasNext();
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
                     }
                     if (cutoff != null) time.before(cutoff);
-                    return new Recent(
-                            List.copyOf(items),
-                            items.size() < 5 && rows.size() > MAX_CANDIDATES,
-                            cutoff);
+                    return new Recent(List.copyOf(items), limited, cutoff);
                 });
     }
 
@@ -261,7 +266,8 @@ public final class AuditTrailRead {
                 actor,
                 true,
                 c -> {
-                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     return action.apply(c);
                 });
     }

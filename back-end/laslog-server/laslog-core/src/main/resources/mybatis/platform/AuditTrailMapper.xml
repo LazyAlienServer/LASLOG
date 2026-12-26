@@ -38,7 +38,8 @@
     <arg column="action" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/>
     <arg column="retain_until" javaType="java.time.Instant"/>
   </constructor></resultMap>
-  <select id="recent" resultMap="recent" useCache="false">
+  <!-- Buffer this bounded window once; the owner can stop mapping without resuming a portal. -->
+  <select id="recent" resultMap="recent" useCache="false" resultSetType="FORWARD_ONLY" fetchSize="0">
     SELECT event_id,occurred_at,action,outcome,retain_until FROM laslog.platform_audit_events
     WHERE occurred_at&gt;=#{from} AND occurred_at&lt;#{until} AND retain_until&gt;#{until}
     ORDER BY occurred_at DESC,event_id DESC LIMIT #{size}
