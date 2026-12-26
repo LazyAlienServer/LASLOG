@@ -138,7 +138,7 @@ PR 与 `develop`、`release/**` 的推送按改动路径触发[后端](../../../
 - **文档：**从仓库根运行 `python -B tools/ci/verify_guides.py`，对应[文档工作流](../../../.github/workflows/docs.yml)。只改指南时选这个检查；改变 API 契约时另运行下列契约检查。
 - **测试报告：**从仓库根运行 `python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results`，要求同一次标准构建的五组报告覆盖相应源码目录下的 `*Test.java`，保留关键数据库用例检查。包名与目录对应，公共夹具不要命名为 `*Test`。过滤用例后不要混用旧报告，也不要把两轮重叠的测试数相加。
 - **前端：**CI 只生成一次站点。Vitest 和静态 Chromium 报告不得为空、失败或跳过；不允许 `.only`。静态浏览器组覆盖入站、人员、资料、服务器及原有的会话、项目、游戏确认和活动流程。
-- **跨端契约：**从仓库根运行 `npm --prefix tools/api-contract ci --ignore-scripts` 和 `npm --prefix tools/api-contract run check`。除路由及 OpenAPI 外，检查[浏览器消费类型](../../../tools/api-contract/browser.ts)能否接收入站、兑换、本人资料、初始化、社区与治理目录、他人资料响应，以及兑换必填字段与服务器同意项是否兼容。类型在临时目录生成，不要求安装 Nuxt 依赖。类型检查不验证实际 JSON、权限、字段间约束或所有页面，仍需解码测试与真实 HTTP 联调。
+- **跨端契约：**先在 `front-end/` 用 `yarn install --immutable --mode=skip-build` 安装前端依赖，再从仓库根运行 `npm --prefix tools/api-contract ci --ignore-scripts` 和 `npm --prefix tools/api-contract run check`。除路由及 OpenAPI 外，检查[浏览器消费类型](../../../tools/api-contract/browser.ts)能否接收入站、兑换、本人资料、初始化、社区与治理目录、他人资料响应，以及兑换必填字段与服务器同意项是否兼容。类型在临时目录生成；检查会解析 `markdown-it` 等前端依赖，但不需要构建 Nuxt。类型检查不验证实际 JSON、权限、字段间约束或所有页面，仍需解码测试与真实 HTTP 联调。
 
 ## 构建候选与发布
 
