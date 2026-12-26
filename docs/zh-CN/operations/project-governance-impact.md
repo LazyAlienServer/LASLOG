@@ -4,13 +4,13 @@
 
 本地 `0.1.0-rc.4` 项目升级候选包含 Flyway V1–V104（无 V72）。V93 Minecraft 资料活动保持独立；V94 校验固定权限切换，V95 增加项目进度与任务，V96 增加作品目录与标签，V97 增加项目动态与点赞，V98 增加任务截止提醒，V99 登记项目私有媒体。V94 复核仍适用于原权限切换。V99 依赖已安装的 V97、V98 清除顺序；数据库与私有文件存储必须使用同批匹配备份。此处仅记录候选清单，不是发布或部署指令。 V100 为随后发布的公告记录安全搜索摘要，不补扫既有正文。
 
-只在已核对备份、抑制台账和实际版本的隔离离线恢复库运行（支持 V92 基线）。应用须停写，使用只读服务条目执行：
+仅在已核对备份、抑制台账和实际版本的隔离离线恢复库运行。演练从 V88 升级时，先确认正式 Flyway 历史，并在副本上迁移至 V93，不应用 V94；已恢复的 V92 副本也可复核。用独立取得的发布校验和核对**完整候选 ZIP**，在同批制品的干净解压目录内操作，不使用源码检出。应用须停写；安装 PostgreSQL `psql`，使用能读取所需表（含 `public.flyway_schema_history`）和调用复核函数的只读服务条目：
 
 ```sh
-python tools/community-preflight/fixed-project-policy-review.py --service laslog_project_restore
+python -B tools/community-preflight/fixed-project-policy-review.py --service laslog_project_restore
 ```
 
-输出一条 CSV 记录 `evidence`、`digest`、`clean`、`blocker_count`。受限证据绑定项目／负责人集合和作品版本、当前成员关系、精确任命及版本、期限、历史审计引用、旧能力并集和新策略影响，以及当前／待决署名。报告不导出联系方式、SSO、昵称、内容或审计理由；UUID 仅供授权复核。
+工具在连接前校验解压后的包，从同批核心 JAR 的 V94 迁移读取原样复核查询，不执行迁移或作出批准决定。成功时输出一条 CSV 记录 `evidence`、`digest`、`clean`、`blocker_count`；退出非零或输出不完整均不算复核。`clean` 表示没有项目和作品，不表示非空快照已获批准。受限证据绑定项目／负责人集合和作品版本、当前成员关系、精确任命及版本、期限、历史审计引用、旧能力并集和新策略影响，以及当前／待决署名。报告不导出联系方式、SSO、昵称、内容或审计理由；UUID 仅供授权复核。
 
 1. 和负责的项目负责人及发布审批方逐项核对任命、当前及潜在权限、作品创建者和受影响作用域。受限变更记录应留存批准的**精确摘要**、各项决定与审计引用；证据按适用的审计保留规则保存。不得用通用开关、旧任命或猜测替代同意，也不得续期旧任命。
 2. `blocker_count` 非零时不得批准。用 V94 前现有授权流程显式撤销／停用未解决的普通授权，保留原回执；署名冲突按现有有权流程核对解决，来源不能确认则停留原版本。有效历史作者署名保留但不授编辑。任何变更后重新采集并复核。
@@ -18,8 +18,10 @@ python tools/community-preflight/fixed-project-policy-review.py --service laslog
    ```
    ?options=-c%20laslog.fixed_policy_review_digest%3D<64-hex-digest>%20-c%20laslog.fixed_policy_review_reference%3D<case-ref>
    ```
-   使用迁移数据库角色和正常迁移启动路径；不要手工标记 Flyway 或拆分脚本。检查与切换同一事务；版本、任期、成员或阻断有变化则 V94 原子回滚，重新复核而不是重复旧审批。无项目及作品的空库无需批准；已迁移实例启动不再需要此设置。
+   使用迁移数据库角色和正常迁移启动路径；不要手工标记 Flyway 或拆分脚本。检查与切换同一事务；缺少批准摘要或复核编号，或版本、任期、成员、阻断有变化，V94 均原子回滚。此时重新复核，不重用旧审批。无项目及作品的空库无需批准；已迁移实例启动不再需要此设置。
 4. 核对 Flyway 的 V94 成功记录以及 `laslog.fixed_project_policy_activation` 的摘要、复核编号、数据库角色、时间和数量。移除一次性连接配置。保留受限复核记录及历史回执，数据库激活凭据不复制个人证据。开放访问前验证四类角色的边界。此步骤不授权部署。
+
+V94 权限策略冲突与 [V103 未解决的作品署名](work-credit-impact.md#v103-切换)是不同阶段的阻断项。V94 的证据或复核编号不能解除 V103 的阻断。两种复核均不自动转换角色或署名。
 
 [English](../../operations/project-governance-impact.md) · [项目治理合同](../../../specs/zh-CN/collaboration/project-management.md) · [社区交付门槛](../../../specs/zh-CN/engineering/community-delivery.md)
 

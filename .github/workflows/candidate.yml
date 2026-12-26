@@ -91,7 +91,12 @@ jobs:
           python -B tools/ci/package_candidate.py package "$RUNNER_TEMP/backend" "$RUNNER_TEMP/frontend" \
             "$candidate" "$GITHUB_SHA" "$GITHUB_RUN_ID"
           root=$(mktemp -d "$RUNNER_TEMP/laslog-XXXXXX")
-          trap 'rm -rf -- "$root"' EXIT
+          runtime_container=
+          cleanup() {
+            if [[ -n "$runtime_container" ]]; then docker rm "$runtime_container"; fi
+            rm -rf -- "$root"
+          }
+          trap cleanup EXIT
           unzip -q "$candidate/laslog-$VERSION.zip" -d "$root/release"
           python -B tools/ci/package_candidate.py verify-distribution "$root/release"
           cd "$root/release"
@@ -108,7 +113,17 @@ jobs:
           docker image rm "laslog:$VERSION"
           docker image load --input "$archive"
           test "$(docker image inspect --format '{{.Id}}' "laslog:$VERSION")" = "$(<"$RUNNER_TEMP/runtime-id")"
+          # Inspect the merged filesystem without starting the application or opening a database connection.
+          runtime_container=$(docker create --network none "laslog:$VERSION")
+          docker cp "$runtime_container:/opt/laslog/application.jar" "$root/runtime.jar"
+          test -f "$root/runtime.jar"
+          test ! -L "$root/runtime.jar"
+          cmp "backend/laslog-server-$VERSION.jar" "$root/runtime.jar"
           cd "$GITHUB_WORKSPACE"
+          python -B tools/ci/verify_project_upgrade_inventory.py \
+            "$RUNNER_TEMP/backend/laslog-server-$VERSION-core.jar" \
+            --application "$RUNNER_TEMP/backend/laslog-server-$VERSION.jar" \
+            --distribution-zip "$candidate/laslog-$VERSION.zip" --runtime-tar "$archive"
           python -B tools/ci/package_candidate.py finish "$candidate" "$GITHUB_SHA" "$GITHUB_RUN_ID"
       - name: Scan the exact runtime image for high and critical vulnerabilities
         id: scan

@@ -136,3 +136,5 @@ PR 与 `develop`、`release/**` 的推送按改动路径触发[后端](../../../
 1. 验证本地输出时，从[后端](../../../back-end/laslog-server/README.md#验证)构建 JAR，从[前端](../../../front-end/README.md#运行与验证)生成 `.output/public/` 并跑对应浏览器回归。不要混用不同批次或用本地输出替换已测试制品。
 2. 仅需候选时，在 GitHub Actions 打开 [LASLOG candidate and release](../../../.github/workflows/candidate.yml)，点 **Run workflow**，选择 `develop` 或 `release/**`。作业复用同一次检查验证的 JAR 和静态站点，不重建网页；生成 ZIP、镜像归档、镜像 ID、`release.json` 和 `SHA256SUMS`。扫描同一运行镜像，高危或严重发现、扫描失败均阻断后续；到该运行的 Artifacts 查看扫描报告及成功时的候选制品。手动运行不创建 Release。
 3. 发版获授权后由维护者推送与源码版本完全一致的 `v<版本>` 标签。工作流校验标签和提交并重新走上述关卡；RC 成功后自动发布为 GitHub 预发布，正式版还需 `production-release` 的独立批准。不覆盖已有 Release 或附件；发布失败且留有草稿时先检查该草稿，不直接重跑。发布不部署，使用前仍须按[发行说明](../../../docs/README.md)校验同批制品并验收目标环境。
+
+候选工作流在镜像扫描和上传前核验实际核心 JAR、可执行 JAR、发行 ZIP 和运行镜像归档的 V104 清单；镜像重新导入后，另对照合并文件系统内的可执行 JAR，不启动应用。可在仓库根执行 `python -B tools/ci/verify_project_upgrade_inventory.py <核心JAR> --application <可执行JAR>`；加 `--distribution-zip` 和 `--runtime-tar` 可核验实际归档。只使用本地 JAR 时是归档探针，不是候选制品、数据库恢复或部署证据。

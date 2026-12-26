@@ -3,6 +3,15 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL search_path = pg_catalog;
 SET LOCAL TIME ZONE 'UTC';
 
+DO $review$
+BEGIN
+    IF (SELECT success AND version IN ('94', '95', '96', '97', '98', '99', '100', '101', '102')
+        FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1) IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'V103 review requires an isolated V94 through V102 business database';
+    END IF;
+END
+$review$;
+
 SELECT transaction_timestamp() AS snapshot_at_utc;
 
 WITH pending AS (

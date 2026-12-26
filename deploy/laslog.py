@@ -46,6 +46,8 @@ def check_package():
         files.add(relative)
     require({'web-dist/index.html', 'deploy/laslog.py', 'deploy/database/laslog_db.py',
              'deploy/configure.toml', 'deploy/website.py',
+             'tools/community-preflight/fixed-project-policy-review.py',
+             'tools/community-preflight/work-credit-v103.sql',
              'provenance/release.json', f'backend/laslog-server-{VERSION}.jar',
              'backend/' + HOST.name, 'backend/' + db.CORE.name} <= files,
             'Incomplete delivery. Do not mix release directories.')

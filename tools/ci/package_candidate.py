@@ -27,9 +27,12 @@ SHA = r'[0-9a-f]{64}'
 DEPLOYMENT = ('deploy/laslog.py', 'deploy/website.py', 'deploy/configure.toml',
               'deploy/compose.yml', 'deploy/Dockerfile',
               'deploy/Dockerfile.dockerignore', 'deploy/nginx.conf.example',
-              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example')
+              'deploy/database/laslog_db.py', 'deploy/database/pg_service.conf.example',
+              'tools/community-preflight/fixed-project-policy-review.py',
+              'tools/community-preflight/work-credit-v103.sql')
 VERSIONED_TOOLS = ('deploy/laslog.py', 'deploy/database/laslog_db.py',
-                   'deploy/Dockerfile', 'deploy/Dockerfile.dockerignore')
+                   'deploy/Dockerfile', 'deploy/Dockerfile.dockerignore',
+                   'tools/community-preflight/fixed-project-policy-review.py')
 
 
 def require(condition, message):
@@ -78,6 +81,9 @@ def guide_sources(version):
         **{f'guide/{name}.md': operations / f'{name}.md' for name in
            ('configuration', 'recovery', 'independent-browser-sessions', 'runbook', 'monitoring')},
         'guide/browser-sessions.en.md': ROOT / 'docs/operations/independent-browser-sessions.md',
+        **{f'guide/{name}{suffix}.md': ROOT / folder / f'{name}.md'
+           for name in ('project-governance-impact', 'work-credit-impact')
+           for suffix, folder in (('', 'docs/zh-CN/operations'), ('.en', 'docs/operations'))},
         'guide/gateway.md': ROOT / 'docs/zh-CN/gateway/register-and-bind.md',
     }
 
@@ -270,6 +276,9 @@ def verify_zips(output, receipt):
         for relative in VERSIONED_TOOLS:
             require(full.read(relative) == render_tool(ROOT / relative, version),
                     'Distribution tools do not match the release and SDK versions')
+        credit_review = 'tools/community-preflight/work-credit-v103.sql'
+        require(full.read(credit_review) == (ROOT / credit_review).read_bytes(),
+                'V103 attribution review differs from the candidate source')
         with full.open(f'backend/{core}') as member, ZipFile(member) as tested_core:
             schema = embedded.get('schemaVersion')
             require(type(schema) is int and schema == schema_version(tested_core),

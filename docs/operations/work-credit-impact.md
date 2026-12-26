@@ -37,8 +37,16 @@ Resolve each finding by work and subject against the original credit and consent
 
 ## V103 cutover
 
-On the isolated restored V94-or-later, pre-V103 business database, with writers stopped, run `psql -X -v ON_ERROR_STOP=1 -d 'service=laslog-restored-review' -f tools/community-preflight/work-credit-v103.sql`. The earlier V9 report above is still useful before V94; it does not distinguish the V94 reconsent exception. A valid reconsent for the exact current author and revision is preserved. No creator credits are backfilled, including creators absent from the report.
+Use the same **verified full candidate bundle** as for the [V94 policy review](project-governance-impact.md#v94-cutover-review). In a staged rehearsal, migrate the isolated copy through V102 after reviewing and applying V94, then stop all writers again. The report only accepts V94–V102. Run from the extracted bundle with a service that has only the necessary read access, including `public.flyway_schema_history`:
 
-Unresolved current credits, mismatched consent and overlapping active invitations block cutover. Review each exact record using existing authorized commands; do not select a role, discard old evidence or act for a recipient. An `EXPIRED_SLOT_COLLISION` means an expired invitation still occupies a stored `PENDING` slot. On the isolated pre-upgrade application, finish the normal audited expiration path, stop writers and rerun the preflight. The migration does not change deadlines or fabricate expiry events and rechecks conflicts while writes are locked.
+```sh
+python -B deploy/laslog.py verify
+psql -X -w -v ON_ERROR_STOP=1 --csv -d 'service=laslog-restored-review' \
+  -f tools/community-preflight/work-credit-v103.sql
+```
+
+Stop if either command exits nonzero; missing or partial output is not a clean report. Unlike the earlier V9 report, the V103 report distinguishes the V94 reconsent exception. A valid reconsent for the exact current author and revision is preserved. No creator credits are backfilled, including creators absent from the report.
+
+Unresolved current credits, mismatched consent and overlapping active invitations block cutover. These are attribution blockers, not V94 policy conflicts; no approval digest, case reference or automatic mapping clears them. Review each exact record using existing authorized commands; do not select a role, discard old evidence or act for a recipient. An `EXPIRED_SLOT_COLLISION` means an expired invitation still occupies a stored `PENDING` slot. On the isolated pre-upgrade application, finish the normal audited expiration path, stop writers and rerun the preflight. The migration does not change deadlines or fabricate expiry events and rechecks conflicts while writes are locked.
 
 A failed V103 transaction leaves the old constraints and facts intact. After successful activation, do not run the older writer against the new constraints or reverse SQL over new creator credits. Prefer a reviewed forward repair, or restore the coordinated pre-V103 database and matching application pair after accounting for later writes and evidence. Verify restoration in isolation; neither preflight grants production approval.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the project upgrade migration inventory and artifact consistency in isolated archive probes."""
+"""Check the project upgrade inventory and consistency of candidate artifacts."""
 
 import argparse
 import hashlib
@@ -107,27 +107,38 @@ def embedded_core(application, core_name):
 
 
 def tar_application(path):
-    with tarfile.open(path, 'r:*') as outer:
-        members = outer.getmembers()
-        manifest_entries = [entry for entry in members if entry.name == 'manifest.json']
-        if len(manifest_entries) != 1 or not manifest_entries[0].isfile():
-            raise AssertionError('Expected one runtime archive manifest')
-        manifest = json.load(outer.extractfile(manifest_entries[0]))
-        if len(manifest) != 1 or len(set(manifest[0]['Layers'])) != len(manifest[0]['Layers']):
-            raise AssertionError('Expected one image with distinct layers')
-        application = None
-        for name in manifest[0]['Layers']:
-            layers = [element for element in members if element.name == name]
-            if len(layers) != 1 or not layers[0].isfile():
-                raise AssertionError(f'Expected exactly one regular image layer: {name}')
-            with tarfile.open(fileobj=outer.extractfile(layers[0]), mode='r|*') as layer:
+    # Docker's save manifest may follow all layer blobs, and their physical order is
+    # independent of the manifest's layer order. Stream at most twice, never seek
+    # backwards through a gzip archive for each layer.
+    manifest = None
+    with tarfile.open(path, 'r|*') as outer:
+        for entry in outer:
+            if entry.name == 'manifest.json':
+                if manifest is not None or not entry.isfile():
+                    raise AssertionError('Expected one runtime archive manifest')
+                manifest = json.load(outer.extractfile(entry))
+    if not isinstance(manifest, list) or len(manifest) != 1:
+        raise AssertionError('Expected one runtime image')
+    names = manifest[0]['Layers']
+    remaining = set(names)
+    if not names or len(remaining) != len(names):
+        raise AssertionError('Expected distinct runtime layers')
+    application = None
+    with tarfile.open(path, 'r|*') as outer:
+        for blob in outer:
+            if blob.name not in names:
+                continue
+            if blob.name not in remaining or not blob.isfile():
+                raise AssertionError(f'Expected exactly one regular image layer: {blob.name}')
+            remaining.remove(blob.name)
+            with tarfile.open(fileobj=outer.extractfile(blob), mode='r|*') as layer:
                 for entry in layer:
-                    member = PurePosixPath(entry.name)
-                    if member.as_posix() in {'opt/laslog/.wh.application.jar', 'opt/.wh.laslog',
-                                             '.wh.opt', 'opt/laslog/.wh..wh..opq',
-                                             'opt/.wh..wh..opq', '.wh..wh..opq'}:
-                        raise AssertionError('Whiteout affects the runtime application path')
-                    if member.as_posix() != RUNTIME_JAR:
+                    name = PurePosixPath(entry.name).as_posix()
+                    if (name in {'opt/laslog/.wh.application.jar', 'opt/.wh.laslog', '.wh.opt',
+                                 'opt/laslog/.wh..wh..opq', 'opt/.wh..wh..opq', '.wh..wh..opq'}
+                            or (name in {'opt', 'opt/laslog'} and not entry.isdir())):
+                        raise AssertionError('Image layer masks the runtime application path')
+                    if name != RUNTIME_JAR:
                         continue
                     if application is not None or not entry.isfile():
                         raise AssertionError('Duplicate or nonregular runtime application JAR')
@@ -137,9 +148,11 @@ def tar_application(path):
                     for chunk in iter(lambda: stream.read(256 * 1024), b''):
                         fingerprint.update(chunk)
                     application = fingerprint.digest()
-        if application is None:
-            raise AssertionError('Runtime archive has no application JAR')
-        return application
+    if remaining:
+        raise AssertionError('Missing runtime image layer')
+    if application is None:
+        raise AssertionError('Runtime archive has no application JAR')
+    return application
 
 
 def check_zip(path, core, application, core_digest, app_digest):

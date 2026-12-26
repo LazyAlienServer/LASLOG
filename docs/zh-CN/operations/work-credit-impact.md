@@ -37,8 +37,16 @@ psql -X -v ON_ERROR_STOP=1 -d 'service=laslog-restored-review' -f tools/communit
 
 ## V103 切换
 
-在已经升级 V94、尚未安装 V103 的隔离业务库副本上停止应用写入，执行 `psql -X -v ON_ERROR_STOP=1 -d 'service=laslog-restored-review' -f tools/community-preflight/work-credit-v103.sql`。上方 V9 清单仍适合 V94 前复核，但不区分 V94 已允许的精确作者协作复核。V103 保留当前作者和版本匹配的复核，不为任何旧作品补署名。
+使用与 [V94 权限策略复核](project-governance-impact.md#v94-切换复核)相同的**已校验完整候选包**。分段演练中，复核并应用 V94 后，将隔离副本迁移至 V102，再停止所有写入者。报告仅接受 V94–V102。在解压目录中使用仅有必要读取权限（包括 `public.flyway_schema_history`）的服务条目执行：
 
-当前双署名、原同意不匹配或有效邀请冲突均阻断切换。按原证据逐条复核，用现有获授权的操作处理；不得擅自选署名身份、删除历史或代他人回应。`EXPIRED_SLOT_COLLISION` 表示已到期的邀请仍占用数据库中的 `PENDING` 位置。使用隔离的升级前应用完成原有带审计的到期处理，再停止写入、复跑预检。迁移不会改期限或伪造到期审计，并在锁住写入时重新检查冲突。
+```sh
+python -B deploy/laslog.py verify
+psql -X -w -v ON_ERROR_STOP=1 --csv -d 'service=laslog-restored-review' \
+  -f tools/community-preflight/work-credit-v103.sql
+```
+
+任一命令退出非零就停止；缺失或不完整的输出不能代表没有问题。与上方 V9 清单不同，V103 清单区分 V94 允许的精确作者协作复核。V103 保留当前作者和版本匹配的复核，不为任何旧作品补署名。
+
+当前双署名、原同意不匹配或有效邀请冲突均阻断切换。这是署名阻断而非 V94 权限策略冲突，不能用批准摘要、复核编号或自动转换消除。按原证据逐条复核，用现有获授权的操作处理；不得擅自选署名身份、删除历史或代他人回应。`EXPIRED_SLOT_COLLISION` 表示已到期的邀请仍占用数据库中的 `PENDING` 位置。使用隔离的升级前应用完成原有带审计的到期处理，再停止写入、复跑预检。迁移不会改期限或伪造到期审计，并在锁住写入时重新检查冲突。
 
 V103 事务失败时保留旧约束和数据。成功切换后不能用旧程序写新库，也不能用反向 SQL 丢弃新建作品的署名。优先使用经评审的前向修复；否则先核对切换后写入及证据，再成套恢复 V103 前业务库和对应应用，并在隔离环境验证。预检不授予生产切换权。
