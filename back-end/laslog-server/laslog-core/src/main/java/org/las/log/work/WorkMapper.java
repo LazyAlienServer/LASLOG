@@ -145,6 +145,10 @@ public interface WorkMapper {
 
     List<Cover> catalogueCovers(@Param("ids") List<UUID> ids);
 
+    record SearchPresentation(int position, String authorLabel, UUID coverFileId) {}
+
+    List<SearchPresentation> searchPresentation(@Param("ids") List<UUID> ids);
+
     record CatalogueTag(UUID workId, String key, String label) {}
 
     List<CatalogueTag> catalogueTags(@Param("ids") List<UUID> ids);

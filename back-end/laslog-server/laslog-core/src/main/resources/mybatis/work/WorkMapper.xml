@@ -267,22 +267,50 @@
     <constructor><arg column="work_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
       <arg column="display_name" javaType="java.lang.String"/><arg column="author_count" javaType="_long"/></constructor>
   </resultMap>
+  <sql id="displayableCatalogueAuthors">
+    FROM laslog.work_attributions r JOIN laslog.platform_profiles pp USING (principal_id)
+    LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=pp.principal_id AND h.is_current
+    WHERE r.type='AUTHOR' AND NOT pp.suspended AND NOT laslog.profile_is_suppressed(pp.principal_id)
+      AND (h.canonical_handle IS NOT NULL OR pp.display_name IS NOT NULL)
+  </sql>
+  <sql id="catalogueAuthorOrder">r.position,r.accepted_at,r.attribution_id</sql>
   <select id="catalogueAuthors" resultMap="catalogueAuthor" useCache="false" flushCache="true">
     SELECT work_id,handle,display_name,author_count FROM (
       SELECT r.work_id,h.canonical_handle AS handle,pp.display_name,
         count(*) OVER (PARTITION BY r.work_id) AS author_count,
-        row_number() OVER (PARTITION BY r.work_id ORDER BY r.position,r.accepted_at,r.attribution_id) AS n
-      FROM laslog.work_attributions r JOIN laslog.platform_profiles pp USING (principal_id)
-      LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=pp.principal_id AND h.is_current
-      WHERE r.type='AUTHOR' AND NOT pp.suspended AND NOT laslog.profile_is_suppressed(pp.principal_id)
-        AND (h.canonical_handle IS NOT NULL OR pp.display_name IS NOT NULL)
+        row_number() OVER (PARTITION BY r.work_id ORDER BY <include refid="catalogueAuthorOrder"/>) AS n
+      <include refid="displayableCatalogueAuthors"/>
         AND r.work_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     ) authors WHERE n&lt;=3 ORDER BY work_id,n
   </select>
-  <select id="catalogueCovers" resultMap="coverRow" useCache="false">
-    SELECT u.work_id,u.file_id FROM laslog.work_file_uses u JOIN laslog.work_files f USING(work_id,file_id)
+  <sql id="activeCatalogueCovers">
+    FROM laslog.work_file_uses u JOIN laslog.work_files f USING(work_id,file_id)
     WHERE u.purpose='COVER' AND f.state='ACTIVE' AND f.image_media_type IS NOT NULL
+  </sql>
+  <select id="catalogueCovers" resultMap="coverRow" useCache="false">
+    SELECT u.work_id,u.file_id <include refid="activeCatalogueCovers"/>
       AND u.work_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <resultMap id="searchPresentation" type="org.las.log.work.WorkMapper$SearchPresentation">
+    <constructor><arg column="position" javaType="_int"/><arg column="author_label" javaType="java.lang.String"/>
+      <arg column="file_id" javaType="java.util.UUID"/></constructor>
+  </resultMap>
+  <select id="searchPresentation" resultMap="searchPresentation" useCache="false" flushCache="true">
+    SELECT wanted.position,lead.author_label,cover.file_id
+    FROM (VALUES <foreach collection="ids" item="id" index="position" separator=",">
+      (CAST(#{id} AS uuid),CAST(#{position} AS integer))
+    </foreach>) wanted(work_id,position)
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(pp.display_name,'@' || h.canonical_handle) AS author_label
+      <include refid="displayableCatalogueAuthors"/>
+      AND r.work_id=wanted.work_id ORDER BY <include refid="catalogueAuthorOrder"/> LIMIT 1
+    ) lead ON true
+    LEFT JOIN LATERAL (
+      SELECT u.file_id <include refid="activeCatalogueCovers"/>
+      AND u.work_id=wanted.work_id
+    ) cover ON true
+    WHERE lead.author_label IS NOT NULL OR cover.file_id IS NOT NULL
+    ORDER BY wanted.position
   </select>
   <resultMap id="catalogueTag" type="org.las.log.work.WorkMapper$CatalogueTag">
     <constructor><arg column="work_id" javaType="java.util.UUID"/><arg column="tag_key" javaType="java.lang.String"/>

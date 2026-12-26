@@ -209,7 +209,7 @@ public final class WorkCatalogue {
         var reader =
                 new Reader(scope.viewer(), true, scope.platformReviewer(), scope.actor().issuer());
         var initial = lockedRows(reader, selection, null, 3);
-        var rows = project(initial, true, reader);
+        var rows = project(initial, reader);
         if (!rows(reader, selection, null, 3).equals(initial)) conflict();
         deadlines(initial);
         return rows;
@@ -217,7 +217,11 @@ public final class WorkCatalogue {
 
     private record Reader(UUID viewer, boolean member, boolean platform, String issuer) {
         private Reader(ContentAccess.Context c) {
-            this(c.caller().id(), c.caller().member(), ContentAccess.platform(c), c.actor().issuer());
+            this(
+                    c.caller().id(),
+                    c.caller().member(),
+                    ContentAccess.platform(c),
+                    c.actor().issuer());
         }
     }
 
@@ -278,7 +282,7 @@ public final class WorkCatalogue {
                     if (anchor != null && (initial.isEmpty() || !initial.getFirst().equals(anchor)))
                         conflict();
                     var visible = initial.size() > limit ? initial.subList(0, limit) : initial;
-                    var cards = project(visible, true, reader);
+                    var cards = project(visible, reader);
                     if (!rows(reader, selection, point, limit + 1).equals(initial)) conflict();
                     deadlines(initial);
                     String next = null;
@@ -323,7 +327,8 @@ public final class WorkCatalogue {
                 actor,
                 true,
                 c -> {
-                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     var binding =
                             WorkService.binding(
                                     c,
@@ -428,27 +433,33 @@ public final class WorkCatalogue {
                     try {
                         var reader = new Reader(c);
                         var rows = lockedRows(reader, selection, null, limit);
-                        var cards = project(rows, false, reader);
-                        var result = new ArrayList<SearchHit>(cards.size());
-                        for (int i = 0; i < cards.size(); i++) {
-                            var card = cards.get(i);
-                            var lead = card.authors().isEmpty() ? null : card.authors().getFirst();
-                            String label =
-                                    lead == null
-                                            ? null
-                                            : lead.displayName() != null
-                                                    ? lead.displayName()
-                                                    : "@" + lead.handle();
+                        var presentation =
+                                rows.isEmpty()
+                                        ? List.<WorkMapper.SearchPresentation>of()
+                                        : mapper.searchPresentation(
+                                                rows.stream()
+                                                        .map(WorkMapper.CatalogueRow::id)
+                                                        .toList());
+                        var result = new ArrayList<SearchHit>(rows.size());
+                        int nextPresentation = 0;
+                        for (int i = 0; i < rows.size(); i++) {
+                            var row = rows.get(i);
+                            var hit =
+                                    nextPresentation < presentation.size()
+                                                    && presentation.get(nextPresentation).position()
+                                                            == i
+                                            ? presentation.get(nextPresentation++)
+                                            : null;
                             result.add(
                                     new SearchHit(
-                                            card.workId(),
-                                            card.title(),
-                                            card.summary(),
-                                            rows.get(i).rank(),
-                                            card.updatedAt(),
-                                            card.coverFileId(),
-                                            label,
-                                            card.projectName()));
+                                            row.id(),
+                                            row.title(),
+                                            row.summary(),
+                                            row.rank(),
+                                            row.updatedAt(),
+                                            hit == null ? null : hit.coverFileId(),
+                                            hit == null ? null : hit.authorLabel(),
+                                            row.projectName()));
                         }
                         if (!rows(reader, selection, null, limit).equals(rows)) conflict();
                         deadlines(rows);
@@ -522,22 +533,19 @@ public final class WorkCatalogue {
         for (var row : rows) if (row.supportUntil() != null) time.before(row.supportUntil());
     }
 
-    private List<Card> project(
-            List<WorkMapper.CatalogueRow> rows, boolean includeTags, Reader reader) {
+    private List<Card> project(List<WorkMapper.CatalogueRow> rows, Reader reader) {
         if (rows.isEmpty()) return List.of();
         var ids = rows.stream().map(WorkMapper.CatalogueRow::id).toList();
         var likeStates =
-                includeTags
-                        ? likes.batch(
-                                ContentLikes.Kind.WORK,
-                                rows.stream()
-                                        .filter(WorkCatalogue::showLikes)
-                                        .map(WorkMapper.CatalogueRow::id)
-                                        .toList(),
-                                reader.viewer(),
-                                false,
-                                reader.member())
-                        : Map.<UUID, ContentLikes.State>of();
+                likes.batch(
+                        ContentLikes.Kind.WORK,
+                        rows.stream()
+                                .filter(WorkCatalogue::showLikes)
+                                .map(WorkMapper.CatalogueRow::id)
+                                .toList(),
+                        reader.viewer(),
+                        false,
+                        reader.member());
         var authors =
                 mapper.catalogueAuthors(ids).stream()
                         .collect(Collectors.groupingBy(WorkMapper.CatalogueAuthor::workId));
@@ -547,10 +555,8 @@ public final class WorkCatalogue {
                                 Collectors.toMap(
                                         WorkMapper.Cover::workId, WorkMapper.Cover::fileId));
         var tags =
-                includeTags
-                        ? mapper.catalogueTags(ids).stream()
-                                .collect(Collectors.groupingBy(WorkMapper.CatalogueTag::workId))
-                        : Map.<UUID, List<WorkMapper.CatalogueTag>>of();
+                mapper.catalogueTags(ids).stream()
+                        .collect(Collectors.groupingBy(WorkMapper.CatalogueTag::workId));
         return rows.stream()
                 .map(
                         row -> {
@@ -576,7 +582,7 @@ public final class WorkCatalogue {
                                     tags.getOrDefault(row.id(), List.of()).stream()
                                             .map(tag -> new Tag(tag.key(), tag.label()))
                                             .toList(),
-                                    includeTags && showLikes(row)
+                                    showLikes(row)
                                             ? ContentLikes.forTarget(
                                                     likeStates,
                                                     row.id(),
