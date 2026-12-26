@@ -56,36 +56,62 @@
         WHERE login_id=#{login} AND process_generation=#{generation} AND state='ACTIVE'
             AND (service_access_epoch IS NULL OR service_access_epoch=#{epoch})
     </update>
+    <sql id="principalSubject">issuer=#{issuer} AND subject=#{subject}</sql>
     <select id="findPrincipal" resultMap="principal" useCache="false">
-        SELECT * FROM laslog.platform_principals WHERE issuer=#{issuer} AND subject=#{subject}
+        SELECT * FROM laslog.platform_principals WHERE <include refid="principalSubject"/>
     </select>
     <insert id="ensurePrincipal">
         INSERT INTO laslog.platform_principals(principal_id,issuer,subject,terminal)
         VALUES(#{id},#{issuer},#{subject},false) ON CONFLICT(issuer,subject) DO NOTHING
     </insert>
     <select id="lockPrincipal" resultMap="principal" useCache="false" flushCache="true">
-        SELECT * FROM laslog.platform_principals WHERE issuer=#{issuer} AND subject=#{subject} FOR UPDATE
+        SELECT * FROM laslog.platform_principals WHERE <include refid="principalSubject"/> FOR UPDATE
     </select>
     <select id="profile" resultMap="profile" useCache="false">
         SELECT * FROM laslog.platform_profiles WHERE principal_id=#{id}
     </select>
-    <resultMap id="entryProfile" type="org.las.log.platform.entry.infrastructure.EntryMapper$EntryProfile"><constructor>
-        <arg column="member" javaType="_boolean"/><arg column="suspended" javaType="_boolean"/>
-        <arg column="revision" javaType="_long"/><arg column="has_handle" javaType="_boolean"/>
-        <arg column="has_required_contact" javaType="_boolean"/>
-    </constructor></resultMap>
-    <select id="entryProfile" resultMap="entryProfile" useCache="false">
-        SELECT p.member,p.suspended,p.revision,
-            EXISTS(SELECT FROM laslog.profile_handle_claims h WHERE h.principal_id=p.principal_id AND h.is_current) AS has_handle,
-            CASE WHEN p.member THEN EXISTS(SELECT FROM laslog.profile_contacts q WHERE q.principal_id=p.principal_id)
-                 ELSE true END AS has_required_contact
-        FROM laslog.platform_profiles p WHERE p.principal_id=#{id}
+    <sql id="activeAdministratorProfile">
+        CASE WHEN p.member AND NOT p.suspended THEN
+            EXISTS (SELECT FROM laslog.platform_administrators a WHERE a.principal_id=p.principal_id AND a.active)
+        ELSE false END
+    </sql>
+    <resultMap id="entrySnapshot" type="org.las.log.platform.entry.infrastructure.EntryMapper$EntrySnapshot">
+        <constructor>
+            <idArg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="denied" javaType="_boolean"/>
+            <arg column="revision" javaType="java.lang.Long"/>
+            <arg column="member" javaType="_boolean"/>
+            <arg column="suspended" javaType="_boolean"/>
+            <arg column="has_handle" javaType="_boolean"/>
+            <arg column="has_required_contact" javaType="_boolean"/>
+            <arg column="administrator" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <!-- Resolve denial once, before joining the optional profile. A terminal principal
+         short-circuits suppression just as the other entry commands do. -->
+    <select id="entrySnapshot" resultMap="entrySnapshot" useCache="false">
+        WITH principal AS MATERIALIZED (
+            SELECT principal_id,
+                CASE WHEN terminal THEN true ELSE laslog.profile_is_suppressed(principal_id) END AS denied
+            FROM laslog.platform_principals WHERE <include refid="principalSubject"/>
+        )
+        SELECT i.principal_id,i.denied,p.revision,
+            COALESCE(p.member,false) AS member,COALESCE(p.suspended,false) AS suspended,
+            CASE WHEN NOT p.suspended THEN
+                EXISTS (SELECT FROM laslog.profile_handle_claims h WHERE h.principal_id=p.principal_id AND h.is_current)
+            ELSE false END AS has_handle,
+            CASE WHEN p.member AND NOT p.suspended THEN
+                EXISTS (SELECT FROM laslog.profile_contacts q WHERE q.principal_id=p.principal_id)
+            ELSE true END AS has_required_contact,
+            <include refid="activeAdministratorProfile"/> AS administrator
+        FROM principal i LEFT JOIN laslog.platform_profiles p
+            ON p.principal_id=i.principal_id AND NOT i.denied
     </select>
     <select id="profileWithReadiness" resultMap="profileWithReadiness" useCache="false">SELECT p.principal_id,p.entered_at,p.member,p.suspended,p.revision,laslog.people_ready(p.principal_id) AS ready FROM laslog.platform_profiles p WHERE p.principal_id=#{id}</select>
     <select id="shareProfile" resultType="boolean" useCache="false" flushCache="true">SELECT EXISTS(SELECT FROM laslog.platform_profiles WHERE principal_id=#{id} FOR SHARE)</select>
     <select id="activeAdministrator" resultType="boolean" useCache="false">
-        SELECT EXISTS(SELECT 1 FROM laslog.platform_administrators a JOIN laslog.platform_profiles p USING(principal_id)
-            WHERE a.principal_id=#{id} AND a.active AND p.member AND NOT p.suspended)
+        SELECT EXISTS (SELECT FROM laslog.platform_profiles p
+            WHERE p.principal_id=#{id} AND <include refid="activeAdministratorProfile"/>)
     </select>
     <insert id="insertProfile">
         INSERT INTO laslog.platform_profiles(principal_id,entered_at,member) VALUES(#{id},#{time},#{member})

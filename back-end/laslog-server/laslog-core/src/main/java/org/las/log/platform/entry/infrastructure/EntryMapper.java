@@ -13,12 +13,15 @@ public interface EntryMapper
         extends EntrySubjects.Command, EntrySubjects.Visibility, MemberInvitationOwner.Eligibility {
     int memberGrantCount(@org.apache.ibatis.annotations.Param("invitation") UUID invitation);
 
-    record EntryProfile(
+    record EntrySnapshot(
+            UUID principalId,
+            boolean denied,
+            Long revision,
             boolean member,
             boolean suspended,
-            long revision,
             boolean hasHandle,
-            boolean hasRequiredContact) {}
+            boolean hasRequiredContact,
+            boolean administrator) {}
 
     record Invitation(
             UUID id,
@@ -76,7 +79,7 @@ public interface EntryMapper
     @Override
     Profile profile(@Param("id") UUID id);
 
-    EntryProfile entryProfile(@Param("id") UUID id);
+    EntrySnapshot entrySnapshot(@Param("issuer") String issuer, @Param("subject") UUID subject);
 
     @Override
     ProfileWithReadiness profileWithReadiness(@Param("id") UUID id);

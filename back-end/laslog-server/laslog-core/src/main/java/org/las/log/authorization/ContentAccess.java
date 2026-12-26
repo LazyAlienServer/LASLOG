@@ -181,6 +181,8 @@ public final class ContentAccess {
             var subjects = new TreeSet<UUID>();
             subjects.add(initial.id());
             for (var other : observations) {
+                if (actor.issuer().equals(other.issuer()) && actor.subject().equals(other.subject()))
+                    continue;
                 var known = facts.own(issuer, other.subject());
                 if (known != null) subjects.add(known.id());
             }

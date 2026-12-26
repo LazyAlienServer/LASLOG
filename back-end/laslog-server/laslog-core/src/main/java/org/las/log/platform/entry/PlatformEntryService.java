@@ -168,17 +168,16 @@ public final class PlatformEntryService {
                 requestId,
                 Policy.ORDINARY_SHARED,
                 () -> {
-                    var principal = mapper.findPrincipal(actor.issuer(), actor.subject());
-                    if (principal == null) return UNENTERED;
-                    tx.checkPrincipal(principal);
-                    var profile = mapper.entryProfile(principal.id());
-                    if (profile == null) return UNENTERED;
-                    if (profile.suspended())
+                    var snapshot = mapper.entrySnapshot(actor.issuer(), actor.subject());
+                    if (snapshot == null) return UNENTERED;
+                    EntryTransactions.checkPrincipal(snapshot.denied());
+                    if (snapshot.revision() == null) return UNENTERED;
+                    if (snapshot.suspended())
                         throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
                     List<String> missing =
-                            profile.hasHandle()
-                                    ? (profile.hasRequiredContact() ? List.of() : List.of("QQ"))
-                                    : (profile.hasRequiredContact()
+                            snapshot.hasHandle()
+                                    ? (snapshot.hasRequiredContact() ? List.of() : List.of("QQ"))
+                                    : (snapshot.hasRequiredContact()
                                             ? List.of("HANDLE")
                                             : List.of("HANDLE", "QQ"));
                     var initialization =
@@ -186,10 +185,10 @@ public final class PlatformEntryService {
                                     missing.isEmpty() ? "READY" : "PENDING_INITIALIZATION",
                                     missing);
                     return new EntryState(
-                            profile.member() ? "MEMBER" : "VISITOR",
-                            principal.id(),
-                            mapper.activeAdministrator(principal.id()),
-                            Long.toString(profile.revision()),
+                            snapshot.member() ? "MEMBER" : "VISITOR",
+                            snapshot.principalId(),
+                            snapshot.administrator(),
+                            Long.toString(snapshot.revision()),
                             initialization);
                 });
     }

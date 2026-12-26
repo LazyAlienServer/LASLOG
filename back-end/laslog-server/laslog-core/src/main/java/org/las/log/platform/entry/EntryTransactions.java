@@ -114,8 +114,11 @@ final class EntryTransactions {
     }
 
     void checkPrincipal(EntryMapper.Principal principal) {
-        if (principal.terminal() || mapper.profileSuppressed(principal.id()))
-            throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+        checkPrincipal(principal.terminal() || mapper.profileSuppressed(principal.id()));
+    }
+
+    static void checkPrincipal(boolean denied) {
+        if (denied) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
     }
 
     static void checkProfile(EntryMapper.Profile profile) {
