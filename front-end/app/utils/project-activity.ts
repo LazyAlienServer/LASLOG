@@ -64,7 +64,7 @@ export function fetchProjectActivity(project: string, filter: ActivityFilter, cu
 }
 
 export function fetchProjectPost(project: string, post: string) {
-  return requestJson(postPath(project, post) + '?representation=versioned', decodeEnvelope((value, response) => {
+  return requestJson(postPath(project, post), decodeEnvelope((value, response) => {
     const row = decodeActivityItem(value)
     if (row.type !== 'POST' || row.id !== post || !/^"[0-9a-f]{64}"$/.test(response?.headers.get('ETag') ?? '')) return fail()
     return row

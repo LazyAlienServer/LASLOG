@@ -174,8 +174,7 @@ async function postFlow(author, other, project) {
     await page.getByRole('button', { name: '发布动态', exact: true }).click()
     const { postId } = await data(await created, 201, 'publish two images')
     const postPath = `${posts}/${postId}`
-    const versioned = `${postPath}?representation=versioned`
-    const original = await data(await author.request.get(versioned), 200, 'read original image order')
+    const original = await data(await author.request.get(postPath), 200, 'read original image order')
     assert.equal(original.imageIds.length, 2)
     assert.notEqual(original.imageIds[0], original.imageIds[1])
     const card = page.getByRole('article').filter({ hasText: body })
@@ -192,13 +191,13 @@ async function postFlow(author, other, project) {
     assert.deepEqual(update.request().postDataJSON().imageIds, reversed)
     await page.reload()
     assert.deepEqual(await displayedColors(card), [...originalColors].reverse())
-    const reordered = await data(await other.request.get(versioned), 200, 'other project member reads committed order')
+    const reordered = await data(await other.request.get(postPath), 200, 'other project member reads committed order')
     assert.deepEqual(reordered.imageIds, reversed)
     assert.ok(reordered.etag, 'post edit token')
     const refused = await mutation(other, postPath, 'PUT', { body: 'Unauthorized change', imageIds: original.imageIds }, { 'If-Match': reordered.etag })
     assert.equal(refused.status(), 404, 'non-author edit must be concealed')
     assert.equal((await refused.json()).error.code, 'RESOURCE_NOT_FOUND')
-    const unchanged = await data(await author.request.get(versioned), 200, 'verify denied edit made no change')
+    const unchanged = await data(await author.request.get(postPath), 200, 'verify denied edit made no change')
     assert.deepEqual(unchanged.imageIds, reversed)
     assert.equal(unchanged.body, body)
   } finally { await page.close() }

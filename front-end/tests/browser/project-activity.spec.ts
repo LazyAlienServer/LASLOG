@@ -40,13 +40,12 @@ async function activityFixture(page: Page) {
     const items = [...published, workRow, postRow(), eventRow].filter(row => (filter === 'ALL' || row.type === filter) && row.id !== pinned?.id)
     return route.fulfill({ json: { data: { items, pinned, canPost: true, readOnly: false, nextCursor: null } } })
   })
-  await page.route(url => url.pathname === postPath && url.search === '?representation=versioned', async route => {
-    expect(route.request().method()).toBe('GET')
-    if (!state.readable) return route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
-    return route.fulfill({ headers: { ETag: `"${'a'.repeat(64)}"` }, json: { data: postRow() } })
-  })
   await page.route(`**${postPath}`, async route => {
     const incoming = route.request()
+    if (incoming.method() === 'GET') {
+      if (!state.readable) return route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
+      return route.fulfill({ headers: { ETag: `"${'a'.repeat(64)}"` }, json: { data: postRow() } })
+    }
     expect(incoming.headers()['if-match']).toBe(postRow().etag)
     expect(incoming.headers()['x-csrf-token']).toBe('fixture-proof-123456789012345678901234567890')
     expect(incoming.method()).toBe('PUT')

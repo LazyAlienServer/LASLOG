@@ -48,9 +48,9 @@ type Activity = Client<typeof fetchProjectActivity>;
 type ActivityKey = Pick<Activity['items'][number], 'id' | 'type' | 'occurredAt'>;
 type PostDetail = paths['/api/v1/projects/{project}/posts/{post}']['get'];
 type PostResponse = PostDetail['responses'][200];
-type VersionedPost = Exclude<PostResponse['content']['application/json'], { requestId: unknown }>;
+type PostEnvelope = PostResponse['content']['application/json'];
 type Post = Client<typeof fetchProjectPost>;
-type PostRow = VersionedPost['data'];
+type PostRow = PostEnvelope['data'];
 // The detail schema reuses the timeline row. Only the POST branch guarantees these fields;
 // author and editedAt can still be null. The decoder checks both token formats at runtime.
 type PostProjection = {
@@ -104,8 +104,8 @@ export type BrowserContract = [
   Fits<Client<typeof readAnnouncementConfirmation>, Data<paths['/api/v1/announcements/{id}/acknowledgements/summary']['get']>>,
   // The activity decoder also checks each row type and that the pinned entry is a post.
   Fits<Omit<Activity, 'items' | 'pinned'> & { items: ActivityKey[]; pinned: ActivityKey | null }, Timeline>,
-  Fits<true, Matches<'versioned' | undefined, NonNullable<PostDetail['parameters']['query']>['representation']>>,
-  Fits<true, Matches<'data', keyof VersionedPost>>,
+  Fits<true, Matches<undefined, PostDetail['parameters']['query']>>,
+  Fits<true, Matches<'data', keyof PostEnvelope>>,
   Fits<{ ETag?: string }, Pick<PostResponse['headers'], 'ETag'>>,
   Fits<true, Matches<Post, PostProjection>>,
   // Generated types preserve nullable fields, but not ready/volume or PROJECT/projectId constraints.

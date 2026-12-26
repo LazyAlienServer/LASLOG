@@ -25,7 +25,6 @@ import org.las.log.identity.session.SecurityStateException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -68,22 +67,13 @@ public final class ProjectActivityController {
     }
 
     @GetMapping(value = "/projects/{project}/posts/{post}", produces = "application/json")
-    Object detail(
+    ResponseEntity<byte[]> detail(
             @PathVariable String project,
             @PathVariable String post,
             HttpServletRequest r,
-            HttpServletResponse response,
             Authentication auth) {
-        queries(r, "representation");
-        String representation = r.getParameter("representation");
-        if (representation != null && !representation.equals("versioned")) invalid();
+        queries(r);
         var row = activity.post(browser.actor(r, auth), uuid(project), uuid(post));
-        if (representation == null) {
-            // The legacy header is only an edit token. Do not pass it to MVC's conditional GET.
-            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-            response.setHeader(HttpHeaders.ETAG, row.etag());
-            return ApiResponse.of(r, row);
-        }
         byte[] body = json.writeValueAsBytes(ApiResponse.versioned(row));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

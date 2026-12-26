@@ -430,8 +430,7 @@ class ProjectProfileHttpIntegrationTest {
         assertThat(published.status()).isEqualTo(201);
         assertThat(published.data().path("postId").stringValue()).isEqualTo(post);
         String postPath = base + "/posts/" + post;
-        String versioned = versionedPost(postPath);
-        var visible = ok(get(reader, versioned));
+        var visible = ok(get(reader, postPath));
         assertThat(visible.path("body").stringValue()).isEqualTo(literal);
         assertThat(visible.path("imageIds").get(0).stringValue()).isEqualTo(image);
         assertThat(get(visitor, content).status()).isEqualTo(404);
@@ -460,7 +459,7 @@ class ProjectProfileHttpIntegrationTest {
                         postPath,
                         body("body", literal, "imageIds", List.of()),
                         null,
-                        ok(get(owner, versioned)).path("etag").stringValue());
+                        ok(get(owner, postPath)).path("etag").stringValue());
         assertThat(edit.status()).isEqualTo(200);
         assertThat(get(reader, content).status()).isEqualTo(404);
     }
@@ -495,9 +494,8 @@ class ProjectProfileHttpIntegrationTest {
         var created = send(author, "POST", posts, body("body", "\u00a0"), key(), null);
         assertThat(created.status()).isEqualTo(201);
         String post = posts + "/" + created.data().path("postId").stringValue();
-        String versioned = versionedPost(post);
 
-        var first = conditionalPost(author, versioned, null);
+        var first = conditionalPost(author, post, null);
         assertThat(first.statusCode()).isEqualTo(200);
         assertThat(first.headers().firstValue("Cache-Control")).contains("no-store");
         var root = json.readTree(first.body());
@@ -516,30 +514,31 @@ class ProjectProfileHttpIntegrationTest {
                                                         .digest(first.body()))
                                 + "\"");
 
-        var same = conditionalPost(author, versioned, null);
+        var same = conditionalPost(author, post, null);
         assertThat(same.body()).isEqualTo(first.body());
         assertThat(same.headers().firstValue("ETag")).contains(validator);
         assertThat(same.headers().firstValue("X-Request-Id").orElseThrow())
                 .isNotEqualTo(first.headers().firstValue("X-Request-Id").orElseThrow());
-        var notModified = conditionalPost(author, versioned, validator);
+        var notModified = conditionalPost(author, post, validator);
         assertThat(notModified.statusCode()).isEqualTo(304);
         assertThat(notModified.body()).isEmpty();
-        assertThat(conditionalPost(visitor, versioned, validator).statusCode()).isEqualTo(404);
+        assertThat(conditionalPost(visitor, post, validator).statusCode()).isEqualTo(404);
 
-        var legacy = conditionalPost(author, post, token);
-        assertThat(legacy.statusCode()).isEqualTo(200);
-        assertThat(legacy.headers().firstValue("ETag")).contains(token);
-        assertThat(legacy.headers().firstValue("Cache-Control")).contains("no-store");
-        var legacyBody = json.readTree(legacy.body());
-        assertThat(legacyBody.path("data")).isEqualTo(root.path("data"));
-        assertThat(legacyBody.path("requestId").stringValue())
-                .isEqualTo(legacy.headers().firstValue("X-Request-Id").orElseThrow());
-        assertThat(get(author, post + "?representation=unknown").status()).isEqualTo(400);
-        assertThat(get(author, versioned + "&representation=versioned").status()).isEqualTo(400);
+        var editTokenRead = conditionalPost(author, post, token);
+        assertThat(editTokenRead.statusCode()).isEqualTo(200);
+        assertThat(editTokenRead.headers().firstValue("ETag")).contains(validator);
+        assertThat(editTokenRead.body()).isEqualTo(first.body());
+        for (String query :
+                List.of(
+                        "?representation=versioned",
+                        "?representation=versioned&representation=versioned",
+                        "?unexpected=value")) {
+            assertThat(get(author, post + query).status()).isEqualTo(400);
+        }
 
         assertThat(send(owner, "PUT", post + "/like", body("liked", true), null, null).status())
                 .isEqualTo(200);
-        var liked = conditionalPost(author, versioned, validator);
+        var liked = conditionalPost(author, post, validator);
         assertThat(liked.statusCode()).isEqualTo(200);
         String likedValidator = liked.headers().firstValue("ETag").orElseThrow();
         assertThat(likedValidator).isNotEqualTo(validator);
@@ -585,12 +584,12 @@ class ProjectProfileHttpIntegrationTest {
             right = b.get(30, TimeUnit.SECONDS);
         }
         assertThat(List.of(left.status(), right.status())).containsExactlyInAnyOrder(200, 412);
-        var beforeRevocation = get(author, versioned);
+        var beforeRevocation = get(author, post);
         assertThat(ok(beforeRevocation).path("body").stringValue())
                 .isEqualTo(left.status() == 200 ? "Left" : "Right");
         String latest = beforeRevocation.data().path("etag").stringValue();
         fixedEndMembership(project, "delegate");
-        var afterRevocation = conditionalPost(author, versioned, beforeRevocation.etag());
+        var afterRevocation = conditionalPost(author, post, beforeRevocation.etag());
         assertThat(afterRevocation.statusCode()).isEqualTo(200);
         assertThat(afterRevocation.headers().firstValue("ETag").orElseThrow())
                 .isNotEqualTo(beforeRevocation.etag());
@@ -601,10 +600,6 @@ class ProjectProfileHttpIntegrationTest {
                         send(author, "PUT", post, body("body", "No longer allowed"), null, latest)
                                 .status())
                 .isEqualTo(404);
-    }
-
-    private static String versionedPost(String path) {
-        return path + "?representation=versioned";
     }
 
     private HttpResponse<byte[]> conditionalPost(Login login, String path, String validator)
@@ -659,7 +654,6 @@ class ProjectProfileHttpIntegrationTest {
                 send(owner, "POST", base + "/posts", body("body", "First update"), postKey, null);
         assertThat(submitted.status()).isEqualTo(201);
         String post = base + "/posts/" + submitted.data().path("postId").stringValue();
-        String versioned = versionedPost(post);
         assertThat(
                         send(
                                         owner,
@@ -670,16 +664,16 @@ class ProjectProfileHttpIntegrationTest {
                                         null)
                                 .data())
                 .isEqualTo(submitted.data());
-        assertThat(ok(get(reader, versioned)).path("body").stringValue()).isEqualTo("First update");
+        assertThat(ok(get(reader, post)).path("body").stringValue()).isEqualTo("First update");
         assertThat(send(reader, "PUT", post + "/like", body("liked", true), null, null).status())
                 .isEqualTo(200);
-        var old = ok(get(owner, versioned));
+        var old = ok(get(owner, post));
         String oldToken = old.path("etag").stringValue();
         assertThat(send(owner, "PUT", post, body("body", "Edited"), null, oldToken).status())
                 .isEqualTo(200);
         assertThat(send(owner, "PUT", post, body("body", "Stale"), null, oldToken).status())
                 .isEqualTo(412);
-        var edited = ok(get(owner, versioned));
+        var edited = ok(get(owner, post));
         assertThat(edited.path("occurredAt")).isEqualTo(old.path("occurredAt"));
         assertThat(edited.path("editedAt").isString()).isTrue();
         assertThat(edited.path("likes").path("count").stringValue()).isEqualTo("1");
@@ -777,7 +771,7 @@ class ProjectProfileHttpIntegrationTest {
         String workNotice =
                 notificationContext(reader, "PROJECT_WORK_FIRST_PUBLISHED", "WORK", workId);
 
-        String currentToken = ok(get(owner, versioned)).path("etag").stringValue();
+        String currentToken = ok(get(owner, post)).path("etag").stringValue();
         ok(send(owner, "DELETE", post, body("confirmed", true), null, currentToken));
         ok(
                 send(
@@ -802,7 +796,7 @@ class ProjectProfileHttpIntegrationTest {
                                 true),
                         key(),
                         currentWork.etag()));
-        assertThat(get(reader, versioned).status()).isEqualTo(404);
+        assertThat(get(reader, post).status()).isEqualTo(404);
         assertThat(get(reader, work).status()).isEqualTo(404);
         for (String notice : List.of(pinNotice, stageNotice, workNotice)) {
             var context = ok(get(reader, notice));

@@ -46067,7 +46067,7 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
         "operationId": "getProjectPost",
-        "description": "Read a currently authorized manual post. Without a representation parameter, the legacy envelope and ETag edit token remain available, without conditional GET. Opt in with representation=versioned for a versioned envelope and a strong validator for its exact JSON bytes. Use data.etag, not the versioned response's ETag header, as If-Match on post commands and existing-post image uploads.",
+        "description": "Read a currently authorized manual post with a strong validator for its exact JSON bytes. Query parameters are not accepted. Use data.etag, not the response's ETag header, as If-Match on post commands and existing-post image uploads.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ProjectId"
@@ -46081,15 +46081,6 @@
             }
           },
           {
-            "name": "representation",
-            "in": "query",
-            "description": "Optional explicit representation selection. Only one occurrence is allowed.",
-            "schema": {
-              "type": "string",
-              "const": "versioned"
-            }
-          },
-          {
             "name": "If-None-Match",
             "in": "header",
             "description": "Conditional read of the versioned representation only.",
@@ -46100,7 +46091,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Only currently authorized data, in the selected representation.",
+            "description": "Only currently authorized data.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -46113,55 +46104,26 @@
                 }
               },
               "ETag": {
-                "description": "Legacy edit token, or, when representation=versioned is requested, the strong validator for the exact response bytes.",
+                "description": "Strong validator for the exact response bytes.",
                 "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ProjectPostTag"
-                    },
-                    {
-                      "type": "string",
-                      "pattern": "^\"[0-9a-f]{64}\"$"
-                    }
-                  ]
+                  "type": "string",
+                  "pattern": "^\"[0-9a-f]{64}\"$"
                 }
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "description": "Legacy envelope when the representation parameter is omitted.",
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "requestId",
-                        "data"
-                      ],
-                      "properties": {
-                        "requestId": {
-                          "$ref": "#/components/schemas/RequestId"
-                        },
-                        "data": {
-                          "$ref": "#/components/schemas/ProjectActivityRow"
-                        }
-                      }
-                    },
-                    {
-                      "description": "Versioned envelope for representation=versioned.",
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "data"
-                      ],
-                      "properties": {
-                        "data": {
-                          "$ref": "#/components/schemas/ProjectActivityRow"
-                        }
-                      }
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectActivityRow"
                     }
-                  ]
+                  }
                 }
               }
             }
@@ -73430,7 +73392,7 @@
         }
       },
       "ProjectPostTag": {
-        "description": "Canonical post edit revision token. Use the exact data.etag from the detail or timeline, or the legacy detail ETag, for post write preconditions. This token does not validate the full detail representation.",
+        "description": "Canonical post edit revision token. Use the exact data.etag from the detail or timeline for post write preconditions. This token does not validate the full detail representation.",
         "type": "string",
         "pattern": "^\"post-[a-f0-9-]{36}-(0|[1-9][0-9]{0,18})\"$"
       },

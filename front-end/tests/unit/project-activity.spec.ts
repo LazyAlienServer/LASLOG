@@ -35,7 +35,7 @@ describe('authoritative project activity projection', () => {
       .mockResolvedValueOnce(response(`W/${validator}`))
     try {
       await expect(fetchProjectPost(project, id)).resolves.toMatchObject({ etag: post.etag })
-      expect(fetch).toHaveBeenCalledWith(`/api/v1/projects/${project}/posts/${id}?representation=versioned`, expect.anything())
+      expect(fetch).toHaveBeenCalledWith(`/api/v1/projects/${project}/posts/${id}`, expect.anything())
       await expect(fetchProjectPost(project, id)).rejects.toMatchObject({ kind: 'invalid-response' })
       await expect(fetchProjectPost(project, id)).rejects.toMatchObject({ kind: 'invalid-response' })
     }
