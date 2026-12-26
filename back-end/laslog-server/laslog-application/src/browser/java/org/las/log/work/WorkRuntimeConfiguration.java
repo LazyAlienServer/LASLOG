@@ -17,6 +17,16 @@ import org.las.log.project.*;
 import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceMentions;
 import org.las.log.reference.ReferenceRuntimeConfiguration;
+import org.las.log.storage.ContentDeletionMapper;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentFileMapper;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ContentStorageOperations;
+import org.las.log.storage.ContentStorageRecovery;
+import org.las.log.storage.ImageHeaderInspector;
+import org.las.log.storage.LocalContentFileStore;
+import org.las.log.storage.RecoverableContentFileStore;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -68,7 +78,7 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     ContentStorageCoordinator workStorageCoordinator(WorkProperties properties) {
-        return new ContentStorageCoordinator(properties);
+        return new ContentStorageCoordinator(properties.storageSettings());
     }
 
     @Bean(destroyMethod = "close")
@@ -77,16 +87,17 @@ public class WorkRuntimeConfiguration {
             ContentStorageCoordinator coordinator,
             TimeAuthority time,
             ContentFileMapper catalog) {
-        return new LocalContentFileStore(properties, coordinator, time, catalog::known);
+        return new LocalContentFileStore(properties.storageSettings(), coordinator, time, catalog::known);
     }
 
     @Bean
     ContentStorageOperations contentStorageOperations(
             ContentFileStore store,
             ContentFileMapper catalog,
+            StorageResourceMapper resources,
             ContentStorageCoordinator coordinator,
             TimeAuthority time) {
-        return new ContentStorageOperations(store, catalog, coordinator, time);
+        return new ContentStorageOperations(store, catalog, resources::usage, coordinator, time);
     }
 
     @Bean
@@ -101,18 +112,18 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     ContentFileMaintenance contentFileMaintenance(
-            WorkFileMapper files,
+            ContentDeletionMapper files,
             ContentFileMapper catalog,
             ContentFileStore store,
             WorkProperties properties,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
-        return new ContentFileMaintenance(files, catalog, store, properties, time, transactions);
+        return new ContentFileMaintenance(files, catalog, store, properties.storageSettings(), time, transactions);
     }
 
     @Bean
-    WorkImageInspector workImageInspector(WorkProperties properties) {
-        return new WorkImageInspector(properties);
+    ImageHeaderInspector workImageInspector(WorkProperties properties) {
+        return new ImageHeaderInspector(properties.images().headerMaxBytes());
     }
 
     @Bean
@@ -122,7 +133,7 @@ public class WorkRuntimeConfiguration {
             PlatformMutation platform,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            WorkImageInspector inspector,
+            ImageHeaderInspector inspector,
             ContentFileMaintenance files,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
@@ -176,7 +187,7 @@ public class WorkRuntimeConfiguration {
             WorkAuthority authority,
             WorkFileMapper files,
             ContentFileStore store,
-            WorkImageInspector inspector) {
+            ImageHeaderInspector inspector) {
         return new WorkImages(access, authority, files, store, inspector);
     }
 
@@ -250,7 +261,7 @@ public class WorkRuntimeConfiguration {
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             WorkImages images,
-            WorkImageInspector inspector,
+            ImageHeaderInspector inspector,
             ProtectedCursor cursors,
             ContentFileMaintenance maintenance) {
         return new WorkFileService(
@@ -300,13 +311,26 @@ public class WorkRuntimeConfiguration {
     WorkStorageRecovery workStorageRecovery(
             RecoverableContentFileStore store,
             WorkMapper works,
+            WorkFileMapper workFiles,
             ContentFileMapper catalog,
+            org.las.log.announcement.AnnouncementFileMapper announcementFiles,
+            org.las.log.poll.PollFileMapper pollFiles,
+            ProjectMediaMapper media,
             WorkImageReferences refs,
             WorkProperties properties,
             ProjectMediaIntegrity projectMedia,
             PlatformTransactionManager transactions) {
         return new WorkStorageRecovery(
-                store, works, catalog, refs, properties, projectMedia, transactions);
+                store,
+                new ContentStorageRecovery(store, catalog, properties.storageSettings(), transactions),
+                () -> workFiles.fileCatalogConsistent()
+                        && announcementFiles.fileCatalogConsistent()
+                        && pollFiles.fileCatalogConsistent()
+                        && media.fileCatalogConsistent(),
+                works,
+                refs,
+                projectMedia,
+                transactions);
     }
 
     @Bean

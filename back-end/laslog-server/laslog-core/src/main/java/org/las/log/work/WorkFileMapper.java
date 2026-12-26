@@ -6,6 +6,16 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface WorkFileMapper {
+    @Select("""
+            SELECT NOT EXISTS (SELECT 1 FROM laslog.content_files c WHERE c.owner_kind='WORK'
+                        AND NOT EXISTS (SELECT 1 FROM laslog.work_files f WHERE f.file_id=c.file_id
+                            AND f.work_id=c.owner_id AND f.store_id=c.store_id AND f.size=c.size
+                            AND f.sha256=c.sha256 AND f.state=c.state))
+                    AND NOT EXISTS (SELECT 1 FROM laslog.work_files f WHERE NOT EXISTS
+                        (SELECT 1 FROM laslog.content_files c WHERE c.file_id=f.file_id))
+            """)
+    boolean fileCatalogConsistent();
+
     record File(
             UUID fileId,
             UUID workId,
@@ -28,20 +38,6 @@ public interface WorkFileMapper {
     }
 
     record Summary(long total, long used, long unused) {}
-
-    record Deletion(
-            UUID storeId,
-            UUID fileId,
-            long expectedSize,
-            String expectedSha256,
-            Instant createdAt,
-            int attempts,
-            Instant retryAt,
-            String lastCode) {}
-
-    UUID storeId();
-
-    int register(@Param("id") UUID id);
 
     File find(@Param("work") UUID work, @Param("id") UUID id);
 
@@ -77,12 +73,4 @@ public interface WorkFileMapper {
     int deleting(@Param("work") UUID work, @Param("id") UUID id);
 
     int intent(@Param("file") File file, @Param("at") Instant at);
-
-    List<Deletion> intents(@Param("at") Instant at, @Param("limit") int limit);
-
-    int completed(@Param("store") UUID store, @Param("file") UUID file);
-
-    int deferBusy(@Param("store") UUID store, @Param("file") UUID file, @Param("at") Instant at);
-
-    int failed(@Param("store") UUID store, @Param("file") UUID file, @Param("at") Instant at);
 }

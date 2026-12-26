@@ -244,13 +244,13 @@ public abstract class WorkHttp {
     @ExceptionHandler(SecurityStateException.class)
     ResponseEntity<?> session(SecurityStateException failure, HttpServletRequest request)
             throws Exception {
-        WorkFileReadScope.rethrowIfHandedOff(request, failure);
+        BinaryResponse.rethrowIfHandedOff(request, failure);
         return error(request, BrowserSessionAccess.sessionError(request));
     }
 
     @ExceptionHandler(org.springframework.dao.DataAccessException.class)
     ResponseEntity<?> persistence(Exception failure, HttpServletRequest request) throws Exception {
-        WorkFileReadScope.rethrowIfHandedOff(request, failure);
+        BinaryResponse.rethrowIfHandedOff(request, failure);
         return error(request, ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
 

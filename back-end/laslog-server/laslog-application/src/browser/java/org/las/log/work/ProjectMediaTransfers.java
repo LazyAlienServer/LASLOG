@@ -3,10 +3,14 @@ package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.function.Function;
+import org.las.log.api.BinaryResponse;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.project.ProjectMediaService.Read;
 import org.las.log.project.ProjectMediaService.StoredImage;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -36,7 +40,7 @@ final class ProjectMediaTransfers {
             boolean head,
             boolean attachment,
             boolean strictPreview) {
-        var scope = WorkFileReadScope.current(request);
+        var scope = ContentFileReadScope.current(request);
         var row =
                 reader.current(
                         read -> {
@@ -85,7 +89,7 @@ final class ProjectMediaTransfers {
                     return read.image();
                 });
         var mode =
-                attachment ? WorkFileService.ReadMode.ATTACHMENT : WorkFileService.ReadMode.INLINE;
+                attachment ? ReadMode.ATTACHMENT : ReadMode.INLINE;
         var opened = scope.response("image." + row.mediaType().substring(6), row.mediaType(), mode);
         var headers = new HttpHeaders();
         String etag = '"' + opened.sha256() + '"';
@@ -102,7 +106,7 @@ final class ProjectMediaTransfers {
         headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
         String ifRange = WorkHttp.header(request, "If-Range", false);
         if (ifRange != null && !ifRange.equals(etag)) scope.suppressRange(true);
-        scope.binaryHandoff();
+        BinaryResponse.handoff(request);
         if (head) {
             headers.setContentLength(opened.size());
             return ResponseEntity.ok().headers(headers).build();

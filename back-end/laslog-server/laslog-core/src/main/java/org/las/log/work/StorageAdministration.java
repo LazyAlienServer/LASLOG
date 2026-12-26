@@ -6,6 +6,8 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ContentStorageOperations;
 import org.las.log.time.TimeAuthority;
 
 /**

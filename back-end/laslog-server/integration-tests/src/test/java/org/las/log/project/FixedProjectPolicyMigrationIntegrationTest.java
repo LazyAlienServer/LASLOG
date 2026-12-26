@@ -2,6 +2,8 @@ package org.las.log.project;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -224,6 +226,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
 
             var approved = review(url, user, pass);
             assertThat(approved.digest).isNotEqualTo(inspected.digest);
+            Path restoredMedia = combined ? Files.createTempDirectory(mediaFixtureRoot, name) : null;
             Boot<SeededTask> first;
             if (combined) {
                 migrate(approved(url, approved), user, pass, "94");
@@ -238,7 +241,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                 user,
                                 pass,
                                 approved.digest,
-                                app -> RestoredTasks.open(app, owner, admin, member).seed(project));
+                                app -> {
+                                    try (var restored = RestoredTasks.open(app, owner, admin, member, restoredMedia)) {
+                                        return restored.seed(project);
+                                    }
+                                });
                 assertThat(
                                 old.sql(
                                                 "SELECT version FROM public.flyway_schema_history WHERE version IN ('93','94','95') AND success ORDER BY installed_rank")
@@ -314,10 +321,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                             pass,
                                             approved.digest,
                                             app -> {
-                                                if (combined)
-                                                    RestoredTasks.open(app, owner, admin, member)
-                                                            .verifyReplayAndPurge(
-                                                                    project, first.result());
+                                                if (combined) {
+                                                    try (var restored = RestoredTasks.open(app, owner, admin, member, restoredMedia)) {
+                                                        restored.verifyReplayAndPurge(project, first.result());
+                                                    }
+                                                }
                                                 return null;
                                             })
                                     .activatedAt())
@@ -1015,10 +1023,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
             ProjectTasksIntegrationTest fixture,
             EntryActor owner,
             EntryActor manager,
-            EntryActor member) {
+            EntryActor member) implements AutoCloseable {
         static RestoredTasks open(
-                ConfigurableApplicationContext app, UUID owner, UUID manager, UUID member) {
+                ConfigurableApplicationContext app, UUID owner, UUID manager, UUID member, Path mediaRoot) {
             var fixture = new ProjectTasksIntegrationTest();
+            fixture.mediaRoot = mediaRoot;
             app.getAutowireCapableBeanFactory().autowireBean(fixture);
             fixture.setup();
             fixture.taskServices();
@@ -1027,6 +1036,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                     login(fixture, owner),
                     login(fixture, manager),
                     login(fixture, member));
+        }
+
+        @Override
+        public void close() {
+            fixture.mediaStore().store().close();
         }
 
         private static EntryActor login(ProjectTasksIntegrationTest fixture, UUID principal) {

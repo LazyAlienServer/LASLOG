@@ -1,6 +1,6 @@
-package org.las.log.work;
+package org.las.log.storage;
 
-import static org.las.log.work.ContentFileStore.Variant.*;
+import static org.las.log.storage.ContentFileStore.Variant.*;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 import javax.imageio.*;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
-import org.las.log.work.ContentFileStore.Variant;
+import org.las.log.storage.ContentFileStore.Variant;
 
 /** One worker and a small queue for disposable cache objects; it never owns domain authority. */
 final class LocalImageDerivation implements AutoCloseable {

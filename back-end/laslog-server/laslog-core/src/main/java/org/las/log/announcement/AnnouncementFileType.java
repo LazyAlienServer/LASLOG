@@ -5,7 +5,7 @@ import java.nio.*;
 import java.nio.charset.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.work.ContentFileStore;
+import org.las.log.storage.ContentFileStore;
 
 /** Bounded signatures and streaming UTF-8 validation. Never loads an attachment into memory. */
 public final class AnnouncementFileType {

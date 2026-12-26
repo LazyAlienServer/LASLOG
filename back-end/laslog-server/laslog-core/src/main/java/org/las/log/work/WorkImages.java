@@ -7,6 +7,8 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ImageHeaderInspector;
 
 /**
  * Authorized short pin acquisition, header I/O outside transactions, final immutable-fact cache.
@@ -16,14 +18,14 @@ public final class WorkImages {
     private final WorkAuthority authority;
     private final WorkFileMapper files;
     private final ContentFileStore store;
-    private final WorkImageInspector inspector;
+    private final ImageHeaderInspector inspector;
 
     public WorkImages(
             WorkAccess access,
             WorkAuthority authority,
             WorkFileMapper files,
             ContentFileStore store,
-            WorkImageInspector inspector) {
+            ImageHeaderInspector inspector) {
         this.access = access;
         this.authority = authority;
         this.files = files;
@@ -31,11 +33,11 @@ public final class WorkImages {
         this.inspector = inspector;
     }
 
-    public Map<UUID, WorkImageInspector.ImageInfo> prepare(
+    public Map<UUID, ImageHeaderInspector.ImageInfo> prepare(
             EntryActor actor, UUID work, Set<UUID> ids, InterventionContext intervention) {
         if (ids.isEmpty()) return Map.of();
         var leases = new LinkedHashMap<UUID, ContentFileStore.FileReadLease>();
-        var result = new HashMap<UUID, WorkImageInspector.ImageInfo>();
+        var result = new HashMap<UUID, ImageHeaderInspector.ImageInfo>();
         try {
             access.withContentCaller(
                     actor,
@@ -49,7 +51,7 @@ public final class WorkImages {
                             if (row.imageMediaType() != null)
                                 result.put(
                                         row.fileId(),
-                                        new WorkImageInspector.ImageInfo(
+                                        new ImageHeaderInspector.ImageInfo(
                                                 row.imageMediaType(),
                                                 row.imageWidth(),
                                                 row.imageHeight()));
@@ -80,7 +82,7 @@ public final class WorkImages {
     }
 
     public void lockAndCache(
-            UUID work, Set<UUID> ids, Map<UUID, WorkImageInspector.ImageInfo> prepared) {
+            UUID work, Set<UUID> ids, Map<UUID, ImageHeaderInspector.ImageInfo> prepared) {
         if (ids.isEmpty()) return;
         var rows = files.lock(work, ids.stream().sorted().toList());
         if (rows.size() != ids.size()) missing();

@@ -3,6 +3,7 @@ package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectProfileService;
+import org.las.log.storage.ContentFileStore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

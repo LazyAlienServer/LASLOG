@@ -1,8 +1,10 @@
 package org.las.log.poll;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.BinaryResponse;
 import org.las.log.announcement.AnnouncementInvestigationService;
 import org.las.log.identity.bff.BrowserSessionAccess;
+import org.las.log.storage.ContentFileReadScope;
 import org.las.log.work.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -81,7 +83,7 @@ public final class ContentInvestigationController extends WorkHttp {
             Authentication a) {
         queries(r);
         fields(b, false, "revisionId", "reason", "confirmed");
-        var scope = WorkFileReadScope.current(r);
+        var scope = ContentFileReadScope.current(r);
         var opened =
                 announcements.open(
                         actor(r, a),
@@ -101,7 +103,7 @@ public final class ContentInvestigationController extends WorkHttp {
                 org.springframework.http.ContentDisposition.attachment()
                         .filename(opened.name(), java.nio.charset.StandardCharsets.UTF_8)
                         .build());
-        scope.binaryHandoff();
+        BinaryResponse.handoff(r);
         return ResponseEntity.ok().headers(h).body(opened.resource());
     }
 }

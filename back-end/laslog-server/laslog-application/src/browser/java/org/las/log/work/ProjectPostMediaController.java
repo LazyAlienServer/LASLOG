@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Map;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectActivityService;
+import org.las.log.storage.ContentFileStore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

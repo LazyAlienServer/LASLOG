@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.io.*;
 import java.nio.ByteBuffer;
@@ -14,9 +14,9 @@ import org.las.log.api.*;
 import org.las.log.time.TimeAuthority;
 
 /** Operator-owned volume. Only generated UUID names ever reach a path operation. */
-final class LocalContentFileStore implements RecoverableContentFileStore {
+public final class LocalContentFileStore implements RecoverableContentFileStore {
 
-    private final WorkProperties properties;
+    private final ContentStorageSettings properties;
     private final ContentStorageCoordinator coordinator;
     private final TimeAuthority time;
     private final LocalImageDerivation images;
@@ -29,8 +29,8 @@ final class LocalContentFileStore implements RecoverableContentFileStore {
     private volatile boolean ready;
     private volatile String failure = "NOT_INITIALIZED";
 
-    LocalContentFileStore(
-            WorkProperties properties,
+    public LocalContentFileStore(
+            ContentStorageSettings properties,
             ContentStorageCoordinator coordinator,
             TimeAuthority time,
             Predicate<UUID> active) {

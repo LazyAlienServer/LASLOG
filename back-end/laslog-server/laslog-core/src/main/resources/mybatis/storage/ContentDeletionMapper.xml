@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.storage.ContentDeletionMapper">
+ <resultMap id="deletion" type="org.las.log.storage.ContentDeletionMapper$Deletion"><constructor><arg column="store_id" javaType="java.util.UUID"/><arg column="file_id" javaType="java.util.UUID"/><arg column="expected_size" javaType="_long"/><arg column="expected_sha256" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/><arg column="attempts" javaType="_int"/><arg column="retry_at" javaType="java.time.Instant"/><arg column="last_code" javaType="java.lang.String"/></constructor></resultMap>
+ <select id="intents" resultMap="deletion" useCache="false">SELECT * FROM laslog.content_file_deletions WHERE retry_at&lt;=#{at} ORDER BY retry_at,file_id,store_id LIMIT #{limit}</select>
+ <delete id="completed">DELETE FROM laslog.content_file_deletions WHERE store_id=#{store} AND file_id=#{file}</delete>
+ <update id="deferBusy">UPDATE laslog.content_file_deletions SET retry_at=GREATEST(retry_at,#{at}+interval '15 seconds') WHERE store_id=#{store} AND file_id=#{file}</update>
+ <update id="failed">UPDATE laslog.content_file_deletions SET attempts=LEAST(attempts,2147483646)+1,retry_at=#{at}+interval '900 seconds',last_code='DELETE_IO_FAILED' WHERE store_id=#{store} AND file_id=#{file}</update>
+</mapper>

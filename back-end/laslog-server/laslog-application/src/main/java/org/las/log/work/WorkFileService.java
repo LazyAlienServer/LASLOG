@@ -9,15 +9,15 @@ import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
-import org.springframework.core.io.Resource;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ImageHeaderInspector;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.storage.OpenedContentFile;
 
 public final class WorkFileService {
-    public enum ReadMode {
-        ATTACHMENT,
-        DOWNLOAD_ATTACHMENT,
-        INLINE
-    }
-
     public record Upload(String fileName, long size) {}
 
     public record Delete(long filesVersion, boolean confirmed) {}
@@ -50,15 +50,6 @@ public final class WorkFileService {
             String unusedBytes,
             String maxTotalBytes) {}
 
-    public record OpenedFile(
-            Resource resource,
-            String name,
-            long size,
-            String sha256,
-            String mediaType,
-            ReadMode mode,
-            boolean animatedSource) {}
-
     private final WorkAccess access;
     private final WorkAuthority authority;
     private final WorkMapper works;
@@ -69,7 +60,7 @@ public final class WorkFileService {
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
     private final WorkImages images;
-    private final WorkImageInspector inspector;
+    private final ImageHeaderInspector inspector;
     private final ProtectedCursor cursors;
     private final ContentFileMaintenance maintenance;
 
@@ -84,7 +75,7 @@ public final class WorkFileService {
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             WorkImages images,
-            WorkImageInspector inspector,
+            ImageHeaderInspector inspector,
             ProtectedCursor cursors,
             ContentFileMaintenance maintenance) {
         this.access = access;
@@ -514,13 +505,13 @@ public final class WorkFileService {
         return receipt;
     }
 
-    public OpenedFile open(
+    public OpenedContentFile open(
             EntryActor actor,
             UUID work,
             UUID file,
             ReadMode mode,
             ContentFileStore.Variant variant,
-            WorkFileReadScope scope) {
+            ContentFileReadScope scope) {
         if (mode == null || scope == null) invalid();
         var row =
                 access.withContentReader(
@@ -551,7 +542,7 @@ public final class WorkFileService {
         try {
             scope.preflight();
             String media = "application/octet-stream";
-            WorkImageInspector.ImageInfo info = null;
+            ImageHeaderInspector.ImageInfo info = null;
             if (mode == ReadMode.INLINE && !scope.derived()) {
                 if (row.imageMediaType() != null) media = row.imageMediaType();
                 else {

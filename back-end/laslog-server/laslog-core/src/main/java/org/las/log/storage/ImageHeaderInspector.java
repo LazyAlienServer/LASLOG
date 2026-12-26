@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.io.*;
 import java.util.Locale;
@@ -7,16 +7,16 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.las.log.api.*;
 
 /** Header facts only: never decodes pixels, scans frames or loads an entire blob. */
-public final class WorkImageInspector {
+public final class ImageHeaderInspector {
     public record ImageInfo(String mediaType, int width, int height) {}
 
     private final int maximum;
 
-    public WorkImageInspector(WorkProperties properties) {
-        maximum = properties.images().headerMaxBytes();
+    public ImageHeaderInspector(int maximum) {
+        this.maximum = maximum;
     }
 
-    boolean mayAnimate(ContentFileStore.FileReadLease lease) throws java.io.IOException {
+    public boolean mayAnimate(ContentFileStore.FileReadLease lease) throws java.io.IOException {
         try (var stream = lease.open()) {
             return ImageMotion.read(stream, lease.length(), maximum) != ImageMotion.STILL;
         }

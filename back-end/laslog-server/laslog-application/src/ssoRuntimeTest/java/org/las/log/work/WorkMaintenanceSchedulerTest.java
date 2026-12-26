@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Test;
 import org.las.log.announcement.AnnouncementMaintenance;
 import org.las.log.poll.PollMaintenance;
 import org.las.log.project.ProjectMediaService;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentStorageOperations;
+import org.las.log.storage.ContentStorageSettings;
 
 class WorkMaintenanceSchedulerTest {
     @Test
@@ -19,7 +22,7 @@ class WorkMaintenanceSchedulerTest {
                 .thenThrow(new IllegalStateException("attribution fixture"));
         var properties = mock(WorkProperties.class);
         when(properties.cleanup())
-                .thenReturn(new WorkProperties.Cleanup(Duration.ofMinutes(15), 1, Duration.ofHours(24)));
+                .thenReturn(new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), 1, Duration.ofHours(24)));
         var scheduler =
                 new WorkMaintenanceScheduler(
                         attributions,

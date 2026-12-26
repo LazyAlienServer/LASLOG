@@ -1,9 +1,9 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.util.UUID;
 
 /** Only startup recovery may verify unready storage or open it for business. */
-interface RecoverableContentFileStore extends ContentFileStore {
+public interface RecoverableContentFileStore extends ContentFileStore {
     void initialize(UUID registered, boolean emptyInventory);
 
     FileReadLease pinForVerification(UUID file, long length, String sha256);

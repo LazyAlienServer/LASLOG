@@ -1,7 +1,12 @@
 package org.las.log.poll;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.BinaryResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.storage.OpenedContentFile;
 import org.las.log.work.*;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
@@ -63,7 +68,7 @@ public final class PollFileController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r, "variant");
-        var scope = WorkFileReadScope.current(r);
+        var scope = ContentFileReadScope.current(r);
         var opened =
                 files.open(
                         actor(r, a),
@@ -74,7 +79,7 @@ public final class PollFileController extends WorkHttp {
         String tag = "\"" + opened.sha256() + "\"";
         String range = header(r, "If-Range", false);
         if (range != null && !range.equals(tag)) scope.suppressRange(true);
-        scope.binaryHandoff();
+        BinaryResponse.handoff(r);
         return ResponseEntity.ok().headers(headers(opened)).body(opened.resource());
     }
 
@@ -86,10 +91,10 @@ public final class PollFileController extends WorkHttp {
             Authentication a) {
         queries(r);
         var opened =
-                files.open(actor(r, a), uuid(id), uuid(file), null, WorkFileReadScope.current(r));
+                files.open(actor(r, a), uuid(id), uuid(file), null, ContentFileReadScope.current(r));
         var headers = headers(opened);
         headers.setContentLength(opened.size());
-        WorkFileReadScope.current(r).binaryHandoff();
+        BinaryResponse.handoff(r);
         return ResponseEntity.ok().headers(headers).build();
     }
 
@@ -121,7 +126,7 @@ public final class PollFileController extends WorkHttp {
                         intervention(body, platform(r))));
     }
 
-    private static HttpHeaders headers(WorkFileService.OpenedFile file) {
+    private static HttpHeaders headers(OpenedContentFile file) {
         var h = new HttpHeaders();
         h.setCacheControl("no-store");
         h.set("X-Content-Type-Options", "nosniff");
@@ -131,7 +136,7 @@ public final class PollFileController extends WorkHttp {
         if (file.animatedSource()) h.set("X-Image-Animated", "true");
         h.setContentDisposition(
                 ContentDisposition.builder(
-                                file.mode() == WorkFileService.ReadMode.INLINE
+                                file.mode() == ReadMode.INLINE
                                         ? "inline"
                                         : "attachment")
                         .filename(file.name(), java.nio.charset.StandardCharsets.UTF_8)

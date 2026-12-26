@@ -8,6 +8,11 @@ import org.las.log.api.*;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.PinnedContentFileResource;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 
@@ -97,7 +102,7 @@ public final class AnnouncementInvestigationService {
                 });
     }
 
-    public WorkFileService.OpenedFile open(
+    public OpenedContentFile open(
             EntryActor actor,
             UUID id,
             UUID revision,
@@ -105,7 +110,7 @@ public final class AnnouncementInvestigationService {
             String reason,
             boolean confirmed,
             String request,
-            WorkFileReadScope scope) {
+            ContentFileReadScope scope) {
         return audit.attempt(
                 actor,
                 "ANNOUNCEMENT",
@@ -174,14 +179,14 @@ public final class AnnouncementInvestigationService {
                                                     return descriptor;
                                                 });
                                     });
-                    return new WorkFileService.OpenedFile(
-                            new PinnedWorkFileResource(
+                    return new OpenedContentFile(
+                            new PinnedContentFileResource(
                                     scope, file, selected.displayName(), selected.size()),
                             selected.displayName(),
                             selected.size(),
                             selected.sha256(),
                             selected.mediaType(),
-                            WorkFileService.ReadMode.ATTACHMENT,
+                            ReadMode.ATTACHMENT,
                             false);
                 });
     }

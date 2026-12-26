@@ -5,6 +5,9 @@ import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.util.*;
 import java.util.regex.Pattern;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ContentStorageSettings;
 import org.las.log.time.TimeAuthority;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -19,13 +22,13 @@ public final class WorkFileReadScopeFilter extends OncePerRequestFilter {
     private static final Pattern INVESTIGATION =
             Pattern.compile(
                     "/api/v1/platform/announcements/[0-9a-fA-F-]{36}/investigations/files/[0-9a-fA-F-]{36}/content");
-    private final WorkProperties properties;
+    private final ContentStorageSettings properties;
     private final ContentStorageCoordinator coordinator;
     private final TimeAuthority time;
 
     public WorkFileReadScopeFilter(
             WorkProperties properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
-        this.properties = properties;
+        this.properties = properties.storageSettings();
         this.coordinator = coordinator;
         this.time = time;
     }
@@ -40,8 +43,8 @@ public final class WorkFileReadScopeFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        try (var scope = new WorkFileReadScope(properties, coordinator, time)) {
-            request.setAttribute(WorkFileReadScope.ATTRIBUTE, scope);
+        try (var scope = new ContentFileReadScope(properties, coordinator, time)) {
+            request.setAttribute(ContentFileReadScope.ATTRIBUTE, scope);
             var wrapper =
                     new HttpServletRequestWrapper(request) {
                         public String getHeader(String name) {

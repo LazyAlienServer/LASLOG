@@ -9,6 +9,19 @@ import org.las.log.project.ProjectMediaDocuments.Key;
 
 @Mapper
 public interface ProjectMediaMapper {
+    @Select(
+            """
+        SELECT NOT EXISTS (
+          SELECT 1 FROM laslog.project_media_images i JOIN laslog.content_files c ON c.file_id=i.image_id
+          WHERE c.owner_kind<>'PROJECT_MEDIA' OR c.owner_id<>i.project_id OR c.state<>'ACTIVE'
+             OR c.size<=0
+        ) AND NOT EXISTS (
+          SELECT 1 FROM laslog.content_files c WHERE c.owner_kind='PROJECT_MEDIA'
+          AND NOT EXISTS (SELECT 1 FROM laslog.project_media_images i WHERE i.image_id=c.file_id)
+        )
+        """)
+    boolean fileCatalogConsistent();
+
     record Article(String description, String derivedSummary) {}
 
     record Due(UUID projectId, UUID imageId) {}

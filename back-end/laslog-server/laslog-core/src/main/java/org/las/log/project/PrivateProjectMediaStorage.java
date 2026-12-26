@@ -1,22 +1,25 @@
-package org.las.log.work;
+package org.las.log.project;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.UUID;
 import java.util.function.Function;
-import org.las.log.project.ProjectMediaStorage;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ImageHeaderInspector;
 
 /** Uses the existing physical store, shared permits and post-commit derivative queue. */
 public final class PrivateProjectMediaStorage implements ProjectMediaStorage {
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
-    private final WorkImageInspector inspector;
+    private final ImageHeaderInspector inspector;
     private final ContentFileMaintenance maintenance;
 
     public PrivateProjectMediaStorage(
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            WorkImageInspector inspector,
+            ImageHeaderInspector inspector,
             ContentFileMaintenance maintenance) {
         this.store = store;
         this.coordinator = coordinator;
@@ -41,7 +44,7 @@ public final class PrivateProjectMediaStorage implements ProjectMediaStorage {
             try (input) {
                 stored = store.receive(id, bytes, input);
             }
-            WorkImageInspector.ImageInfo info;
+            ImageHeaderInspector.ImageInfo info;
             boolean animated;
             try (var lease = store.pinRead(id, stored.size(), stored.sha256())) {
                 info = inspector.inspect(lease);

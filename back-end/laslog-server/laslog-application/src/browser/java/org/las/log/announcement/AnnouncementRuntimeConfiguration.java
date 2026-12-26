@@ -10,6 +10,8 @@ import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceMentions;
 import org.las.log.server.*;
 import org.las.log.server.ServerScopes;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.beans.factory.ObjectProvider;

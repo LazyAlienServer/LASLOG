@@ -3,8 +3,13 @@ package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import org.las.log.api.BinaryResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectAuthority.InterventionContext;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.storage.OpenedContentFile;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
@@ -171,11 +176,11 @@ public final class WorkFileController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         var opened = open(w, f, request, auth, true);
-        var scope = WorkFileReadScope.current(request);
+        var scope = ContentFileReadScope.current(request);
         String etag = etag(opened);
         String ifRange = header(request, "If-Range", false);
         if (ifRange != null && !ifRange.equals(etag)) scope.suppressRange(true);
-        scope.binaryHandoff();
+        BinaryResponse.handoff(request);
         return ResponseEntity.ok().headers(headers(opened, request)).body(opened.resource());
     }
 
@@ -188,11 +193,11 @@ public final class WorkFileController extends WorkHttp {
         var opened = open(w, f, request, auth, false);
         var headers = headers(opened, request);
         headers.setContentLength(opened.size());
-        WorkFileReadScope.current(request).binaryHandoff();
+        BinaryResponse.handoff(request);
         return ResponseEntity.ok().headers(headers).build();
     }
 
-    private WorkFileService.OpenedFile open(
+    private OpenedContentFile open(
             String work,
             String file,
             HttpServletRequest request,
@@ -215,20 +220,20 @@ public final class WorkFileController extends WorkHttp {
                 uuid(work),
                 uuid(file),
                 variant != null || "inline".equals(disposition)
-                        ? WorkFileService.ReadMode.INLINE
+                        ? ReadMode.INLINE
                         : purpose != null
-                                ? WorkFileService.ReadMode.DOWNLOAD_ATTACHMENT
-                                : WorkFileService.ReadMode.ATTACHMENT,
+                                ? ReadMode.DOWNLOAD_ATTACHMENT
+                                : ReadMode.ATTACHMENT,
                 variant,
-                WorkFileReadScope.current(request));
+                ContentFileReadScope.current(request));
     }
 
-    private static String etag(WorkFileService.OpenedFile file) {
+    private static String etag(OpenedContentFile file) {
         return "\"" + file.sha256() + "\"";
     }
 
     private static HttpHeaders headers(
-            WorkFileService.OpenedFile file, HttpServletRequest request) {
+            OpenedContentFile file, HttpServletRequest request) {
         var headers = new HttpHeaders();
         headers.setCacheControl("no-store");
         headers.set("X-Content-Type-Options", "nosniff");
@@ -239,7 +244,7 @@ public final class WorkFileController extends WorkHttp {
         if (file.animatedSource()) headers.set("X-Image-Animated", "true");
         headers.setContentDisposition(
                 ContentDisposition.builder(
-                                file.mode() == WorkFileService.ReadMode.INLINE
+                                file.mode() == ReadMode.INLINE
                                         ? "inline"
                                         : "attachment")
                         .filename(file.name(), StandardCharsets.UTF_8)

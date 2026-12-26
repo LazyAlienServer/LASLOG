@@ -26,6 +26,8 @@ import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.deletion.IndependentLedgerFixture;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.notification.PlatformNotificationService;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.las.sso.client.IndependentBrowserFixture;

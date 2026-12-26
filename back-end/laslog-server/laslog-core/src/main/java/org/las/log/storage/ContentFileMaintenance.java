@@ -1,6 +1,4 @@
-package org.las.log.work;
-
-import static org.las.log.work.WorkCommands.required;
+package org.las.log.storage;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -12,18 +10,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Retire committed deletion intents and sweep untracked files with separate bounded budgets. */
 public final class ContentFileMaintenance {
-    private final WorkFileMapper files;
+    private final ContentDeletionMapper files;
     private final ContentFileMapper catalog;
     private final ContentFileStore store;
-    private final WorkProperties properties;
+    private final ContentStorageSettings properties;
     private final TimeAuthority time;
     private final TransactionTemplate tx;
 
-    ContentFileMaintenance(
-            WorkFileMapper files,
+    public ContentFileMaintenance(
+            ContentDeletionMapper files,
             ContentFileMapper catalog,
             ContentFileStore store,
-            WorkProperties properties,
+            ContentStorageSettings properties,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
         this.files = files;
@@ -38,7 +36,7 @@ public final class ContentFileMaintenance {
         return time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
-    void discardUncommitted(UUID file) {
+    public void discardUncommitted(UUID file) {
         try {
             if (!tx.execute(s -> catalog.known(file))) store.delete(file);
         } catch (Exception unknown) {
@@ -46,7 +44,7 @@ public final class ContentFileMaintenance {
         }
     }
 
-    void processDeletions() {
+    public void processDeletions() {
         if (!store.ready()) return;
         var intents = tx.execute(s -> files.intents(now(), properties.cleanup().batch()));
         for (var intent : intents) {
@@ -70,6 +68,10 @@ public final class ContentFileMaintenance {
                 tx.executeWithoutResult(
                         s -> files.deferBusy(intent.storeId(), intent.fileId(), now()));
         }
+    }
+
+    private static void required(int count) {
+        if (count != 1) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
 
     public void cleanup() {

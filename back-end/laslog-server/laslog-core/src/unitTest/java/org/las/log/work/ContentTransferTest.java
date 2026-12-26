@@ -1,7 +1,7 @@
 package org.las.log.work;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.las.log.work.ContentFileStore.Variant.*;
+import static org.las.log.storage.ContentFileStore.Variant.*;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -16,6 +16,10 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.las.log.api.*;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ContentStorageSettings;
+import org.las.log.storage.LocalContentFileStore;
 import org.las.log.time.TimeAuthority;
 
 class ContentTransferTest {
@@ -25,7 +29,7 @@ class ContentTransferTest {
     @Test
     void originalFallbackCannotUseReservedSlotsAndActualVariantCan() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         try (var store = storage(properties, coordinator)) {
             var original = upload(store, image(1700, 550));
             var actor = UUID.randomUUID();
@@ -94,7 +98,7 @@ class ContentTransferTest {
     @Test
     void animatedPreviewsNeverHandOffOriginalsOnColdCacheOrWhenPreviewCostsMore() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         try (var store = storage(properties, coordinator)) {
             int expected = 0;
             for (String name :
@@ -183,7 +187,7 @@ class ContentTransferTest {
     @Test
     void corruptAnimationCannotUseTheFallbackOrLeaveAPinBehind() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         try (var store = storage(properties, coordinator)) {
             var original = upload(store, Arrays.copyOf(fixture("two-frame.gif"), 33));
             rejects(
@@ -215,7 +219,7 @@ class ContentTransferTest {
     @Test
     void invalidPngAnimationControlCannotAuthorizePlayOrFallback() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         byte[] bytes = fixture("default-frame.png");
         // Locate acTL in the real APNG fixture and invalidate its CRC without changing its size.
         int control =
@@ -245,7 +249,7 @@ class ContentTransferTest {
 
     @Test
     void uploadFairnessAndParallelReleasesRemainIsolated() throws Exception {
-        var coordinator = new ContentStorageCoordinator(properties());
+        var coordinator = new ContentStorageCoordinator(properties().storageSettings());
         var actor = UUID.randomUUID();
         var another = UUID.randomUUID();
         try (var one = uploadPermit(coordinator, actor, "one");
@@ -282,12 +286,12 @@ class ContentTransferTest {
     @Test
     void removalWhileWorkerHoldsSourceDoesNotResurrectPrivateVariants() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         var entered = new CountDownLatch(1);
         var retired = new CountDownLatch(1);
         try (var store =
                 new LocalContentFileStore(
-                        properties,
+                        properties.storageSettings(),
                         coordinator,
                         time,
                         id -> {
@@ -321,7 +325,7 @@ class ContentTransferTest {
     @Test
     void scanResumesLargeShardAndBatchesCatalogRechecks() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         try (var store = storage(properties, coordinator)) {
             var shard = Files.createDirectory(root.resolve("objects/00"));
             int corpus = 4120;
@@ -348,7 +352,7 @@ class ContentTransferTest {
     @Test
     void orphanSweepRetiresStaleTempWithoutUnlinkingLiveOriginal() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         try (var store = storage(properties, coordinator)) {
             // Shards 01 and 02 are visited in the same bounded pass as staging.
             var activeId = new UUID(0, 1);
@@ -389,7 +393,7 @@ class ContentTransferTest {
     @Test
     void oneFailedLeaseCloseDoesNotStrandOtherWorkImagePins() throws Exception {
         var properties = properties();
-        var coordinator = new ContentStorageCoordinator(properties);
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
         try (var store = storage(properties, coordinator)) {
             var healthy = upload(store, new byte[] {1});
             var pinned = store.pinRead(healthy.fileId(), healthy.size(), healthy.sha256());
@@ -424,7 +428,7 @@ class ContentTransferTest {
     }
 
     private LocalContentFileStore storage(WorkProperties p, ContentStorageCoordinator coordinator) {
-        var store = new LocalContentFileStore(p, coordinator, time, file -> true);
+        var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, file -> true);
         store.initialize(null, true);
         store.markReady();
         return store;
@@ -432,17 +436,17 @@ class ContentTransferTest {
 
     private WorkProperties properties() {
         return new WorkProperties(
-                new WorkProperties.Storage(
-                        root, UUID.randomUUID(), 0, WorkProperties.VerificationMode.SIZE),
+                new ContentStorageSettings.Storage(
+                        root, UUID.randomUUID(), 0, ContentStorageSettings.VerificationMode.SIZE),
                 new WorkProperties.Files(50_000_000),
                 new WorkProperties.Text(128, 2000, 100000),
-                new WorkProperties.Transfer(Duration.ofSeconds(15), 8192),
-                new WorkProperties.Upload(4, 2),
-                new WorkProperties.Download(32, 24, 8, 4),
-                new WorkProperties.Cleanup(Duration.ofMinutes(15), 100, Duration.ofDays(1)),
+                new ContentStorageSettings.Transfer(Duration.ofSeconds(15), 8192),
+                new ContentStorageSettings.Upload(4, 2),
+                new ContentStorageSettings.Download(32, 24, 8, 4),
+                new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), 100, Duration.ofDays(1)),
                 new WorkProperties.Http(1572864),
                 new WorkProperties.Uses(100),
-                new WorkProperties.Images(262144));
+                new ContentStorageSettings.Images(262144));
     }
 
     private static ContentStorageCoordinator.UploadPermit uploadPermit(

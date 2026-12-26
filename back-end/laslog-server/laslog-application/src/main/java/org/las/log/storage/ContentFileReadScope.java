@@ -1,15 +1,16 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.*;
 import java.time.Instant;
 import java.util.*;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.time.TimeAuthority;
 
 /** Synchronous request owner; child stream close never relinquishes the blob pin. */
-public final class WorkFileReadScope implements AutoCloseable {
-    public static final String ATTRIBUTE = WorkFileReadScope.class.getName();
-    private final WorkProperties properties;
+public final class ContentFileReadScope implements AutoCloseable {
+    public static final String ATTRIBUTE = ContentFileReadScope.class.getName();
+    private final ContentStorageSettings properties;
     private final ContentStorageCoordinator coordinator;
     private final TimeAuthority time;
     private final Set<InputStream> handles = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -19,10 +20,10 @@ public final class WorkFileReadScope implements AutoCloseable {
     private TimeAuthority.Proof proof;
     private Instant deadline;
     private long started;
-    private boolean closed, handedOff, suppressRange;
+    private boolean closed, suppressRange;
 
-    public WorkFileReadScope(
-            WorkProperties properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
+    public ContentFileReadScope(
+            ContentStorageSettings properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
         this.properties = properties;
         this.coordinator = coordinator;
         this.time = time;
@@ -57,15 +58,15 @@ public final class WorkFileReadScope implements AutoCloseable {
 
     public void requireRaster(String media) {
         if (!derived()
-                && !WorkImageInspector.inspect(lease, properties.images().headerMaxBytes())
+                && !ImageHeaderInspector.inspect(lease, properties.images().headerMaxBytes())
                         .mediaType()
                         .equals(media))
             throw new org.las.log.api.ApiException(
                     org.las.log.api.ApiErrorCode.IMAGE_NOT_DISPLAYABLE);
     }
 
-    public WorkFileService.OpenedFile response(
-            String name, String originalMedia, WorkFileService.ReadMode mode) {
+    public OpenedContentFile response(
+            String name, String originalMedia, ReadMode mode) {
         String media = originalMedia;
         boolean animated = false;
         if (lease instanceof ContentFileStore.VariantReadLease variant) {
@@ -75,8 +76,8 @@ public final class WorkFileReadScope implements AutoCloseable {
             if (dot > 0) name = name.substring(0, dot);
             name += media.equals("image/png") ? ".png" : ".jpg";
         }
-        return new WorkFileService.OpenedFile(
-                new PinnedWorkFileResource(this, lease.fileId(), name, lease.length()),
+        return new OpenedContentFile(
+                new PinnedContentFileResource(this, lease.fileId(), name, lease.length()),
                 name,
                 lease.length(),
                 lease.sha256(),
@@ -141,7 +142,7 @@ public final class WorkFileReadScope implements AutoCloseable {
 
                     @Override
                     public void close() throws IOException {
-                        synchronized (WorkFileReadScope.this) {
+                        synchronized (ContentFileReadScope.this) {
                             if (ended) return;
                             try {
                                 in.close();
@@ -170,14 +171,6 @@ public final class WorkFileReadScope implements AutoCloseable {
         }
     }
 
-    public synchronized void binaryHandoff() {
-        handedOff = true;
-    }
-
-    public synchronized boolean handedOff() {
-        return handedOff;
-    }
-
     public synchronized void suppressRange(boolean value) {
         suppressRange = value;
     }
@@ -186,17 +179,11 @@ public final class WorkFileReadScope implements AutoCloseable {
         return suppressRange;
     }
 
-    public static WorkFileReadScope current(HttpServletRequest request) {
+    public static ContentFileReadScope current(HttpServletRequest request) {
         Object scope = request.getAttribute(ATTRIBUTE);
-        if (!(scope instanceof WorkFileReadScope value))
+        if (!(scope instanceof ContentFileReadScope value))
             throw new IllegalStateException("Missing request read scope");
         return value;
-    }
-
-    public static void rethrowIfHandedOff(HttpServletRequest request, Exception error)
-            throws Exception {
-        if (request.getAttribute(ATTRIBUTE) instanceof WorkFileReadScope scope && scope.handedOff())
-            throw error;
     }
 
     @Override

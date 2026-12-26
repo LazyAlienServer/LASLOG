@@ -7,6 +7,11 @@ import java.util.*;
 import org.las.log.announcement.AnnouncementFileType;
 import org.las.log.api.*;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.storage.OpenedContentFile;
 import org.las.log.work.*;
 
 public final class PollFileService {
@@ -164,12 +169,12 @@ public final class PollFileService {
                 });
     }
 
-    public WorkFileService.OpenedFile open(
+    public OpenedContentFile open(
             EntryActor actor,
             UUID id,
             UUID file,
             ContentFileStore.Variant variant,
-            WorkFileReadScope scope) {
+            ContentFileReadScope scope) {
         var selected =
                 access.withCaller(
                         actor,
@@ -207,8 +212,8 @@ public final class PollFileService {
                     selected.displayName(),
                     selected.mediaType(),
                     variant == null
-                            ? WorkFileService.ReadMode.ATTACHMENT
-                            : WorkFileService.ReadMode.INLINE);
+                            ? ReadMode.ATTACHMENT
+                            : ReadMode.INLINE);
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }

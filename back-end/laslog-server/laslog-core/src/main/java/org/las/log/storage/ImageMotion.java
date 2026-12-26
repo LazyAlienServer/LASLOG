@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.io.*;
 import java.util.zip.CRC32;

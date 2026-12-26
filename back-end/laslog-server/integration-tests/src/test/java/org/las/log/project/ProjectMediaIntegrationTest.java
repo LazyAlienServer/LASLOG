@@ -14,6 +14,8 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.*;
 import org.las.log.api.*;
 import org.las.log.platform.entry.BrowserLoginAuthority;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentFileStore;
 import org.las.log.work.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;

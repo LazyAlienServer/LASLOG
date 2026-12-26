@@ -4,6 +4,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import org.las.log.api.*;
 import org.las.log.identity.bff.BrowserSessionAccess;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.storage.OpenedContentFile;
 import org.las.log.work.*;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
@@ -466,7 +470,7 @@ public final class AnnouncementController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r, "variant");
-        var scope = WorkFileReadScope.current(r);
+        var scope = ContentFileReadScope.current(r);
         var opened =
                 files.open(
                         actor(r, a),
@@ -477,7 +481,7 @@ public final class AnnouncementController extends WorkHttp {
         String tag = "\"" + opened.sha256() + "\"";
         String range = header(r, "If-Range", false);
         if (range != null && !range.equals(tag)) scope.suppressRange(true);
-        scope.binaryHandoff();
+        BinaryResponse.handoff(r);
         return ResponseEntity.ok().headers(fileHeaders(opened)).body(opened.resource());
     }
 
@@ -490,14 +494,14 @@ public final class AnnouncementController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r);
-        var opened = files.open(actor(r, a), uuid(id), uuid(f), null, WorkFileReadScope.current(r));
+        var opened = files.open(actor(r, a), uuid(id), uuid(f), null, ContentFileReadScope.current(r));
         var h = fileHeaders(opened);
         h.setContentLength(opened.size());
-        WorkFileReadScope.current(r).binaryHandoff();
+        BinaryResponse.handoff(r);
         return ResponseEntity.ok().headers(h).build();
     }
 
-    private static HttpHeaders fileHeaders(WorkFileService.OpenedFile f) {
+    private static HttpHeaders fileHeaders(OpenedContentFile f) {
         var h = new HttpHeaders();
         h.setCacheControl("no-store");
         h.set("X-Content-Type-Options", "nosniff");
@@ -507,7 +511,7 @@ public final class AnnouncementController extends WorkHttp {
         if (f.animatedSource()) h.set("X-Image-Animated", "true");
         h.setContentDisposition(
                 ContentDisposition.builder(
-                                f.mode() == WorkFileService.ReadMode.INLINE
+                                f.mode() == ReadMode.INLINE
                                         ? "inline"
                                         : "attachment")
                         .filename(f.name(), java.nio.charset.StandardCharsets.UTF_8)

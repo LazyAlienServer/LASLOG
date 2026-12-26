@@ -1,7 +1,8 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Supplier;
 import org.las.log.time.TimeAuthority;
 import org.slf4j.LoggerFactory;
 
@@ -11,8 +12,8 @@ public final class ContentStorageOperations {
             Instant observedAt,
             long volumeBytes,
             long usableBytes,
-            List<ContentFileMapper.Usage> originals,
-            ContentFileMapper.Pending pending) {
+            List<OriginalUsage> originals,
+            Inventory pending) {
         /** Private inventory totals; consumers need no catalog/persistence types. */
         public Inventory inventory() {
             long files = 0, bytes = 0;
@@ -24,6 +25,8 @@ public final class ContentStorageOperations {
         }
     }
 
+    public record OriginalUsage(String ownerKind, String contentKind, long files, long bytes) {}
+
     public record Inventory(long files, long bytes) {}
 
     public record Snapshot(
@@ -34,6 +37,7 @@ public final class ContentStorageOperations {
 
     private final ContentFileStore store;
     private final ContentFileMapper catalog;
+    private final Supplier<List<OriginalUsage>> originalUsage;
     private final ContentStorageCoordinator coordinator;
     private final TimeAuthority time;
     private volatile Usage usage;
@@ -41,10 +45,12 @@ public final class ContentStorageOperations {
     public ContentStorageOperations(
             ContentFileStore store,
             ContentFileMapper catalog,
+            Supplier<List<OriginalUsage>> originalUsage,
             ContentStorageCoordinator coordinator,
             TimeAuthority time) {
         this.store = store;
         this.catalog = catalog;
+        this.originalUsage = originalUsage;
         this.coordinator = coordinator;
         this.time = time;
     }
@@ -53,14 +59,14 @@ public final class ContentStorageOperations {
         return new Snapshot(store.ready(), usage, coordinator.snapshot(), store.derivatives());
     }
 
-    Usage currentUsage() {
+    public Usage currentUsage() {
         return store.ready() ? usage : null;
     }
 
     public void sample() {
         if (store.ready()) {
             long volume = store.totalSpace(), usable = store.usableSpace();
-            var originals = List.copyOf(catalog.usage());
+            var originals = List.copyOf(originalUsage.get());
             var pending = catalog.pending();
             usage = new Usage(time.instant(), volume, usable, originals, pending);
         } else usage = null;

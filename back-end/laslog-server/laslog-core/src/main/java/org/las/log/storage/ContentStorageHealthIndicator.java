@@ -1,13 +1,13 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.util.function.Supplier;
 import org.springframework.boot.health.contributor.*;
 
-public final class WorkStorageHealthIndicator implements HealthIndicator {
+public final class ContentStorageHealthIndicator implements HealthIndicator {
     private final boolean enabled;
     private final Supplier<ContentFileStore> store;
 
-    public WorkStorageHealthIndicator(boolean enabled, Supplier<ContentFileStore> store) {
+    public ContentStorageHealthIndicator(boolean enabled, Supplier<ContentFileStore> store) {
         this.enabled = enabled;
         this.store = store;
     }

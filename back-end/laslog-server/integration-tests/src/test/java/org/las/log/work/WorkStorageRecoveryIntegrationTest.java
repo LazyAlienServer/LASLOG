@@ -12,10 +12,22 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.las.log.LasLogApplication;
+import org.las.log.announcement.AnnouncementFileMapper;
 import org.las.log.api.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.poll.PollFileMapper;
 import org.las.log.project.ProjectMediaIntegrity;
 import org.las.log.project.ProjectMediaMapper;
+import org.las.log.storage.ContentDeletionMapper;
+import org.las.log.storage.ContentFileMaintenance;
+import org.las.log.storage.ContentFileMapper;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ContentStorageOperations;
+import org.las.log.storage.ContentStorageRecovery;
+import org.las.log.storage.ContentStorageSettings;
+import org.las.log.storage.LocalContentFileStore;
+import org.las.log.storage.RecoverableContentFileStore;
 import org.las.log.time.TimeAuthority;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +47,10 @@ class WorkStorageRecoveryIntegrationTest {
     @Autowired WorkMapper works;
     @Autowired EntryMapper entry;
     @Autowired WorkFileMapper files;
+    @Autowired ContentDeletionMapper deletions;
+    @Autowired StorageResourceMapper resources;
+    @Autowired AnnouncementFileMapper announcements;
+    @Autowired PollFileMapper polls;
     @Autowired ContentFileMapper catalog;
     @Autowired ProjectMediaMapper media;
     @Autowired PlatformTransactionManager tx;
@@ -44,31 +60,34 @@ class WorkStorageRecoveryIntegrationTest {
     private final WorkImageReferences images =
             new WorkImageReferences(URI.create("https://community.example"));
 
-    private WorkProperties properties(WorkProperties.VerificationMode mode) {
+    private WorkProperties properties(ContentStorageSettings.VerificationMode mode) {
         return properties(mode, 100);
     }
 
-    private WorkProperties properties(WorkProperties.VerificationMode mode, int batch) {
+    private WorkProperties properties(ContentStorageSettings.VerificationMode mode, int batch) {
         return new WorkProperties(
-                new WorkProperties.Storage(root, volume, 0, mode),
+                new ContentStorageSettings.Storage(root, volume, 0, mode),
                 new WorkProperties.Files(50000000),
                 new WorkProperties.Text(128, 2000, 100000),
-                new WorkProperties.Transfer(Duration.ofMinutes(1), 4096),
-                new WorkProperties.Upload(4, 2),
-                new WorkProperties.Download(8, 6, 4, 2),
-                new WorkProperties.Cleanup(Duration.ofMinutes(15), batch, Duration.ofHours(24)),
+                new ContentStorageSettings.Transfer(Duration.ofMinutes(1), 4096),
+                new ContentStorageSettings.Upload(4, 2),
+                new ContentStorageSettings.Download(8, 6, 4, 2),
+                new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), batch, Duration.ofHours(24)),
                 new WorkProperties.Http(1572864),
                 new WorkProperties.Uses(100),
-                new WorkProperties.Images(262144));
+                new ContentStorageSettings.Images(262144));
     }
 
     private void recover(RecoverableContentFileStore store, WorkProperties p) {
         new WorkStorageRecovery(
                         store,
+                        new ContentStorageRecovery(store, catalog, p.storageSettings(), tx),
+                        () -> files.fileCatalogConsistent()
+                                && announcements.fileCatalogConsistent()
+                                && polls.fileCatalogConsistent()
+                                && media.fileCatalogConsistent(),
                         works,
-                        catalog,
                         images,
-                        p,
                         new ProjectMediaIntegrity(media, tx, java.util.List.of()),
                         tx)
                 .reconcile();
@@ -80,15 +99,15 @@ class WorkStorageRecoveryIntegrationTest {
 
     @Test
     void fullAndSizeModesReachTheLastObjectAndLastWork() throws Exception {
-        var size = properties(WorkProperties.VerificationMode.SIZE);
-        var full = properties(WorkProperties.VerificationMode.FULL);
-        var coordinator = new ContentStorageCoordinator(size);
+        var size = properties(ContentStorageSettings.VerificationMode.SIZE);
+        var full = properties(ContentStorageSettings.VerificationMode.FULL);
+        var coordinator = new ContentStorageCoordinator(size.storageSettings());
         var owner = UUID.randomUUID();
         entry.ensurePrincipal(
                 new EntryMapper.Principal(owner, "https://auth.example", UUID.randomUUID(), false));
         var work = new UUID(0, 65);
         var last = new UUID(0, 257);
-        try (var store = new LocalContentFileStore(size, coordinator, time, catalog::known)) {
+        try (var store = new LocalContentFileStore(size.storageSettings(), coordinator, time, catalog::known)) {
             recover(store, size);
             jdbc.sql(
                             """
@@ -123,15 +142,15 @@ class WorkStorageRecoveryIntegrationTest {
                 Files.write(path, new byte[] {1});
             }
         }
-        try (var store = new LocalContentFileStore(size, coordinator, time, catalog::known)) {
+        try (var store = new LocalContentFileStore(size.storageSettings(), coordinator, time, catalog::known)) {
             recover(store, full);
             assertThat(store.ready()).isTrue();
-            var operations = new ContentStorageOperations(store, catalog, coordinator, time);
+            var operations = new ContentStorageOperations(store, catalog, resources::usage, coordinator, time);
             operations.sample();
             assertThat(operations.snapshot().usage().originals())
-                    .containsExactly(new ContentFileMapper.Usage("WORK", "IMAGE", 257, 257));
+                    .containsExactly(new ContentStorageOperations.OriginalUsage("WORK", "IMAGE", 257, 257));
             assertThat(operations.snapshot().usage().pending())
-                    .isEqualTo(new ContentFileMapper.Pending(0, 0));
+                    .isEqualTo(new ContentStorageOperations.Inventory(0, 0));
             Files.write(object(last), new byte[] {2});
             recover(store, size);
             assertThat(store.ready()).isTrue();
@@ -150,7 +169,7 @@ class WorkStorageRecoveryIntegrationTest {
             Files.write(object(orphan), new byte[] {3});
             Files.setLastModifiedTime(object(orphan), FileTime.from(Instant.EPOCH));
             Files.setLastModifiedTime(object(last), FileTime.from(Instant.EPOCH));
-            new ContentFileMaintenance(files, catalog, store, size, time, tx).cleanup();
+            new ContentFileMaintenance(deletions, catalog, store, size.storageSettings(), time, tx).cleanup();
             assertThat(object(orphan)).doesNotExist();
             assertThat(object(last)).exists();
             Files.delete(object(last));
@@ -161,16 +180,16 @@ class WorkStorageRecoveryIntegrationTest {
 
     @Test
     void aBusyIntentDoesNotStarveLaterIntentsOrOrphansWithABatchOfOne() throws Exception {
-        var p = properties(WorkProperties.VerificationMode.SIZE, 1);
-        var coordinator = new ContentStorageCoordinator(p);
+        var p = properties(ContentStorageSettings.VerificationMode.SIZE, 1);
+        var coordinator = new ContentStorageCoordinator(p.storageSettings());
         var cutoff = Instant.parse("2026-01-01T00:00:00Z");
         var cutoffTime = new TimeAuthority(Clock.fixed(cutoff, ZoneOffset.UTC), System::nanoTime);
         var pinned = new UUID(1, 1);
         var orphan = new UUID(2, 1);
-        try (var store = new LocalContentFileStore(p, coordinator, time, catalog::known)) {
+        try (var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
-            var maintenance = new ContentFileMaintenance(files, catalog, store, p, cutoffTime, tx);
+            var maintenance = new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), cutoffTime, tx);
             var held = store.receive(pinned, 1, new ByteArrayInputStream(new byte[] {1}));
             intent(pinned, held.sha256(), cutoff.minusSeconds(10));
             Files.setLastModifiedTime(object(pinned), FileTime.from(Instant.EPOCH));
@@ -211,7 +230,7 @@ class WorkStorageRecoveryIntegrationTest {
                     new TimeAuthority(
                             Clock.fixed(cutoff.plus(Duration.ofMinutes(15)), ZoneOffset.UTC),
                             System::nanoTime);
-            new ContentFileMaintenance(files, catalog, store, p, later, tx).cleanup();
+            new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), later, tx).cleanup();
             assertThat(object(pinned)).doesNotExist();
             assertThat(intentCode(pinned)).isEmpty();
             assertThat(
@@ -227,17 +246,17 @@ class WorkStorageRecoveryIntegrationTest {
 
     @Test
     void physicalIoFailureRemainsPendingAndIsRecordedAsAFailure() throws Exception {
-        var p = properties(WorkProperties.VerificationMode.SIZE, 1);
-        var coordinator = new ContentStorageCoordinator(p);
+        var p = properties(ContentStorageSettings.VerificationMode.SIZE, 1);
+        var coordinator = new ContentStorageCoordinator(p.storageSettings());
         var id = new UUID(1, 1);
-        try (var store = new LocalContentFileStore(p, coordinator, time, catalog::known)) {
+        try (var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
             var saved = store.receive(id, 1, new ByteArrayInputStream(new byte[] {1}));
             intent(id, saved.sha256(), time.instant().minusSeconds(1));
             var invalidVariant = object(id).resolveSibling(id + ".thumb");
             Files.createDirectory(invalidVariant);
-            var maintenance = new ContentFileMaintenance(files, catalog, store, p, time, tx);
+            var maintenance = new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), time, tx);
             maintenance.processDeletions();
             assertThat(object(id)).exists();
             assertThat(intentAttempts(id)).isOne();
@@ -291,9 +310,9 @@ class WorkStorageRecoveryIntegrationTest {
 
     @Test
     void pinnedReadAndCommitDuringSweepBothProtectOldObjects() throws Exception {
-        var p = properties(WorkProperties.VerificationMode.SIZE);
-        var coordinator = new ContentStorageCoordinator(p);
-        try (var store = new LocalContentFileStore(p, coordinator, time, catalog::known)) {
+        var p = properties(ContentStorageSettings.VerificationMode.SIZE);
+        var coordinator = new ContentStorageCoordinator(p.storageSettings());
+        try (var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
             var pinned = new UUID(1, 0);

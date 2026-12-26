@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.storage;
 
 import java.util.*;
 import java.util.function.LongSupplier;
@@ -8,7 +8,7 @@ import org.las.log.api.*;
 public final class ContentStorageCoordinator {
     private record Key(UUID actor, String key) {}
 
-    private final WorkProperties properties;
+    private final ContentStorageSettings properties;
     private final Map<UUID, Integer> actorUploads = new HashMap<>(), pins = new HashMap<>();
     private final Map<UUID, DownloadCounts> actorDownloads = new HashMap<>();
     private final TransferStats uploadStats = new TransferStats();
@@ -20,7 +20,7 @@ public final class ContentStorageCoordinator {
     private long reserved;
     private boolean unsafe;
 
-    public ContentStorageCoordinator(WorkProperties properties) {
+    public ContentStorageCoordinator(ContentStorageSettings properties) {
         this.properties = properties;
     }
 

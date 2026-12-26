@@ -2,36 +2,63 @@ package org.las.log.work;
 
 import static org.assertj.core.api.Assertions.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.*;
 import java.nio.file.Path;
 import java.time.*;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.las.log.api.ApiErrorCode;
+import org.las.log.api.ApiErrorWriter;
+import org.las.log.api.BinaryResponse;
+import org.las.log.storage.ContentFileReadScope;
+import org.las.log.storage.ContentFileStore;
+import org.las.log.storage.ContentStorageCoordinator;
+import org.las.log.storage.ContentStorageSettings;
+import org.las.log.storage.LocalContentFileStore;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.time.TimeAuthority;
 import org.springframework.mock.web.*;
+import tools.jackson.databind.json.JsonMapper;
 
 class WorkFileReadScopeTest {
     @TempDir Path root;
 
     @Test
+    void jsonErrorCannotOverwriteHandedOffBytesBeforeServletCommit() throws IOException {
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var errors = new ApiErrorWriter(JsonMapper.builder().build());
+        byte[] bytes = {1, 2, 3};
+        response.getOutputStream().write(bytes);
+        BinaryResponse.handoff(request);
+
+        assertThat(response.isCommitted()).isFalse();
+        assertThatThrownBy(() -> errors.write(request, response, ApiErrorCode.FILE_STORAGE_UNAVAILABLE))
+                .isInstanceOf(IOException.class)
+                .hasMessage("Binary response cannot be replaced with JSON");
+        assertThat(response.getContentAsByteArray()).containsExactly(bytes);
+    }
+
+    @Test
     void streamFailureReleasesRequestSlotButNotAnUnconfirmedPin() throws IOException {
         var properties =
                 new WorkProperties(
-                        new WorkProperties.Storage(
-                                root, UUID.randomUUID(), 0, WorkProperties.VerificationMode.SIZE),
+                        new ContentStorageSettings.Storage(
+                                root, UUID.randomUUID(), 0, ContentStorageSettings.VerificationMode.SIZE),
                         new WorkProperties.Files(50_000_000),
                         new WorkProperties.Text(128, 2000, 100000),
-                        new WorkProperties.Transfer(Duration.ofSeconds(20), 8192),
-                        new WorkProperties.Upload(4, 2),
-                        new WorkProperties.Download(32, 24, 8, 4),
-                        new WorkProperties.Cleanup(Duration.ofMinutes(15), 100, Duration.ofDays(1)),
+                        new ContentStorageSettings.Transfer(Duration.ofSeconds(20), 8192),
+                        new ContentStorageSettings.Upload(4, 2),
+                        new ContentStorageSettings.Download(32, 24, 8, 4),
+                        new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), 100, Duration.ofDays(1)),
                         new WorkProperties.Http(1572864),
                         new WorkProperties.Uses(100),
-                        new WorkProperties.Images(262144));
+                        new ContentStorageSettings.Images(262144));
         var time = new TimeAuthority(Clock.systemUTC(), System::nanoTime);
-        var coordinator = new ContentStorageCoordinator(properties);
-        try (var store = new LocalContentFileStore(properties, coordinator, time, file -> true)) {
+        var coordinator = new ContentStorageCoordinator(properties.storageSettings());
+        try (var store = new LocalContentFileStore(properties.storageSettings(), coordinator, time, file -> true)) {
             store.initialize(null, true);
             store.markReady();
             var filter = new WorkFileReadScopeFilter(properties, coordinator, time);
@@ -86,10 +113,7 @@ class WorkFileReadScopeTest {
                                                 new MockHttpServletResponse(),
                                                 (req, res) -> {
                                                     var scope =
-                                                            WorkFileReadScope.current(
-                                                                    (jakarta.servlet.http
-                                                                                    .HttpServletRequest)
-                                                                            req);
+                                                            ContentFileReadScope.current((HttpServletRequest) req);
                                                     scope.adopt(
                                                             UUID.randomUUID(),
                                                             broken,
@@ -98,8 +122,11 @@ class WorkFileReadScopeTest {
                                                     scope.preflight();
                                                     assertThat(store.delete(file.fileId()))
                                                             .isFalse();
-                                                    scope.binaryHandoff();
-                                                    scope.open().read();
+                                                    BinaryResponse.handoff((HttpServletRequest) req);
+                                                    scope.response("file", "application/octet-stream", ReadMode.ATTACHMENT)
+                                                            .resource()
+                                                            .getInputStream()
+                                                            .read();
                                                 }))
                         .isInstanceOf(IOException.class)
                         .hasMessage("source read failed");

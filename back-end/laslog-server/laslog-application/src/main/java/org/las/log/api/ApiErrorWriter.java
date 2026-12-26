@@ -21,7 +21,7 @@ public final class ApiErrorWriter {
     }
 
     public void write(HttpServletRequest request, HttpServletResponse response, ApiErrorCode code) throws IOException {
-        if (request.getAttribute(org.las.log.work.WorkFileReadScope.ATTRIBUTE) instanceof org.las.log.work.WorkFileReadScope scope && scope.handedOff()) {
+        if (BinaryResponse.handedOff(request)) {
             throw new IOException("Binary response cannot be replaced with JSON");
         }
         if (response.isCommitted()) {

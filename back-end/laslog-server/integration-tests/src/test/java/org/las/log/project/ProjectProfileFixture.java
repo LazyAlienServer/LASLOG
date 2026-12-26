@@ -25,10 +25,10 @@ import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceMapper;
 import org.las.log.reference.ReferenceResolver;
+import org.las.log.storage.ContentDeletionMapper;
+import org.las.log.storage.ContentFileMapper;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.ContentFileMapper;
 import org.las.log.work.ProjectMediaStoreFixture;
-import org.las.log.work.WorkFileMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -65,8 +65,9 @@ abstract class ProjectProfileFixture {
     @Autowired NotificationMapper notificationMapper;
     @Autowired ProjectMediaMapper ownerMedia;
     @Autowired ContentFileMapper mediaCatalog;
-    @Autowired WorkFileMapper mediaFiles;
+    @Autowired ContentDeletionMapper mediaFiles;
     @TempDir static Path mediaFixtureRoot;
+    Path mediaRoot;
     private ProjectMediaStoreFixture mediaFixture;
     ProjectProfileService service;
     ProjectQueryService queries;
@@ -163,7 +164,8 @@ abstract class ProjectProfileFixture {
         if (mediaFixture == null)
             mediaFixture =
                     ProjectMediaStoreFixture.open(
-                            mediaFixtureRoot, mediaCatalog, mediaFiles, time, transactions);
+                            mediaRoot == null ? mediaFixtureRoot : mediaRoot,
+                            mediaCatalog, mediaFiles, time, transactions);
         return mediaFixture;
     }
 

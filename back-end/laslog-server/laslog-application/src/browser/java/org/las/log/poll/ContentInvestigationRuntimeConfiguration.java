@@ -5,6 +5,7 @@ import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.audit.InvestigationAccessMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.storage.ContentFileStore;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
