@@ -29,6 +29,10 @@ Apply the same checks to existing and new code. Identify data owners, dependenci
 
 The receiver comparison through database V104 covers the selected governance, progress and tasks, editing and attachments, work credits, and project activity changes. Use the existing V6–V10 rows for acceptance criteria. Source, isolated tests and exact packaged upgrades are separate evidence; batch names neither assign Flyway versions nor establish release status.
 
+[COMMUNITY browser acceptance](../docs/zh-CN/development/README.md#联调真实登录游戏与夹具) uses the generated Nuxt site in Chromium with the actual BFF, pinned SSO SDK, and isolated PostgreSQL. It requires the explicit `COMMUNITY` mode and a free loopback port `18214`; the historical default `T01` requires an absent worker. Fixture login is not real SSO, and API-intercepted browser tests do not replace this check.
+
+Before upload, candidate CI verifies the exact tested core and executable, the distribution ZIP with integer `schemaVersion: 104`, and the saved runtime image. After reloading the image it compares the merged filesystem's application JAR to the ZIP without starting the application. V94 policy review and V103 credit preflight are independent holds. Neither report is approval, proof of an upgrade or restore, or authority to open traffic.
+
 ## Boundary of a change
 
 - Each slice includes the owning query or command, its consumer, contract, bilingual guidance and reproducible regressions. Aggregation only consumes owner use cases, never a local HTTP loop or another owner's tables. Assign one integration owner to shared types, routes, security matchers, migration numbering and permission catalogs. Keep worktrees and test outputs separate; serialize fixed browser ports.

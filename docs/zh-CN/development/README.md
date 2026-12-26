@@ -88,9 +88,17 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 | 范围 | 执行入口和结论 |
 | --- | --- |
 | 只验证页面如何处理 API 响应 | [前端 Playwright](../../../front-end/README.md#运行与验证)使用夹具或 API 拦截；不证明后端授权或真实登录。 |
-| 真实业务 HTTP、静态页面与数据库 | 构建静态站点并安装 Chromium 后，在 `back-end/laslog-server` 运行 `verifyHumanBrowserFlow`，传入固定 SDK 仓库和 `-PlaslogBrowserNode=<node-executable>`，准备 Docker。使用测试身份，不等于验证真实 OP 登记。 |
+| 真实业务 HTTP、静态页面与数据库 | 按下方命令运行 `COMMUNITY`：实际 BFF、固定 SDK、隔离 PostgreSQL、生成的 Nuxt 站点和 Chromium；使用夹具登录，不验证真实 SSO。 |
 | 真实 SSO 登录 | 按[隔离浏览器和 SSO 设置](../../../docs/zh-CN/operations/runbook.md#隔离浏览器和-sso-设置)及[开放前验证](../../../docs/zh-CN/operations/independent-browser-sessions.md#4-开放前验证)，用独立登记的 HTTPS 站点、隔离数据及测试账号，核对登录回调、退出、撤销和受保护请求的拒绝。不要用本机 HTTP 或夹具代替。 |
 | 实际游戏连接 | 按[官方 Velocity 隔离联调](../../../back-end/laslog-server/README.md#官方-velocity-隔离联调)验证浏览器确认、准入及拒绝、转服和物理关闭；用的仍是夹具身份，不证明真实 SSO、正版会话或其他客户端兼容。早期定制代理只用于[历史复现](../../../back-end/laslog-server/README.md#native-integration-verification)。 |
+
+先用已核验的 Node 生成 `front-end/.output/public` 并安装 Chromium。准备 Docker，确认回环端口 `127.0.0.1:18214` 空闲。从 `back-end/laslog-server` 运行，替换为已核验的 Node 和[固定 SDK Maven 仓库](../../../back-end/laslog-server/README.md#获取固定-sdk)的绝对路径：
+
+```powershell
+.\gradlew.bat :integration-tests:verifyHumanBrowserFlow -PlaslogHumanBrowserMode=COMMUNITY "-PlaslogBrowserNode=<已核验的 Node>" "-PlasSsoArtifactRepository=<固定 SDK Maven 仓库>"
+```
+
+须显式选择 `COMMUNITY`；历史默认 `T01` 所需旧工作脚本不在当前源码内。浏览器使用夹具身份走实际 BFF 和数据库，并非真实 SSO 登录，也不等同于拦截 API 的静态测试。
 
 不用生产库、真实用户凭据或现有游戏世界做开发和测试。
 
@@ -137,4 +145,4 @@ PR 与 `develop`、`release/**` 的推送按改动路径触发[后端](../../../
 2. 仅需候选时，在 GitHub Actions 打开 [LASLOG candidate and release](../../../.github/workflows/candidate.yml)，点 **Run workflow**，选择 `develop` 或 `release/**`。作业复用同一次检查验证的 JAR 和静态站点，不重建网页；生成 ZIP、镜像归档、镜像 ID、`release.json` 和 `SHA256SUMS`。扫描同一运行镜像，高危或严重发现、扫描失败均阻断后续；到该运行的 Artifacts 查看扫描报告及成功时的候选制品。手动运行不创建 Release。
 3. 发版获授权后由维护者推送与源码版本完全一致的 `v<版本>` 标签。工作流校验标签和提交并重新走上述关卡；RC 成功后自动发布为 GitHub 预发布，正式版还需 `production-release` 的独立批准。不覆盖已有 Release 或附件；发布失败且留有草稿时先检查该草稿，不直接重跑。发布不部署，使用前仍须按[发行说明](../../../docs/README.md)校验同批制品并验收目标环境。
 
-候选工作流在镜像扫描和上传前核验实际核心 JAR、可执行 JAR、发行 ZIP 和运行镜像归档的 V104 清单；镜像重新导入后，另对照合并文件系统内的可执行 JAR，不启动应用。可在仓库根执行 `python -B tools/ci/verify_project_upgrade_inventory.py <核心JAR> --application <可执行JAR>`；加 `--distribution-zip` 和 `--runtime-tar` 可核验实际归档。只使用本地 JAR 时是归档探针，不是候选制品、数据库恢复或部署证据。
+候选工作流在镜像扫描和上传前核验已测试的核心 JAR、可执行 JAR、发行 ZIP 和保存的运行镜像；ZIP 的 `schemaVersion` 必须是整数 `104`。镜像重新导入后，从未启动的容器提取合并文件系统内的可执行 JAR，与发行 ZIP 中的字节比较。可在仓库根执行 `python -B tools/ci/verify_project_upgrade_inventory.py <核心JAR> --application <可执行JAR>`；加 `--distribution-zip` 和 `--runtime-tar` 可核验实际归档。只使用本地 JAR 时是归档探针。V94 固定权限复核和 V103 署名预检分别阻断对应阶段；报告本身不是批准，也不能证明目标库已升级、恢复或可开放服务。
