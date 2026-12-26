@@ -776,8 +776,10 @@ public final class PollService {
                                                 return true;
                                             } catch (ApiException denied) {
                                                 if (denied.code() == ApiErrorCode.ACCESS_DENIED
-                                                        || denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
-                                                        || denied.code() == ApiErrorCode.SERVER_BANNED)
+                                                        || denied.code()
+                                                                == ApiErrorCode.RESOURCE_NOT_FOUND
+                                                        || denied.code()
+                                                                == ApiErrorCode.SERVER_BANNED)
                                                     return false;
                                                 throw denied;
                                             }

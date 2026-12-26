@@ -6,14 +6,25 @@ import java.util.Map;
 import java.util.UUID;
 import org.las.log.platform.visitor.VisitorCapability.ScopeType;
 
-/** Actual domain storage controls scopes/admission/lifecycle and reduction effects in the caller's DB transaction. */
+/**
+ * Actual domain storage controls scopes/admission/lifecycle and reduction effects in the caller's
+ * DB transaction.
+ */
 public interface VisitorResourceOwner {
-    record Scope(ScopeType type,UUID id,String revision,boolean assignable) { }
-    record Resource(UUID id,Scope scope,String revision,boolean usable,boolean visitorAdmitted) { }
+    record Scope(ScopeType type, UUID id, String revision, boolean assignable) {}
+
+    record Resource(
+            UUID id, Scope scope, String revision, boolean usable, boolean visitorAdmitted) {}
+
     ScopeType type();
-    default boolean supports(VisitorCapability capability){return capability.scopeType()==type();}
-    Scope assignmentScope(UUID scopeId,VisitorCapability capability);
-    Resource resolve(UUID resourceId,VisitorCapability capability);
+
+    default boolean supports(VisitorCapability capability) {
+        return capability.scopeType() == type();
+    }
+
+    Scope assignmentScope(UUID scopeId, VisitorCapability capability);
+
+    Resource resolve(UUID resourceId, VisitorCapability capability);
 
     /** A bounded owner read, under the same caller transaction and locks as resolve. */
     default Map<UUID, Resource> resolveBatch(List<UUID> ids, VisitorCapability capability) {
@@ -24,5 +35,10 @@ public interface VisitorResourceOwner {
         }
         return result;
     }
-    void assignmentsChanged(UUID principal,VisitorCapability capability,Scope scope,List<VisitorAssignment> effective);
+
+    void assignmentsChanged(
+            UUID principal,
+            VisitorCapability capability,
+            Scope scope,
+            List<VisitorAssignment> effective);
 }

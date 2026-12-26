@@ -14,7 +14,12 @@ final class PollNotices {
 
     // The shared platform gate excludes retention, and the poll lock pins ballot membership.
     static void participants(
-            PollMapper polls, PlatformJournal journal, UUID poll, UUID event, String kind, Instant at) {
+            PollMapper polls,
+            PlatformJournal journal,
+            UUID poll,
+            UUID event,
+            String kind,
+            Instant at) {
         UUID after = null;
         while (true) {
             var recipients = polls.participants(poll, after, BATCH_SIZE);

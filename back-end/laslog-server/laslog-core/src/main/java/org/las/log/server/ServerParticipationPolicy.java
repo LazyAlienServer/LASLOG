@@ -42,9 +42,7 @@ public final class ServerParticipationPolicy {
                         .candidate();
     }
 
-    /**
-     * Same ordered shared locks and final suppression check as resolve/recheck.
-     */
+    /** Same ordered shared locks and final suppression check as resolve/recheck. */
     List<ServerMapper.Row> memberDirectory(Facts subject, List<ServerMapper.Row> candidates) {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager
                         .isActualTransactionActive()
@@ -77,7 +75,8 @@ public final class ServerParticipationPolicy {
                 subject.id(),
                 active.stream().map(ServerMapper.Row::id).toList(),
                 eligible -> {
-                    var qualified = active.stream().filter(row -> eligible.contains(row.id())).toList();
+                    var qualified =
+                            active.stream().filter(row -> eligible.contains(row.id())).toList();
                     T result = query.apply(qualified);
                     if (!qualified.isEmpty()
                             && !qualified.equals(

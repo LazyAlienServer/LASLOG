@@ -114,7 +114,8 @@ public final class PollAuthority {
                 case MEMBER -> true;
                 case CHECK_VISITOR ->
                         row.visitorAdmission()
-                                && visitor.test(row.pollId(), VisitorCapability.PROJECT_CONTENT_READ);
+                                && visitor.test(
+                                        row.pollId(), VisitorCapability.PROJECT_CONTENT_READ);
                 case HIDDEN -> false;
             };
         }
@@ -126,7 +127,9 @@ public final class PollAuthority {
                 || row.visitorAdmission()
                         && (visitor.test(row.pollId(), VisitorCapability.POLL_READ)
                                 || row.serverId() != null
-                                        && visitor.test(row.pollId(), VisitorCapability.SERVER_CONTENT_READ));
+                                        && visitor.test(
+                                                row.pollId(),
+                                                VisitorCapability.SERVER_CONTENT_READ));
     }
 
     public void vote(Facts c, PollMapper.Audience row) {
@@ -157,7 +160,9 @@ public final class PollAuthority {
                         }
                         default -> false;
                     };
-        else eligible = row.visitorVoting() && visitor.test(row.pollId(), VisitorCapability.POLL_VOTE);
+        else
+            eligible =
+                    row.visitorVoting() && visitor.test(row.pollId(), VisitorCapability.POLL_VOTE);
         if (!eligible) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
     }
 
@@ -165,7 +170,8 @@ public final class PollAuthority {
         var service = visitors.get();
         if (service == null) unavailable();
         var proof =
-                service.authorityProof(c.id(), VisitorCapability.ScopeType.POLL, id, capability.key());
+                service.authorityProof(
+                        c.id(), VisitorCapability.ScopeType.POLL, id, capability.key());
         if (!proof.candidate()) return false;
         if (proof.supportUntil() != null) time.before(proof.supportUntil());
         service.recheckAuthorityProof(
@@ -203,8 +209,12 @@ public final class PollAuthority {
                         service.pollRead(
                                 caller.id(),
                                 candidates.stream()
-                                        .map(row -> new VisitorAssignmentService.PollScope(
-                                                row.pollId(), row.projectId(), row.serverId()))
+                                        .map(
+                                                row ->
+                                                        new VisitorAssignmentService.PollScope(
+                                                                row.pollId(),
+                                                                row.projectId(),
+                                                                row.serverId()))
                                         .toList());
             }
             var proof = read.prove(id, capability);

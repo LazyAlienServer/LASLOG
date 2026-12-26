@@ -63,7 +63,14 @@ public final class PollMaintenance {
         UUID event = BusinessIds.at(at);
         Instant retention = retain(at);
         required(
-                polls.audit(event, id, null, "POLL_DEADLINE_CLOSED", "DEADLINE_REACHED", at, retention));
+                polls.audit(
+                        event,
+                        id,
+                        null,
+                        "POLL_DEADLINE_CLOSED",
+                        "DEADLINE_REACHED",
+                        at,
+                        retention));
         required(polls.systemCloseAudit(event, id, at, retention));
         PollNotices.participants(polls, journal, id, event, "POLL_CLOSE", at);
     }

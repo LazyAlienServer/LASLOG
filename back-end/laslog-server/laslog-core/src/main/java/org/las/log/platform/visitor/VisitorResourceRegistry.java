@@ -82,7 +82,10 @@ public final class VisitorResourceRegistry {
                 ScopeType resourceType, UUID id, VisitorCapability capability) {
             capabilityOwner(capability);
             return validResource(
-                    resourceType, id, capability, installedOwner(resourceType).resolve(id, capability));
+                    resourceType,
+                    id,
+                    capability,
+                    installedOwner(resourceType).resolve(id, capability));
         }
 
         Map<UUID, VisitorResourceOwner.Resource> serverQualifications(List<UUID> ids) {

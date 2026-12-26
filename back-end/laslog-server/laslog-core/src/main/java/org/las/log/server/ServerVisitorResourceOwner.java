@@ -77,7 +77,8 @@ public final class ServerVisitorResourceOwner implements VisitorResourceOwner {
     }
 
     private Scope scope(ServerScopes.Scope row) {
-        return new Scope(type(), row.id(), Long.toString(row.revision()), row.state().equals("ACTIVE"));
+        return new Scope(
+                type(), row.id(), Long.toString(row.revision()), row.state().equals("ACTIVE"));
     }
 
     private static Resource resource(Scope scope) {

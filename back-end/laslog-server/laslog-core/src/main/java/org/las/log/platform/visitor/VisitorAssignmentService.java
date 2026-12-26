@@ -699,7 +699,8 @@ public final class VisitorAssignmentService {
             var read = grantWindow(readable, VisitorCapability.POLL_READ, grants);
             if (!read.present()) return new AuthorityProof(false, resource, readable, null);
             var readUntil = read.until();
-            if (until == null || (readUntil != null && readUntil.isBefore(until))) until = readUntil;
+            if (until == null || (readUntil != null && readUntil.isBefore(until)))
+                until = readUntil;
         }
         return new AuthorityProof(true, resource, readable, until);
     }
@@ -742,9 +743,12 @@ public final class VisitorAssignmentService {
                 keys.add(new ScopeKey(VisitorCapability.POLL_VOTE.key(), poll.id()));
                 if (poll.project() != null)
                     keys.add(
-                            new ScopeKey(VisitorCapability.PROJECT_CONTENT_READ.key(), poll.project()));
+                            new ScopeKey(
+                                    VisitorCapability.PROJECT_CONTENT_READ.key(), poll.project()));
                 if (poll.server() != null)
-                    keys.add(new ScopeKey(VisitorCapability.SERVER_CONTENT_READ.key(), poll.server()));
+                    keys.add(
+                            new ScopeKey(
+                                    VisitorCapability.SERVER_CONTENT_READ.key(), poll.server()));
             }
             initial = new GrantBatch(principal, keys);
         }
@@ -784,7 +788,9 @@ public final class VisitorAssignmentService {
         }
     }
 
-    /** Exact server qualifications after the participation owner has pinned directory candidates. */
+    /**
+     * Exact server qualifications after the participation owner has pinned directory candidates.
+     */
     public <T> T withServerQualifications(
             UUID principal, List<UUID> ids, Function<Set<UUID>, T> query) {
         requireProofTransaction();
@@ -792,9 +798,10 @@ public final class VisitorAssignmentService {
         if (ids.isEmpty()) return query.apply(Set.of());
         var initial = serverQualifications(principal, ids);
         var eligible = new LinkedHashSet<UUID>();
-        initial.forEach((id, proof) -> {
-            if (proof.candidate()) eligible.add(id);
-        });
+        initial.forEach(
+                (id, proof) -> {
+                    if (proof.candidate()) eligible.add(id);
+                });
         T result = query.apply(Set.copyOf(eligible));
         if (!eligible.isEmpty()) {
             var current = serverQualifications(principal, List.copyOf(eligible));
@@ -810,7 +817,8 @@ public final class VisitorAssignmentService {
         for (UUID id : ids) keys.add(new ScopeKey(capability.key(), id));
         var grants = new GrantBatch(principal, keys);
         var result = new LinkedHashMap<UUID, AuthorityProof>();
-        rows.forEach((id, row) -> result.put(id, combineProof(row, capability, null, grants::rows)));
+        rows.forEach(
+                (id, row) -> result.put(id, combineProof(row, capability, null, grants::rows)));
         return result;
     }
 
@@ -826,7 +834,8 @@ public final class VisitorAssignmentService {
 
         List<Row> rows(ScopeKey key) {
             // A child owner, never the scan's candidate, supplies the actual grant scope.
-            if (!keys.contains(key)) return mapper.scope(principal, key.capability(), key.scopeId());
+            if (!keys.contains(key))
+                return mapper.scope(principal, key.capability(), key.scopeId());
             if (byScope == null) {
                 byScope = new HashMap<>();
                 for (var row : mapper.scopes(principal, keys))
@@ -851,7 +860,8 @@ public final class VisitorAssignmentService {
     }
 
     private GrantWindow grantWindow(
-            VisitorResourceOwner.Resource resource, VisitorCapability capability,
+            VisitorResourceOwner.Resource resource,
+            VisitorCapability capability,
             Function<ScopeKey, List<Row>> grants) {
         if (!supports(resource, capability)) return GrantWindow.NONE;
         var rows = grants.apply(new ScopeKey(capability.key(), resource.scope().id()));
@@ -963,15 +973,12 @@ public final class VisitorAssignmentService {
                                                 var profile =
                                                         entry.profileWithReadiness(principal.id());
                                                 if (admin)
-                                                    org.las.log.platform.PlatformAuthority
-                                                            .require(
-                                                                    "platform.visitor_access.manage",
-                                                                    principal,
-                                                                    profile == null
-                                                                            ? null
-                                                                            : profile.base(),
-                                                                    entry.activeAdministrator(
-                                                                            principal.id()));
+                                                    org.las.log.platform.PlatformAuthority.require(
+                                                            "platform.visitor_access.manage",
+                                                            principal,
+                                                            profile == null ? null : profile.base(),
+                                                            entry.activeAdministrator(
+                                                                    principal.id()));
                                                 org.las.log.authorization.PeopleAdmission
                                                         .requireCaller(profile.ready());
                                                 return work.get();

@@ -268,9 +268,12 @@ class VisitorAssignmentIntegrationTest {
                             try (var read =
                                     service.pollRead(
                                             principal,
-                                            List.of(new VisitorAssignmentService.PollScope(
-                                                    poll, null, null)))) {
-                                assertThat(read.prove(poll, VisitorCapability.POLL_VOTE).candidate())
+                                            List.of(
+                                                    new VisitorAssignmentService.PollScope(
+                                                            poll, null, null)))) {
+                                assertThat(
+                                                read.prove(poll, VisitorCapability.POLL_VOTE)
+                                                        .candidate())
                                         .isFalse();
                                 clock.advance(1);
                                 var proof = read.prove(poll, VisitorCapability.POLL_VOTE);
@@ -280,7 +283,9 @@ class VisitorAssignmentIntegrationTest {
 
                                 clock.advance(1);
                                 assertCode(
-                                        () -> read.recheck(poll, VisitorCapability.POLL_VOTE, proof),
+                                        () ->
+                                                read.recheck(
+                                                        poll, VisitorCapability.POLL_VOTE, proof),
                                         ApiErrorCode.STATE_CONFLICT);
                             }
                         });
@@ -297,14 +302,17 @@ class VisitorAssignmentIntegrationTest {
                             try (var read =
                                     service.pollRead(
                                             principal,
-                                            List.of(new VisitorAssignmentService.PollScope(
-                                                    poll, null, null)))) {
+                                            List.of(
+                                                    new VisitorAssignmentService.PollScope(
+                                                            poll, null, null)))) {
                                 var proof = read.prove(poll, VisitorCapability.POLL_READ);
                                 assertThat(proof.candidate()).isTrue();
                                 // Still admitted, but the owning presentation changed.
                                 admit(poll, true);
                                 assertCode(
-                                        () -> read.recheck(poll, VisitorCapability.POLL_READ, proof),
+                                        () ->
+                                                read.recheck(
+                                                        poll, VisitorCapability.POLL_READ, proof),
                                         ApiErrorCode.STATE_CONFLICT);
                                 status.setRollbackOnly();
                             }

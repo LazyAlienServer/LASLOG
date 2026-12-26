@@ -334,7 +334,8 @@ class PrivateContentHttpIntegrationTest {
         assertThat(mentionRecipients(announcement, "ANNOUNCEMENT_MENTIONED"))
                 .containsExactly(reader.principal());
         String mention =
-                openDeliveredMention(reader, "ANNOUNCEMENT_MENTIONED", "ANNOUNCEMENT", announcement);
+                openDeliveredMention(
+                        reader, "ANNOUNCEMENT_MENTIONED", "ANNOUNCEMENT", announcement);
 
         mvc.perform(
                         put("/api/v1/works/" + target + "/content")
@@ -662,8 +663,8 @@ class PrivateContentHttpIntegrationTest {
         assertMentionInaccessible(eligible, mention);
     }
 
-    private String openDeliveredMention(Login recipient, String kind, String targetKind, UUID source)
-            throws Exception {
+    private String openDeliveredMention(
+            Login recipient, String kind, String targetKind, UUID source) throws Exception {
         notifications.deliverBatch(100);
         String base = "/api/v1/me/notifications";
         var page =
@@ -2036,17 +2037,32 @@ class PrivateContentHttpIntegrationTest {
                     .update();
         }
         String csrf = proof(owner);
-        UUID project = referenceProject(owner, csrf, "Archived visitor work fixture", "ENGINEERING");
+        UUID project =
+                referenceProject(owner, csrf, "Archived visitor work fixture", "ENGINEERING");
         String workCollection = "/api/v1/works";
-        var payload = Map.of(
-                "ownerType", "PROJECT", "projectId", project, "title", "Retained published work",
-                "summary", "Original project audience", "body", "Historical material",
-                "confirmed", true, "tags", List.of());
-        var created = mvc.perform(referenceCommand(post(workCollection), owner, csrf, null, payload))
-                .andExpect(status().isCreated())
-                .andReturn();
+        var payload =
+                Map.of(
+                        "ownerType",
+                        "PROJECT",
+                        "projectId",
+                        project,
+                        "title",
+                        "Retained published work",
+                        "summary",
+                        "Original project audience",
+                        "body",
+                        "Historical material",
+                        "confirmed",
+                        true,
+                        "tags",
+                        List.of());
+        var created =
+                mvc.perform(referenceCommand(post(workCollection), owner, csrf, null, payload))
+                        .andExpect(status().isCreated())
+                        .andReturn();
         UUID work = UUID.fromString(responseData(created).path("workId").stringValue());
-        byte[] bytes = "Retained project attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes =
+                "Retained project attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var file = upload(owner, new Target("works", work), "history.txt", "text/plain", bytes);
         jdbc.sql("INSERT INTO laslog.work_file_uses VALUES(:work,:file,'DOWNLOAD_ATTACHMENT')")
                 .param("work", work)
@@ -2077,18 +2093,26 @@ class PrivateContentHttpIntegrationTest {
                 .update();
 
         String detail = workCollection + "/" + work;
-        mvc.perform(get(workCollection + "/catalogue").session(admitted.session())
-                        .param("project", project.toString()))
+        mvc.perform(
+                        get(workCollection + "/catalogue")
+                                .session(admitted.session())
+                                .param("project", project.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].workId").value(work.toString()));
         mvc.perform(get(detail).session(admitted.session())).andExpect(status().isOk());
-        mvc.perform(get(file.path()).session(admitted.session())
-                        .param("disposition", "attachment").param("purpose", "DOWNLOAD_ATTACHMENT"))
+        mvc.perform(
+                        get(file.path())
+                                .session(admitted.session())
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(bytes));
         mvc.perform(get(detail).session(ungranted.session())).andExpect(status().isNotFound());
-        mvc.perform(get(file.path()).session(ungranted.session())
-                        .param("disposition", "attachment").param("purpose", "DOWNLOAD_ATTACHMENT"))
+        mvc.perform(
+                        get(file.path())
+                                .session(ungranted.session())
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
                 .andExpect(status().isNotFound());
         mvc.perform(referenceCommand(post(workCollection), owner, csrf, null, payload))
                 .andExpect(status().isConflict())
@@ -2096,20 +2120,30 @@ class PrivateContentHttpIntegrationTest {
 
         recent(owner);
         String grants = "/api/v1/admin/visitor-assignments";
-        var target = mvc.perform(get(grants + "/targets/" + ungranted.principal())
-                        .session(owner.session()))
-                .andExpect(status().isOk()).andReturn();
-        var grant = json.createObjectNode()
-                .put("principalId", ungranted.principal().toString())
-                .put("capability", "project.content.read")
-                .put("scopeId", project.toString())
-                .putNull("expiresAt")
-                .put("reason", "Confirm exact archived scope")
-                .put("confirmed", true)
-                .put("expectedRevision", responseData(target).path("revision").stringValue());
-        mvc.perform(post(grants).session(owner.session()).header("Origin", ORIGIN)
-                        .header("X-CSRF-TOKEN", csrf).contentType("application/json")
-                        .content(json.writeValueAsString(grant)))
+        var target =
+                mvc.perform(
+                                get(grants + "/targets/" + ungranted.principal())
+                                        .session(owner.session()))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        var grant =
+                json.createObjectNode()
+                        .put("principalId", ungranted.principal().toString())
+                        .put("capability", "project.content.read")
+                        .put("scopeId", project.toString())
+                        .putNull("expiresAt")
+                        .put("reason", "Confirm exact archived scope")
+                        .put("confirmed", true)
+                        .put(
+                                "expectedRevision",
+                                responseData(target).path("revision").stringValue());
+        mvc.perform(
+                        post(grants)
+                                .session(owner.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .contentType("application/json")
+                                .content(json.writeValueAsString(grant)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("STATE_CONFLICT"));
         jdbc.sql("UPDATE laslog.projects SET suspension_imposed=true WHERE project_id=:project")
@@ -2124,8 +2158,11 @@ class PrivateContentHttpIntegrationTest {
                 .param("project", project)
                 .update();
         mvc.perform(get(detail).session(admitted.session())).andExpect(status().isNotFound());
-        mvc.perform(get(file.path()).session(admitted.session())
-                        .param("disposition", "attachment").param("purpose", "DOWNLOAD_ATTACHMENT"))
+        mvc.perform(
+                        get(file.path())
+                                .session(admitted.session())
+                                .param("disposition", "attachment")
+                                .param("purpose", "DOWNLOAD_ATTACHMENT"))
                 .andExpect(status().isNotFound());
     }
 
@@ -2185,17 +2222,27 @@ class PrivateContentHttpIntegrationTest {
                                             .param("cursor", afterHidden))
                             .andExpect(status().isOk())
                             .andExpect(jsonPath("$.data.items.length()").value(1))
-                            .andExpect(jsonPath("$.data.items[0].poll.pollId").value(first.toString()))
+                            .andExpect(
+                                    jsonPath("$.data.items[0].poll.pollId").value(first.toString()))
                             .andReturn();
             String afterFirst = responseData(visible).path("nextCursor").stringValue();
             assertThat(afterFirst).isNotBlank();
 
-            // Now the scan reaches the unsupported broad server-content capability after the result.
-            mvc.perform(get(route).session(visitor.session()).param("limit", "1").param("cursor", afterFirst))
+            // Now the scan reaches the unsupported broad server-content capability after the
+            // result.
+            mvc.perform(
+                            get(route)
+                                    .session(visitor.session())
+                                    .param("limit", "1")
+                                    .param("cursor", afterFirst))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE"));
             pendingPollGrant(visitor, unsupported, "poll.read");
-            mvc.perform(get(route).session(visitor.session()).param("limit", "1").param("cursor", afterFirst))
+            mvc.perform(
+                            get(route)
+                                    .session(visitor.session())
+                                    .param("limit", "1")
+                                    .param("cursor", afterFirst))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items.length()").value(1))
                     .andExpect(jsonPath("$.data.items[0].poll.pollId").value(second.toString()))

@@ -190,8 +190,10 @@ public final class ServerRulesAcceptanceService {
                                                 subject.id(),
                                                 policy.memberDirectory(subject, rows));
                                     return policy.visitorDirectory(
-                                            subject, rows,
-                                            qualified -> query.read(owner, subject.id(), qualified));
+                                            subject,
+                                            rows,
+                                            qualified ->
+                                                    query.read(owner, subject.id(), qualified));
                                 }));
     }
 
