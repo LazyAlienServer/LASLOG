@@ -1038,7 +1038,8 @@ public final class PollService {
                                         if (!authority.audience(c.caller(), row)
                                                 || voted.contains(row.pollId())) return false;
                                         try {
-                                            authority.vote(c.caller(), row);
+                                            authority.requireVoteEligibilityAfterAudience(
+                                                    c.caller(), row);
                                             return true;
                                         } catch (ApiException denied) {
                                             if (denied.code() == ApiErrorCode.ACCESS_DENIED

@@ -124,6 +124,11 @@ public final class PollAuthority {
 
     public void vote(Facts c, PollMapper.Audience row) {
         if (!audience(c, row)) missing();
+        requireVoteEligibilityAfterAudience(c, row);
+    }
+
+    /** Requires a successful audience check for this poll in the same protected transaction. */
+    void requireVoteEligibilityAfterAudience(Facts c, PollMapper.Audience row) {
         boolean eligible;
         if (c.member())
             eligible =
