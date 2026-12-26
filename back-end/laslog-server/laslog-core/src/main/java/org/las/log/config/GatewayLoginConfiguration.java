@@ -48,6 +48,16 @@ public class GatewayLoginConfiguration {
     }
 
     @Bean
+    GatewayNativeTermination gatewayNativeTermination(
+            GatewayLoginMapper mapper,
+            GatewayServiceIdentity identities,
+            org.las.log.time.TimeAuthority time,
+            org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,
+            org.las.log.time.GatewayTimeProofs proofs) {
+        return new GatewayNativeTermination(mapper, identities, time, bindings, proofs);
+    }
+
+    @Bean
     GatewayLoginCleanup gatewayLoginCleanup(
             GatewayLoginMapper mapper,
             org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper bindings,

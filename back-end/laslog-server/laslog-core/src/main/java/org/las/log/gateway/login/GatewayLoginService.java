@@ -1,9 +1,9 @@
 package org.las.log.gateway.login;
 
+import static org.las.log.gateway.login.GatewayLoginRequests.*;
 import static org.las.log.gateway.login.LoginProtocol.*;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -21,8 +21,6 @@ import org.las.log.identity.access.SsoAccessState;
  * ALLOW.
  */
 public final class GatewayLoginService {
-    private static final org.slf4j.Logger LOG =
-            org.slf4j.LoggerFactory.getLogger(GatewayLoginService.class);
     private final GatewayLoginMapper mapper;
     private final GatewayServiceIdentity gateways;
     private final OfficialNameProfiles profiles;
@@ -84,7 +82,7 @@ public final class GatewayLoginService {
                 current(
                         proof,
                         () -> {
-                            key(proof, "ATTEMPT", request.operationId());
+                            lockOperation(mapper, proof, "ATTEMPT", request.operationId());
                             currentTimeProofs();
                             if (!mapper.lockKey("login-capacity:" + proof.gatewayId()))
                                 unavailable();
@@ -206,7 +204,7 @@ public final class GatewayLoginService {
         Long generation = null;
         Instant expiry = row.expiresAt();
         if (row.method().equals("LEGACY_NAME")) {
-            nameLock(row.nameKey());
+            lockName(mapper, row.nameKey());
             var route = mapper.route(row.nameKey());
             var retry = mapper.window(row.nameKey());
             if (route != null) {
@@ -290,7 +288,7 @@ public final class GatewayLoginService {
         return current(
                 proof,
                 () -> {
-                    key(proof, "OUTCOME", request.operationId());
+                    lockOperation(mapper, proof, "OUTCOME", request.operationId());
                     Native physical = mapper.lockNative(proof.gatewayId(), found.handle());
                     Attempt row = ownedAttempt(proof, attemptId);
                     var receipt =
@@ -334,14 +332,16 @@ public final class GatewayLoginService {
                                                 now())));
                         require(mapper.established(row.id()));
                     }
-                    save(
+                    saveReceipt(
+                            mapper,
                             proof,
                             "OUTCOME",
                             request.operationId(),
                             row.handle(),
                             row.id(),
                             identity.sequence(),
-                            fingerprint);
+                            fingerprint,
+                            now());
                     if (previous == null) {
                         until(row.expiresAt());
                         routeCurrent(row);
@@ -391,7 +391,7 @@ public final class GatewayLoginService {
             Attempt found,
             String fingerprint,
             SsoAccessObservation observed) {
-        key(proof, "REGISTER", request.operationId());
+        lockOperation(mapper, proof, "REGISTER", request.operationId());
         live(mapper.lockNative(proof.gatewayId(), found.handle()));
         Attempt row = ownedAttempt(proof, found.id());
         until(row.expiresAt());
@@ -500,7 +500,7 @@ public final class GatewayLoginService {
 
     public State read(GatewayServiceIdentity.Proof proof, UUID connectionId, UUID operation) {
         if (operation == null) invalid();
-        Connection found = ownedConnection(proof, connectionId);
+        Connection found = ownedConnection(mapper, proof, connectionId);
         var observed = confirmedObservation(found);
         java.util.function.Supplier<State> command =
                 () ->
@@ -510,7 +510,8 @@ public final class GatewayLoginService {
                                 () -> {
                                     Native nativeRow =
                                             mapper.lockNative(proof.gatewayId(), found.handle());
-                                    Connection current = ownedConnection(proof, connectionId);
+                                    Connection current =
+                                            ownedConnection(mapper, proof, connectionId);
                                     if (nativeRow.endedAt() != null
                                             || current.pendingConfirmationExpired(now()))
                                         NativeTermination.end(
@@ -521,7 +522,7 @@ public final class GatewayLoginService {
                                                         ? "PENDING_CONNECTION_EXPIRED"
                                                         : nativeRow.reason(),
                                                 now());
-                                    current = ownedConnection(proof, connectionId);
+                                    current = ownedConnection(mapper, proof, connectionId);
                                     if (current.state().equals("IDENTITY_CONFIRMED"))
                                         confirmedCurrent(current, observed);
                                     return new State(
@@ -567,260 +568,22 @@ public final class GatewayLoginService {
         var attempt = mapper.attempt(connection.attempt());
         if (attempt == null) ended();
         if (attempt.method().equals("LEGACY_NAME")) {
-            nameLock(attempt.nameKey());
+            lockName(mapper, attempt.nameKey());
             mapper.route(attempt.nameKey());
         }
         if (!bindings.confirmedRouteCurrent(connection.id()))
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
-    public EndReceipt endConnection(
-            GatewayServiceIdentity.Proof proof, UUID connectionId, EndRequest request) {
-        if (request == null || request.operationId() == null || request.nativeHandle() == null)
-            invalid();
-        GatewayLoginEvidence.reason(request.reason());
-        String fingerprint = hash(request.toString());
-        Instant captured = now();
-        Connection found = ownedConnection(proof, connectionId);
-        if (!found.handle().equals(request.nativeHandle())) mismatch();
-        return current(
-                proof,
-                () -> {
-                    key(proof, "CONNECTION_END", request.operationId());
-                    mapper.lockNative(proof.gatewayId(), found.handle());
-                    var previous =
-                            safetyReceipt(
-                                    proof,
-                                    "CONNECTION_END",
-                                    request.operationId(),
-                                    fingerprint,
-                                    found.handle(),
-                                    captured);
-                    if (previous == null) {
-                        NativeTermination.end(
-                                mapper,
-                                proof.gatewayId(),
-                                found.handle(),
-                                request.reason().equals("NATIVE_CHANNEL_CLOSED")
-                                        ? "CONNECTION_END_REPORTED"
-                                        : request.reason(),
-                                captured);
-                        saveAt(
-                                proof,
-                                "CONNECTION_END",
-                                request.operationId(),
-                                found.handle(),
-                                found.id(),
-                                null,
-                                fingerprint,
-                                captured);
-                    }
-                    return new EndReceipt(
-                            request.operationId(), found.handle(), found.id(), "ENDED");
-                });
-    }
-
-    /**
-     * Safe before attempt creation: a terminal handle tombstone makes delayed creates/registers
-     * impossible.
-     */
-    public record PhysicalClosure(UUID nativeHandle, String state, Instant acceptedAt) {}
-
-    public PhysicalClosure physicalClosure(GatewayServiceIdentity.Proof proof, UUID handle) {
-        if (handle == null) invalid();
-        return current(
-                proof,
-                () -> {
-                    var time = mapper.physicalClosure(proof.gatewayId(), handle);
-                    return new PhysicalClosure(
-                            handle, time == null ? "UNKNOWN" : "PHYSICAL_CLOSED", time);
-                });
-    }
-
-    private record RetryTicket(Attempt attempt, Instant received, UUID process) {}
-
-    private record NativeEndResult(EndReceipt receipt, RetryTicket retry) {}
-
-    private RetryTicket retryTicket(
-            UUID gateway, UUID handle, NativeEndRequest request, Instant captured) {
-        if (!request.kind().equals("RESULT")
-                || !request.outcome().equals("SESSION_JOIN_NOT_CONFIRMED")) return null;
-        var attempt = mapper.byNative(gateway, handle);
-        if (attempt == null
-                || !attempt.state().equals("DECIDED")
-                || !attempt.method().equals("LEGACY_NAME")
-                || !"PREMIUM".equals(attempt.mode())
-                || attempt.routeGeneration() != null
-                || attempt.window() != null) return null;
-        return new RetryTicket(attempt, captured, timeProofs.generation());
-    }
-
-    public EndReceipt endNative(
-            GatewayServiceIdentity.Proof proof, UUID handle, NativeEndRequest request) {
-        if (handle == null || request == null || request.operationId() == null) invalid();
-        GatewayLoginEvidence.reason(request.reason());
-        GatewayLoginEvidence.nativeEvent(request);
-        String fingerprint = hash(request.toString());
-        Instant captured = now();
-        var accepted =
-                current(
-                        proof,
-                        () -> endNativeLocked(proof, handle, request, fingerprint, captured));
-        if (accepted.retry() != null) openRetry(proof, accepted.retry());
-        return accepted.receipt();
-    }
-
-    private NativeEndResult endNativeLocked(
-            GatewayServiceIdentity.Proof proof,
-            UUID handle,
-            NativeEndRequest request,
-            String fingerprint,
-            Instant captured) {
-        key(proof, "NATIVE_END", request.operationId());
-        mapper.ensureNative(proof.gatewayId(), handle, captured);
-        Native physical = mapper.lockNative(proof.gatewayId(), handle);
-        var previous =
-                safetyReceipt(
-                        proof, "NATIVE_END", request.operationId(), fingerprint, handle, captured);
-        if (previous != null)
-            return new NativeEndResult(
-                    new EndReceipt(request.operationId(), handle, previous.resource(), "ENDED"),
-                    null);
-        if ((request.reason().equals("NATIVE_CHANNEL_CLOSED") && request.sequence() == null)
-                || "CLOSED".equals(request.kind())) {
-            mapper.recordPhysicalClosure(proof.gatewayId(), handle, captured);
-            if (mapper.physicalClosure(proof.gatewayId(), handle) == null) unavailable();
-        }
-        RetryTicket retry =
-                recordNativeEvent(proof.gatewayId(), handle, physical, request, captured);
-        NativeTermination.end(mapper, proof.gatewayId(), handle, request.reason(), captured);
-        Connection connection = mapper.connectionByNative(proof.gatewayId(), handle);
-        UUID id = connection == null ? null : connection.id();
-        saveAt(
-                proof,
-                "NATIVE_END",
-                request.operationId(),
-                handle,
-                id,
-                request.sequence(),
-                fingerprint,
-                captured);
-        return new NativeEndResult(
-                new EndReceipt(request.operationId(), handle, id, "ENDED"), retry);
-    }
-
-    private RetryTicket recordNativeEvent(
-            UUID gateway,
-            UUID handle,
-            Native physical,
-            NativeEndRequest request,
-            Instant captured) {
-        if (request.sequence() == null
-                || (physical.endedAt() != null
-                        && !captured.isBefore(physical.endedAt().plusSeconds(90L * 86400))))
-            return null;
-        var sameKind = mapper.byKind(gateway, handle, request.kind());
-        if (sameKind != null && sameKind.sequence() != request.sequence()) mismatch();
-        var result = mapper.result(gateway, handle);
-        if (request.kind().equals("CLOSED")
-                && result != null
-                && !result.outcome().equals(request.outcome())) mismatch();
-        var observation = mapper.observation(gateway, handle, request.sequence());
-        if (observation != null) {
-            if (!observation.kind().equals(request.kind())
-                    || !observation.outcome().equals(request.outcome())
-                    || !Objects.equals(observation.cause(), request.closeCause())) mismatch();
-            return null;
-        }
-        require(
-                mapper.insertObservation(
-                        new Observation(
-                                BusinessIds.at(captured),
-                                gateway,
-                                handle,
-                                request.sequence(),
-                                request.kind(),
-                                request.outcome(),
-                                null,
-                                null,
-                                null,
-                                request.closeCause(),
-                                captured)));
-        return retryTicket(gateway, handle, request, captured);
-    }
-
-    /**
-     * Enabling proof is deliberately a separate transaction after terminal safety capture
-     * committed.
-     */
-    private void openRetry(GatewayServiceIdentity.Proof proof, RetryTicket ticket) {
-        try {
-            gateways.withCurrent(
-                    proof,
-                    null,
-                    () -> {
-                        Attempt original = ticket.attempt();
-                        if (!timeProofs.generation().equals(ticket.process())) return null;
-                        if (mapper.lockNative(original.gateway(), original.handle()) == null)
-                            return null;
-                        var current = mapper.byNative(original.gateway(), original.handle());
-                        var fact = mapper.result(original.gateway(), original.handle());
-                        if (current == null
-                                || !current.id().equals(original.id())
-                                || !current.state().equals("ENDED")
-                                || fact == null
-                                || !fact.kind().equals("RESULT")
-                                || !fact.outcome().equals("SESSION_JOIN_NOT_CONFIRMED")
-                                || fact.sequence() != 1
-                                || !fact.time().equals(ticket.received())) return null;
-                        currentAttempt(original.id());
-                        Instant until = ticket.received().plusSeconds(300);
-                        nameLock(original.nameKey());
-                        Instant at = now();
-                        if (!at.isBefore(original.expiresAt())
-                                || !at.isBefore(until)
-                                || mapper.route(original.nameKey()) != null
-                                || !bindings.legacyAttemptCurrent(original.id())) return null;
-                        var window = mapper.window(original.nameKey());
-                        if (window != null && at.isBefore(window.expiresAt())) return null;
-                        if (!mapper.retryEligible(original.id(), ticket.received())) return null;
-                        proofBefore(original.expiresAt());
-                        proofBefore(until);
-                        UUID id = BusinessIds.at(ticket.received());
-                        require(mapper.retryHistoryInsert(original.nameKey(), until));
-                        require(
-                                mapper.retryWindowInsert(
-                                        original.nameKey(), id, ticket.received(), until));
-                        return null;
-                    });
-        } catch (ApiException ineligible) {
-            if (ineligible.code() != ApiErrorCode.ATTEMPT_EXPIRED
-                    && ineligible.code() != ApiErrorCode.STATE_CONFLICT)
-                LOG.warn("Gateway retry-window enabling is unavailable");
-        } catch (RuntimeException unavailable) {
-            LOG.warn("Gateway retry-window enabling is unavailable");
-        }
-    }
-
-    /**
-     * Owning bounded maintenance; expiry is a DB state, never invented physical disconnect
-     * evidence.
-     */
     private Attempt ownedAttempt(GatewayServiceIdentity.Proof proof, UUID id) {
         var row = mapper.attempt(id);
         if (row == null || !row.gateway().equals(proof.gatewayId())) missing();
         return row;
     }
 
-    private Connection ownedConnection(GatewayServiceIdentity.Proof proof, UUID id) {
-        var row = mapper.connection(id);
-        if (row == null || !row.gateway().equals(proof.gatewayId())) missing();
-        return row;
-    }
-
     private void routeCurrent(Attempt row) {
         if (!row.method().equals("LEGACY_NAME")) return;
-        nameLock(row.nameKey());
+        lockName(mapper, row.nameKey());
         var route = mapper.route(row.nameKey());
         if (!bindings.legacyAttemptCurrent(row.id())) stale();
         if (row.routeGeneration() != null) {
@@ -854,85 +617,11 @@ public final class GatewayLoginService {
             String fingerprint,
             UUID handle) {
         var row = mapper.receipt(proof.gatewayId(), operation, id);
-        if (row != null
-                && (!now().isBefore(row.expiresAt())
-                        || !Objects.equals(row.fingerprint(), fingerprint)
-                        || !row.handle().equals(handle))) conflict();
-        return row;
-    }
-
-    private void save(
-            GatewayServiceIdentity.Proof proof,
-            String operation,
-            UUID id,
-            UUID handle,
-            UUID resource,
-            Long sequence,
-            String fingerprint) {
-        Instant time = now();
-        require(
-                mapper.receiptInsert(
-                        BusinessIds.at(time),
-                        proof.gatewayId(),
-                        operation,
-                        id,
-                        handle,
-                        resource,
-                        sequence,
-                        fingerprint,
-                        time,
-                        time.plusSeconds(86400)));
-    }
-
-    private void key(GatewayServiceIdentity.Proof proof, String operation, UUID id) {
-        if (!mapper.lockKey("gateway-login:" + proof.gatewayId() + ":" + operation + ":" + id))
-            unavailable();
-    }
-
-    private void nameLock(String name) {
-        if (!mapper.lockKey("minecraft-route:" + name)) unavailable();
+        return row == null ? null : checkedReceipt(row, fingerprint, handle, now());
     }
 
     private <T> T current(GatewayServiceIdentity.Proof proof, java.util.function.Supplier<T> work) {
         return gateways.withCurrent(proof, null, work);
-    }
-
-    private Receipt safetyReceipt(
-            GatewayServiceIdentity.Proof proof,
-            String operation,
-            UUID id,
-            String fingerprint,
-            UUID handle,
-            Instant time) {
-        var row = mapper.receipt(proof.gatewayId(), operation, id);
-        if (row != null
-                && (!time.isBefore(row.expiresAt())
-                        || !Objects.equals(row.fingerprint(), fingerprint)
-                        || !row.handle().equals(handle))) conflict();
-        return row;
-    }
-
-    private void saveAt(
-            GatewayServiceIdentity.Proof proof,
-            String operation,
-            UUID id,
-            UUID handle,
-            UUID resource,
-            Long sequence,
-            String fingerprint,
-            Instant time) {
-        require(
-                mapper.receiptInsert(
-                        BusinessIds.at(time),
-                        proof.gatewayId(),
-                        operation,
-                        id,
-                        handle,
-                        resource,
-                        sequence,
-                        fingerprint,
-                        time,
-                        time.plusSeconds(86400)));
     }
 
     private static Decision decision(Attempt row) {
@@ -965,17 +654,6 @@ public final class GatewayLoginService {
         return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(
-                            MessageDigest.getInstance("SHA-256")
-                                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
     public Instant now() {
         return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
@@ -996,10 +674,6 @@ public final class GatewayLoginService {
 
     private static void live(Native physical) {
         if (physical == null || physical.endedAt() != null) ended();
-    }
-
-    private static void require(int rows) {
-        if (rows != 1) unavailable();
     }
 
     private static void invalid() {
@@ -1024,9 +698,5 @@ public final class GatewayLoginService {
 
     private static void missing() {
         throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-    }
-
-    private static void unavailable() {
-        throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
 }

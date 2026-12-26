@@ -16,9 +16,12 @@ import org.springframework.web.bind.annotation.*;
 @ConditionalOnProperty(prefix = "laslog.gateway.login", name = "enabled", havingValue = "true")
 public final class GatewayLoginController {
     private final GatewayLoginService service;
+    private final GatewayNativeTermination termination;
 
-    public GatewayLoginController(GatewayLoginService service) {
+    public GatewayLoginController(
+            GatewayLoginService service, GatewayNativeTermination termination) {
         this.service = service;
+        this.termination = termination;
     }
 
     @GetMapping("/api/v1/gateway/native-connections/{handle}/closure")
@@ -26,7 +29,7 @@ public final class GatewayLoginController {
             @PathVariable String handle, HttpServletRequest request, Authentication auth) {
         var gatewayProof = proof(auth);
         UUID nativeHandle = GatewayLoginRequestParser.uuid(handle);
-        return response(request, 200, service.physicalClosure(gatewayProof, nativeHandle));
+        return response(request, 200, termination.physicalClosure(gatewayProof, nativeHandle));
     }
 
     @PostMapping("/api/v1/gateway/login-attempts")
@@ -77,7 +80,8 @@ public final class GatewayLoginController {
         var gatewayProof = proof(auth);
         UUID connectionId = GatewayLoginRequestParser.uuid(id);
         var command = GatewayLoginRequestParser.end(body, request);
-        return response(request, 200, service.endConnection(gatewayProof, connectionId, command));
+        return response(
+                request, 200, termination.endConnection(gatewayProof, connectionId, command));
     }
 
     @PostMapping("/api/v1/gateway/native-connections/{handle}/end")
@@ -96,7 +100,7 @@ public final class GatewayLoginController {
         var gatewayProof = proof(auth);
         UUID nativeHandle = GatewayLoginRequestParser.uuid(handle);
         var command = GatewayLoginRequestParser.nativeEnd(body, request, sequence);
-        return response(request, 200, service.endNative(gatewayProof, nativeHandle, command));
+        return response(request, 200, termination.endNative(gatewayProof, nativeHandle, command));
     }
 
     private static GatewayServiceIdentity.Proof proof(Authentication auth) {

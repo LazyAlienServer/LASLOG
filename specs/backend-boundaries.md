@@ -268,6 +268,12 @@ Entry owns the issuer/subject mapping, profile, readiness and suppression. Brows
 
 Online login and background cleanup share the end-of-business-records invariant, not a transaction across requests. The scheduler invokes cleanup directly. Each expiry or private-data candidate runs under the platform shared gate and then the native row lock in a separate transaction. A candidate that ended while waiting is not expired a second time. After 90 days private data can be erased in dependency order, with terminal evidence and replay fences retained. Receipt and challenge expiry remain a separate bounded transaction. A business end is not a physical-close signal.
 
+## Gateway native termination
+
+Machine connection END, native END and physical closure reads are separate from login decisions and registration. END still checks the current gateway credential under the platform gate before taking the operation key and native row locks. Native termination and its receipt commit together; replays keep the original timestamp and fingerprint rules, and expiry does not make a tombstoned key reusable. The normal connection END does not record physical closure. Native END accepts only exact closure evidence for that gateway and handle. The eligible legacy retry is checked in a later transaction; its failure cannot roll back native termination or make a replay create another retry window.
+
+These routes still require the existing gateway and gateway login configuration. No database or HTTP contract upgrade is required.
+
 ## Role governance
 
 Role lists, details, candidate searches and the capability catalog are query operations. They keep the same cursor binding, filtered audience, batched capabilities and final scope check. A target search requires a mutable project even though the request itself is read-only. Role and assignment changes run under the existing idempotency key, project lock and version checks. Browser identity, SSO observations, delegated permissions and deadlines are checked by the same project role authority. Only the write operation records changes, audit and delivery intents. Platform intervention remains a different use case.

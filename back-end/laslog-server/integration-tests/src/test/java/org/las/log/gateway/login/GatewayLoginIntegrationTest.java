@@ -601,6 +601,76 @@ class GatewayLoginIntegrationTest {
     }
 
     @Test
+    void retryWindowWriteFailurePreservesNativeEndAndReplayCannotOpenTheWindow() throws Exception {
+        MODE.set("FOUND");
+        var control = attempt("W09RetryOk", "ABSENT", null);
+        var subject = attempt("W09RetryFail", "ABSENT", null);
+        assertThat(control.get("selectedMode").stringValue()).isEqualTo("PREMIUM");
+        assertThat(subject.get("selectedMode").stringValue()).isEqualTo("PREMIUM");
+        String controlHandle = control.get("gatewayConnectionId").stringValue();
+        UUID handle = UUID.fromString(subject.get("gatewayConnectionId").stringValue());
+        String path = "/native-connections/" + handle + "/end";
+        assertThat(
+                        post("/native-connections/" + controlHandle + "/end", notConfirmed())
+                                .statusCode())
+                .isEqualTo(200);
+        assertThat(attempt("W09RetryOk", "ABSENT", null).get("decisionReason").stringValue())
+                .isEqualTo("LEGACY_RETRY_WINDOW");
+
+        jdbc.sql(
+                        """
+                        CREATE FUNCTION laslog.fixture_skip_retry_window() RETURNS trigger
+                        LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        CREATE TRIGGER fixture_skip_retry_window BEFORE INSERT ON laslog.minecraft_retry_windows
+                        FOR EACH ROW EXECUTE FUNCTION laslog.fixture_skip_retry_window()
+                        """)
+                .update();
+        var request = notConfirmed();
+        HttpResponse<String> accepted;
+        try {
+            accepted = post(path, request);
+            assertThat(accepted.statusCode()).as(accepted.body()).isEqualTo(200);
+            assertThat(data(accepted).get("state").stringValue()).isEqualTo("ENDED");
+        } finally {
+            jdbc.sql("DROP TRIGGER fixture_skip_retry_window ON laslog.minecraft_retry_windows")
+                    .update();
+            jdbc.sql("DROP FUNCTION laslog.fixture_skip_retry_window()").update();
+        }
+
+        assertThat(
+                        code(
+                                post(
+                                        "/login-attempts",
+                                        hello(
+                                                UUID.randomUUID(),
+                                                handle,
+                                                "W09RetryFail",
+                                                "ABSENT",
+                                                null))))
+                .isEqualTo("CONNECTION_ENDED");
+        var replay = post(path, request);
+        assertThat(replay.statusCode()).isEqualTo(200);
+        String replayRequestId = replay.headers().firstValue("X-Request-Id").orElseThrow();
+        String firstRequestId = accepted.headers().firstValue("X-Request-Id").orElseThrow();
+        assertThat(replay.body().replace(replayRequestId, firstRequestId))
+                .isEqualTo(accepted.body());
+        assertThat(attempt("W09RetryFail", "ABSENT", null).get("selectedMode").stringValue())
+                .isEqualTo("PREMIUM");
+    }
+
+    private static Map<String, Object> notConfirmed() {
+        var failure = nativeEnd(UUID.randomUUID(), "NATIVE_AUTHENTICATION_ENDED");
+        failure.put("sequence", 1);
+        failure.put("kind", "RESULT");
+        failure.put("outcome", "SESSION_JOIN_NOT_CONFIRMED");
+        return failure;
+    }
+
+    @Test
     void databaseEvidenceAndTerminalTombstonesAreImmutableAndNinetyDayPurgeRetainsFence()
             throws Exception {
         var attempt = attempt("W09Private", "ABSENT", null);

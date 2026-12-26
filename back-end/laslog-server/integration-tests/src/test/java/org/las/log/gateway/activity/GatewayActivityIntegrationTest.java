@@ -29,6 +29,7 @@ import org.las.log.gateway.binding.infrastructure.MinecraftBindingMapper;
 import org.las.log.gateway.infrastructure.GatewayEndpointMapper;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.gateway.login.GatewayLoginService;
+import org.las.log.gateway.login.GatewayNativeTermination;
 import org.las.log.gateway.login.LoginProtocol.NativeEndRequest;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.JdbcSsoAccessObservationRepository;
@@ -108,7 +109,7 @@ class GatewayActivityIntegrationTest {
     @Autowired GatewayCredentials credentials;
     @Autowired GatewayServiceIdentity identities;
     @Autowired GatewayLoginMapper login;
-    @Autowired GatewayLoginService lifecycle;
+    @Autowired GatewayNativeTermination termination;
     @Autowired MinecraftBindingMapper binding;
     @Autowired SsoAccessObservationService access;
     @Autowired GatewayAdmissionService admission;
@@ -350,7 +351,7 @@ class GatewayActivityIntegrationTest {
         var token = send(heartbeat(lease, 1, lease.token(), present.arrival(), closed.arrival()));
         var firstObserved = time.instant();
         clock.advance(30);
-        lifecycle.endNative(
+        termination.endNative(
                 identities.authenticate(bearer),
                 closed.handle(),
                 new NativeEndRequest(

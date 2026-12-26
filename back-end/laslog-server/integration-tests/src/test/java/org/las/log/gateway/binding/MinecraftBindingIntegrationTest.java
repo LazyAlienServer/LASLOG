@@ -49,6 +49,7 @@ class MinecraftBindingIntegrationTest {
     @Autowired org.las.log.time.TimeProofMapper proofMapper;
     Clock clock;
     GatewayLoginService lifecycle;
+    GatewayNativeTermination termination;
     MinecraftBindingService binding;
     MinecraftBrowserConfirmation browser;
     SessionTokenCustody sessions;
@@ -154,6 +155,7 @@ class MinecraftBindingIntegrationTest {
                         mapper,
                         proofs);
         lifecycle.accountAccess(access);
+        termination = new GatewayNativeTermination(login, identities, clock, mapper, proofs);
         binding =
                 new MinecraftBindingService(
                         mapper,
@@ -220,7 +222,7 @@ class MinecraftBindingIntegrationTest {
     void closeInvalidatesChallengeAndValidBindingIsNotRolledBackByLackOfWhitelist() {
         var connection = connection("BindClose", "UUID_HINT");
         String token = token(issue(connection));
-        lifecycle.endNative(
+        termination.endNative(
                 proof,
                 connection.nativeHandle(),
                 new NativeEndRequest(
