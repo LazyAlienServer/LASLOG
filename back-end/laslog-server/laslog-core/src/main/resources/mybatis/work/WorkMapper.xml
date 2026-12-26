@@ -162,7 +162,7 @@
   <select id="contentParents" resultType="java.util.UUID" useCache="false" flushCache="true">
     SELECT parent.project_id FROM laslog.projects parent
     JOIN (SELECT DISTINCT w.project_id FROM laslog.works w
-      <include refid="proofJoins"/>
+      <include refid="singleReaderProof"/>
       WHERE w.project_id IS NOT NULL AND <include refid="currentPersonContent"/>
     ) ids ON ids.project_id=parent.project_id
     ORDER BY parent.project_id <if test="lock">FOR SHARE OF parent</if>
@@ -175,7 +175,7 @@
             SELECT 1 FROM laslog.work_attributions a WHERE a.work_id=w.work_id AND a.principal_id=#{person} AND a.type='AUTHOR')
         </otherwise></choose> AS receives_likes,
         proof.support_until
-      FROM laslog.works w <include refid="proofJoins"/>
+      FROM laslog.works w <include refid="singleReaderProof"/>
       WHERE <include refid="currentPersonContent"/>
       ORDER BY w.work_id FOR SHARE OF w
     )
@@ -315,7 +315,7 @@
         AND a.type IN ('AUTHOR','CONTRIBUTOR') AND a.principal_id IN
         <foreach collection="participants" item="person" open="(" separator="," close=")">#{person}</foreach>
     ), readable AS MATERIALIZED (
-      SELECT w.work_id FROM laslog.works w <include refid="proofJoins"/>
+      SELECT w.work_id FROM laslog.works w <include refid="singleReaderProof"/>
       WHERE w.owner_type='PROJECT' AND w.project_id=#{project} AND w.state='PUBLISHED'
         AND proof.readable AND EXISTS(SELECT 1 FROM selected a WHERE a.work_id=w.work_id)
       ORDER BY w.work_id FOR SHARE OF w
@@ -367,7 +367,7 @@
     <bind name="platform" value="true"/>
     SELECT w.work_id,w.project_id,p.name AS project_name,w.title,w.owner_type,w.state,audience.visibility,
       audience.community_visible,relation.deleting,w.updated_at
-    FROM laslog.works w <include refid="proofJoins"/>
+    FROM laslog.works w <include refid="singleReaderProof"/>
     <!-- Never use base.manager, base.audience_base or an admin's own project membership as community visibility. -->
     CROSS JOIN LATERAL (SELECT coalesce(w.visibility,p.visibility) AS visibility,
       w.state='PUBLISHED' AND NOT relation.deleting AND (

@@ -3035,12 +3035,43 @@ class EntryBffIntegrationTest {
                 .param("task", task)
                 .param("m", membership)
                 .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,
+                          created_by_principal_id,title,state,ever_published,visibility,created_at,updated_at)
+                        VALUES(gen_random_uuid(),'PERSONAL',:person,:person,'Private owned work',
+                          'PUBLISHED',true,'PRIVATE',now(),now())
+                        """)
+                .param("person", person)
+                .update();
+        jdbc.sql(
+                        """
+                        WITH works AS (
+                          INSERT INTO laslog.works(work_id,owner_type,project_id,created_by_principal_id,
+                            title,state,ever_published,created_at,updated_at)
+                          SELECT gen_random_uuid(),'PROJECT',:p,:person,kind||' project work',kind,true,now(),now()
+                          FROM (VALUES ('PUBLISHED'),('ARCHIVED')) state(kind) RETURNING work_id
+                        ), credits AS (
+                          INSERT INTO laslog.work_attribution_requests(request_id,work_id,principal_id,type,
+                            created_at,expires_at,state,initiator_id,ended_at)
+                          SELECT gen_random_uuid(),work_id,:person,'CONTRIBUTOR',now(),
+                            now()+interval '30 days','ACCEPTED',:stranger,now()
+                          FROM works RETURNING request_id,work_id
+                        )
+                        INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,
+                          position,accepted_at,accepted_request_id)
+                        SELECT gen_random_uuid(),work_id,:person,'CONTRIBUTOR',0,now(),request_id FROM credits
+                        """)
+                .param("p", project)
+                .param("person", person)
+                .param("stranger", stranger)
+                .update();
         String home = "/api/v1/overview/home";
         mvc.perform(get(home).session(caller.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sections.PROFILE.status").value("DATA"))
                 .andExpect(jsonPath("$.data.sections.PROFILE.summary.projects").value(1))
-                .andExpect(jsonPath("$.data.sections.PROFILE.summary.works").value(0))
+                .andExpect(jsonPath("$.data.sections.PROFILE.summary.works").value(2))
                 .andExpect(
                         jsonPath("$.data.sections.PROJECTS.items[0].id").value(project.toString()))
                 .andExpect(
@@ -3056,10 +3087,15 @@ class EntryBffIntegrationTest {
         mvc.perform(get(profile + "/community-summary").session(caller.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totals.projects").value(1))
+                .andExpect(jsonPath("$.data.totals.personalWorks").value(1))
+                .andExpect(jsonPath("$.data.totals.participatingWorks").value(1))
                 .andExpect(jsonPath("$.data.projects[0].projectId").value(project.toString()));
         mvc.perform(get(profile + "/community-summary").session(other.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totals.projects").value(0))
+                .andExpect(jsonPath("$.data.totals.personalWorks").value(0))
+                .andExpect(jsonPath("$.data.totals.participatingWorks").value(0))
+                .andExpect(jsonPath("$.data.works").isEmpty())
                 .andExpect(jsonPath("$.data.projects").isEmpty());
         mvc.perform(get(profile + "/projects").session(other.session))
                 .andExpect(status().isOk())
@@ -3096,10 +3132,15 @@ class EntryBffIntegrationTest {
         jdbc.sql("UPDATE laslog.project_memberships SET ended_at=now() WHERE membership_id=:m")
                 .param("m", membership)
                 .update();
-        mvc.perform(get(home).session(caller.session).param("sections", "ACTIONS"))
+        mvc.perform(get(home).session(caller.session).param("sections", "PROFILE,ACTIONS"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections.PROFILE.summary.works").value(1))
                 .andExpect(jsonPath("$.data.actions.tasks.total").value(0))
                 .andExpect(jsonPath("$.data.actions.tasks.items").isEmpty());
+        mvc.perform(get(profile + "/community-summary").session(caller.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totals.personalWorks").value(1))
+                .andExpect(jsonPath("$.data.totals.participatingWorks").value(0));
     }
 
     @Test
