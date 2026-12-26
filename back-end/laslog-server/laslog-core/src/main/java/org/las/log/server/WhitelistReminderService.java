@@ -6,6 +6,7 @@ import org.las.log.api.*;
 import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.WhitelistInbox;
 import org.las.log.server.infrastructure.WhitelistReminderMapper;
+import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -17,7 +18,7 @@ public final class WhitelistReminderService {
     private final WhitelistSupportService support;
     private final WhitelistInbox notifications;
     private final AuthorityRevision governance;
-    private final Clock clock;
+    private final TimeAuthority time;
     private final TransactionTemplate tx;
 
     public WhitelistReminderService(
@@ -25,14 +26,14 @@ public final class WhitelistReminderService {
             WhitelistSupportService support,
             WhitelistInbox notifications,
             AuthorityRevision governance,
-            Clock clock,
+            TimeAuthority time,
             PlatformTransactionManager transactions) {
         this.mapper = mapper;
         this.support = support;
         this.notifications = notifications;
 
         this.governance = governance;
-        this.clock = clock;
+        this.time = time;
         tx = new TransactionTemplate(transactions);
         tx.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -90,9 +91,11 @@ public final class WhitelistReminderService {
                             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     }
                     Instant completed = now();
-                    for (var receipt : written)
+                    for (var receipt : written) {
                         if (stage(receipt.effectiveUntil(), completed) != receipt.stageDays())
                             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                        time.before(stageEnds(receipt.effectiveUntil(), receipt.stageDays()));
+                    }
                     return written.size();
                 });
     }
@@ -109,8 +112,16 @@ public final class WhitelistReminderService {
         return remaining.compareTo(Duration.ofDays(30)) <= 0 ? 30 : 0;
     }
 
+    private static Instant stageEnds(Instant until, int stage) {
+        return switch (stage) {
+            case 30 -> until.minus(Duration.ofDays(7));
+            case 7 -> until.minus(Duration.ofDays(1));
+            default -> until;
+        };
+    }
+
     private Instant now() {
-        return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        return time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
     private static void require(int count) {

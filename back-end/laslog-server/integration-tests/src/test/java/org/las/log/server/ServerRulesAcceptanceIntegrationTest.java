@@ -25,6 +25,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
@@ -110,7 +112,8 @@ class ServerRulesAcceptanceIntegrationTest {
                 .update();
         jdbc.sql("TRUNCATE laslog.server_lifecycle_changes").update();
         jdbc.sql(
-                        "TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.project_task_deadline_notices,laslog.content_like_windows,laslog.content_likes,laslog.project_posts,laslog.project_activity_events,laslog.project_media_images,laslog.project_media_documents,laslog.project_presentations,laslog.work_tag_links,laslog.work_tags,laslog.project_task_assignments,laslog.project_task_checklist,laslog.project_task_dependencies,laslog.project_tasks,laslog.project_progress_stages,laslog.project_progress,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
+                        "TRUNCATE laslog.resource_references,laslog.reference_mention_state,laslog.reference_documents,laslog.project_completion_occurrences,"
+                                + "laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.project_task_deadline_notices,laslog.content_like_windows,laslog.content_likes,laslog.project_posts,laslog.project_activity_events,laslog.project_media_images,laslog.project_media_documents,laslog.project_presentations,laslog.work_tag_links,laslog.work_tags,laslog.project_task_assignments,laslog.project_task_checklist,laslog.project_task_dependencies,laslog.project_tasks,laslog.project_progress_stages,laslog.project_progress,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.projects,laslog.project_memberships,laslog.project_owners,laslog.project_administrator_capabilities,laslog.project_administrator_assignments,laslog.project_roles,laslog.project_role_capabilities,laslog.project_role_assignments,laslog.project_member_invitations,laslog.project_changes,laslog.project_operation_keys,laslog.project_operations,laslog.project_trusted_deleted_subjects,laslog.project_owner_proposals,laslog.project_owner_responses,laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
                                 + "laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"
                                 + "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.visitor_resource_domains,laslog.platform_access_changes,laslog.platform_responsibility_domains,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_notifications,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,laslog.onboarding_invitations,laslog.platform_administrators,laslog.platform_profiles,laslog.platform_principals,laslog.observed_sso_access,laslog.sso_access_epoch_barrier,laslog.sso_retired_access_epochs,laslog.sso_deleted_principals,laslog.local_password_reauthentication,laslog.token_revocation_jobs,laslog.token_revocation_tasks,laslog.oidc_session_logout_guards,laslog.session_refresh_result_receipts,laslog.session_token_refresh_intents,laslog.session_authorized_clients,laslog.local_login_sessions")
                 .update();
@@ -2326,6 +2329,63 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     @Test
+    void sevenDayThresholdAtBeforeCommitRetriesOnlyTheNewStage() {
+        reminderCrossesBoundaryAtBeforeCommit(7);
+        assertThat(reminders().deliverBatch(100)).isOne();
+        assertThat(reminderStages()).containsExactly(7);
+    }
+
+    @Test
+    void oneDayThresholdAtBeforeCommitRetriesOnlyTheNewStage() {
+        reminderCrossesBoundaryAtBeforeCommit(1);
+        assertThat(reminders().deliverBatch(100)).isOne();
+        assertThat(reminderStages()).containsExactly(1);
+    }
+
+    @Test
+    void exactExpiryAtBeforeCommitRollsBackTheEntireReminderBatch() {
+        reminderCrossesBoundaryAtBeforeCommit(0);
+        assertThat(reminders().deliverBatch(100)).isZero();
+    }
+
+    private void reminderCrossesBoundaryAtBeforeCommit(int days) {
+        UUID server = create(true);
+        Instant deadline = clock.instant().plusSeconds(days * 86400L + 1);
+        var grant = direct(admin, server, member, deadline, "finite", "commit-deadline");
+        var worker =
+                reminders(
+                        (event, recipient, kind, at) -> {
+                            int inserted = entry.publish(event, recipient, kind, at);
+                            TransactionSynchronizationManager.registerSynchronization(
+                                    new TransactionSynchronization() {
+                                        @Override
+                                        public void beforeCommit(boolean readOnly) {
+                                            clock.advance(1);
+                                        }
+                                    });
+                            return inserted;
+                        });
+
+        assertCode(() -> worker.deliverBatch(100), ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        assertThat(reviewMapper.entitlement(grant.entitlementId()).state()).isEqualTo("ACTIVE");
+        assertThat(notifications().list(member))
+                .noneMatch(n -> n.kind().startsWith("WHITELIST_SUPPORT_EXPIRING_"));
+        assertThat(reminderStages()).isEmpty();
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT count(*) FROM laslog.platform_audit_events WHERE action='WHITELIST_SUPPORT_REMINDER'")
+                                .query(Long.class)
+                                .single())
+                .isZero();
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT count(*) FROM laslog.platform_notification_outbox WHERE kind LIKE 'WHITELIST_SUPPORT_EXPIRING_%'")
+                                .query(Long.class)
+                                .single())
+                .isZero();
+    }
+
+    @Test
     void archivedAndSuspendedScopesProduceNoOrdinaryHintAndRestoreUsesCurrentStage() {
         UUID server = create(true);
         direct(
@@ -2443,12 +2503,17 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     private WhitelistReminderService reminders() {
+        return reminders(entry);
+    }
+
+    private WhitelistReminderService reminders(
+            org.las.log.platform.notification.NotificationPublisher publisher) {
         return new WhitelistReminderService(
                 reminderMapper,
                 supports,
-                new org.las.log.platform.notification.WhitelistInbox(entry, notificationMapper),
+                new org.las.log.platform.notification.WhitelistInbox(publisher, notificationMapper),
                 governance,
-                clock,
+                new org.las.log.time.TimeAuthority(clock, () -> clock.nanos),
                 transactions);
     }
 
