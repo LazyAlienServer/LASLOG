@@ -20,7 +20,6 @@ import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceMentions;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.*;
 
 public final class PollService {
     public record Create(

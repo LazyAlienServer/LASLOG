@@ -191,7 +191,8 @@ fun inspectDomainBoundaries(jdeps: String): DomainBoundaryReport {
     // Retired implementation directions stay forbidden even if the manifest is edited.
     val retiredDirections = setOf(
         "api -> storage", "api -> work", "identity -> authorization", "poll -> announcement",
-        "platform -> poll", "work -> announcement", "work -> poll"
+        "platform -> poll", "work -> announcement", "work -> poll",
+        "announcement -> work", "platform -> work", "poll -> work", "work -> bulletin"
     )
     val prefix = "org.las.log."
     val line = Regex("""^\s*org\.las\.log\.(\S+)\s+->\s+(\S+)""")
@@ -262,9 +263,11 @@ val verifyDomainBoundaryNegatives = tasks.register<Exec>("verifyDomainBoundaryNe
         check(report.violations == setOf(
             "Forbidden owner dependency: api.StorageImplementationLeak -> storage.ContentFileStore (api -> storage)",
             "Forbidden owner dependency: work.AnnouncementImplementationLeak -> announcement.AnnouncementService (work -> announcement)",
+            "Forbidden owner dependency: work.AnnouncementImplementationLeak -> bulletin.BulletinQuery (work -> bulletin)",
             "Forbidden owner dependency: bulletin.BulletinOwnerLeak -> work.WorkService (bulletin -> work)",
             "Forbidden owner dependency: identity.IdentityAuthorizationLeak -> authorization.AuthorizationSubjects (identity -> authorization)",
             "Forbidden owner dependency: poll.AnnouncementImplementationLeak -> announcement.AnnouncementService (poll -> announcement)",
+            "Forbidden owner dependency: poll.AnnouncementImplementationLeak -> work.WorkService (poll -> work)",
             "Forbidden owner dependency: storage.WorkOwnerLeak -> work.WorkService (storage -> work)",
             "Cross-domain persistence access: work.PollStorageLeak -> poll.PollMapper. Use the owner's contract."
         )) { "Unexpected domain fixture diagnostics: \n${report.violations.joinToString("\n")}" }

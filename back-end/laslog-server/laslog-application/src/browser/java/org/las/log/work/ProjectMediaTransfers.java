@@ -3,9 +3,12 @@ package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.function.Function;
-import org.las.log.api.BinaryResponse;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
+import org.las.log.api.BinaryResponse;
+import org.las.log.api.BrowserRequest;
+import org.las.log.api.BrowserResponse;
+import org.las.log.api.RequestIdFilter;
 import org.las.log.project.ProjectMediaService.Read;
 import org.las.log.project.ProjectMediaService.StoredImage;
 import org.las.log.storage.ContentFileReadScope;
@@ -74,7 +77,7 @@ final class ProjectMediaTransfers {
         if (variant != null && !scope.derived()) {
             store.queueVariants(row.imageId(), row.size(), row.sha256(), row.mediaType());
             if (row.animated())
-                return WorkHttp.error(request, ApiErrorCode.ANIMATED_PREVIEW_UNAVAILABLE);
+                return BrowserResponse.error(request, ApiErrorCode.ANIMATED_PREVIEW_UNAVAILABLE);
         }
         try {
             scope.preflight();
@@ -88,15 +91,14 @@ final class ProjectMediaTransfers {
                     scope.narrow(read.deadline());
                     return read.image();
                 });
-        var mode =
-                attachment ? ReadMode.ATTACHMENT : ReadMode.INLINE;
+        var mode = attachment ? ReadMode.ATTACHMENT : ReadMode.INLINE;
         var opened = scope.response("image." + row.mediaType().substring(6), row.mediaType(), mode);
         var headers = new HttpHeaders();
         String etag = '"' + opened.sha256() + '"';
         headers.setETag(etag);
         headers.setCacheControl("no-store");
         headers.set("X-Content-Type-Options", "nosniff");
-        headers.set("X-Request-Id", WorkHttp.requestId(request));
+        headers.set("X-Request-Id", RequestIdFilter.requestId(request));
         if (opened.animatedSource()) headers.set("X-Image-Animated", "true");
         headers.setContentType(MediaType.parseMediaType(opened.mediaType()));
         headers.setContentDisposition(
@@ -104,7 +106,7 @@ final class ProjectMediaTransfers {
                         .filename(opened.name())
                         .build());
         headers.set(HttpHeaders.ACCEPT_RANGES, "bytes");
-        String ifRange = WorkHttp.header(request, "If-Range", false);
+        String ifRange = BrowserRequest.header(request, "If-Range", false);
         if (ifRange != null && !ifRange.equals(etag)) scope.suppressRange(true);
         BinaryResponse.handoff(request);
         if (head) {

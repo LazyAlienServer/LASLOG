@@ -1,6 +1,11 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.uuid;
+
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectCompletionOperations;
@@ -14,17 +19,21 @@ import org.springframework.web.bind.annotation.*;
  * Only published images of an exact project completion occurrence; staging is never readable here.
  */
 @ContentFileRangeResponse
+@BrowserAuthorityErrors
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class ProjectCompletionMediaController extends WorkHttp {
+public final class ProjectCompletionMediaController {
+    private final BrowserSessionAccess browser;
     private final ProjectCompletionOperations projects;
     private final ProjectMediaTransfers transfers;
 
     public ProjectCompletionMediaController(
-            BrowserSessionAccess browser, ProjectCompletionOperations projects, ContentFileStore store) {
-        super(browser);
+            BrowserSessionAccess browser,
+            ProjectCompletionOperations projects,
+            ContentFileStore store) {
+        this.browser = browser;
         this.projects = projects;
         this.transfers = new ProjectMediaTransfers(store);
     }
@@ -41,10 +50,10 @@ public final class ProjectCompletionMediaController extends WorkHttp {
         boolean head = "HEAD".equals(request.getMethod());
         if (head) queries(request, "disposition");
         else queries(request, "disposition", "variant");
-        String disposition = query(request, "disposition");
+        String disposition = request.getParameter("disposition");
         if (disposition != null && !disposition.equals("inline")) invalid();
-        var variant = ContentFileStore.Variant.parse(query(request, "variant"));
-        var login = actor(request, auth);
+        var variant = ContentFileStore.Variant.parse(request.getParameter("variant"));
+        var login = browser.actor(request, auth);
         var projectId = uuid(project);
         var completionId = uuid(completion);
         var imageId = uuid(image);

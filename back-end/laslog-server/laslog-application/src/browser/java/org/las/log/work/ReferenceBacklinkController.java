@@ -1,7 +1,14 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.requiredQuery;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserResponse.response;
+
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.reference.ReferenceKey;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -14,13 +21,15 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
+@BrowserAuthorityErrors
 @RestController
-public final class ReferenceBacklinkController extends WorkHttp {
+public final class ReferenceBacklinkController {
+    private final BrowserSessionAccess sessions;
     private final ReferenceBacklinkPages pages;
 
     public ReferenceBacklinkController(
             BrowserSessionAccess sessions, ReferenceBacklinkPages pages) {
-        super(sessions);
+        this.sessions = sessions;
         this.pages = pages;
     }
 
@@ -97,9 +106,9 @@ public final class ReferenceBacklinkController extends WorkHttp {
         return response(
                 request,
                 pages.read(
-                        actor(request, auth),
+                        sessions.actor(request, auth),
                         new ReferenceKey(kind, uuid(id)),
                         project,
-                        query(request, "cursor")));
+                        request.getParameter("cursor")));
     }
 }

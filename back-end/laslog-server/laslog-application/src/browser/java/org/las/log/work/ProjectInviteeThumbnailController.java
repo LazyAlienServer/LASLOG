@@ -1,6 +1,11 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.decimal;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.uuid;
+
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectRosterService;
 import org.las.log.storage.ContentFileStore;
@@ -11,17 +16,19 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+@BrowserAuthorityErrors
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class ProjectInviteeThumbnailController extends WorkHttp {
+public final class ProjectInviteeThumbnailController {
+    private final BrowserSessionAccess browser;
     private final ProjectRosterService roster;
     private final ProjectMediaTransfers media;
 
     public ProjectInviteeThumbnailController(
             ProjectRosterService roster, ContentFileStore store, BrowserSessionAccess browser) {
-        super(browser);
+        this.browser = browser;
         this.roster = roster;
         media = new ProjectMediaTransfers(store);
     }
@@ -36,7 +43,7 @@ public final class ProjectInviteeThumbnailController extends WorkHttp {
             Authentication authentication) {
         queries(request);
         decimal(revision);
-        var caller = actor(request, authentication);
+        var caller = browser.actor(request, authentication);
         var id = uuid(invitation);
         var cover = uuid(image);
         return media.thumbnail(

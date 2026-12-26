@@ -1,5 +1,23 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.decimal;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.header;
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.key;
+import static org.las.log.api.BrowserRequest.match;
+import static org.las.log.api.BrowserRequest.nullable;
+import static org.las.log.api.BrowserRequest.nullableId;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.requiredQuery;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserRequest.version;
+import static org.las.log.api.BrowserResponse.created;
+import static org.las.log.api.BrowserResponse.response;
+import static org.las.log.api.BrowserResponse.versioned;
+import static org.las.log.api.RequestIdFilter.requestId;
+
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import org.las.log.api.*;
@@ -7,8 +25,8 @@ import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectMediaDocuments.Key;
 import org.las.log.project.ProjectMediaDocuments.Kind;
-import org.las.log.project.ProjectMediaService.Purpose;
 import org.las.log.project.ProjectMediaService;
+import org.las.log.project.ProjectMediaService.Purpose;
 import org.las.log.project.ProjectProfileService.Guard;
 import org.las.log.project.ProjectTaskMedia;
 import org.las.log.storage.ContentFileStore;
@@ -19,12 +37,14 @@ import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
 @ContentFileRangeResponse
+@BrowserAuthorityErrors
 @RestController
 @RequestMapping("/api/v1/projects/{project}/media")
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class ProjectMediaController extends WorkHttp {
+public final class ProjectMediaController {
+    private final BrowserSessionAccess browser;
     private final ProjectMediaService projects;
     private final ProjectTaskMedia tasks;
     private final ProjectMediaTransfers transfers;
@@ -34,7 +54,7 @@ public final class ProjectMediaController extends WorkHttp {
             ProjectTaskMedia tasks,
             ContentFileStore store,
             BrowserSessionAccess browser) {
-        super(browser);
+        this.browser = browser;
         this.projects = projects;
         this.tasks = tasks;
         transfers = new ProjectMediaTransfers(store);
@@ -44,7 +64,7 @@ public final class ProjectMediaController extends WorkHttp {
     ResponseEntity<?> media(
             @PathVariable String project, HttpServletRequest request, Authentication auth) {
         queries(request);
-        var value = projects.read(actor(request, auth), uuid(project));
+        var value = projects.read(browser.actor(request, auth), uuid(project));
         return versioned(value, value.version());
     }
 
@@ -52,7 +72,8 @@ public final class ProjectMediaController extends WorkHttp {
     ResponseEntity<?> authority(
             @PathVariable String project, HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, projects.editAuthority(actor(request, auth), uuid(project)));
+        return response(
+                request, projects.editAuthority(browser.actor(request, auth), uuid(project)));
     }
 
     @GetMapping("/{purpose}/uploads")
@@ -63,7 +84,8 @@ public final class ProjectMediaController extends WorkHttp {
             Authentication auth) {
         queries(request);
         return response(
-                request, projects.capacity(actor(request, auth), uuid(project), purpose(purpose)));
+                request,
+                projects.capacity(browser.actor(request, auth), uuid(project), purpose(purpose)));
     }
 
     @GetMapping("/{kind}/{document}/uploads")
@@ -75,7 +97,8 @@ public final class ProjectMediaController extends WorkHttp {
             Authentication auth) {
         queries(request);
         return response(
-                request, tasks.capacity(actor(request, auth), document(project, kind, document)));
+                request,
+                tasks.capacity(browser.actor(request, auth), document(project, kind, document)));
     }
 
     @GetMapping("/{kind}/{document}/uploads/{upload}")
@@ -90,7 +113,9 @@ public final class ProjectMediaController extends WorkHttp {
         return response(
                 request,
                 tasks.uploaded(
-                        actor(request, auth), document(project, kind, document), uuid(upload)));
+                        browser.actor(request, auth),
+                        document(project, kind, document),
+                        uuid(upload)));
     }
 
     @PostMapping(value = "/{kind}/{document}/uploads", consumes = "application/octet-stream")
@@ -105,7 +130,7 @@ public final class ProjectMediaController extends WorkHttp {
         return created(
                 request,
                 tasks.upload(
-                        actor(request, auth),
+                        browser.actor(request, auth),
                         document(project, kind, document),
                         match(request),
                         uuid(key(request)),
@@ -124,7 +149,10 @@ public final class ProjectMediaController extends WorkHttp {
         return response(
                 request,
                 projects.uploaded(
-                        actor(request, auth), uuid(project), purpose(purpose), uuid(upload)));
+                        browser.actor(request, auth),
+                        uuid(project),
+                        purpose(purpose),
+                        uuid(upload)));
     }
 
     @PostMapping(value = "/{purpose}/uploads", consumes = "application/octet-stream")
@@ -138,7 +166,7 @@ public final class ProjectMediaController extends WorkHttp {
         return created(
                 request,
                 projects.upload(
-                        actor(request, auth),
+                        browser.actor(request, auth),
                         uuid(project),
                         purpose(purpose),
                         uuid(key(request)),
@@ -155,7 +183,7 @@ public final class ProjectMediaController extends WorkHttp {
         return response(
                 request,
                 projects.descriptionBody(
-                        actor(request, auth), uuid(project), "author".equals(view)));
+                        browser.actor(request, auth), uuid(project), "author".equals(view)));
     }
 
     @PutMapping(value = "/description", consumes = "application/json")
@@ -165,11 +193,11 @@ public final class ProjectMediaController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "markdown", "managementVersion", "ownerSetVersion", "confirmed");
+        fields(body, "markdown", "managementVersion", "ownerSetVersion", "confirmed");
         return response(
                 request,
                 projects.describe(
-                        actor(request, auth),
+                        browser.actor(request, auth),
                         uuid(project),
                         nullable(body, "markdown"),
                         guard(body),
@@ -185,11 +213,11 @@ public final class ProjectMediaController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "imageId", "managementVersion", "ownerSetVersion", "confirmed");
+        fields(body, "imageId", "managementVersion", "ownerSetVersion", "confirmed");
         return response(
                 request,
                 projects.cover(
-                        actor(request, auth),
+                        browser.actor(request, auth),
                         uuid(project),
                         nullableId(body, "imageId"),
                         guard(body),
@@ -207,7 +235,7 @@ public final class ProjectMediaController extends WorkHttp {
             @PathVariable String image,
             HttpServletRequest request,
             Authentication auth) {
-        var caller = actor(request, auth);
+        var caller = browser.actor(request, auth);
         var owner = uuid(project);
         var file = uuid(image);
         var kind = purpose(purpose);
@@ -224,7 +252,7 @@ public final class ProjectMediaController extends WorkHttp {
             @PathVariable String image,
             HttpServletRequest request,
             Authentication auth) {
-        var caller = actor(request, auth);
+        var caller = browser.actor(request, auth);
         var key = document(project, kind, document);
         var file = uuid(image);
         return content(request, use -> tasks.readImage(caller, key, file, use));
@@ -237,7 +265,7 @@ public final class ProjectMediaController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        var caller = actor(request, auth);
+        var caller = browser.actor(request, auth);
         var id = uuid(project);
         var cover = uuid(image);
         return transfers.thumbnail(
@@ -249,8 +277,8 @@ public final class ProjectMediaController extends WorkHttp {
         boolean head = "HEAD".equals(request.getMethod());
         if (head) queries(request, "disposition");
         else queries(request, "disposition", "variant");
-        var disposition = query(request, "disposition");
-        var variant = ContentFileStore.Variant.parse(query(request, "variant"));
+        var disposition = request.getParameter("disposition");
+        var variant = ContentFileStore.Variant.parse(request.getParameter("variant"));
         if (disposition != null
                         && !"inline".equals(disposition)
                         && !"attachment".equals(disposition)

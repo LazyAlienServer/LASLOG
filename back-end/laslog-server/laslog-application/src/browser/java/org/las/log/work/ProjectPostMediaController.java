@@ -1,8 +1,21 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.decimal;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.header;
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.key;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.requiredQuery;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserResponse.created;
+import static org.las.log.api.BrowserResponse.response;
+
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.Map;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectActivityService;
@@ -14,18 +27,20 @@ import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
 @ContentFileRangeResponse
+@BrowserAuthorityErrors
 @RestController
 @RequestMapping("/api/v1/projects/{project}/media/post")
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class ProjectPostMediaController extends WorkHttp {
+public final class ProjectPostMediaController {
+    private final BrowserSessionAccess browser;
     private final ProjectActivityService posts;
     private final ProjectMediaTransfers transfers;
 
     public ProjectPostMediaController(
             ProjectActivityService posts, ContentFileStore store, BrowserSessionAccess browser) {
-        super(browser);
+        this.browser = browser;
         this.posts = posts;
         transfers = new ProjectMediaTransfers(store);
     }
@@ -37,11 +52,11 @@ public final class ProjectPostMediaController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "confirmed");
+        fields(body, "confirmed");
         if (!bool(body, "confirmed")) invalid();
         return created(
                 request,
-                Map.of("postId", posts.reserveImages(actor(request, auth), uuid(project))));
+                Map.of("postId", posts.reserveImages(browser.actor(request, auth), uuid(project))));
     }
 
     @GetMapping("/{post}/uploads")
@@ -54,7 +69,7 @@ public final class ProjectPostMediaController extends WorkHttp {
         return response(
                 request,
                 posts.imageCapacity(
-                        actor(request, auth), uuid(project), uuid(post), staged(request)));
+                        browser.actor(request, auth), uuid(project), uuid(post), staged(request)));
     }
 
     @GetMapping("/{post}/uploads/{upload}")
@@ -68,7 +83,7 @@ public final class ProjectPostMediaController extends WorkHttp {
         return response(
                 request,
                 posts.uploadedImage(
-                        actor(request, auth),
+                        browser.actor(request, auth),
                         uuid(project),
                         uuid(post),
                         staged(request),
@@ -93,7 +108,7 @@ public final class ProjectPostMediaController extends WorkHttp {
         return created(
                 request,
                 posts.uploadImage(
-                        actor(request, auth),
+                        browser.actor(request, auth),
                         uuid(project),
                         uuid(post),
                         staged,
@@ -115,12 +130,12 @@ public final class ProjectPostMediaController extends WorkHttp {
         boolean head = "HEAD".equals(request.getMethod());
         if (head) queries(request, "disposition");
         else queries(request, "disposition", "variant");
-        var disposition = query(request, "disposition");
-        var variant = ContentFileStore.Variant.parse(query(request, "variant"));
+        var disposition = request.getParameter("disposition");
+        var variant = ContentFileStore.Variant.parse(request.getParameter("variant"));
         boolean attachment = "attachment".equals(disposition);
         if ((disposition != null && !"inline".equals(disposition) && !attachment)
                 || (variant != null && attachment)) invalid();
-        var caller = actor(request, auth);
+        var caller = browser.actor(request, auth);
         var projectId = uuid(project);
         var postId = uuid(post);
         var imageId = uuid(image);
@@ -134,7 +149,7 @@ public final class ProjectPostMediaController extends WorkHttp {
     }
 
     private static boolean staged(HttpServletRequest request) {
-        var value = query(request, "staged");
+        var value = request.getParameter("staged");
         if (value == null) return false;
         if (!"true".equals(value)) invalid();
         return true;

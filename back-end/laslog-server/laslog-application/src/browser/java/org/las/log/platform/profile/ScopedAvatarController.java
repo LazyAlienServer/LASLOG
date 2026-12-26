@@ -1,27 +1,32 @@
 package org.las.log.platform.profile;
 
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.uuid;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
-import org.las.log.work.WorkHttp;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+@BrowserAuthorityErrors
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-final class ScopedAvatarController extends WorkHttp {
+final class ScopedAvatarController {
+    private final BrowserSessionAccess browserSession;
     private final AvatarResponse response;
     private final ScopedAvatarQuery query;
 
     ScopedAvatarController(
             BrowserSessionAccess browserSession, AvatarResponse response, ScopedAvatarQuery query) {
-        super(browserSession);
+        this.browserSession = browserSession;
         this.response = response;
         this.query = query;
     }
@@ -43,7 +48,8 @@ final class ScopedAvatarController extends WorkHttp {
                 AvatarResponse.subject(authentication),
                 true,
                 lease -> {
-                    var caller = lease.database(() -> actor(request, authentication));
+                    var caller =
+                            lease.database(() -> browserSession.actor(request, authentication));
                     return query.work(caller, work, target, lease);
                 });
     }
@@ -65,7 +71,8 @@ final class ScopedAvatarController extends WorkHttp {
                 AvatarResponse.subject(authentication),
                 true,
                 lease -> {
-                    var caller = lease.database(() -> actor(request, authentication));
+                    var caller =
+                            lease.database(() -> browserSession.actor(request, authentication));
                     return query.namedBallot(caller, poll, target, lease);
                 });
     }

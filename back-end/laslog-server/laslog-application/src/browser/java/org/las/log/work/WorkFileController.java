@@ -1,16 +1,39 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.decimal;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.header;
+import static org.las.log.api.BrowserRequest.ids;
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.isPlatformRoute;
+import static org.las.log.api.BrowserRequest.key;
+import static org.las.log.api.BrowserRequest.limit;
+import static org.las.log.api.BrowserRequest.match;
+import static org.las.log.api.BrowserRequest.nullableId;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.requiredQuery;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserRequest.version;
+import static org.las.log.api.BrowserResponse.created;
+import static org.las.log.api.BrowserResponse.response;
+import static org.las.log.api.BrowserResponse.versioned;
+import static org.las.log.api.RequestIdFilter.requestId;
+import static org.las.log.work.WorkInterventionRequest.intervention;
+import static org.las.log.work.WorkInterventionRequest.interventionFields;
+
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.las.log.api.BinaryResponse;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
-import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
@@ -21,12 +44,14 @@ import tools.jackson.databind.JsonNode;
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 @ContentFileRangeResponse
+@BrowserAuthorityErrors
 @RestController
-public final class WorkFileController extends WorkHttp {
+public final class WorkFileController {
+    private final BrowserSessionAccess browserSession;
     private final WorkFileService service;
 
     public WorkFileController(WorkFileService service, BrowserSessionAccess browserSession) {
-        super(browserSession);
+        this.browserSession = browserSession;
         this.service = service;
     }
 
@@ -37,21 +62,21 @@ public final class WorkFileController extends WorkHttp {
         return response(
                 request,
                 service.list(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkFileService.FileQuery(
-                                query(request, "view"),
-                                query(request, "purpose"),
-                                query(request, "usage"),
+                                request.getParameter("view"),
+                                request.getParameter("purpose"),
+                                request.getParameter("usage"),
                                 limit(request),
-                                query(request, "cursor"))));
+                                request.getParameter("cursor"))));
     }
 
     @GetMapping("/api/v1/works/{w}/files/summary")
     ResponseEntity<?> summary(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, service.summary(actor(request, auth), uuid(w)));
+        return response(request, service.summary(browserSession.actor(request, auth), uuid(w)));
     }
 
     @GetMapping("/api/v1/works/{w}/files/{f}")
@@ -61,7 +86,7 @@ public final class WorkFileController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        var result = service.detail(actor(request, auth), uuid(w), uuid(f));
+        var result = service.detail(browserSession.actor(request, auth), uuid(w), uuid(f));
         return versioned(result.value(), Long.toString(result.version()));
     }
 
@@ -82,7 +107,7 @@ public final class WorkFileController extends WorkHttp {
             throw new org.las.log.api.ApiException(
                     org.las.log.api.ApiErrorCode.UNSUPPORTED_MEDIA_TYPE);
         }
-        if (platform(request))
+        if (isPlatformRoute(request))
             queries(request, "fileName", "size", "confirmed", "context", "reason");
         else queries(request, "fileName", "size", "confirmed");
         if (!"true".equals(requiredQuery(request, "confirmed"))) invalid();
@@ -90,14 +115,14 @@ public final class WorkFileController extends WorkHttp {
         String length = header(request, "Content-Length", false);
         if (length != null && decimal(length) != size) invalid();
         InterventionContext intervention =
-                platform(request)
+                isPlatformRoute(request)
                         ? new InterventionContext(
                                 requiredQuery(request, "context"), requiredQuery(request, "reason"))
                         : null;
         return created(
                 request,
                 service.upload(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkFileService.Upload(requiredQuery(request, "fileName"), size),
                         request.getInputStream(),
@@ -120,7 +145,7 @@ public final class WorkFileController extends WorkHttp {
         queries(request);
         fields(
                 body,
-                platform(request),
+                interventionFields(isPlatformRoute(request)),
                 "version",
                 "addDownloadFileIds",
                 "removeDownloadFileIds",
@@ -129,7 +154,7 @@ public final class WorkFileController extends WorkHttp {
         return response(
                 request,
                 service.uses(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkFileService.UseChanges(
                                 version(body, "version"),
@@ -140,7 +165,7 @@ public final class WorkFileController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @DeleteMapping(
@@ -156,11 +181,11 @@ public final class WorkFileController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "filesVersion", "confirmed");
+        fields(body, interventionFields(isPlatformRoute(request)), "filesVersion", "confirmed");
         return response(
                 request,
                 service.delete(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         uuid(f),
                         new WorkFileService.Delete(
@@ -168,7 +193,7 @@ public final class WorkFileController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @GetMapping("/api/v1/works/{w}/files/{f}/content")
@@ -207,25 +232,23 @@ public final class WorkFileController extends WorkHttp {
             boolean get) {
         if (get) queries(request, "disposition", "variant", "purpose");
         else queries(request, "disposition");
-        var variant = get ? ContentFileStore.Variant.parse(query(request, "variant")) : null;
-        String disposition = query(request, "disposition");
+        var variant = get ? ContentFileStore.Variant.parse(request.getParameter("variant")) : null;
+        String disposition = request.getParameter("disposition");
         if (disposition != null
                 && !disposition.equals("attachment")
                 && !disposition.equals("inline")) invalid();
         if (variant != null && "attachment".equals(disposition)) invalid();
-        String purpose = query(request, "purpose");
+        String purpose = request.getParameter("purpose");
         if (purpose != null
                 && (!purpose.equals("DOWNLOAD_ATTACHMENT") || !"attachment".equals(disposition)))
             invalid();
         return service.open(
-                actor(request, auth),
+                browserSession.actor(request, auth),
                 uuid(work),
                 uuid(file),
                 variant != null || "inline".equals(disposition)
                         ? ReadMode.INLINE
-                        : purpose != null
-                                ? ReadMode.DOWNLOAD_ATTACHMENT
-                                : ReadMode.ATTACHMENT,
+                        : purpose != null ? ReadMode.DOWNLOAD_ATTACHMENT : ReadMode.ATTACHMENT,
                 variant,
                 ContentFileReadScope.current(request));
     }
@@ -234,8 +257,7 @@ public final class WorkFileController extends WorkHttp {
         return "\"" + file.sha256() + "\"";
     }
 
-    private static HttpHeaders headers(
-            OpenedContentFile file, HttpServletRequest request) {
+    private static HttpHeaders headers(OpenedContentFile file, HttpServletRequest request) {
         var headers = new HttpHeaders();
         headers.setCacheControl("no-store");
         headers.set("X-Content-Type-Options", "nosniff");
@@ -245,10 +267,7 @@ public final class WorkFileController extends WorkHttp {
         headers.setContentType(MediaType.parseMediaType(file.mediaType()));
         if (file.animatedSource()) headers.set("X-Image-Animated", "true");
         headers.setContentDisposition(
-                ContentDisposition.builder(
-                                file.mode() == ReadMode.INLINE
-                                        ? "inline"
-                                        : "attachment")
+                ContentDisposition.builder(file.mode() == ReadMode.INLINE ? "inline" : "attachment")
                         .filename(file.name(), StandardCharsets.UTF_8)
                         .build());
         return headers;

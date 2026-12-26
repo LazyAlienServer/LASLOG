@@ -1,25 +1,33 @@
 package org.las.log.platform.retention;
 
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.limit;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.requiredQuery;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserResponse.response;
+
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.*;
 import org.las.log.api.*;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.platform.retention.AuditTrailRead.*;
-import org.las.log.work.WorkHttp;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+@BrowserAuthorityErrors
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class AuditTrailController extends WorkHttp {
+public final class AuditTrailController {
+    private final BrowserSessionAccess browser;
     private final AuditTrailRead audit;
 
     public AuditTrailController(AuditTrailRead audit, BrowserSessionAccess browser) {
-        super(browser);
+        this.browser = browser;
         this.audit = audit;
     }
 
@@ -39,30 +47,30 @@ public final class AuditTrailController extends WorkHttp {
                 "limit",
                 "cursor");
         Integer size = limit(r);
-        String actorId = query(r, "actorId"), targetId = query(r, "targetId");
+        String actorId = r.getParameter("actorId"), targetId = r.getParameter("targetId");
         return response(
                 r,
                 audit.page(
-                        actor(r, auth),
+                        browser.actor(r, auth),
                         new Query(
                                 instant(requiredQuery(r, "fromAt")),
                                 instant(requiredQuery(r, "untilAt")),
                                 actorId == null ? null : uuid(actorId),
-                                value(ActorKind.class, query(r, "actorKind")),
-                                value(AuditTrailRead.Module.class, query(r, "module")),
-                                query(r, "action"),
-                                value(Outcome.class, query(r, "outcome")),
-                                value(TargetKind.class, query(r, "targetKind")),
+                                value(ActorKind.class, r.getParameter("actorKind")),
+                                value(AuditTrailRead.Module.class, r.getParameter("module")),
+                                r.getParameter("action"),
+                                value(Outcome.class, r.getParameter("outcome")),
+                                value(TargetKind.class, r.getParameter("targetKind")),
                                 targetId == null ? null : uuid(targetId),
                                 size == null ? 20 : size,
-                                query(r, "cursor"))));
+                                r.getParameter("cursor"))));
     }
 
     @GetMapping("/api/v1/admin/audit/events/{eventId}")
     ResponseEntity<?> detail(
             @PathVariable String eventId, HttpServletRequest r, Authentication auth) {
         queries(r);
-        return response(r, audit.detail(actor(r, auth), uuid(eventId)));
+        return response(r, audit.detail(browser.actor(r, auth), uuid(eventId)));
     }
 
     private static Instant instant(String raw) {

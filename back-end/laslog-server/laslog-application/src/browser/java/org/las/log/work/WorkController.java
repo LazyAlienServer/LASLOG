@@ -1,5 +1,30 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.decimal;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.ids;
+import static org.las.log.api.BrowserRequest.invalid;
+import static org.las.log.api.BrowserRequest.isPlatformRoute;
+import static org.las.log.api.BrowserRequest.key;
+import static org.las.log.api.BrowserRequest.limit;
+import static org.las.log.api.BrowserRequest.match;
+import static org.las.log.api.BrowserRequest.nullable;
+import static org.las.log.api.BrowserRequest.nullableId;
+import static org.las.log.api.BrowserRequest.optionalIds;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.requiredQuery;
+import static org.las.log.api.BrowserRequest.text;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserRequest.version;
+import static org.las.log.api.BrowserResponse.created;
+import static org.las.log.api.BrowserResponse.response;
+import static org.las.log.api.BrowserResponse.versioned;
+import static org.las.log.api.RequestIdFilter.requestId;
+import static org.las.log.work.WorkInterventionRequest.INTERVENTION_FIELDS;
+import static org.las.log.work.WorkInterventionRequest.intervention;
+import static org.las.log.work.WorkInterventionRequest.interventionFields;
+
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,7 +34,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
+import org.las.log.reference.ReferenceTargetRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -20,8 +47,10 @@ import tools.jackson.databind.json.JsonMapper;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
+@BrowserAuthorityErrors
 @RestController
-public final class WorkController extends WorkHttp {
+public final class WorkController {
+    private final BrowserSessionAccess browserSession;
     private static final JsonMapper QUERY_JSON =
             JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final WorkService service;
@@ -35,7 +64,7 @@ public final class WorkController extends WorkHttp {
             WorkAuditService audit,
             BrowserSessionAccess browserSession,
             WorkCatalogue catalogue) {
-        super(browserSession);
+        this.browserSession = browserSession;
         this.service = service;
         this.reads = reads;
         this.audit = audit;
@@ -49,7 +78,10 @@ public final class WorkController extends WorkHttp {
         return response(
                 request,
                 audit.list(
-                        actor(request, auth), uuid(w), limit(request), query(request, "cursor")));
+                        browserSession.actor(request, auth),
+                        uuid(w),
+                        limit(request),
+                        request.getParameter("cursor")));
     }
 
     @PostMapping(value = "/api/v1/works", consumes = "application/json")
@@ -58,12 +90,11 @@ public final class WorkController extends WorkHttp {
         queries(request);
         fields(
                 body,
-                false,
                 withTags(body, "ownerType", "projectId", "title", "summary", "body", "confirmed"));
         return created(
                 request,
                 service.create(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         new WorkService.Create(
                                 text(body, "ownerType"),
                                 nullableId(body, "projectId"),
@@ -88,14 +119,14 @@ public final class WorkController extends WorkHttp {
         queries(request);
         fields(
                 body,
-                true,
+                INTERVENTION_FIELDS,
                 withTags(body, "ownerType", "projectId", "title", "summary", "body", "confirmed"));
         if (!"PROJECT".equals(text(body, "ownerType"))
                 || !uuid(p).equals(nullableId(body, "projectId"))) invalid();
         return created(
                 request,
                 service.create(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         new WorkService.Create(
                                 "PROJECT",
                                 uuid(p),
@@ -112,18 +143,18 @@ public final class WorkController extends WorkHttp {
     @GetMapping("/api/v1/works")
     ResponseEntity<?> list(HttpServletRequest request, Authentication auth) {
         queries(request, "relationship", "ownerType", "ownerId", "state", "limit", "cursor");
-        String owner = query(request, "ownerId");
+        String owner = request.getParameter("ownerId");
         return response(
                 request,
                 reads.list(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         new WorkQueries.ListQuery(
-                                query(request, "relationship"),
-                                query(request, "ownerType"),
+                                request.getParameter("relationship"),
+                                request.getParameter("ownerType"),
                                 owner == null ? null : uuid(owner),
-                                query(request, "state"),
+                                request.getParameter("state"),
                                 limit(request),
-                                query(request, "cursor"))));
+                                request.getParameter("cursor"))));
     }
 
     @GetMapping("/api/v1/platform/works")
@@ -143,22 +174,22 @@ public final class WorkController extends WorkHttp {
         return response(
                 request,
                 catalogue.platformList(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         new WorkCatalogue.GovernanceQuery(
-                                query(request, "q"),
-                                query(request, "ownerType"),
+                                request.getParameter("q"),
+                                request.getParameter("ownerType"),
                                 optionalId(request, "project"),
                                 optionalId(request, "author"),
-                                query(request, "state"),
-                                query(request, "visibility"),
+                                request.getParameter("state"),
+                                request.getParameter("visibility"),
                                 updatedBound(request, "updatedFrom"),
                                 updatedBound(request, "updatedBefore"),
                                 limit(request),
-                                query(request, "cursor"))));
+                                request.getParameter("cursor"))));
     }
 
     private static java.time.Instant updatedBound(HttpServletRequest request, String field) {
-        String value = query(request, field);
+        String value = request.getParameter(field);
         if (value == null) return null;
         try {
             if (!value.matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,6})?Z"))
@@ -186,23 +217,23 @@ public final class WorkController extends WorkHttp {
                 "limit",
                 "cursor",
                 "anchor");
-        var tags = query(request, "tags");
+        var tags = request.getParameter("tags");
         return response(
                 request,
                 catalogue.list(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         new WorkCatalogue.Query(
-                                query(request, "relationship"),
-                                query(request, "state"),
+                                request.getParameter("relationship"),
+                                request.getParameter("state"),
                                 optionalId(request, "project"),
-                                query(request, "author"),
+                                request.getParameter("author"),
                                 optionalId(request, "person"),
-                                query(request, "q"),
+                                request.getParameter("q"),
                                 tags == null ? List.of() : parseTags(tags),
-                                query(request, "tagMatch"),
-                                query(request, "sort"),
+                                request.getParameter("tagMatch"),
+                                request.getParameter("sort"),
                                 limit(request),
-                                query(request, "cursor"),
+                                request.getParameter("cursor"),
                                 optionalId(request, "anchor"))));
     }
 
@@ -214,23 +245,23 @@ public final class WorkController extends WorkHttp {
                 Map.of(
                         "items",
                         catalogue.suggest(
-                                actor(request, auth),
-                                query(request, "q"),
+                                browserSession.actor(request, auth),
+                                request.getParameter("q"),
                                 optionalId(request, "project"),
                                 optionalId(request, "person"),
-                                query(request, "state"))));
+                                request.getParameter("state"))));
     }
 
     @GetMapping("/api/v1/works/{w}/tags")
     ResponseEntity<?> tags(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        var result = reads.tags(actor(request, auth), uuid(w));
+        var result = reads.tags(browserSession.actor(request, auth), uuid(w));
         return versioned(result, result.version());
     }
 
     private static UUID optionalId(HttpServletRequest request, String name) {
-        var value = query(request, name);
+        var value = request.getParameter(name);
         return value == null ? null : uuid(value);
     }
 
@@ -268,7 +299,7 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> detail(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        var result = reads.detail(actor(request, auth), uuid(w));
+        var result = reads.detail(browserSession.actor(request, auth), uuid(w));
         return versioned(result, result.version());
     }
 
@@ -276,7 +307,7 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> body(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request, "view");
-        var actor = actor(request, auth);
+        var actor = browserSession.actor(request, auth);
         var id = uuid(w);
         return switch (requiredQuery(request, "view")) {
             case "reader" -> response(request, reads.readerBody(actor, id));
@@ -294,7 +325,10 @@ public final class WorkController extends WorkHttp {
         queries(request);
         return response(
                 request,
-                service.referenceTargets(actor(request, auth), uuid(w), referenceKeys(body)));
+                service.referenceTargets(
+                        browserSession.actor(request, auth),
+                        uuid(w),
+                        ReferenceTargetRequest.parse(body)));
     }
 
     @GetMapping("/api/v1/works/{w}/publication-mentions")
@@ -304,7 +338,9 @@ public final class WorkController extends WorkHttp {
         return response(
                 request,
                 service.publicationMentions(
-                        actor(request, auth), uuid(w), decimal(requiredQuery(request, "version"))));
+                        browserSession.actor(request, auth),
+                        uuid(w),
+                        decimal(requiredQuery(request, "version"))));
     }
 
     @PostMapping(value = "/api/v1/works/{w}/publication-mentions", consumes = "application/json")
@@ -314,21 +350,24 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "version", "users");
+        fields(body, "version", "users");
         var users = ids(body, "users");
         var distinct = Set.copyOf(users);
         if (users.isEmpty() || users.size() > 100 || distinct.size() != users.size()) invalid();
         return response(
                 request,
                 service.editPublicationMentions(
-                        actor(request, auth), uuid(w), version(body, "version"), distinct));
+                        browserSession.actor(request, auth),
+                        uuid(w),
+                        version(body, "version"),
+                        distinct));
     }
 
     @GetMapping("/api/v1/works/{w}/authority")
     ResponseEntity<?> authority(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, reads.authority(actor(request, auth), uuid(w)));
+        return response(request, reads.authority(browserSession.actor(request, auth), uuid(w)));
     }
 
     @PutMapping(
@@ -346,13 +385,14 @@ public final class WorkController extends WorkHttp {
         var notify =
                 optionalIds(
                         body,
-                        platform(request),
                         "notifyMentions",
+                        100,
+                        interventionFields(isPlatformRoute(request)),
                         withTags(body, "version", "title", "summary", "body", "confirmed"));
         return response(
                 request,
                 service.content(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkService.Content(
                                 version(body, "version"),
@@ -365,7 +405,7 @@ public final class WorkController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @PutMapping(
@@ -383,15 +423,16 @@ public final class WorkController extends WorkHttp {
         var notify =
                 optionalIds(
                         body,
-                        platform(request),
                         "notifyMentions",
+                        100,
+                        interventionFields(isPlatformRoute(request)),
                         "version",
                         "action",
                         "confirmed");
         return response(
                 request,
                 service.lifecycle(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkService.Lifecycle(
                                 version(body, "version"),
@@ -401,7 +442,7 @@ public final class WorkController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @PutMapping(
@@ -416,11 +457,16 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "visibility", "confirmed");
+        fields(
+                body,
+                interventionFields(isPlatformRoute(request)),
+                "version",
+                "visibility",
+                "confirmed");
         return response(
                 request,
                 service.visibility(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkService.Visibility(
                                 version(body, "version"),
@@ -429,7 +475,7 @@ public final class WorkController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @PutMapping(
@@ -444,11 +490,16 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "enabled", "confirmed");
+        fields(
+                body,
+                interventionFields(isPlatformRoute(request)),
+                "version",
+                "enabled",
+                "confirmed");
         return response(
                 request,
                 service.visitorAdmission(
-                        actor(request, auth),
+                        browserSession.actor(request, auth),
                         uuid(w),
                         new WorkService.VisitorAdmission(
                                 version(body, "version"),
@@ -457,19 +508,21 @@ public final class WorkController extends WorkHttp {
                         match(request),
                         key(request),
                         requestId(request),
-                        intervention(body, platform(request))));
+                        intervention(body, isPlatformRoute(request))));
     }
 
     @GetMapping("/api/v1/me/work-operations/by-key")
     ResponseEntity<?> byKey(HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, service.operationByKey(actor(request, auth), key(request)));
+        return response(
+                request, service.operationByKey(browserSession.actor(request, auth), key(request)));
     }
 
     @GetMapping("/api/v1/me/work-operations/{operation}")
     ResponseEntity<?> operation(
             @PathVariable String operation, HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, service.operation(actor(request, auth), uuid(operation)));
+        return response(
+                request, service.operation(browserSession.actor(request, auth), uuid(operation)));
     }
 }

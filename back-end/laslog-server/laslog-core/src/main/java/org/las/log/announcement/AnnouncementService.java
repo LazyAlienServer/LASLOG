@@ -27,7 +27,6 @@ import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceMentions;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
-import org.las.log.work.*;
 
 /** The caller's current short transaction is owned by ContentAccess, not an old operation receipt. */
 public final class AnnouncementService {

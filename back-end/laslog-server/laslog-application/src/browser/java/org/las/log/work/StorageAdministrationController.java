@@ -1,5 +1,10 @@
 package org.las.log.work;
 
+import static org.las.log.api.BrowserRequest.limit;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.BrowserResponse.response;
+
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.api.*;
 import org.las.log.identity.bff.BrowserSessionAccess;
@@ -9,40 +14,42 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+@BrowserAuthorityErrors
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class StorageAdministrationController extends WorkHttp {
+public final class StorageAdministrationController {
+    private final BrowserSessionAccess session;
     private final StorageAdministration storage;
 
     public StorageAdministrationController(
             StorageAdministration storage, BrowserSessionAccess session) {
-        super(session);
+        this.session = session;
         this.storage = storage;
     }
 
     @GetMapping("/api/v1/admin/storage/summary")
     ResponseEntity<?> summary(HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, storage.summary(actor(request, auth)));
+        return response(request, storage.summary(session.actor(request, auth)));
     }
 
     @GetMapping("/api/v1/admin/storage/resources")
     ResponseEntity<?> resources(HttpServletRequest request, Authentication auth) {
         queries(request, "kind", "projectId", "q", "order", "limit", "cursor");
-        String project = query(request, "projectId");
+        String project = request.getParameter("projectId");
         Integer size = limit(request);
         return response(
                 request,
                 storage.page(
-                        actor(request, auth),
-                        value(Kind.class, query(request, "kind"), null),
+                        session.actor(request, auth),
+                        value(Kind.class, request.getParameter("kind"), null),
                         project == null ? null : uuid(project),
-                        query(request, "q"),
-                        value(Order.class, query(request, "order"), Order.BYTES),
+                        request.getParameter("q"),
+                        value(Order.class, request.getParameter("order"), Order.BYTES),
                         size == null ? 20 : size,
-                        query(request, "cursor")));
+                        request.getParameter("cursor")));
     }
 
     @GetMapping("/api/v1/admin/storage/resources/{kind}/{id}")
@@ -54,7 +61,8 @@ public final class StorageAdministrationController extends WorkHttp {
         queries(request);
         return response(
                 request,
-                storage.resource(actor(request, auth), value(Kind.class, kind, null), uuid(id)));
+                storage.resource(
+                        session.actor(request, auth), value(Kind.class, kind, null), uuid(id)));
     }
 
     private static <T extends Enum<T>> T value(Class<T> type, String raw, T fallback) {

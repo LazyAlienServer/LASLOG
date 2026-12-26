@@ -1,26 +1,35 @@
 package org.las.log.announcement;
 
+import static org.las.log.api.BrowserRequest.bool;
+import static org.las.log.api.BrowserRequest.fields;
+import static org.las.log.api.BrowserRequest.queries;
+import static org.las.log.api.BrowserRequest.text;
+import static org.las.log.api.BrowserRequest.uuid;
+import static org.las.log.api.RequestIdFilter.requestId;
+
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.api.BinaryResponse;
+import org.las.log.api.BrowserAuthorityErrors;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.storage.ContentFileReadScope;
-import org.las.log.work.WorkHttp;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
+@BrowserAuthorityErrors
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-public final class AnnouncementInvestigationFileController extends WorkHttp {
+public final class AnnouncementInvestigationFileController {
+    private final BrowserSessionAccess browserSession;
     private final AnnouncementInvestigationService announcements;
 
     public AnnouncementInvestigationFileController(
             AnnouncementInvestigationService announcements, BrowserSessionAccess browserSession) {
-        super(browserSession);
+        this.browserSession = browserSession;
         this.announcements = announcements;
     }
 
@@ -34,11 +43,11 @@ public final class AnnouncementInvestigationFileController extends WorkHttp {
             HttpServletRequest r,
             Authentication a) {
         queries(r);
-        fields(b, false, "revisionId", "reason", "confirmed");
+        fields(b, "revisionId", "reason", "confirmed");
         var scope = ContentFileReadScope.current(r);
         var opened =
                 announcements.open(
-                        actor(r, a),
+                        browserSession.actor(r, a),
                         uuid(id),
                         uuid(text(b, "revisionId")),
                         uuid(file),

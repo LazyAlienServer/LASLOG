@@ -8,7 +8,6 @@ announcement -> project
 announcement -> reference
 announcement -> server
 announcement -> storage
-announcement -> work
 api -> identity
 authorization -> identity
 authorization -> platform
@@ -31,7 +30,6 @@ platform -> identity
 platform -> reference
 platform -> server
 platform -> storage
-platform -> work
 poll -> authorization
 poll -> bulletin
 poll -> identity
@@ -40,7 +38,6 @@ poll -> project
 poll -> reference
 poll -> server
 poll -> storage
-poll -> work
 project -> authorization
 project -> identity
 project -> interaction
@@ -54,7 +51,6 @@ server -> identity
 server -> platform
 server -> reference
 work -> authorization
-work -> bulletin
 work -> identity
 work -> interaction
 work -> platform
