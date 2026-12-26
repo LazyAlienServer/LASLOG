@@ -243,6 +243,21 @@ Isolated PostgreSQL 18.4, gateway self service with an authenticated proof, five
 |20|24 → 5|14.143 → 3.879|16.113 → 5.334|
 |100|104 → 5|51.587 → 5.133|57.457 → 6.140|
 
+## Gateway endpoint inventory synchronization
+
+Full inventory sync still uses the exclusive platform gate and gateway row lock, compares the inventory revision before writing, and revalidates the machine proof after the work. The returned snapshot includes absent names and nullable bindings; it must contain every previous name with the same binding, and its present name/address/port tuples must match the request. Both checks run before commit. A stale sync waiting behind a binding is rejected; if a required update changes an existing binding, the entire sync rolls back. The 100 retained-name and request-item limits, endpoint identity, and revision rules are unchanged.
+
+Before (`705284e2c9`) and after, the same fixture used PostgreSQL 18.4 Alpine, JDK 21, and an authenticated proof. At 1/20/100 retained names, 1/15/75 were present and 1/10/50 were bound; there were no admitted connections. The unchanged case repeats the current report. Mixed calls alternate an address change at size 1; at 20 and 100, one quarter each change address, disappear, reappear, or stay unchanged. There are no new names in the timed calls. Each case ran five warmups and 21 serial samples. Times cover the service call through commit, not HTTP. Counts are MyBatis prepares on that thread (including in-transaction authorization), not all driver traffic or trigger work. The runs were sequential, not interleaved; host load was not controlled, so latency is a local comparison, not a throughput or production claim.
+
+| Retained names | Report | Prepares before → after | P50 ms before → after | P95 ms before → after |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Unchanged | 9 → 8 | 11.443 → 8.901 | 12.933 → 11.784 |
+| 1 | Mixed | 11 → 10 | 12.572 → 9.760 | 16.432 → 15.219 |
+| 20 | Unchanged | 28 → 8 | 24.768 → 8.687 | 28.311 → 10.033 |
+| 20 | Mixed | 44 → 24 | 40.894 → 28.229 | 48.305 → 32.822 |
+| 100 | Unchanged | 108 → 8 | 95.758 → 10.068 | 111.187 → 15.225 |
+| 100 | Mixed | 184 → 84 | 217.345 → 76.868 | 248.379 → 117.791 |
+
 ## Current gate and entry boundary
 
 The baseline's 204 distinct implementation exceptions have been removed. The 51 reviewed package directions are not a count of exceptions; they include bidirectional contracts. This gate does not prove the absence of business cycles or certify that every service has been decomposed.

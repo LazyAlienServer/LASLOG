@@ -10,6 +10,7 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.las.log.LasLogApplication;
 import org.las.log.api.*;
+import org.las.log.gateway.infrastructure.GatewayEndpointMapper;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
@@ -17,6 +18,7 @@ import org.las.log.identity.session.infrastructure.persistence.*;
 import org.las.log.platform.deletion.SuppressionLedger;
 import org.las.log.platform.entry.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.server.ServerScopes;
 import org.las.log.server.infrastructure.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -51,6 +53,9 @@ class GatewayCredentialsIntegrationTest {
     @Autowired ServerDeletionMapper deletion;
     @Autowired GatewayCredentials credentials;
     @Autowired GatewayServiceIdentity identities;
+    @Autowired GatewayEndpointService inventory;
+    @Autowired GatewayEndpointMapper endpoints;
+    @Autowired ServerScopes scopes;
     @Autowired JdbcClient jdbc;
     @Autowired MockMvc mvc;
     @Autowired SessionCustodyMapper custody;
@@ -965,6 +970,175 @@ class GatewayCredentialsIntegrationTest {
         assertThat(mapper.scopes(issued.gatewayId())).containsExactly(server);
         assertThat(mapper.get(issued.gatewayId()).revision()).isZero();
         assertThat(identities.authenticate(issued.credential()).generation()).isOne();
+    }
+
+    @Test
+    void inventorySyncWaitingOnABindingCannotReplaceItWithAStaleInventory() throws Exception {
+        var issued =
+                service.create(
+                        admin,
+                        "Inventory proxy",
+                        List.of(),
+                        "new gateway",
+                        true,
+                        "inventory-binding-race",
+                        "create");
+        var discovered =
+                inventory.synchronize(
+                        identities.authenticate(issued.credential()),
+                        "0",
+                        List.of(new GatewayEndpointService.Discovered("game", "127.0.0.1", 25565)));
+        var management =
+                new GatewayEndpointManagement(
+                        service, executions, inventory, endpoints, mapper, scopes);
+        var staleBody =
+                """
+                {"expectedRevision":"%s","endpoints":[{"serverName":"game","address":"127.0.0.2","port":25565}]}
+                """
+                        .formatted(discovered.revision());
+        jdbc.sql(
+                        """
+                        CREATE FUNCTION laslog.fixture_hold_endpoint_binding() RETURNS trigger
+                        LANGUAGE plpgsql AS $$ BEGIN
+                            PERFORM pg_advisory_xact_lock(641302);
+                            RETURN NEW;
+                        END $$
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        CREATE TRIGGER fixture_hold_endpoint_binding AFTER UPDATE ON laslog.gateway_endpoints
+                        FOR EACH ROW WHEN (OLD.bound_server IS DISTINCT FROM NEW.bound_server)
+                        EXECUTE FUNCTION laslog.fixture_hold_endpoint_binding()
+                        """)
+                .update();
+        try (var gate = POSTGRES.createConnection("");
+                var pool = Executors.newFixedThreadPool(2)) {
+            gate.setAutoCommit(false);
+            try (var lock = gate.createStatement()) {
+                lock.execute("SELECT pg_advisory_xact_lock(641302)");
+            }
+            try {
+                var binding =
+                        pool.submit(
+                                () ->
+                                        management.bind(
+                                                admin,
+                                                issued.gatewayId(),
+                                                "game",
+                                                server,
+                                                "\"v0\"",
+                                                true,
+                                                "bind target",
+                                                "inventory-race"));
+                waitFor("%UPDATE laslog.gateway_endpoints SET%");
+                var staleSync = pool.submit(() -> syncHttp(issued, staleBody));
+                waitFor("%platform_authority_gate%");
+                gate.commit();
+                binding.get(10, TimeUnit.SECONDS);
+                staleSync
+                        .get(10, TimeUnit.SECONDS)
+                        .andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.error.code").value("ACCESS_DENIED"));
+                syncHttp(issued, staleBody).andExpect(status().isPreconditionFailed());
+            } finally {
+                gate.rollback();
+            }
+        } finally {
+            jdbc.sql("DROP TRIGGER fixture_hold_endpoint_binding ON laslog.gateway_endpoints")
+                    .update();
+            jdbc.sql("DROP FUNCTION laslog.fixture_hold_endpoint_binding()").update();
+        }
+        mvc.perform(
+                        get("/api/v1/gateway/endpoints")
+                                .secure(true)
+                                .header("Authorization", "Bearer " + issued.credential()))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.endpoints[0].endpointId")
+                                .value(discovered.endpoints().getFirst().endpointId().toString()))
+                .andExpect(jsonPath("$.data.endpoints[0].serverId").value(server.toString()))
+                .andExpect(jsonPath("$.data.endpoints[0].address").value("127.0.0.1"))
+                .andExpect(jsonPath("$.data.endpoints[0].present").value(true));
+    }
+
+    @Test
+    void inventorySyncRollsBackWhenRemovingAnEndpointWouldClobberItsBinding() throws Exception {
+        var issued =
+                service.create(
+                        admin,
+                        "Rollback proxy",
+                        List.of(),
+                        "new gateway",
+                        true,
+                        "inventory-binding-rollback",
+                        "create");
+        inventory.synchronize(
+                identities.authenticate(issued.credential()),
+                "0",
+                List.of(
+                        new GatewayEndpointService.Discovered("bound", "127.0.0.1", 25565),
+                        new GatewayEndpointService.Discovered("other", "127.0.0.1", 25566)));
+        new GatewayEndpointManagement(service, executions, inventory, endpoints, mapper, scopes)
+                .bind(
+                        admin,
+                        issued.gatewayId(),
+                        "bound",
+                        server,
+                        "\"v0\"",
+                        true,
+                        "bind",
+                        "rollback");
+        var before = inventory.read(identities.authenticate(issued.credential()));
+        jdbc.sql(
+                        """
+                        CREATE FUNCTION laslog.fixture_clobber_absent_binding() RETURNS trigger
+                        LANGUAGE plpgsql AS $$ BEGIN
+                            NEW.bound_server = NULL;
+                            RETURN NEW;
+                        END $$
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        CREATE TRIGGER fixture_clobber_absent_binding BEFORE UPDATE ON laslog.gateway_endpoints
+                        FOR EACH ROW WHEN (NOT NEW.present AND OLD.bound_server IS NOT NULL)
+                        EXECUTE FUNCTION laslog.fixture_clobber_absent_binding()
+                        """)
+                .update();
+        try {
+            syncHttp(
+                            issued,
+                            """
+                            {"expectedRevision":"%s","endpoints":[{"serverName":"other","address":"127.0.0.2","port":25566}]}
+                            """
+                                    .formatted(before.revision()))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE"));
+        } finally {
+            jdbc.sql("DROP TRIGGER fixture_clobber_absent_binding ON laslog.gateway_endpoints")
+                    .update();
+            jdbc.sql("DROP FUNCTION laslog.fixture_clobber_absent_binding()").update();
+        }
+        mvc.perform(
+                        get("/api/v1/gateway/endpoints")
+                                .secure(true)
+                                .header("Authorization", "Bearer " + issued.credential()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.revision").value(before.revision()))
+                .andExpect(jsonPath("$.data.endpoints[0].serverId").value(server.toString()))
+                .andExpect(jsonPath("$.data.endpoints[0].present").value(true))
+                .andExpect(jsonPath("$.data.endpoints[1].address").value("127.0.0.1"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions syncHttp(
+            GatewayManagementService.Issued issued, String body) throws Exception {
+        return mvc.perform(
+                put("/api/v1/gateway/endpoints")
+                        .secure(true)
+                        .header("Authorization", "Bearer " + issued.credential())
+                        .contentType("application/json")
+                        .content(body));
     }
 
     private GatewayManagementService.Issued create(String key) {
