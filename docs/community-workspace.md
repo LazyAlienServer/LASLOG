@@ -92,7 +92,7 @@ In a work editor, choose, drag, or paste images and compare dimensions and sizes
 
 ## Inbox and current action links
 
-Filter your inbox by topic and read state. A permitted link opens the exact item: reviewers see a specific server's whitelist application and applicants see their own history. The owner checks access again. Opening or reading a notice never submits a business action.
+Filter your inbox by topic and read state. When you open a notice, LAS LOG checks its source and your current access before showing a protected name or a link. Reviewers can open the exact server whitelist application, and applicants can open their own history. If an item is gone or no longer readable, the generic notice can remain without the name or link. Opening or reading a notice never submits a business action.
 
 ## Platform delivery
 
