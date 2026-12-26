@@ -254,6 +254,28 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                     "Progress with media",
                     "![](" + document.imagePath(image) + ")");
         }
+        if (kind == ProjectMediaDocuments.Kind.TASK_COMPLETION) {
+            // Earlier unlinked rows must not hide the completion binding on the next page.
+            jdbc.sql(
+                            """
+                INSERT INTO laslog.project_media_documents(project_id,document_kind,document_id,state)
+                SELECT :project,'TASK',gen_random_uuid(),'RELEASED' FROM generate_series(1,64)
+                """)
+                    .param("project", project)
+                    .update();
+            new TransactionTemplate(transactions)
+                    .executeWithoutResult(
+                            status -> {
+                                jdbc.sql(
+                                                "UPDATE laslog.content_files SET size=10000001 WHERE file_id=:image")
+                                        .param("image", image)
+                                        .update();
+                                code(
+                                        integrity::verifyDocuments,
+                                        ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
+                                status.setRollbackOnly();
+                            });
+        }
         integrity.verifyDocuments();
         // Roll back each simulated loss so the next kind starts with a consistent inventory.
         new TransactionTemplate(transactions)

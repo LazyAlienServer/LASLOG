@@ -627,17 +627,36 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
     @Test
     void necessaryPinOutboxFailsAtomicallyAndApprovedStageEventsRemainSeparate() {
         UUID project = createProject();
+        List<UUID> eligible = new ArrayList<>();
+        eligible.add(id(owner));
+        for (int i = 1; i < 32; i++) {
+            var recipient = actor();
+            access.current(recipient.subject());
+            UUID principal = id(recipient);
+            members.join(UUID.randomUUID(), project, principal, at);
+            eligible.add(principal);
+        }
+        members.join(UUID.randomUUID(), project, id(other), at);
         UUID first = feed.create(owner, project, "First", List.of(), null, key(), "test").postId();
         UUID second =
                 feed.create(owner, project, "Second", List.of(), null, key(), "test").postId();
+        UUID shortWrite =
+                feed.create(owner, project, "Third", List.of(), null, key(), "test").postId();
         feed.pin(owner, project, first, true, feed.post(owner, project, first).etag(), "test");
+        assertThat(pinRecipients(first)).containsExactlyInAnyOrderElementsOf(eligible);
+        UUID last = pinRecipients(first).getLast();
         var before = feed.post(owner, project, second);
+        var thirdBefore = feed.post(owner, project, shortWrite);
         String trigger = "reject_pin_" + UUID.randomUUID().toString().replace("-", "");
         jdbc.sql(
                         "CREATE FUNCTION laslog."
                                 + trigger
                                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
-                                + "IF NEW.kind='PROJECT_POST_PINNED' THEN RAISE EXCEPTION 'pin notice rejected'; END IF; RETURN NEW; END $$")
+                                + "IF NEW.kind='PROJECT_POST_PINNED' AND NEW.recipient_id='"
+                                + last
+                                + "' THEN IF EXISTS (SELECT FROM laslog.platform_audit_events WHERE event_id=NEW.event_id AND target_id='"
+                                + shortWrite
+                                + "') THEN RETURN NULL; END IF; RAISE EXCEPTION 'pin notice rejected'; END IF; RETURN NEW; END $$")
                 .update();
         jdbc.sql(
                         "CREATE TRIGGER "
@@ -652,6 +671,13 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                     .isInstanceOf(DataAccessException.class);
             assertThat(feed.list(owner, project, "ALL", 20, null).pinned().id()).isEqualTo(first);
             assertThat(feed.post(owner, project, second).etag()).isEqualTo(before.etag());
+            code(
+                    () -> feed.pin(owner, project, shortWrite, true, thirdBefore.etag(), "test"),
+                    ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+            assertThat(feed.post(owner, project, shortWrite).etag()).isEqualTo(thirdBefore.etag());
+            assertThat(feed.list(owner, project, "ALL", 20, null).pinned().id()).isEqualTo(first);
+            assertThat(pinRecipients(second)).isEmpty();
+            assertThat(pinRecipients(shortWrite)).isEmpty();
         } finally {
             jdbc.sql("DROP TRIGGER " + trigger + " ON laslog.platform_notification_outbox")
                     .update();
@@ -803,6 +829,18 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                         at,
                         at));
         return work;
+    }
+
+    private List<UUID> pinRecipients(UUID target) {
+        return jdbc.sql(
+                        """
+                        SELECT o.recipient_id FROM laslog.platform_notification_outbox o
+                        JOIN laslog.platform_audit_events a USING(event_id)
+                        WHERE a.target_id=:target AND o.kind='PROJECT_POST_PINNED' ORDER BY o.recipient_id
+                        """)
+                .param("target", target)
+                .query(UUID.class)
+                .list();
     }
 
     List<String> postNotices(UUID target) {
