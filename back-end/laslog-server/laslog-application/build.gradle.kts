@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import org.gradle.language.jvm.tasks.ProcessResources
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 import org.springframework.boot.gradle.tasks.run.BootRun
 
@@ -35,6 +36,13 @@ val browser = sourceSets.create("browser") {
     java.exclude("org/las/log/identity/session/sdk/**")
     compileClasspath += adapters.runtimeClasspath
     runtimeClasspath += adapters.runtimeClasspath
+}
+val browserBuildVersion = project.version.toString()
+tasks.named<ProcessResources>(browser.processResourcesTaskName) {
+    inputs.property("laslogBuildVersion", browserBuildVersion)
+    filesMatching("META-INF/laslog-operations-version.txt") {
+        expand("laslogBuildVersion" to browserBuildVersion)
+    }
 }
 val ssoSdkProbe = sourceSets.create("ssoSdkProbe") {
     compileClasspath += configurations[adapters.runtimeClasspathConfigurationName]

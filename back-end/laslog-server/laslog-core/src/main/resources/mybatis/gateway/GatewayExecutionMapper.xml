@@ -10,6 +10,11 @@
     <insert id="ensureHead">INSERT INTO laslog.gateway_execution_heads SELECT connection_id,gateway_id,native_handle,0 FROM laslog.gateway_game_connections WHERE connection_id=#{connection} ON CONFLICT(connection_id) DO NOTHING</insert>
     <select id="version" resultType="java.lang.Long" useCache="false">SELECT revision FROM laslog.gateway_execution_heads WHERE connection_id=#{connection}</select>
     <select id="pending" resultMap="command" useCache="false">SELECT * FROM laslog.gateway_execution_commands WHERE gateway_id=#{gateway} AND state='PENDING' ORDER BY command_order LIMIT #{limit}</select>
+    <select id="boundedPendingCount" resultType="_int" useCache="false">
+        SELECT count(*)::integer FROM (
+            SELECT 1 FROM laslog.gateway_execution_commands WHERE state='PENDING' ORDER BY gateway_id,command_order LIMIT #{limit}
+        ) bounded
+    </select>
     <select id="command" resultMap="command" useCache="false">SELECT * FROM laslog.gateway_execution_commands WHERE gateway_id=#{gateway} AND command_id=#{id} FOR UPDATE</select>
     <select id="physicalClosed" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.gateway_physical_closures WHERE gateway_id=#{gateway} AND native_handle=#{handle})</select>
     <select id="complete" resultType="boolean" affectData="true" useCache="false" flushCache="true">SELECT laslog.complete_gateway_execution(#{gateway},#{id},#{outcome},#{active,jdbcType=OTHER},#{activeVersion,jdbcType=BIGINT})</select>

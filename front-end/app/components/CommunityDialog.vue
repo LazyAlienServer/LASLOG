@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = withDefaults(defineProps<{ title: string, locked?: boolean }>(), { locked: false })
+const props = withDefaults(defineProps<{ title: string, locked?: boolean, placement?: 'end' }>(), { locked: false })
 const emit = defineEmits<{ close: [] }>()
 const dialog = useTemplateRef('dialog')
 const heading = useId()
@@ -11,7 +11,7 @@ onBeforeUnmount(() => dialog.value?.close())
 </script>
 
 <template>
-  <dialog ref="dialog" :aria-labelledby="heading" @cancel="cancel" @close="emit('close')">
+  <dialog ref="dialog" :class="{ drawer: placement === 'end' }" :aria-labelledby="heading" @cancel="cancel" @close="emit('close')">
     <header>
       <h2 :id="heading">{{ title }}</h2>
       <button type="button" aria-label="关闭弹窗" :disabled="locked" @click="dialog?.close()">关闭</button>
@@ -31,6 +31,14 @@ dialog {
   color: var(--color-foreground);
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
+}
+
+dialog.drawer {
+  width: min(560px, 100%);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-radius: 14px 0 0 14px;
 }
 
 dialog::backdrop {

@@ -8,15 +8,13 @@ import {
 } from '~/utils/authorization'
 import type { AuthorizationCatalog, AuthorizationExplanation } from '~/utils/authorization'
 
-const props = defineProps<{ administrator: boolean; ownPrincipalId: string }>()
+const props = defineProps<{ ownPrincipalId: string; target?: string; targetName?: string }>()
 const session = useSession()
 const catalog = shallowRef<AuthorizationCatalog | null>(null)
 const result = shallowRef<AuthorizationExplanation | null>(null)
 const capability = ref('profile.self.read')
 const resourceType = ref('SELF')
 const resourceId = ref('')
-const other = ref(false)
-const principalId = ref('')
 const busy = ref(false)
 const error = ref('')
 const now = ref(Date.now())
@@ -73,8 +71,7 @@ async function explain() {
   if (
     busy.value ||
     !checkedCatalog ||
-    !selected.value ||
-    (other.value && (!props.administrator || !principalId.value.trim()))
+    !selected.value
   )
     return
   invalidate()
@@ -86,7 +83,7 @@ async function explain() {
       capability.value,
       resourceType.value,
       requiresResource.value ? resourceId.value.trim() : null,
-      other.value ? principalId.value.trim() : null,
+      props.target ?? null,
       props.ownPrincipalId,
     )
     if (live && check === generation && checked.capability === capability.value) result.value = checked
@@ -106,17 +103,7 @@ watch(selected, value => {
     resourceId.value = ''
   }
 })
-watch([other, principalId, resourceType, resourceId], invalidate)
-watch(
-  () => props.administrator,
-  value => {
-    invalidate()
-    if (!value) {
-      other.value = false
-      principalId.value = ''
-    }
-  },
-)
+watch([resourceType, resourceId, () => props.target], invalidate)
 watch(
   [
     () => (session.state.value.status === 'authenticated' ? session.state.value.user.sub : null),
@@ -125,7 +112,6 @@ watch(
   () => {
     invalidate()
     catalog.value = null
-    principalId.value = ''
   },
 )
 onMounted(() => {
@@ -176,19 +162,9 @@ onBeforeUnmount(() => {
         <label for="authorization-resource-id">实际资源引用</label>
         <input id="authorization-resource-id" v-model="resourceId" autocomplete="off" :disabled="busy" required />
       </template>
-      <template v-if="administrator">
-        <label class="checkbox-label">
-          <input v-model="other" type="checkbox" :disabled="busy" />解释一个已知 LAS LOG 主体的权限</label>
-        <template v-if="other">
-          <label for="authorization-principal-id">解释目标的 LAS LOG 主体引用</label>
-          <input id="authorization-principal-id" v-model="principalId" autocomplete="off" :disabled="busy" required />
-          <p>只查询已知主体的权限事实，不使用对方会话或密码证据。</p>
-        </template>
-      </template>
-      <button
-        class="button secondary"
-        :disabled="busy || !selected || (requiresResource && !resourceId.trim()) || (other && !principalId.trim())"
-      >{{ other ? '明确查询目标权限解释' : '检查我的权限解释' }}</button>
+      <p v-if="target">解释对象：<strong>{{ targetName }}</strong>。不会使用对方的会话或密码证据。</p>
+      <button class="button secondary" :disabled="busy || !selected || (requiresResource && !resourceId.trim())"
+      >{{ target ? '明确查询目标权限解释' : '检查我的权限解释' }}</button>
     </form>
     <div v-if="result" class="entry-confirm authorization-result" role="status">
       <strong>{{ answer }}</strong>

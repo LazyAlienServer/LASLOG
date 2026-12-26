@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -106,6 +107,8 @@ public final class PlatformProfileService {
             String initializationState) {}
 
     public record DirectoryPage<T>(List<T> items, String nextCursor) {}
+
+    public record ManagedPerson(GovernancePerson person, boolean platformAppointment) {}
 
     public record Detail(
             UUID principalId,
@@ -479,6 +482,20 @@ public final class PlatformProfileService {
                 });
     }
 
+    public byte[] managedThumbnail(EntryActor actor, String selector, AvatarBudget.Lease lease) {
+        return lease.database(
+                () ->
+                        managedRead(
+                                actor,
+                                selector,
+                                (caller, target) -> {
+                                    avatarBudget.requireOpen();
+                                    var image = mapper.avatar(target.principalId(), true);
+                                    if (image == null) throw unavailable();
+                                    return image.png();
+                                }));
+    }
+
     private <T> T avatarTransaction(
             EntryActor actor,
             AvatarBudget.Lease lease,
@@ -634,21 +651,51 @@ public final class PlatformProfileService {
                             ProfileMapper.GovernanceRow::id,
                             rows ->
                                     rows.stream()
-                                            .map(
-                                                    row ->
-                                                            new GovernancePerson(
-                                                                    row.id(),
-                                                                    row.handle(),
-                                                                    row.displayName(),
-                                                                    relationship(row.member()),
-                                                                    row.administrator(),
-                                                                    row.hasAvatar(),
-                                                                    row.suspended(),
-                                                                    row.ready()
-                                                                            ? "READY"
-                                                                            : "PENDING_INITIALIZATION"))
+                                            .map(PlatformProfileService::governancePerson)
                                             .toList());
                 });
+    }
+
+    public ManagedPerson managedPerson(EntryActor actor, String selector) {
+        return managedRead(
+                actor,
+                selector,
+                (caller, target) ->
+                        new ManagedPerson(target, entry.activeAdministrator(target.principalId())));
+    }
+
+    /**
+     * Owner read callbacks use the exact target while the original qualified platform gate is held.
+     */
+    public <T> T managedRead(
+            EntryActor actor, String selector, BiFunction<UUID, GovernancePerson, T> read) {
+        return own(
+                actor,
+                GOVERNANCE_DIRECTORY,
+                viewer -> {
+                    UUID id =
+                            "me".equals(selector)
+                                    ? viewer.id()
+                                    : principalId(selector, ApiErrorCode.RESOURCE_NOT_FOUND);
+                    var rows =
+                            mapper.governance(
+                                    new ProfileMapper.DirectoryFilter(
+                                            issuer, null, false, null, null, id, null, 1));
+                    if (rows.isEmpty()) throw unavailable();
+                    return read.apply(viewer.id(), governancePerson(rows.getFirst()));
+                });
+    }
+
+    private static GovernancePerson governancePerson(ProfileMapper.GovernanceRow row) {
+        return new GovernancePerson(
+                row.id(),
+                row.handle(),
+                row.displayName(),
+                relationship(row.member()),
+                row.administrator(),
+                row.hasAvatar(),
+                row.suspended(),
+                row.ready() ? "READY" : "PENDING_INITIALIZATION");
     }
 
     private <R, T> DirectoryPage<T> page(

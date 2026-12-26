@@ -220,6 +220,8 @@ READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻�
 
 `platform.storage.read`：`SYSTEM_ROLE / PLATFORM / PLATFORM_ADMIN`，不可委派、不可授访客、不是新增角色。每次使用需当前在任平台管理员、资料就绪、当前登录和新鲜资格；权限解释仅给候选，精确资源仍逐请求核验。隐藏、正在抑制和已删除的范围不返回，项目公告草稿仍由精确所有者或当前受委派项目管理员读取。此能力不授获文件内容、历史调查、选票、修改或删除权限。
 
+`platform.operations.read` 与 `platform.audit.read` 同属 `SYSTEM_ROLE / PLATFORM / PLATFORM_ADMIN`，每次受保护读取重新核验当前资格；不可委派或授访客，不新增角色。分别限定为[当前本地运行证据、保留期内的普通审计元数据](admin-operations-contract.md)。目标引用不是资源授权；在线审计不授予理由、受保护投票、网络来源、撤回材料调查或导出权限。`platform.audit.export` 的近期密码与单独确认仍然适用。
+
 ### 私有文件的图片预览
 
 `variant=thumbnail` 或 `variant=preview` 仅改变作品、公告和投票各自的文件 GET 表示，不授予新能力或扩大受众。作品未用文件仍要求管理读取；公告历史附件仍只通过原调查权限、近期密码及证据流程读取；投票附件不扩大选票披露。HEAD 和历史调查传输仅原件。没有按文件 ID 绕过所属域、公开 URL 或平台管理员专用底层下载接口。

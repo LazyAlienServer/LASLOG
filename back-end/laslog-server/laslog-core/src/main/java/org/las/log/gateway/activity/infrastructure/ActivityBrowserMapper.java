@@ -29,6 +29,8 @@ public interface ActivityBrowserMapper {
 
     record Participation(long today, long week, long month, long participants, long seconds) {}
 
+    record ReporterCoverage(long expected, long fresh, Instant observedAt, boolean bounded) {}
+
     record HistoryRow(
             Instant at, String status, Double count, Integer peak, int complete, int expected) {}
 
@@ -71,6 +73,11 @@ public interface ActivityBrowserMapper {
             @Param("limit") int limit);
 
     Participation participation(@Param("server") UUID server, @Param("today") LocalDate today);
+
+    ReporterCoverage reporterCoverage(
+            @Param("process") UUID process,
+            @Param("now") Instant now,
+            @Param("staleSeconds") int staleSeconds);
 
     List<HistoryRow> historySlots(
             @Param("server") UUID server,

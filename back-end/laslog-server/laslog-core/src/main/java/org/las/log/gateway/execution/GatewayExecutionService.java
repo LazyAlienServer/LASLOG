@@ -35,6 +35,14 @@ public final class GatewayExecutionService implements AutoCloseable {
 
     public record Status(String state, String pendingCommands, String appliedCommands) {}
 
+    public record PendingEvidence(int count, boolean lowerBound) {}
+
+    /** Bounded metadata only. Does not inspect, dequeue or reconcile individual commands. */
+    public PendingEvidence pendingEvidence() {
+        int count = mapper.boundedPendingCount(1001);
+        return new PendingEvidence(count, count == 1001);
+    }
+
     private final GatewayExecutionMapper mapper;
     private final GatewayServiceIdentity identities;
     private final GatewayExecutionProperties policy;

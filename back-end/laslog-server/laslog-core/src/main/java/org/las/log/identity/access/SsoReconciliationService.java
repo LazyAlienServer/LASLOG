@@ -35,6 +35,7 @@ public final class SsoReconciliationService {
     private final TransactionTemplate tx;
     private final UUID generation = UUID.randomUUID();
     private volatile boolean started;
+    private Instant startedAt;
 
     public SsoReconciliationService(
             ReconciliationMapper mapper,
@@ -63,6 +64,7 @@ public final class SsoReconciliationService {
                     require(mapper.generation(issuer, generation));
                     return null;
                 });
+        startedAt = now();
         started = true;
     }
 
@@ -212,6 +214,27 @@ public final class SsoReconciliationService {
                         throw new SsoStateUnavailableException();
                     return true;
                 });
+    }
+
+    public record RuntimeEvidence(
+            Instant discoveredAt,
+            Instant freshUntil,
+            boolean capacityExceeded,
+            boolean epochBlocked,
+            boolean rateLimited) {}
+
+    /** Current worker, barrier and cooldown rows, without scanning subject tasks. */
+    public RuntimeEvidence runtimeEvidence(Instant observedAt) {
+        var row = started ? mapper.evidence(issuer, generation, observedAt) : null;
+        if (row == null) return null;
+        var discovered = row.lastDiscoveredAt();
+        if (discovered != null && discovered.isBefore(startedAt)) discovered = null;
+        return new RuntimeEvidence(
+                discovered,
+                discovered == null ? null : discovered.plus(policy.tickInterval().multipliedBy(2)),
+                row.capacityExceeded(),
+                row.epochBlocked(),
+                row.rateLimited());
     }
 
     public Status status() {

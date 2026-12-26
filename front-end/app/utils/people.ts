@@ -50,11 +50,23 @@ export function fetchPeople(query: string, relationship: PeopleRelationship | ''
 
 export function fetchGovernancePeople(query: string, relationship: PeopleRelationship | '', state: GovernancePeopleState | '', exactId: string, cursor: string | null) {
   const filters = `${relationship ? `&relationship=${relationship}` : ''}${state ? `&state=${state}` : ''}${exactId ? `&principalId=${encodeURIComponent(exactId)}` : ''}`
-  return requestJson(`/api/v1/admin/people${peopleSearchQuery(cursor, query)}${filters}`, decodeEnvelope(value => directoryPage(value, (row): GovernancePerson => {
-    const person = directoryPerson(row, true)
-    if (!isRecord(row) || typeof row.suspended !== 'boolean' || (row.initializationState !== 'READY' && row.initializationState !== 'PENDING_INITIALIZATION')) throw new Error('Invalid governance person')
-    return { ...person, suspended: row.suspended, initializationState: row.initializationState }
-  })))
+  return requestJson(`/api/v1/admin/people${peopleSearchQuery(cursor, query)}${filters}`, decodeEnvelope(value => directoryPage(value, governancePerson)))
+}
+
+function governancePerson(row: unknown): GovernancePerson {
+  const person = directoryPerson(row, true)
+  if (!isRecord(row) || typeof row.suspended !== 'boolean' || (row.initializationState !== 'READY' && row.initializationState !== 'PENDING_INITIALIZATION')) throw new Error('Invalid governance person')
+  return { ...person, suspended: row.suspended, initializationState: row.initializationState }
+}
+
+export function fetchManagedPerson(selector: string, viewer: string) {
+  if (selector !== 'me' && !principalId.test(selector)) throw new ApiFailure('http', 404, 'RESOURCE_NOT_FOUND')
+  return requestJson(`/api/v1/admin/people/${selector}`, decodeEnvelope(value => {
+    if (!isRecord(value) || typeof value.platformAppointment !== 'boolean') throw new Error('Invalid managed person')
+    const person = governancePerson(value.person)
+    if (person.principalId !== (selector === 'me' ? viewer : selector.toLowerCase())) throw new Error('Wrong managed person')
+    return { ...person, platformAppointment: value.platformAppointment }
+  }))
 }
 
 export function fetchProfilePresentation(selector: string) {

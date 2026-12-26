@@ -135,6 +135,7 @@ onScopeDispose(() => { if (timer) clearInterval(timer) })
         <p>{{ storageLabels[detail.kind] }} · {{ detail.files }} 件原件（{{ storageBytes(detail.bytes) }}），其中 {{ detail.imageFiles }} 件已识别图片（{{ storageBytes(detail.imageBytes) }}）。</p>
         <div class="actions">
           <NuxtLink class="text-link" :to="storageOwnerPage(detail)">打开原业务页面<AppIcon name="arrow" :size="18" /></NuxtLink>
+          <NuxtLink class="text-link" :to="{ path: '/admin/audit', query: { targetKind: detail.kind, targetId: detail.id } }">查看该资源的普通日志<AppIcon name="arrow" :size="18" /></NuxtLink>
           <button v-if="detail.kind === 'PROJECT'" type="button" class="button secondary" @click="browseProject(detail)">查看项目内资源</button>
           <button type="button" class="button secondary" @click="closeDetail">关闭详情</button>
         </div>

@@ -1990,6 +1990,186 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void managedMemberUsesExactLocalTargetAndRemainsSeparateFromCommunityDisclosure()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        UUID administrator =
+                mapper.findPrincipal("https://auth.example", UUID.fromString(admin.auth.getName()))
+                        .id();
+        var viewer = login();
+        fixtureMember(viewer);
+        var target = login();
+        UUID id = fixtureMember(target);
+        String exact = "/api/v1/admin/people/" + id;
+        mvc.perform(get(exact)).andExpect(status().isUnauthorized());
+        mvc.perform(get(exact).session(viewer.session)).andExpect(status().isForbidden());
+        mvc.perform(get(exact + "/games").session(viewer.session))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(exact + "?principalId=" + administrator).session(admin.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/people/" + target.auth.getName()).session(admin.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/admin/people/me").session(admin.session))
+                .andExpect(jsonPath("$.data.person.principalId").value(administrator.toString()))
+                .andExpect(jsonPath("$.data.platformAppointment").value(true));
+        var before =
+                mvc.perform(get(exact).session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(jsonPath("$.data.person.principalId").value(id.toString()))
+                        .andExpect(jsonPath("$.data.person.relationship").value("MEMBER"))
+                        .andExpect(jsonPath("$.data.person.suspended").value(false))
+                        .andExpect(jsonPath("$.data.person.qq").doesNotHaveJsonPath())
+                        .andExpect(jsonPath("$.data.person.bio").doesNotHaveJsonPath())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(before).doesNotContain(target.auth.getName(), "https://auth.example");
+        awaitCommunityProfile(viewer, "/api/v1/profiles/" + id);
+        recent(admin);
+        var suspension = governance.accessImpact(actor(admin), id, "SUSPEND");
+        mvc.perform(
+                        post("/api/v1/admin/platform-access/" + id)
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(admin.session))
+                                .contentType("application/json")
+                                .content(accessBody(suspension)))
+                .andExpect(status().isOk());
+        mvc.perform(get(exact).session(admin.session))
+                .andExpect(jsonPath("$.data.person.suspended").value(true))
+                .andExpect(jsonPath("$.data.person.relationship").value("MEMBER"));
+        mvc.perform(get("/api/v1/profiles/" + id).session(viewer.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(exact + "/games").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get(exact + "/connections").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
+    void managedMemberWindowsCannotSwapTargetsAndOnlyReadAuthorizedDomainFacts() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        UUID id = fixtureMember(login());
+        UUID other = fixtureMember(login());
+        String path = "/api/v1/admin/people/" + id;
+        var game = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.minecraft_identity_links
+                    (link_id,mode,identity_uuid,principal_id,created_at,state)
+                VALUES(gen_random_uuid(),'PREMIUM',:game,:id,now(),'ACTIVE'),
+                    (gen_random_uuid(),'OFFLINE',gen_random_uuid(),:id,now()-interval '1 second','ACTIVE')
+                """)
+                .param("game", game)
+                .param("id", id)
+                .update();
+        var page =
+                mvc.perform(get(path + "/games").param("limit", "1").session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items[0].mode").value("PREMIUM"))
+                        .andExpect(jsonPath("$.data.items[0].identityUuid").doesNotHaveJsonPath())
+                        .andExpect(jsonPath("$.data.items[0].linkRef").doesNotHaveJsonPath())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(page).doesNotContain(game.toString());
+        String cursor = json.readTree(page).path("data").path("nextCursor").stringValue();
+        mvc.perform(
+                        get("/api/v1/admin/people/" + other + "/games")
+                                .param("limit", "1")
+                                .param("cursor", cursor)
+                                .session(admin.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        get(path + "/connections")
+                                .param("limit", "1")
+                                .param("cursor", cursor)
+                                .session(admin.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        get(path + "/games")
+                                .param("limit", "1")
+                                .param("cursor", cursor)
+                                .session(admin.session))
+                .andExpect(jsonPath("$.data.items[0].mode").value("OFFLINE"));
+
+        UUID project = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.projects(project_id,name,summary,visibility,created_at,updated_at)
+                VALUES(:id,'Bounded project','Private project text','PROJECT_PRIVATE',now(),now())
+                """)
+                .param("id", project)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at)
+                VALUES(gen_random_uuid(),:project,:person,now())
+                """)
+                .param("project", project)
+                .param("person", id)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_owners(project_id,principal_id,established_at)
+                VALUES(:project,:person,now())
+                """)
+                .param("project", project)
+                .param("person", id)
+                .update();
+        mvc.perform(get(path + "/projects").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].projectId").value(project.toString()))
+                .andExpect(jsonPath("$.data.items[0].owner").value(true))
+                .andExpect(jsonPath("$.data.items[0].participant").value(true))
+                .andExpect(jsonPath("$.data.items[0].summary").doesNotHaveJsonPath());
+        UUID work = UUID.randomUUID();
+        UUID privateWork = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,created_by_principal_id,
+                   title,body,state,ever_published,visibility,created_at,updated_at)
+                VALUES(:work,'PERSONAL',:person,:person,'Current published work','Private work body',
+                       'PUBLISHED',true,'MEMBER_VISIBLE',now(),now()),
+                      (:private,'PERSONAL',:person,:person,'Private draft','Private work body',
+                       'DRAFT',false,'PRIVATE',now(),now())
+                """)
+                .param("work", work)
+                .param("private", privateWork)
+                .param("person", id)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.work_changes(event_id,work_id,owner_type,owner_id,actor_id,action,
+                    outcome,state_before,state_after,occurred_at,retain_until)
+                VALUES(gen_random_uuid(),:work,'PERSONAL',:person,:person,'WORK_PUBLISHED',
+                  'SUCCEEDED','DRAFT','PUBLISHED',now(),now()+interval '1 day')
+                """)
+                .param("work", work)
+                .param("person", other)
+                .update();
+        mvc.perform(get(path + "/works").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get("/api/v1/admin/people/" + other + "/works").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].workId").value(work.toString()))
+                .andExpect(jsonPath("$.data.items[0].publishedBy").value(true))
+                .andExpect(jsonPath("$.data.items[0].body").doesNotHaveJsonPath());
+
+        jdbc.sql("UPDATE laslog.platform_principals SET terminal=true WHERE principal_id=:id")
+                .param("id", id)
+                .update();
+        mvc.perform(get(path).session(admin.session)).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/games").session(admin.session)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void
             platformSuspensionBlocksProtectedUseKeepsLogoutAvailableAndRestoresWithoutChangingMembership()
                     throws Exception {

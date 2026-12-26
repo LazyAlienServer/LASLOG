@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 398,
+    "annotated": 407,
     "protocol": 10,
-    "total": 408,
+    "total": 417,
     "byChannel": {
-      "browser": 383,
+      "browser": 392,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 355
+    "typedEligible": 364
   },
   "routes": [
     {
@@ -60,6 +60,22 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/events",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/AuditTrailController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/events/{eventId}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/AuditTrailController.java"
     },
     {
       "method": "POST",
@@ -220,11 +236,67 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/operations/status",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/OperationsStatusController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/people",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/people/{selector}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/people/{selector}/connections",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ManagedMinecraftController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/people/{selector}/games",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ManagedMinecraftController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/people/{selector}/projects",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ManagedPersonProjectsController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/people/{selector}/thumbnail",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/people/{selector}/works",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ManagedPersonWorksController.java"
     },
     {
       "method": "POST",

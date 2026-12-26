@@ -76,7 +76,7 @@ defineExpose({ reload: () => load() })
     <p v-if="page && !page.items.length">当前条件下没有访客授权记录。</p>
     <ul v-if="page?.items.length" class="assignment-rows">
       <li v-for="row in page.items" :key="row.assignmentId" class="entry-confirm">
-        <NuxtLink class="text-link" :to="{ path: '/admin/members', query: { principalId: row.principalId } }">{{ row.handle ? `@${row.handle}` : row.principalId }}</NuxtLink>
+        <NuxtLink class="text-link" :to="`/admin/members/${row.principalId}`" no-prefetch>{{ row.handle ? `@${row.handle}` : '查看授权人员' }}</NuxtLink>
         <p>{{ visitorLabel(row.capability) }} · {{ assignmentStates[row.state] }}</p>
         <p class="mono-value">{{ row.scopeType }} · {{ row.scopeId }}</p>
         <p>截止：{{ row.expiresAt ? protectedLocalTime(row.expiresAt) : '无限期' }}<template v-if="row.endedAt"> · 结束：{{ protectedLocalTime(row.endedAt) }}</template></p>

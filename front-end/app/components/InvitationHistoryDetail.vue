@@ -100,7 +100,7 @@ onBeforeUnmount(() => { generation++ })
         <p v-if="!page.items.length">没有兑换记录。</p>
         <ul v-else>
           <li v-for="(row, index) in page.items" :key="`${row.redeemedAt}:${row.recipientPrincipalId ?? index}`" class="entry-confirm">
-            <NuxtLink v-if="row.recipientPrincipalId" class="text-link" :to="{ path: '/admin/members', query: { principalId: row.recipientPrincipalId } }">{{ row.recipientHandle ? `@${row.recipientHandle}` : row.recipientPrincipalId }}</NuxtLink>
+            <NuxtLink v-if="row.recipientPrincipalId" class="text-link" :to="`/admin/members/${row.recipientPrincipalId}`" no-prefetch>{{ row.recipientHandle ? `@${row.recipientHandle}` : '查看兑换人员' }}</NuxtLink>
             <template v-else>人员资料不可显示</template>
             <span> · {{ row.relationship === 'MEMBER' ? '成员' : '访客' }} · {{ protectedLocalTime(row.redeemedAt) }}</span>
             <p>附带权益：{{ activationStates[row.activationState] }}<template v-if="row.activationReason && row.activationReason !== 'APPLIED'"> · {{ activationReasons[row.activationReason] }}</template></p>

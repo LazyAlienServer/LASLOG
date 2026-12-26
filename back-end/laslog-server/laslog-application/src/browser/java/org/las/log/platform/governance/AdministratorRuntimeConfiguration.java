@@ -7,7 +7,11 @@ import org.springframework.context.annotation.Import;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "laslog.onboarding", name = "enabled", havingValue = "true")
-@Import(AdministratorController.class)
+@Import({
+    AdministratorController.class,
+    OperationsStatusController.class,
+    OperationsStatusRead.class
+})
 public class AdministratorRuntimeConfiguration {
     private final org.las.log.time.TimeAuthority time;
 

@@ -301,6 +301,38 @@ public final class ProfileController {
                                         cursor)));
     }
 
+    @GetMapping("/api/v1/admin/people/{selector}")
+    public ResponseEntity<ApiResponse<PlatformProfileService.ManagedPerson>> managedPerson(
+            @PathVariable String selector, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(
+                        ApiResponse.versioned(
+                                service.managedPerson(
+                                        browserSession.actor(request, auth), selector)));
+    }
+
+    @GetMapping("/api/v1/admin/people/{selector}/thumbnail")
+    public void managedThumbnail(
+            @PathVariable String selector,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Authentication auth)
+            throws IOException {
+        noQuery(request);
+        avatars.write(
+                request,
+                response,
+                AvatarResponse.subject(auth),
+                true,
+                lease ->
+                        service.managedThumbnail(
+                                lease.database(() -> browserSession.actor(request, auth)),
+                                selector,
+                                lease));
+    }
+
     private static void directoryQuery(HttpServletRequest request, String... fields) {
         var allowed = java.util.Set.of(fields);
         for (var entry : request.getParameterMap().entrySet())

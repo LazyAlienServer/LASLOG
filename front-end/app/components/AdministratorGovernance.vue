@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
       <p>已检查平台版本：{{ overview.revision }}</p>
       <ul>
         <li v-for="admin in overview.administrators" :key="admin.principalId">
-          <NuxtLink class="text-link" :to="{ path: '/admin/members', query: { principalId: admin.principalId } }">{{ admin.principalId }}</NuxtLink>
+          <NuxtLink class="text-link" :to="`/admin/members/${admin.principalId}`" no-prefetch>查看人员详情</NuxtLink>
           · {{ admin.active ? '分配有效' : '分配已撤销' }} · {{ admin.usable ? '可用' : '不可用' }}
           <button v-if="admin.active" class="button secondary" :disabled="busy" @click="target = admin.principalId; active = false">选择撤销目标</button>
         </li>

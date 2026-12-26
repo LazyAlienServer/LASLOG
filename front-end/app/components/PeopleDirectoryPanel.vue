@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
 import { personName } from '~/utils/known-principals'
-import { fetchGovernancePeople, fetchPeople } from '~/utils/people'
-import type { DirectoryPerson, GovernancePeopleState, GovernancePerson, PeopleRelationship } from '~/utils/people'
+import { fetchPeople } from '~/utils/people'
+import type { DirectoryPerson, PeopleRelationship } from '~/utils/people'
 import { gameDuration, profileActivityTime } from '~/utils/profile-activity'
 
-const props = defineProps<{ governance?: boolean; initialReference?: string }>()
 const query = ref('')
 const relationship = ref<PeopleRelationship | ''>('')
-const state = ref<GovernancePeopleState | ''>('')
-const reference = ref(props.initialReference ?? '')
 const busy = ref(false)
 const error = ref('')
-const page = shallowRef<{ items: (DirectoryPerson | GovernancePerson)[]; nextCursor: string | null } | null>(null)
+const page = shallowRef<{ items: DirectoryPerson[]; nextCursor: string | null } | null>(null)
 const session = useSession()
 let generation = 0
 
@@ -30,9 +27,7 @@ async function search(next = false) {
   const current = generation
   busy.value = true
   try {
-    const result = props.governance
-      ? await fetchGovernancePeople(query.value.trim(), relationship.value, state.value, reference.value.trim(), cursor)
-      : await fetchPeople(query.value.trim(), relationship.value, cursor)
+    const result = await fetchPeople(query.value.trim(), relationship.value, cursor)
     if (current === generation) page.value = result
   } catch (failure) {
     if (current !== generation) return
@@ -48,12 +43,9 @@ async function search(next = false) {
   }
 }
 
-watch([query, relationship, state, reference], reset, { flush: 'sync' })
+watch([query, relationship], reset, { flush: 'sync' })
 watch(() => (session.state.value.status === 'authenticated' ? session.state.value.user.sub : null), reset, {
   flush: 'sync',
-})
-onMounted(() => {
-  if (props.governance && props.initialReference) void search()
 })
 onBeforeUnmount(reset)
 </script>
@@ -69,17 +61,6 @@ onBeforeUnmount(reset)
         <option value="MEMBER">成员</option>
         <option value="VISITOR">访客</option>
       </select>
-      <template v-if="governance">
-        <label for="people-state">访问状态</label>
-        <select id="people-state" v-model="state">
-          <option value="">全部可读状态</option>
-          <option value="NORMAL">正常</option>
-          <option value="SUSPENDED">已暂停</option>
-          <option value="PENDING_INITIALIZATION">待初始化</option>
-        </select>
-        <label for="people-principal">按主体引用精确核对（可选）</label>
-        <input id="people-principal" v-model="reference" maxlength="36" autocomplete="off" />
-      </template>
       <button class="button secondary" :disabled="busy">搜索人员</button>
     </form>
     <p v-if="busy" role="status">正在读取本页人员…</p>
@@ -88,7 +69,7 @@ onBeforeUnmount(reset)
       <p v-if="!page.items.length" role="status">当前范围内无匹配人员。</p>
       <article v-for="person in page.items" :key="person.principalId" class="entry-confirm">
         <img
-          v-if="!governance && person.hasAvatar"
+          v-if="person.hasAvatar"
           :src="`/api/v1/profiles/${person.principalId}/thumbnail`"
           alt=""
           width="64"
@@ -96,30 +77,16 @@ onBeforeUnmount(reset)
           loading="lazy"
         />
         <h3>
-          <NuxtLink
-            v-if="!governance"
-            class="text-link"
-            :to="`/profiles/${person.principalId}`"
-          >{{ personName(person) }}</NuxtLink>
-          <NuxtLink
-            v-else-if="!initialReference"
-            class="text-link"
-            :to="{ path: '/admin/members', query: { principalId: person.principalId } }"
-          >{{ personName(person) }}</NuxtLink>
-          <template v-else>{{ personName(person) }}</template>
+          <NuxtLink class="text-link" :to="`/profiles/${person.principalId}`">{{ personName(person) }}</NuxtLink>
         </h3>
         <p>
           <template v-if="person.handle && person.displayName">@{{ person.handle }} · </template>{{ person.relationship === 'MEMBER' ? '成员' : '访客' }}<template v-if="person.administrator"> · 平台管理员</template>
         </p>
-        <dl v-if="!governance && person.activity" class="people-activity">
+        <dl v-if="person.activity" class="people-activity">
           <div v-if="person.activity.defaultGameName"><dt>Minecraft</dt><dd>{{ person.activity.defaultGameName }}</dd></div>
           <div v-if="person.activity.playtimeSeconds !== undefined"><dt>累计游玩</dt><dd>{{ gameDuration(person.activity.playtimeSeconds) }}</dd></div>
           <div v-if="person.activity.lastActive"><dt>最近活跃</dt><dd>{{ profileActivityTime(person.activity.lastActive) }}</dd></div>
         </dl>
-        <template v-if="'suspended' in person">
-          <p>{{ person.suspended ? '访问已暂停' : '访问未暂停' }} · {{ person.initializationState === 'READY' ? '已初始化' : '待初始化' }}</p>
-          <p class="mono-value">{{ person.principalId }}</p>
-        </template>
       </article>
       <button v-if="page.nextCursor" class="button secondary" :disabled="busy" @click="search(true)">读取下一页人员</button>
     </template>

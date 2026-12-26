@@ -2534,6 +2534,115 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
       }
     },
+    "/api/v1/admin/people/{selector}": {
+      "get": {
+        "operationId": "getManagedPerson",
+        "tags": ["Platform"],
+        "summary": "Read a managed person's current platform summary",
+        "description": "Qualified, initialized platform administrators only. Reads one entered, non-suppressed local target, including suspended or pending profiles. Appointment denotes an active local appointment record, not current usability. No profile biography, contact data or SSO identifiers.",
+        "parameters": [{ "$ref": "#/components/parameters/ManagedPersonSelector" }],
+        "responses": {
+          "200": {
+            "description": "Current authorized target summary",
+            "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" }, "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } } },
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["data"], "additionalProperties": false,
+              "properties": { "data": { "$ref": "#/components/schemas/ManagedPerson" } }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
+      }
+    },
+    "/api/v1/admin/people/{selector}/thumbnail": {
+      "get": {
+        "operationId": "getManagedPersonThumbnail",
+        "tags": ["Platform"],
+        "summary": "Read the authorized person's bounded thumbnail",
+        "description": "Uses the same qualified caller and local target gate as the management summary. Has no fallback to a larger image or public profile endpoint.",
+        "parameters": [{ "$ref": "#/components/parameters/ManagedPersonSelector" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ProfileThumbnailPng" }, "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ProfileController.java"
+      }
+    },
+    "/api/v1/admin/people/{selector}/games": {
+      "get": {
+        "operationId": "listManagedPersonGameBindings",
+        "tags": ["Platform"],
+        "summary": "Read the target's current accepted Minecraft bindings",
+        "description": "Qualified platform governance only. Shows verified name when known and the current display choice, not the Minecraft UUID, binding reference, or game admission. Cursor binds login, target, section and limit.",
+        "parameters": [{ "$ref": "#/components/parameters/ManagedPersonSelector" }, { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ManagedPersonGames" },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ManagedMinecraftController.java"
+      }
+    },
+    "/api/v1/admin/people/{selector}/connections": {
+      "get": {
+        "operationId": "listManagedPersonGameConnections",
+        "tags": ["Platform"],
+        "summary": "Read the target's retained confirmed game connection facts",
+        "description": "Qualified platform governance only. Omits connection references, credentials, game UUID, network source and server scope. An absent recorded end is not evidence of an active physical connection. Cursor binds login, target, section and limit.",
+        "parameters": [{ "$ref": "#/components/parameters/ManagedPersonSelector" }, { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ManagedPersonConnections" },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/ManagedMinecraftController.java"
+      }
+    },
+    "/api/v1/admin/people/{selector}/projects": {
+      "get": {
+        "operationId": "listManagedPersonProjects",
+        "tags": ["Platform"],
+        "summary": "Read current project owner and participant records",
+        "description": "One exact target for qualified platform governance; returns relationship records, not the target's effective permissions. Projects being deleted are excluded. Cursor binds login, target, section and limit.",
+        "parameters": [{ "$ref": "#/components/parameters/ManagedPersonSelector" }, { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ManagedPersonProjects" },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ManagedPersonProjectsController.java"
+      }
+    },
+    "/api/v1/admin/people/{selector}/works": {
+      "get": {
+        "operationId": "listManagedPersonWorks",
+        "tags": ["Platform"],
+        "summary": "Read current published work associations supported by retained evidence",
+        "description": "Qualified platform governance only. Includes retained successful publication by this target and current author/contributor credits. Excludes drafts, private personal works and pending deletions. Creation or ownership does not establish publication by the target. Cursor binds login, target, section and limit.",
+        "parameters": [{ "$ref": "#/components/parameters/ManagedPersonSelector" }, { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ManagedPersonWorks" },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }, "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ManagedPersonWorksController.java"
+      }
+    },
     "/api/v1/admin/retention/status": {
       "get": {
         "tags": [
@@ -2846,6 +2955,75 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/admin/operations/status": {
+      "get": {
+        "tags": ["Platform operations"],
+        "operationId": "getAdminOperationsStatus",
+        "summary": "Read current local operations evidence",
+        "description": "Fresh current platform administration only. Evidence applies to this process, not site availability. No remote probes, queue contents, hosts, paths, or time series.",
+        "responses": {
+          "200": {"description": "Local current operations evidence.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/AdminOperationsStatus"}}}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.onboarding.enabled", "laslog.sso.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/OperationsStatusController.java",
+        "security": [{"SessionCookie": []}]
+      }
+    },
+    "/api/v1/admin/audit/events": {
+      "get": {
+        "tags": ["Platform operations"],
+        "operationId": "listAdminAuditEvents",
+        "summary": "Read a bounded page of retained ordinary audit metadata",
+        "description": "Fresh current platform administration only. fromAt (inclusive) and untilAt (exclusive) define a past UTC interval up to 31 days. targetKind and targetId must be paired; target is distinct from the actor and applies only to actions with a recognized business target. This is not investigation or CSV export.",
+        "parameters": [
+          {"name": "fromAt", "in": "query", "required": true, "schema": {"type": "string", "format": "date-time"}},
+          {"name": "untilAt", "in": "query", "required": true, "schema": {"type": "string", "format": "date-time"}},
+          {"name": "actorId", "in": "query", "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "actorKind", "in": "query", "schema": {"type": "string", "enum": ["HUMAN", "SYSTEM"]}},
+          {"name": "module", "in": "query", "schema": {"$ref": "#/components/schemas/AdminAuditModule"}},
+          {"name": "action", "in": "query", "description": "Exact ordinary action code; excluded security/investigation action codes are not valid online filters.", "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,47}$"}},
+          {"name": "outcome", "in": "query", "schema": {"$ref": "#/components/schemas/AdminAuditOutcome"}},
+          {"name": "targetKind", "in": "query", "schema": {"$ref": "#/components/schemas/AdminAuditTargetKind"}},
+          {"name": "targetId", "in": "query", "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}},
+          {"name": "cursor", "in": "query", "description": "Five-minute protected continuation bound to the current login, query and limit.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,2048}$"}}
+        ],
+        "responses": {
+          "200": {"description": "Newest first; an empty items array can have a continuation when the bounded candidate window had no matches. Null nextCursor means the end.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"type": "object", "required": ["items", "nextCursor"], "properties": {"items": {"type": "array", "maxItems": 50, "items": {"$ref": "#/components/schemas/AdminAuditEvent"}}, "nextCursor": {"type": ["string", "null"]}}}}}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.onboarding.enabled", "laslog.sso.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/AuditTrailController.java",
+        "security": [{"SessionCookie": []}]
+      }
+    },
+    "/api/v1/admin/audit/events/{eventId}": {
+      "get": {
+        "tags": ["Platform operations"],
+        "operationId": "getAdminAuditEvent",
+        "summary": "Read one currently permitted ordinary audit record",
+        "description": "Re-checks administrator authority and logical retention. Only ordinary central metadata and an optional safe request reference, without reason, body, votes, network source, or credentials.",
+        "parameters": [{"name": "eventId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {"description": "Retained ordinary audit record.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"type": "object", "required": ["event", "requestId"], "properties": {"event": {"$ref": "#/components/schemas/AdminAuditEvent"}, "requestId": {"type": ["string", "null"], "format": "uuid"}}}}}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.onboarding.enabled", "laslog.sso.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/AuditTrailController.java",
+        "security": [{"SessionCookie": []}]
       }
     },
     "/api/v1/admin/storage/summary": {
@@ -42375,6 +42553,7 @@
       },
       "PeopleRelationship": { "name": "relationship", "in": "query", "schema": { "$ref": "#/components/schemas/PeopleRelationship" } },
       "PeopleLimit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+      "ManagedPersonSelector": { "name": "selector", "in": "path", "required": true, "description": "Local LAS LOG principal UUID, or the literal me for the current qualified caller.", "schema": { "type": "string", "pattern": "^(?:me|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$" } },
       "PeopleCursor": {
         "name": "cursor", "in": "query", "description": "Opaque continuation bound to the same login, route scope, filters and page size. Omit for the first page.",
         "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,2048}$" }
@@ -42489,6 +42668,54 @@
           "Cache-Control": { "schema": { "const": "private, no-store" } },
           "X-Content-Type-Options": { "schema": { "const": "nosniff" } }, "Cross-Origin-Resource-Policy": { "schema": { "const": "same-origin" } }
         }, "content": { "image/png": { "schema": { "type": "string", "format": "binary" } } }
+      },
+      "ManagedPersonGames": {
+        "description": "Bounded current binding window",
+        "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" }, "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } } },
+        "content": { "application/json": { "schema": {
+          "type": "object", "required": ["data"], "additionalProperties": false,
+          "properties": { "data": {
+            "type": "object", "required": ["items", "nextCursor"], "additionalProperties": false,
+            "properties": { "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/ManagedPersonGameBinding" } },
+              "nextCursor": { "$ref": "#/components/schemas/ManagedPersonNextCursor" } }
+          } }
+        } } }
+      },
+      "ManagedPersonConnections": {
+        "description": "Bounded retained connection window",
+        "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" }, "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } } },
+        "content": { "application/json": { "schema": {
+          "type": "object", "required": ["data"], "additionalProperties": false,
+          "properties": { "data": {
+            "type": "object", "required": ["items", "nextCursor"], "additionalProperties": false,
+            "properties": { "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/ManagedPersonConnection" } },
+              "nextCursor": { "$ref": "#/components/schemas/ManagedPersonNextCursor" } }
+          } }
+        } } }
+      },
+      "ManagedPersonProjects": {
+        "description": "Bounded project relationship window",
+        "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" }, "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } } },
+        "content": { "application/json": { "schema": {
+          "type": "object", "required": ["data"], "additionalProperties": false,
+          "properties": { "data": {
+            "type": "object", "required": ["items", "nextCursor"], "additionalProperties": false,
+            "properties": { "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/ManagedPersonProject" } },
+              "nextCursor": { "$ref": "#/components/schemas/ManagedPersonNextCursor" } }
+          } }
+        } } }
+      },
+      "ManagedPersonWorks": {
+        "description": "Bounded retained publication and attribution window",
+        "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" }, "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } } },
+        "content": { "application/json": { "schema": {
+          "type": "object", "required": ["data"], "additionalProperties": false,
+          "properties": { "data": {
+            "type": "object", "required": ["items", "nextCursor"], "additionalProperties": false,
+            "properties": { "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/ManagedPersonWork" } },
+              "nextCursor": { "$ref": "#/components/schemas/ManagedPersonNextCursor" } }
+          } }
+        } } }
       },
       "ProfileThumbnailPng": {
         "description": "Same-origin private 64x64 PNG; no source metadata", "headers": {
@@ -48336,6 +48563,84 @@
           "remainingChecks"
         ]
       },
+      "AdminOperationsEvidence": {
+        "type": "object",
+        "required": ["state", "observedAt", "evidence"],
+        "properties": {
+          "state": {"type": "string", "enum": ["CURRENT", "DEGRADED", "UNKNOWN", "DISABLED"]},
+          "observedAt": {"type": ["string", "null"], "format": "date-time"},
+          "evidence": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,47}$"}
+        }
+      },
+      "AdminOperationsStatus": {
+        "type": "object",
+        "required": ["asOf", "application", "database", "storage", "transfer", "gateway", "delivery", "reconciliation", "process", "databasePool", "storageVolume", "execution"],
+        "properties": {
+          "asOf": {"type": "string", "format": "date-time"},
+          "application": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+          "database": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+          "storage": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+          "reconciliation": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+          "transfer": {"type": "object", "required": ["check", "uploads", "uploadLimit", "downloads", "downloadLimit", "ordinary", "ordinaryLimit", "derivatives", "uploadRejected", "downloadRejected"], "properties": {
+            "check": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+            "uploads": {"type": "integer", "minimum": 0}, "uploadLimit": {"type": "integer", "minimum": 1},
+            "downloads": {"type": "integer", "minimum": 0}, "downloadLimit": {"type": "integer", "minimum": 1},
+            "ordinary": {"type": "integer", "minimum": 0}, "ordinaryLimit": {"type": "integer", "minimum": 0},
+            "derivatives": {"type": "integer", "minimum": 0},
+            "uploadRejected": {"type": "string", "pattern": "^[0-9]+$", "description": "Process-lifetime upload concurrency rejections."},
+            "downloadRejected": {"type": "string", "pattern": "^[0-9]+$", "description": "Process-lifetime download concurrency rejections."}
+          }},
+          "process": {"type": "object", "required": ["startedAt", "uptimeMillis", "buildVersion"], "properties": {
+            "startedAt": {"type": "string", "format": "date-time"},
+            "uptimeMillis": {"type": "string", "pattern": "^[0-9]+$"},
+            "buildVersion": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"}
+          }},
+          "databasePool": {"type": ["object", "null"], "required": ["active", "idle", "waiting", "limit"], "properties": {
+            "active": {"type": "integer", "minimum": 0}, "idle": {"type": "integer", "minimum": 0},
+            "waiting": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1}
+          }},
+          "storageVolume": {"type": ["object", "null"], "required": ["observedAt", "files", "bytes", "freeBytes", "totalBytes"], "properties": {
+            "observedAt": {"type": "string", "format": "date-time"},
+            "files": {"type": "string", "pattern": "^[0-9]+$", "description": "Sampled original inventory count."},
+            "bytes": {"type": "string", "pattern": "^[0-9]+$", "description": "Sampled original inventory bytes."},
+            "freeBytes": {"type": "string", "pattern": "^[0-9]+$"},
+            "totalBytes": {"type": "string", "pattern": "^[0-9]+$"}
+          }},
+          "execution": {"type": "object", "required": ["check", "pending", "lowerBound"], "properties": {
+            "check": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+            "pending": {"type": ["integer", "null"], "minimum": 0, "maximum": 1001},
+            "lowerBound": {"type": ["boolean", "null"], "description": "True means there are at least 1,001 still-pending records; the query stopped at the cap."}
+          }},
+          "gateway": {"type": "object", "required": ["check", "expected", "fresh"], "properties": {
+            "check": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+            "expected": {"type": ["string", "null"], "pattern": "^[0-9]+$"},
+            "fresh": {"type": ["string", "null"], "pattern": "^[0-9]+$"}
+          }},
+          "delivery": {"type": "object", "required": ["check", "delivered", "failed"], "properties": {
+            "check": {"$ref": "#/components/schemas/AdminOperationsEvidence"},
+            "delivered": {"type": ["integer", "null"], "minimum": 0},
+            "failed": {"type": ["integer", "null"], "minimum": 0}
+          }}
+        }
+      },
+      "AdminAuditModule": {"type": "string", "enum": ["PLATFORM", "SERVER", "PROJECT", "WORK", "ANNOUNCEMENT", "POLL", "GATEWAY", "DELIVERY", "OTHER"]},
+      "AdminAuditTargetKind": {"type": "string", "enum": ["MEMBER", "SERVER", "PROJECT", "WORK", "ANNOUNCEMENT", "POLL"]},
+      "AdminAuditOutcome": {"type": "string", "enum": ["SUCCEEDED", "DENIED", "UNAVAILABLE"]},
+      "AdminAuditEvent": {
+        "type": "object",
+        "required": ["id", "occurredAt", "actorKind", "actorId", "module", "action", "outcome", "target"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"}, "occurredAt": {"type": "string", "format": "date-time"},
+          "actorKind": {"type": "string", "enum": ["HUMAN", "SYSTEM"]},
+          "actorId": {"type": ["string", "null"], "format": "uuid", "description": "Current resolvable local principal, never the SSO subject."},
+          "module": {"$ref": "#/components/schemas/AdminAuditModule"},
+          "action": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,47}$"},
+          "outcome": {"$ref": "#/components/schemas/AdminAuditOutcome"},
+          "target": {"oneOf": [{"type": "null"}, {"type": "object", "required": ["kind", "id"], "properties": {
+            "kind": {"$ref": "#/components/schemas/AdminAuditTargetKind"}, "id": {"$ref": "#/components/schemas/Uuid"}
+          }}]}
+        }
+      },
       "PlatformAuthorizationCapabilityKey": {
         "type": "string",
         "enum": [
@@ -48357,6 +48662,8 @@
           "platform.administrator.manage",
           "platform.authorization.explain",
           "platform.storage.read",
+          "platform.operations.read",
+          "platform.audit.read",
           "platform.audit.export",
           "platform.gateway.manage",
           "minecraft.authentication_route.change",
@@ -50935,6 +51242,48 @@
         "properties": {
           "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/CommunityPerson" } },
           "nextCursor": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,2048}$" }
+        }
+      },
+      "ManagedPersonNextCursor": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,2048}$" },
+      "ManagedPerson": {
+        "type": "object", "additionalProperties": false, "required": ["person", "platformAppointment"],
+        "properties": {
+          "person": { "$ref": "#/components/schemas/GovernancePerson" },
+          "platformAppointment": { "type": "boolean" }
+        }
+      },
+      "ManagedPersonGameBinding": {
+        "type": "object", "additionalProperties": false, "required": ["mode", "gameName", "defaultDisplay", "linkedAt", "lastObservedAt", "playtimeSeconds"],
+        "properties": {
+          "mode": { "type": "string", "enum": ["PREMIUM", "OFFLINE"] },
+          "gameName": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_]{1,16}$" }, "defaultDisplay": { "type": "boolean" },
+          "linkedAt": { "$ref": "#/components/schemas/Instant" },
+          "lastObservedAt": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] },
+          "playtimeSeconds": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      },
+      "ManagedPersonConnection": {
+        "type": "object", "additionalProperties": false, "required": ["mode", "confirmedAt", "endedAt"],
+        "properties": {
+          "mode": { "type": "string", "enum": ["PREMIUM", "OFFLINE"] },
+          "confirmedAt": { "$ref": "#/components/schemas/Instant" },
+          "endedAt": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] }
+        }
+      },
+      "ManagedPersonProject": {
+        "type": "object", "additionalProperties": false, "required": ["projectId", "name", "owner", "participant", "lifecycle", "createdAt"],
+        "properties": {
+          "projectId": { "$ref": "#/components/schemas/Uuid" }, "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "owner": { "type": "boolean" }, "participant": { "type": "boolean" },
+          "lifecycle": { "type": "string", "enum": ["ACTIVE", "ARCHIVED"] }, "createdAt": { "$ref": "#/components/schemas/Instant" }
+        }
+      },
+      "ManagedPersonWork": {
+        "type": "object", "additionalProperties": false, "required": ["workId", "title", "publishedBy", "author", "contributor", "createdAt"],
+        "properties": {
+          "workId": { "$ref": "#/components/schemas/Uuid" }, "title": { "type": "string", "minLength": 1 },
+          "publishedBy": { "type": "boolean" }, "author": { "type": "boolean" }, "contributor": { "type": "boolean" },
+          "createdAt": { "$ref": "#/components/schemas/Instant" }
         }
       },
       "GovernancePeoplePage": {

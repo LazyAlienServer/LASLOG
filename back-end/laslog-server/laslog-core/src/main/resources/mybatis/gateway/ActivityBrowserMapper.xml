@@ -42,6 +42,26 @@
     <select id="visibleServer" resultType="boolean">
         SELECT EXISTS(SELECT 1 FROM laslog.activity_visible_servers WHERE server_id=#{server})
     </select>
+    <resultMap id="reporterCoverage" type="org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper$ReporterCoverage"><constructor>
+        <arg column="expected" javaType="_long"/><arg column="fresh" javaType="_long"/>
+        <arg column="observed_at" javaType="java.time.Instant"/><arg column="bounded" javaType="_boolean"/>
+    </constructor></resultMap>
+    <select id="reporterCoverage" resultMap="reporterCoverage" useCache="false">
+        WITH gateways AS MATERIALIZED (
+            SELECT gateway_id,credential_generation,state FROM laslog.gateway_service_principals
+            ORDER BY gateway_id LIMIT 1001
+        )
+        SELECT count(*) FILTER(WHERE g.state='ACTIVE') AS expected,count(h.last_accepted_at) AS fresh,
+               min(h.last_accepted_at) AS observed_at,count(*)&lt;=1000 AS bounded
+        FROM gateways g
+        LEFT JOIN LATERAL (
+            SELECT h.last_accepted_at FROM laslog.activity_gateway_sessions h
+            WHERE g.state='ACTIVE' AND h.gateway_id=g.gateway_id AND h.process_generation=#{process}
+                AND h.credential_generation=g.credential_generation AND h.last_accepted_at&lt;=#{now}
+                AND h.last_accepted_at&gt;#{now}-make_interval(secs=&gt;#{staleSeconds})
+            LIMIT 1
+        ) h ON true
+    </select>
     <select id="populations" resultMap="population">
         <choose>
             <when test="member">

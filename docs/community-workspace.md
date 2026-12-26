@@ -96,6 +96,14 @@ The public home page leads to /login or, for a confirmed login, /workspace. The 
 
 Use /onboarding to inspect the supplied invitation with the correct SSO account. Check each attached server's current rules before confirming. An invitation is not a URL parameter, and inspection is not redemption. Only after a confirmed redemption and a fresh relationship read does the page show success. Finish missing profile fields separately. To check deferred rights, open the receipt section with the non-secret invitation reference. If a response is lost, read that receipt instead of submitting again. No automatic activation or game access is implied by the success screen.
 
+## Member management
+
+An initialized platform administrator can search **Member access management** by nickname or `@handle`, filter by relationship and access state, and open a quick summary or a shareable detail at `/admin/members/{principalId}`. `/admin/members/me` resolves to the current signed-in administrator. Going back keeps the list filters and can resume its protected page while the cursor is valid. A UUID is an exact LAS LOG reference, not an SSO or Minecraft identity.
+
+The detail has seven separately loaded sections: Basic information, Game accounts, Server eligibility, Penalties, Projects and works, Permissions and grants, and Governance records. Source records and their deadlines are not admission decisions. Full server workflows open with the selected person already filtered. Governance records show retained audit events where the person was the typed target, not the actor. Permissions diagnosis runs here for the selected person; anyone eligible to check their own permission still does that in **My access**.
+
+The basic section can suspend, restore or end membership with the existing reason, confirmation, recent-password and last-usable-administrator checks. Preview uses the authoritative effects of that command; other grants, actual game execution and downstream consequences are not inferred. Private QQ lookup is a separate audited contact action; it is not part of the management summary or its other tabs.
+
 ## Platform invitation and visitor governance
 
 In **Invitation management**, choose Member or Visitor first, then decide whether to attach independent server entitlements or scoped visitor access. Fresh issuance masks the code by default. Copy either the code or a message with the sign-in instructions; the `/onboarding` address never contains the code. Closing the result clears it. The code cannot be retrieved from history.

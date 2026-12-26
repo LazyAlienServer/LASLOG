@@ -29,6 +29,10 @@ admin工作台action-knownUUID preview、永久identity/关系/affectedresource/
 
 profile/scopedvisitor/futurecompletecleanup/game/richnotify-retention/真实SSO-TLS后续。
 
+### 成员详情中的治理入口
+
+列表和快速查看只读，在独立人员详情上执行既有暂停、恢复和降级命令。以选中的不可变主体提交，切换人、动作或登录清除已有检查和确认；近期密码后重新检查，不自动重放。只陈述 `impact` 返回并受版本和摘要约束的现行责任变化。游戏执行另读回执；独立授权、已保留的历史和其他领域后果不作估算，也不并入第二套影响计算。
+
 ## 已执行证据——2026-10-13
 
 已执行验证与局限见[阶段实现记录](../implementation/platform/history-through-v70.md)。此节保留标题供已引用的历史资料定位。

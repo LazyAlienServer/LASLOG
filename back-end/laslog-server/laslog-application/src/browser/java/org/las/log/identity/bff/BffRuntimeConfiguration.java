@@ -411,6 +411,12 @@ public class BffRuntimeConfiguration {
                                         HttpMethod.GET,
                                         "/api/v1/people",
                                         "/api/v1/admin/people",
+                                        "/api/v1/admin/people/*",
+                                        "/api/v1/admin/people/*/thumbnail",
+                                        "/api/v1/admin/people/*/games",
+                                        "/api/v1/admin/people/*/connections",
+                                        "/api/v1/admin/people/*/projects",
+                                        "/api/v1/admin/people/*/works",
                                         "/api/v1/me/profile/thumbnail",
                                         "/api/v1/profiles/*/thumbnail",
                                         "/api/v1/works/*/people/*/avatar",
@@ -1074,7 +1080,12 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET, "/api/v1/me/notification-preferences")
                                 .authenticated()
-                                .requestMatchers(HttpMethod.GET, "/api/v1/admin/retention/status")
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/admin/retention/status",
+                                        "/api/v1/admin/operations/status",
+                                        "/api/v1/admin/audit/events",
+                                        "/api/v1/admin/audit/events/*")
                                 .authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/admin/audit/export")
                                 .authenticated()

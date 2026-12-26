@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.work.ManagedPersonWorksMapper">
+    <resultMap id="row" type="org.las.log.work.ManagedPersonWorksMapper$Row">
+        <constructor>
+            <arg column="work_id" javaType="java.util.UUID"/>
+            <arg column="project_id" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="evidence_until" javaType="java.time.Instant"/>
+            <arg column="author" javaType="_boolean"/>
+            <arg column="contributor" javaType="_boolean"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="list" resultMap="row" useCache="false" timeout="5">
+        WITH person_works AS (
+            SELECT work_id,retain_until AS evidence_until,false AS author,false AS contributor FROM laslog.work_changes
+            WHERE actor_id=#{id} AND action='WORK_PUBLISHED' AND outcome='SUCCEEDED' AND retain_until &gt; #{now}
+            UNION ALL
+            SELECT work_id,NULL,type='AUTHOR',type='CONTRIBUTOR' FROM laslog.work_attributions WHERE principal_id=#{id}
+        ), evidence AS (
+            SELECT work_id,max(evidence_until) AS evidence_until,bool_or(author) AS author,bool_or(contributor) AS contributor
+            FROM person_works GROUP BY work_id
+        )
+        SELECT w.work_id,w.project_id,w.title,e.evidence_until,e.author,e.contributor,w.created_at
+        FROM evidence e JOIN laslog.works w USING(work_id)
+        WHERE w.state='PUBLISHED' AND (w.owner_type='PROJECT' OR w.visibility='MEMBER_VISIBLE')
+            AND NOT EXISTS(SELECT 1 FROM laslog.work_deletion_requests d WHERE d.work_id=w.work_id AND d.state IN('WAITING','HELD','EXECUTING'))
+            AND NOT EXISTS(SELECT 1 FROM laslog.work_principal_purge_requests d WHERE d.principal_id=w.owner_principal_id AND NOT d.completed)
+        <if test="after.time != null">AND (w.created_at,w.work_id) &lt; (#{after.time},#{after.id})</if>
+        ORDER BY w.created_at DESC,w.work_id DESC LIMIT #{limit}
+    </select>
+</mapper>

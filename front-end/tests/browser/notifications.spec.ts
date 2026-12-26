@@ -158,7 +158,7 @@ test('administrator backlog is aggregate and stays usable on small screen with l
   await identity(page, true)
   await page.route('**/api/v1/admin/notifications/status', route => route.fulfill({ json: { data: { pending: '2', delivered: '9007199254740993', oldestPendingAt: '2026-10-12T00:00:00Z' } } }))
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto('/admin/operations')
+  await page.goto('/admin/delivery')
   await page.addStyleTag({ content: ':root { font-size: 24px; }' })
   await page.getByRole('button', { name: '检查通知投递积压' }).click()
   await expect(page.getByText('已投递到站内信箱：9007199254740993', { exact: false })).toBeVisible()

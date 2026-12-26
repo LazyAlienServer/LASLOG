@@ -477,6 +477,7 @@ test('gateway and reconciliation pages show actual read-only results and outage 
   await expect(page.getByRole('button', { name: '读取此范围的游戏执行状态' })).toBeVisible()
   expect(reads).toBe(1)
   await page.goto('/admin/operations')
+  await page.getByText('SSO 对账详细检查', { exact: true }).click()
   await page.getByRole('button', { name: '检查 SSO 对账状态' }).click()
   await expect(page.getByText('最近发现时间：尚未确认')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: '存在容量、epoch、限流或发现异常' })).toBeVisible()

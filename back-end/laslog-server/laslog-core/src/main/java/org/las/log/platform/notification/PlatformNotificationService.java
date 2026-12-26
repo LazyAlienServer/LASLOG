@@ -267,6 +267,11 @@ public final class PlatformNotificationService {
                 });
     }
 
+    /** Latest local worker run only; does not inspect or scan the outbox. */
+    public DeliveryRun deliveryRun() {
+        return delivery.lastRun();
+    }
+
     public DeliveryDiagnostics diagnostics(EntryActor actor) {
         return adminQuery(
                 actor,

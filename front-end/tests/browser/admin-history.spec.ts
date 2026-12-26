@@ -85,7 +85,7 @@ test('invitation detail distinguishes pending and established rights and confirm
   await expect(page.getByRole('dialog', { name: '快速查看邀请' })).toBeVisible()
   await page.getByRole('link', { name: '打开完整详情' }).click()
   await expect(page.getByText(/附带权益：待激活/)).toBeVisible()
-  await expect(page.getByRole('link', { name: '@new-visitor' })).toHaveAttribute('href', `/admin/members?principalId=${recipient}`)
+  await expect(page.getByRole('link', { name: '@new-visitor' })).toHaveAttribute('href', `/admin/members/${recipient}`)
   await expect(page.getByText(token)).toHaveCount(0)
   await expect(page.getByRole('button', { name: '撤销邀请', exact: true })).toBeDisabled()
   await page.screenshot({ path: testInfo.outputPath('invitation-detail-mobile.png'), fullPage: true })

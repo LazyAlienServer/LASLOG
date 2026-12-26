@@ -11,7 +11,7 @@ useHead({ title: '我的访问资格 · LAS LOG' })
           <VisitorAssignmentPanel :administrator="false" />
         </WorkspaceCard>
         <WorkspaceCard title="权限来源说明" icon="shield">
-          <AuthorizationPanel v-if="entry.principalId" :administrator="false" :own-principal-id="entry.principalId" />
+          <AuthorizationPanel v-if="entry.principalId" :own-principal-id="entry.principalId" />
         </WorkspaceCard>
         <WorkspaceCard title="Minecraft 连接记录" icon="activity">
           <MinecraftConnectionPanel :key="entry.principalId ?? undefined" view-only />

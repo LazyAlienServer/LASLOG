@@ -126,6 +126,12 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 目录和资料可附带 `activity`；详情才可附带 `minecraftAccounts`，不接受任意人时长请求，也不返回游戏 UUID 或分服活动。本人通过 `GET /api/v1/me/minecraft-identities` 获取当前绑定及 `linkRef`，明确操作时 `PUT /api/v1/me/minecraft-identities/default` 写入该引用。前台路由提交空请求 `POST /api/v1/me/foreground-visit`：不发网址、页面内容、Referrer 或时间，两种写入均取得当前 CSRF，不自动重试，成功返回 `204`。详见 [Minecraft 活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md#本人展示偏好与社区资料)。
 
+## 精确人员管理详情
+
+`GET /api/v1/admin/people/{selector}` 只接受本地 LAS LOG 主体 UUID 或 `me`。返回 `person` 和本地 `platformAppointment` 布尔值，任命记录不等于可用权限。`/thumbnail` 也要求相同目标授权；`/games`、`/connections`、`/projects`、`/works` 分页读取所属领域的净化记录，不返回总计。带上原 `limit` 和 `cursor` 延续同一目标同一分区的窗口；任何未授权、不匹配或失效的请求都不能用旧内容填兜。
+
+服务器权益、申请、封禁、申诉与任命复用各自现有管理查询的 `principalId`，准确冷却仅在选择服务器后由其原接口检查。审核或处置打开原业务页面。在线审计复用 `/api/v1/admin/audit/events` 的 `targetKind=MEMBER`、`targetId` 及 UTC 时间范围；`actorId` 不是目标筛选，结果不能代替各领域的完整历史。权限诊断复用原管理员解释接口；浏览器不使用结果授权真实操作。
+
 ## 平台邀请与访客授权历史
 
 `GET /api/v1/admin/invitations` 按签发人、类型、状态、签发时间筛选。`GET /api/v1/admin/invitations/{id}/redemptions` 分开返回人员兑换和附带权益的激活结果。两者都不返回原始邀请码、摘要或 SSO 主体。已发放是历史结果，不是当前权限。撤销邀请仍走原接口，不撤回已生效资格。

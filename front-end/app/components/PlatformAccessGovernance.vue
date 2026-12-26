@@ -3,18 +3,20 @@ import { ApiFailure } from '~/utils/api'
 import { changePlatformAccess, fetchAccessImpact, impactLabel } from '~/utils/platform-access'
 import type { AccessAction, AccessImpact } from '~/utils/platform-access'
 import type { ExecutionReference } from '~/utils/game-execution'
+import type { GovernancePerson } from '~/utils/people'
+import { personName } from '~/utils/known-principals'
 
-const props = defineProps<{ initialTarget?: string }>()
+const props = defineProps<{ person: GovernancePerson; administratorId: string }>()
 const emit = defineEmits<{ changed: []; execution: [checked: ExecutionReference] }>()
-const target = ref(props.initialTarget ?? '')
-const action = ref<AccessAction>('SUSPEND')
+const action = ref<AccessAction>(props.person.suspended ? 'RESTORE_ACCESS' : 'SUSPEND')
 const preview = shallowRef<AccessImpact | null>(null)
 const reason = ref('')
 const confirmed = ref(false)
 const busy = ref(false)
 const error = ref('')
 const session = useSession()
-let live = true
+const lifetime = new AbortController()
+const live = () => !lifetime.signal.aborted
 const lastAdministrator = computed(
   () =>
     preview.value?.target.active &&
@@ -30,7 +32,7 @@ async function run(work: () => Promise<void>) {
   try {
     await work()
   } catch (failure) {
-    if (!live) return
+    if (!live()) return
     preview.value = null
     const code = failure instanceof ApiFailure ? failure.code : null
     error.value =
@@ -48,12 +50,12 @@ async function run(work: () => Promise<void>) {
 async function inspect() {
   await run(async () => {
     preview.value = null
-    const id = target.value.trim()
+    const id = props.person.principalId
     const selected = action.value
     const result = await fetchAccessImpact(id, selected)
     if (
-      live &&
-      target.value.trim() === id &&
+      live() &&
+      props.person.principalId === id &&
       action.value === selected &&
       result.action === selected &&
       result.target.principalId === id
@@ -63,11 +65,11 @@ async function inspect() {
 }
 
 async function change() {
-  if (!preview.value || !confirmed.value || !reason.value.trim() || lastAdministrator.value) return
+  if (!preview.value || preview.value.target.principalId !== props.person.principalId || !confirmed.value || !reason.value.trim() || lastAdministrator.value) return
   const checked = preview.value
   await run(async () => {
-    const result = await changePlatformAccess(checked, reason.value.trim())
-    if (!live) return
+    const result = await changePlatformAccess(checked, reason.value.trim(), lifetime.signal)
+    if (!live()) return
     emit('execution', { kind: 'PRINCIPAL', reference: checked.target.principalId, initialState: result.executionState })
     preview.value = null
     reason.value = ''
@@ -75,7 +77,7 @@ async function change() {
   })
 }
 
-watch([target, action], () => {
+watch(action, () => {
   preview.value = null
   confirmed.value = false
 })
@@ -83,17 +85,15 @@ watch(reason, () => {
   confirmed.value = false
 })
 watch(
-  () => session.state.value.status,
-  status => {
-    if (status !== 'authenticated') {
-      live = false
-      preview.value = null
-    }
+  () => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null,
+  () => {
+    lifetime.abort()
+    preview.value = null
+    reason.value = ''
   },
+  { flush: 'sync' },
 )
-onBeforeUnmount(() => {
-  live = false
-})
+onBeforeUnmount(() => lifetime.abort())
 </script>
 
 <template>
@@ -101,18 +101,17 @@ onBeforeUnmount(() => {
     <h3 id="platform-access-heading">平台访问与成员治理</h3>
     <p>暂停保留成员、角色与历史；降级结束成员及不允许访客持有的责任，保留资料。先检查完整影响，再明确确认。</p>
     <form class="entry-form" @submit.prevent="inspect">
-      <label for="access-target">治理目标的 LAS LOG 主体引用</label>
-      <input id="access-target" v-model="target" autocomplete="off" spellcheck="false" :disabled="busy" />
+      <p>治理目标：<strong>{{ personName(person) }}</strong><span v-if="person.principalId === administratorId">（本人）</span></p>
       <label for="access-action">治理动作</label>
       <select id="access-action" v-model="action" :disabled="busy">
-        <option value="SUSPEND">暂停平台访问</option>
-        <option value="RESTORE_ACCESS">解除平台访问暂停</option>
-        <option value="DEMOTE">成员降为访客</option>
+        <option v-if="!person.suspended" value="SUSPEND">暂停平台访问</option>
+        <option v-if="person.suspended" value="RESTORE_ACCESS">解除平台访问暂停</option>
+        <option v-if="person.relationship === 'MEMBER'" value="DEMOTE">成员降为访客</option>
       </select>
-      <button class="button secondary" :disabled="busy || !target.trim()">检查治理影响</button>
+      <button class="button secondary" :disabled="busy">检查治理影响</button>
     </form>
     <div v-if="preview" class="entry-confirm">
-      <p>已验证目标：{{ preview.target.issuer }} · {{ preview.target.subject }}</p>
+      <p>已验证目标：{{ personName(person) }}</p>
       <p>当前：{{ preview.target.member ? '平台成员' : '平台访客' }} · {{ preview.target.suspended ? '访问已暂停' : '访问未暂停' }} · {{ preview.target.active ? '有管理员分配' : '无管理员分配' }}</p>
       <p>平台版本：{{ preview.revision }} · 操作后剩余可用管理员：{{ preview.remainingUsableAdministrators }}</p>
       <ul v-if="preview.impacts.length">
@@ -122,6 +121,7 @@ onBeforeUnmount(() => {
         >{{ impactLabel(impact.effect) }} · 所属 {{ impact.domain }} · 资源 {{ impact.resourceId }} · 版本 {{ impact.version }}</li>
       </ul>
       <p v-else>当前没有状态或责任变化；提交仍会检查当前权限和版本。</p>
+      <p>上方仅显示原治理命令已核对的具体变化，不预测另一个来源、其他领域的有效权限或实际游戏连接结果。</p>
       <p v-if="action === 'DEMOTE'">降级不会删除资料、创作或历史，也不会隐式删除独立访客授权。重新成为成员需要接受新的成员邀请。</p>
       <p v-if="lastAdministrator" role="alert">此操作会失去最后一位可用管理员，必须先建立另一位可用管理员。</p>
       <label for="access-reason">治理原因</label>
@@ -134,12 +134,6 @@ onBeforeUnmount(() => {
         @click="change"
       >明确提交平台治理</button>
     </div>
-    <MemberContactPanel
-      v-if="preview?.target.member && !preview.target.suspended"
-      :key="preview.target.principalId"
-      :target="preview.target.principalId"
-      :disabled="busy"
-    />
     <p v-if="busy" role="status">正在检查或提交，请等待。</p>
     <p v-if="error" role="alert" class="caption">{{ error }}</p>
   </section>

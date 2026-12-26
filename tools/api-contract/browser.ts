@@ -3,7 +3,8 @@ import type { paths } from 'laslog-openapi';
 import type { fetchAdminAssignments, fetchAdminInvitations, fetchAdminRedemptions } from '../../front-end/app/utils/admin-history';
 import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
 import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
-import type { fetchGovernancePeople, fetchPeople, fetchProfilePresentation } from '../../front-end/app/utils/people';
+import type { fetchGovernancePeople, fetchManagedPerson, fetchPeople, fetchProfilePresentation } from '../../front-end/app/utils/people';
+import type { fetchMemberConnections, fetchMemberGames, fetchMemberProjects, fetchMemberWorks } from '../../front-end/app/utils/managed-members';
 import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
 import type { fetchProjects, fetchProjectAuthority } from '../../front-end/app/utils/projects';
 import type { editServerPresentation, fetchServer, fetchServerPresentation } from '../../front-end/app/utils/servers';
@@ -37,6 +38,11 @@ export type BrowserContract = [
   Fits<Client<typeof fetchAdminInvitations>, Data<paths['/api/v1/admin/invitations']['get']>>,
   Fits<Client<typeof fetchAdminRedemptions>, Data<paths['/api/v1/admin/invitations/{id}/redemptions']['get']>>,
   Fits<Client<typeof fetchAdminAssignments>, Data<paths['/api/v1/admin/visitor-assignments']['get']>>,
+  Fits<{ person: Omit<Client<typeof fetchManagedPerson>, 'platformAppointment'>; platformAppointment: boolean }, Data<paths['/api/v1/admin/people/{selector}']['get']>>,
+  Fits<Client<typeof fetchMemberGames>, Data<paths['/api/v1/admin/people/{selector}/games']['get']>>,
+  Fits<Client<typeof fetchMemberConnections>, Data<paths['/api/v1/admin/people/{selector}/connections']['get']>>,
+  Fits<Client<typeof fetchMemberProjects>, Data<paths['/api/v1/admin/people/{selector}/projects']['get']>>,
+  Fits<Client<typeof fetchMemberWorks>, Data<paths['/api/v1/admin/people/{selector}/works']['get']>>,
   Fits<Client<typeof fetchProjects>, Data<paths['/api/v1/projects']['get']>>,
   Fits<Client<typeof fetchProjectProfile>, Data<paths['/api/v1/projects/{project}']['get']>>,
   Fits<Client<typeof fetchProjectAuthority>, Data<paths['/api/v1/projects/{project}/authority']['get']>>,

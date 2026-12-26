@@ -28,6 +28,13 @@ class ActivityConfiguration {
         return new ActivityMaintenance(store, entry, time, settings.getIfAvailable());
     }
 
+    @Bean
+    GatewayReportingCoverage gatewayReportingCoverage(
+            org.las.log.gateway.activity.infrastructure.ActivityBrowserMapper mapper,
+            ObjectProvider<ActivitySettings> settings) {
+        return new GatewayReportingCoverage(mapper, settings.getIfAvailable());
+    }
+
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(
             name = {

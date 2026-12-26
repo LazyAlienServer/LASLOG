@@ -12,7 +12,19 @@ public final class ContentStorageOperations {
             long volumeBytes,
             long usableBytes,
             List<ContentFileMapper.Usage> originals,
-            ContentFileMapper.Pending pending) {}
+            ContentFileMapper.Pending pending) {
+        /** Private inventory totals; consumers need no catalog/persistence types. */
+        public Inventory inventory() {
+            long files = 0, bytes = 0;
+            for (var group : originals) {
+                files += group.files();
+                bytes += group.bytes();
+            }
+            return new Inventory(files, bytes);
+        }
+    }
+
+    public record Inventory(long files, long bytes) {}
 
     public record Snapshot(
             boolean ready,
