@@ -9,6 +9,9 @@ on:
       - 'docs/zh-CN/integration/gateway-api.md'
       - 'front-end/app/utils/**/*.ts'
       - 'front-end/.node-version'
+      - 'front-end/.yarnrc.yml'
+      - 'front-end/package.json'
+      - 'front-end/yarn.lock'
       - 'specs/api/controller-routes.json'
       - 'specs/api/openapi.json'
       - 'specs/zh-CN/web-security/bff-runtime-contract.md'
@@ -39,5 +42,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Install frontend dependencies for browser type checking
+        working-directory: front-end
+        run: npx --yes --package=corepack@0.34.0 -- corepack yarn install --immutable --mode=skip-build
       - run: npm --prefix tools/api-contract ci --ignore-scripts --no-audit --no-fund
       - run: npm --prefix tools/api-contract run check

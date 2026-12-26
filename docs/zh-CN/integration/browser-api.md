@@ -166,7 +166,7 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 ## 校验与生成 TypeScript 声明
 
-在检出目录根运行，需 Python 3.12、Node 22.12+ 和 npm 10+。输出路径必须尚不存在。
+使用 Python 3.12、npm 和 `front-end/.node-version` 固定的 Node。先在 `front-end/` 用 `yarn install --immutable --mode=skip-build` 安装依赖；浏览器类型检查会解析 `markdown-it` 等依赖，但不需要构建 Nuxt。再从检出目录根运行以下命令，生成文件的输出路径必须尚不存在。
 
 ```sh
 npm --prefix tools/api-contract ci --ignore-scripts --no-audit --no-fund
