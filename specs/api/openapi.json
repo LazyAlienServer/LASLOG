@@ -3088,7 +3088,7 @@
           "503": {"$ref": "#/components/responses/Unavailable"}
         },
         "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/storageadmin/StorageAdministrationController.java",
         "security": [{"SessionCookie": []}]
       }
     },
@@ -3115,7 +3115,7 @@
           "503": {"$ref": "#/components/responses/Unavailable"}
         },
         "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/storageadmin/StorageAdministrationController.java",
         "security": [{"SessionCookie": []}]
       }
     },
@@ -3138,7 +3138,7 @@
           "503": {"$ref": "#/components/responses/Unavailable"}
         },
         "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/storageadmin/StorageAdministrationController.java",
         "security": [{"SessionCookie": []}]
       }
     },

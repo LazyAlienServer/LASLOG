@@ -48,7 +48,7 @@ public class OverviewConfiguration {
             ProfileDirectory people,
             ProjectQueryService projects,
             org.las.log.platform.governance.OperationsStatusRead operations,
-            org.las.log.work.StorageAdministration storage,
+            org.las.log.storageadmin.StorageAdministration storage,
             org.las.log.platform.retention.AuditTrailRead audit,
             org.las.log.time.TimeAuthority time,
             org.las.log.work.WorkProperties work) {

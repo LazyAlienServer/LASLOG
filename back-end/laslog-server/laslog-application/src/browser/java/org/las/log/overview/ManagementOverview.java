@@ -15,7 +15,7 @@ import org.las.log.platform.retention.AuditTrailRead;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.server.ServerQueueService;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.StorageAdministration;
+import org.las.log.storageadmin.StorageAdministration;
 
 /** Composes independent, current owner reads; never a cross-domain database snapshot. */
 public final class ManagementOverview {

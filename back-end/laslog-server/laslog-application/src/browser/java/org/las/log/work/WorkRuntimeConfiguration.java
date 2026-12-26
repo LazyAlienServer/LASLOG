@@ -98,26 +98,6 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean
-    ContentStorageOperations contentStorageOperations(
-            ContentFileStore store,
-            ContentFileMapper catalog,
-            StorageResourceMapper resources,
-            ContentStorageCoordinator coordinator,
-            TimeAuthority time) {
-        return new ContentStorageOperations(store, catalog, resources::usage, coordinator, time);
-    }
-
-    @Bean
-    StorageAdministration storageAdministration(
-            ContentAccess access,
-            StorageResourceMapper resources,
-            ContentStorageOperations operations,
-            ProtectedCursor cursors,
-            TimeAuthority time) {
-        return new StorageAdministration(access, resources, operations, cursors, time);
-    }
-
-    @Bean
     ContentFileMaintenance contentFileMaintenance(
             ContentDeletionMapper files,
             ContentFileMapper catalog,

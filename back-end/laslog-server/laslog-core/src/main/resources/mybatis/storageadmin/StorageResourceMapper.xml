@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.storageadmin.StorageResourceMapper">
+  <resultMap id="row" type="org.las.log.storageadmin.StorageResourceMapper$Row">
+    <constructor>
+      <arg column="kind" javaType="String"/><arg column="id" javaType="java.util.UUID"/>
+      <arg column="title" javaType="String"/><arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="files" javaType="_long"/><arg column="bytes" javaType="_long"/>
+      <arg column="image_files" javaType="_long"/><arg column="image_bytes" javaType="_long"/>
+      <arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+  <!-- The use case supplies the authenticated principal and final transaction checks. -->
+  <select id="page" resultMap="row" useCache="false">
+    <bind name="platformMember" value="true"/>
+    WITH projects AS (
+      <include refid="org.las.log.project.CurrentProjectSql.storageAdminProjects"/>
+    ), servers AS (
+      <include refid="org.las.log.server.CurrentServerSql.storageAdminServers"/>
+    ), inventory AS (
+      <trim prefixOverrides="UNION ALL">
+        <if test="kind == null or kind == 'WORK' or kind == 'PROJECT'">
+          UNION ALL <include refid="org.las.log.work.WorkStorageReadSql.inventory"/>
+        </if>
+        <if test="kind == null or kind == 'ANNOUNCEMENT' or kind == 'PROJECT'">
+          UNION ALL <include refid="org.las.log.announcement.AnnouncementStorageReadSql.inventory"/>
+        </if>
+        <if test="kind == null or kind == 'POLL' or kind == 'PROJECT'">
+          UNION ALL <include refid="org.las.log.poll.PollStorageReadSql.inventory"/>
+        </if>
+      </trim>
+    ), business AS (
+      SELECT kind,id,title,project_id,count(file_id) AS files,COALESCE(sum(size),0)::bigint AS bytes,
+        count(file_id) FILTER (WHERE image) AS image_files,COALESCE(sum(size) FILTER (WHERE image),0)::bigint AS image_bytes,
+        min(authority_until) AS authority_until
+      FROM inventory GROUP BY kind,id,title,project_id
+    ), combined AS (
+      <choose>
+        <when test="kind == 'PROJECT'">
+          SELECT 'PROJECT' AS kind,j.project_id AS id,j.name AS title,NULL::uuid AS project_id,
+                 COALESCE(sum(b.files),0)::bigint AS files,COALESCE(sum(b.bytes),0)::bigint AS bytes,
+                 COALESCE(sum(b.image_files),0)::bigint AS image_files,COALESCE(sum(b.image_bytes),0)::bigint AS image_bytes,
+                 min(b.authority_until) AS authority_until
+          FROM projects j LEFT JOIN business b USING(project_id)
+          <if test="search != null">WHERE strpos(lower(j.name),lower(#{search})) &gt; 0</if>
+          GROUP BY j.project_id,j.name
+        </when>
+        <otherwise>SELECT * FROM business</otherwise>
+      </choose>
+    )
+    <if test="projectId != null">SELECT * FROM (</if>
+    SELECT * FROM combined
+    <where>
+      <if test="exact != null">id=#{exact}</if>
+      <if test="after != null">
+        AND (<choose><when test="byFiles">files</when><otherwise>bytes</otherwise></choose> &lt; #{after}
+          OR (<choose><when test="byFiles">files</when><otherwise>bytes</otherwise></choose> = #{after}
+            AND (kind,id) &gt; (#{afterKind},#{afterId})))
+      </if>
+    </where>
+    <if test="projectId != null">
+      UNION ALL
+      SELECT NULL,NULL,NULL,NULL,0,0,0,0,NULL WHERE NOT EXISTS (SELECT FROM projects)
+      ) result
+    </if>
+    ORDER BY <choose><when test="byFiles">files</when><otherwise>bytes</otherwise></choose> DESC,kind,id LIMIT #{limit}
+  </select>
+  <select id="usage" resultMap="usage" useCache="false">
+    SELECT c.owner_kind, CASE WHEN COALESCE(w.media_type,a.media_type,p.media_type,i.media_type)
+        IN ('image/jpeg','image/png','image/webp','image/gif') THEN 'IMAGE'
+        ELSE 'OTHER_OR_UNCLASSIFIED' END AS content_kind,
+        count(*) AS files,sum(c.size)::bigint AS bytes
+    FROM laslog.content_files c
+    LEFT JOIN (<include refid="org.las.log.work.WorkStorageReadSql.originalMedia"/>) w
+      ON c.owner_kind='WORK' AND w.file_id=c.file_id
+    LEFT JOIN (<include refid="org.las.log.announcement.AnnouncementStorageReadSql.originalMedia"/>) a
+      ON c.owner_kind='ANNOUNCEMENT' AND a.file_id=c.file_id
+    LEFT JOIN (<include refid="org.las.log.poll.PollStorageReadSql.originalMedia"/>) p
+      ON c.owner_kind='POLL' AND p.file_id=c.file_id
+    LEFT JOIN (<include refid="org.las.log.project.CurrentProjectSql.originalMedia"/>) i
+      ON c.owner_kind='PROJECT_MEDIA' AND i.file_id=c.file_id
+    WHERE c.state='ACTIVE'
+    GROUP BY 1,2 ORDER BY 1,2
+  </select>
+  <resultMap id="usage" type="org.las.log.storage.ContentStorageOperations$OriginalUsage">
+    <constructor>
+      <arg column="owner_kind" javaType="String"/><arg column="content_kind" javaType="String"/>
+      <arg column="files" javaType="_long"/><arg column="bytes" javaType="_long"/>
+    </constructor>
+  </resultMap>
+</mapper>

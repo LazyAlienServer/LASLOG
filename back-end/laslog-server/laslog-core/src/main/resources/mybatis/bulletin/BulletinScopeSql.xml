@@ -23,9 +23,10 @@
     </sql>
     <sql id="serverAvailable">
         parent_server.state IN ('ACTIVE','ARCHIVED')
-        AND NOT EXISTS(SELECT FROM laslog.server_suppression_roots d WHERE d.server_id=bulletin.server_id)
-        AND NOT EXISTS(SELECT FROM laslog.server_deletion_requests d WHERE d.server_id=bulletin.server_id
-                       AND d.state IN ('EXECUTING','DELETED'))
+        AND <include refid="org.las.log.server.CurrentServerSql.notSuppressedOrDeleting">
+            <property name="server" value="parent_server"/>
+            <property name="deletionStates" value="'EXECUTING','DELETED'"/>
+        </include>
     </sql>
     <sql id="projectAvailable">
         parent_project.project_id IS NOT NULL AND NOT parent_project.deletion_executing

@@ -368,7 +368,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/storageadmin/StorageAdministrationController.java"
     },
     {
       "method": "GET",
@@ -376,7 +376,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/storageadmin/StorageAdministrationController.java"
     },
     {
       "method": "GET",
@@ -384,7 +384,7 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/storageadmin/StorageAdministrationController.java"
     },
     {
       "method": "GET",

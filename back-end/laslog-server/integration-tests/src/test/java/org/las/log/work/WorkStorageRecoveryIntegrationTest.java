@@ -28,6 +28,7 @@ import org.las.log.storage.ContentStorageRecovery;
 import org.las.log.storage.ContentStorageSettings;
 import org.las.log.storage.LocalContentFileStore;
 import org.las.log.storage.RecoverableContentFileStore;
+import org.las.log.storageadmin.StorageResourceMapper;
 import org.las.log.time.TimeAuthority;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

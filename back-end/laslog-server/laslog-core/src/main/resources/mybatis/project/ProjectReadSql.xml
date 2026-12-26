@@ -3,20 +3,16 @@
 <mapper namespace="org.las.log.project.ProjectReadSql">
     <!-- The project row uses alias p; the caller, platform flags, and instant are bound by the owning read. -->
     <sql id="proofJoins">
-        CROSS JOIN LATERAL(SELECT #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=p.project_id AND o.principal_id=#{principal}) AS is_owner,
-          #{platformMember} AND EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=p.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL) AS is_member,
-          p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at}) AS suspended) relation
-        LEFT JOIN LATERAL(SELECT true AS present,a.expires_at FROM laslog.project_administrator_assignments a WHERE relation.is_member AND a.project_id=p.project_id AND a.principal_id=#{principal} AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})) administrator ON true
+        <include refid="org.las.log.project.CurrentProjectSql.fixedManagementJoins"><property name="project" value="p"/></include>
         CROSS JOIN LATERAL(SELECT count(*)&gt;0 AS present,CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS expires_at FROM laslog.visitor_access_assignments v WHERE v.principal_id=#{principal} AND v.scope_type='PROJECT' AND v.scope_id=p.project_id AND v.capability='project.content.read' AND v.state='ACTIVE' AND v.created_at&lt;=#{at} AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})) visitor
         CROSS JOIN LATERAL(SELECT #{platformAdmin} OR relation.is_owner OR (#{platformMember} AND (p.visibility='MEMBER_VISIBLE' OR relation.is_member)) AS base_read,
-          relation.is_member AND (relation.is_owner OR COALESCE(administrator.present,false)) AS member_manage,
-          relation.is_member AND (relation.is_owner OR COALESCE(administrator.present,false)) AS profile_update) base
+          <include refid="org.las.log.project.CurrentProjectSql.directManager"/> AS member_manage,
+          <include refid="org.las.log.project.CurrentProjectSql.directManager"/> AS profile_update) base
         CROSS JOIN LATERAL(SELECT (NOT relation.suspended OR relation.is_owner OR #{platformAdmin}) AND (base.base_read OR (p.visitor_admission AND visitor.present)) AS readable,
           LEAST(CASE WHEN COALESCE(administrator.present,false) THEN administrator.expires_at END,CASE WHEN NOT base.base_read AND p.visitor_admission AND visitor.present THEN visitor.expires_at END) AS authority_until) proof
     </sql>
     <sql id="current">
-        NOT p.deletion_executing
-        AND NOT EXISTS(SELECT FROM laslog.project_suppression_roots root WHERE root.project_id=p.project_id)
+        <include refid="org.las.log.project.CurrentProjectSql.notExecutingOrSuppressed"><property name="project" value="p"/></include>
     </sql>
     <sql id="currentReadable">
         proof.readable AND <include refid="org.las.log.project.ProjectReadSql.current"/>

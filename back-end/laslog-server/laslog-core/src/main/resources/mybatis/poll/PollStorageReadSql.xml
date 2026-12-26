@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.poll.PollStorageReadSql">
+  <sql id="inventory">
+    SELECT 'POLL' AS kind,p.poll_id AS id,p.title AS title,p.project_id,
+           NULL::timestamptz AS authority_until,c.file_id,c.size,
+           f.media_type IN ('image/jpeg','image/png','image/webp','image/gif') AS image
+    FROM laslog.polls p
+    LEFT JOIN projects j USING(project_id)
+    LEFT JOIN servers s USING(server_id)
+    LEFT JOIN laslog.content_files c ON c.owner_kind='POLL' AND c.owner_id=p.poll_id AND c.state='ACTIVE'
+    LEFT JOIN laslog.poll_files f ON f.poll_id=p.poll_id AND f.file_id=c.file_id
+    WHERE (p.project_id IS NULL OR j.project_id IS NOT NULL) AND (p.server_id IS NULL OR s.server_id IS NOT NULL)
+      AND (c.file_id IS NULL OR f.file_id IS NOT NULL)
+      <if test="projectId != null">AND p.project_id=#{projectId}</if>
+      <if test="exact != null and kind == 'PROJECT'">AND p.project_id=#{exact}</if>
+      <if test="exact != null and kind == 'POLL'">AND p.poll_id=#{exact}</if>
+      <if test="search != null and kind != 'PROJECT'">AND strpos(lower(p.title),lower(#{search})) &gt; 0</if>
+  </sql>
+  <sql id="originalMedia">SELECT file_id,media_type AS media_type FROM laslog.poll_files</sql>
+</mapper>

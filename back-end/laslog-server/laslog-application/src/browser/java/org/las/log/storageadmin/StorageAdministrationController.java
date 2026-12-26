@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.storageadmin;
 
 import static org.las.log.api.BrowserRequest.limit;
 import static org.las.log.api.BrowserRequest.queries;
@@ -8,7 +8,7 @@ import static org.las.log.api.BrowserResponse.response;
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.api.*;
 import org.las.log.identity.bff.BrowserSessionAccess;
-import org.las.log.work.StorageAdministration.*;
+import org.las.log.storageadmin.StorageAdministration.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.storageadmin;
 
 import java.time.Instant;
 import java.util.*;
@@ -171,7 +171,6 @@ public final class StorageAdministration {
                     String filter = search == null ? "" : search.strip();
                     if (filter.codePointCount(0, filter.length()) > 64
                             || filter.codePoints().anyMatch(Character::isISOControl)) invalid();
-                    if (projectId != null && !resources.visibleProject(projectId)) missing();
                     var context =
                             new ProtectedCursor.Context(
                                     "storage.resources",
@@ -182,11 +181,19 @@ public final class StorageAdministration {
                                     filter,
                                     order.name(),
                                     limit);
-                    var paging =
-                            cursor == null ? cursors.first(context) : cursors.read(context, cursor);
+                    ProtectedCursor.Page paging = null;
+                    ApiException rejectedCursor = null;
+                    try {
+                        paging = cursor == null ? cursors.first(context) : cursors.read(context, cursor);
+                    } catch (ApiException failure) {
+                        if (projectId == null || failure.code() != ApiErrorCode.INVALID_REQUEST)
+                            throw failure;
+                        // A hidden project still returns not found, regardless of cursor validity.
+                        rejectedCursor = failure;
+                    }
                     Long metric = null;
                     String lastKind = null;
-                    if (paging.lastTime() != null) {
+                    if (paging != null && paging.lastTime() != null) {
                         int colon = paging.lastTime().indexOf(':');
                         metric = Long.valueOf(paging.lastTime().substring(0, colon));
                         lastKind = paging.lastTime().substring(colon + 1);
@@ -200,11 +207,13 @@ public final class StorageAdministration {
                                             order == Order.FILES,
                                             metric,
                                             lastKind,
-                                            paging.lastId(),
+                                            paging == null ? null : paging.lastId(),
                                             null,
-                                            limit + 1,
+                                            rejectedCursor == null ? limit + 1 : 1,
                                             c.caller().id(),
                                             time.instant()));
+                    if (!found.isEmpty() && found.getFirst().kind() == null) missing();
+                    if (rejectedCursor != null) throw rejectedCursor;
                     var page = found.subList(0, Math.min(limit, found.size()));
                     String next = null;
                     if (found.size() > limit) {
