@@ -3,13 +3,13 @@
 - 日期：2026-11-01。本地前端与BFF导航接线已实现。
 - 架构继续采用[ADR-0026](../adr/0026-use-nuxt-static-spa-with-spring-bff.md)。
 
-2026-11-03补充：[网关端点](../minecraft-gateway/gateway-endpoints-contract.md)为原只读网关页面增加网关登记和明确业务绑定；轮换／撤销表单仍未接入。下文UI快照记录2026-11-01原范围。
+当前操作入口见[社区工作台](../../../docs/zh-CN/community-workspace.md)和[网关登记与绑定](../../../docs/zh-CN/gateway/register-and-bind.md)。平台管理员可登记、绑定、轮换凭据和终态撤销；清单模式的作用域来自明确绑定，不提供任意手工编辑。下表仅保留最初的界面设计范围，不作为当前路由清单。
 
 ## 导航与页面归属
 
 视觉参考`front-end/design/官网v2`：淡灰紫网格、白色大圆角卡片、紫色标题／分隔线、底部五项悬浮导航、移动端单列。继续复用已有业务组件与类型化API，不以演示统计、外部登录提供方或假数据填充未实现内容领域。
 
-| 路由 | 当前用途 |
+| 路由 | 初版用途 |
 | --- | --- |
 | `/`、`/login` | 公共概览与SSO入口 |
 | `/workspace` | 本人身份／入站摘要与任务入口 |
@@ -21,8 +21,6 @@
 | `/manage/servers` | 作用域内服务器管理，分配置／管理员、申请审核、权益／冷却、封禁／申诉、生命周期 |
 | `/admin/invitations`、`/admin/members`、`/admin/administrators`、`/admin/visitor-access` | 当前平台治理流程 |
 | `/admin/audit`、`/admin/operations`、`/admin/gateways` | 审计／保留导出；通知／对账／执行汇总；网关登记列表与执行检查 |
-
-网关签发、轮换、撤销和范围编辑表单尚未接入网关页面；已有后端API，本轮只增加只读界面。项目、作品、公告、投票和附件仍是独立待实现业务模块。
 
 ## 授权与交互
 

@@ -1,8 +1,8 @@
 # LASLOG 契约规范
 
-[使用指南](../../docs/zh-CN/README.md)
+[使用指南](../../docs/zh-CN/README.md) · [当前源码的社区入口](../../docs/zh-CN/community-workspace.md)
 
-这里描述各领域的业务、授权和工程契约，不是安装手册。部署当前源码请查[运行手册](../../docs/zh-CN/operations/runbook.md)；已发布版本与本地候选见[版本记录](../../CHANGELOG.md)。路由与规范均不代表部署或生产验收。
+这里描述各领域的业务、授权和工程契约，不是安装手册。部署请查[对应版本说明](../../docs/README.md)；已发布版本与本地候选见[版本记录](../../CHANGELOG.md)。路由与规范均不代表部署或生产验收。
 
 - [HTTP 契约与路由](api/README.md)
 - [架构和组件边界](engineering/v1-technical-implementation.md)与 [V1 范围](engineering/v1-scope.md)

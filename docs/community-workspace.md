@@ -2,6 +2,8 @@
 
 [中文](zh-CN/community-workspace.md) · [Browser API](../specs/zh-CN/api/README.md)
 
+This guide describes the development source through database migration V96, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
+
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. A missing game name is shown as not recorded. Pinned announcements precede newer updates.
 
 - Select a server status on the workspace to open its rules and application dialog. Choose a server in `/servers` to open its own space. Neither action accepts rules or applies.
@@ -110,9 +112,11 @@ In `/manage/servers`, inspect the target server and choose **Connection address 
 
 An operator can set `laslog.server.default-connection-address` in the backend configuration and restart. Leave the property absent if there is no default. Both settings accept a DNS host, IPv4 or bracketed IPv6 with an optional port from 1 to 65535, not a URL. No address is derived from discovery or verified by a network probe. A change to the deployment default does not change server or rule ETags.
 
-For API consumers, `GET /api/v1/servers/{id}/presentation` uses the same participant scope as the rule preview and has no ETag. The settings command is a complete `PUT` replacement on that path, using the management ETag from `GET /api/v1/servers/{id}` and the existing `server.profile.update` permission. A `null` override means inherit; a blank or invalid address is rejected. Changing the order of the fields is a change; saving identical normalized settings leaves the version unchanged.
+See the [server presentation contract](../specs/zh-CN/servers/server-management-contract.md#服务器空间与展示v91) for the participant GET without an ETag and the complete PUT using the management ETag from `GET /api/v1/servers/{id}`.
 
 ## Gateway setup and game connections
+
+Use the [registration and binding guide](zh-CN/gateway/register-and-bind.md) and [connection management guide](zh-CN/gateway/manage-game-connections.md) for setup and exact checks. Scoped END and network source reporting are separately gated; the stock configuration does not enable them. A logical END, queue receipt or reachable HTTPS endpoint does not prove physical closure.
 
 Platform administrators can open a gateway and move between Overview, Endpoints, Game connections, and Credentials and security. The setup guide reports registration and explicitly read inventory or bindings; saving the one-time credential and configuring the plugin are steps only the operator can verify. In Server Settings, current platform administrators can read up to 100 endpoint bindings for the selected server and follow a result to the exact gateway's Endpoints tab. The summary shows binding versions and last reported inventory state, not addresses, credentials, or whether an endpoint is reachable. Server-scoped administrators do not receive the summary. Binding, unbinding, credential rotation and permanent revocation stay in Gateway Management.
 

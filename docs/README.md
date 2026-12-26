@@ -1,6 +1,6 @@
 # LASLOG 文档
 
-**操作步骤**请查[中文使用指南](zh-CN/README.md)。**部署**从 [RC4 安装与升级说明](releases/0.1.0-rc.4.md)开始。旧版请使用 [RC1](releases/0.1.0-rc.1.md)、[RC2](releases/0.1.0-rc.2.md) 或 [RC3](releases/0.1.0-rc.3.md) 对应的发行包与手册。[English references](#english-references)
+**安装已发布的站点**请从 [RC4 安装与升级说明](releases/0.1.0-rc.4.md)开始。旧版请使用 [RC1](releases/0.1.0-rc.1.md)、[RC2](releases/0.1.0-rc.2.md) 或 [RC3](releases/0.1.0-rc.3.md) 对应的发行包与手册。[中文使用指南](zh-CN/README.md)另有[当前源码的社区操作入口](zh-CN/community-workspace.md)；当前源码不是已发布制品。[English references](#english-references)
 
 ## 登录后仍然不能操作？
 
@@ -18,9 +18,8 @@
 
 ## English references
 
-- [Community workspace and content](community-workspace.md) · [工作台与社区内容入口](zh-CN/community-workspace.md)
-
-- On the [notifications page](zh-CN/account/profile-and-notifications.md), use the category and unread filters to page through retained deliveries. Confirming **全部已读** marks the entire current inbox read, not just the filtered page. Later deliveries stay unread; this does not accept invitations, acknowledge announcements or cast votes.
+- **Current source:** [Community workspace and content](community-workspace.md) · [工作台与社区内容入口](zh-CN/community-workspace.md). These pages describe the development source, not the contents of a published package or the settings of a deployed site.
+- **Inbox:** [Notification filters and reads](zh-CN/account/profile-and-notifications.md). Confirming **Mark all as read** marks the whole current inbox, not just the filtered page. Later deliveries stay unread; no business action is submitted.
 
 - The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
 - [RC4](releases/0.1.0-rc.4.md) automatically maintains avatar thumbnails. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). RC3 managed sites can stage an upgrade; RC2 and RC1 use their original installers.
