@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.notification.ImmediateInbox;
-import org.las.log.platform.notification.infrastructure.NotificationMapper;
+import org.las.log.platform.notification.NoticeContext;
 import org.las.log.project.ProjectTaskCommands.TaskSpec;
 import org.las.log.project.ProjectTaskQueries.Priority;
 import org.las.log.project.ProjectTaskQueries.State;
@@ -36,7 +36,6 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
     @Autowired ProjectAuthority authority;
     @Autowired ProjectTaskMapper taskMapper;
     @Autowired ProjectTaskAlertMapper alertMapper;
-    @Autowired NotificationMapper notificationMapper;
     @Autowired PreparedCount statements;
     ProjectTaskAlerts alerts;
     ProjectTaskQueries reads;
@@ -244,6 +243,21 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
                     .update();
             code(() -> reminders.runBatch(100), ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
             assertNoDelivery(task);
+
+            // The ordinary assignment intent from the public producer was not rolled back or
+            // blocked by a failed reminder batch for this same task.
+            var inbox = inbox();
+            inbox.deliverBatch(100);
+            var contexts = noticeContexts(inbox);
+            assertThat(inbox.list(other))
+                    .anySatisfy(
+                            row -> {
+                                assertThat(row.kind()).isEqualTo("PROJECT_TASK_ASSIGNED");
+                                assertThat(contexts.open(other, row.id()).destination())
+                                        .isEqualTo(
+                                                new NoticeContext.Destination(
+                                                        NoticeContext.Target.PROJECT_TASK, task, p));
+                            });
             end(p, admin);
         } finally {
             jdbc.sql("DROP TRIGGER fail_fixture_deadline_inbox ON laslog.platform_notifications")

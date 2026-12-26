@@ -16,6 +16,9 @@ import org.las.log.identity.session.*;
 import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMapper;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.notification.NoticeContexts;
+import org.las.log.platform.notification.PlatformNotificationService;
+import org.las.log.platform.notification.infrastructure.NotificationMapper;
 import org.las.log.reference.PlanningReferenceMapper;
 import org.las.log.reference.PlanningReferenceOwner;
 import org.las.log.reference.ReferenceDocuments;
@@ -58,6 +61,8 @@ abstract class ProjectProfileFixture {
     @Autowired ReferenceMapper referenceMapper;
     @Autowired PlanningReferenceMapper planningReferences;
     @Autowired ProjectActivityMapper activityMapper;
+    @Autowired ProjectNoticeMapper projectNoticeMapper;
+    @Autowired NotificationMapper notificationMapper;
     @Autowired ProjectMediaMapper ownerMedia;
     @Autowired ContentFileMapper mediaCatalog;
     @Autowired WorkFileMapper mediaFiles;
@@ -128,6 +133,16 @@ abstract class ProjectProfileFixture {
         membership =
                 new ProjectMembershipService(
                         members, projects, entry, facts, sessions, access, time, cursor, ISSUER);
+    }
+
+    PlatformNotificationService inbox() {
+        return new PlatformNotificationService(
+                notificationMapper, entry, access, sessions, wall, ISSUER, transactions);
+    }
+
+    NoticeContexts noticeContexts(PlatformNotificationService inbox) {
+        return new NoticeContexts(
+                inbox, Map.of(NoticeContexts.Family.PROJECT, projectNoticeMapper), time);
     }
 
     ReferenceDocuments references() {

@@ -25,6 +25,7 @@ import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.identity.session.sdk.CustodyAuthorizedClientRepository;
 import org.las.log.platform.deletion.IndependentLedgerFixture;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.notification.PlatformNotificationService;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.*;
 import org.las.sso.client.IndependentBrowserFixture;
@@ -154,6 +155,7 @@ class PrivateContentHttpIntegrationTest {
     @Autowired GovernanceSql governanceSql;
     @Autowired EntryMapper entries;
     @Autowired IndependentBrowserFixture browser;
+    @Autowired PlatformNotificationService notifications;
     @Autowired CustodyAuthorizedClientRepository clients;
     @Autowired PasswordEvidenceCustody passwords;
     @Autowired ContentFileStore store;
@@ -329,6 +331,8 @@ class PrivateContentHttpIntegrationTest {
         assertThat(revision).isNotBlank();
         assertThat(mentionRecipients(announcement, "ANNOUNCEMENT_MENTIONED"))
                 .containsExactly(reader.principal());
+        String mention =
+                openDeliveredMention(reader, "ANNOUNCEMENT_MENTIONED", "ANNOUNCEMENT", announcement);
 
         mvc.perform(
                         put("/api/v1/works/" + target + "/content")
@@ -392,6 +396,37 @@ class PrivateContentHttpIntegrationTest {
         mvc.perform(get(path).session(reader.session()))
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", stable.getHeader("ETag")));
+
+        var current =
+                mvc.perform(get(path).session(writer.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        action.put("action", "WITHDRAW")
+                .put("version", json.readTree(published).path("data").path("version").stringValue())
+                .put("explanation", "Withdrawal fixture");
+        action.remove("notifyMentions");
+        mvc.perform(
+                        post(path + "/commands")
+                                .session(writer.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .header("If-Match", current.getHeader("ETag"))
+                                .contentType("application/json")
+                                .content(json.writeValueAsString(action)))
+                .andExpect(status().isOk());
+        mvc.perform(get(path).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("WITHDRAWN"))
+                .andExpect(jsonPath("$.data.title").isEmpty());
+        mvc.perform(
+                        get(path + "/content")
+                                .queryParam("view", "reader")
+                                .queryParam("revision", revision)
+                                .session(reader.session()))
+                .andExpect(status().isNotFound());
+        assertMentionInaccessible(reader, mention);
     }
 
     @Test
@@ -481,6 +516,8 @@ class PrivateContentHttpIntegrationTest {
                 .andExpect(status().isOk());
         assertThat(mentionRecipients(UUID.fromString(poll), "POLL_MENTIONED"))
                 .containsExactly(target.principal());
+        openDeliveredMention(target, "POLL_MENTIONED", "POLL", UUID.fromString(poll));
+        mvc.perform(get(path + "/content").session(target.session())).andExpect(status().isOk());
         var stable =
                 mvc.perform(get(path).session(reader.session()))
                         .andExpect(status().isOk())
@@ -617,6 +654,46 @@ class PrivateContentHttpIntegrationTest {
                 .andExpect(header().string("ETag", "\"v1\""))
                 .andExpect(jsonPath("$.data.state").value("PUBLISHED"));
         assertThat(mentionRecipients(source)).containsExactly(eligible.principal());
+        String mention = openDeliveredMention(eligible, "WORK_MENTIONED", "WORK", source);
+        publishWork(writer, csrf, source, 1, "UNPUBLISH");
+        mvc.perform(get(path).session(eligible.session())).andExpect(status().isNotFound());
+        assertMentionInaccessible(eligible, mention);
+    }
+
+    private String openDeliveredMention(Login recipient, String kind, String targetKind, UUID source)
+            throws Exception {
+        notifications.deliverBatch(100);
+        String base = "/api/v1/me/notifications";
+        var page =
+                mvc.perform(get(base).session(recipient.session()))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        String id = null;
+        for (var row : json.readTree(page).path("data")) {
+            if (kind.equals(row.path("kind").stringValue())) {
+                assertThat(id).isNull();
+                assertThat(row.get("context") == null || row.get("context").isNull()).isTrue();
+                id = row.path("id").stringValue();
+            }
+        }
+        assertThat(id).isNotBlank();
+        mvc.perform(get(base + "/" + id + "/context").session(recipient.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("AVAILABLE"))
+                .andExpect(jsonPath("$.data.destination.kind").value(targetKind))
+                .andExpect(jsonPath("$.data.destination.id").value(source.toString()))
+                .andExpect(jsonPath("$.data.deadline").isEmpty());
+        return id;
+    }
+
+    private void assertMentionInaccessible(Login recipient, String id) throws Exception {
+        mvc.perform(get("/api/v1/me/notifications/" + id + "/context").session(recipient.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("NOT_ACCESSIBLE"))
+                .andExpect(jsonPath("$.data.destination").isEmpty())
+                .andExpect(jsonPath("$.data.label").isEmpty());
     }
 
     private List<UUID> mentionRecipients(UUID source) {

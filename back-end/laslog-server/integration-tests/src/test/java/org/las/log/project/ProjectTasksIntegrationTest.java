@@ -16,7 +16,10 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.las.log.api.*;
+import org.las.log.identity.access.SsoAccessObservation;
+import org.las.log.identity.access.SsoAccessState;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.platform.notification.NoticeContext;
 import org.las.log.project.ProjectMembershipService.Receipt;
 import org.las.log.project.ProjectTaskCommands.TaskSpec;
 import org.las.log.project.ProjectTaskWrite.Request;
@@ -1074,6 +1077,26 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
         taskWrites.complete(admin, p, task, taskGuard(admin, p, task), null);
         taskWrites.reopen(admin, p, task, taskGuard(admin, p, task));
         taskWrites.assign(owner, p, task, taskGuard(owner, p, task), id(other), false);
+        var inbox = inbox();
+        inbox.deliverBatch(100);
+        var contexts = noticeContexts(inbox);
+        var affected =
+                inbox.list(other).stream()
+                        .filter(
+                                row ->
+                                        row.kind().equals("PROJECT_TASK_DEADLINE_CHANGED")
+                                                || row.kind().equals("PROJECT_TASK_BLOCKED"))
+                        .toList();
+        var detail = taskReads.detail(other, p, task).body();
+        var expected =
+                new NoticeContext(
+                        NoticeContext.State.AVAILABLE,
+                        new NoticeContext.Destination(NoticeContext.Target.PROJECT_TASK, task, p),
+                        detail.title(),
+                        at.plusSeconds(600));
+        assertThat(affected)
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(contexts.open(other, row.id())).isEqualTo(expected));
         var impact = membership.exitImpact(other, p);
         membership.leave(
                 other,
@@ -1084,6 +1107,12 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                 true,
                 key(),
                 "leave");
+        code(() -> taskReads.detail(other, p, task), ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(affected)
+                .allSatisfy(
+                        row ->
+                                assertThat(contexts.open(other, row.id()))
+                                        .isEqualTo(NoticeContext.missing()));
         taskWrites.delete(owner, p, task, taskGuard(owner, p, task));
         var notices =
                 jdbc.sql(
@@ -1107,6 +1136,66 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                         "PROJECT_TASK_REOPENED:" + id(other),
                         "PROJECT_TASK_UNASSIGNED:" + id(other),
                         "PROJECT_TASK_DELETED:" + id(admin));
+    }
+
+    @Test
+    void taskAudienceSkipsAuthoritativelyDeniedMemberWithoutEndingTheirAssignment() {
+        UUID p = create("ENGINEERING", "IN_PROGRESS");
+        join(p, other);
+        join(p, admin);
+        UUID task = add(owner, p, "Current assignments", null, null);
+        taskWrites.assign(owner, p, task, taskGuard(owner, p, task), id(admin), true);
+
+        // An eligible denial has side effects; a watermark-only denial is not authoritative.
+        for (EntryActor target : List.of(other, admin)) {
+            var denied =
+                    new SsoAccessObservation(
+                            ISSUER,
+                            target.subject(),
+                            new SsoAccessState(
+                                    "profile-test",
+                                    SsoAccessState.Decision.DENIED,
+                                    SsoAccessState.Reason.DELETION_PENDING,
+                                    2,
+                                    at),
+                            UUID.randomUUID(),
+                            observations.issueQueryOrder(),
+                            at,
+                            at.plusSeconds(60),
+                            false);
+            var generation = observations.generation(ISSUER);
+            if (target == other) observations.record(denied, generation);
+            else observations.recordExpiredWatermark(denied, generation);
+        }
+
+        assertThat(
+                        taskWrites
+                                .assign(owner, p, task, taskGuard(owner, p, task), id(other), true)
+                                .notificationStatus())
+                .isEqualTo("NOT_REQUIRED");
+        taskWrites.edit(
+                owner,
+                p,
+                task,
+                taskGuard(owner, p, task),
+                new TaskSpec(
+                        "Current assignments", null, Priority.NORMAL, null, at.plusSeconds(60), null));
+        assertThat(taskReads.detail(owner, p, task).body().participants())
+                .extracting(Participant::principalId)
+                .containsExactlyInAnyOrder(id(other), id(admin));
+        assertThat(
+                        jdbc.sql(
+                                        """
+                    SELECT o.recipient_id FROM laslog.platform_notification_outbox o
+                    JOIN laslog.project_changes c USING (event_id)
+                    WHERE c.project_id=:project AND c.target_id=:task
+                      AND o.kind='PROJECT_TASK_DEADLINE_CHANGED'
+                    """)
+                                .param("project", p)
+                                .param("task", task)
+                                .query(UUID.class)
+                                .list())
+                .containsExactly(id(admin));
     }
 
     @Test
@@ -1139,6 +1228,18 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
         assertThat(readinessNotices(p)).containsExactly(p + ":" + id(owner));
         assertThat(service.profile(owner, p).businessStatus()).isEqualTo("IN_PROGRESS");
         assertThat(progress(p).stages().getFirst().completedAt()).isNull();
+        var inbox = inbox();
+        inbox.deliverBatch(100);
+        var contexts = noticeContexts(inbox);
+        assertThat(inbox.list(owner))
+                .filteredOn(row -> row.kind().equals("PROJECT_READY_TO_COMPLETE"))
+                .singleElement()
+                .satisfies(
+                        row ->
+                                assertThat(contexts.open(owner, row.id()).destination())
+                                        .isEqualTo(
+                                                new NoticeContext.Destination(
+                                                        NoticeContext.Target.PROJECT, p, null)));
 
         taskWrites.reopen(owner, p, grouped, taskGuard(owner, p, grouped));
         taskWrites.complete(owner, p, grouped, taskGuard(owner, p, grouped), null);

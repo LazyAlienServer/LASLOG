@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.NumberedPageParameters;
 import org.las.log.api.ResourceVersion;
+import org.las.log.platform.notification.NoticeContext;
 import org.las.log.project.ProjectCompletions.Input;
 import org.las.log.project.ProjectProfileService.Guard;
 import org.las.log.reference.ReferenceBacklinks;
@@ -34,6 +35,11 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
     @Test
     void earlyCompletionReopenAndNewCompletionKeepSeparatePublicHistory() {
         UUID project = create(), foreign = create();
+        assertThat(members.join(UUID.randomUUID(), project, id(other), at)).isOne();
+        access.current(other.subject());
+        jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=:project")
+                .param("project", project)
+                .update();
         var checked = guard(project);
         String key = key();
         var receipt =
@@ -74,8 +80,27 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                 () -> service.completion(owner, foreign, first.completionId()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
 
+        var inbox = inbox();
+        inbox.deliverBatch(100);
+        var notice =
+                inbox.list(other).stream()
+                        .filter(row -> row.kind().equals("PROJECT_COMPLETED"))
+                        .findFirst()
+                        .orElseThrow();
+        var contexts = noticeContexts(inbox);
+        var view =
+                new NoticeContext(
+                        NoticeContext.State.AVAILABLE,
+                        new NoticeContext.Destination(NoticeContext.Target.PROJECT, project, null),
+                        service.profile(other, project).name(),
+                        null);
+        assertThat(service.completion(other, project, first.completionId()).summaryMarkdown())
+                .isEqualTo("**First result**");
+        assertThat(contexts.open(other, notice.id())).isEqualTo(view);
+
         wall.current = at.plusSeconds(1);
         change(project, "IN_PROGRESS", null, null, guard(project), key());
+        assertThat(contexts.open(other, notice.id())).isEqualTo(view);
         assertThat(service.completion(owner, project, first.completionId()))
                 .satisfies(
                         document -> {
@@ -104,6 +129,20 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                                         owner, project, history.items().getFirst().completionId())
                                 .summaryMarkdown())
                 .isNull();
+        var impact = membership.exitImpact(other, project);
+        membership.leave(
+                other,
+                project,
+                impact.managementVersion(),
+                impact.ownerSetVersion(),
+                "\"v" + impact.managementVersion() + "\"",
+                true,
+                key(),
+                "leave");
+        code(
+                () -> service.completion(other, project, first.completionId()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(contexts.open(other, notice.id())).isEqualTo(NoticeContext.missing());
     }
 
     @Test

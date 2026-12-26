@@ -214,6 +214,7 @@ class ProjectProfileHttpIntegrationTest {
     @Autowired GatewayCredentials gatewayCredentials;
     @Autowired GatewayMapper gateways;
     @Autowired TimeAuthority time;
+    @Autowired org.las.log.platform.notification.PlatformNotificationService notifications;
     final JsonMapper json = JsonMapper.builder().build();
 
     record Login(HttpClient client, String cookie) {}
@@ -637,6 +638,7 @@ class ProjectProfileHttpIntegrationTest {
                                         null)
                                 .status())
                 .isEqualTo(404);
+        fixedJoin(project, "delegate");
         String postKey = key();
         var submitted =
                 send(owner, "POST", base + "/posts", body("body", "First update"), postKey, null);
@@ -737,6 +739,69 @@ class ProjectProfileHttpIntegrationTest {
                         .path("items")
                         .get(0);
         assertThat(workCard.path("likes")).isEqualTo(detail.path("likes"));
+
+        var progress = get(owner, base + "/progress");
+        String stageId = ok(progress).path("primaryStageId").stringValue();
+        String stage = base + "/progress/stages/" + stageId;
+        ok(send(owner, "POST", stage + "/mark", body("confirmed", true), key(), progress.etag()));
+        var events = ok(get(reader, base + "/activity?filter=EVENT")).path("items");
+        assertThat(events.get(0).path("event").stringValue()).isEqualTo("STAGE_COMPLETED");
+
+        notifications.deliverBatch(100);
+        String pinNotice = notificationContext(reader, "PROJECT_POST_PINNED", "PROJECT", project);
+        String stageNotice =
+                notificationContext(reader, "PROJECT_PROGRESS_STAGE_MARKED", "PROJECT", project);
+        String workNotice =
+                notificationContext(reader, "PROJECT_WORK_FIRST_PUBLISHED", "WORK", workId);
+
+        ok(send(owner, "DELETE", post, body("confirmed", true), null, get(owner, post).etag()));
+        ok(
+                send(
+                        owner,
+                        "POST",
+                        stage + "/delete",
+                        body("confirmed", true),
+                        key(),
+                        get(owner, base + "/progress").etag()));
+        currentWork = get(owner, work);
+        ok(
+                send(
+                        owner,
+                        "PUT",
+                        work + "/lifecycle",
+                        body(
+                                "version",
+                                ok(currentWork).path("version").stringValue(),
+                                "action",
+                                "UNPUBLISH",
+                                "confirmed",
+                                true),
+                        key(),
+                        currentWork.etag()));
+        assertThat(get(reader, post).status()).isEqualTo(404);
+        assertThat(get(reader, work).status()).isEqualTo(404);
+        for (String notice : List.of(pinNotice, stageNotice, workNotice)) {
+            var context = ok(get(reader, notice));
+            assertThat(context.path("state").stringValue()).isEqualTo("NOT_ACCESSIBLE");
+            assertThat(context.path("destination").isNull()).isTrue();
+            assertThat(context.path("label").isNull()).isTrue();
+        }
+    }
+
+    private String notificationContext(Login recipient, String kind, String targetKind, String target)
+            throws Exception {
+        String inbox = "/api/v1/me/notifications";
+        for (var row : ok(get(recipient, inbox))) {
+            if (!kind.equals(row.path("kind").stringValue())) continue;
+            String path = inbox + "/" + row.path("id").stringValue() + "/context";
+            var context = ok(get(recipient, path));
+            var destination = context.path("destination");
+            if (!target.equals(destination.path("id").stringValue())) continue;
+            assertThat(context.path("state").stringValue()).isEqualTo("AVAILABLE");
+            assertThat(destination.path("kind").stringValue()).isEqualTo(targetKind);
+            return path;
+        }
+        throw new AssertionError("No delivered " + kind + " context for " + target);
     }
 
     void receipt(JsonNode node, String action, String project) {
