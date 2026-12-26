@@ -2,12 +2,14 @@ package org.las.log.work;
 
 import static org.las.log.api.ContentCommandChecks.*;
 
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.platform.visitor.*;
 import org.las.log.project.*;
+import org.las.log.reference.ReferenceMentions;
 import org.las.log.time.TimeAuthority;
 
 /** Current exact-work authority. Platform review is not ordinary write. */
@@ -123,6 +125,13 @@ public final class WorkAuthority implements DomainAuthority {
         deadline(scope);
         if (!mutable(scope, allowArchived)) throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
         return scope;
+    }
+
+    ReferenceMentions.Audience mentionAudience(Facts caller, UUID work) {
+        return ids ->
+                Set.copyOf(
+                        works.mentionReaders(
+                                work, ids, caller.issuer(), time.instant().truncatedTo(ChronoUnit.MICROS)));
     }
 
     static boolean mutable(WorkMapper.Access scope, boolean allowArchived) {

@@ -196,7 +196,7 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean
-    WorkService workService(
+    WorkAuthoring workAuthoring(
             ContentAccess access,
             WorkAuthority authority,
             ProjectAuthority projects,
@@ -208,10 +208,9 @@ public class WorkRuntimeConfiguration {
             WorkText text,
             WorkImageReferences refs,
             WorkImages images,
-            ProjectActivityEvents activity,
             ReferenceDocuments referenceDocuments,
             ReferenceMentions referenceMentions) {
-        return new WorkService(
+        return new WorkAuthoring(
                 access,
                 authority,
                 projects,
@@ -223,6 +222,26 @@ public class WorkRuntimeConfiguration {
                 text,
                 refs,
                 images,
+                referenceDocuments,
+                referenceMentions);
+    }
+
+    @Bean
+    WorkService workService(
+            ContentAccess access,
+            WorkAuthority authority,
+            WorkMapper works,
+            WorkCommands commands,
+            ContentCommandAudit commandAudit,
+            ProjectActivityEvents activity,
+            ReferenceDocuments referenceDocuments,
+            ReferenceMentions referenceMentions) {
+        return new WorkService(
+                access,
+                authority,
+                works,
+                commands,
+                commandAudit,
                 activity,
                 referenceDocuments,
                 referenceMentions);

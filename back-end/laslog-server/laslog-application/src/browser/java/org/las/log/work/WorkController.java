@@ -54,18 +54,21 @@ public final class WorkController {
     private static final JsonMapper QUERY_JSON =
             JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final WorkService service;
+    private final WorkAuthoring authoring;
     private final WorkQueries reads;
     private final WorkAuditService audit;
     private final WorkCatalogue catalogue;
 
     public WorkController(
             WorkService service,
+            WorkAuthoring authoring,
             WorkQueries reads,
             WorkAuditService audit,
             BrowserSessionAccess browserSession,
             WorkCatalogue catalogue) {
         this.browserSession = browserSession;
         this.service = service;
+        this.authoring = authoring;
         this.reads = reads;
         this.audit = audit;
         this.catalogue = catalogue;
@@ -93,9 +96,9 @@ public final class WorkController {
                 withTags(body, "ownerType", "projectId", "title", "summary", "body", "confirmed"));
         return created(
                 request,
-                service.create(
+                authoring.create(
                         browserSession.actor(request, auth),
-                        new WorkService.Create(
+                        new WorkAuthoring.Create(
                                 text(body, "ownerType"),
                                 nullableId(body, "projectId"),
                                 text(body, "title"),
@@ -125,9 +128,9 @@ public final class WorkController {
                 || !uuid(p).equals(nullableId(body, "projectId"))) invalid();
         return created(
                 request,
-                service.create(
+                authoring.create(
                         browserSession.actor(request, auth),
-                        new WorkService.Create(
+                        new WorkAuthoring.Create(
                                 "PROJECT",
                                 uuid(p),
                                 text(body, "title"),
@@ -325,7 +328,7 @@ public final class WorkController {
         queries(request);
         return response(
                 request,
-                service.referenceTargets(
+                authoring.referenceTargets(
                         browserSession.actor(request, auth),
                         uuid(w),
                         ReferenceTargetRequest.parse(body)));
@@ -337,7 +340,7 @@ public final class WorkController {
         queries(request, "version");
         return response(
                 request,
-                service.publicationMentions(
+                authoring.publicationMentions(
                         browserSession.actor(request, auth),
                         uuid(w),
                         decimal(requiredQuery(request, "version"))));
@@ -356,7 +359,7 @@ public final class WorkController {
         if (users.isEmpty() || users.size() > 100 || distinct.size() != users.size()) invalid();
         return response(
                 request,
-                service.editPublicationMentions(
+                authoring.editPublicationMentions(
                         browserSession.actor(request, auth),
                         uuid(w),
                         version(body, "version"),
@@ -391,10 +394,10 @@ public final class WorkController {
                         withTags(body, "version", "title", "summary", "body", "confirmed"));
         return response(
                 request,
-                service.content(
+                authoring.content(
                         browserSession.actor(request, auth),
                         uuid(w),
-                        new WorkService.Content(
+                        new WorkAuthoring.Content(
                                 version(body, "version"),
                                 text(body, "title"),
                                 nullable(body, "summary"),
