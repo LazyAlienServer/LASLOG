@@ -5,6 +5,7 @@ import static org.las.log.server.WhitelistAccess.safe;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -553,7 +554,7 @@ public final class WhitelistReviewService {
     private static String note(String value) {
         if (value == null) return null;
         if (value.length() > 512) invalid();
-        return ServerText.text(value, 512, false, false);
+        return InputText.text(value, 512, false, false);
     }
 
     private Instant now() {

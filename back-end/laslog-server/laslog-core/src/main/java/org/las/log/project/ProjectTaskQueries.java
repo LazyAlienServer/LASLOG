@@ -11,6 +11,7 @@ import org.las.log.api.NumberedPage;
 import org.las.log.api.NumberedPageParameters;
 import org.las.log.api.PageParameters;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.InputText;
 import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.CandidateSearch;
 import org.las.log.platform.entry.EntryActor;
@@ -19,7 +20,6 @@ import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
-import org.las.log.server.ServerText;
 
 /** Current project and assignee views. Lists never read Markdown, checklists or edge bodies. */
 public final class ProjectTaskQueries {
@@ -778,7 +778,7 @@ public final class ProjectTaskQueries {
                                 f.state() == null ? null : f.state().name(),
                                 f.priority() == null ? null : f.priority().ordinal(),
                                 f.stageId(),
-                                ServerText.text(f.q(), 120, false, false),
+                                InputText.text(f.q(), 120, false, false),
                                 (f.sort() == null ? Sort.PRIORITY : f.sort()).name(),
                                 f.businessStatus() == null ? null : f.businessStatus().name(),
                                 f.includeArchived(),

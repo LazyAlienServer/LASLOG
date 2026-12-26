@@ -1,9 +1,10 @@
-package org.las.log.server;
+package org.las.log.api.text;
 
-import java.net.URI;
-import org.las.log.api.*;
+import org.las.log.api.ApiErrorCode;
+import org.las.log.api.ApiException;
 
-public final class ServerText {
+/** Canonical plain text for bounded business input. */
+public final class InputText {
     public static String text(String value, int maximum, boolean required, boolean multiline) {
         if (value == null) {
             if (required) invalid();
@@ -27,26 +28,9 @@ public final class ServerText {
         return value.isEmpty() ? null : value;
     }
 
-    public static String url(String value) {
-        String normalized = text(value, 2048, true, false);
-        try {
-            var uri = URI.create(normalized);
-            if (!"https".equalsIgnoreCase(uri.getScheme())
-                    || uri.getHost() == null
-                    || uri.getUserInfo() != null
-                    || !uri.equals(uri.normalize())
-                    || normalized.codePoints().anyMatch(Character::isWhitespace)) invalid();
-            String ascii = uri.toASCIIString();
-            if (ascii.length() > 2048) invalid();
-            return ascii;
-        } catch (IllegalArgumentException invalid) {
-            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        }
-    }
-
     private static void invalid() {
         throw new ApiException(ApiErrorCode.INVALID_REQUEST);
     }
 
-    private ServerText() {}
+    private InputText() {}
 }

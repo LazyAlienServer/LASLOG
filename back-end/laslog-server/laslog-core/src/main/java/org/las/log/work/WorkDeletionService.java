@@ -5,6 +5,7 @@ import static org.las.log.api.ContentCommandChecks.*;
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.session.*;
 import org.las.log.platform.ContentCommandAudit;
@@ -326,7 +327,7 @@ public final class WorkDeletionService {
         if (body == null) invalid();
         confirmed(body.confirmed());
         validKey(key);
-        String reason = org.las.log.server.ServerText.text(body.reason(), 512, true, false);
+        String reason = InputText.text(body.reason(), 512, true, false);
         String fingerprint =
                 hash(
                         "DELETION_HOLD",
@@ -343,7 +344,8 @@ public final class WorkDeletionService {
                 c -> {
                     var prior = commands.replay(c, key, fingerprint);
                     if (prior != null) return prior;
-                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     var before = works.find(work);
                     if (before == null) missing();
                     if (before.projectId() != null)
@@ -382,7 +384,8 @@ public final class WorkDeletionService {
                     projects.requireWorkCapability(
                             c.caller(), before.projectId(), "project." + key, false, intervention);
             projects.recheckWorkCapability(c.caller(), proof);
-        } else if (intervention != null) ProjectAuthority.requireIntervention(c.caller(), intervention);
+        } else if (intervention != null)
+            ProjectAuthority.requireIntervention(c.caller(), intervention);
         else if (!c.caller().member() || !c.caller().id().equals(before.ownerPrincipalId()))
             missing();
         var row = works.lock(work);

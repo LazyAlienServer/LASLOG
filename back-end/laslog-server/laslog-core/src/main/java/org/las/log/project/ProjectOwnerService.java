@@ -17,7 +17,6 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Current-set consensus and narrowly scoped platform ownership intervention. */

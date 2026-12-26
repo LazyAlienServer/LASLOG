@@ -3,11 +3,11 @@ package org.las.log.gateway;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.infrastructure.*;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.server.ServerScopes;
-import org.las.log.server.ServerText;
 
 public final class GatewayEndpointManagement {
     private final GatewayManagementService management;
@@ -88,7 +88,7 @@ public final class GatewayEndpointManagement {
                     String requestId) {
         if (!confirmed || !GatewayEndpointService.validName(name))
             throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        String why = ServerText.text(reason, 512, true, false);
+        String why = InputText.text(reason, 512, true, false);
         return management.browser(
                 actor,
                 true,

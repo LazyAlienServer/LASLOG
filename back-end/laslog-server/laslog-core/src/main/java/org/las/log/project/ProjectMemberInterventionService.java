@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -14,7 +15,6 @@ import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -415,7 +415,7 @@ public final class ProjectMemberInterventionService {
                                 "DISPUTE",
                                 "OWNER_REQUEST")
                         .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
+        return InputText.text(reason, 512, true, false);
     }
 
     private static void validate(Guard guard, String key) {

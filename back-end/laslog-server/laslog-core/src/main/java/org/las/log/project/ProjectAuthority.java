@@ -3,9 +3,9 @@ package org.las.log.project;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -344,7 +344,7 @@ public final class ProjectAuthority implements DomainAuthority {
 
     static String interventionReason(String context, String reason) {
         if (context == null || !INTERVENTION_CONTEXTS.contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
+        return InputText.text(reason, 512, true, false);
     }
 
     private static void missing() {

@@ -3,6 +3,7 @@ package org.las.log.server;
 import java.time.*;
 import java.util.UUID;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.SsoAccessObservationService;
@@ -76,7 +77,7 @@ final class EntitlementAccess {
     static String reason(String value, boolean confirmed) {
         if (!confirmed || value == null || value.length() > 512)
             throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        return ServerText.text(value, 512, true, false);
+        return InputText.text(value, 512, true, false);
     }
 
     Instant now() {

@@ -9,13 +9,13 @@ import java.util.Objects;
 import java.util.UUID;
 import org.las.log.api.BusinessIds;
 import org.las.log.api.ResourceVersion;
+import org.las.log.api.text.InputText;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectMembershipService.Receipt;
 import org.las.log.project.ProjectTaskMapper.Stage;
 import org.las.log.project.ProjectTaskWrite.*;
 import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceSource;
-import org.las.log.server.ServerText;
 
 /** Explicit stage and milestone decisions, never derived from task completion. */
 public final class ProjectProgressCommands {
@@ -64,8 +64,8 @@ public final class ProjectProgressCommands {
 
     public Receipt create(
             EntryActor actor, UUID project, Request request, String title, String text) {
-        String name = ServerText.text(title, 120, true, false),
-                description = ServerText.text(text, 16000, false, true);
+        String name = InputText.text(title, 120, true, false),
+                description = InputText.text(text, 16000, false, true);
         return stageCommand(
                 actor,
                 project,
@@ -99,8 +99,8 @@ public final class ProjectProgressCommands {
 
     public Receipt edit(
             EntryActor actor, UUID project, UUID id, Request request, String title, String text) {
-        String name = ServerText.text(title, 120, true, false),
-                description = ServerText.text(text, 16000, false, true);
+        String name = InputText.text(title, 120, true, false),
+                description = InputText.text(text, 16000, false, true);
         return stageCommand(
                 actor,
                 project,

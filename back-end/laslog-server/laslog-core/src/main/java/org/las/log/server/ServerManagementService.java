@@ -1,9 +1,11 @@
 package org.las.log.server;
 
+import java.net.URI;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -209,8 +211,8 @@ public final class ServerManagementService {
                 requestId,
                 () -> {
                     confirm(confirmed);
-                    String normalized = ServerText.text(name, 64, true, false),
-                            about = ServerText.text(summary, 500, false, true);
+                    String normalized = InputText.text(name, 64, true, false),
+                            about = InputText.text(summary, 500, false, true);
                     if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
                     return browser(
                             actor,
@@ -272,8 +274,8 @@ public final class ServerManagementService {
                 requestId,
                 () -> {
                     confirm(confirmed);
-                    String normalized = ServerText.text(name, 64, true, false),
-                            about = ServerText.text(summary, 500, false, true);
+                    String normalized = InputText.text(name, 64, true, false),
+                            about = InputText.text(summary, 500, false, true);
                     return edit(
                             actor,
                             id,
@@ -341,7 +343,7 @@ public final class ServerManagementService {
                 requestId,
                 () -> {
                     confirm(confirmed);
-                    String body = ServerText.text(text, 10000, true, true);
+                    String body = InputText.text(text, 10000, true, true);
                     return edit(
                             actor,
                             id,
@@ -395,9 +397,9 @@ public final class ServerManagementService {
                                     .map(
                                             link ->
                                                     new ServerLink(
-                                                            ServerText.text(
+                                                            InputText.text(
                                                                     link.label(), 64, true, false),
-                                                            ServerText.url(link.url())))
+                                                            resourceUrl(link.url())))
                                     .toList();
                     return edit(
                             actor,
@@ -821,6 +823,23 @@ public final class ServerManagementService {
 
     private static void active(ServerMapper.Row row) {
         if (!row.state().equals("ACTIVE")) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    private static String resourceUrl(String value) {
+        String normalized = InputText.text(value, 2048, true, false);
+        try {
+            var uri = URI.create(normalized);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null
+                    || !uri.equals(uri.normalize())
+                    || normalized.codePoints().anyMatch(Character::isWhitespace)) invalid();
+            String ascii = uri.toASCIIString();
+            if (ascii.length() > 2048) invalid();
+            return ascii;
+        } catch (IllegalArgumentException invalid) {
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        }
     }
 
     private static void reason(String reason, boolean confirmed) {

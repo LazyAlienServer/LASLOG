@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.api.text.MarkdownSummary;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -22,7 +23,6 @@ import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Project-owned documents and references. All changes serialize on the owning project row. */
@@ -297,7 +297,7 @@ public final class ProjectMediaService {
             String match,
             String key,
             String requestId) {
-        String canonical = ServerText.text(description, 16000, false, true);
+        String canonical = InputText.text(description, 16000, false, true);
         var graph = ReferenceDocuments.prepare(canonical);
         String summary = MarkdownSummary.extract(graph.summarySource());
         var scope = new Scope(project, Purpose.DESCRIPTION);

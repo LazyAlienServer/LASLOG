@@ -9,6 +9,7 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -18,7 +19,6 @@ import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /**
@@ -511,7 +511,7 @@ public final class ProjectMembershipService {
                     String text =
                             reason == null
                                     ? null
-                                    : ServerText.text(reason, 512, !scope.owner(), false);
+                                    : InputText.text(reason, 512, !scope.owner(), false);
                     if (!scope.owner() && text == null) invalid();
                     end(project, target, "REMOVED");
                     return commit(

@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.api.text.InputText;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.action.ActionItem;
@@ -391,7 +392,7 @@ public final class PlatformEntryService {
                 MemberInvitationOwner.canonical(command.serverEntitlements()),
                 command.reason() == null
                         ? null
-                        : org.las.log.server.ServerText.text(command.reason(), 512, true, false));
+                        : InputText.text(command.reason(), 512, true, false));
     }
 
     private Issued issueLocked(

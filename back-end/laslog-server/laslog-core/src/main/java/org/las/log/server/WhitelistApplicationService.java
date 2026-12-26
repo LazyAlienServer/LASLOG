@@ -5,6 +5,7 @@ import static org.las.log.server.WhitelistAccess.safe;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -210,7 +211,7 @@ public final class WhitelistApplicationService {
                             || rulesId == null
                             || key == null
                             || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-                    String text = ServerText.text(statement, 2000, true, true);
+                    String text = InputText.text(statement, 2000, true, true);
                     long version = version(rulesVersion);
                     return browser.ordinary(
                             actor,
@@ -380,7 +381,7 @@ public final class WhitelistApplicationService {
                             || entitlementId == null
                             || key == null
                             || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-                    String text = ServerText.text(statement, 2000, true, true);
+                    String text = InputText.text(statement, 2000, true, true);
                     long ruleVersion = version(rulesVersion);
                     long checkedRevision = revision(entitlementRevision);
                     return browser.ordinary(

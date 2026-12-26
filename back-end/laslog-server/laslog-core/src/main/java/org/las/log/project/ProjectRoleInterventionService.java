@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -12,7 +13,6 @@ import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Explicit platform intervention, never an impersonated owner or ordinary role permit. */
@@ -443,7 +443,7 @@ public final class ProjectRoleInterventionService {
     private static Intervention intent(Intervention value) {
         if (value == null || value.context() == null || !CONTEXTS.contains(value.context()))
             invalid();
-        return new Intervention(value.context(), ServerText.text(value.reason(), 512, true, false));
+        return new Intervention(value.context(), InputText.text(value.reason(), 512, true, false));
     }
 
     private static ProjectRoleService.Receipt receipt(

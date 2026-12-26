@@ -4,6 +4,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -430,7 +431,7 @@ public final class BanService {
                     if (!row.principalId().equals(c.caller().id())) missing();
                     if (!confirmed) invalid();
                     key(key);
-                    String text = ServerText.text(statement, 2000, true, true);
+                    String text = InputText.text(statement, 2000, true, true);
                     var receipt = mapper.appealReceipt(c.caller().id(), id, key);
                     if (receipt != null) {
                         receipt(receipt, digest(text));
@@ -582,7 +583,7 @@ public final class BanService {
                     var row = appeal(server, id);
                     self(c, row.principalId());
                     if (!confirmed) invalid();
-                    String text = note == null ? null : ServerText.text(note, 512, false, false);
+                    String text = note == null ? null : InputText.text(note, 512, false, false);
                     if (note != null && note.length() > 512
                             || decision.equals("REJECT") && text == null) invalid();
                     var ban = ban(server, row.banId());
@@ -821,7 +822,7 @@ public final class BanService {
 
     private static String reason(String text, boolean confirmed) {
         if (!confirmed || text == null || text.length() > 512) invalid();
-        return ServerText.text(text, 512, true, false);
+        return InputText.text(text, 512, true, false);
     }
 
     private static void key(String value) {

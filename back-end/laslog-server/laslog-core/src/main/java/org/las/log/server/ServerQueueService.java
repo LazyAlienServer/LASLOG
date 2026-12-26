@@ -6,6 +6,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.SsoAccessObservationService;
 import org.las.log.identity.session.SessionTokenCustody;
@@ -387,7 +388,7 @@ public final class ServerQueueService {
         if (filter.from() != null && filter.to() != null && !filter.from().isBefore(filter.to()))
             throw invalid();
         String search =
-                filter.search() == null ? null : ServerText.text(filter.search(), 64, true, false);
+                filter.search() == null ? null : InputText.text(filter.search(), 64, true, false);
         int limit = filter.page().limit();
         return WhitelistAccess.safe(
                 () ->

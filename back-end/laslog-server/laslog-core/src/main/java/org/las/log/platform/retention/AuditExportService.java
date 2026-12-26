@@ -5,14 +5,14 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
 import org.las.log.api.*;
-import org.las.log.platform.PlatformAuthority;
+import org.las.log.api.text.InputText;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.platform.retention.infrastructure.RetentionMapper;
-import org.las.log.server.ServerText;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -124,7 +124,7 @@ public final class AuditExportService {
                     || until.isAfter(now())
                     || (action != null && !action.matches("[A-Z][A-Z0-9_]{1,47}")))
                 throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
-            String text = ServerText.text(reason, 512, true, false);
+            String text = InputText.text(reason, 512, true, false);
             return browser(
                     actor,
                     true,

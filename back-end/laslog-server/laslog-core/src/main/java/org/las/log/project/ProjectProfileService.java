@@ -7,12 +7,12 @@ import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectProfileAccess.Context;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Current-audience plain-text profiles and atomic first-owner creation. */
@@ -87,28 +87,22 @@ public final class ProjectProfileService {
         return callerAccess.review(
                 actor,
                 (c, qualified) -> {
-                var scope =
-                        projects.access(
-                                project,
-                                c.caller().id(),
-                                c.caller().member(),
-                                false,
-                                now());
-                if ((scope == null || !scope.readable()) && platform(c))
-                    BrowserLoginAuthority.requireQualification(qualified);
-                var row =
-                        callerAccess.readable(c, project, qualified && platform(c))
-                                .project();
-                var value =
-                        new Profile(
-                                row.projectId(),
-                                row.name(),
-                                row.summary(),
-                                Long.toString(row.managementVersion()),
-                                row.projectType(),
-                                row.businessStatus());
-                callerAccess.readable(c, project, qualified && platform(c));
-                return value;
+                    var scope =
+                            projects.access(
+                                    project, c.caller().id(), c.caller().member(), false, now());
+                    if ((scope == null || !scope.readable()) && platform(c))
+                        BrowserLoginAuthority.requireQualification(qualified);
+                    var row = callerAccess.readable(c, project, qualified && platform(c)).project();
+                    var value =
+                            new Profile(
+                                    row.projectId(),
+                                    row.name(),
+                                    row.summary(),
+                                    Long.toString(row.managementVersion()),
+                                    row.projectType(),
+                                    row.businessStatus());
+                    callerAccess.readable(c, project, qualified && platform(c));
+                    return value;
                 });
     }
 
@@ -137,7 +131,7 @@ public final class ProjectProfileService {
             if (!status.equals("PREPARING") && !status.equals("IN_PROGRESS")) invalid();
         }
         String canonicalName = name(name),
-                canonicalSummary = ServerText.text(summary, 500, false, true);
+                canonicalSummary = InputText.text(summary, 500, false, true);
         String fingerprint =
                 type == null
                         ? hash("PROJECT_CREATE", canonicalName, canonicalSummary, confirmed)
@@ -188,22 +182,22 @@ public final class ProjectProfileService {
         return callerAccess.qualifiedRead(
                 actor,
                 c -> {
-                var row = callerAccess.stateScope(c, project, true).project();
-                if (row.projectType() != null) conflict();
-                var impact = impact(row);
-                return new ClassificationPreview(
-                        project,
-                        Long.toString(row.managementVersion()),
-                        Long.toString(row.ownerSetVersion()),
-                        impact.digest(),
-                        impact.terms().stream()
-                                .map(
-                                        term ->
-                                                new AffectedTerm(
-                                                        term.startsAt(),
-                                                        term.expiresAt(),
-                                                        term.locallyEligible()))
-                                .toList());
+                    var row = callerAccess.stateScope(c, project, true).project();
+                    if (row.projectType() != null) conflict();
+                    var impact = impact(row);
+                    return new ClassificationPreview(
+                            project,
+                            Long.toString(row.managementVersion()),
+                            Long.toString(row.ownerSetVersion()),
+                            impact.digest(),
+                            impact.terms().stream()
+                                    .map(
+                                            term ->
+                                                    new AffectedTerm(
+                                                            term.startsAt(),
+                                                            term.expiresAt(),
+                                                            term.locallyEligible()))
+                                    .toList());
                 });
     }
 
@@ -246,7 +240,7 @@ public final class ProjectProfileService {
             String key,
             String request) {
         if (status == null || !STATUSES.contains(status)) invalid();
-        String normalizedNote = ServerText.text(note, 512, false, true);
+        String normalizedNote = InputText.text(note, 512, false, true);
         if ((normalizedNote != null || completion != null) && !status.equals("COMPLETED")
                 || note != null && completion != null) invalid();
         return changeState(
@@ -442,7 +436,7 @@ public final class ProjectProfileService {
             String request) {
         validate(guard, key);
         String canonicalName = name(name),
-                canonicalSummary = ServerText.text(summary, 500, false, true);
+                canonicalSummary = InputText.text(summary, 500, false, true);
         String fingerprint =
                 hash(
                         context == null ? "PROJECT_PROFILE_UPDATE" : "PROJECT_PROFILE_INTERVENTION",
@@ -692,7 +686,7 @@ public final class ProjectProfileService {
     private static String name(String value) {
         if (value != null && value.codePoints().anyMatch(cp -> cp == 0x2028 || cp == 0x2029))
             invalid();
-        String canonical = ServerText.text(value, 64, true, false);
+        String canonical = InputText.text(value, 64, true, false);
         if (canonical
                 .codePoints()
                 .allMatch(cp -> Character.isWhitespace(cp) || Character.isSpaceChar(cp))) invalid();
@@ -716,6 +710,7 @@ public final class ProjectProfileService {
         if (!confirmed) invalid();
         ContentCommandChecks.validKey(key);
     }
+
     private Instant now() {
         return time.instant().truncatedTo(ChronoUnit.MICROS);
     }

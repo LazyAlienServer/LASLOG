@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.*;
 import java.util.regex.Pattern;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.server.infrastructure.ServerMapper;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,7 +21,7 @@ public record ServerPresentation(String connectionAddressOverride, List<Field> d
 
     public static String address(String value) {
         if (value == null) return null;
-        String normalized = ServerText.text(value, 261, true, false);
+        String normalized = InputText.text(value, 261, true, false);
         if (!normalized.matches("[a-zA-Z0-9.\\-:\\[\\]]+")) throw invalid();
         try {
             var uri = URI.create("minecraft://" + normalized);
@@ -65,7 +66,7 @@ public record ServerPresentation(String connectionAddressOverride, List<Field> d
     }
 
     private static String singleLine(String value, int limit) {
-        String text = ServerText.text(value, limit, true, false);
+        String text = InputText.text(value, limit, true, false);
         if (text.indexOf('\u2028') >= 0 || text.indexOf('\u2029') >= 0) throw invalid();
         return text;
     }

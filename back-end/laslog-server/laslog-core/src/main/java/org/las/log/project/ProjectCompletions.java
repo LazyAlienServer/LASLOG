@@ -12,6 +12,7 @@ import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
 import org.las.log.api.NumberedPage;
 import org.las.log.api.NumberedPageParameters;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.project.ProjectMediaDocuments.AttemptOwner;
 import org.las.log.project.ProjectMediaDocuments.Budget;
@@ -22,7 +23,6 @@ import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
-import org.las.log.server.ServerText;
 
 /** Immutable completion bodies. The profile owner holds the actual login and project row. */
 public final class ProjectCompletions implements ProjectMediaDocuments.OwnerProbe {
@@ -30,7 +30,7 @@ public final class ProjectCompletions implements ProjectMediaDocuments.OwnerProb
 
     public record Input(String summaryMarkdown, UUID attemptId) {
         public Input {
-            summaryMarkdown = ServerText.text(summaryMarkdown, 16000, false, true);
+            summaryMarkdown = InputText.text(summaryMarkdown, 16000, false, true);
         }
     }
 

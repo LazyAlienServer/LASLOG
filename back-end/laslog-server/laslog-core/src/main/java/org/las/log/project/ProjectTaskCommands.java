@@ -8,13 +8,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.las.log.api.BusinessIds;
 import org.las.log.api.ResourceVersion;
+import org.las.log.api.text.InputText;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectMembershipService.Receipt;
 import org.las.log.project.ProjectTaskMapper.*;
 import org.las.log.project.ProjectTaskWrite.*;
 import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceSource;
-import org.las.log.server.ServerText;
 
 /** Commands borrow the same project lock for ancestry, assignments, ordering and graph edits. */
 public final class ProjectTaskCommands {
@@ -29,8 +29,8 @@ public final class ProjectTaskCommands {
         private static final Instant DEADLINE_LIMIT = Instant.parse("+10000-01-01T00:00:00Z");
 
         public TaskSpec {
-            title = ServerText.text(title, 120, true, false);
-            description = ServerText.text(description, 16000, false, true);
+            title = InputText.text(title, 120, true, false);
+            description = InputText.text(description, 16000, false, true);
             if (priority == null
                     || (participantCap != null && (participantCap < 1 || participantCap > 100)))
                 invalid();
@@ -250,7 +250,7 @@ public final class ProjectTaskCommands {
 
     public Receipt complete(
             EntryActor actor, UUID project, UUID id, Request request, String markdown) {
-        String note = ServerText.text(markdown, 16000, false, true);
+        String note = InputText.text(markdown, 16000, false, true);
         return taskCommand(
                 actor,
                 project,
@@ -362,7 +362,7 @@ public final class ProjectTaskCommands {
 
     public Receipt createItem(
             EntryActor actor, UUID project, UUID id, Request request, String label) {
-        String text = ServerText.text(label, 250, true, false);
+        String text = InputText.text(label, 250, true, false);
         return checklistCommand(
                 actor,
                 project,
@@ -385,7 +385,7 @@ public final class ProjectTaskCommands {
 
     public Receipt editItem(
             EntryActor actor, UUID project, UUID id, UUID item, Request request, String label) {
-        String text = ServerText.text(label, 250, true, false);
+        String text = InputText.text(label, 250, true, false);
         return checklistCommand(
                 actor,
                 project,

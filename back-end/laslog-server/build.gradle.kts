@@ -192,7 +192,8 @@ fun inspectDomainBoundaries(jdeps: String): DomainBoundaryReport {
     val retiredDirections = setOf(
         "api -> storage", "api -> work", "identity -> authorization", "poll -> announcement",
         "platform -> poll", "work -> announcement", "work -> poll",
-        "announcement -> work", "platform -> work", "poll -> work", "work -> bulletin"
+        "announcement -> work", "platform -> work", "poll -> work", "work -> bulletin",
+        "platform -> server", "project -> server", "work -> server"
     )
     val prefix = "org.las.log."
     val line = Regex("""^\s*org\.las\.log\.(\S+)\s+->\s+(\S+)""")
@@ -266,9 +267,12 @@ val verifyDomainBoundaryNegatives = tasks.register<Exec>("verifyDomainBoundaryNe
             "Forbidden owner dependency: work.AnnouncementImplementationLeak -> bulletin.BulletinQuery (work -> bulletin)",
             "Forbidden owner dependency: bulletin.BulletinOwnerLeak -> work.WorkService (bulletin -> work)",
             "Forbidden owner dependency: identity.IdentityAuthorizationLeak -> authorization.AuthorizationSubjects (identity -> authorization)",
+            "Forbidden owner dependency: platform.ServerOwnerLeak -> server.ServerManagementService (platform -> server)",
             "Forbidden owner dependency: poll.AnnouncementImplementationLeak -> announcement.AnnouncementService (poll -> announcement)",
             "Forbidden owner dependency: poll.AnnouncementImplementationLeak -> work.WorkService (poll -> work)",
+            "Forbidden owner dependency: project.ServerOwnerLeak -> server.ServerManagementService (project -> server)",
             "Forbidden owner dependency: storage.WorkOwnerLeak -> work.WorkService (storage -> work)",
+            "Forbidden owner dependency: work.ServerOwnerLeak -> server.ServerManagementService (work -> server)",
             "Cross-domain persistence access: work.PollStorageLeak -> poll.PollMapper. Use the owner's contract."
         )) { "Unexpected domain fixture diagnostics: \n${report.violations.joinToString("\n")}" }
     }

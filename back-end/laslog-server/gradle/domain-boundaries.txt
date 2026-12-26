@@ -29,7 +29,6 @@ platform -> authorization
 platform -> gateway
 platform -> identity
 platform -> reference
-platform -> server
 platform -> storage
 poll -> authorization
 poll -> bulletin
@@ -44,7 +43,6 @@ project -> identity
 project -> interaction
 project -> platform
 project -> reference
-project -> server
 project -> storage
 server -> authorization
 server -> gateway
@@ -61,5 +59,4 @@ work -> interaction
 work -> platform
 work -> project
 work -> reference
-work -> server
 work -> storage

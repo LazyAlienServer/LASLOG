@@ -20,6 +20,7 @@ import org.las.log.api.BusinessIds;
 import org.las.log.api.PageParameters;
 import org.las.log.api.ResourceVersion;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.InputText;
 import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
@@ -32,7 +33,6 @@ import org.las.log.project.ProjectMediaDocuments.Key;
 import org.las.log.project.ProjectMediaDocuments.Kind;
 import org.las.log.project.ProjectMediaService.Read;
 import org.las.log.project.ProjectMediaService.Upload;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
 /** Project-owned manual posts and the authorized, current project timeline. */
@@ -239,7 +239,7 @@ public final class ProjectActivityService {
             String key,
             String request) {
         if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-        String body = ServerText.text(text, 2000, true, true);
+        String body = InputText.text(text, 2000, true, true);
         String order = checkedImageOrder(images);
         if (stagedPost == null && !order.isEmpty()) invalid();
         String action = "PROJECT_POST_CREATED";
@@ -317,7 +317,7 @@ public final class ProjectActivityService {
             List<UUID> images,
             String match,
             String request) {
-        String body = ServerText.text(text, 2000, true, true);
+        String body = InputText.text(text, 2000, true, true);
         String requestedOrder = images == null ? null : checkedImageOrder(images);
         mutate(
                 actor,

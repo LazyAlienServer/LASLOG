@@ -497,7 +497,8 @@ class ServerManagementIntegrationTest {
         service.profile(admin, server, "😀".repeat(64), null, true, before, "unicode");
         before = etag(server);
         final String expected = before;
-        for (String name : List.of("x".repeat(65), "\uD800", "bad\tname", " "))
+        for (String name :
+                List.of("x".repeat(65), "\uD800", "\uDC00", "bad\tname", "bad\u0085name", " "))
             assertCode(
                     () -> service.profile(admin, server, name, null, true, expected, "invalid"),
                     ApiErrorCode.INVALID_REQUEST);
@@ -514,6 +515,8 @@ class ServerManagementIntegrationTest {
                         "http://example.org",
                         "javascript:alert(1)",
                         "https://user:pass@example.org",
+                        "https:///missing-host",
+                        "https://example.org/%ZZ",
                         "https://example.org/a/../b",
                         "https://example.org/" + "中".repeat(300)))
             assertCode(

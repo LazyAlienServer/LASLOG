@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.*;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -15,7 +16,6 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -586,7 +586,7 @@ public final class ProjectVisibilityService {
             String key,
             String request) {
         validKey(key, confirmed);
-        String text = ServerText.text(reason, 512, true, false);
+        String text = InputText.text(reason, 512, true, false);
         return browser(
                 actor,
                 true,
@@ -938,7 +938,7 @@ public final class ProjectVisibilityService {
                                 "DISPUTE",
                                 "OWNER_REQUEST")
                         .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
+        return InputText.text(reason, 512, true, false);
     }
 
     private static void validate(Guard g, String key) {

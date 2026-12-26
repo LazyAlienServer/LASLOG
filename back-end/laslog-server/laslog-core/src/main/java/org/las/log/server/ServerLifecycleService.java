@@ -4,6 +4,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.InputText;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -190,7 +191,7 @@ public final class ServerLifecycleService {
                 || !confirmed
                 || reason == null
                 || reason.length() > 512) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        String text = ServerText.text(reason, 512, true, false),
+        String text = InputText.text(reason, 512, true, false),
                 key =
                         action.equals("ARCHIVE")
                                 ? "server.lifecycle.archive"

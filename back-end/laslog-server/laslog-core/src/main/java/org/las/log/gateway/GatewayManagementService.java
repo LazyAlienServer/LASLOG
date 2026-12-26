@@ -7,17 +7,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.platform.PlatformAuthority;
+import org.las.log.api.text.InputText;
 import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.gateway.infrastructure.GatewayMapper;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.server.ServerScopes;
-import org.las.log.server.ServerText;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -132,7 +132,7 @@ public final class GatewayManagementService {
                 null,
                 requestId,
                 () -> {
-                    String label = ServerText.text(name, 64, true, false),
+                    String label = InputText.text(name, 64, true, false),
                             why = reason(reason, confirmed);
                     List<UUID> ids =
                             scope != null && scope.isEmpty() ? List.of() : canonical(scope);
@@ -577,7 +577,7 @@ public final class GatewayManagementService {
 
     private static String reason(String value, boolean confirmed) {
         if (!confirmed) invalid();
-        return ServerText.text(value, 512, true, false);
+        return InputText.text(value, 512, true, false);
     }
 
     private static void key(String key) {
