@@ -35,7 +35,11 @@ At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 
 
 ## Coverage and open work
 
-The exception counts in individual comparisons are historical. The current gate covers 51 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+The exception counts in individual comparisons are historical. The V104 receiver gate covers 60 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+
+The six reference directions point from announcement, poll, platform, project, server and work into the reference graph. The graph reads targets through narrow owner contracts and has no reverse business-domain dependency. Owner operations authorize reads and commit required reference and notice changes with publication. Completion history, private legacy evidence, ordered post images and credit consent remain with their exact business owners.
+
+The V104 inventory is 103 Flyway migrations (V1–V104, excluding V72). The local compatibility checks use a fresh PostgreSQL 18.4 install and a seeded V102 upgrade that blocks on unresolved credits before continuing through V103 and V104. Post-image reads still require the exact live owner. The local checks verify the built core and its executable embedding; a release ZIP, runtime image and target-site authorization each need their own evidence.
 
 |Area|Evidence in this branch|Still needs verification or design|
 |---|---|---|

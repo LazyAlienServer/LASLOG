@@ -27,7 +27,7 @@ Apply the same checks to existing and new code. Identify data owners, dependenci
 | V13 Global search 06 | V3, V5–11 | Each domain supplies visible candidates. Aggregation is read-only. | At most three authorized results per group plus a look-ahead. Indistinguishable missing and forbidden resources. No body or sensitive-field search. Do not replace command validation; test private scopes, paging and revocation. |
 | V14 System acceptance | All applicable batches | Consolidate independent checks, contracts, migration inventory and rollback evidence. | Exercise backup restore, real sign-in, gateway and game interaction separately. List skipped, untested and unauthorized activities. A local pass is not a release. |
 
-For work beyond the V93 source baseline, use the existing batch rows to find the relevant acceptance criteria: V6–V7 for governance, progress and tasks, V8–V9 for editing, media and work credits, and V10 for activity and likes. Those rows do not assign Flyway versions, expose routes, or establish release status.
+The receiver comparison through database V104 covers the selected governance, progress and tasks, editing and attachments, work credits, and project activity changes. Use the existing V6–V10 rows for acceptance criteria. Source, isolated tests and exact packaged upgrades are separate evidence; batch names neither assign Flyway versions nor establish release status.
 
 ## Boundary of a change
 

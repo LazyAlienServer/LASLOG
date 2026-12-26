@@ -2,7 +2,7 @@
 
 [English](../community-workspace.md) · [API 与路由](../../specs/zh-CN/api/README.md) · [权限矩阵](../../specs/zh-CN/platform/permission-matrix.md)
 
-本页描述数据库迁移至 V103 的开发源码，不是 RC4 制品清单，也不能证明站点已配置。安装和升级请用[对应版本的说明](../README.md)；放行前查[发布门槛](development/README.md#构建候选与发布)和[监控验收](operations/monitoring.md#3-配置校验与上线验收)。
+本页描述数据库迁移至 V104 的开发源码，不是 RC4 制品清单，也不能证明站点已配置。安装和升级请用[对应版本的说明](../README.md)；放行前查[发布门槛](development/README.md#构建候选与发布)和[监控验收](operations/monitoring.md#3-配置校验与上线验收)。
 
 登录后访问 /workspace。未入站时先使用邀请；资料未就绪时先补齐本人资料。首页展示本人的社区标识和身份、最多 6 个可预览服务器、3 个已绑定游戏身份、3 个参与项目、3 个本人创建的作品及 5 条已发布的平台公告。没有可靠游戏名称时显示「未记录游戏名称」。项目、作品按各自列表顺序展示，平台公告先按置顶位置，再按更新时间倒序。访客和成员都只能看仍可访问的内容。
 
