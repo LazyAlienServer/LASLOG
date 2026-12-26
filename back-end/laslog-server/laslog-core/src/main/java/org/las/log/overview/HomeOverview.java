@@ -1,5 +1,6 @@
 package org.las.log.overview;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.*;
 import org.las.log.announcement.AnnouncementService;
@@ -33,7 +34,18 @@ public final class HomeOverview {
         UNAVAILABLE
     }
 
-    public record Card(UUID id, String title, String detail, Instant at) {}
+    public record Card(
+            UUID id,
+            String title,
+            String detail,
+            Instant at,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String gameName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean defaultDisplay,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean hasAvatar) {
+        Card(UUID id, String title, String detail, Instant at) {
+            this(id, title, detail, at, null, null, null);
+        }
+    }
 
     public record Block(Status status, List<Card> items) {
         static Block of(List<Card> items) {
@@ -120,18 +132,24 @@ public final class HomeOverview {
                                         view.principalId(),
                                         view.displayName(),
                                         view.handle(),
-                                        view.enteredAt())));
+                                        view.enteredAt(),
+                                        null,
+                                        null,
+                                        view.hasAvatar())));
             }
             case IDENTITIES ->
                     Block.of(
-                            security.identities(actor, 3, null).items().stream()
+                            security.workspaceIdentities(actor).stream()
                                     .map(
                                             i ->
                                                     new Card(
                                                             i.identityUuid(),
                                                             i.mode(),
                                                             null,
-                                                            i.linkedAt()))
+                                                            i.linkedAt(),
+                                                            i.gameName(),
+                                                            i.defaultDisplay(),
+                                                            null))
                                     .toList());
             case SERVERS -> {
                 var available = servers.access(actor);

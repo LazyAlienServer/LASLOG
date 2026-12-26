@@ -35,6 +35,11 @@ public final class MinecraftDisplay implements OwnMinecraftIdentities {
     }
 
     @Override
+    public List<DisplayBinding> workspaceBindings(UUID principal) {
+        return mapper.workspaceBindings(principal);
+    }
+
+    @Override
     public boolean chooseDefault(UUID principal, UUID linkRef) {
         return mapper.choose(principal, linkRef) == 1;
     }

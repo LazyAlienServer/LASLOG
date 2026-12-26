@@ -1865,6 +1865,7 @@ class EntryBffIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.sections.PROFILE.status").value("DATA"))
+                .andExpect(jsonPath("$.data.sections.PROFILE.items[0].hasAvatar").value(false))
                 .andExpect(jsonPath("$.data.sections.PROFILE.items[0].qq").doesNotExist())
                 .andExpect(jsonPath("$.data.sections.MANAGEMENT.status").value("EMPTY"))
                 .andExpect(jsonPath("$.data.sections.ANNOUNCEMENTS.status").value("EMPTY"));
@@ -1898,6 +1899,79 @@ class EntryBffIntegrationTest {
         mvc.perform(get("/api/v1/overview/home").session(user.session))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    void workspacePutsTheCurrentOwnedDefaultFirstWithoutBorrowingNames() throws Exception {
+        var user = login();
+        UUID principal = fixtureMember(user);
+        UUID foreignPrincipal = fixtureMember(login());
+        Instant firstBound = Instant.now().minusSeconds(60);
+        UUID first = UUID.randomUUID(), firstIdentity = UUID.randomUUID();
+        UUID older = UUID.randomUUID(), olderIdentity = UUID.randomUUID();
+        UUID unnamed = UUID.randomUUID(), unnamedIdentity = UUID.randomUUID();
+        UUID newest = UUID.randomUUID(), newestIdentity = UUID.randomUUID();
+        UUID foreign = UUID.randomUUID();
+        displayTestLink(first, firstIdentity, principal, "PREMIUM", firstBound);
+        displayTestLink(older, olderIdentity, principal, "PREMIUM", firstBound.plusSeconds(1));
+        displayTestLink(unnamed, unnamedIdentity, principal, "OFFLINE", firstBound.plusSeconds(2));
+        displayTestLink(newest, newestIdentity, principal, "PREMIUM", firstBound.plusSeconds(3));
+        displayTestLink(foreign, UUID.randomUUID(), foreignPrincipal, "PREMIUM", firstBound);
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.minecraft_display_names(link_id,game_name,confirmed_at)
+                        VALUES (:first,'OriginalBuilder',now()),(:newest,'NewBuilder',now()),
+                               (:foreign,'OtherOwner',now())
+                        """)
+                .param("first", first)
+                .param("newest", newest)
+                .param("foreign", foreign)
+                .update();
+
+        var overview =
+                get("/api/v1/overview/home").session(user.session).param("sections", "IDENTITIES");
+        String items = "$.data.sections.IDENTITIES.items";
+        mvc.perform(overview)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(items + ".length()").value(3))
+                .andExpect(jsonPath(items + "[0].id").value(firstIdentity.toString()))
+                .andExpect(jsonPath(items + "[0].gameName").value("OriginalBuilder"))
+                .andExpect(jsonPath(items + "[0].defaultDisplay").value(true))
+                .andExpect(jsonPath(items + "[1].id").value(newestIdentity.toString()))
+                .andExpect(jsonPath(items + "[1].gameName").value("NewBuilder"))
+                .andExpect(jsonPath(items + "[2].id").value(unnamedIdentity.toString()))
+                .andExpect(jsonPath(items + "[2].title").value("OFFLINE"))
+                .andExpect(jsonPath(items + "[2].gameName").doesNotExist());
+
+        jdbc.sql("DELETE FROM laslog.minecraft_display_names WHERE link_id=:link")
+                .param("link", first)
+                .update();
+        mvc.perform(overview)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(items + "[0].id").value(firstIdentity.toString()))
+                .andExpect(jsonPath(items + "[0].defaultDisplay").value(true))
+                .andExpect(jsonPath(items + "[0].gameName").doesNotExist());
+
+        jdbc.sql(
+                        "UPDATE laslog.minecraft_identity_links SET state='RELEASED',ended_at=now() WHERE link_id=:link")
+                .param("link", first)
+                .update();
+        for (UUID invalid : List.of(first, foreign)) {
+            jdbc.sql(
+                            "UPDATE laslog.minecraft_display_defaults SET link_id=:link WHERE principal_id=:owner")
+                    .param("link", invalid)
+                    .param("owner", principal)
+                    .update();
+            mvc.perform(overview)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(items + ".length()").value(3))
+                    .andExpect(jsonPath(items + "[0].id").value(newestIdentity.toString()))
+                    .andExpect(jsonPath(items + "[1].id").value(unnamedIdentity.toString()))
+                    .andExpect(jsonPath(items + "[2].id").value(olderIdentity.toString()))
+                    .andExpect(jsonPath(items + "[0].defaultDisplay").value(false))
+                    .andExpect(jsonPath(items + "[1].defaultDisplay").value(false))
+                    .andExpect(jsonPath(items + "[2].defaultDisplay").value(false));
+        }
     }
 
     @Test

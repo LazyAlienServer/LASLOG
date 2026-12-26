@@ -16,6 +16,7 @@ export default defineNuxtConfig({
         { name: 'robots', content: 'noindex, nofollow' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      script: [{ src: '/brand/theme.js', tagPriority: 'critical' }],
     },
   },
   nitro: { devProxy: createDevProxy(process.env.LASLOG_DEV_BFF_TARGET) },

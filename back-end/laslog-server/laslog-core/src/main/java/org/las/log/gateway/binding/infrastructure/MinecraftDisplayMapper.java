@@ -16,6 +16,9 @@ public interface MinecraftDisplayMapper {
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
 
+    List<OwnMinecraftIdentities.DisplayBinding> workspaceBindings(
+            @Param("principal") UUID principal);
+
     int choose(@Param("principal") UUID principal, @Param("linkRef") UUID linkRef);
 
     List<MinecraftDisplay.Summary> summaries(@Param("ids") List<UUID> ids);

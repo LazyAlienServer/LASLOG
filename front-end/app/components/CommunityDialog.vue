@@ -29,6 +29,7 @@ dialog {
   border: 0;
   border-radius: 18px;
   color: var(--color-foreground);
+  background: var(--color-surface);
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
@@ -56,7 +57,7 @@ header {
   gap: 16px;
   border-bottom: 1px solid var(--color-border);
   padding: 10px 20px;
-  background: white;
+  background: var(--color-surface);
 }
 
 h2 {

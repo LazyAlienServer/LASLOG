@@ -11,7 +11,7 @@ const historyRevision = ref(0)
 <template>
   <ManagementArea title="邀请管理" description="按身份签发邀请，检查历史兑换和附带权益的独立激活结果。">
     <div class="stack-cards">
-      <WorkspaceCard v-if="!invitation" title="平台入站邀请" icon="ticket">
+      <WorkspaceCard v-if="!invitation" class="invitation-actions" title="平台入站邀请" icon="ticket">
         <RecentPasswordPanel return-to="/admin/invitations" />
         <InvitationAdministration />
       </WorkspaceCard>
@@ -24,3 +24,23 @@ const historyRevision = ref(0)
     </div>
   </ManagementArea>
 </template>
+
+<style scoped>
+.invitation-actions { container-type: inline-size; }
+
+.invitation-actions :deep(.entry-panel > .button) { margin-block-start: 8px; }
+
+@container (width >= 36rem) {
+  .invitation-actions :deep(.entry-panel > .entry-form) {
+    grid-template-columns: minmax(10em, 1fr) minmax(0, 2fr);
+    align-items: center;
+  }
+
+  .invitation-actions :deep(.entry-form > :is(fieldset, div, p, button, .checkbox-label)) {
+    grid-column: 1 / -1;
+  }
+
+  .invitation-actions :deep(.entry-form > button) { justify-self: start; }
+  .invitation-actions :deep(.entry-form > input + label) { margin-block-start: 0; }
+}
+</style>

@@ -7,6 +7,9 @@ const session = useSession()
 const props = withDefaults(defineProps<{
   initialServer?: string, initialStatus?: string | null, section?: 'rules' | 'access' | null
 }>(), { initialServer: '', initialStatus: null, section: null })
+const emit = defineEmits<{
+  applicationSubmitted: [kind: 'INITIAL' | 'RENEWAL', repeated: boolean], accessChanged: []
+}>()
 const available = shallowRef<AvailableServers | null>(null)
 const checked = shallowRef<CheckedServerRules | null>(null)
 const selected = ref('')
@@ -213,9 +216,11 @@ onBeforeUnmount(() => {
         :server-ref="selected"
         focused
         @reload-rules="inspectInitial"
+        @submitted="(kind, repeated) => emit('applicationSubmitted', kind, repeated)"
+        @access-changed="emit('accessChanged')"
       />
-      <OwnEntitlementPanel v-else-if="panel === 'grants'" :server-ref="selected" focused />
-      <OwnBanPanel v-else-if="panel === 'appeals'" :server-ref="selected" focused />
+      <OwnEntitlementPanel v-else-if="panel === 'grants'" :server-ref="selected" focused @ended="emit('accessChanged')" />
+      <OwnBanPanel v-else-if="panel === 'appeals'" :server-ref="selected" focused @access-changed="emit('accessChanged')" />
     </template>
   </section>
 </template>
@@ -256,8 +261,8 @@ onBeforeUnmount(() => {
 }
 
 .access-panels button[aria-pressed="true"] {
-  color: white;
-  background: var(--color-primary);
+  color: var(--color-on-action);
+  background: var(--color-action);
 }
 .rules-text { white-space: pre-wrap; }
 

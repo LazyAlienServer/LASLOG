@@ -306,7 +306,7 @@ onBeforeUnmount(() => {
   padding-inline: 0.25rem;
   border-width: 0 0 1px;
   border-radius: 0;
-  border-color: #ae94f6;
+  border-color: var(--color-border-accent);
 }
 
 .success-mark {

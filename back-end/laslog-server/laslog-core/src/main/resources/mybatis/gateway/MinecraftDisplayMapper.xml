@@ -16,6 +16,13 @@
             <arg column="playtime_seconds" javaType="java.lang.Long"/>
         </constructor>
     </resultMap>
+    <resultMap id="displayBinding" type="org.las.log.identity.session.OwnMinecraftIdentities$DisplayBinding">
+        <constructor>
+            <arg column="identity_uuid" javaType="java.util.UUID"/><arg column="mode" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/><arg column="game_name" javaType="java.lang.String"/>
+            <arg column="selected" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
     <resultMap id="summary" type="org.las.log.gateway.binding.MinecraftDisplay$Summary">
         <constructor>
             <arg column="principal_id" javaType="java.util.UUID"/><arg column="game_name" javaType="java.lang.String"/>
@@ -37,6 +44,29 @@
         SELECT l.link_id,l.mode,l.identity_uuid,l.created_at,n.game_name,p.link_id IS NOT NULL AS selected,
             s.last_observed_at,t.playtime_seconds FROM page l <include refid="accountJoins"/>
         ORDER BY l.created_at DESC,l.link_id DESC
+    </select>
+    <select id="workspaceBindings" resultMap="displayBinding" useCache="false">
+        WITH preferred AS (
+            SELECT l.link_id,l.mode,l.identity_uuid,l.created_at
+            FROM laslog.minecraft_display_defaults p
+            JOIN laslog.minecraft_identity_links l USING(link_id,principal_id)
+            WHERE p.principal_id=#{principal} AND l.state='ACTIVE'
+        ), recent AS (
+            SELECT l.link_id,l.mode,l.identity_uuid,l.created_at
+            FROM laslog.minecraft_identity_links l
+            WHERE l.principal_id=#{principal} AND l.state='ACTIVE'
+              AND l.link_id IS DISTINCT FROM (SELECT link_id FROM preferred)
+            ORDER BY l.created_at DESC,l.link_id DESC
+            LIMIT (3 - (SELECT count(*) FROM preferred))
+        ), display AS (
+            SELECT *,true AS selected FROM preferred
+            UNION ALL
+            SELECT *,false AS selected FROM recent
+        )
+        SELECT d.identity_uuid,d.mode,d.created_at,n.game_name,d.selected
+        FROM display d LEFT JOIN laslog.minecraft_display_names n USING(link_id)
+        WHERE NOT laslog.profile_is_suppressed(#{principal})
+        ORDER BY d.selected DESC,d.created_at DESC,d.link_id DESC
     </select>
     <insert id="choose">
         INSERT INTO laslog.minecraft_display_defaults(principal_id,link_id)

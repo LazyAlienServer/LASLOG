@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { protectedLocalTime } from '~/utils/protected-page'
 import { broadcastInboxInvalidation } from '~/utils/inbox-invalidation'
 import { fetchNotifications, notificationLabel, readAllNotifications, readNotification } from '~/utils/notifications'
 import type { Notification } from '~/utils/notifications'
@@ -114,14 +115,14 @@ onBeforeUnmount(() => {
       <li v-for="notice in inbox" :key="notice.id" class="entry-confirm">
         <button v-if="!notice.readAt" type="button" class="notice-message" :disabled="busy" @click="acknowledge(notice.id)">
           {{ notificationLabel(notice.kind) }}
-          <span>发生时间：{{ notice.createdAt }} · 未读</span>
+          <span>发生时间：<time :datetime="notice.createdAt">{{ protectedLocalTime(notice.createdAt) }}</time> · 未读</span>
         </button>
         <div v-else>
           <p>{{ notificationLabel(notice.kind) }}</p>
-          <p>发生时间：{{ notice.createdAt }} · 已读</p>
+          <p>发生时间：<time :datetime="notice.createdAt">{{ protectedLocalTime(notice.createdAt) }}</time> · 已读</p>
         </div>
         <template v-if="notice.reminder">
-          <p>历史汇总提醒 · {{ notice.reminder.stageDays }} 天内阶段 · 当时截止：{{ notice.reminder.effectiveUntil }} · 服务器引用：{{ notice.reminder.serverId }}</p>
+          <p>历史汇总提醒 · {{ notice.reminder.stageDays }} 天内阶段 · 当时截止：<time :datetime="notice.reminder.effectiveUntil">{{ protectedLocalTime(notice.reminder.effectiveUntil) }}</time> · 服务器引用：{{ notice.reminder.serverId }}</p>
           <p>资格可能已续期或结束；此提示不是当前资格、续期条件或游戏许可。</p>
           <NuxtLink to="/server-rules" class="button secondary" @click.capture="openReminder($event, notice)">前往明确检查当前资格</NuxtLink>
         </template>

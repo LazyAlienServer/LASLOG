@@ -16,7 +16,16 @@ public interface OwnMinecraftIdentities {
             Instant lastObservedAt,
             Long playtimeSeconds) {}
 
+    record DisplayBinding(
+            UUID identityUuid,
+            String mode,
+            Instant linkedAt,
+            String gameName,
+            boolean defaultDisplay) {}
+
     List<Binding> bindings(UUID principal, Instant lastTime, UUID lastId, int limit);
+
+    List<DisplayBinding> workspaceBindings(UUID principal);
 
     boolean chooseDefault(UUID principal, UUID linkRef);
 }

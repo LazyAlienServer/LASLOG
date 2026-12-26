@@ -5,22 +5,27 @@ definePageMeta({ middleware: ['session'] })
 useHead({ title: '工作台 · LAS LOG' })
 const session = useSession()
 const state = session.state
-const { state: overview, busy, refresh } = useOverview()
+const { state: overview, busy, refresh, serversBusy, refreshServers } = useOverview()
 const entry = computed(() => overview.value?.entry)
 const profile = computed(() => overview.value?.sections.PROFILE?.items[0])
 const accountName = computed(() => profile.value?.title || (state.value.status === 'authenticated' ? state.value.user.username : ''))
 const ready = computed(() => entry.value?.initialization.state === 'READY')
 const server = ref<SummaryCard | null>(null)
+const accessNotice = ref('')
 const announcement = ref<SummaryCard | null>(null)
 const date = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
 const titles: Record<string, string> = { ACTIVE: '进行中', DRAFT: '草稿', ARCHIVED: '已归档', PUBLISHED: '已发布', URGENT: '紧急', IMPORTANT: '重要', NORMAL: '公告' }
-const lists: { section: Section, title: string, icon: string, path: string, empty: string }[] = [
-  { section: 'SERVERS', title: '服务器', icon: 'server', path: '/servers', empty: '当前没有可以预览的服务器。' },
-  { section: 'ANNOUNCEMENTS', title: '社区公告', icon: 'bell', path: '/announcements', empty: '暂无已发布的平台公告。' },
-  { section: 'IDENTITIES', title: 'Minecraft 账号', icon: 'cube', path: '/me/security', empty: '还没有绑定游戏账号。' },
-  { section: 'PROJECTS', title: '我的项目', icon: 'cube', path: '/projects', empty: '还没有参与项目。' },
-  { section: 'WORKS', title: '我的作品', icon: 'file', path: '/works', empty: '还没有创建作品。' },
-]
+const lists = {
+  primary: [
+    { section: 'SERVERS', title: '服务器', icon: 'server', path: '/servers', empty: '当前没有可以预览的服务器。' },
+    { section: 'ANNOUNCEMENTS', title: '社区公告', icon: 'bell', path: '/announcements', empty: '暂无已发布的平台公告。' },
+  ],
+  secondary: [
+    { section: 'IDENTITIES', title: 'Minecraft 账号', icon: 'cube', path: '/me/security', empty: '还没有绑定游戏账号。' },
+    { section: 'PROJECTS', title: '我的项目', icon: 'cube', path: '/projects', empty: '还没有参与项目。' },
+    { section: 'WORKS', title: '我的作品', icon: 'file', path: '/works', empty: '还没有创建作品。' },
+  ],
+} satisfies Record<string, { section: Section, title: string, icon: string, path: string, empty: string }[]>
 const copied = ref('')
 async function copyHandle() {
   const handle = profile.value?.detail
@@ -28,7 +33,24 @@ async function copyHandle() {
   try { await navigator.clipboard.writeText('@' + handle); copied.value = '已复制' }
   catch { copied.value = '请手动复制' }
 }
+function applicationSubmitted(kind: 'INITIAL' | 'RENEWAL', repeated: boolean) {
+  if (!server.value) return
+  server.value = null
+  const label = kind === 'RENEWAL' ? '续期申请' : '白名单申请'
+  accessNotice.value = `${label}${repeated ? '原始提交已确认' : '已提交'}。提交不授予白名单或入服许可，也不延长现有权益。`
+  void refreshServers()
+}
+
 watch(overview, () => { server.value = null; announcement.value = null; copied.value = '' })
+watch([
+  () => state.value.status === 'authenticated' ? state.value.user.sub : null,
+  () => entry.value?.principalId,
+  () => entry.value?.relationship,
+  () => entry.value?.initialization.state,
+], () => { accessNotice.value = ''; server.value = null }, { flush: 'sync' })
+watch(() => overview.value?.sections.SERVERS?.status, (status) => {
+  if (status === 'RESTRICTED') { accessNotice.value = ''; server.value = null }
+})
 </script>
 
 <template>
@@ -37,82 +59,111 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
     <SessionPanel v-if="state.status !== 'authenticated'" return-to="/workspace" />
     <template v-else>
       <div class="home-grid">
-        <WorkspaceCard class="home-profile" title="个人信息" icon="user">
-          <template #action><NuxtLink class="more" to="/me/profile">我的资料 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
-          <div class="identity-summary">
-            <NuxtLink class="profile-monogram" :to="entry?.principalId && ready ? '/profiles/' + entry.principalId : '/me/profile'" aria-label="个人主页">{{ accountName.slice(0, 1).toUpperCase() }}</NuxtLink>
-            <div class="account-name">
-              <h2>欢迎，{{ accountName }}</h2>
-              <div class="inline-tags">
-                <button v-if="profile?.detail" class="handle" type="button" title="复制社区标识" @click="copyHandle">@{{ profile.detail }}</button>
-                <small v-if="copied" role="status">{{ copied }}</small>
-                <NuxtLink v-if="entry && entry.relationship !== 'UNENTERED'" class="status-tag positive" to="/me/access">{{ entry.relationship === 'MEMBER' ? '平台成员' : '平台访客' }}</NuxtLink>
-                <span v-if="entry?.administrator" class="status-tag">平台管理员</span>
+        <div v-for="(groups, column) in lists" :key="column" class="home-column">
+          <template v-if="column === 'primary'">
+            <WorkspaceCard class="home-profile" title="个人信息" icon="user">
+              <template #action><NuxtLink class="more" to="/me/profile">我的资料 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
+              <div class="identity-summary">
+                <NuxtLink
+                  class="profile-monogram"
+                  :to="entry?.relationship === 'MEMBER' && entry.principalId && ready ? '/profiles/' + entry.principalId : '/me/profile'"
+                  aria-label="个人主页"
+                >
+                  <ProfileAvatar v-if="ready && profile?.hasAvatar" :key="profile.id" saved compact />
+                  <template v-else>{{ accountName.slice(0, 1).toUpperCase() }}</template>
+                </NuxtLink>
+                <div class="account-name">
+                  <h2>欢迎，{{ accountName }}</h2>
+                  <div class="inline-tags">
+                    <button v-if="profile?.detail" class="handle" type="button" title="复制社区标识" @click="copyHandle">@{{ profile.detail }}</button>
+                    <small v-if="copied" role="status">{{ copied }}</small>
+                    <NuxtLink v-if="entry && entry.relationship !== 'UNENTERED'" class="status-tag positive" to="/me/access">{{ entry.relationship === 'MEMBER' ? '平台成员' : '平台访客' }}</NuxtLink>
+                    <span v-if="entry?.administrator" class="status-tag">平台管理员</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-          <p v-if="busy" role="status">正在读取工作台…</p>
-          <p v-else-if="!entry" role="alert">入站状态尚未确认。请重新检查后查看个人数据。</p>
-          <NuxtLink v-else-if="entry.relationship === 'UNENTERED'" class="button primary" to="/onboarding">接受入站邀请</NuxtLink>
-          <NuxtLink v-else-if="!ready" class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
-          <div v-else class="profile-actions">
-            <NuxtLink to="/me/access">访问资格</NuxtLink>
-            <NuxtLink to="/me/projects">项目邀请</NuxtLink>
-
-            <NuxtLink to="/me/security">会话与安全</NuxtLink>
-          </div>
-        </WorkspaceCard>
-        <WorkspaceCard class="quick-menu" title="社区入口" icon="globe">
-          <div class="quick-links">
-            <NuxtLink to="/activity"><AppIcon name="activity" /><span>Minecraft <span class="word">活动</span></span></NuxtLink>
-            <NuxtLink to="/people"><AppIcon name="users" />人员目录</NuxtLink>
-            <NuxtLink to="/polls"><AppIcon name="check" />投票中心</NuxtLink>
-            <NuxtLink to="/minecraft-confirm"><AppIcon name="network" />连接确认</NuxtLink>
-          </div>
-        </WorkspaceCard>
-        <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :entry="entry" compact />
-        <ActivityOnlineOverview
-          v-if="ready && entry?.principalId && entry.relationship !== 'UNENTERED'"
-          :key="`${state.user.sub}:${entry.principalId}:${entry.relationship}`"
-          class="home-server-status"
-          :entry="entry"
-          :rechecking="busy"
-          compact
-        />
-        <template v-if="ready && overview">
-          <WorkspaceCard v-for="group in lists" :key="group.section" :title="group.title" :icon="group.icon" :class="'block-' + group.section.toLowerCase()">
-            <template #action><NuxtLink class="more" :to="group.path">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
-            <p v-if="overview.sections[group.section]?.status === 'EMPTY'">{{ group.empty }}</p>
-            <p v-else-if="overview.sections[group.section]?.status === 'RESTRICTED'">当前账号无权查看。</p>
-            <p v-else-if="overview.sections[group.section]?.status !== 'DATA'">暂时无法读取，请稍后刷新。</p>
-            <ul v-else class="home-list">
-              <li v-for="row in overview.sections[group.section]?.items" :key="row.id">
-                <template v-if="group.section === 'SERVERS'">
-                  <NuxtLink :to="'/servers/' + row.id">{{ row.title }}</NuxtLink>
-                  <button type="button" class="access-action" :aria-label="row.title + ' · 查看规则与申请'" @click="server = row">
-                    <ServerAccessBadge :status="row.detail" :deadline="row.at" />
-                  </button>
-                </template>
-                <template v-else-if="group.section === 'ANNOUNCEMENTS'">
-                  <button class="notice-link" @click="announcement = row"><span :class="['status-tag', { warning: row.detail !== 'NORMAL' }]">{{ titles[row.detail ?? ''] }}</span>{{ row.title }}</button>
-                  <time v-if="row.at" :datetime="row.at">{{ date.format(new Date(row.at)) }}</time>
-                </template>
-                <NuxtLink v-else-if="group.section === 'IDENTITIES'" to="/me/security">{{ row.title }} <span class="account-ref">{{ row.id }}</span></NuxtLink>
-                <template v-else>
-                  <NuxtLink :to="group.section === 'PROJECTS' ? '/projects/' + row.id : { path: '/works', query: { work: row.id } }">{{ row.title }}</NuxtLink>
-                  <span class="status-tag">{{ titles[row.detail ?? ''] }}</span>
-                </template>
-              </li>
-            </ul>
-          </WorkspaceCard>
-        </template>
+              <p v-if="busy" role="status">正在读取工作台…</p>
+              <p v-else-if="!entry" role="alert">入站状态尚未确认。请重新检查后查看个人数据。</p>
+              <NuxtLink v-else-if="entry.relationship === 'UNENTERED'" class="button primary" to="/onboarding">接受入站邀请</NuxtLink>
+              <NuxtLink v-else-if="!ready" class="button primary" to="/me/profile">前往本人资料初始化</NuxtLink>
+              <div v-else class="profile-actions">
+                <NuxtLink to="/me/access">访问资格</NuxtLink>
+                <NuxtLink to="/me/projects">项目邀请</NuxtLink>
+                <NuxtLink to="/me/security">会话与安全</NuxtLink>
+              </div>
+            </WorkspaceCard>
+            <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :entry="entry" compact />
+          </template>
+          <template v-else>
+            <ActivityOnlineOverview
+              v-if="ready && entry?.principalId && entry.relationship !== 'UNENTERED'"
+              :key="`${state.user.sub}:${entry.principalId}:${entry.relationship}`"
+              :entry="entry"
+              :rechecking="busy"
+              compact
+            />
+            <WorkspaceCard title="社区入口" icon="globe">
+              <div class="quick-links">
+                <NuxtLink to="/activity"><AppIcon name="activity" /><span>Minecraft <span class="word">活动</span></span></NuxtLink>
+                <NuxtLink to="/people"><AppIcon name="users" />人员目录</NuxtLink>
+                <NuxtLink to="/polls"><AppIcon name="check" />投票中心</NuxtLink>
+                <NuxtLink to="/minecraft-confirm"><AppIcon name="network" />连接确认</NuxtLink>
+              </div>
+            </WorkspaceCard>
+          </template>
+          <template v-if="ready && overview">
+            <WorkspaceCard v-for="group in groups" :key="group.section" :title="group.title" :icon="group.icon">
+              <template #action><NuxtLink class="more" :to="group.path">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
+              <template v-if="group.section === 'SERVERS'">
+                <p v-if="accessNotice" class="notice" role="status">{{ accessNotice }}</p>
+                <p v-if="serversBusy" role="status">正在核对服务器资格…</p>
+              </template>
+              <p v-if="overview.sections[group.section]?.status === 'EMPTY'">{{ group.empty }}</p>
+              <p v-else-if="overview.sections[group.section]?.status === 'RESTRICTED'">当前账号无权查看。</p>
+              <p v-else-if="overview.sections[group.section]?.status !== 'DATA'">
+                暂时无法读取，请稍后刷新。
+                <button v-if="group.section === 'SERVERS'" type="button" class="button secondary" :disabled="serversBusy" @click="refreshServers">重读服务器资格</button>
+              </p>
+              <ul v-else class="home-list">
+                <li v-for="row in overview.sections[group.section]?.items" :key="row.id">
+                  <template v-if="group.section === 'SERVERS'">
+                    <NuxtLink :to="'/servers/' + row.id">{{ row.title }}</NuxtLink>
+                    <button type="button" class="access-action" :aria-label="row.title + ' · 查看规则与申请'" @click="server = row">
+                      <ServerAccessBadge :status="row.detail" :deadline="row.at" />
+                    </button>
+                  </template>
+                  <template v-else-if="group.section === 'ANNOUNCEMENTS'">
+                    <button class="notice-link" @click="announcement = row"><span :class="['status-tag', { warning: row.detail !== 'NORMAL' }]">{{ titles[row.detail ?? ''] }}</span>{{ row.title }}</button>
+                    <time v-if="row.at" :datetime="row.at">{{ date.format(new Date(row.at)) }}</time>
+                  </template>
+                  <template v-else-if="group.section === 'IDENTITIES'">
+                    <NuxtLink class="identity-link" to="/me/security">
+                      <span>{{ row.gameName ?? '未记录游戏名称' }}</span>
+                      <small>{{ row.title === 'PREMIUM' ? '正版身份' : '离线身份' }}</small>
+                    </NuxtLink>
+                    <span v-if="row.defaultDisplay" class="status-tag">默认</span>
+                  </template>
+                  <template v-else>
+                    <NuxtLink :to="group.section === 'PROJECTS' ? '/projects/' + row.id : { path: '/works', query: { work: row.id } }">{{ row.title }}</NuxtLink>
+                    <span class="status-tag">{{ titles[row.detail ?? ''] }}</span>
+                  </template>
+                </li>
+              </ul>
+            </WorkspaceCard>
+          </template>
+        </div>
       </div>
       <div class="home-tools">
         <button :disabled="busy" @click="refresh()">重新检查入站状态</button>
         <button @click="session.check()">重新检查会话</button>
       </div>
-      <CommunityDialog v-if="server" :title="server.title || '服务器访问'" @close="server = null; refresh()">
-        <ServerRulesPanel :initial-server="server.id" :initial-status="server.detail" />
+      <CommunityDialog v-if="server" :title="server.title || '服务器访问'" @close="server = null">
+        <ServerRulesPanel
+          :initial-server="server.id"
+          :initial-status="server.detail"
+          @application-submitted="applicationSubmitted"
+          @access-changed="refreshServers"
+        />
       </CommunityDialog>
       <CommunityDialog v-if="announcement && entry?.principalId" title="社区公告" @close="announcement = null">
         <NuxtLink class="more" :to="{ path: '/announcements', query: { id: announcement.id } }">在公告中心查看</NuxtLink>
@@ -128,26 +179,24 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   font-size: 1.5rem;
 }
 
-.workspace {
-  max-width: 1216px;
-  margin-inline: auto;
-}
-
 .home-grid {
+  --card-padding: clamp(1rem, 1.25vw, 1.5rem);
+
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
-  gap: 22px;
+  align-items: start;
+  gap: var(--content-gap);
 }
 
-.home-grid :deep(.surface-card) {
-  padding: 22px 26px;
-  border-radius: 16px;
-  box-shadow: 0 7px 30px #4e418008;
+.home-column {
+  display: grid;
+  min-width: 0;
+  gap: var(--content-gap);
 }
 
-.home-grid :deep(.card-heading) {
-  padding-bottom: 10px;
-  margin-bottom: 14px;
+.home-profile .profile-monogram {
+  width: clamp(56px, 5vw, 72px);
+  height: clamp(56px, 5vw, 72px);
 }
 
 .more, .handle, .notice-link, .home-tools button {
@@ -162,7 +211,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  min-height: 36px;
+  min-height: 44px;
   text-align: left;
 }
 
@@ -180,13 +229,13 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   display: flex;
   gap: 8px 24px;
   flex-wrap: wrap;
-  margin-top: 16px;
+  margin-top: 8px;
 }
 
 .profile-actions a, .home-tools button {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   font-size: 0.875rem;
 }
 .home-tools { justify-content: end; }
@@ -204,10 +253,10 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   align-items: center;
   gap: 8px;
   padding: 12px;
-  min-height: 58px;
-  border-radius: 12px;
+  min-height: 44px;
+  border-radius: 10px;
   color: var(--color-primary-hover);
-  background: #f6f5ff;
+  background: var(--color-soft);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
@@ -223,7 +272,7 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-block: 9px;
+  padding-block: 4px;
   overflow-wrap: anywhere;
   font-size: 0.92rem;
 }
@@ -242,17 +291,22 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
 .access-action:hover { text-decoration: underline; }
 .home-list .status-tag, .home-list time { flex-shrink: 0; }
 
-.home-list time, .account-ref {
+.home-list time, .identity-link small {
   color: var(--color-muted);
   font-size: 0.8125rem;
 }
-.account-ref { display: block; }
+
+.identity-link {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+}
 
 .home-list a:hover, .profile-actions a:hover, .home-tools button:hover, .notice-link:hover {
   color: var(--color-primary-hover);
   text-decoration: underline;
 }
-.quick-links a:hover { background: #ebe7ff; }
+.quick-links a:hover { background: var(--color-soft-hover); }
 
 @media (width <= 400px) {
   .quick-links a {
@@ -262,36 +316,8 @@ watch(overview, () => { server.value = null; announcement.value = null; copied.v
   }
 }
 
-@media (width > 840px) {
-  .personal-actions {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .home-server-status {
-    grid-column: 2;
-    grid-row: 2 / 4;
-    align-self: start;
-  }
-
-  .block-servers {
-    grid-column: 1;
-    grid-row: 3;
-  }
-
-  .block-announcements {
-    grid-column: 1;
-    grid-row: 4;
-  }
-  .block-identities, .block-projects, .block-works { grid-column: 2; }
-}
-
 @media (width <= 840px) {
-  .home-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  .home-grid :deep(.surface-card) { padding: 16px; }
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
   .home-list li { flex-wrap: wrap; }
   .home-tools { justify-content: center; }
 }

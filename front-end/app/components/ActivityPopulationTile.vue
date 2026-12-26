@@ -78,10 +78,18 @@ const counts = computed(() => {
 }
 
 .activity-population.compact {
-  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 10px;
 }
 
-.compact .population-count {
-  margin-block: 2px;
+.compact .population-count { margin: 0; }
+.compact .population-count strong { font-size: 1em; }
+
+.compact .activity-note {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
 }
 </style>

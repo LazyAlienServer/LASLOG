@@ -137,10 +137,13 @@ onBeforeUnmount(() => { generation++; pickerGeneration++ })
 }
 
 .announcement-items {
-  padding-inline-start: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   overflow-wrap: anywhere;
 }
-.announcement-items li { margin-block: .5rem; }
-.announcement-items .status-tag { margin-inline-start: .5rem; }
+.announcement-items li + li { border-top: 1px solid var(--color-border); }
+.announcement-items .text-link { margin-block-start: 0; }
+.announcement-items .status-tag { margin-inline-start: 0.5rem; }
 .announcement-browse { overflow-wrap: anywhere; }
 </style>

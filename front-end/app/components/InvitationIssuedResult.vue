@@ -41,6 +41,7 @@ async function copy(withInstructions: boolean) {
     <h4>邀请签发结果</h4>
     <p>邀请引用：<span class="mono-value">{{ issue.invitationId }}</span></p>
     <p>兑换截止：<time :datetime="issue.expiresAt">{{ protectedLocalTime(issue.expiresAt) }}</time></p>
+    <p class="caption">UTC {{ issue.expiresAt }}</p>
     <template v-if="issue.token">
       <p>凭据仅本次交付。请通过可信渠道发送；历史记录不会显示邀请码。</p>
       <div class="button-row">

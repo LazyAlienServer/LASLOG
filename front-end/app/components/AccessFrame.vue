@@ -27,7 +27,7 @@ withDefaults(defineProps<{ scene?: 'tower' | 'community' }>(), { scene: 'tower' 
   min-height: 100svh;
   display: grid;
   place-items: center;
-  padding: clamp(1rem, 4vw, 4rem);
+  padding: 4rem clamp(0.75rem, 4vw, 4rem) 1rem;
 }
 
 .access-card {
@@ -39,7 +39,7 @@ withDefaults(defineProps<{ scene?: 'tower' | 'community' }>(), { scene: 'tower' 
   background: var(--color-surface);
   border-radius: 1.875rem;
   overflow: hidden;
-  box-shadow: 0 0 2.5rem #29213638;
+  box-shadow: var(--shadow-raised);
 }
 
 .scene {
@@ -69,8 +69,8 @@ withDefaults(defineProps<{ scene?: 'tower' | 'community' }>(), { scene: 'tower' 
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1.25rem;
-  padding: 2.25rem clamp(1.5rem, 3.6vw, 4rem) 1.5rem;
+  gap: 1rem;
+  padding: 2rem clamp(1.5rem, 3.6vw, 4rem) 1.5rem;
   overflow-wrap: anywhere;
 }
 
@@ -95,14 +95,14 @@ withDefaults(defineProps<{ scene?: 'tower' | 'community' }>(), { scene: 'tower' 
 }
 
 .access-body :deep(.access-submit), .access-body :deep(.button.primary) {
-  background: linear-gradient(105deg, #795ba9, #7858cb);
-  color: white;
+  background: linear-gradient(105deg, var(--color-action), var(--color-action-hover));
+  color: var(--color-on-action);
   border-radius: 0.5rem;
   flex-grow: 1;
 }
 
 .access-body :deep(.access-submit:hover:not(:disabled)), .access-body :deep(.button.primary:hover:not(:disabled)) {
-  background: var(--color-primary-hover);
+  background: var(--color-action-hover);
 }
 
 .access-body :deep(.session-panel .section-label) { display: none; }

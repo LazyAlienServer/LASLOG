@@ -240,8 +240,14 @@ async function endTracking() {
 }
 
 .poll-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   overflow-wrap: anywhere;
 }
+
+.poll-list li + li { border-top: 1px solid var(--color-border); }
+.poll-list .text-link { margin-block-start: 0; }
 
 .poll-actions {
   display: flex;

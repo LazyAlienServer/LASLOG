@@ -42,7 +42,7 @@ onMounted(() => { void session.check() })
   margin-inline: auto;
   width: min(87%, 100rem);
   gap: 2rem;
-  padding: clamp(2rem, 7svh, 6rem) 0 clamp(1.5rem, 7svh, 5rem);
+  padding: max(4rem, 7svh) 0 clamp(1.5rem, 7svh, 5rem);
 }
 
 .intro {
@@ -69,7 +69,7 @@ h1 {
 }
 
 .headline h2 {
-  color: #64429d;
+  color: var(--color-primary-hover);
   font-size: clamp(1.5rem, 3.35vw, 3.875rem);
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -100,7 +100,7 @@ li:nth-child(4) { background: #5869c4; }
 .headline p {
   max-width: 34em;
   font-size: clamp(1rem, 1.15vw, 1.25rem);
-  color: #80529a;
+  color: var(--color-muted);
   line-height: 1.8;
   letter-spacing: 0.08em;
 }
@@ -147,7 +147,7 @@ footer {
 .explore::before, .explore::after {
   content: '';
   height: 1px;
-  background: #ada5df;
+  background: var(--color-border-accent);
   flex: 1;
 }
 
@@ -163,8 +163,8 @@ footer {
 }
 
 .explore a:hover {
-  background: var(--color-primary-hover);
-  color: white;
+  background: var(--color-action-hover);
+  color: var(--color-on-action);
 }
 
 .copyright {

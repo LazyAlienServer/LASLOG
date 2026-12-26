@@ -12,7 +12,9 @@ import type { ApplicationDetail, OwnApplications } from '~/utils/whitelist-appli
 import type { CheckedServerRules } from '~/utils/server-rules'
 
 const props = defineProps<{ checkedRules: CheckedServerRules | null; serverRef: string; focused?: boolean }>()
-const emit = defineEmits<{ reloadRules: [] }>()
+const emit = defineEmits<{
+  reloadRules: [], submitted: [kind: 'INITIAL' | 'RENEWAL', repeated: boolean], accessChanged: []
+}>()
 const session = useSession()
 const server = ref(props.serverRef)
 const overview = shallowRef<OwnApplications | null>(null)
@@ -164,15 +166,17 @@ async function submit() {
     key = crypto.randomUUID()
     keyContext = context
   }
+  const submittedKind = kind.value
   try {
-    const result = await (kind.value === 'RENEWAL'
+    const result = await (submittedKind === 'RENEWAL'
       ? submitRenewal(props.checkedRules, overview.value, statement.value, key, renewalSource.value)
       : submitApplication(props.checkedRules, overview.value, statement.value, key))
     if (!live) return
     invalidate()
     statement.value = ''
     key = null
-    message.value = `${kind.value === 'RENEWAL' ? '续期申请' : '申请'}${result.repeated ? '原始提交已确认' : '已提交'}：${result.applicationId}。提交不延长权益，也不是白名单或入服许可；请重新读取本人状态。`
+    message.value = `${submittedKind === 'RENEWAL' ? '续期申请' : '申请'}${result.repeated ? '原始提交已确认' : '已提交'}：${result.applicationId}。提交不延长权益，也不是白名单或入服许可；请重新读取本人状态。`
+    emit('submitted', submittedKind, result.repeated)
   } catch (value) {
     failure(value)
   } finally {
@@ -193,6 +197,7 @@ async function withdraw() {
       result.state === 'WITHDRAWN'
         ? '申请已撤回，原始结束时间起算24小时后可重新申请同一服务器。请重新读取本人状态。'
         : '实际结果：VISITOR_ACCESS_ENDED，最后访客支持已先结束，申请已关闭、未执行撤回，不新增冷却。请重新读取。'
+    emit('accessChanged')
   } catch (value) {
     failure(value)
   } finally {
@@ -269,6 +274,7 @@ watch(
     statement.value = ''
     key = null
   },
+  { flush: 'sync' },
 )
 onMounted(() => { if (props.focused) void load() })
 onBeforeUnmount(() => {

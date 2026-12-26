@@ -43,7 +43,8 @@ watch(
   <NuxtRouteAnnouncer />
   <a class="skip-link" href="#main-content">跳到主要内容</a>
   <div :class="isPortal ? 'portal-shell' : 'site-shell'">
-    <header v-if="!isPortal" class="site-header">
+    <div v-if="isPortal" class="portal-preference"><ThemePreference /></div>
+    <header v-else class="site-header">
       <NuxtLink class="brand" to="/" aria-label="LAS LOG 首页">
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <rect width="40" height="40" rx="10" fill="currentColor" />
@@ -57,11 +58,14 @@ watch(
         <InboxBadge />
         <details ref="explore" class="nav-directory" @keydown.esc="closeExplore">
           <summary ref="exploreTrigger" aria-label="探索"><AppIcon name="globe" :size="18" /><span class="explore-label">探索</span></summary>
-          <nav aria-label="探索社区">
-            <NuxtLink v-for="link in discoveryNavigation" :key="link.path" :to="link.path" @click="closeExplore">
-              <AppIcon :name="link.icon" :size="18" />{{ link.label }}
-            </NuxtLink>
-          </nav>
+          <div class="directory-panel">
+            <nav aria-label="探索社区">
+              <NuxtLink v-for="link in discoveryNavigation" :key="link.path" :to="link.path" @click="closeExplore">
+                <AppIcon :name="link.icon" :size="18" />{{ link.label }}
+              </NuxtLink>
+            </nav>
+            <label class="directory-preference">外观<ThemePreference /></label>
+          </div>
         </details>
         <NuxtLink
           class="header-account"
@@ -87,7 +91,12 @@ watch(
 </template>
 
 <style scoped>
-
+.portal-preference {
+  position: absolute;
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline-end: max(12px, env(safe-area-inset-right));
+  z-index: 1;
+}
 
 .nav-directory { position: relative; }
 
@@ -109,8 +118,7 @@ watch(
 .nav-directory summary::-webkit-details-marker { display: none; }
 .nav-directory a:hover, .nav-directory[open] summary { background: var(--color-soft); }
 
-.nav-directory nav {
-  display: grid;
+.directory-panel {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -118,26 +126,42 @@ watch(
   width: 180px;
   max-height: 64dvh;
   overflow-y: auto;
-  background: white;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
+  border-radius: 12px;
   padding: 6px;
-  box-shadow: 0 16px 50px #3931551a;
+  box-shadow: var(--shadow-raised);
+}
+
+.directory-preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
 }
 
 @media (width <= 680px) {
-  .nav-directory nav { right: -32px; }
+  .directory-panel { right: -32px; }
 
   .nav-directory summary {
     font-size: 13px;
     padding: 6px;
   }
-  .header-context { gap: 5px; }
-  .header-account > span:last-child { display: none; }
+  .header-context { gap: 4px; }
 
+  .header-account {
+    padding: 4px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .header-account > span:last-child { display: none; }
 }
 
-@media (width <= 360px) {
+@media (width <= 400px) {
   .nav-directory summary {
     justify-content: center;
     width: 44px;

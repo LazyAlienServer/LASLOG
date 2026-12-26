@@ -124,7 +124,7 @@ async function copyAddress() {
 .server-overview {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--content-gap);
   align-items: start;
 }
 
@@ -137,11 +137,13 @@ async function copyAddress() {
   margin-block: 4px 10px;
 }
 
-.server-summary .eyebrow {
-  margin-top: 12px;
-}
+.server-summary .eyebrow { margin-block: 4px; }
+.server-summary > .text-link { margin-block-start: 0; }
+.server-resources .text-link { margin-block-start: 0; }
 
 .summary-text {
+  max-width: 76ch;
+  margin-block-end: 8px;
   white-space: pre-wrap;
 }
 
@@ -155,8 +157,8 @@ async function copyAddress() {
 }
 
 .connection-details {
-  margin-top: 18px;
-  padding: 12px 16px;
+  margin-top: 12px;
+  padding: 8px 12px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
 }
@@ -169,9 +171,9 @@ async function copyAddress() {
 
 .server-display-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 12px;
-  margin-block: 16px 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px 12px;
+  margin-block: 12px 0;
 }
 
 .server-display-fields dt {
@@ -194,7 +196,7 @@ async function copyAddress() {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
-  margin-block: 20px;
+  margin-block: 12px;
   border-bottom: 1px solid var(--color-border);
 }
 

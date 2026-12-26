@@ -186,6 +186,13 @@ public final class OwnSecurityService {
                 });
     }
 
+    public List<OwnMinecraftIdentities.DisplayBinding> workspaceIdentities(EntryActor actor) {
+        return withOwnAuthority(
+                actor,
+                "minecraft.identity_link.self.manage",
+                context -> minecraft.workspaceBindings(context.principal().id()));
+    }
+
     public void chooseMinecraftDefault(EntryActor actor, UUID linkRef) {
         withOwnAuthority(
                 actor,

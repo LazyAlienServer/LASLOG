@@ -1,10 +1,14 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { decodeEntry } from './entry'
+import { optionalGameName } from './profile-activity'
 import { pageInstant } from './protected-page'
 
 const limits = { PROFILE: 1, IDENTITIES: 3, SERVERS: 6, PROJECTS: 3, WORKS: 3, ANNOUNCEMENTS: 5, MANAGEMENT: 2 } as const
 export type Section = keyof typeof limits
-export type SummaryCard = { id: string, title: string | null, detail: string | null, at: string | null }
+export type SummaryCard = {
+  id: string, title: string | null, detail: string | null, at: string | null,
+  gameName?: string, defaultDisplay?: boolean, hasAvatar?: boolean,
+}
 export type SummaryBlock = { status: 'DATA' | 'EMPTY' | 'UNAVAILABLE' | 'RESTRICTED', items: SummaryCard[] }
 export type Overview = { entry: ReturnType<typeof decodeEntry>, sections: Partial<Record<Section, SummaryBlock>> }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -17,12 +21,22 @@ function card(value: unknown, section: Section): SummaryCard {
   if (section === 'MANAGEMENT' && !['PLATFORM', 'SERVER', 'PROJECT'].includes(String(title))) return invalid()
   if (detail !== null && typeof detail !== 'string') return invalid()
   if (at !== null && !pageInstant(at)) return invalid()
-  return { id: value.id, title, detail, at }
+  const result: SummaryCard = { id: value.id, title, detail, at }
+  if (section === 'IDENTITIES') {
+    if (title !== 'PREMIUM' && title !== 'OFFLINE') return invalid()
+    if (value.defaultDisplay !== undefined && typeof value.defaultDisplay !== 'boolean') return invalid()
+    result.gameName = optionalGameName(value.gameName)
+    result.defaultDisplay = value.defaultDisplay
+  } else if (section === 'PROFILE') {
+    if (value.hasAvatar !== undefined && typeof value.hasAvatar !== 'boolean') return invalid()
+    result.hasAvatar = value.hasAvatar
+  }
+  return result
 }
 
-export function fetchOverview(navigationOnly = false) {
-  const requested: Section[] = navigationOnly ? ['MANAGEMENT'] : Object.keys(limits) as Section[]
-  return requestJson('/api/v1/overview/home' + (navigationOnly ? '?sections=MANAGEMENT' : ''), decodeEnvelope((value): Overview => {
+export function fetchOverview(section?: Section) {
+  const requested = section ? [section] : Object.keys(limits) as Section[]
+  return requestJson('/api/v1/overview/home' + (section ? `?sections=${section}` : ''), decodeEnvelope((value): Overview => {
     if (!isRecord(value) || !isRecord(value.sections)) return invalid()
     const entry = decodeEntry(value.entry)
     const sections: Overview['sections'] = {}

@@ -5,6 +5,7 @@ import type { BanDetail, OwnAppeals, AppealDetail } from '~/utils/bans'
 import { normalizeServerText } from '~/utils/servers'
 
 const props = defineProps<{ serverRef: string, focused?: boolean }>()
+const emit = defineEmits<{ accessChanged: [] }>()
 const session = useSession()
 const bans = shallowRef<BanDetail[] | null>(null)
 const checked = shallowRef<OwnAppeals | null>(null)
@@ -143,6 +144,7 @@ function submit() {
       bans.value = null
       statement.value = ''
       message.value = `申诉${row.repeated ? '原始提交已确认' : '已提交'}：${row.id}。提交不解除封禁，请重新读取本人记录。`
+      emit('accessChanged')
     },
   )
 }
@@ -159,6 +161,7 @@ function withdraw() {
         row.state === 'MOOT'
           ? '封禁已结束，申诉已无待决事项，不产生撤回冷却。'
           : '申诉已撤回，同一封禁需等待7天才能再次申诉。请重新读取本人记录。'
+      emit('accessChanged')
     },
   )
 }

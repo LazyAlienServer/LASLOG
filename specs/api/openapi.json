@@ -5448,7 +5448,7 @@
         ],
         "operationId": "getHomeOverview",
         "summary": "Read authorized workspace sections",
-        "description": "Comma-separated distinct section names. Omitting sections requests all. Does not grant access or acknowledge anything. Entire response fails on session or authority uncertainty.",
+        "description": "Comma-separated distinct section names. Omitting sections requests all. PROFILE describes the actor's own profile. IDENTITIES gives at most three of the actor's active bindings: the valid saved default first, then the newest remaining bindings. Does not grant access or acknowledge anything. Entire response fails on session or authority uncertainty.",
         "responses": {
           "200": {
             "description": "Success",
@@ -44222,7 +44222,7 @@
               "displayName": {"type": ["string", "null"]},
               "profileId": {"type": ["string", "null"], "format": "uuid"},
               "relationship": {"type": ["string", "null"], "enum": ["MEMBER", "VISITOR", null]},
-              "hasAvatar": {"type": "boolean"}
+              "hasAvatar": {"type": "boolean", "description": "The authorized LASLOG profile avatar is available. This is not a Minecraft skin."}
             }
           }},
           "nextCursor": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,2048}$"}
@@ -49317,6 +49317,18 @@
                     "null"
                   ],
                   "format": "date-time"
+                },
+                "gameName": {
+                  "$ref": "#/components/schemas/MinecraftDisplayName",
+                  "description": "IDENTITIES only. Confirmed game name for this active binding; omitted when not recorded."
+                },
+                "defaultDisplay": {
+                  "type": "boolean",
+                  "description": "IDENTITIES only. True only for the actor's saved, active default binding. Absence of a valid default does not promote another binding."
+                },
+                "hasAvatar": {
+                  "type": "boolean",
+                  "description": "PROFILE only. Whether the actor has a saved LASLOG profile avatar, not a Minecraft skin."
                 }
               },
               "required": [

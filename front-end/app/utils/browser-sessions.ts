@@ -1,5 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import type { CsrfProof } from './api'
+import { protectedLocalTime } from './protected-page'
 export interface BrowserSession { sessionRef: string, current: boolean, persistent: boolean, revision: string, createdAt: string, idleExpiresAt: string, absoluteExpiresAt: string }
 export interface BrowserSessions { observedAt: string, currentSession: BrowserSession, items: BrowserSession[], nextCursor: string | null }
 export interface BrowserSessionEndCommand { checked: Pick<BrowserSession, 'sessionRef' | 'current' | 'revision' | 'createdAt'>, key: string }
@@ -38,4 +39,4 @@ export function endBrowserSession({ checked, key }: BrowserSessionEndCommand, cs
     return { sessionRef: checked.sessionRef, current: checked.current, revision: value.revision, endedAt: value.endedAt, repeated: value.repeated, localState: 'ENDED', remoteTokenCleanup: 'NOT_ASSERTED' }
   }), { method: 'POST', csrf, headers: { 'Idempotency-Key': key }, body: { confirmed: true, expectedRevision: checked.revision } })
 }
-export function securityLocalTime(instant: string) { return new Date(instant).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' }) }
+export function securityLocalTime(instant: string) { return protectedLocalTime(instant) }

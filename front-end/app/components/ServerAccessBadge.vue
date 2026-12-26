@@ -16,18 +16,18 @@ const label = computed(() => serverAccessLabel(props.status, props.deadline, pro
 }
 
 .access-badge.info {
-  background: #e9f2ff;
-  color: #275591;
+  background: var(--color-info-soft);
+  color: var(--color-info);
 }
 
 .access-badge.danger {
-  background: #ffeded;
-  color: #a43042;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
-.access-badge.pending { color: #6544aa; }
+.access-badge.pending { color: var(--color-primary-hover); }
 
 .access-badge.muted {
-  background: #efeff4;
-  color: #575666;
+  background: var(--color-soft);
+  color: var(--color-muted);
 }
 </style>

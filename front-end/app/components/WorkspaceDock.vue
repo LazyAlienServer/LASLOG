@@ -108,7 +108,7 @@ onBeforeUnmount(clearHold)
 
   position: fixed;
   left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(12px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 50;
   display: flex;
@@ -117,7 +117,10 @@ onBeforeUnmount(clearHold)
   transition: transform 180ms ease;
 }
 
-.workspace-dock.tucked:not(:focus-within) { transform: translate(-50%, calc(100% + max(24px, env(safe-area-inset-bottom)))); }
+.workspace-dock.tucked:not(:focus-within),
+:global(body:has(main :focus-visible) .workspace-dock:not(:focus-within)) {
+  transform: translate(-50%, calc(100% + 24px + env(safe-area-inset-bottom)));
+}
 
 :global(body:has(dialog[open]) .workspace-dock),
 :global(body:has(.editor:focus-within) .workspace-dock) { display: none; }
@@ -130,7 +133,7 @@ onBeforeUnmount(clearHold)
   border-radius: 24px;
   background: color-mix(in srgb, var(--color-surface) 94%, transparent);
   backdrop-filter: blur(12px);
-  box-shadow: 0 8px 32px #39315520;
+  box-shadow: var(--shadow-raised);
 }
 
 .workspace-dock a {

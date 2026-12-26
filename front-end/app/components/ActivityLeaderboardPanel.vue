@@ -117,9 +117,9 @@ function firstPage() {
   font-weight: 700;
 }
 
-.ranking-table td.gold { color: #825900; }
-.ranking-table td.silver { color: #4b5c71; }
-.ranking-table td.bronze { color: #904628; }
+.ranking-table td.gold { color: var(--color-warning); }
+.ranking-table td.silver { color: var(--color-muted); }
+.ranking-table td.bronze { color: light-dark(#904628, #f0b69c); }
 
 .ranking-table td:first-child,
 .ranking-table td:last-child {

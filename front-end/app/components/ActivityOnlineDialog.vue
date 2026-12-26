@@ -73,12 +73,21 @@ function nextPage() {
             <h3>{{ group.label }}</h3>
             <ul>
               <li v-for="(item, index) in group.items" :key="index">
-                <ProfileAvatar v-if="item.profileId && item.hasAvatar" saved compact :target="item.profileId" />
-                <div>
-                  <NuxtLink v-if="item.profileId" :to="`/profiles/${item.profileId}`" @click="emit('close')">{{ item.displayName || item.gameName || '匿名玩家' }}</NuxtLink>
-                  <span v-else>{{ item.displayName || item.gameName || '匿名玩家' }}</span>
-                  <small v-if="item.displayName && item.gameName && item.displayName !== item.gameName" class="roster-note">游戏角色：{{ item.gameName }}</small>
-                </div>
+                <template v-if="item.gameName || item.displayName || item.profileId">
+                  <div>
+                    <span v-if="item.gameName">游戏角色：{{ item.gameName }}</span>
+                    <small class="roster-note">暂无游戏头像</small>
+                  </div>
+                  <div v-if="item.profileId || item.displayName" class="roster-profile">
+                    <ProfileAvatar v-if="item.profileId && item.hasAvatar" saved compact :target="item.profileId" />
+                    <div>
+                      <small class="roster-note">{{ item.hasAvatar ? 'LASLOG 资料与站内头像' : 'LASLOG 资料' }}</small>
+                      <NuxtLink v-if="item.profileId" :to="`/profiles/${item.profileId}`" @click="emit('close')">{{ item.displayName || '查看资料' }}</NuxtLink>
+                      <span v-else>{{ item.displayName }}</span>
+                    </div>
+                  </div>
+                </template>
+                <span v-else>匿名玩家</span>
               </li>
             </ul>
           </section>
@@ -113,11 +122,19 @@ function nextPage() {
 
 .roster-group li {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
   min-height: 44px;
-  gap: 10px;
-  padding-block: 4px;
+  gap: 8px 16px;
+  padding-block: 8px;
   border-bottom: 1px solid var(--color-border);
+}
+
+.roster-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .roster-group a {

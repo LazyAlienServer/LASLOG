@@ -308,8 +308,10 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 
 <style scoped>
 .content-markdown {
+  max-width: 76ch;
+  color: var(--color-foreground);
   font-size: 1rem;
-  line-height: 1.85;
+  line-height: 1.7;
   overflow-wrap: anywhere;
   min-inline-size: 0;
 }
@@ -400,6 +402,7 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 .content-markdown :deep(a) {
   text-decoration: underline;
   color: var(--color-primary-hover);
+  text-underline-offset: 0.15em;
 }
 
 .content-markdown :deep(.markdown-heading) {

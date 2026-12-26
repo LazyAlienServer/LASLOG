@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
+const occurredAt = '2026-10-12T00:00:00Z'
+const occurrence = `time[datetime="${occurredAt}"]`
+test.use({ timezoneId: 'Asia/Shanghai' })
+
 async function identity(page: Page, admin = false) {
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
@@ -11,11 +15,12 @@ test('notification query never marks read until explicit owner acknowledgement',
   await identity(page)
   let read = false
   let commands = 0
-  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [{ id, eventId: id, kind: 'PLATFORM_ADMINISTRATOR_CHANGED', createdAt: '2026-10-12T00:00:00Z', readAt: read ? '2026-10-12T00:01:00Z' : null, reason: 'hidden reason' }] } }))
+  await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [{ id, eventId: id, kind: 'PLATFORM_ADMINISTRATOR_CHANGED', createdAt: occurredAt, readAt: read ? '2026-10-12T00:01:00Z' : null, reason: 'hidden reason' }] } }))
   await page.route(`**/api/v1/me/notifications/${id}/read`, route => { commands++; expect(route.request().postDataJSON()).toEqual({ confirmed: true }); read = true; return route.fulfill({ status: 204 }) })
   await page.goto('/notifications')
   await page.getByRole('button', { name: '检查我的通知' }).click()
-  await expect(page.getByText('发生时间：2026-10-12T00:00:00Z · 未读', { exact: true })).toBeVisible()
+  const unreadNotice = page.getByRole('button', { name: /发生时间：.* · 未读$/ })
+  await expect(unreadNotice.locator(occurrence)).toHaveText(/2026年10月12日.*08:00:00/)
   expect(commands).toBe(0)
   await expect(page.getByText('hidden reason')).toHaveCount(0)
   await page.getByRole('button', { name: '明确标记已读' }).click()
@@ -35,7 +40,7 @@ test('message activation marks just that notification and refreshes the shared b
     return route.fulfill({ json: { data: read ? '0' : '6' } })
   })
   await page.route('**/api/v1/me/notifications?*', route => route.fulfill({ json: { data: [
-    { id, eventId: id, kind: 'INVITATION_ISSUED', createdAt: '2026-10-12T00:00:00Z', readAt: read ? '2026-10-12T00:01:00Z' : null },
+    { id, eventId: id, kind: 'INVITATION_ISSUED', createdAt: occurredAt, readAt: read ? '2026-10-12T00:01:00Z' : null },
   ] } }))
   await page.route('**/api/v1/me/notifications/' + id + '/read', route => {
     expect(route.request().headers()['x-csrf-token']).toBeTruthy()
@@ -55,7 +60,8 @@ test('message activation marks just that notification and refreshes the shared b
   expect(writes).toBe(0)
   await message.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByText('发生时间：2026-10-12T00:00:00Z · 已读')).toBeVisible()
+  const acknowledged = page.locator('p').filter({ hasText: /^发生时间：.* · 已读$/ })
+  await expect(acknowledged.locator(occurrence)).toHaveText(/2026年10月12日.*08:00:00/)
   await expect(badge).not.toContainText('6')
   await expect(page).toHaveURL(/\/notifications$/)
   expect(writes).toBe(1)

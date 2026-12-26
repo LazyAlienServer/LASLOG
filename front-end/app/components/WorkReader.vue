@@ -303,6 +303,8 @@ function holdDeletion() {
 
 <style scoped>
 .work-plain {
+  max-width: 76ch;
+  line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

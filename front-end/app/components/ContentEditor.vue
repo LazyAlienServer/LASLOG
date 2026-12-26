@@ -165,7 +165,7 @@ async function replaceRange(start: number, end: number, value: string) {
   margin-block: 1rem;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: white;
+  background: var(--color-surface);
 }
 
 .editor-bar {
@@ -190,7 +190,7 @@ async function replaceRange(start: number, end: number, value: string) {
   min-height: 44px;
 }
 .editor-bar button:last-child { margin-left: auto; }
-.editor-bar button:hover, .editor-bar button[aria-pressed='true'] { background: white; }
+.editor-bar button:hover, .editor-bar button[aria-pressed='true'] { background: var(--color-surface); }
 
 .editor textarea, .editor .content-markdown {
   display: block;

@@ -39,11 +39,16 @@ const groups = computed(() => managementNavigation.filter(group => canManage(gro
 </template>
 
 <style scoped>
-.menu-group + .menu-group { margin-top: 14px; }
+.menu-group + .menu-group {
+  border-top: 1px solid var(--color-border);
+  margin-top: 8px;
+  padding-top: 4px;
+}
 
 .group-title {
-  color: var(--color-muted);
-  font-size: 0.8rem;
-  margin: 10px 12px 4px;
+  color: var(--color-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: 6px 8px 2px;
 }
 </style>

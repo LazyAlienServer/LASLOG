@@ -14,6 +14,7 @@ export default defineConfig({
     'gateway-endpoints.spec.ts', 'gateway-console.spec.ts', 'admin-history.spec.ts', 'storage-admin.spec.ts',
     'server-queues.spec.ts', 'whitelist-review.spec.ts', 'renewal.spec.ts', 'bans.spec.ts',
     'managed-members.spec.ts', 'admin-operations.spec.ts', 'authorization.spec.ts', 'platform-access.spec.ts',
+    'visual-foundation.spec.ts', 'workspace-access.spec.ts',
   ],
   use: {
     baseURL,
