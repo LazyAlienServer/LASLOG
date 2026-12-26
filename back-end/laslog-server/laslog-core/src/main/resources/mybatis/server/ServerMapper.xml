@@ -59,6 +59,39 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY server_id FOR SHARE
     </select>
+    <resultMap id="searchRow" type="org.las.log.server.infrastructure.ServerMapper$SearchRow"><constructor>
+        <arg column="server_id" javaType="java.util.UUID"/>
+        <arg column="name" javaType="java.lang.String"/>
+        <arg column="summary" javaType="java.lang.String"/>
+        <arg column="rank" javaType="_int"/>
+        <arg column="support_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="searchParticipants" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT managed_servers.server_id, managed_servers.name, managed_servers.summary, relevance.rank,
+            <choose>
+                <when test="member">NULL::timestamptz</when>
+                <otherwise>qualification.until</otherwise>
+            </choose> AS support_until
+        FROM laslog.managed_servers
+        <if test="!member">
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN NOT bool_or(v.expires_at IS NULL) THEN max(v.expires_at) END AS until
+                FROM laslog.visitor_access_assignments v
+                WHERE v.principal_id=#{principal} AND v.scope_type='SERVER'
+                  AND v.scope_id=managed_servers.server_id AND v.capability='server.access.qualify'
+                  AND v.state='ACTIVE' AND v.created_at&lt;=#{at}
+                  AND (v.expires_at IS NULL OR v.expires_at&gt;#{at})
+                HAVING count(*) &gt; 0
+            ) qualification
+        </if>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="managed_servers.name"/>
+            <property name="auxiliary" value="managed_servers.summary"/>
+        </include>
+        WHERE managed_servers.state='ACTIVE' AND <include refid="notSuppressed"/>
+        ORDER BY relevance.rank, managed_servers.updated_at DESC, managed_servers.server_id DESC
+        LIMIT #{limit}
+    </select>
     <resultMap id="managedServer" type="org.las.log.server.infrastructure.ServerMapper$ManagedServer"><constructor>
         <arg column="server_id" javaType="java.util.UUID"/><arg column="name" javaType="java.lang.String"/>
         <arg column="revision" javaType="_long"/><arg column="assignment_start" javaType="java.time.Instant"/>

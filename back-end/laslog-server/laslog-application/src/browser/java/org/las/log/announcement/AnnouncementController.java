@@ -78,6 +78,15 @@ public final class AnnouncementController extends WorkHttp {
 
     @GetMapping("/api/v1/announcements/browse")
     ResponseEntity<?> browse(HttpServletRequest r, Authentication a) {
+        if ("RELEVANCE".equals(query(r, "sort"))) {
+            queries(r, "sort", "q", "page", "limit");
+            return response(
+                    r,
+                    service.search(
+                            actor(r, a),
+                            org.las.log.api.text.SearchTerms.require(requiredQuery(r, "q")),
+                            NumberedPageParameters.parse(query(r, "page"), query(r, "limit"))));
+        }
         var query = bulletinQuery(r, true);
         return response(r, service.center(actor(r, a), query, false));
     }

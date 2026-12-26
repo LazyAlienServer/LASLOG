@@ -9,11 +9,14 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.api.text.MarkdownSummary;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
+import org.las.log.reference.ReferenceMarkdown;
 import org.las.log.work.*;
 
 /** The caller's current short transaction is owned by WorkAccess, not an old operation receipt. */
@@ -303,7 +306,10 @@ public final class AnnouncementService {
                                                     draft.body(),
                                                     at,
                                                     null,
-                                                    null)));
+                                                    null),
+                                            MarkdownSummary.extract(
+                                                    ReferenceMarkdown.stripForSummary(
+                                                            draft.body()))));
                             revision = target;
                             files.freeze(id, revision);
                             files.clearDraft(id);
@@ -552,6 +558,46 @@ public final class AnnouncementService {
                     authority.manageScope(c.caller(), kind, id, true, null);
                     return true;
                 });
+    }
+
+    public List<AnnouncementCenter.SearchHit> search(
+            EntryActor actor, SearchTerms query, int limit) {
+        SearchTerms.requireLimit(limit);
+        return access.withContentReader(actor, true, c -> search(c, query, limit, 0));
+    }
+
+    public NumberedPage<AnnouncementCenter.SearchHit> search(
+            EntryActor actor, SearchTerms query, NumberedPageParameters page) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var items = search(c, query, page.limit(), page.offset());
+                    try {
+                        return new NumberedPage<>(
+                                items,
+                                mapper.countPublishedSearch(c.caller(), query, time.instant()));
+                    } catch (org.springframework.dao.QueryTimeoutException failure) {
+                        throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                    }
+                });
+    }
+
+    private List<AnnouncementCenter.SearchHit> search(
+            WorkAccess.Context c, SearchTerms query, int limit, long offset) {
+        try {
+            var rows = mapper.searchPublished(c.caller(), query, time.instant(), limit, offset);
+            if (!rows.isEmpty()) {
+                mapper.pinCenterPage(rows.stream().map(AnnouncementCenter.SearchRow::id).toList());
+                if (!rows.equals(
+                        mapper.searchPublished(c.caller(), query, time.instant(), limit, offset)))
+                    throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+            }
+            for (var row : rows) if (row.validUntil() != null) time.before(row.validUntil());
+            return rows.stream().map(AnnouncementCenter.SearchRow::hit).toList();
+        } catch (org.springframework.dao.QueryTimeoutException failure) {
+            throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+        }
     }
 
     public NumberedPage<AnnouncementCenter.Item> center(

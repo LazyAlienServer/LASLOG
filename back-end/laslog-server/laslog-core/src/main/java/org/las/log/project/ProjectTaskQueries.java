@@ -4,10 +4,13 @@ import static org.las.log.project.ProjectTaskAccess.*;
 
 import java.time.Instant;
 import java.util.*;
+import org.las.log.api.ApiErrorCode;
+import org.las.log.api.ApiException;
 import org.las.log.api.NumberedPage;
 import org.las.log.api.NumberedPageParameters;
 import org.las.log.api.PageParameters;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.CandidateSearch;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectTaskMapper.*;
@@ -94,6 +97,9 @@ public final class ProjectTaskQueries {
             BoardActions actions) {}
 
     public record BoardActions(boolean canChangeState, boolean canComplete, boolean canReopen) {}
+
+    public record SearchHit(
+            UUID projectId, UUID taskId, String title, String projectName, State state, int rank) {}
 
     public record ProgressAuthority(
             UUID projectId,
@@ -480,6 +486,75 @@ public final class ProjectTaskQueries {
                     access.finishRead(c, proof);
                     return result;
                 });
+    }
+
+    public List<SearchHit> search(EntryActor actor, SearchTerms query, int limit) {
+        SearchTerms.requireLimit(limit);
+        return access.run(actor, false, c -> search(c, query, limit, 0));
+    }
+
+    public NumberedPage<SearchHit> search(
+            EntryActor actor, SearchTerms query, NumberedPageParameters page) {
+        return access.run(
+                actor,
+                false,
+                c -> {
+                    var items = search(c, query, page.limit(), page.offset());
+                    try {
+                        return new NumberedPage<>(
+                                items,
+                                mapper.countAuthorizedSearch(
+                                        c.id(),
+                                        c.facts().member(),
+                                        c.facts().administrator(),
+                                        access.now(),
+                                        query));
+                    } catch (org.springframework.dao.QueryTimeoutException failure) {
+                        throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                    }
+                });
+    }
+
+    private List<SearchHit> search(
+            ProjectTaskAccess.Caller c, SearchTerms query, int bound, long offset) {
+        try {
+            var rows =
+                    mapper.searchAuthorized(
+                            c.id(),
+                            c.facts().member(),
+                            c.facts().administrator(),
+                            access.now(),
+                            query,
+                            bound,
+                            offset);
+            if (!rows.isEmpty()
+                    && (mapper.pinSearch(rows).size() != rows.size()
+                            || !rows.equals(
+                                    mapper.searchAuthorized(
+                                            c.id(),
+                                            c.facts().member(),
+                                            c.facts().administrator(),
+                                            access.now(),
+                                            query,
+                                            bound,
+                                            offset))))
+                throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+            for (var row : rows)
+                if (row.authorityUntil() != null) access.before(row.authorityUntil());
+            return rows.stream()
+                    .map(
+                            r ->
+                                    new SearchHit(
+                                            r.projectId(),
+                                            r.taskId(),
+                                            r.title(),
+                                            r.projectName(),
+                                            State.valueOf(r.state()),
+                                            r.rank()))
+                    .toList();
+        } catch (org.springframework.dao.QueryTimeoutException failure) {
+            throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+        }
     }
 
     public NumberedPage<Summary> mine(EntryActor actor, TaskFilter filter) {

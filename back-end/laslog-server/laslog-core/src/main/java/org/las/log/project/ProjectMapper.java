@@ -6,6 +6,30 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ProjectMapper {
+    record SearchRow(
+            UUID projectId,
+            String name,
+            String summary,
+            String projectType,
+            String businessStatus,
+            String lifecycle,
+            Instant updatedAt,
+            int rank,
+            Instant authorityUntil) {}
+
+    record SearchPoint(int rank, Instant at, UUID id) {}
+
+    List<SearchRow> search(
+            @Param("principal") UUID principal,
+            @Param("platformMember") boolean member,
+            @Param("platformAdmin") boolean admin,
+            @Param("at") Instant at,
+            @Param("search") org.las.log.api.text.SearchTerms search,
+            @Param("point") SearchPoint point,
+            @Param("limit") int limit);
+
+    List<UUID> pinSearch(@Param("ids") List<UUID> ids);
+
     record Row(
             UUID projectId,
             String lifecycle,

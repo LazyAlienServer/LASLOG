@@ -103,6 +103,17 @@ public final class ProjectTaskController {
                         completed == null ? null : uuid(completed)));
     }
 
+    @GetMapping("/projects/tasks")
+    ResponseEntity<?> search(HttpServletRequest r, Authentication a) {
+        validateQuery(r, Set.of("q", "page", "limit"));
+        return response(
+                r,
+                queries.search(
+                        browser.actor(r, a),
+                        org.las.log.api.text.SearchTerms.require(r.getParameter("q")),
+                        page(r)));
+    }
+
     @GetMapping("/me/tasks")
     ResponseEntity<?> mine(HttpServletRequest r, Authentication a) {
         return response(r, queries.mine(browser.actor(r, a), filter(r, true)));

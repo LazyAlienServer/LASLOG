@@ -75,14 +75,20 @@
           AND NOT laslog.profile_is_suppressed(#{principal}) FOR SHARE
         ON CONFLICT(principal_id) DO UPDATE SET link_id=excluded.link_id
     </insert>
+    <sql id="defaultVisibleName">
+        LEFT JOIN laslog.minecraft_display_defaults chosen_default
+            ON chosen_default.principal_id=${principal}
+        LEFT JOIN laslog.minecraft_identity_links active_default
+            ON active_default.link_id=chosen_default.link_id
+            AND active_default.principal_id=${principal} AND active_default.state='ACTIVE'
+        LEFT JOIN laslog.minecraft_display_names default_name ON default_name.link_id=active_default.link_id
+    </sql>
     <select id="summaries" resultMap="summary" useCache="false">
         WITH chosen(principal_id) AS (VALUES
             <foreach collection="ids" item="id" separator=",">(#{id}::uuid)</foreach>)
-        SELECT q.principal_id,n.game_name,t.playtime_seconds,greatest(t.last_credited_at,s.last_observed_at) AS last_observed_at
+        SELECT q.principal_id,default_name.game_name,t.playtime_seconds,greatest(t.last_credited_at,s.last_observed_at) AS last_observed_at
         FROM chosen q
-        LEFT JOIN laslog.minecraft_display_defaults p USING(principal_id)
-        LEFT JOIN laslog.minecraft_identity_links active ON active.link_id=p.link_id AND active.principal_id=q.principal_id AND active.state='ACTIVE'
-        LEFT JOIN laslog.minecraft_display_names n ON n.link_id=active.link_id
+        <include refid="defaultVisibleName"><property name="principal" value="q.principal_id"/></include>
         LEFT JOIN LATERAL (SELECT trunc(sum(duration_us) FILTER (WHERE scope=0)/1000000)::bigint AS playtime_seconds,
             max(name_at) FILTER (WHERE scope=2) AS last_credited_at FROM laslog.activity_playtime_daily
             WHERE principal_id=q.principal_id AND scope IN (0,2)) t ON true

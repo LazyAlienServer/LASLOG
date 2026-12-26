@@ -34,6 +34,39 @@
           LEAST(CASE WHEN COALESCE(administrator.present,false) THEN administrator.expires_at END,CASE WHEN NOT base.base_read AND p.visitor_admission AND visitor.present THEN visitor.expires_at END) AS authority_until) proof
     </sql>
     <sql id="proofFields">p.*,relation.is_owner,relation.is_member,COALESCE(administrator.present,false) AS is_administrator,base.member_manage,base.profile_update,proof.readable,relation.suspended,proof.authority_until</sql>
+    <resultMap id="searchRow" type="org.las.log.project.ProjectMapper$SearchRow"><constructor>
+        <arg column="project_id" javaType="java.util.UUID"/>
+        <arg column="name" javaType="java.lang.String"/>
+        <arg column="summary" javaType="java.lang.String"/>
+        <arg column="project_type" javaType="java.lang.String"/>
+        <arg column="business_status" javaType="java.lang.String"/>
+        <arg column="lifecycle" javaType="java.lang.String"/>
+        <arg column="updated_at" javaType="java.time.Instant"/>
+        <arg column="rank" javaType="_int"/>
+        <arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="search" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT p.project_id,p.name,p.summary,p.project_type,p.business_status,p.lifecycle,
+               p.updated_at,relevance.rank,proof.authority_until
+        FROM laslog.projects p <include refid="proofJoins"/>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="p.name"/>
+            <property name="auxiliary" value="p.summary"/>
+        </include>
+        WHERE proof.readable AND NOT p.deletion_executing
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
+          <if test="point != null">
+            AND (relevance.rank &gt; #{point.rank} OR (relevance.rank = #{point.rank}
+                AND (p.updated_at,p.project_id) &lt; (#{point.at},#{point.id})))
+          </if>
+        ORDER BY relevance.rank, p.updated_at DESC, p.project_id DESC
+        LIMIT #{limit}
+    </select>
+    <select id="pinSearch" resultType="java.util.UUID" useCache="false" flushCache="true">
+        SELECT project_id FROM laslog.projects
+        WHERE project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY project_id FOR SHARE
+    </select>
     <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/> WHERE p.project_id=#{id} FOR SHARE OF p</select>
     <select id="workspace" resultType="org.las.log.project.ProjectMapper$WorkspaceRow" useCache="false" flushCache="true">
         <bind name="platformMember" value="true"/>

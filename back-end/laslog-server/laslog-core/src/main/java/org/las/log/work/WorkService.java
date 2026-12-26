@@ -13,6 +13,7 @@ import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectActivityEvents;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.project.ProjectAuthority.InterventionContext;
+import org.las.log.reference.ReferenceMarkdown;
 
 /** Only current content is persisted; inventory transfers do not advance its CAS version. */
 public final class WorkService {
@@ -455,7 +456,10 @@ public final class WorkService {
                         content,
                         intervention);
         String fingerprint = tagFingerprint(base, tags);
-        String generated = summary == null ? MarkdownSummary.extract(content) : null;
+        String generated =
+                summary == null
+                        ? MarkdownSummary.extract(ReferenceMarkdown.stripForSummary(content))
+                        : null;
         return access.withContentCaller(
                 actor,
                 intervention,
@@ -560,7 +564,10 @@ public final class WorkService {
                             return prior;
                         });
         if (replay != null) return replay;
-        String generated = summary == null ? MarkdownSummary.extract(content) : null;
+        String generated =
+                summary == null
+                        ? MarkdownSummary.extract(ReferenceMarkdown.stripForSummary(content))
+                        : null;
         Set<UUID> ids = references.localImageIds(id, content);
         var prepared = images.prepare(actor, id, ids, intervention);
         return access.withContentCaller(

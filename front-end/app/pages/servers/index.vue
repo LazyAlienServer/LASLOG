@@ -14,9 +14,11 @@ const { canManage } = useOverview()
     </PageHeading>
     <SessionBoundary return-to="/servers">
       <EntryAccess v-slot="{ entry }" initialized>
-        <OwnServerList :key="entry.principalId!" :visitor="entry.relationship === 'VISITOR'" />
-        <p class="page-footnote">已有历史但不在当前列表中？<NuxtLink to="/server-rules">使用原服务器引用检查本人历史</NuxtLink>
-        </p>
+        <OwnerSearchResults section="SERVERS">
+          <OwnServerList :key="entry.principalId!" :visitor="entry.relationship === 'VISITOR'" />
+          <p class="page-footnote">已有历史但不在当前列表中？<NuxtLink to="/server-rules">使用原服务器引用检查本人历史</NuxtLink>
+          </p>
+        </OwnerSearchResults>
       </EntryAccess>
     </SessionBoundary>
   </div>

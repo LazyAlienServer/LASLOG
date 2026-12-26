@@ -34,6 +34,21 @@ public final class ProjectController {
     @GetMapping("/api/v1/projects")
     ResponseEntity<?> list(HttpServletRequest request, Authentication auth) {
         var q = query(request, true, true);
+        String sort = request.getParameter("sort");
+        if (sort != null) {
+            if (!sort.equals("RELEVANCE")
+                    || (q.relationship() != null && !q.relationship().equals("READABLE"))
+                    || request.getParameter("projectType") != null
+                    || request.getParameter("businessStatus") != null
+                    || request.getParameter("lifecycle") != null) invalid();
+            return response(
+                    request,
+                    service.search(
+                            browserSession.actor(request, auth),
+                            org.las.log.api.text.SearchTerms.require(request.getParameter("q")),
+                            q.limit(),
+                            q.cursor()));
+        }
         return response(
                 request,
                 service.list(
@@ -117,7 +132,8 @@ public final class ProjectController {
                                 "projectType",
                                 "businessStatus",
                                 "lifecycle",
-                                "q")
+                                "q",
+                                "sort")
                         : paged ? Set.of("limit", "cursor") : Set.of());
     }
 

@@ -13,6 +13,7 @@ useHead(() => ({
 }))
 const main = useTemplateRef('main')
 const session = useSession()
+provideGlobalSearchMemory()
 const { refresh, reset } = useOverview()
 const account = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
 
@@ -55,6 +56,7 @@ watch(
         </span>
       </NuxtLink>
       <div class="header-context">
+        <GlobalSearchButton v-if="account" />
         <InboxBadge />
         <details ref="explore" class="nav-directory" @keydown.esc="closeExplore">
           <summary ref="exploreTrigger" aria-label="探索"><AppIcon name="globe" :size="18" /><span class="explore-label">探索</span></summary>

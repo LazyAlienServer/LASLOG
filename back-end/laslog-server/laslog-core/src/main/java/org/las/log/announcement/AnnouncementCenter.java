@@ -9,6 +9,29 @@ public final class AnnouncementCenter {
 
     public record Confirmation(UUID revisionId, long eligible, long confirmed, long pending) {}
 
+    public record SearchHit(
+            UUID id,
+            String title,
+            String summary,
+            String scopeKind,
+            String scopeName,
+            Instant publishedAt,
+            int rank) {}
+
+    record SearchRow(
+            UUID id,
+            String title,
+            String summary,
+            String scopeKind,
+            String scopeName,
+            Instant publishedAt,
+            int rank,
+            Instant validUntil) {
+        SearchHit hit() {
+            return new SearchHit(id, title, summary, scopeKind, scopeName, publishedAt, rank);
+        }
+    }
+
     public record ConfirmationProjection(
             UUID revisionId, long eligible, long confirmed, Instant validUntil) {
         Confirmation view() {

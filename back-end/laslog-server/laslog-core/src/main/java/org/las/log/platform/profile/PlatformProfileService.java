@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.PeopleAdmission;
 import org.las.log.authorization.PlatformAuthority;
 import org.las.log.identity.access.SsoAccessObservationService;
@@ -118,6 +119,14 @@ public final class PlatformProfileService {
     public record DirectoryPage<T>(List<T> items, String nextCursor) {}
 
     public record ManagedPerson(GovernancePerson person, boolean platformAppointment) {}
+
+    public record MemberSearchHit(
+            UUID principalId,
+            String handle,
+            String displayName,
+            String defaultGameName,
+            boolean hasAvatar,
+            int rank) {}
 
     public record Detail(
             UUID principalId,
@@ -538,6 +547,53 @@ public final class PlatformProfileService {
                             now());
                     return new Contact(qq);
                 });
+    }
+
+    public List<MemberSearchHit> searchMembers(EntryActor actor, SearchTerms search, int limit) {
+        SearchTerms.requireLimit(limit);
+        return own(actor, COMMUNITY_DIRECTORY, viewer -> searchMembers(search, limit, 0));
+    }
+
+    public NumberedPage<MemberSearchHit> searchMembers(
+            EntryActor actor, SearchTerms search, NumberedPageParameters page) {
+        return own(
+                actor,
+                COMMUNITY_DIRECTORY,
+                viewer -> {
+                    var items = searchMembers(search, page.limit(), page.offset());
+                    try {
+                        return new NumberedPage<>(items, mapper.countMemberSearch(issuer, search));
+                    } catch (org.springframework.dao.QueryTimeoutException failure) {
+                        throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                    }
+                });
+    }
+
+    private List<MemberSearchHit> searchMembers(SearchTerms search, int limit, long offset) {
+        try {
+            var rows = mapper.searchMembers(issuer, search, limit, offset);
+            if (!rows.isEmpty()) {
+                var ids = rows.stream().map(ProfileMapper.SearchRow::principalId).toList();
+                if (mapper.communityNames(issuer, ids, false).size() != ids.size()
+                        || !rows.equals(mapper.searchMembers(issuer, search, limit, offset)))
+                    throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+            }
+            // Thumbnail readiness only affects the optional avatar, not visibility of names.
+            boolean thumbnailsAvailable = avatarBudget.isOpen();
+            return rows.stream()
+                    .map(
+                            row ->
+                                    new MemberSearchHit(
+                                            row.principalId(),
+                                            row.handle(),
+                                            row.displayName(),
+                                            row.defaultGameName(),
+                                            thumbnailsAvailable && row.hasAvatar(),
+                                            row.rank()))
+                    .toList();
+        } catch (org.springframework.dao.QueryTimeoutException failure) {
+            throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+        }
     }
 
     public DirectoryPage<DirectoryPerson> directory(

@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 484,
+    "annotated": 486,
     "protocol": 10,
-    "total": 494,
+    "total": 496,
     "byChannel": {
-      "browser": 469,
+      "browser": 471,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 433
+    "typedEligible": 435
   },
   "routes": [
     {
@@ -1545,6 +1545,19 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/overview/search",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
       "method": "GET",
       "path": "/api/v1/people",
       "channel": "browser",
@@ -2428,6 +2441,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/tasks",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
     },
     {
       "method": "GET",

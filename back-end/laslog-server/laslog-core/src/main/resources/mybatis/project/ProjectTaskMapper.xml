@@ -86,6 +86,48 @@
                completed_at,completed_by,completion_note,created_at,updated_at,revision
         FROM laslog.project_tasks WHERE project_id=#{project} AND task_id=#{task}
     </select>
+    <resultMap id="searchRow" type="org.las.log.project.ProjectTaskMapper$SearchRow"><constructor>
+        <arg column="project_id" javaType="java.util.UUID"/>
+        <arg column="task_id" javaType="java.util.UUID"/>
+        <arg column="title" javaType="java.lang.String"/>
+        <arg column="name" javaType="java.lang.String"/>
+        <arg column="state" javaType="java.lang.String"/>
+        <arg column="rank" javaType="_int"/>
+        <arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="authorizedSearchFrom">
+        FROM laslog.projects p JOIN laslog.project_tasks t USING(project_id)
+        <include refid="org.las.log.project.ProjectMapper.proofJoins"/>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="t.title"/>
+            <property name="auxiliary" value="p.name"/>
+        </include>
+        WHERE p.project_type IS NOT NULL AND NOT p.deletion_executing
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
+          AND relation.is_member AND proof.readable
+    </sql>
+    <select id="searchAuthorized" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT p.project_id,t.task_id,t.title,p.name,t.state,relevance.rank,proof.authority_until
+        <include refid="authorizedSearchFrom"/>
+        ORDER BY relevance.rank,t.updated_at DESC,t.task_id DESC,p.project_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countAuthorizedSearch" resultType="long" useCache="false" flushCache="true">
+        SELECT count(*) <include refid="authorizedSearchFrom"/>
+    </select>
+    <select id="pinSearch" resultType="java.util.UUID" useCache="false" flushCache="true">
+        WITH wanted(project_id,task_id) AS (VALUES
+            <foreach collection="rows" item="row" separator=",">
+                (CAST(#{row.projectId} AS uuid), CAST(#{row.taskId} AS uuid))
+            </foreach>
+        ), parents AS MATERIALIZED (
+            SELECT project_id FROM laslog.projects WHERE project_id IN (SELECT project_id FROM wanted)
+            ORDER BY project_id FOR SHARE
+        )
+        SELECT t.task_id FROM parents p JOIN wanted w USING(project_id)
+        JOIN laslog.project_tasks t USING(project_id,task_id)
+        ORDER BY t.project_id,t.task_id FOR SHARE OF t
+    </select>
     <sql id="order">
         <choose>
             <when test="sort == 'DEADLINE'">deadline ASC NULLS LAST,created_at DESC,task_id,project_id</when>

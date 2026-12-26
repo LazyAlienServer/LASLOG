@@ -4098,23 +4098,181 @@
     },
     "/api/v1/announcements/browse": {
       "parameters": [
-        {"$ref":"#/components/parameters/BulletinScopeKind"}, {"$ref":"#/components/parameters/BulletinScopeId"},
-        {"$ref":"#/components/parameters/BulletinTitle"}, {"$ref":"#/components/parameters/BulletinSort"},
-        {"$ref":"#/components/parameters/AnnouncementCenterState"}, {"$ref":"#/components/parameters/AnnouncementCenterPriority"},
-        {"$ref":"#/components/parameters/BulletinArchive"}, {"$ref":"#/components/parameters/BulletinPage"}, {"$ref":"#/components/parameters/BulletinLimit"}
+        {
+          "$ref": "#/components/parameters/BulletinScopeKind"
+        },
+        {
+          "$ref": "#/components/parameters/BulletinScopeId"
+        },
+        {
+          "$ref": "#/components/parameters/BulletinTitle"
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "description": "RELEVANCE requires q and excludes scope, status, priority, and archive filters.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "NEWEST",
+              "OLDEST",
+              "TITLE_ASC",
+              "TITLE_DESC",
+              "RELEVANCE"
+            ],
+            "default": "NEWEST"
+          }
+        },
+        {
+          "$ref": "#/components/parameters/AnnouncementCenterState"
+        },
+        {
+          "$ref": "#/components/parameters/AnnouncementCenterPriority"
+        },
+        {
+          "$ref": "#/components/parameters/BulletinArchive"
+        },
+        {
+          "$ref": "#/components/parameters/BulletinPage"
+        },
+        {
+          "$ref": "#/components/parameters/BulletinLimit"
+        }
       ],
       "get": {
-        "tags":["Announcements"], "operationId":"browseAnnouncements",
-        "summary":"Browse announcements currently readable across all scopes",
-        "description":"Private, numbered title-only summaries. Drafts stay in management; an authorized withdrawal marker has no title or revision. This read never includes confirmation progress.",
-        "responses":{
-          "200":{"$ref":"#/components/responses/AnnouncementCenterPage"},
-          "400":{"$ref":"#/components/responses/BadRequest"}, "401":{"$ref":"#/components/responses/Unauthorized"},
-          "403":{"$ref":"#/components/responses/Forbidden"}, "409":{"$ref":"#/components/responses/Conflict"},
-          "422":{"$ref":"#/components/responses/UnprocessableEntity"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        "tags": [
+          "Announcements"
+        ],
+        "operationId": "browseAnnouncements",
+        "summary": "Browse announcements currently readable across all scopes",
+        "description": "Private, numbered title-only summaries. Drafts stay in management; an authorized withdrawal marker has no title or revision. This read never includes confirmation progress.",
+        "responses": {
+          "200": {
+            "description": "Authorized announcement page with an exact total before pagination.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/AnnouncementCenterPage"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "summary": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "scopeKind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "PLATFORM",
+                                      "SERVER",
+                                      "PROJECT"
+                                    ]
+                                  },
+                                  "scopeName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "publishedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "rank": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "scopeKind",
+                                  "publishedAt",
+                                  "rank"
+                                ]
+                              },
+                              "maxItems": 100
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "total"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
         },
-        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
-        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
       }
     },
     "/api/v1/announcements/creation-scope": {
@@ -19880,12 +20038,13 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Numbered paging only. NAME_ASC puts unset nicknames last. Ties are ordered by handle, then principal UUID.",
+            "description": "Numbered paging only. NAME_ASC puts unset nicknames last. Ties are ordered by handle, then principal UUID. RELEVANCE requires q and accepts no cursor or a non-member relationship filter.",
             "schema": {
               "type": "string",
               "enum": [
                 "HANDLE_ASC",
-                "NAME_ASC"
+                "NAME_ASC",
+                "RELEVANCE"
               ],
               "default": "HANDLE_ASC"
             }
@@ -19918,10 +20077,71 @@
                     "data": {
                       "oneOf": [
                         {
-                          "$ref": "#/components/schemas/CommunityPeoplePage"
+                          "oneOf": [
+                            {
+                              "$ref": "#/components/schemas/CommunityPeoplePage"
+                            },
+                            {
+                              "$ref": "#/components/schemas/NumberedCommunityPeoplePage"
+                            }
+                          ]
                         },
                         {
-                          "$ref": "#/components/schemas/NumberedCommunityPeoplePage"
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "principalId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "handle": {
+                                    "type": "string"
+                                  },
+                                  "displayName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "defaultGameName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "hasAvatar": {
+                                    "type": "boolean"
+                                  },
+                                  "rank": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "principalId",
+                                  "handle",
+                                  "hasAvatar",
+                                  "rank"
+                                ]
+                              },
+                              "maxItems": 100
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "items",
+                            "total"
+                          ]
                         }
                       ]
                     }
@@ -21589,11 +21809,11 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Case-insensitive literal substring of the currently readable name or available summary. No wildcard syntax. Single-line, nonblank and without control characters; the cursor binds the exact value.",
+            "description": "Case-insensitive literal substring of the currently readable name or available summary. No wildcard syntax. Single-line, nonblank and without control characters; the cursor binds the exact value. The ordinary list is limited to 64 code points; RELEVANCE accepts up to 120.",
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 64
+              "maxLength": 120
             }
           },
           {
@@ -21633,6 +21853,15 @@
               "pattern": "^[A-Za-z0-9_-]{1,2048}$",
               "maxLength": 2048
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "const": "RELEVANCE"
+            },
+            "description": "Requires q. Does not accept type, business status, lifecycle, or a relationship other than READABLE."
           }
         ],
         "responses": {
@@ -21662,7 +21891,75 @@
                       "$ref": "#/components/schemas/RequestId"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/ProjectSummaryPage"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/ProjectSummaryPage"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "projectId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "summary": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "projectType": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "businessStatus": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "lifecycle": {
+                                    "type": "string"
+                                  },
+                                  "rank": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "projectId",
+                                  "name",
+                                  "lifecycle",
+                                  "rank"
+                                ]
+                              },
+                              "maxItems": 100
+                            },
+                            "nextCursor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "items"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -36025,7 +36322,57 @@
                       "$ref": "#/components/schemas/RequestId"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/AvailableServerList"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/AvailableServerList"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "qualificationOwnerAvailable": {
+                              "type": "boolean"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "serverId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "summary": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "rank": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 4
+                                  }
+                                },
+                                "required": [
+                                  "serverId",
+                                  "name",
+                                  "rank"
+                                ]
+                              },
+                              "maxItems": 100
+                            }
+                          },
+                          "required": [
+                            "qualificationOwnerAvailable",
+                            "items"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -36074,7 +36421,19 @@
           "laslog.onboarding.enabled"
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java",
-        "description": "List servers available for participation Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true."
+        "description": "List servers available for participation Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "Ranks matches within the current authorized scope."
+          }
+        ]
       }
     },
     "/api/v1/visitor-capabilities": {
@@ -48291,6 +48650,305 @@
           }
         }
       }
+    },
+    "/api/v1/overview/search": {
+      "post": {
+        "tags": [
+          "Platform"
+        ],
+        "operationId": "searchWorkspace",
+        "summary": "Preview authorized matches by resource",
+        "description": "Same-origin, read-only search. The term is accepted only as a JSON body. No totals, cursors, bodies or contact details are included. DATA has one to three items; hasMore may be true only with three items. A session or caller-authority failure returns no sections.",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sections",
+            "in": "query",
+            "description": "One comma-separated list of distinct names. Omit to request all six.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^(PEOPLE|SERVERS|PROJECTS|TASKS|WORKS|ANNOUNCEMENTS)(,(PEOPLE|SERVERS|PROJECTS|TASKS|WORKS|ANNOUNCEMENTS))*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "q"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                }
+              },
+              "example": {
+                "q": "车站"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The requested authorized search sections.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/ActivityNoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "sections"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "sections": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "maxProperties": 6,
+                          "additionalProperties": false,
+                          "properties": {
+                            "PEOPLE": {
+                              "$ref": "#/components/schemas/SearchPreviewSection"
+                            },
+                            "SERVERS": {
+                              "$ref": "#/components/schemas/SearchPreviewSection"
+                            },
+                            "PROJECTS": {
+                              "$ref": "#/components/schemas/SearchPreviewSection"
+                            },
+                            "TASKS": {
+                              "$ref": "#/components/schemas/SearchPreviewSection"
+                            },
+                            "WORKS": {
+                              "$ref": "#/components/schemas/SearchPreviewSection"
+                            },
+                            "ANNOUNCEMENTS": {
+                              "$ref": "#/components/schemas/SearchPreviewSection"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "JSON request exceeds 2048 bytes."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java"
+      }
+    },
+    "/api/v1/projects/tasks": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "searchReadableProjectTasks",
+        "summary": "Read a numbered page of currently authorized task matches",
+        "description": "Requires a community member and the owning project's current task read authority. A task crossing a project boundary is not visible through assignment alone. Searches title and readable project name; never searches task descriptions or checklist text.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current task page and authorized total.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/ActivityNoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "projectId",
+                              "taskId",
+                              "title",
+                              "projectName",
+                              "state",
+                              "rank"
+                            ],
+                            "properties": {
+                              "taskId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "projectId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "projectName": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "TODO",
+                                  "IN_PROGRESS",
+                                  "BLOCKED",
+                                  "COMPLETED"
+                                ]
+                              },
+                              "rank": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 4
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+      }
     }
   },
   "components": {
@@ -51912,6 +52570,7 @@
           "METHOD_NOT_ALLOWED",
           "NOT_ACCEPTABLE",
           "STATE_CONFLICT",
+          "SEARCH_SECTION_UNAVAILABLE",
           "VERSION_CONFLICT",
           "IDEMPOTENCY_CONFLICT",
           "APPLICATION_INTAKE_PAUSED",
@@ -70982,6 +71641,143 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "SearchPreviewSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "items",
+          "hasMore"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "DATA",
+              "EMPTY",
+              "RESTRICTED",
+              "UNAVAILABLE"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/SearchPreviewItem"
+            }
+          }
+        }
+      },
+      "SearchPreviewItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title"
+        ],
+        "description": "Member: handle, visible default game name and avatar flag. Server: summary. Project: type, business state, lifecycle and matching summary snippet. Task: readable parent id/name and task state. Work: already-authorized cover, author or project label and matching summary snippet. Announcement: scope, publication time and matching summary snippet.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "defaultGameName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasAvatar": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snippet": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projectType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "businessStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifecycle": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "IN_PROGRESS",
+              "BLOCKED",
+              "COMPLETED"
+            ]
+          },
+          "coverFileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "authorLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "PLATFORM",
+              "SERVER",
+              "PROJECT"
+            ]
+          },
+          "scopeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

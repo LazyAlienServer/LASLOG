@@ -58,7 +58,14 @@ public final class ServerRulesAcceptanceController {
 
     @GetMapping("/api/v1/servers/available")
     public ResponseEntity<?> available(HttpServletRequest request, Authentication auth) {
-        return response(request, service.available(browserSession.actor(request, auth)));
+        var actor = browserSession.actor(request, auth);
+        if (request.getQueryString() == null) return response(request, service.available(actor));
+        var terms = request.getParameterValues("q");
+        if (request.getParameterMap().size() != 1 || terms == null || terms.length != 1)
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        return response(
+                request,
+                service.search(actor, org.las.log.api.text.SearchTerms.require(terms[0]), 100));
     }
 
     @GetMapping("/api/v1/servers/{id}/preview")

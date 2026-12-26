@@ -47,6 +47,45 @@
             <property name="grantCapability" value="announcement.read"/>
         </include>
     </sql>
+    <resultMap id="searchRow" type="org.las.log.announcement.AnnouncementCenter$SearchRow">
+        <constructor>
+            <arg column="id" javaType="java.util.UUID"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="search_summary" javaType="java.lang.String"/>
+            <arg column="scope_kind" javaType="java.lang.String"/>
+            <arg column="scope_name" javaType="java.lang.String"/>
+            <arg column="published_at" javaType="java.time.Instant"/>
+            <arg column="rank" javaType="_int"/>
+            <arg column="valid_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <sql id="publishedSearchFrom">
+        FROM laslog.announcements bulletin
+        <include refid="org.las.log.work.BulletinScopeSql.caller"/>
+        <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
+        <include refid="readerGrantJoin"/>
+        JOIN laslog.announcement_revisions revision
+          ON revision.revision_id=bulletin.current_revision AND revision.announcement_id=bulletin.announcement_id
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="revision.title"/>
+            <property name="auxiliary" value="revision.search_summary"/>
+        </include>
+        WHERE bulletin.state='PUBLISHED' AND revision.ended_at IS NULL
+          AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
+          AND <include refid="org.las.log.work.BulletinScopeSql.canRead"/>
+          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=bulletin.project_id)
+    </sql>
+    <select id="searchPublished" resultMap="searchRow" useCache="false" flushCache="true">
+        SELECT bulletin.announcement_id AS id, revision.title, revision.search_summary,
+               bulletin.scope_kind, coalesce(parent_server.name,parent_project.name) AS scope_name,
+               revision.published_at, relevance.rank, LEAST(bulletin.expires_at,guest.until) AS valid_until
+        <include refid="publishedSearchFrom"/>
+        ORDER BY relevance.rank, bulletin.updated_at DESC, bulletin.announcement_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countPublishedSearch" resultType="long" useCache="false" flushCache="true">
+        SELECT count(*) <include refid="publishedSearchFrom"/>
+    </select>
     <sql id="centerOrder">
         <if test="query.sort == 'NEWEST'">pin_position ASC NULLS LAST,</if>
         <include refid="org.las.log.work.BulletinScopeSql.order"/>

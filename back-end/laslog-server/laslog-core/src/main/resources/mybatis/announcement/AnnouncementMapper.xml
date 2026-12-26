@@ -38,7 +38,12 @@
  <insert id="draftPut">INSERT INTO laslog.announcement_drafts VALUES(#{announcementId},#{title},#{body},#{baseRevision},#{updatedAt}) ON CONFLICT(announcement_id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,updated_at=EXCLUDED.updated_at WHERE laslog.announcement_drafts.base_revision IS NOT DISTINCT FROM EXCLUDED.base_revision</insert>
  <delete id="draftDelete">DELETE FROM laslog.announcement_drafts WHERE announcement_id=#{id}</delete>
  <select id="revision" resultMap="revision" useCache="false">SELECT * FROM laslog.announcement_revisions WHERE revision_id=#{id}</select>
- <insert id="revisionInsert">INSERT INTO laslog.announcement_revisions VALUES(#{revisionId},#{announcementId},#{ordinal},#{title},#{body},#{publishedAt},#{endedAt},#{retainUntil})</insert>
+ <insert id="revisionInsert">
+     INSERT INTO laslog.announcement_revisions(
+         revision_id,announcement_id,ordinal,title,body,published_at,ended_at,retain_until,search_summary)
+     VALUES(#{revision.revisionId},#{revision.announcementId},#{revision.ordinal},#{revision.title},
+         #{revision.body},#{revision.publishedAt},#{revision.endedAt},#{revision.retainUntil},#{summary})
+ </insert>
  <update id="endRevision">UPDATE laslog.announcement_revisions SET ended_at=#{at},retain_until=#{until} WHERE revision_id=#{id} AND ended_at IS NULL</update>
  <select id="list" resultMap="row" useCache="false">SELECT * FROM laslog.announcements WHERE <include refid="scope"/><if test="after != null"> AND announcement_id&gt;#{after}</if> ORDER BY announcement_id LIMIT #{limit}</select>
  <select id="scopeLock" resultType="boolean">SELECT pg_advisory_xact_lock(hashtextextended('ANNOUNCEMENT:'||#{scope}||':'||COALESCE(CAST(#{id} AS text),''),0)) IS NOT NULL</select>

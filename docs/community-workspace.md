@@ -2,7 +2,7 @@
 
 [中文](zh-CN/community-workspace.md) · [Browser API](../specs/zh-CN/api/README.md)
 
-This guide describes the development source through database migration V99, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
+This guide describes the development source through database migration V100, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
 
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. A missing game name is shown as not recorded. Pinned announcements precede newer updates.
 
@@ -93,6 +93,10 @@ Platform administrators can open /admin/delivery from Operations or the notifica
 A current qualified platform administrator can open **Files and storage** (`/admin/storage`) from Operations or the management navigation. The summary distinguishes known zero from a missing sample. Capacity samples and the last completed derivative scan are not live quotas; transfer counters are current-process totals. The visible-tab summary refreshes every 30 seconds. No historical charts, file IDs in aggregate results, monitoring endpoints, or delete actions are provided.
 
 Search current resources by name, filter by category, and order by bytes or file count. Project rows roll up visible child inventory and must not be added again to child totals. Opening a resource rechecks authorization. File inventory, preview and original downloads run through the business owner's existing routes. A private project announcement draft still requires its exact current management authority; retained announcement evidence and private ballots are not included. A known resource with no files shows zero rather than disappearing.
+
+## Global search
+
+Use the header search button or Ctrl/⌘+K. People, servers, projects, tasks, works and announcements each preview up to three current matches you can read. Open the owning result list to continue. The term stays out of URLs, browser storage and other logins. Search does not scan full text or contact information; older announcements can still match by title without a backfilled summary.
 
 ## Read contract
 

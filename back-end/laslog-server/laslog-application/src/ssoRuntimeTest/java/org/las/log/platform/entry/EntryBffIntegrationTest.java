@@ -40,7 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
         classes = {
             LasLogApplication.class,
             EntryBffIntegrationTest.QueryFixture.class,
-            IndependentBrowserFixture.Configuration.class
+            IndependentBrowserFixture.Configuration.class,
+            NotificationContextHttpIntegrationTest.Measurement.class
         },
         properties = {
             "laslog.gateway.enabled=true",
@@ -200,6 +201,7 @@ class EntryBffIntegrationTest {
     @Autowired org.las.log.gateway.execution.GatewayExecutionService execution;
     @Autowired org.las.log.gateway.GatewayEndpointService endpointInventory;
     @Autowired org.las.log.gateway.GatewayEndpointManagement endpointManagement;
+    @Autowired NotificationContextHttpIntegrationTest.Queries searchQueries;
     final JsonMapper json = JsonMapper.builder().build();
 
     @BeforeEach
@@ -2438,6 +2440,389 @@ class EntryBffIntegrationTest {
                     .andExpect(jsonPath(items + "[1].defaultDisplay").value(false))
                     .andExpect(jsonPath(items + "[2].defaultDisplay").value(false));
         }
+    }
+
+    @Test
+    void searchNeedsCsrfAndUsesOnlyAuthorizedPreviewFieldsAndLiteralRelevance() throws Exception {
+        var reader = login();
+        var principal = fixtureMember(reader);
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.managed_servers(server_id,name,summary,state,created_at,updated_at)
+                        SELECT gen_random_uuid(),name,summary,state,now(),now()
+                        FROM (VALUES
+                          ('Central Station',NULL,'ACTIVE'),
+                          ('Central Station Skylines',NULL,'ACTIVE'),
+                          ('A Station for Central',NULL,'ACTIVE'),
+                          ('Central West','Near the Station','ACTIVE'),
+                          ('South Terminal','Central and Station','ACTIVE'),
+                          ('Central Station archived',NULL,'ARCHIVED'),
+                          ('Central only',NULL,'ACTIVE')
+                        ) fixture(name,summary,state)
+                        """)
+                .update();
+        jdbc.sql(
+                        "UPDATE laslog.platform_profiles SET bio='Central Station private field',profile_updated_at=now() WHERE principal_id=:id")
+                .param("id", principal)
+                .update();
+        String path = "/api/v1/overview/search";
+        String payload = "{\"q\":\"Central Station\"}";
+        String proof = proof(reader.session);
+        mvc.perform(
+                        post(path)
+                                .session(reader.session)
+                                .header("Origin", "https://log.example")
+                                .contentType("application/json")
+                                .content(payload))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        post(path + "?sections=PEOPLE")
+                                .session(reader.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof)
+                                .contentType("application/json")
+                                .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections.PEOPLE.status").value("EMPTY"));
+        long wide;
+        String selective = path + "?sections=SERVERS,PEOPLE";
+        searchQueries.start();
+        try {
+            mvc.perform(
+                            post(selective)
+                                    .session(reader.session)
+                                    .header("Origin", "https://log.example")
+                                    .header("X-CSRF-TOKEN", proof)
+                                    .contentType("application/json")
+                                    .content(payload))
+                    .andExpect(
+                            result ->
+                                    assertThat(result.getResponse().getStatus())
+                                            .as(
+                                                    "Search status after mapper statements %s",
+                                                    searchQueries.current())
+                                            .isEqualTo(200))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.data.sections.SERVERS.status").value("DATA"))
+                    .andExpect(jsonPath("$.data.sections.SERVERS.items.length()").value(3))
+                    .andExpect(
+                            jsonPath("$.data.sections.SERVERS.items[0].title")
+                                    .value("Central Station"))
+                    .andExpect(
+                            jsonPath("$.data.sections.SERVERS.items[1].title")
+                                    .value("Central Station Skylines"))
+                    .andExpect(
+                            jsonPath("$.data.sections.SERVERS.items[2].title")
+                                    .value("A Station for Central"))
+                    .andExpect(jsonPath("$.data.sections.SERVERS.hasMore").value(true))
+                    .andExpect(jsonPath("$.data.sections.SERVERS.total").doesNotExist())
+                    .andExpect(jsonPath("$.data.sections.PEOPLE.status").value("EMPTY"))
+                    .andExpect(jsonPath("$.data.sections.WORKS").doesNotExist());
+            wide =
+                    searchQueries.current().stream()
+                            .filter(id -> id.contains(".ServerMapper."))
+                            .count();
+        } finally {
+            searchQueries.stop();
+        }
+        searchQueries.start();
+        try {
+            mvc.perform(
+                            post(selective)
+                                    .session(reader.session)
+                                    .header("Origin", "https://log.example")
+                                    .header("X-CSRF-TOKEN", proof)
+                                    .contentType("application/json")
+                                    .content("{\"q\":\"Skylines\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.sections.SERVERS.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.sections.SERVERS.hasMore").value(false));
+            assertThat(
+                            searchQueries.current().stream()
+                                    .filter(id -> id.contains(".ServerMapper."))
+                                    .count())
+                    .isEqualTo(wide)
+                    .isBetween(1L, 4L);
+        } finally {
+            searchQueries.stop();
+        }
+        for (String uri :
+                List.of(
+                        path + "?sections=SERVERS,SERVERS",
+                        path + "?sections=",
+                        path + "?sections=SERVERS&sections=WORKS",
+                        path + "?q=Station",
+                        path + "?sections=QQ")) {
+            mvc.perform(
+                            post(uri)
+                                    .session(reader.session)
+                                    .header("Origin", "https://log.example")
+                                    .header("X-CSRF-TOKEN", proof)
+                                    .contentType("application/json")
+                                    .content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+        mvc.perform(
+                        post(path)
+                                .session(reader.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof)
+                                .contentType("application/json")
+                                .content("{\"q\":\"duplicate\",\"q\":\"Central Station\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data").doesNotExist());
+
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id")
+                .param("id", principal)
+                .update();
+        mvc.perform(
+                        post(path + "?sections=SERVERS,PEOPLE")
+                                .session(reader.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof)
+                                .contentType("application/json")
+                                .content(payload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    void projectSearchAppliesCurrentScopeBeforeLookAheadAndKeepsTaskLinksOwnerBound()
+            throws Exception {
+        var viewer = login();
+        UUID viewerId = fixtureMember(viewer);
+        UUID creator = fixtureMember(login());
+        UUID first =
+                seedSearchProject(
+                        "Signal Office", "Lantern aftercare", "ACTIVE", "PROJECT_PRIVATE", 1);
+        UUID firstMembership = joinSearchProject(first, viewerId);
+        UUID firstTask = UUID.randomUUID();
+        seedSearchTask(
+                first, firstTask, creator, "Lantern Task Clarify", "visible only in detail", 1);
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_administrator_assignments
+                    (assignment_id,project_id,principal_id,created_at,expires_at)
+                VALUES (gen_random_uuid(),:p,:viewer,now()-interval '1 hour',now()+interval '1 hour')
+                """)
+                .param("p", first)
+                .param("viewer", viewerId)
+                .update();
+        String proof = proof(viewer.session);
+        String sections = "/api/v1/overview/search?sections=PROJECTS,TASKS";
+        String keyword = "{\"q\":\"Lantern\"}";
+        long firstWindow = projectSearchStatements(viewer, proof, sections, keyword, 1, 1, false);
+        projectSearch(viewer, proof, sections, keyword)
+                .andExpect(
+                        jsonPath("$.data.sections.PROJECTS.items[0].snippet")
+                                .value("Lantern aftercare"))
+                .andExpect(
+                        jsonPath("$.data.sections.TASKS.items[0].projectId")
+                                .value(first.toString()))
+                .andExpect(
+                        jsonPath("$.data.sections.TASKS.items[0].id").value(firstTask.toString()))
+                .andExpect(
+                        jsonPath("$.data.sections.TASKS.items[0].description")
+                                .doesNotHaveJsonPath());
+
+        UUID archive = seedSearchProject("Lantern Archive", null, "ARCHIVED", "MEMBER_VISIBLE", 3);
+        UUID publicOnly = seedSearchProject("Lantern Open", null, "ACTIVE", "MEMBER_VISIBLE", 4);
+        UUID recent = seedSearchProject("Lantern New", null, "ACTIVE", "PROJECT_PRIVATE", 5);
+        UUID latest = seedSearchProject("Lantern Statics", null, "ACTIVE", "MEMBER_VISIBLE", 6);
+        for (UUID memberProject : List.of(archive, recent, latest))
+            joinSearchProject(memberProject, viewerId);
+        var archiveTask = UUID.randomUUID();
+        var publicTask = UUID.randomUUID();
+        var latestTask = UUID.randomUUID();
+        seedSearchTask(archive, archiveTask, creator, "Lantern Archive Job", null, 3);
+        seedSearchTask(publicOnly, publicTask, creator, "Lantern", "nonmember task alias", 4);
+        seedSearchTask(recent, UUID.randomUUID(), creator, "Maintenance shift", null, 5);
+        seedSearchTask(latest, latestTask, creator, "Lantern fourth", null, 6);
+        for (int n = 0; n < 5; n++) {
+            var hidden =
+                    seedSearchProject(
+                            "Lantern",
+                            "confidential canopy alias",
+                            n == 0 ? "ARCHIVED" : "ACTIVE",
+                            "PROJECT_PRIVATE",
+                            20 + n);
+            seedSearchTask(
+                    hidden,
+                    n == 0 ? firstTask : UUID.randomUUID(),
+                    creator,
+                    "Lantern",
+                    "hidden body alias",
+                    20 + n);
+        }
+        long populatedWindow =
+                projectSearchStatements(viewer, proof, sections, keyword, 3, 3, true);
+        assertThat(populatedWindow).isEqualTo(firstWindow).isBetween(1L, 6L);
+        String preview =
+                projectSearch(viewer, proof, sections, keyword)
+                        .andExpect(
+                                jsonPath(
+                                        "$.data.sections.PROJECTS.items[*].id",
+                                        org.hamcrest.Matchers.contains(
+                                                latest.toString(),
+                                                recent.toString(),
+                                                publicOnly.toString())))
+                        .andExpect(
+                                jsonPath(
+                                        "$.data.sections.TASKS.items[*].id",
+                                        org.hamcrest.Matchers.contains(
+                                                latestTask.toString(),
+                                                archiveTask.toString(),
+                                                firstTask.toString())))
+                        .andExpect(jsonPath("$.data.sections.TASKS.total").doesNotExist())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(preview)
+                .doesNotContain(
+                        "confidential canopy alias",
+                        "nonmember task alias",
+                        "hidden body alias",
+                        "visible only in detail",
+                        publicTask.toString());
+        projectSearch(viewer, proof, sections, "{\"q\":\"confidential canopy alias\"}")
+                .andExpect(jsonPath("$.data.sections.PROJECTS.status").value("EMPTY"))
+                .andExpect(jsonPath("$.data.sections.TASKS.status").value("EMPTY"));
+        projectSearch(viewer, proof, sections, "{\"q\":\"Lantern Archive\"}")
+                .andExpect(
+                        jsonPath("$.data.sections.PROJECTS.items[0].lifecycle").value("ARCHIVED"))
+                .andExpect(
+                        jsonPath("$.data.sections.TASKS.items[0].id")
+                                .value(archiveTask.toString()));
+        mvc.perform(
+                        get("/api/v1/projects/tasks")
+                                .session(viewer.session)
+                                .param("q", "Lantern")
+                                .param("page", "1")
+                                .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(4))
+                .andExpect(jsonPath("$.data.items[0].taskId").value(latestTask.toString()));
+
+        String detail = "/api/v1/projects/" + first + "/tasks/" + firstTask;
+        mvc.perform(get(detail).session(viewer.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.projectId").value(first.toString()))
+                .andExpect(jsonPath("$.data.taskId").value(firstTask.toString()));
+        mvc.perform(
+                        get("/api/v1/projects/" + recent + "/tasks/" + firstTask)
+                                .session(viewer.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(
+                        get("/api/v1/projects/" + publicOnly + "/tasks/" + publicTask)
+                                .session(viewer.session))
+                .andExpect(status().isNotFound());
+
+        jdbc.sql("UPDATE laslog.project_memberships SET ended_at=now() WHERE membership_id=:m")
+                .param("m", firstMembership)
+                .update();
+        projectSearch(viewer, proof, sections, keyword)
+                .andExpect(jsonPath("$.data.sections.TASKS.items.length()").value(3))
+                .andExpect(jsonPath("$.data.sections.TASKS.hasMore").value(false))
+                .andExpect(
+                        jsonPath(
+                                "$.data.sections.TASKS.items[*].id",
+                                org.hamcrest.Matchers.not(
+                                        org.hamcrest.Matchers.hasItem(firstTask.toString()))));
+        projectSearch(viewer, proof, sections, "{\"q\":\"Lantern aftercare\"}")
+                .andExpect(jsonPath("$.data.sections.PROJECTS.status").value("EMPTY"));
+        mvc.perform(get(detail).session(viewer.session)).andExpect(status().isNotFound());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions projectSearch(
+            Login login, String csrf, String path, String payload) throws Exception {
+        return mvc.perform(
+                        post(path)
+                                .session(login.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", csrf)
+                                .contentType("application/json")
+                                .content(payload))
+                .andExpect(status().isOk());
+    }
+
+    private long projectSearchStatements(
+            Login viewer,
+            String csrf,
+            String sections,
+            String phrase,
+            int projects,
+            int tasks,
+            boolean more)
+            throws Exception {
+        searchQueries.start();
+        try {
+            projectSearch(viewer, csrf, sections, phrase)
+                    .andExpect(jsonPath("$.data.sections.PROJECTS.items.length()").value(projects))
+                    .andExpect(jsonPath("$.data.sections.TASKS.items.length()").value(tasks))
+                    .andExpect(jsonPath("$.data.sections.PROJECTS.hasMore").value(more))
+                    .andExpect(jsonPath("$.data.sections.TASKS.hasMore").value(more));
+            return searchQueries.current().stream()
+                    .filter(
+                            id ->
+                                    id.contains(".ProjectMapper.")
+                                            || id.contains(".ProjectTaskMapper."))
+                    .count();
+        } finally {
+            searchQueries.stop();
+        }
+    }
+
+    private UUID seedSearchProject(
+            String name, String summary, String lifecycle, String visibility, int order) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.projects
+                    (project_id,name,summary,lifecycle,visibility,project_type,business_status,created_at,updated_at)
+                VALUES (:id,:name,:summary,:lifecycle,:visibility,'ENGINEERING','IN_PROGRESS',
+                    TIMESTAMPTZ '2020-01-01 00:00Z', TIMESTAMPTZ '2020-01-01 00:00Z' + :ordering * INTERVAL '1 second')
+                """)
+                .param("id", id)
+                .param("name", name)
+                .param("summary", summary)
+                .param("lifecycle", lifecycle)
+                .param("visibility", visibility)
+                .param("ordering", order)
+                .update();
+        return id;
+    }
+
+    private UUID joinSearchProject(UUID project, UUID user) {
+        UUID membership = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at)
+                VALUES (:membership,:project,:user,now())
+                """)
+                .param("membership", membership)
+                .param("project", project)
+                .param("user", user)
+                .update();
+        return membership;
+    }
+
+    private void seedSearchTask(
+            UUID project, UUID task, UUID creator, String title, String description, int order) {
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_tasks
+                    (project_id,task_id,creator_id,title,description,priority,state,created_at,updated_at)
+                VALUES (:project,:task,:creator,:title,:description,1,'TODO',
+                    TIMESTAMPTZ '2020-01-01 00:00Z', TIMESTAMPTZ '2020-01-01 00:00Z' + :ordering * INTERVAL '1 second')
+                """)
+                .param("project", project)
+                .param("task", task)
+                .param("creator", creator)
+                .param("title", title)
+                .param("description", description)
+                .param("ordering", order)
+                .update();
     }
 
     @Test

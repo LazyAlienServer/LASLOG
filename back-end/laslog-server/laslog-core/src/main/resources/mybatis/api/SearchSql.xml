@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.api.text.SearchSql">
+    <!-- The expressions below are literal include properties from the owning mapper. Only
+         bound parameters carry request text. Never concatenate tokens or fields into SQL. -->
+    <sql id="relevance">
+        CROSS JOIN LATERAL (
+            SELECT lower(coalesce(${primary}, '')) AS title,
+                   lower(coalesce(${auxiliary}, '')) AS extra
+        ) search_fields
+        CROSS JOIN LATERAL (
+            SELECT bool_and(strpos(search_fields.title, term) &gt; 0) AS in_title,
+                   bool_and(strpos(search_fields.extra, term) &gt; 0) AS in_extra,
+                   bool_and(strpos(search_fields.title, term) &gt; 0
+                         OR strpos(search_fields.extra, term) &gt; 0) AS matched
+            FROM (VALUES <foreach collection="search.tokens" item="token" separator=",">
+                (CAST(#{token} AS text))
+            </foreach>) AS words(term)
+        ) search_words
+        CROSS JOIN LATERAL (
+            SELECT CASE WHEN search_fields.title = #{search.phrase} THEN 0
+                        WHEN starts_with(search_fields.title, #{search.phrase}) THEN 1
+                        WHEN search_words.in_title THEN 2
+                        WHEN search_words.in_extra THEN 4 ELSE 3 END AS rank
+            WHERE search_words.matched
+        ) relevance
+    </sql>
+</mapper>

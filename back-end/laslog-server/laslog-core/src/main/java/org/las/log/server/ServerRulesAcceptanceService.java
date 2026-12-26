@@ -4,6 +4,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -20,6 +21,10 @@ public final class ServerRulesAcceptanceService {
     public record Item(UUID serverId, String name, String revision) {}
 
     public record Available(boolean qualificationOwnerAvailable, List<Item> items) {}
+
+    public record SearchHit(UUID serverId, String name, String summary, int rank) {}
+
+    public record SearchAvailable(boolean qualificationOwnerAvailable, List<SearchHit> items) {}
 
     public record Acceptance(
             UUID serverId, UUID rulesId, String rulesVersion, Instant acceptedAt) {}
@@ -90,6 +95,69 @@ public final class ServerRulesAcceptanceService {
                                                                 row.name(),
                                                                 Long.toString(row.revision())))
                                         .toList()));
+    }
+
+    public SearchAvailable search(EntryActor actor, SearchTerms query, int limit) {
+        SearchTerms.requireLimit(limit);
+        return safe(
+                () ->
+                        browser(
+                                actor,
+                                false,
+                                subject -> {
+                                    boolean owner = policy.qualificationOwnerAvailable();
+                                    if (!subject.member() && !owner)
+                                        return new SearchAvailable(false, List.of());
+                                    try {
+                                        var rows =
+                                                servers.searchParticipants(
+                                                        subject.id(),
+                                                        subject.member(),
+                                                        now(),
+                                                        query,
+                                                        limit);
+                                        if (!rows.isEmpty()) {
+                                            var ids =
+                                                    rows.stream()
+                                                            .map(ServerMapper.SearchRow::serverId)
+                                                            .toList();
+                                            if (servers.shareActiveIds(ids).size() != ids.size()
+                                                    || !rows.equals(
+                                                            servers.searchParticipants(
+                                                                    subject.id(),
+                                                                    subject.member(),
+                                                                    now(),
+                                                                    query,
+                                                                    limit)))
+                                                throw new ApiException(
+                                                        ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                                        }
+                                        Instant done = now();
+                                        if (rows.stream()
+                                                .anyMatch(
+                                                        r ->
+                                                                r.supportUntil() != null
+                                                                        && !done.isBefore(
+                                                                                r.supportUntil())))
+                                            throw new ApiException(
+                                                    ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                                        return new SearchAvailable(
+                                                true,
+                                                rows.stream()
+                                                        .map(
+                                                                r ->
+                                                                        new SearchHit(
+                                                                                r.serverId(),
+                                                                                r.name(),
+                                                                                r.summary(),
+                                                                                r.rank()))
+                                                        .toList());
+                                    } catch (
+                                            org.springframework.dao.QueryTimeoutException failure) {
+                                        throw new ApiException(
+                                                ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+                                    }
+                                }));
     }
 
     public OwnServerAccess access(EntryActor actor) {

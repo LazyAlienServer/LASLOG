@@ -62,6 +62,18 @@ public class OverviewConfiguration {
     }
 
     @Bean
+    GlobalSearch globalSearch(
+            PlatformEntryService entry,
+            PlatformProfileService profiles,
+            ServerRulesAcceptanceService servers,
+            ProjectQueryService projects,
+            ProjectTaskQueries tasks,
+            WorkService works,
+            AnnouncementService announcements) {
+        return new GlobalSearch(entry, profiles, servers, projects, tasks, works, announcements);
+    }
+
+    @Bean
     HomeOverview homeOverview(
             PlatformEntryService entry,
             PlatformProfileService profiles,

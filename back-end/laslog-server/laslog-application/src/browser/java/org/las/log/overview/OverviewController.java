@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
 import org.las.log.api.*;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.identity.session.SecurityStateException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
         havingValue = "true")
 public final class OverviewController {
     private final HomeOverview overview;
+    private final GlobalSearch search;
     private final ManagementOverview management;
     private final PersonalActions actions;
     private final PersonOverview person;
@@ -27,12 +29,14 @@ public final class OverviewController {
 
     public OverviewController(
             HomeOverview overview,
+            GlobalSearch search,
             ManagementOverview management,
             PersonalActions actions,
             PersonOverview person,
             BrowserSessionAccess sessions,
             ApiErrorWriter errors) {
         this.overview = overview;
+        this.search = search;
         this.management = management;
         this.actions = actions;
         this.person = person;
@@ -85,6 +89,31 @@ public final class OverviewController {
                     overview.read(
                             sessions.actor(request, auth),
                             RequestIdFilter.requestId(request),
+                            selection);
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(ApiResponse.of(request, value));
+        } catch (SecurityStateException failure) {
+            throw new ApiException(BrowserSessionAccess.sessionError(request));
+        }
+    }
+
+    @PostMapping(path = "/api/v1/overview/search", consumes = "application/json")
+    public ResponseEntity<ApiResponse<GlobalSearch.View>> search(
+            HttpServletRequest request, Authentication auth) {
+        var selection = sections(request, GlobalSearch.Section.class);
+        var body = BoundedBrowserJson.read(request, 2048);
+        if (body == null
+                || !body.isObject()
+                || body.size() != 1
+                || !body.has("q")
+                || !body.get("q").isString()) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        try {
+            var value =
+                    search.read(
+                            sessions.actor(request, auth),
+                            RequestIdFilter.requestId(request),
+                            SearchTerms.require(body.get("q").stringValue()),
                             selection);
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())

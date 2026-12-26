@@ -96,6 +96,38 @@
         LEFT JOIN laslog.platform_administrators a ON a.principal_id=v.principal_id
         ORDER BY <include refid="numberedDirectoryOrder"/>
     </select>
+    <resultMap id="searchMember" type="org.las.log.platform.profile.infrastructure.ProfileMapper$SearchRow">
+        <constructor>
+            <arg column="principal_id" javaType="java.util.UUID"/>
+            <arg column="handle" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="game_name" javaType="java.lang.String"/>
+            <arg column="has_avatar" javaType="_boolean"/>
+            <arg column="rank" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <sql id="memberSearchFrom">
+        <include refid="communityFrom"/>
+        <include refid="org.las.log.gateway.binding.infrastructure.MinecraftDisplayMapper.defaultVisibleName">
+            <property name="principal" value="p.principal_id"/>
+        </include>
+        <include refid="org.las.log.api.text.SearchSql.relevance">
+            <property name="primary" value="coalesce(p.display_name, '@' || h.canonical_handle)"/>
+            <property name="auxiliary" value="concat_ws(' ', '@' || h.canonical_handle, default_name.game_name)"/>
+        </include>
+        WHERE i.issuer=#{issuer} AND p.member AND <include refid="communityTarget"/>
+    </sql>
+    <select id="searchMembers" resultMap="searchMember" useCache="false" flushCache="true">
+        SELECT p.principal_id, h.canonical_handle AS handle, p.display_name, default_name.game_name,
+               EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) AS has_avatar,
+               relevance.rank
+        <include refid="memberSearchFrom"/>
+        ORDER BY relevance.rank, h.canonical_handle, p.principal_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="countMemberSearch" resultType="long" useCache="false" flushCache="true">
+        SELECT count(*) <include refid="memberSearchFrom"/>
+    </select>
     <select id="communityNames" resultMap="communityName" useCache="false" flushCache="true">
         SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name,p.member,
             <choose>

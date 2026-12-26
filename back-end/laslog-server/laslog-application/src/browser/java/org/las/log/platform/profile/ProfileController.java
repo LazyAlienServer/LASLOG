@@ -236,13 +236,28 @@ public final class ProfileController {
     }
 
     @GetMapping("/api/v1/people")
-    public ResponseEntity<ApiResponse<?>> people(
+    public ResponseEntity<?> people(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String relationship,
             @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor,
             HttpServletRequest request,
             Authentication auth) {
+        if ("RELEVANCE".equals(request.getParameter("sort"))) {
+            directoryQuery(request, "q", "relationship", "limit", "page", "sort");
+            if (relationship != null && !relationship.equals("MEMBER"))
+                throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(
+                            ApiResponse.versioned(
+                                    service.searchMembers(
+                                            browserSession.actor(request, auth),
+                                            org.las.log.api.text.SearchTerms.require(q),
+                                            NumberedPageParameters.parse(
+                                                    request.getParameter("page"),
+                                                    request.getParameter("limit")))));
+        }
         if (request.getParameter("page") != null) {
             directoryQuery(request, "page", "limit", "sort", "q", "relationship");
             return ResponseEntity.ok()

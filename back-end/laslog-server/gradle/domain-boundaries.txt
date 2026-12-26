@@ -4,6 +4,7 @@ announcement -> authorization
 announcement -> identity
 announcement -> platform
 announcement -> project
+announcement -> reference
 announcement -> server
 announcement -> work
 api -> identity
@@ -53,4 +54,5 @@ work -> interaction
 work -> platform
 work -> poll
 work -> project
+work -> reference
 work -> server

@@ -12,7 +12,9 @@ useHead({ title: '项目 · LAS LOG' })
   <div class="area-page">
     <SessionBoundary return-to="/projects">
       <EntryAccess v-slot="{ entry }" :key="viewKey" refresh-on-resume>
-        <ProjectGallery :key="entry.principalId ?? 'unknown'" :principal="entry.principalId" :member="entry.relationship === 'MEMBER'" :join-allowed="entry.relationship === 'MEMBER' && entry.initialization.state === 'READY'" :recovery="recovery" />
+        <OwnerSearchResults section="PROJECTS">
+          <ProjectGallery :key="entry.principalId ?? 'unknown'" :principal="entry.principalId" :member="entry.relationship === 'MEMBER'" :join-allowed="entry.relationship === 'MEMBER' && entry.initialization.state === 'READY'" :recovery="recovery" />
+        </OwnerSearchResults>
       </EntryAccess>
     </SessionBoundary>
   </div>

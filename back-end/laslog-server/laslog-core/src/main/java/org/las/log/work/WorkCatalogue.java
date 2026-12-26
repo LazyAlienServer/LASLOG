@@ -424,33 +424,37 @@ public final class WorkCatalogue {
                 actor,
                 true,
                 c -> {
-                    var reader = new Reader(c);
-                    var rows = lockedRows(reader, selection, null, limit);
-                    var cards = project(rows, false, reader);
-                    var result = new ArrayList<SearchHit>(cards.size());
-                    for (int i = 0; i < cards.size(); i++) {
-                        var card = cards.get(i);
-                        var lead = card.authors().isEmpty() ? null : card.authors().getFirst();
-                        String label =
-                                lead == null
-                                        ? null
-                                        : lead.displayName() != null
-                                                ? lead.displayName()
-                                                : "@" + lead.handle();
-                        result.add(
-                                new SearchHit(
-                                        card.workId(),
-                                        card.title(),
-                                        card.summary(),
-                                        rows.get(i).rank(),
-                                        card.updatedAt(),
-                                        card.coverFileId(),
-                                        label,
-                                        card.projectName()));
+                    try {
+                        var reader = new Reader(c);
+                        var rows = lockedRows(reader, selection, null, limit);
+                        var cards = project(rows, false, reader);
+                        var result = new ArrayList<SearchHit>(cards.size());
+                        for (int i = 0; i < cards.size(); i++) {
+                            var card = cards.get(i);
+                            var lead = card.authors().isEmpty() ? null : card.authors().getFirst();
+                            String label =
+                                    lead == null
+                                            ? null
+                                            : lead.displayName() != null
+                                                    ? lead.displayName()
+                                                    : "@" + lead.handle();
+                            result.add(
+                                    new SearchHit(
+                                            card.workId(),
+                                            card.title(),
+                                            card.summary(),
+                                            rows.get(i).rank(),
+                                            card.updatedAt(),
+                                            card.coverFileId(),
+                                            label,
+                                            card.projectName()));
+                        }
+                        if (!rows(reader, selection, null, limit).equals(rows)) conflict();
+                        deadlines(rows);
+                        return List.copyOf(result);
+                    } catch (org.springframework.dao.QueryTimeoutException failure) {
+                        throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
                     }
-                    if (!rows(reader, selection, null, limit).equals(rows)) conflict();
-                    deadlines(rows);
-                    return List.copyOf(result);
                 });
     }
 

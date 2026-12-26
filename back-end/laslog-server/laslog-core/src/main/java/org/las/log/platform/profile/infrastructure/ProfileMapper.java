@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 
 @Mapper
@@ -103,6 +104,22 @@ public interface ProfileMapper {
             @Param("byName") boolean byName,
             @Param("limit") int limit,
             @Param("offset") long offset);
+
+    record SearchRow(
+            UUID principalId,
+            String handle,
+            String displayName,
+            String defaultGameName,
+            boolean hasAvatar,
+            int rank) {}
+
+    List<SearchRow> searchMembers(
+            @Param("issuer") String issuer,
+            @Param("search") SearchTerms search,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    long countMemberSearch(@Param("issuer") String issuer, @Param("search") SearchTerms search);
 
     List<CommunityName> communityNames(
             @Param("issuer") String issuer,

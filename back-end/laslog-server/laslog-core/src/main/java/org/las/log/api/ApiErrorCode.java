@@ -65,6 +65,7 @@ public enum ApiErrorCode {
     ANIMATED_PREVIEW_UNAVAILABLE(503, "A static preview of this animation is unavailable."),
     FILE_TRANSFER_FAILED(503, "The file transfer could not be completed."),
     WORK_READ_ONLY(409, "The work is not currently mutable."),
+    SEARCH_SECTION_UNAVAILABLE(503, "The search section is temporarily unavailable."),
     AUTHORIZATION_STATE_UNAVAILABLE(503, "Authorization state is unavailable."),
     INTERNAL_ERROR(500, "The operation could not be completed.");
 

@@ -332,7 +332,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void orderedUpgradePreservesV98OwnersAndPurgesBoundV99Media() throws Exception {
+    void orderedUpgradePreservesV98OwnersPurgesV99MediaAndKeepsLegacyV100Text() throws Exception {
         String name = "events_" + UUID.randomUUID().toString().replace("-", "");
         String user = PG.getUsername(), pass = PG.getPassword();
         try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
@@ -617,6 +617,43 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                     .query(Boolean.class)
                                     .single())
                     .isFalse();
+
+            UUID announcement = UUID.randomUUID(), legacyRevision = UUID.randomUUID();
+            db.sql(
+                            """
+                    INSERT INTO laslog.announcements(announcement_id,scope_kind,state,ever_published,priority,created_at,updated_at)
+                    VALUES(:announcement,'PLATFORM','PUBLISHED',true,'NORMAL',now(),now())
+                    """)
+                    .param("announcement", announcement)
+                    .update();
+            db.sql(
+                            """
+                    INSERT INTO laslog.announcement_revisions(revision_id,announcement_id,ordinal,title,body,published_at)
+                    VALUES(:revision,:announcement,1,'Legacy bulletin','Legacy body without a search summary',now())
+                    """)
+                    .param("revision", legacyRevision)
+                    .param("announcement", announcement)
+                    .update();
+            db.sql(
+                            "UPDATE laslog.announcements SET current_revision=:revision WHERE announcement_id=:announcement")
+                    .param("revision", legacyRevision)
+                    .param("announcement", announcement)
+                    .update();
+            migrate(url, user, pass, "100");
+            assertThat(
+                            db.sql(
+                                            """
+                            SELECT revision.title, revision.body, revision.search_summary IS NULL AS never_indexed
+                            FROM laslog.announcements a JOIN laslog.announcement_revisions revision
+                                 ON revision.announcement_id=a.announcement_id AND revision.revision_id=a.current_revision
+                            WHERE a.announcement_id=:announcement
+                            """)
+                                    .param("announcement", announcement)
+                                    .query()
+                                    .singleRow())
+                    .containsEntry("title", "Legacy bulletin")
+                    .containsEntry("body", "Legacy body without a search summary")
+                    .containsEntry("never_indexed", true);
         } finally {
             try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
                     var statement = connection.createStatement()) {

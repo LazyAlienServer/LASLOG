@@ -20,11 +20,13 @@ watch(session.state, (current) => {
     </PageHeading>
     <SessionBoundary return-to="/people">
       <EntryAccess v-slot="{ entry }">
-        <WorkspaceCard title="社区人员" icon="users">
-          <p v-if="entry.relationship !== 'MEMBER'" role="status">平台访客不能查看社区人员目录。</p>
-          <p v-else-if="entry.initialization.state !== 'READY'" role="status">请先<NuxtLink class="text-link" to="/me/profile">完成资料初始化</NuxtLink>，再查看人员目录。</p>
-          <CommunityPeopleList v-else :key="entry.principalId ?? ''" />
-        </WorkspaceCard>
+        <OwnerSearchResults section="PEOPLE">
+          <WorkspaceCard title="社区人员" icon="users">
+            <p v-if="entry.relationship !== 'MEMBER'" role="status">平台访客不能查看社区人员目录。</p>
+            <p v-else-if="entry.initialization.state !== 'READY'" role="status">请先<NuxtLink class="text-link" to="/me/profile">完成资料初始化</NuxtLink>，再查看人员目录。</p>
+            <CommunityPeopleList v-else :key="entry.principalId ?? ''" />
+          </WorkspaceCard>
+        </OwnerSearchResults>
       </EntryAccess>
     </SessionBoundary>
   </div>

@@ -3,6 +3,7 @@ package org.las.log.server.infrastructure;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.server.ServerLink;
 import org.las.log.server.ServerPerson;
 
@@ -81,6 +82,15 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
     List<Row> shareActiveRows(@Param("ids") List<UUID> ids);
 
     List<Row> shareOrderedRows(@Param("ids") List<UUID> ids);
+
+    record SearchRow(UUID serverId, String name, String summary, int rank, Instant supportUntil) {}
+
+    List<SearchRow> searchParticipants(
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("at") Instant at,
+            @Param("search") SearchTerms search,
+            @Param("limit") int limit);
 
     List<ManagedServer> managed(
             @Param("principal") UUID principal,

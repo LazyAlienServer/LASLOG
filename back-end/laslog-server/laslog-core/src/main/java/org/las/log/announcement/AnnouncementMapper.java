@@ -3,6 +3,7 @@ package org.las.log.announcement;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.work.BulletinQuery;
 
@@ -81,7 +82,19 @@ public interface AnnouncementMapper {
 
     Revision revision(@Param("id") UUID id);
 
-    int revisionInsert(Revision revision);
+    int revisionInsert(@Param("revision") Revision revision, @Param("summary") String summary);
+
+    List<AnnouncementCenter.SearchRow> searchPublished(
+            @Param("caller") Facts caller,
+            @Param("search") SearchTerms search,
+            @Param("at") Instant at,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    long countPublishedSearch(
+            @Param("caller") Facts caller,
+            @Param("search") SearchTerms search,
+            @Param("at") Instant at);
 
     int endRevision(@Param("id") UUID id, @Param("at") Instant at, @Param("until") Instant until);
 

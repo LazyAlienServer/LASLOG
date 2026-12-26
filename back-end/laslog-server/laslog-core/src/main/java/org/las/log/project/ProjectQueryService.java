@@ -6,6 +6,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
@@ -97,6 +98,15 @@ public final class ProjectQueryService {
             boolean suspended,
             String deletion,
             Instant createdAt) {}
+
+    public record SearchHit(
+            UUID projectId,
+            String name,
+            String summary,
+            String projectType,
+            String businessStatus,
+            String lifecycle,
+            int rank) {}
 
     public record Creation(boolean member, boolean creationSuspended, Instant restrictionUntil) {}
 
@@ -605,6 +615,105 @@ public final class ProjectQueryService {
                             cursor.next(
                                     context, page, tail.createdAt().toString(), tail.projectId()));
                 });
+    }
+
+    public List<SearchHit> search(EntryActor actor, SearchTerms query, int bound) {
+        SearchTerms.requireLimit(bound);
+        return browse(actor, c -> searchHits(searchRows(c, query, null, bound)));
+    }
+
+    public Page<SearchHit> search(
+            EntryActor actor, SearchTerms query, Integer requested, String token) {
+        int limit = limit(requested);
+        return browse(
+                actor,
+                c -> {
+                    var binding =
+                            binding(
+                                    c,
+                                    "PROJECT_SEARCH",
+                                    "READABLE",
+                                    query.getPhrase(),
+                                    "RELEVANCE",
+                                    limit);
+                    var page = token == null ? cursor.first(binding) : cursor.read(binding, token);
+                    ProjectMapper.SearchPoint point = null;
+                    if (page.lastTime() != null) {
+                        String[] parts = page.lastTime().split("\\|", 2);
+                        if (parts.length != 2 || !parts[0].matches("[0-4]")) invalid();
+                        try {
+                            point =
+                                    new ProjectMapper.SearchPoint(
+                                            Integer.parseInt(parts[0]),
+                                            Instant.parse(parts[1]),
+                                            page.lastId());
+                        } catch (DateTimeException malformed) {
+                            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+                        }
+                    }
+                    var rows = searchRows(c, query, point, limit + 1);
+                    String next = null;
+                    if (rows.size() > limit) {
+                        rows = rows.subList(0, limit);
+                        var last = rows.getLast();
+                        next =
+                                cursor.next(
+                                        binding,
+                                        page,
+                                        last.rank() + "|" + last.updatedAt(),
+                                        last.projectId());
+                    }
+                    return new Page<>(searchHits(rows), next);
+                });
+    }
+
+    private List<ProjectMapper.SearchRow> searchRows(
+            Context c, SearchTerms query, ProjectMapper.SearchPoint point, int limit) {
+        try {
+            var rows =
+                    mapper.search(
+                            c.caller().id(),
+                            c.caller().member(),
+                            platform(c),
+                            now(),
+                            query,
+                            point,
+                            limit);
+            if (!rows.isEmpty()) {
+                var ids = rows.stream().map(ProjectMapper.SearchRow::projectId).toList();
+                if (mapper.pinSearch(ids).size() != ids.size()
+                        || !rows.equals(
+                                mapper.search(
+                                        c.caller().id(),
+                                        c.caller().member(),
+                                        platform(c),
+                                        now(),
+                                        query,
+                                        point,
+                                        limit)))
+                    throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+            }
+            for (var row : rows)
+                if (row.authorityUntil() != null) time.before(row.authorityUntil());
+            return rows;
+        } catch (org.springframework.dao.QueryTimeoutException failure) {
+            throw new ApiException(ApiErrorCode.SEARCH_SECTION_UNAVAILABLE);
+        }
+    }
+
+    private static List<SearchHit> searchHits(List<ProjectMapper.SearchRow> rows) {
+        return rows.stream()
+                .map(
+                        r ->
+                                new SearchHit(
+                                        r.projectId(),
+                                        r.name(),
+                                        r.summary(),
+                                        r.projectType(),
+                                        r.businessStatus(),
+                                        r.lifecycle(),
+                                        r.rank()))
+                .toList();
     }
 
     public Governance governance(EntryActor actor, UUID project) {

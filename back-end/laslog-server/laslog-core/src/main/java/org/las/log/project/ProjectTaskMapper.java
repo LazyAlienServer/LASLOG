@@ -5,10 +5,38 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.las.log.api.text.SearchTerms;
 import org.las.log.authorization.CandidateSearch;
 
 @Mapper
 public interface ProjectTaskMapper {
+    record SearchRow(
+            UUID projectId,
+            UUID taskId,
+            String title,
+            String projectName,
+            String state,
+            int rank,
+            Instant authorityUntil) {}
+
+    List<SearchRow> searchAuthorized(
+            @Param("principal") UUID principal,
+            @Param("platformMember") boolean member,
+            @Param("platformAdmin") boolean admin,
+            @Param("at") Instant at,
+            @Param("search") SearchTerms search,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    long countAuthorizedSearch(
+            @Param("principal") UUID principal,
+            @Param("platformMember") boolean member,
+            @Param("platformAdmin") boolean admin,
+            @Param("at") Instant at,
+            @Param("search") SearchTerms search);
+
+    List<UUID> pinSearch(@Param("rows") List<SearchRow> rows);
+
     record Progress(long revision, boolean manual, Integer manualPercent, Instant lastActivity) {}
 
     record Stage(
