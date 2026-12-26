@@ -131,6 +131,33 @@ Compared with dcf0229 on isolated PostgreSQL 18.4, the same member (not a platfo
 
 The cover lookup is confined to the authorized, locked page. The first ballot lookup is restricted to the current member and the bounded scan window. Eligibility is still checked per poll. An independent second read rejects a page if a returned decision now has a current ballot. Withdrawn and other members’ ballots do not suppress the item. No new storage or token format; revert the queries and mappers together. These measurements are local comparisons, not a production SLO.
 
+## Aggregate and pending-decision measurements
+
+T10/T09 comparison: `35de619a1e` → `b2fca07a72` / `2ed6addedc`. Same isolated PostgreSQL 18.4 Alpine fixture, Java 21 and verified SDK. MockMvc includes BFF authorization, request decoding and CSRF where applicable, response serialization and JSON decoding; no network. Five warmups and 21 serial samples per case; p50 and p95 are the 11th and 20th ordered times. Counts are MyBatis prepares, not all JDBC work.
+
+**Fixture / 夹具:** projects / 项目 12 (private / 私有 6), servers / 服务器 6, assigned tasks / 已指派任务 6, works / 作品 96, files / 文件 96, published announcements / 已发布公告 8, surveys / 调查 8, open decisions / 开放决策 24 (platform, server and project / 平台、服务器及项目), project invitations / 项目邀请 6, owner proposals / 所有者提案 6, consent bundles / 同意邀请包 6, work-credit requests / 作品署名申请 12. Visitor cases include voting and read-only grants, expired and missing grants, two current ballots and one withdrawn ballot. Requests use 5 actions per group, all six search sections for `Station` with 3 hits per section plus one lookahead, 20 global storage rows by bytes plus one lookahead (route limit 50), and 3 pending decisions.
+
+**Full Home correction / 完整首页修复.** `GET /api/v1/overview/home` with all sections and opt-in `ACTIONS` returned HTTP 500 at the baseline. Four work queries bypassed `singleReaderProof`, omitting the caller's `reader` binding and the `stateForReader` selection. Restoring that proof path yielded HTTP 200, with 204 MyBatis prepares and p50/p95 of 167.680/204.352 ms. There is no comparable successful baseline for Home.
+
+| Successful request / 成功请求 | MyBatis prepares / 预备语句 前→后 | p50 / p95 ms 前→后 |
+| --- | ---: | ---: |
+| `/api/v1/me/action-items` · all six / 全部六类 | 73 → 73 | 81.112/93.167 → 59.007/82.613 |
+| ↳ Project invitation / 项目邀请 | 22 → 22 | 21.910/24.379 → 16.467/19.609 |
+| ↳ Owner proposal / 所有者提案 | 25 → 25 | 26.883/31.464 → 18.663/20.234 |
+| ↳ Work credit / 作品署名 | 24 → 24 | 23.356/32.434 → 16.049/19.674 |
+| ↳ Bundle consent / 邀请包同意 | 23 → 23 | 20.516/24.121 → 14.803/16.548 |
+| ↳ Announcement acknowledgement / 公告确认 | 25 → 25 | 21.875/25.390 → 16.435/19.709 |
+| ↳ Poll vote / 投票事项 | 34 → 34 | 26.663/31.150 → 21.968/29.858 |
+| `/api/v1/overview/management` · all sections / 管理概览全部区块 | 71 → 71 | 72.309/77.901 → 53.009/64.925 |
+| `POST /api/v1/overview/search` · global search / 全局搜索 | 81 → 81 | 70.192/77.897 → 57.947/75.514 |
+| `/api/v1/admin/storage/summary` · storage summary / 存储摘要 | 11 → 11 | 14.446/19.757 → 10.839/13.287 |
+| `/api/v1/admin/storage/resources` · global by bytes / 全局按字节排序 | 12 → 12 | 17.091/29.839 → 20.343/25.560 |
+| `/api/v1/me/pending-decisions` · mixed visitor / 混合资格访客 | 482 → 333 | 238.470/257.187 → 145.480/170.012 |
+| ↳ Read-only visitor / 只读访客 | 475 → 309 | 245.688/294.189 → 119.702/142.152 |
+| ↳ Member / 正式成员 | 31 → 25 | 30.457/46.985 → 16.215/20.450 |
+
+T09 removes a duplicate audience lookup only. The 1,001-candidate bound, cursor, current caller and role checks, visitor grants and expiry, bans and final current-ballot recheck remain; no ballot prefilter or index change. Selected mixed-visitor mapper invocations before→after: `VisitorMapper.domains` 216→152 and `scope` 92→60, `PollMapper.find` 108→76 and `currentPollIds` 2→2, `ProjectMapper.access` 10→6, `ServerMapper.shareScope` 13→8. Eligibility and owner rechecks still cost more in the visitor cases. Timing variation on the unchanged aggregate paths is not evidence of optimization. The storage rows predate the separate `storageadmin` query change; none of these samples establishes production latency or throughput.
+
 ## Storage boundary and recovery
 
 Browser draft storage is a separate, non-authoritative boundary for existing work content, project profile text, announcement draft text and unopened poll draft editing. Only after the owning API confirms access and edit authority may the editor recover its single IndexedDB draft, keyed by this origin, the current issuer/account's LASLOG principal ID, resource type and resource ID. Ordinary readers and list titles use the server only. Lists annotate already readable rows without exposing draft content. Only editable content, its original server snapshot and version, relevant new work image blobs and their returned file IDs may be stored. Do not persist login claims, cookies, CSRF or operation proofs, contact data, ballots, authority results or intervention reasons. Device storage is not encrypted backup; expiry or quota/device failure must not appear as a successful local save.
