@@ -1,7 +1,7 @@
 package org.las.log.poll;
 
-import org.las.log.bulletin.BulletinText;
 import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinText;
 import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformJournal;
@@ -60,9 +60,36 @@ public class PollRuntimeConfiguration {
 
     @Bean
     PollBallotQueries pollBallotQueries(
-            ContentAccess access, PollAuthority authority, PollMapper polls, PollResults results,
-            org.las.log.api.pagination.ProtectedCursor cursors, TimeAuthority time) {
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            PollResults results,
+            org.las.log.api.pagination.ProtectedCursor cursors,
+            TimeAuthority time) {
         return new PollBallotQueries(access, authority, polls, results, cursors, time);
+    }
+
+    @Bean
+    PollOperations pollOperations(
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            PlatformJournal journal,
+            org.las.log.authorization.AuthorizationSubjects facts,
+            ProjectContentAccess projects,
+            TimeAuthority time) {
+        return new PollOperations(access, authority, polls, journal, facts, projects, time);
+    }
+
+    @Bean
+    PollBallotCommands pollBallotCommands(
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            TimeAuthority time,
+            ContentCommandAudit audit,
+            PollOperations operations) {
+        return new PollBallotCommands(access, authority, polls, time, audit, operations);
     }
 
     @Bean
@@ -74,9 +101,8 @@ public class PollRuntimeConfiguration {
             TimeAuthority time,
             BulletinText text,
             ContentCommandAudit audit,
-            org.las.log.authorization.AuthorizationSubjects facts,
+            PollOperations operations,
             org.las.log.api.pagination.ProtectedCursor cursors,
-            ProjectContentAccess projects,
             ReferenceDocuments references,
             ReferenceMentions mentions,
             @Qualifier("pollReferenceOwner")
@@ -89,9 +115,8 @@ public class PollRuntimeConfiguration {
                 time,
                 text,
                 audit,
-                facts,
+                operations,
                 cursors,
-                projects,
                 references,
                 mentions,
                 referenceReaders);
@@ -116,7 +141,8 @@ public class PollRuntimeConfiguration {
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             org.las.log.bulletin.BulletinAttachmentType types,
-            PollService commands,
+            PollService representations,
+            PollOperations operations,
             ContentCommandAudit failures) {
         return new PollFileService(
                 access,
@@ -126,7 +152,8 @@ public class PollRuntimeConfiguration {
                 store,
                 coordinator,
                 types,
-                commands,
+                representations,
+                operations,
                 failures);
     }
 }

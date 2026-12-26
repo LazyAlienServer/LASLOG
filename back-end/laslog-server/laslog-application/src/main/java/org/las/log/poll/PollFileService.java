@@ -4,17 +4,17 @@ import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.util.*;
-import org.las.log.api.text.ContentFileName;
-import org.las.log.bulletin.BulletinAttachmentType;
 import org.las.log.api.*;
+import org.las.log.api.text.ContentFileName;
 import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinAttachmentType;
 import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
 import org.las.log.storage.ContentStorageCoordinator;
-import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.work.*;
 
 public final class PollFileService {
@@ -25,7 +25,8 @@ public final class PollFileService {
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
     private final BulletinAttachmentType types;
-    private final PollService commands;
+    private final PollService representations;
+    private final PollOperations operations;
     private final ContentCommandAudit failures;
 
     public PollFileService(
@@ -36,7 +37,8 @@ public final class PollFileService {
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             BulletinAttachmentType types,
-            PollService commands,
+            PollService representations,
+            PollOperations operations,
             ContentCommandAudit failures) {
         this.access = access;
         this.authority = authority;
@@ -45,11 +47,12 @@ public final class PollFileService {
         this.store = store;
         this.coordinator = coordinator;
         this.types = types;
-        this.commands = commands;
+        this.representations = representations;
+        this.operations = operations;
         this.failures = failures;
     }
 
-    public PollService.Receipt upload(
+    public PollOperations.Receipt upload(
             EntryActor actor,
             UUID id,
             String name,
@@ -61,7 +64,7 @@ public final class PollFileService {
         return upload(actor, id, name, media, size, source, key, request, null);
     }
 
-    public PollService.Receipt upload(
+    public PollOperations.Receipt upload(
             EntryActor actor,
             UUID id,
             String name,
@@ -89,7 +92,7 @@ public final class PollFileService {
                                     List.of(),
                                     c -> {
                                         draft(c, id, intervention);
-                                        return commands.replay(c, key, fingerprint);
+                                        return operations.replay(c, key, fingerprint);
                                     });
                     if (prior != null) return prior;
                     UUID principal =
@@ -119,7 +122,7 @@ public final class PollFileService {
                                         List.of(),
                                         c -> {
                                             var owner = draft(c, id, intervention);
-                                            var replay = commands.replay(c, key, fingerprint);
+                                            var replay = operations.replay(c, key, fingerprint);
                                             if (replay != null)
                                                 return new UploadResult(replay, false);
                                             capacity(id, size);
@@ -132,19 +135,19 @@ public final class PollFileService {
                                                             size,
                                                             received.sha256(),
                                                             store.storeId());
-                                            required(files.blob(descriptor, commands.now()));
+                                            required(files.blob(descriptor, operations.now()));
                                             required(files.insert(descriptor));
                                             var receipt =
-                                                    commands.record(
+                                                    operations.record(
                                                             c,
                                                             owner,
                                                             "POLL_FILE_UPLOADED",
                                                             null,
                                                             request);
-                                            commands.interventionNotice(
+                                            operations.interventionNotice(
                                                     c, owner, receipt, intervention);
                                             return new UploadResult(
-                                                    commands.saved(c, receipt, key, fingerprint),
+                                                    operations.saved(c, receipt, key, fingerprint),
                                                     true);
                                         });
                         permit.completed();
@@ -157,7 +160,7 @@ public final class PollFileService {
                 });
     }
 
-    private record UploadResult(PollService.Receipt receipt, boolean created) {}
+    private record UploadResult(PollOperations.Receipt receipt, boolean created) {}
 
     public List<PollFileMapper.File> list(EntryActor actor, UUID id) {
         return access.withCaller(
@@ -211,9 +214,7 @@ public final class PollFileService {
             return scope.response(
                     selected.displayName(),
                     selected.mediaType(),
-                    variant == null
-                            ? ReadMode.ATTACHMENT
-                            : ReadMode.INLINE);
+                    variant == null ? ReadMode.ATTACHMENT : ReadMode.INLINE);
         } catch (IOException failure) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }
@@ -237,7 +238,7 @@ public final class PollFileService {
             throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
     }
 
-    public PollService.Receipt delete(
+    public PollOperations.Receipt delete(
             EntryActor actor,
             UUID id,
             UUID file,
@@ -260,10 +261,10 @@ public final class PollFileService {
                             c -> {
                                 String fingerprint =
                                         hash("FILE_DELETE", id, file, version, match, intervention);
-                                var replay = commands.replay(c, key, fingerprint);
+                                var replay = operations.replay(c, key, fingerprint);
                                 if (replay != null) return replay;
                                 var owner = draft(c, id, intervention);
-                                commands.requireMatch(owner, match);
+                                representations.requireMatch(owner, match);
                                 if (owner.version() != version)
                                     throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                                 var descriptor =
@@ -275,14 +276,14 @@ public final class PollFileService {
                                                                 new ApiException(
                                                                         ApiErrorCode
                                                                                 .RESOURCE_NOT_FOUND));
-                                required(files.intent(descriptor, commands.now()));
+                                required(files.intent(descriptor, operations.now()));
                                 required(files.delete(id, file));
                                 required(files.erase(file));
                                 var receipt =
-                                        commands.record(
+                                        operations.record(
                                                 c, owner, "POLL_FILE_DELETED", null, request);
-                                commands.interventionNotice(c, owner, receipt, intervention);
-                                return commands.saved(c, receipt, key, fingerprint);
+                                operations.interventionNotice(c, owner, receipt, intervention);
+                                return operations.saved(c, receipt, key, fingerprint);
                             });
                 });
     }

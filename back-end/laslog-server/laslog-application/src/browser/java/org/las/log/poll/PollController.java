@@ -44,24 +44,32 @@ public final class PollController {
     private final BrowserSessionAccess browserSession;
     private final PollService service;
     private final PollBallotQueries ballots;
+    private final PollBallotCommands ballotCommands;
+    private final PollOperations operations;
 
     public PollController(
-            PollService service, PollBallotQueries ballots, BrowserSessionAccess browserSession) {
+            PollService service,
+            PollBallotQueries ballots,
+            PollBallotCommands ballotCommands,
+            PollOperations operations,
+            BrowserSessionAccess browserSession) {
         this.browserSession = browserSession;
         this.service = service;
         this.ballots = ballots;
+        this.ballotCommands = ballotCommands;
+        this.operations = operations;
     }
 
     @GetMapping("/api/v1/me/poll-operations/{id}")
     ResponseEntity<?> operation(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r);
-        return response(r, service.operation(browserSession.actor(r, a), uuid(id)));
+        return response(r, operations.operation(browserSession.actor(r, a), uuid(id)));
     }
 
     @GetMapping("/api/v1/me/poll-operations/by-key")
     ResponseEntity<?> byKey(HttpServletRequest r, Authentication a) {
         queries(r);
-        return response(r, service.byKey(browserSession.actor(r, a), key(r)));
+        return response(r, operations.byKey(browserSession.actor(r, a), key(r)));
     }
 
     @PostMapping(
@@ -185,7 +193,7 @@ public final class PollController {
         key(r);
         return response(
                 r,
-                service.vote(
+                ballotCommands.vote(
                         browserSession.actor(r, a),
                         uuid(id),
                         ids(b, "optionIds"),

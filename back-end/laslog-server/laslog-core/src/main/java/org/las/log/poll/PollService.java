@@ -1,20 +1,20 @@
 package org.las.log.poll;
 
 import static org.las.log.api.ContentCommandChecks.*;
-import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.math.BigInteger;
 import java.time.*;
 import java.util.*;
-import org.las.log.bulletin.BulletinText;
 import org.las.log.api.*;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.ContentAccess;
 import org.las.log.bulletin.BulletinQuery;
+import org.las.log.bulletin.BulletinText;
 import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.poll.PollOperations.Receipt;
 import org.las.log.reference.ReferenceDocuments;
 import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceMentions;
@@ -51,14 +51,6 @@ public final class PollService {
                             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT)
                     boolean referenceContent) {}
 
-    public record Receipt(
-            UUID operationId,
-            UUID pollId,
-            String action,
-            String outcome,
-            String version,
-            Instant acceptedAt) {}
-
     private final ContentAccess access;
     private final PollAuthority authority;
     private final PollMapper polls;
@@ -67,9 +59,8 @@ public final class PollService {
     private final TimeAuthority time;
     private final BulletinText text;
     private final ContentCommandAudit audit;
-    private final org.las.log.authorization.AuthorizationSubjects facts;
+    private final PollOperations operations;
     private final org.las.log.api.pagination.ProtectedCursor cursorCodec;
-    private final org.las.log.project.ProjectContentAccess projects;
     private final ReferenceDocuments references;
     private final ReferenceMentions mentions;
     private final ReferenceMentions.PublicationAudience referenceReaders;
@@ -82,9 +73,8 @@ public final class PollService {
             TimeAuthority time,
             BulletinText text,
             ContentCommandAudit audit,
-            org.las.log.authorization.AuthorizationSubjects facts,
+            PollOperations operations,
             org.las.log.api.pagination.ProtectedCursor cursorCodec,
-            org.las.log.project.ProjectContentAccess projects,
             ReferenceDocuments references,
             ReferenceMentions mentions,
             ReferenceMentions.PublicationAudience referenceReaders) {
@@ -96,9 +86,8 @@ public final class PollService {
         this.time = time;
         this.text = text;
         this.audit = audit;
-        this.facts = facts;
+        this.operations = operations;
         this.cursorCodec = cursorCodec;
-        this.projects = projects;
         this.references = references;
         this.mentions = mentions;
         this.referenceReaders = referenceReaders;
@@ -179,7 +168,7 @@ public final class PollService {
                                 authority.manage(
                                         c.caller(), body.scopeKind(), body.scopeId(), intervention);
                                 String fingerprint = hash("CREATE", body, intervention);
-                                var prior = replay(c, key, fingerprint);
+                                var prior = operations.replay(c, key, fingerprint);
                                 if (prior != null) return prior;
                                 Instant at = now();
                                 UUID id = BusinessIds.at(at);
@@ -228,9 +217,10 @@ public final class PollService {
                                                     BusinessIds.at(at),
                                                     text.title(label),
                                                     position++));
-                                var receipt = record(c, row, "POLL_CREATED", null, request);
-                                interventionNotice(c, row, receipt, intervention);
-                                return saved(c, receipt, key, fingerprint);
+                                var receipt =
+                                        operations.record(c, row, "POLL_CREATED", null, request);
+                                operations.interventionNotice(c, row, receipt, intervention);
+                                return operations.saved(c, receipt, key, fingerprint);
                             });
                 });
     }
@@ -324,7 +314,7 @@ public final class PollService {
                                                 intervention);
                                 if (!notifyMentions.isEmpty())
                                     fingerprint = hash(fingerprint, notifyMentions);
-                                var prior = replay(c, key, fingerprint);
+                                var prior = operations.replay(c, key, fingerprint);
                                 if (prior != null) return prior;
                                 Instant at = now();
                                 var row = PollAuthority.effective(stored, at);
@@ -436,137 +426,20 @@ public final class PollService {
                                         PollAuthority.scopeId(row),
                                         intervention);
                                 var result =
-                                        record(
+                                        operations.record(
                                                 c,
                                                 polls.find(id),
                                                 "POLL_" + action,
                                                 reason,
                                                 request);
-                                interventionNotice(c, row, result, intervention);
-                                return saved(c, result, key, fingerprint);
+                                operations.interventionNotice(c, row, result, intervention);
+                                return operations.saved(c, result, key, fingerprint);
                             });
                 });
     }
 
-    Receipt record(
-            ContentAccess.Context c,
-            PollMapper.Row row,
-            String action,
-            String reason,
-            String request) {
-        Instant at = now();
-        UUID event = BusinessIds.at(at);
-        required(polls.audit(event, row.pollId(), c.caller().id(), action, reason, at, retain(at)));
-        required(
-                journal.audit(
-                        new PlatformJournal.Audit(
-                                event,
-                                c.actor().issuer(),
-                                c.actor().subject(),
-                                action,
-                                row.pollId(),
-                                "SUCCEEDED",
-                                "CHANGE_CONFIRMED",
-                                null,
-                                null,
-                                request,
-                                at,
-                                retain(at))));
-        if (action.equals("POLL_CLOSE") || action.equals("POLL_EXTEND"))
-            for (UUID principal : polls.participants(row.pollId()))
-                required(journal.publish(event, principal, action, at));
-        if (action.equals("POLL_CANCEL")
-                || action.equals("POLL_OPEN")
-                        && (row.outcomeType().equals("DECISION") || row.notifyEligible()))
-            notifyAudience(c, row, event, action, at);
-        return new Receipt(
-                event, row.pollId(), action, "SUCCEEDED", Long.toString(row.version()), at);
-    }
-
-    Instant now() {
+    private Instant now() {
         return time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-    }
-
-    public Receipt vote(
-            EntryActor actor,
-            UUID id,
-            List<UUID> choices,
-            boolean abstention,
-            boolean withdraw,
-            boolean confirmed,
-            String key,
-            String request) {
-        return audit.mutation(
-                actor,
-                id,
-                withdraw ? "POLL_BALLOT_WITHDRAWN" : "POLL_BALLOT_SUBMITTED",
-                request,
-                () -> {
-                    confirmed(confirmed);
-                    if (choices == null
-                            || choices.stream().anyMatch(Objects::isNull)
-                            || new HashSet<>(choices).size() != choices.size()) invalid();
-                    return access.withContentReader(
-                            actor,
-                            !withdraw,
-                            c -> {
-                                authority.read(c.caller(), id);
-                                String fingerprint =
-                                        hash("BALLOT", id, choices, abstention, withdraw);
-                                var prior = replay(c, key, fingerprint);
-                                if (prior != null) return prior;
-                                var row = polls.lock(id);
-                                if (row == null || !authority.state(row).equals("OPEN")) conflict();
-                                authority.vote(c.caller(), row);
-                                var old = polls.current(id, c.caller().id());
-                                Instant at = now();
-                                if (withdraw) {
-                                    if (old == null) conflict();
-                                    required(polls.end(old.ballotId(), "WITHDRAWN", at));
-                                } else {
-                                    if (abstention
-                                            ? !row.abstention() || !choices.isEmpty()
-                                            : choices.isEmpty()
-                                                    || choices.size() > row.maxSelections())
-                                        invalid();
-                                    var allowed = new HashSet<UUID>();
-                                    for (var option : polls.options(id))
-                                        allowed.add(option.optionId());
-                                    if (!allowed.containsAll(choices)) invalid();
-                                    if (old != null)
-                                        required(polls.end(old.ballotId(), "SUPERSEDED", at));
-                                    UUID ballot = BusinessIds.at(at);
-                                    required(
-                                            polls.ballot(
-                                                    new PollMapper.Ballot(
-                                                            ballot,
-                                                            id,
-                                                            c.caller().id(),
-                                                            "CURRENT",
-                                                            abstention,
-                                                            at,
-                                                            null,
-                                                            null,
-                                                            null)));
-                                    for (UUID choice : choices)
-                                        required(polls.choose(ballot, id, choice));
-                                }
-                                authority.vote(c.caller(), row);
-                                if (row.deadline() != null) time.before(row.deadline());
-                                return saved(
-                                        c,
-                                        record(
-                                                c,
-                                                row,
-                                                withdraw
-                                                        ? "POLL_BALLOT_WITHDRAWN"
-                                                        : "POLL_BALLOT_SUBMITTED",
-                                                null,
-                                                request),
-                                        key,
-                                        fingerprint);
-                            });
-                });
     }
 
     private static void conflict() {
@@ -611,50 +484,6 @@ public final class PollService {
         }
     }
 
-    Receipt saved(ContentAccess.Context c, Receipt receipt, String key, String fingerprint) {
-        required(
-                polls.operationInsert(
-                        new PollMapper.Operation(
-                                receipt.operationId(),
-                                c.caller().id(),
-                                receipt.pollId(),
-                                receipt.action(),
-                                receipt.outcome(),
-                                Long.parseLong(receipt.version()),
-                                receipt.acceptedAt(),
-                                retain(receipt.acceptedAt()))));
-        required(
-                polls.keyInsert(
-                        c.caller().id(),
-                        hash(key),
-                        receipt.operationId(),
-                        fingerprint,
-                        receipt.acceptedAt()));
-        return receipt;
-    }
-
-    Receipt replay(ContentAccess.Context c, String key, String fingerprint) {
-        validKey(key);
-        if (!polls.keyLock(c.caller().id(), hash(key))) unavailable();
-        var prior = polls.key(c.caller().id(), hash(key));
-        if (prior == null) return null;
-        if (prior.fingerprint() == null
-                || !now().isBefore(prior.replayUntil())
-                || !prior.fingerprint().equals(fingerprint))
-            throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);
-        time.before(prior.replayUntil());
-        var operation = polls.operation(prior.operationId(), c.caller().id());
-        if (operation == null || !now().isBefore(operation.retainUntil())) missing();
-        receiptAccess(c, operation);
-        return new Receipt(
-                operation.operationId(),
-                operation.pollId(),
-                operation.action(),
-                operation.outcome(),
-                operation.version().toString(),
-                operation.acceptedAt());
-    }
-
     private Detail view(PollMapper.Row row) {
         return readerDetail(
                 row,
@@ -682,79 +511,6 @@ public final class PollService {
 
     public static String representationTag(Detail detail) {
         return "\"" + hash(detail) + "\"";
-    }
-
-    private void notifyAudience(
-            ContentAccess.Context c, PollMapper.Row row, UUID event, String action, Instant at) {
-        UUID after = null;
-        for (; ; ) {
-            var batch = polls.principals(after, 100);
-            for (UUID id : batch) {
-                var candidate = facts.target(id);
-                if (candidate == null || !authority.audience(candidate, row)) continue;
-                if (action.equals("POLL_OPEN")) {
-                    try {
-                        authority.vote(candidate, row);
-                    } catch (ApiException denied) {
-                        if (denied.code() == ApiErrorCode.ACCESS_DENIED
-                                || denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
-                                || denied.code() == ApiErrorCode.SERVER_BANNED) continue;
-                        throw denied;
-                    }
-                }
-                required(journal.publish(event, id, action, at));
-            }
-            if (batch.size() < 100) break;
-            after = batch.getLast();
-        }
-    }
-
-    private void receiptAccess(ContentAccess.Context c, PollMapper.Operation op) {
-        if (op.pollId() == null) {
-            if (!Set.of("POLL_BALLOT_SUBMITTED", "POLL_BALLOT_WITHDRAWN").contains(op.action()))
-                missing();
-            return;
-        }
-        if (!op.action().equals("POLL_DRAFT_DELETED")) authority.read(c.caller(), op.pollId());
-    }
-
-    public Receipt operation(EntryActor actor, UUID id) {
-        return access.withUnreadyCaller(
-                actor,
-                c -> {
-                    var op = polls.operation(id, c.caller().id());
-                    if (op == null || !now().isBefore(op.retainUntil())) missing();
-                    if (!op.action().equals("POLL_BALLOT_WITHDRAWN")) access.requireReady(c);
-                    receiptAccess(c, op);
-                    return new Receipt(
-                            op.operationId(),
-                            op.pollId(),
-                            op.action(),
-                            op.outcome(),
-                            op.version().toString(),
-                            op.acceptedAt());
-                });
-    }
-
-    public Receipt byKey(EntryActor actor, String key) {
-        validKey(key);
-        return access.withUnreadyCaller(
-                actor,
-                c -> {
-                    var saved = polls.key(c.caller().id(), hash(key));
-                    if (saved == null || saved.operationId() == null) missing();
-                    var op = polls.operation(saved.operationId(), c.caller().id());
-                    if (op == null || !now().isBefore(op.retainUntil())) missing();
-                    if (!op.action().equals("POLL_BALLOT_WITHDRAWN")) access.requireReady(c);
-                    receiptAccess(c, op);
-                    return new Receipt(
-                            op.operationId(),
-                            op.pollId(),
-                            op.action(),
-                            op.outcome(),
-                            op.version().toString(),
-                            op.acceptedAt());
-                });
     }
 
     public record Page<T>(List<T> items, String nextCursor) {}
@@ -852,32 +608,6 @@ public final class PollService {
                 });
     }
 
-    void interventionNotice(
-            ContentAccess.Context c,
-            PollMapper.Row row,
-            Receipt receipt,
-            org.las.log.project.ProjectAuthority.InterventionContext intervention) {
-        if (intervention == null) return;
-        Instant at = now();
-        String reason = intervention.context() + ": " + intervention.reason();
-        required(
-                polls.audit(
-                        BusinessIds.at(at),
-                        row.pollId(),
-                        c.caller().id(),
-                        "POLL_INTERVENTION",
-                        reason,
-                        at,
-                        retain(at)));
-        for (UUID owner : projects.owners(row.projectId()))
-            required(
-                    journal.publish(
-                            receipt.operationId(),
-                            owner,
-                            "POLL_INTERVENTION",
-                            receipt.acceptedAt()));
-    }
-
     public Receipt saveDraft(
             EntryActor actor,
             UUID id,
@@ -901,7 +631,7 @@ public final class PollService {
                                 var row = authority.manage(c.caller(), id, intervention);
                                 String fingerprint =
                                         hash("SAVE_DRAFT", id, body, version, match, intervention);
-                                var previous = replay(c, key, fingerprint);
+                                var previous = operations.replay(c, key, fingerprint);
                                 if (previous != null) return previous;
                                 requireMatch(row, match);
                                 if (row.version() != version)
@@ -954,14 +684,14 @@ public final class PollService {
                                                     text.title(label),
                                                     position++));
                                 var receipt =
-                                        record(
+                                        operations.record(
                                                 c,
                                                 polls.find(id),
                                                 "POLL_DRAFT_SAVED",
                                                 null,
                                                 request);
-                                interventionNotice(c, row, receipt, intervention);
-                                return saved(c, receipt, key, fingerprint);
+                                operations.interventionNotice(c, row, receipt, intervention);
+                                return operations.saved(c, receipt, key, fingerprint);
                             });
                 });
     }
@@ -988,17 +718,19 @@ public final class PollService {
                             c -> {
                                 String fingerprint =
                                         hash("DELETE_DRAFT", id, version, match, intervention);
-                                var previous = replay(c, key, fingerprint);
+                                var previous = operations.replay(c, key, fingerprint);
                                 if (previous != null) return previous;
                                 var row = authority.manage(c.caller(), id, intervention);
                                 requireMatch(row, match);
                                 if (row.version() != version)
                                     throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                                 if (row.everOpened() || !row.state().equals("DRAFT")) conflict();
-                                var receipt = record(c, row, "POLL_DRAFT_DELETED", null, request);
-                                interventionNotice(c, row, receipt, intervention);
+                                var receipt =
+                                        operations.record(
+                                                c, row, "POLL_DRAFT_DELETED", null, request);
+                                operations.interventionNotice(c, row, receipt, intervention);
                                 required(polls.deleteDraft(id));
-                                return saved(c, receipt, key, fingerprint);
+                                return operations.saved(c, receipt, key, fingerprint);
                             });
                 });
     }
