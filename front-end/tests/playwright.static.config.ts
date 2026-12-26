@@ -12,6 +12,7 @@ export default defineConfig({
     'entry.spec.ts', 'notifications.spec.ts', 'people.spec.ts', 'profile.spec.ts', 'refresh-policy.spec.ts',
     'servers.spec.ts', 'server-space.spec.ts', 'content-drafts.spec.ts', 'content-reader.spec.ts',
     'gateway-endpoints.spec.ts', 'gateway-console.spec.ts', 'admin-history.spec.ts', 'storage-admin.spec.ts',
+    'server-queues.spec.ts', 'whitelist-review.spec.ts', 'renewal.spec.ts', 'bans.spec.ts',
   ],
   use: {
     baseURL,

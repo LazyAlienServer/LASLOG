@@ -330,9 +330,10 @@ for (const enabled of [false, true]) {
     })
     await page.route(`**/api/v1/servers/${serverId}/connection-end-operations/${operation}`, route => data(route, { operationRef: operation, connectionId: connection, serverId, state: 'NO_ACTION', outcome: 'OTHER', physicalState: 'UNKNOWN', repeated: false }))
     const leaked: string[] = []
-    page.on('request', (request) => { if (request.url().includes('/gateways') || request.url().includes('/source-investigations')) leaked.push(request.url()) })
+    page.on('request', (request) => { if (/\/gateways|gateway-bindings|source-investigations/.test(request.url())) leaked.push(request.url()) })
     await serverDetail(page)
     await expect(page.getByRole('link', { name: '前往此服务器的网关清单' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '读取此服务器的网关绑定' })).toHaveCount(0)
     await page.getByRole('button', { name: '连接记录', exact: true }).click()
     await page.getByRole('button', { name: '读取所选服务器连接记录' }).click()
     await page.getByRole('button', { name: `明确读取连接详情 ${connection}` }).click()
@@ -355,6 +356,51 @@ for (const enabled of [false, true]) {
     expect([actions, inspections]).toEqual(enabled ? [1, 1] : [0, 0])
   })
 }
+
+test('platform reads one exact binding summary and deep-links without endpoint fan-out', async ({ page }, testInfo) => {
+  await enter(page)
+  await fixtures(page)
+  const reversePath = `/api/v1/admin/servers/${serverId}/gateway-bindings`
+  const reads: string[] = []
+  let denied = false
+  await page.route(`**${reversePath}`, route => denied
+    ? route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } })
+    : data(route, { serverId, hasMore: false, items: [
+      { gatewayId: gateway, gatewayName: 'Proxy A', endpointName: 'survival', present: true, revision: '7', address: '192.0.2.84' },
+      { gatewayId: second, gatewayName: 'Proxy B', endpointName: 'legacy', present: false, revision: '19' },
+    ] }))
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.includes('/admin/gateways') || path.endsWith('/gateway-bindings')) reads.push(path)
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await serverDetail(page)
+  expect(reads).toEqual([])
+  const read = page.getByRole('button', { name: '读取此服务器的网关绑定' })
+  await read.click()
+  const summary = page.getByRole('link', { name: 'Proxy A · survival' })
+  await expect(summary).toBeVisible()
+  await expect(page.getByText('已绑定 · 未上报存在 · 端点版本 19')).toBeVisible()
+  await expect(page.getByText(/192\.0\.2\.84/)).toHaveCount(0)
+  expect(reads).toEqual([reversePath])
+  await summary.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('server-gateway-bindings-mobile.png') })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  denied = true
+  await read.click()
+  await expect(page.getByText(/无法确认此服务器的网关绑定/)).toBeVisible()
+  await expect(summary).toHaveCount(0)
+  denied = false
+  await read.click()
+  await summary.click()
+  await expect(page.getByRole('heading', { name: 'Proxy A · 网关详情' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '端点管理', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(reads).toEqual([reversePath, reversePath, reversePath, `/api/v1/admin/gateways/${gateway}`])
+  await page.getByRole('button', { name: '读取端点与可绑定服务器' }).click()
+  await expect(page.getByLabel('连接端点', { exact: true })).toHaveValue('survival')
+  await expect(page.getByRole('button', { name: '明确提交端点绑定' })).toBeDisabled()
+})
 
 test('platform settings link filters the permitted gateway inventory without endpoint fan-out', async ({ page }) => {
   await enter(page)

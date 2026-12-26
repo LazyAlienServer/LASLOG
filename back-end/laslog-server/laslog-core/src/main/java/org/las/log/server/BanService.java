@@ -54,7 +54,7 @@ public final class BanService {
             List<String> expiredTextFields,
             @com.fasterxml.jackson.annotation.JsonInclude(
                             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                    ServerMapper.Person person) {
+                    ServerPerson person) {
         @Override
         public String toString() {
             return "AppealDetail[REDACTED]";
@@ -67,7 +67,7 @@ public final class BanService {
             String serverRevision,
             boolean selfTarget,
             List<BanDetail> items,
-            ServerMapper.Person person) {}
+            ServerPerson person) {}
 
     public record OwnAppeals(BanDetail ban, Instant cooldownUntil, List<AppealDetail> items) {}
 
@@ -462,7 +462,7 @@ public final class BanService {
                             mapper.queue(server).stream()
                                     .filter(row -> !row.principalId().equals(c.caller().id()))
                                     .toList();
-                    var people = new HashMap<UUID, ServerMapper.Person>();
+                    var people = new HashMap<UUID, ServerPerson>();
                     if (!rows.isEmpty())
                         for (var person :
                                 servers.people(
@@ -754,8 +754,7 @@ public final class BanService {
         return view(row, null, text.fields("APPEAL", row.appealId()));
     }
 
-    private AppealDetail view(
-            BanMapper.Appeal row, ServerMapper.Person person, List<String> expired) {
+    private AppealDetail view(BanMapper.Appeal row, ServerPerson person, List<String> expired) {
         return new AppealDetail(
                 row.appealId(),
                 row.banId(),

@@ -35,6 +35,9 @@ export const managementNavigation = [
   {
     label: '服务器', scope: 'SERVER', items: [
       { path: '/manage/servers', label: '服务器管理', icon: 'server' },
+      { path: '/manage/whitelist', label: '白名单申请', icon: 'check' },
+      { path: '/manage/server-entitlements', label: '权益台账', icon: 'key' },
+      { path: '/manage/server-moderation', label: '封禁与申诉', icon: 'shield' },
     ],
   },
   {

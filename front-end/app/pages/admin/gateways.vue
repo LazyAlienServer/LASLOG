@@ -6,6 +6,11 @@ import type { ExecutionReference } from '~/utils/game-execution'
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '网关管理 · LAS LOG' })
 const route = useRoute()
+const consoleRoot = useTemplateRef('consoleRoot')
+const gateway = computed(() => typeof route.query.gateway === 'string'
+  && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(route.query.gateway) ? route.query.gateway : null)
+const endpoint = computed(() => typeof route.query.endpoint === 'string'
+  && /^[A-Za-z0-9_-]{1,64}$/.test(route.query.endpoint) ? route.query.endpoint : undefined)
 const session = useSession()
 const sections = [
   { key: 'overview', label: '概览' },
@@ -101,6 +106,24 @@ async function load() {
   }
 }
 
+watch([consoleRoot, gateway, endpoint], async ([root, id]) => {
+  if (!root || !id) return
+  choose(null)
+  const ticket = detailGeneration
+  checking.value = true
+  try {
+    const result = await fetchGatewayDetail(id)
+    if (ticket !== detailGeneration) return
+    choose(result)
+    inspected(result)
+    section.value = 'endpoints'
+  } catch {
+    if (ticket === detailGeneration) detailError.value = '无法确认链接中的网关。请重新读取网关列表并选择有权查看的网关。'
+  } finally {
+    if (ticket === detailGeneration) checking.value = false
+  }
+})
+
 watch(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null, () => {
   generation++
   rows.value = null
@@ -113,7 +136,9 @@ onBeforeUnmount(() => { generation++; detailGeneration++ })
 
 <template>
   <ManagementArea title="网关管理" description="登记 Velocity，自动发现连接端点，再绑定业务服务器。">
-    <div class="stack-cards">
+    <div ref="consoleRoot" class="stack-cards">
+      <p v-if="gateway && !checked && checking" role="status">正在读取链接中的网关…</p>
+      <p v-if="gateway && !checked && detailError" role="status">{{ detailError }}</p>
       <WorkspaceCard title="接入网关" icon="key">
         <RecentPasswordPanel return-to="/admin/gateways" />
         <GatewayRegistrationPanel />
@@ -196,6 +221,7 @@ onBeforeUnmount(() => { generation++; detailGeneration++ })
             v-if="checked.state === 'ACTIVE' && endpointInspection"
             :key="checked.gatewayId"
             :gateway-id="checked.gatewayId"
+            :preferred-endpoint="checked.gatewayId === gateway ? endpoint : undefined"
             @inventory="inventory = $event"
             @execution="execution = $event"
           />

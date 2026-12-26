@@ -27,7 +27,7 @@ public final class WhitelistReviewService {
             String rulesVersion,
             Instant submittedAt,
             boolean selfReview,
-            ServerMapper.Person person) {}
+            ServerPerson person) {}
 
     public record RenewalOriginal(
             UUID entitlementId, String revision, String state, Instant expiresAt) {}
@@ -113,7 +113,7 @@ public final class WhitelistReviewService {
                                     .map(WhitelistApplicationMapper.Row::principalId)
                                     .distinct()
                                     .toList();
-                    var people = new HashMap<UUID, ServerMapper.Person>();
+                    var people = new HashMap<UUID, ServerPerson>();
                     for (var person : servers.people(applicants))
                         people.put(person.principalId(), person);
                     return rows.stream()

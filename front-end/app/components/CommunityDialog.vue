@@ -1,17 +1,20 @@
 <script setup lang="ts">
-defineProps<{ title: string }>()
+const props = withDefaults(defineProps<{ title: string, locked?: boolean }>(), { locked: false })
 const emit = defineEmits<{ close: [] }>()
 const dialog = useTemplateRef('dialog')
 const heading = useId()
+function cancel(event: Event) {
+  if (props.locked) event.preventDefault()
+}
 onMounted(() => dialog.value?.showModal())
 onBeforeUnmount(() => dialog.value?.close())
 </script>
 
 <template>
-  <dialog ref="dialog" :aria-labelledby="heading" @close="emit('close')">
+  <dialog ref="dialog" :aria-labelledby="heading" @cancel="cancel" @close="emit('close')">
     <header>
       <h2 :id="heading">{{ title }}</h2>
-      <button type="button" aria-label="关闭弹窗" @click="dialog?.close()">关闭</button>
+      <button type="button" aria-label="关闭弹窗" :disabled="locked" @click="dialog?.close()">关闭</button>
     </header>
     <div class="dialog-content"><slot /></div>
   </dialog>

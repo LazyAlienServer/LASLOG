@@ -6,16 +6,22 @@
         <arg column="expires_at" javaType="java.time.Instant"/><arg column="supported_from" javaType="java.time.Instant"/><arg column="supported_until" javaType="java.time.Instant"/>
     </constructor></resultMap>
     <select id="revision" resultType="java.lang.Long" useCache="false">SELECT revision FROM laslog.whitelist_support_heads WHERE principal_id=#{principal} AND server_id=#{server}</select>
+    <sql id="effectiveSupport">
+        AND e.state='ACTIVE' AND e.revision=s.entitlement_revision
+        AND e.created_at&lt;=#{${asOf}} AND (e.expires_at IS NULL OR e.expires_at&gt;#{${asOf}})
+        AND s.supported_from&lt;=#{${asOf}} AND (s.supported_until IS NULL OR s.supported_until&gt;#{${asOf}})
+        AND ((e.eligibility='MEMBER' AND p.member) OR (e.eligibility='VISITOR' AND EXISTS(
+            SELECT 1 FROM laslog.visitor_access_assignments a WHERE a.principal_id=e.principal_id AND a.scope_id=e.server_id
+                AND a.capability='server.access.qualify' AND a.state='ACTIVE' AND a.created_at&lt;=#{${asOf}} AND (a.expires_at IS NULL OR a.expires_at&gt;#{${asOf}}))
+            AND NOT EXISTS(SELECT 1 FROM laslog.visitor_access_assignments a WHERE a.principal_id=e.principal_id AND a.scope_id=e.server_id AND a.capability='server.access.qualify' AND a.state='ACTIVE' AND a.created_at&gt;#{${asOf}})))
+    </sql>
     <sql id="liveSources">
         FROM laslog.whitelist_support_sources s JOIN laslog.whitelist_entitlements e USING(entitlement_id,principal_id,server_id)
         JOIN laslog.platform_profiles p USING(principal_id)
-        WHERE s.principal_id=#{principal} AND e.state='ACTIVE' AND e.revision=s.entitlement_revision
-            AND e.created_at&lt;=#{time} AND (e.expires_at IS NULL OR e.expires_at&gt;#{time})
-            AND s.supported_from&lt;=#{time} AND (s.supported_until IS NULL OR s.supported_until&gt;#{time})
-            AND ((e.eligibility='MEMBER' AND p.member) OR (e.eligibility='VISITOR' AND EXISTS(
-                SELECT 1 FROM laslog.visitor_access_assignments a WHERE a.principal_id=e.principal_id AND a.scope_id=e.server_id
-                    AND a.capability='server.access.qualify' AND a.state='ACTIVE' AND a.created_at&lt;=#{time} AND (a.expires_at IS NULL OR a.expires_at&gt;#{time}))
-                AND NOT EXISTS(SELECT 1 FROM laslog.visitor_access_assignments a WHERE a.principal_id=e.principal_id AND a.scope_id=e.server_id AND a.capability='server.access.qualify' AND a.state='ACTIVE' AND a.created_at&gt;#{time})))
+        WHERE s.principal_id=#{principal}
+        <include refid="org.las.log.server.infrastructure.WhitelistSupportMapper.effectiveSupport">
+            <property name="asOf" value="time"/>
+        </include>
     </sql>
     <select id="sources" resultMap="source" useCache="false">
         SELECT e.entitlement_id,e.eligibility,e.revision,e.expires_at,s.supported_from,least(s.supported_until,e.expires_at) AS supported_until

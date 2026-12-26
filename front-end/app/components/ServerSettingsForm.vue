@@ -5,6 +5,7 @@ import type { ManagedServerDetail, ServerDetail, ServerDisplayField, ServerLink,
 const props = defineProps<{
   checked: ManagedServerDetail | null
   roles: ServerRole[]
+  initialAssignment: string
   platform: boolean
   busy: boolean
   visible: boolean
@@ -91,6 +92,13 @@ watch(() => props.checked, detail => {
   fields.value = detail.presentation.displayFields.map(row => ({ ...row }))
   refreshing = false
 }, { immediate: true })
+
+watch(() => props.roles, roles => {
+  if (props.platform && props.initialAssignment && roles.some(row => row.assignmentId === props.initialAssignment && row.state === 'ACTIVE')) {
+    operation.value = 'REVOKE'
+    assignment.value = props.initialAssignment
+  }
+})
 
 watch(
   [operation, name, summary, rules, links, principal, expires, reason, assignment, intake, override, address, fields],
@@ -219,11 +227,7 @@ watch(
       :disabled="busy || !checked || checked.state !== 'ACTIVE' || !confirmed || !validDraft"
     >{{ risky ? '明确提交服务器管理员变更' : '明确保存服务器配置' }}</button>
   </form>
-  <section v-if="visible && checked && platform" class="entry-confirm">
-    <h3>网关绑定</h3>
-    <p>服务器设置不提供端点清单或绑定操作。请在获准的网关清单中选择网关，再检查端点名称、上报状态和绑定。</p>
-    <NuxtLink :to="{ path: '/admin/gateways', query: { server: checked.serverId } }" class="button secondary">前往此服务器的网关清单</NuxtLink>
-  </section>
+  <ServerGatewayBindings v-if="visible && checked && platform" :key="checked.serverId" :server-id="checked.serverId" />
 </template>
 
 <style scoped>

@@ -34,7 +34,7 @@ public final class EntitlementGovernanceService {
             List<Item> entitlements,
             boolean visitorQualified,
             WhitelistSupportService.Support support,
-            ServerMapper.Person person) {}
+            ServerPerson person) {}
 
     public record Grant(
             UUID grantorPrincipalId, String reason, boolean selfGrant, Instant grantedAt) {

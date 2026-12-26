@@ -74,6 +74,10 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 服务器空间用 `GET /api/v1/servers/{id}/presentation` 读取参与者可见的展示资料和生效连接地址；此响应没有强 ETag，不能用于后续写入。管理端通过 `GET /api/v1/servers/{id}` 检查强版本，再用 `PUT /api/v1/servers/{id}/presentation` 提交明确确认、原始地址覆盖（`null` 继承）和有序展示字段；按原有授权、Origin 和 CSRF 规则处理。公告及投票的 `view=SERVER_OVERVIEW` 只和 `scopeKind=SERVER`、`scopeId` 一起使用。
 
+跨服管理概览使用 `GET /api/v1/manage/servers`；申请、申诉、封禁、当前权益和当前固定服务器管理员分别追加 `/applications`、`/appeals`、`/bans`、`/entitlements` 和 `/administrators`。后一项仅平台管理员可读，其余按当前平台或固定服务器任命范围查询。传 `serverId` 与 `principalId` 时按确切本地 UUID 取交集（概览只有 `serverId`），不使用 SSO 主体替代。受支持的筛选条件见 OpenAPI；默认每页 20 条，续页必须保持登录、筛选和页长。各路由不缓存，不返回申请说明、治理理由或完整历史。
+
+界面可以链接到 `/manage/whitelist?principalId=…`、`/manage/server-moderation?tab=bans&principalId=…`（申诉用 `tab=appeals`）或 `/manage/server-entitlements?principalId=…`，并可附加 `serverId`。不要把关键词、游标、理由或私密详情加到页面地址。清单不是版本凭据；打开精确目标后使用原详情和命令，有近期密码要求的命令仍照常核验。
+
 ### 6. 提交白名单申请
 
 1. `GET /api/v1/servers/{id}/preview` 读取规则和服务器 ETag。查 `GET /api/v1/servers/{id}/rule-acceptance`；未接受当前规则时，展示原文，经确认后向同一路径 POST `rulesId`、`rulesVersion` 和 `confirmed: true`，并带服务器 `If-Match`。

@@ -32,6 +32,40 @@ public final class GatewayEndpointManagement {
         this.servers = servers;
     }
 
+    public record ServerBinding(
+            UUID gatewayId,
+            String gatewayName,
+            String endpointName,
+            boolean present,
+            String revision) {}
+
+    public record ServerBindings(UUID serverId, List<ServerBinding> items, boolean hasMore) {}
+
+    public ServerBindings serverBindings(EntryActor actor, UUID server) {
+        return management.browser(
+                actor,
+                false,
+                principal -> {
+                    if (servers.shareScope(server) == null)
+                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    var rows = endpoints.serverBindings(server);
+                    return new ServerBindings(
+                            server,
+                            rows.stream()
+                                    .limit(100)
+                                    .map(
+                                            row ->
+                                                    new ServerBinding(
+                                                            row.gatewayId(),
+                                                            row.gatewayName(),
+                                                            row.endpointName(),
+                                                            row.present(),
+                                                            Long.toString(row.revision())))
+                                    .toList(),
+                            rows.size() > 100);
+                });
+    }
+
     public GatewayEndpointService.Inventory list(EntryActor actor, UUID gateway) {
         return management.browser(
                 actor,

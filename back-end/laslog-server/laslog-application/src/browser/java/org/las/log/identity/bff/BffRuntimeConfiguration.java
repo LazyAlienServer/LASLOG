@@ -881,7 +881,8 @@ public class BffRuntimeConfiguration {
                                     .requestMatchers(
                                             HttpMethod.GET,
                                             "/api/v1/admin/gateways",
-                                            "/api/v1/admin/gateways/*")
+                                            "/api/v1/admin/gateways/*",
+                                            "/api/v1/admin/servers/*/gateway-bindings")
                                     .authenticated()
                                     .requestMatchers(
                                             HttpMethod.POST,
@@ -1004,7 +1005,13 @@ public class BffRuntimeConfiguration {
                                         HttpMethod.GET,
                                         "/api/v1/servers",
                                         "/api/v1/servers/*",
-                                        "/api/v1/servers/*/administrators")
+                                        "/api/v1/servers/*/administrators",
+                                        "/api/v1/manage/servers",
+                                        "/api/v1/manage/servers/administrators",
+                                        "/api/v1/manage/servers/applications",
+                                        "/api/v1/manage/servers/appeals",
+                                        "/api/v1/manage/servers/bans",
+                                        "/api/v1/manage/servers/entitlements")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.POST,

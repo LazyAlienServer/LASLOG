@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
 import org.las.log.server.ServerLink;
+import org.las.log.server.ServerPerson;
 
 @Mapper
 public interface ServerMapper extends org.las.log.server.ServerScopes {
@@ -40,9 +41,6 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
             Instant expiresAt,
             String state,
             Instant endedAt) {}
-
-    record Person(
-            UUID principalId, String kind, String handle, String displayName, boolean hasAvatar) {}
 
     record Receipt(String fingerprint, UUID serverId, Instant expiresAt) {}
 
@@ -131,7 +129,7 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
 
     List<Assignment> assignments(@Param("server") UUID server);
 
-    List<Person> people(@Param("ids") List<UUID> ids);
+    List<ServerPerson> people(@Param("ids") List<UUID> ids);
 
     Assignment assignment(@Param("id") UUID id);
 

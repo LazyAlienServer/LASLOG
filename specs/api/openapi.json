@@ -1008,6 +1008,86 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java"
       }
     },
+    "/api/v1/admin/servers/{id}/gateway-bindings": {
+      "get": {
+        "operationId": "listBusinessServerGatewayBindings",
+        "tags": [
+          "Gateway administration"
+        ],
+        "description": "Current platform administrators only, using platform.gateway.manage and the same browser gate as gateway inventory. Exact non-suppressed server UUID; no query parameters. Lists retained endpoint bindings on active gateways in gateway ID and endpoint name order, without addresses, credentials or any live status.",
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled",
+          "laslog.gateway.enabled"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized binding summary. At most 100 rows, with hasMore indicating that this authorized window was truncated; no total count.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "Request correlation ID returned by the LAS LOG request-id filter.",
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "description": "Do not store the response.",
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/BusinessServerGatewayBindings"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java"
+      }
+    },
     "/api/v1/admin/gateways/{id}/endpoints/{name}/binding": {
       "put": {
         "operationId": "setManagedGatewayEndpointBinding",
@@ -30739,6 +30819,125 @@
         ]
       }
     },
+    "/api/v1/manage/servers": {
+      "get": {
+        "operationId": "listServerManagementSummaries",
+        "summary": "List current authorized server summaries",
+        "description": "Current platform administrators or exact server administrators only. Counts exclude suppressed holders and ineffective records; archived servers keep moderation, not a pending application queue. Ordered by server UUID.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ServerQueueServer"},
+          {"$ref": "#/components/parameters/ServerQueueSearch"},
+          {"name": "state", "in": "query", "schema": {"enum": ["ACTIVE", "ARCHIVED", "ALL"]}},
+          {"name": "intake", "in": "query", "schema": {"enum": ["OPEN", "PAUSED"]}},
+          {"$ref": "#/components/parameters/ServerQueueLimit"},
+          {"$ref": "#/components/parameters/ServerQueueCursor"}
+        ],
+        "responses": {"200": {"$ref": "#/components/responses/ServerQueueSummaries"}, "400": {"$ref": "#/components/responses/ServerQueueBadRequest"}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "406": {"$ref": "#/components/responses/NotAcceptable"}, "409": {"$ref": "#/components/responses/Conflict"}, "503": {"$ref": "#/components/responses/Unavailable"}},
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
+    "/api/v1/manage/servers/applications": {
+      "get": {
+        "operationId": "listServerManagementApplications",
+        "summary": "List authorized whitelist applications and renewals",
+        "description": "Active servers only. Defaults to pending. Recent-first by submission time and UUID. Read the exact original review preview before using the existing per-server command.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ServerQueueServer"},
+          {"$ref": "#/components/parameters/ServerQueuePrincipal"},
+          {"$ref": "#/components/parameters/ServerQueueSearch"},
+          {"name": "state", "in": "query", "schema": {"enum": ["SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN", "CLOSED", "ALL"], "default": "SUBMITTED"}},
+          {"name": "kind", "in": "query", "schema": {"enum": ["INITIAL", "RENEWAL"]}},
+          {"$ref": "#/components/parameters/ServerQueueFrom"},
+          {"$ref": "#/components/parameters/ServerQueueTo"},
+          {"$ref": "#/components/parameters/ServerQueueLimit"},
+          {"$ref": "#/components/parameters/ServerQueueCursor"}
+        ],
+        "responses": {"200": {"$ref": "#/components/responses/ServerQueueRecords"}, "400": {"$ref": "#/components/responses/ServerQueueBadRequest"}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "406": {"$ref": "#/components/responses/NotAcceptable"}, "409": {"$ref": "#/components/responses/Conflict"}, "503": {"$ref": "#/components/responses/Unavailable"}},
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
+    "/api/v1/manage/servers/appeals": {
+      "get": {
+        "operationId": "listServerManagementAppeals",
+        "summary": "List authorized server ban appeals",
+        "description": "Pending by default. Recent-first by submission time and UUID. Expired or otherwise ineffective underlying bans do not contribute to the pending queue. The existing appeal and ban details provide the authoritative command versions.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ServerQueueServer"},
+          {"$ref": "#/components/parameters/ServerQueuePrincipal"},
+          {"$ref": "#/components/parameters/ServerQueueSearch"},
+          {"name": "state", "in": "query", "schema": {"enum": ["SUBMITTED", "ACCEPTED", "REJECTED", "WITHDRAWN", "MOOT", "ALL"], "default": "SUBMITTED"}},
+          {"$ref": "#/components/parameters/ServerQueueFrom"},
+          {"$ref": "#/components/parameters/ServerQueueTo"},
+          {"$ref": "#/components/parameters/ServerQueueLimit"},
+          {"$ref": "#/components/parameters/ServerQueueCursor"}
+        ],
+        "responses": {"200": {"$ref": "#/components/responses/ServerQueueRecords"}, "400": {"$ref": "#/components/responses/ServerQueueBadRequest"}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "406": {"$ref": "#/components/responses/NotAcceptable"}, "409": {"$ref": "#/components/responses/Conflict"}, "503": {"$ref": "#/components/responses/Unavailable"}},
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
+    "/api/v1/manage/servers/bans": {
+      "get": {
+        "operationId": "listServerManagementBans",
+        "summary": "List current and historical authorized server bans",
+        "description": "Defaults to effective bans. HISTORY includes all terminal states, including bans past their deadline before lifecycle materialization. Recent-first by creation time and UUID. This is not game-side execution evidence.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ServerQueueServer"},
+          {"$ref": "#/components/parameters/ServerQueuePrincipal"},
+          {"$ref": "#/components/parameters/ServerQueueSearch"},
+          {"name": "state", "in": "query", "schema": {"enum": ["ACTIVE", "HISTORY", "EXPIRED", "LIFTED", "APPEAL_ACCEPTED", "ALL"], "default": "ACTIVE"}},
+          {"$ref": "#/components/parameters/ServerQueueFrom"},
+          {"$ref": "#/components/parameters/ServerQueueTo"},
+          {"$ref": "#/components/parameters/ServerQueueLimit"},
+          {"$ref": "#/components/parameters/ServerQueueCursor"}
+        ],
+        "responses": {"200": {"$ref": "#/components/responses/ServerQueueRecords"}, "400": {"$ref": "#/components/responses/ServerQueueBadRequest"}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "406": {"$ref": "#/components/responses/NotAcceptable"}, "409": {"$ref": "#/components/responses/Conflict"}, "503": {"$ref": "#/components/responses/Unavailable"}},
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
+    "/api/v1/manage/servers/entitlements": {
+      "get": {
+        "operationId": "listServerManagementEntitlements",
+        "summary": "List effective entitlement groups by server and holder",
+        "description": "One row per active server and holder with at least one distinct current support source. An indefinite source wins the union, otherwise the latest effective end wins. The union is not Minecraft admission. Per-source details and history stay on the existing exact server routes.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ServerQueueServer"},
+          {"$ref": "#/components/parameters/ServerQueuePrincipal"},
+          {"$ref": "#/components/parameters/ServerQueueSearch"},
+          {"$ref": "#/components/parameters/ServerQueueLimit"},
+          {"$ref": "#/components/parameters/ServerQueueCursor"}
+        ],
+        "responses": {"200": {"$ref": "#/components/responses/ServerQueueLedger"}, "400": {"$ref": "#/components/responses/ServerQueueBadRequest"}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "406": {"$ref": "#/components/responses/NotAcceptable"}, "409": {"$ref": "#/components/responses/Conflict"}, "503": {"$ref": "#/components/responses/Unavailable"}},
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
+    "/api/v1/manage/servers/administrators": {
+      "get": {
+        "operationId": "listCurrentServerAdministrators",
+        "summary": "List exact current server administrator appointments",
+        "description": "Platform administrator only. Recent-first by appointment time and UUID. Only current appointments for unsuppressed, non-suspended members are included. Appointment and revocation stay on the exact per-server routes.",
+        "parameters": [
+          {"$ref": "#/components/parameters/ServerQueueServer"},
+          {"$ref": "#/components/parameters/ServerQueuePrincipal"},
+          {"$ref": "#/components/parameters/ServerQueueSearch"},
+          {"$ref": "#/components/parameters/ServerQueueLimit"},
+          {"$ref": "#/components/parameters/ServerQueueCursor"}
+        ],
+        "responses": {"200": {"$ref": "#/components/responses/ServerQueueRecords"}, "400": {"$ref": "#/components/responses/ServerQueueBadRequest"}, "401": {"$ref": "#/components/responses/Unauthorized"}, "403": {"$ref": "#/components/responses/Forbidden"}, "404": {"$ref": "#/components/responses/NotFound"}, "406": {"$ref": "#/components/responses/NotAcceptable"}, "409": {"$ref": "#/components/responses/Conflict"}, "503": {"$ref": "#/components/responses/Unavailable"}},
+        "tags": ["Servers"],
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
     "/api/v1/servers": {
       "get": {
         "operationId": "listManagedServers",
@@ -42179,9 +42378,47 @@
       "PeopleCursor": {
         "name": "cursor", "in": "query", "description": "Opaque continuation bound to the same login, route scope, filters and page size. Omit for the first page.",
         "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,2048}$" }
-      }
+      },
+      "ServerQueueServer": {"name": "serverId", "in": "query", "description": "Exact authorized server; omission uses all authorized servers.", "schema": {"$ref": "#/components/schemas/Uuid"}},
+      "ServerQueuePrincipal": {"name": "principalId", "in": "query", "description": "Exact local LAS LOG principal UUID, not an SSO subject.", "schema": {"$ref": "#/components/schemas/Uuid"}},
+      "ServerQueueSearch": {"name": "q", "in": "query", "description": "Case-insensitive literal server name search on summaries; display name or current handle on holder lists.", "schema": {"type": "string", "minLength": 1, "maxLength": 64}},
+      "ServerQueueFrom": {"name": "from", "in": "query", "description": "UTC Z lower time bound, inclusive (up to six fractional digits).", "schema": {"$ref": "#/components/schemas/Instant"}},
+      "ServerQueueTo": {"name": "to", "in": "query", "description": "UTC Z upper time bound, exclusive (up to six fractional digits).", "schema": {"$ref": "#/components/schemas/Instant"}},
+      "ServerQueueLimit": {"$ref": "#/components/parameters/PeopleLimit"},
+      "ServerQueueCursor": {"$ref": "#/components/parameters/PeopleCursor"}
     },
     "responses": {
+      "ServerQueueBadRequest": {
+        "$ref": "#/components/responses/BadRequest",
+        "description": "Invalid query or expired, invalid, or mismatched cursor."
+      },
+      "ServerQueueSummaries": {
+        "description": "A page of authorized summaries.",
+        "headers": {"Cache-Control": {"required": true, "schema": {"const": "no-store"}}, "X-Request-Id": {"schema": {"$ref": "#/components/schemas/RequestId"}}},
+        "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["requestId", "data"], "properties": {
+          "requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"type": "object", "additionalProperties": false, "required": ["items", "nextCursor"], "properties": {
+            "items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/components/schemas/ServerQueueSummary"}}, "nextCursor": {"$ref": "#/components/schemas/ServerQueueContinuation"}
+          }}
+        }}}}
+      },
+      "ServerQueueRecords": {
+        "description": "A page of authorized minimal records for the indicated queue.",
+        "headers": {"Cache-Control": {"required": true, "schema": {"const": "no-store"}}, "X-Request-Id": {"schema": {"$ref": "#/components/schemas/RequestId"}}},
+        "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["requestId", "data"], "properties": {
+          "requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"type": "object", "additionalProperties": false, "required": ["items", "nextCursor"], "properties": {
+            "items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/components/schemas/ServerQueueRecord"}}, "nextCursor": {"$ref": "#/components/schemas/ServerQueueContinuation"}
+          }}
+        }}}}
+      },
+      "ServerQueueLedger": {
+        "description": "A page of authorized distinct-holder entitlement groups.",
+        "headers": {"Cache-Control": {"required": true, "schema": {"const": "no-store"}}, "X-Request-Id": {"schema": {"$ref": "#/components/schemas/RequestId"}}},
+        "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["requestId", "data"], "properties": {
+          "requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"type": "object", "additionalProperties": false, "required": ["items", "nextCursor"], "properties": {
+            "items": {"type": "array", "maxItems": 100, "items": {"$ref": "#/components/schemas/ServerQueueLedgerEntry"}}, "nextCursor": {"$ref": "#/components/schemas/ServerQueueContinuation"}
+          }}
+        }}}}
+      },
       "PrivateFileContent": {
         "description": "Selected file bytes. Source and derivative use independent SHA-256 validators. If-Range only applies to the selected representation's matching strong ETag. Responses are never shared or stored.",
         "headers": {
@@ -46459,6 +46696,58 @@
           "serverIds"
         ]
       },
+      "BusinessServerGatewayBindings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "serverId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "A retained binding to the requested server. present records the last reported inventory state only.",
+              "properties": {
+                "gatewayId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "gatewayName": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "endpointName": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "present": {
+                  "type": "boolean"
+                },
+                "revision": {
+                  "$ref": "#/components/schemas/DecimalVersion"
+                }
+              },
+              "required": [
+                "gatewayId",
+                "gatewayName",
+                "endpointName",
+                "present",
+                "revision"
+              ]
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "serverId",
+          "items",
+          "hasMore"
+        ]
+      },
       "ManagedGatewayEndpoint": {
         "type": "object",
         "additionalProperties": false,
@@ -46563,6 +46852,48 @@
           "state",
           "expiresAt"
         ]
+      },
+      "ServerQueueContinuation": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,2048}$"},
+      "ServerQueueSummary": {
+        "type": "object", "additionalProperties": false,
+        "required": ["serverId", "name", "state", "intake", "pendingApplications", "pendingAppeals", "administrators"],
+        "properties": {
+          "serverId": {"$ref": "#/components/schemas/Uuid"}, "name": {"type": "string", "maxLength": 64},
+          "state": {"enum": ["ACTIVE", "ARCHIVED"]}, "intake": {"enum": ["OPEN", "PAUSED"]},
+          "pendingApplications": {"type": "integer", "minimum": 0}, "pendingAppeals": {"type": "integer", "minimum": 0}, "administrators": {"type": "integer", "minimum": 0}
+        }
+      },
+      "ServerQueuePerson": {
+        "type": "object", "additionalProperties": false,
+        "required": ["principalId", "kind", "handle", "displayName", "hasAvatar"],
+        "properties": {
+          "principalId": {"$ref": "#/components/schemas/Uuid"}, "kind": {"enum": ["MEMBER", "VISITOR"]},
+          "handle": {"$ref": "#/components/schemas/NullableProfileHandle"}, "displayName": {"$ref": "#/components/schemas/ProfileDisplayName"}, "hasAvatar": {"type": "boolean"}
+        }
+      },
+      "ServerQueueRecord": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "serverId", "serverName", "principalId", "person", "state", "kind", "at", "expiresAt", "relatedId", "self"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"}, "serverId": {"$ref": "#/components/schemas/Uuid"},
+          "serverName": {"type": "string", "maxLength": 64}, "principalId": {"$ref": "#/components/schemas/Uuid"},
+          "person": {"$ref": "#/components/schemas/ServerQueuePerson"},
+          "state": {"enum": ["SUBMITTED", "APPROVED", "REJECTED", "WITHDRAWN", "CLOSED", "ACCEPTED", "MOOT", "ACTIVE", "EXPIRED", "LIFTED", "APPEAL_ACCEPTED"]},
+          "kind": {"enum": ["INITIAL", "RENEWAL", null]}, "at": {"$ref": "#/components/schemas/Instant"},
+          "expiresAt": {"anyOf": [{"$ref": "#/components/schemas/Instant"}, {"type": "null"}]},
+          "relatedId": {"description": "Original entitlement for renewal; linked ban for an appeal; otherwise null.", "anyOf": [{"$ref": "#/components/schemas/Uuid"}, {"type": "null"}]},
+          "self": {"type": "boolean", "description": "This queue holder is the current LAS LOG principal."}
+        }
+      },
+      "ServerQueueLedgerEntry": {
+        "type": "object", "additionalProperties": false,
+        "required": ["serverId", "serverName", "principalId", "person", "sourceCount", "effectiveUntil"],
+        "properties": {
+          "serverId": {"$ref": "#/components/schemas/Uuid"}, "serverName": {"type": "string", "maxLength": 64},
+          "principalId": {"$ref": "#/components/schemas/Uuid"}, "person": {"$ref": "#/components/schemas/ServerQueuePerson"},
+          "sourceCount": {"type": "integer", "minimum": 1, "maximum": 100},
+          "effectiveUntil": {"description": "Latest current support end, or null when at least one source is indefinite.", "anyOf": [{"$ref": "#/components/schemas/Instant"}, {"type": "null"}]}
+        }
       },
       "ManagedServerAdministratorRosterEntry": {
         "type": "object", "additionalProperties": false,

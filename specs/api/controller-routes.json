@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 391,
+    "annotated": 398,
     "protocol": 10,
-    "total": 401,
+    "total": 408,
     "byChannel": {
-      "browser": 376,
+      "browser": 383,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 348
+    "typedEligible": 355
   },
   "routes": [
     {
@@ -257,6 +257,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/retention/RetentionController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/servers/{id}/gateway-bindings",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java"
     },
     {
       "method": "GET",
@@ -753,6 +761,54 @@
           "application/json"
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/manage/servers",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/manage/servers/administrators",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/manage/servers/appeals",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/manage/servers/applications",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/manage/servers/bans",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/manage/servers/entitlements",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
     },
     {
       "method": "GET",

@@ -154,7 +154,7 @@ public final class ServerManagementService {
                     readable(context, id, false);
                     var rows = mapper.assignments(id);
                     if (rows.size() > 100) unavailable();
-                    var people = new HashMap<UUID, ServerMapper.Person>();
+                    var people = new HashMap<UUID, ServerPerson>();
                     if (!rows.isEmpty())
                         for (var person :
                                 mapper.people(

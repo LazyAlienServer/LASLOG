@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { personName } from '~/utils/known-principals'
 import { ApiFailure } from '~/utils/api'
-import { fetchReviewPreview, fetchReviewQueue, reviewApplication } from '~/utils/whitelist-review'
-import type { ReviewPreview, ReviewQueueItem } from '~/utils/whitelist-review'
+import { fetchReviewPreview, reviewApplication } from '~/utils/whitelist-review'
+import type { ReviewPreview } from '~/utils/whitelist-review'
 import { normalizeServerText } from '~/utils/servers'
 import { laterExpiry } from '~/utils/extension-cooldown'
 
-const props = defineProps<{ serverRef: string }>()
+const props = defineProps<{ serverRef: string, focus: { id: string, principal: string, self: boolean, pending: boolean } }>()
+const emit = defineEmits<{ settled: [changed: boolean], stopped: [], inspected: [], busy: [value: boolean] }>()
 const session = useSession()
-const queue = shallowRef<ReviewQueueItem[] | null>(null)
 const checked = shallowRef<ReviewPreview | null>(null)
-const application = ref('')
 const decision = ref<'APPROVE' | 'REJECT'>('APPROVE')
 const note = ref('')
 const expires = ref('')
@@ -19,9 +17,7 @@ const busy = ref(false)
 const error = ref('')
 const message = ref('')
 let live = true
-const selfReview = computed(
-  () => queue.value?.find(row => row.applicationId === checked.value?.application.applicationId)?.selfReview === true,
-)
+const selfReview = computed(() => props.focus.self)
 const valid = computed(() => {
   try {
     const normalized = normalizeServerText(note.value, 512, false, false)
@@ -58,7 +54,6 @@ const valid = computed(() => {
 })
 
 function invalidate() {
-  queue.value = null
   checked.value = null
   confirmed.value = false
 }
@@ -66,6 +61,7 @@ function invalidate() {
 function failure(value: unknown) {
   if (!live) return
   invalidate()
+  emit('stopped')
   const code = value instanceof ApiFailure ? value.code : null
   error.value =
     code === 'VERSION_CONFLICT' || code === 'STATE_CONFLICT'
@@ -73,31 +69,21 @@ function failure(value: unknown) {
       : '本次审核暂时无法确认。请检查当前管理作用域、目标资格、自审理由与服务，再明确重新读取。'
 }
 
-async function load() {
-  if (busy.value || !props.serverRef) return
-  invalidate()
-  busy.value = true
-  error.value = ''
-  message.value = ''
-  try {
-    const rows = await fetchReviewQueue(props.serverRef)
-    if (live) queue.value = rows
-  } catch (value) {
-    failure(value)
-  } finally {
-    busy.value = false
-  }
-}
-
 async function inspect() {
-  if (busy.value || !queue.value?.some(row => row.applicationId === application.value)) return
+  if (busy.value) return
   checked.value = null
   confirmed.value = false
   busy.value = true
   error.value = ''
   try {
-    const result = await fetchReviewPreview(props.serverRef, application.value)
-    if (live) checked.value = result
+    const result = await fetchReviewPreview(props.serverRef, props.focus.id)
+    if (result.applicantPrincipalId !== props.focus.principal) throw new Error('Wrong applicant')
+    if (!live) return
+    checked.value = result
+    if (props.focus.pending && result.application.state !== 'SUBMITTED') {
+      message.value = '此申请已不再待审，连续处理已停止。'
+      emit('stopped')
+    } else if (result.application.state === 'SUBMITTED') emit('inspected')
   } catch (value) {
     failure(value)
   } finally {
@@ -126,7 +112,6 @@ async function submit() {
     )
     if (!live) return
     checked.value = { ...checked.value, application: result.application }
-    queue.value = null
     message.value = result.alreadyProcessed
       ? '申请已由先前操作处理，本次只确认原始终态，没有覆盖或重新授予权益。'
       : result.application.renewalOutcome
@@ -134,6 +119,7 @@ async function submit() {
         : result.application.state === 'APPROVED'
           ? '批准与独立成员权益已原子提交；这不是游戏侧准入或执行回执。'
           : '拒绝结果已提交，同服务器重新申请需等待7天。'
+    emit('settled', !result.alreadyProcessed)
   } catch (value) {
     failure(value)
   } finally {
@@ -142,16 +128,6 @@ async function submit() {
   }
 }
 
-watch(
-  application,
-  () => {
-    checked.value = null
-    confirmed.value = false
-    error.value = ''
-    message.value = ''
-  },
-  { flush: 'sync' },
-)
 watch(
   [decision, note, expires],
   () => {
@@ -171,7 +147,6 @@ watch(
   () => props.serverRef,
   () => {
     invalidate()
-    application.value = ''
     note.value = ''
     expires.value = ''
   },
@@ -185,6 +160,8 @@ watch(
     note.value = ''
   },
 )
+watch(busy, value => emit('busy', value), { flush: 'sync' })
+onMounted(inspect)
 onBeforeUnmount(() => {
   live = false
   invalidate()
@@ -194,23 +171,10 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="entry-panel review-panel" aria-labelledby="whitelist-review-heading" :aria-busy="busy">
-    <h3 id="whitelist-review-heading">成员白名单申请审核</h3>
-    <p>只审核当前服务器的待处理成员申请。暂停新申请不停止审核。批准默认无限期，可选绝对到期时间；拒绝产生7天重新申请冷却。</p>
+    <h3 id="whitelist-review-heading">白名单申请审核</h3>
+    <p>只审核当前服务器的待处理申请。暂停新申请不停止审核。批准默认无限期，可选绝对到期时间；拒绝产生7天重新申请冷却。</p>
     <p>自审批准必须填写理由。审核不替申请人接受新版规则；既有申请保留提交时的规则版本。</p>
-    <button class="button secondary" :disabled="busy || !serverRef" @click="load">读取服务器审核队列</button>
-    <p v-if="queue && !queue.length">本服务器当前没有待审核申请。</p>
-    <form v-if="queue?.length" class="entry-form" @submit.prevent="inspect">
-      <label for="review-application">待审核申请</label>
-      <select id="review-application" v-model="application" :disabled="busy">
-        <option value="">请选择</option>
-        <option
-          v-for="row in queue"
-          :key="row.applicationId"
-          :value="row.applicationId"
-        >{{ personName(row.person) }} · {{ row.applicationId }}</option>
-      </select>
-      <button class="button secondary" :disabled="busy || !application">明确检查申请审核预览</button>
-    </form>
+    <button v-if="error" class="button secondary" :disabled="busy" @click="inspect">重新读取精确申请</button>
     <div v-if="checked" class="entry-confirm">
       <p>申请 {{ checked.application.applicationId }} · {{ checked.application.state }} · 已检查版本 {{ checked.application.revision }}</p>
       <p>申请人主体引用：{{ checked.applicantPrincipalId }}</p>

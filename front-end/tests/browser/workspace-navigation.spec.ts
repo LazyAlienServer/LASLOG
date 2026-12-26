@@ -338,9 +338,9 @@ test('server administrators see only their own group even when also managing pro
   await identity(page, false, ['SERVER', 'PROJECT'])
   await page.goto('/servers')
   await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' }).click()
+  await page.waitForURL('**/manage/servers')
   const side = page.getByRole('complementary', { name: '管理空间导航' })
-  await expect(side.getByRole('link', { name: '服务器管理' })).toBeVisible()
-  await expect(side.getByRole('link')).toHaveCount(1)
+  await expect(side.getByRole('link')).toHaveText(['服务器管理', '白名单申请', '权益台账', '封禁与申诉'])
   await page.screenshot({ path: testInfo.outputPath('server-administration.png') })
   await page.route('**/api/v1/overview/home*', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
   await page.getByRole('link', { name: '返回工作台' }).click()
@@ -363,11 +363,13 @@ test('content pages distinguish empty windows and render formatted text without 
   await identity(page)
   const empty = { data: { items: [], nextCursor: null } }
   for (const path of ['announcements', 'polls', 'works', 'me/pending-decisions']) {
-    await page.route('**/api/v1/' + path + '?*', route => route.fulfill({ json: empty }))
+    await page.route(url => url.pathname === '/api/v1/' + path, route => route.fulfill({ json: empty }))
   }
   await page.goto('/announcements')
   await expect(page.getByText('本页没有可读公告。')).toBeVisible()
+  const pending = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/me/pending-decisions' && response.ok())
   await page.goto('/polls')
+  await pending
   await expect(page.getByText('目前没有待决策。')).toBeVisible()
   await expect(page.getByText('此作用域没有当前账号可读的投票。')).toBeVisible()
   await page.goto('/works')

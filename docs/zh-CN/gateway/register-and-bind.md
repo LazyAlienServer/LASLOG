@@ -8,7 +8,7 @@ LASLOG 平台管理员在 LASLOG 网页登记和绑定，代理运维人员在 V
 2. 在「网关管理」（`/admin/gateways`）的「接入网关」完成近期 SSO 密码验证，填写网关名称和原因，勾选确认，点「明确登记网关」。这一步不用填写服务器引用或目标映射。
 3. 立即安全保存一次性交付的服务凭据。通过运维管理的秘密存储，将凭据原值注入插件 `credential-environment` 指定的 Velocity 进程环境变量（样例为 `LASLOG_GATEWAY_CREDENTIAL`）。不要添加 `Bearer ` 前缀，也不要写入配置文件、聊天或日志。刷新或重放不能恢复秘密。登记响应不确定时先读取列表，不要直接再登记一个网关。
 4. 按 [LASVCPlugin `1.1.0-rc.2` 安装与配置](https://github.com/LazyAlienServer/LASVCPlugin/blob/v1.1.0-rc.2/docs/zh-CN/operations/configuration.md)使用官方 Velocity 4.1.0 build 22 和 `LASVCPlugin-1.1.0-rc.2-stock-all.jar`，配置样例须与插件同版。`plugins/lasvcplugin/gateway.properties` 的 `backend-uri` 指向 LASLOG 的 HTTPS 网关 API（如 `https://log.example.com/api/v1/gateway/`），不是 SSO。默认使用固定 LimboAPI；也可显式指定 `waiting-server`，指向受限的专用等候服。不要将等候服或其别名绑定为业务服。两种方式不自动回退。启动前预建 `journal-directory` 指定的受保护日志目录，故障时不要重置。
-5. 启动已配置的代理。插件会上报 Velocity 目标名称及连接地址。回到「网关管理」，点「读取网关列表」，在对应名称旁点「检查」。可在「概览」重新查看接入指南并核对已上报事实；保存凭据和插件配置只能由运维人员手动确认。进入「端点管理」，点「读取端点与可绑定服务器」。发现端点不会自动创建业务服务器或建立绑定。服务器设置可按登记范围前往获准的网关清单，但不直接列出端点或维护绑定。
+5. 启动已配置的代理。插件会上报 Velocity 目标名称及连接地址。回到「网关管理」，点「读取网关列表」，在对应名称旁点「检查」。可在「概览」重新查看接入指南并核对已上报事实；保存凭据和插件配置只能由运维人员手动确认。进入「端点管理」，点「读取端点与可绑定服务器」。发现端点不会自动创建业务服务器或建立绑定。平台管理员也可在服务器设置中读取所选服务器的绑定摘要，点开确切网关及端点；服务器设置不披露端点地址或维护绑定。
 
 当前 LASLOG 后端只配置一个浏览器入口 `laslog.sso.public-origin`（模板用 `LASLOG_SSO_PUBLIC_ORIGIN`）；SSO 回调和 Minecraft 确认链接都使用它。RC1 升级按[会话配置迁移](../operations/independent-browser-sessions.md#从-rc1-迁移-sso-配置)移动旧浏览器来源。若更早的后端配置仍有 `laslog.gateway.binding.confirmation-origin`，不要带入。Velocity 插件的 `confirmation-origin` 则仍须设置为同一 HTTPS 来源，用来校验收到的确认链接。
 

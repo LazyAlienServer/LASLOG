@@ -2682,6 +2682,59 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void crossServerQueuesRequireCurrentSessionAndExactManagementAuthority() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        recent(admin);
+        UUID managed = server(admin), foreign = server(admin);
+        var scoped = login();
+        UUID holder = fixtureMember(scoped);
+        servers.assign(
+                actor(admin), managed, holder, null, "scoped queue", true, "\"v0\"", "assign");
+        String base = "/api/v1/manage/servers";
+        mvc.perform(get(base)).andExpect(status().isUnauthorized());
+        mvc.perform(get(base).session(scoped.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].serverId").value(managed.toString()))
+                .andExpect(jsonPath("$.data.items[0].administrators").value(1))
+                .andExpect(jsonPath("$.data.items[0].recheckAt").doesNotExist());
+        for (String child : List.of("applications", "appeals", "bans", "entitlements")) {
+            mvc.perform(
+                            get(base + "/" + child)
+                                    .session(scoped.session)
+                                    .param("serverId", foreign.toString()))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get(base + "/" + child).session(scoped.session))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items").isEmpty());
+        }
+        mvc.perform(get(base + "/administrators").session(scoped.session))
+                .andExpect(status().isForbidden());
+        mvc.perform(
+                        get(base + "/administrators")
+                                .session(admin.session)
+                                .param("serverId", managed.toString())
+                                .param("principalId", holder.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].person.principalId").value(holder.toString()))
+                .andExpect(jsonPath("$.data.items[0].subject").doesNotExist());
+        for (String malformed :
+                List.of(
+                        "?limit=101",
+                        "?kind=RENEWAL",
+                        "?serverId=",
+                        "?limit=1&limit=2",
+                        "?cursor=not-a-continuation",
+                        "?principalId=" + holder))
+            mvc.perform(get(java.net.URI.create(base + malformed)).session(admin.session))
+                    .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void defaultMinecraftDisplayOnlyAcceptsAnExactOwnedLiveBinding() throws Exception {
         var user = login();
         UUID principal = fixtureMember(user);
@@ -7068,7 +7121,7 @@ class EntryBffIntegrationTest {
                                 .header("Authorization", "Bearer " + token)
                                 .contentType("application/json")
                                 .content(
-                                        "{\"expectedRevision\":\"0\",\"endpoints\":[{\"serverName\":\"game\",\"address\":\"127.0.0.1\",\"port\":25566}]}"))
+                                        "{\"expectedRevision\":\"0\",\"endpoints\":[{\"serverName\":\"game\",\"address\":\"127.0.0.1\",\"port\":25566},{\"serverName\":\"unbound\",\"address\":\"127.0.0.2\",\"port\":25567}]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.endpoints[0].serverId").doesNotExist());
         String path = "/api/v1/admin/gateways/" + gateway + "/endpoints/game/binding",
@@ -7108,6 +7161,90 @@ class EntryBffIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.serverId").value(target.toString()));
         assertThat(gatewayMapper.scopes(UUID.fromString(gateway))).containsExactly(target);
+        String reverse = "/api/v1/admin/servers/" + target + "/gateway-bindings";
+        UUID otherTarget = server(admin);
+        var visible =
+                mvc.perform(get(reverse).session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andReturn();
+        assertThat(json.readTree(visible.getResponse().getContentAsString()).get("data"))
+                .isEqualTo(
+                        json.readTree(
+                                """
+                        {"serverId":"%s","hasMore":false,"items":[
+                          {"gatewayId":"%s","gatewayName":"Auto proxy","endpointName":"game","present":true,"revision":"1"}
+                        ]}
+                        """
+                                        .formatted(target, gateway)));
+        mvc.perform(
+                        get("/api/v1/admin/servers/" + otherTarget + "/gateway-bindings")
+                                .session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(
+                        get("/api/v1/admin/servers/" + UUID.randomUUID() + "/gateway-bindings")
+                                .session(admin.session))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.data").doesNotExist());
+        mvc.perform(get(reverse).param("endpoint", "game").session(admin.session))
+                .andExpect(status().isBadRequest());
+        UUID scopedPrincipal =
+                mapper.findPrincipal(actor(member).issuer(), actor(member).subject()).id();
+        servers.assign(
+                actor(admin),
+                target,
+                scopedPrincipal,
+                null,
+                "scope",
+                true,
+                "\"v0\"",
+                "assign-binding-reader");
+        mvc.perform(get("/api/v1/servers/" + target).session(member.session))
+                .andExpect(status().isOk());
+        var visitor = login();
+        UUID visitorId = fixtureMember(visitor);
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", visitorId)
+                .update();
+        qualify(admin, visitorId, target);
+        for (Login denied : List.of(member, visitor)) {
+            mvc.perform(get(reverse).session(denied.session))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+        var successor = login();
+        fixtureAdmin(successor);
+        mvc.perform(get(reverse).session(successor.session)).andExpect(status().isOk());
+        recent(successor);
+        UUID former = mapper.findPrincipal(actor(admin).issuer(), actor(admin).subject()).id();
+        var authority =
+                mvc.perform(
+                                get("/api/v1/admin/administrators/targets/" + former)
+                                        .session(successor.session))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String revision =
+                json.readTree(authority.getResponse().getContentAsString())
+                        .path("data")
+                        .path("revision")
+                        .stringValue();
+        mvc.perform(
+                        post("/api/v1/admin/administrators/" + former + "/assignment")
+                                .session(successor.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(successor.session))
+                                .contentType("application/json")
+                                .content(
+                                        """
+                                {"active":false,"reason":"withdraw fixture role","confirmed":true,"expectedRevision":"%s"}
+                                """
+                                                .formatted(revision)))
+                .andExpect(status().isOk());
+        mvc.perform(get(reverse).session(admin.session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data").doesNotExist());
+        admin = successor;
         mvc.perform(
                         put(path)
                                 .session(admin.session)
@@ -7128,6 +7265,9 @@ class EntryBffIntegrationTest {
                                         "{\"serverId\":null,\"reason\":\"unbind\",\"confirmed\":true}"))
                 .andExpect(status().isOk());
         assertThat(gatewayMapper.scopes(UUID.fromString(gateway))).isEmpty();
+        mvc.perform(get(reverse).session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
         assertThat(
                         jdbc.sql(
                                         "SELECT count(*) FROM laslog.gateway_endpoint_binding_changes WHERE gateway_id=:g")

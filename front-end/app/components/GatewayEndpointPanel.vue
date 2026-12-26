@@ -7,7 +7,7 @@ import type { ManagedServers } from '~/utils/servers'
 import type { ExecutionReference } from '~/utils/game-execution'
 
 const emit = defineEmits<{ execution: [value: ExecutionReference], inventory: [value: GatewayEndpoint[] | null] }>()
-const props = defineProps<{ gatewayId: string }>()
+const props = defineProps<{ gatewayId: string, preferredEndpoint?: string }>()
 const rows = shallowRef<GatewayEndpoint[] | null>(null)
 const servers = shallowRef<ManagedServers | null>(null)
 const selected = ref('')
@@ -35,6 +35,7 @@ async function load() {
     rows.value = endpoints
     servers.value = managed
     emit('inventory', endpoints)
+    if (props.preferredEndpoint && endpoints.some(row => row.serverName === props.preferredEndpoint)) selected.value = props.preferredEndpoint
   } catch {
     if (current === generation) error.value = '端点或业务服务器列表暂不可用，请明确重读。'
   } finally {

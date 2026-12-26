@@ -45,6 +45,9 @@ class ServerRulesAcceptanceIntegrationTest {
     @Autowired VisitorMapper visitorMapper;
     @Autowired WhitelistApplicationMapper applicationMapper;
     @Autowired WhitelistSupportMapper supportMapper;
+    @Autowired org.las.log.server.infrastructure.ServerQueueMapper queueMapper;
+    @Autowired org.apache.ibatis.session.SqlSessionFactory queueSessions;
+    @Autowired javax.sql.DataSource queueData;
     WhitelistSupportService supports;
     @Autowired WhitelistReminderMapper reminderMapper;
     @Autowired ServerDeletionMapper deletionMapper;
@@ -7138,6 +7141,389 @@ class ServerRulesAcceptanceIntegrationTest {
                 c.createStatement().execute("DROP DATABASE " + database + " WITH (FORCE)");
             }
         }
+    }
+
+    @Test
+    void crossServerQueueViewsHonorCurrentScopeVisibilityAndEffectiveUnion() {
+        var sql = new ArrayList<String>();
+        var queues = queueService(sql);
+        UUID server = open(), foreign = create(true);
+        management.assign(
+                admin,
+                server,
+                id(member),
+                clock.instant().plusSeconds(30),
+                "manage one server",
+                true,
+                etag(server),
+                "scoped");
+        var finite =
+                direct(
+                        admin,
+                        server,
+                        member,
+                        clock.instant().plusSeconds(12),
+                        "scheduled",
+                        "queue-finite");
+        var permanent = direct(admin, server, member, null, "permanent", "queue-permanent");
+        var renewal =
+                renew(member, server, finite.entitlementId(), "private statement", "queue-renew");
+        accept(other, server);
+        var initial = submit(other, server, "first application", "queue-first");
+        var work =
+                queues.records(
+                        member,
+                        ServerQueueService.View.APPLICATIONS,
+                        queueFilter(server, null, null, null, 1, null));
+        assertThat(work.items()).hasSize(1);
+        System.out.println(
+                "Scoped nonempty application page statements (excluding existing login/entry): "
+                        + sql);
+        sql.clear();
+        assertThat(work.nextCursor()).isNotBlank();
+        var continuation =
+                queues.records(
+                        member,
+                        ServerQueueService.View.APPLICATIONS,
+                        queueFilter(server, null, null, null, 1, work.nextCursor()));
+        assertThat(List.of(work.items().getFirst().id(), continuation.items().getFirst().id()))
+                .containsExactlyInAnyOrder(renewal.applicationId(), initial.applicationId());
+        var filtered =
+                queues.records(
+                        member,
+                        ServerQueueService.View.APPLICATIONS,
+                        queueFilter(server, id(member), null, "RENEWAL", 20, null));
+        assertThat(filtered.items())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.relatedId()).isEqualTo(finite.entitlementId());
+                            assertThat(row.self()).isTrue();
+                        });
+        assertCode(
+                () ->
+                        queues.records(
+                                member,
+                                ServerQueueService.View.APPLICATIONS,
+                                queueFilter(server, null, null, "RENEWAL", 1, work.nextCursor())),
+                ApiErrorCode.INVALID_REQUEST);
+        assertCode(
+                () -> queues.summary(member, queueFilter(foreign, null, null, null, 20, null)),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertCode(
+                () ->
+                        queues.records(
+                                member,
+                                ServerQueueService.View.ADMINISTRATORS,
+                                queueFilter(null, null, null, null, 20, null)),
+                ApiErrorCode.ACCESS_DENIED);
+        var appointment =
+                queues.records(
+                        admin,
+                        ServerQueueService.View.ADMINISTRATORS,
+                        queueFilter(server, id(member), null, null, 20, null));
+        assertThat(appointment.items())
+                .extracting(ServerQueueService.Record::principalId)
+                .containsExactly(id(member));
+        assertThat(queues.ledger(member, queueFilter(null, null, null, null, 20, null)).items())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.sourceCount()).isEqualTo(2);
+                            assertThat(row.effectiveUntil()).isNull();
+                        });
+        UUID ban =
+                ban(
+                        admin,
+                        server,
+                        other,
+                        clock.instant().plusSeconds(10),
+                        "private ban reason",
+                        "queue-ban");
+        var appeal =
+                banService.submitAppeal(
+                        other,
+                        server,
+                        ban,
+                        "private appeal reason",
+                        true,
+                        "\"v0\"",
+                        "queue-appeal");
+        sql.clear();
+        assertThat(queues.summary(member, queueFilter(null, null, null, null, 20, null)).items())
+                .containsExactly(
+                        new ServerQueueService.Summary(
+                                server, servers.get(server).name(), "ACTIVE", "OPEN", 1, 1, 1));
+        System.out.println(
+                "Scoped nonempty overview statements (excluding existing login/entry): " + sql);
+        sql.clear();
+        assertThat(queues.summary(admin, queueFilter(null, null, null, null, 1, null)).items())
+                .hasSize(1);
+        System.out.println(
+                "Platform paged overview statements (including lookahead locks): " + sql);
+        assertThat(
+                        queues.records(
+                                        member,
+                                        ServerQueueService.View.APPEALS,
+                                        queueFilter(null, null, null, null, 20, null))
+                                .items())
+                .extracting(ServerQueueService.Record::id)
+                .containsExactly(appeal.id());
+        clock.advance(10);
+        assertThat(
+                        queues.records(
+                                        member,
+                                        ServerQueueService.View.APPEALS,
+                                        queueFilter(null, null, null, null, 20, null))
+                                .items())
+                .isEmpty();
+        assertThat(
+                        queues.records(
+                                        member,
+                                        ServerQueueService.View.BANS,
+                                        queueFilter(null, null, "HISTORY", null, 20, null))
+                                .items())
+                .extracting(ServerQueueService.Record::state)
+                .containsExactly("EXPIRED");
+        assertThat(
+                        queues.records(
+                                        member,
+                                        ServerQueueService.View.APPEALS,
+                                        queueFilter(null, null, "MOOT", null, 20, null))
+                                .items())
+                .extracting(ServerQueueService.Record::id)
+                .containsExactly(appeal.id());
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_trusted_deleted_subjects (issuer,subject,deleted_at,first_eligible_at,audit_id)
+                VALUES (:issuer,:subject,:time,:time,gen_random_uuid())
+                """)
+                .param("issuer", other.issuer())
+                .param("subject", other.subject())
+                .param("time", clock.instant().atOffset(ZoneOffset.UTC))
+                .update();
+        assertThat(
+                        queues.records(
+                                        member,
+                                        ServerQueueService.View.BANS,
+                                        queueFilter(null, null, "ALL", null, 20, null))
+                                .items())
+                .isEmpty();
+        assertThat(
+                        queues.records(
+                                        member,
+                                        ServerQueueService.View.APPEALS,
+                                        queueFilter(null, null, "ALL", null, 20, null))
+                                .items())
+                .isEmpty();
+        clock.advance(2);
+        assertThat(queues.ledger(member, queueFilter(null, null, null, null, 20, null)).items())
+                .singleElement()
+                .satisfies(
+                        row -> {
+                            assertThat(row.sourceCount()).isOne();
+                            assertThat(row.effectiveUntil()).isNull();
+                        });
+        assertThat(entitlementGovernance.ownSupport(member, server).sourceIds())
+                .containsExactly(permanent.entitlementId());
+        var suppressedHolder = actor(true, true);
+        direct(admin, server, suppressedHolder, null, "suppressed", "queue-hidden-grant");
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.personal_work_suppression_roots
+                    (principal_id,ledger_id,sequence,deleted_at,scope_version,audit_id,execution_id)
+                VALUES (?,gen_random_uuid(),1,?,1,gen_random_uuid(),gen_random_uuid())
+                """)
+                .param(id(suppressedHolder))
+                .param(clock.instant().atOffset(ZoneOffset.UTC))
+                .update();
+        assertThat(
+                        queues.ledger(
+                                        admin,
+                                        queueFilter(
+                                                server, id(suppressedHolder), null, null, 20, null))
+                                .items())
+                .isEmpty();
+        clock.advance(18);
+        assertThat(
+                        queues.records(
+                                        admin,
+                                        ServerQueueService.View.ADMINISTRATORS,
+                                        queueFilter(server, id(member), null, null, 20, null))
+                                .items())
+                .isEmpty();
+        assertCode(
+                () -> queues.summary(member, queueFilter(null, null, null, null, 20, null)),
+                ApiErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    void crossServerQueuePlansOnRepresentativeAuthorizedAndForeignData() throws Exception {
+        var scope = new ArrayList<UUID>();
+        for (int i = 0; i < 12; i++) {
+            UUID server = open();
+            if (i < 6) scope.add(server);
+        }
+        // Subjects and bans are local fixture facts. No login or remote calls per holder.
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.platform_principals (principal_id,issuer,subject)
+                SELECT gen_random_uuid(),'https://auth.example',gen_random_uuid() FROM generate_series(1,400)
+                """)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.platform_profiles (principal_id,member,entered_at)
+                SELECT p.principal_id,true,:time FROM laslog.platform_principals p
+                LEFT JOIN laslog.platform_profiles f USING(principal_id) WHERE f.principal_id IS NULL
+                """)
+                .param("time", clock.instant().atOffset(ZoneOffset.UTC))
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.server_bans (ban_id,principal_id,server_id,creator_id,reason,created_at,state,email_status)
+                SELECT gen_random_uuid(),p.principal_id,s.server_id,:actor,'local fixture',:time,'ACTIVE','CHANNEL_UNAVAILABLE'
+                FROM laslog.managed_servers s CROSS JOIN laslog.platform_principals p
+                WHERE p.principal_id<>:actor
+                """)
+                .param("actor", id(admin))
+                .param("time", clock.instant().atOffset(ZoneOffset.UTC))
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.server_ban_appeals (appeal_id,ban_id,principal_id,server_id,statement,submitted_at,state)
+                SELECT gen_random_uuid(),ban_id,principal_id,server_id,'local fixture',created_at,'SUBMITTED'
+                FROM (SELECT *,row_number() OVER(ORDER BY server_id,principal_id) AS n FROM laslog.server_bans) b
+                WHERE n % 8 = 0
+                """)
+                .update();
+        jdbc.sql("ANALYZE laslog.server_bans").update();
+        jdbc.sql("ANALYZE laslog.server_ban_appeals").update();
+        for (var pair :
+                List.of(
+                        Map.entry("summary", ServerQueueService.View.SUMMARY),
+                        Map.entry("records", ServerQueueService.View.APPEALS),
+                        Map.entry("records", ServerQueueService.View.BANS))) {
+            var window =
+                    new org.las.log.server.infrastructure.ServerQueueMapper.Window(
+                            scope,
+                            admin.issuer(),
+                            clock.instant(),
+                            null,
+                            null,
+                            pair.getValue() == ServerQueueService.View.BANS
+                                    ? "ACTIVE"
+                                    : pair.getValue() == ServerQueueService.View.APPEALS
+                                            ? "SUBMITTED"
+                                            : null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            21);
+            var mapped =
+                    queueSessions
+                            .getConfiguration()
+                            .getMappedStatement(
+                                    org.las.log.server.infrastructure.ServerQueueMapper.class
+                                                    .getName()
+                                            + "."
+                                            + pair.getKey());
+            var args = Map.of("w", window, "view", pair.getValue());
+            var bound = mapped.getBoundSql(args);
+            try (var connection = queueData.getConnection();
+                    var statement =
+                            connection.prepareStatement(
+                                    "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + bound.getSql())) {
+                new org.apache.ibatis.scripting.defaults.DefaultParameterHandler(
+                                mapped, args, bound)
+                        .setParameters(statement);
+                var json = new tools.jackson.databind.json.JsonMapper();
+                for (int run = 0; run < 4; run++) {
+                    try (var results = statement.executeQuery()) {
+                        assertThat(results.next()).isTrue();
+                        var plan = json.readTree(results.getString(1)).get(0);
+                        var root = plan.get("Plan");
+                        assertThat(root.get("Actual Rows").asInt())
+                                .isEqualTo(
+                                        pair.getValue() == ServerQueueService.View.SUMMARY
+                                                ? 6
+                                                : 21);
+                        System.out.printf(
+                                "%s run=%d planning=%.3fms execution=%.3fms planCost=%.2f sharedHits=%d rows=%d%n",
+                                pair.getValue(),
+                                run,
+                                plan.get("Planning Time").asDouble(),
+                                plan.get("Execution Time").asDouble(),
+                                root.get("Total Cost").asDouble(),
+                                root.get("Shared Hit Blocks").asInt(),
+                                root.get("Actual Rows").asInt());
+                        if (run == 1) dumpQueuePlan(root, "");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void dumpQueuePlan(tools.jackson.databind.JsonNode node, String indent) {
+        System.out.printf(
+                "%s%s %s rows=%d loops=%d filterDrops=%d blocks=%d predicate=%s%n",
+                indent,
+                node.path("Node Type").asString(),
+                node.path("Relation Name").asString(),
+                node.path("Actual Rows").asInt(),
+                node.path("Actual Loops").asInt(),
+                node.path("Rows Removed by Filter").asInt(),
+                node.path("Shared Hit Blocks").asInt(),
+                node.path("Filter").asString());
+        for (var child : node.path("Plans")) dumpQueuePlan(child, indent + "  ");
+    }
+
+    private ServerQueueService queueService(List<String> sql) {
+        var time = new org.las.log.time.TimeAuthority(clock, () -> clock.nanos);
+        var keys =
+                new SecurityStateProperties(
+                        true,
+                        "fixture",
+                        Map.of("fixture", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
+        return new ServerQueueService(
+                traced(ServerMapper.class, servers, sql),
+                traced(ServerQueueMapper.class, queueMapper, sql),
+                entry,
+                facts,
+                sessions,
+                access,
+                admin.issuer(),
+                new org.las.log.platform.retention.BusinessTextProjection(metadata, time),
+                new org.las.log.api.pagination.ProtectedCursor(keys, time),
+                time);
+    }
+
+    private static <T> T traced(Class<T> type, T mapper, List<String> sql) {
+        return type.cast(
+                java.lang.reflect.Proxy.newProxyInstance(
+                        type.getClassLoader(),
+                        new Class<?>[] {type},
+                        (proxy, method, args) -> {
+                            sql.add(
+                                    method.getName()
+                                            + (method.getName().equals("shareScopes")
+                                                    ? "(" + ((List<?>) args[0]).size() + " roots)"
+                                                    : ""));
+                            try {
+                                return method.invoke(mapper, args);
+                            } catch (java.lang.reflect.InvocationTargetException failure) {
+                                throw failure.getCause();
+                            }
+                        }));
+    }
+
+    private static ServerQueueService.Filter queueFilter(
+            UUID server, UUID principal, String state, String kind, int limit, String cursor) {
+        return new ServerQueueService.Filter(
+                server, principal, null, state, kind, null, null, PageParameters.of(limit, cursor));
     }
 
     @Test

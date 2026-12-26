@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
-import { createBan, fetchBanTarget, fetchBan, liftBan, fetchAppealQueue, fetchAppeal, reviewAppeal } from '~/utils/bans'
+import { createBan, fetchBanTarget, fetchBan, liftBan, fetchAppeal, reviewAppeal } from '~/utils/bans'
 import type { BanTarget, BanDetail, AppealDetail } from '~/utils/bans'
 import { governanceReason } from '~/utils/entitlement-governance'
 import { normalizeServerText } from '~/utils/servers'
 import type { ExecutionReference } from '~/utils/game-execution'
 
-const props = defineProps<{ serverRef: string }>()
-const emit = defineEmits<{ changed: [state: string]; execution: [checked: ExecutionReference] }>()
+const props = defineProps<{
+  serverRef: string
+  focus: { action: 'CREATE' } | { action: 'REVIEW' | 'LIFT', id: string, principal: string, pending: boolean, self: boolean }
+}>()
+const emit = defineEmits<{ changed: [state: string]; execution: [checked: ExecutionReference]; stopped: []; inspected: []; busy: [value: boolean] }>()
 const session = useSession()
 const principal = ref('')
-const action = ref<'CREATE' | 'LIFT' | 'REVIEW'>('CREATE')
-const selectedBan = ref('')
-const selectedAppeal = ref('')
+const action = computed(() => props.focus.action)
 const target = shallowRef<BanTarget | null>(null)
 const checkedBan = shallowRef<BanDetail | null>(null)
 const appeal = shallowRef<AppealDetail | null>(null)
-const queue = shallowRef<AppealDetail[] | null>(null)
 const reason = ref('')
 const expires = ref('')
 const decision = ref<'ACCEPT' | 'REJECT'>('REJECT')
@@ -50,8 +50,9 @@ const ready = computed(() =>
         row => row.state === 'ACTIVE' && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now()),
       )
     : action.value === 'LIFT'
-      ? checkedBan.value?.state === 'ACTIVE' && !target.value?.selfTarget
-      : !!appeal.value && appeal.value.state === 'SUBMITTED' && !!checkedBan.value,
+      ? checkedBan.value?.state === 'ACTIVE' && target.value?.selfTarget === false
+      : !!appeal.value && appeal.value.state === 'SUBMITTED' && checkedBan.value?.state === 'ACTIVE'
+        && !(props.focus.action === 'REVIEW' && props.focus.self),
 )
 
 function clearConfirmation() {
@@ -64,12 +65,12 @@ function invalidate() {
   target.value = null
   checkedBan.value = null
   appeal.value = null
-  queue.value = null
   clearConfirmation()
 }
 
 function failure(value: unknown) {
   invalidate()
+  emit('stopped')
   const code = value instanceof ApiFailure ? value.code : null
   error.value =
     code === 'RECENT_AUTHENTICATION_REQUIRED'
@@ -105,47 +106,42 @@ function inspectTarget() {
   )
 }
 
-function inspectBan() {
-  if (!target.value?.items.some(row => row.banId === selectedBan.value) || busy.value) return
-  checkedBan.value = null
-  clearConfirmation()
-  void run(
-    () => fetchBan(props.serverRef, selectedBan.value),
-    row => {
-      if (row.principalId !== target.value?.principalId) throw new Error('Wrong holder')
-      checkedBan.value = row
-    },
-  )
-}
-
-function loadQueue() {
-  if (busy.value) return
-  invalidate()
-  void run(
-    () => fetchAppealQueue(props.serverRef),
-    row => {
-      queue.value = row
-    },
-  )
-}
-
 function inspectAppeal() {
-  if (!queue.value?.some(row => row.appealId === selectedAppeal.value) || busy.value) return
+  const focus = props.focus
+  if (focus.action !== 'REVIEW' || busy.value) return
   appeal.value = null
   checkedBan.value = null
   clearConfirmation()
   void run(
     async () => {
-      const row = await fetchAppeal(props.serverRef, selectedAppeal.value, false)
+      const row = await fetchAppeal(props.serverRef, focus.id, false)
       const ban = await fetchBan(props.serverRef, row.banId)
-      if (ban.principalId !== row.principalId) throw new Error('Wrong appellant')
+      if (ban.principalId !== row.principalId || row.principalId !== focus.principal) throw new Error('Wrong appellant')
       return { row, ban }
     },
     value => {
       appeal.value = value.row
       checkedBan.value = value.ban
+      if (focus.pending && (value.row.state !== 'SUBMITTED' || value.ban.state !== 'ACTIVE')) {
+        error.value = '此申诉已不再待审，连续处理已停止。'
+        emit('stopped')
+      } else if (value.row.state === 'SUBMITTED' && value.ban.state === 'ACTIVE') emit('inspected')
     },
   )
+}
+
+function inspectFocusedBan() {
+  const focus = props.focus
+  if (focus.action !== 'LIFT') return
+  void run(async () => {
+    const ban = await fetchBan(props.serverRef, focus.id)
+    if (ban.principalId !== focus.principal) throw new Error('Wrong holder')
+    const holder = ban.state === 'ACTIVE' && !focus.self ? await fetchBanTarget(props.serverRef, focus.principal) : null
+    return { ban, holder }
+  }, result => {
+    checkedBan.value = result.ban
+    target.value = result.holder
+  })
 }
 
 function submit() {
@@ -165,7 +161,11 @@ function submit() {
         return row.repeated ? '原始创建回执（未重新封禁）' : '已创建封禁'
       }
       if (action.value === 'LIFT') return (await liftBan(checkedBan.value!, reason.value)).state
-      return (await reviewAppeal(appeal.value!, checkedBan.value!, decision.value, reason.value)).state
+      const row = await reviewAppeal(appeal.value!, checkedBan.value!, decision.value, reason.value)
+      if (row.state !== (decision.value === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED')) {
+        throw new Error('Appeal changed')
+      }
+      return row.state
     },
     state => {
       invalidate()
@@ -175,43 +175,7 @@ function submit() {
   )
 }
 
-watch(
-  action,
-  () => {
-    invalidate()
-    selectedBan.value = ''
-    selectedAppeal.value = ''
-    reason.value = ''
-    expires.value = ''
-    error.value = ''
-  },
-  { flush: 'sync' },
-)
-watch(
-  principal,
-  () => {
-    invalidate()
-    selectedBan.value = ''
-  },
-  { flush: 'sync' },
-)
-watch(
-  selectedBan,
-  () => {
-    checkedBan.value = null
-    clearConfirmation()
-  },
-  { flush: 'sync' },
-)
-watch(
-  selectedAppeal,
-  () => {
-    appeal.value = null
-    checkedBan.value = null
-    clearConfirmation()
-  },
-  { flush: 'sync' },
-)
+watch(principal, invalidate, { flush: 'sync' })
 watch([reason, expires, decision], clearConfirmation, { flush: 'sync' })
 watch(
   () => props.serverRef,
@@ -231,6 +195,11 @@ watch(
   },
   { flush: 'sync' },
 )
+watch(busy, value => emit('busy', value), { flush: 'sync' })
+onMounted(() => {
+  if (props.focus.action === 'REVIEW') inspectAppeal()
+  if (props.focus.action === 'LIFT') inspectFocusedBan()
+})
 onBeforeUnmount(() => {
   live = false
   invalidate()
@@ -241,15 +210,7 @@ onBeforeUnmount(() => {
   <section class="entry-panel ban-management" aria-labelledby="ban-management-heading" :aria-busy="busy">
     <h3 id="ban-management-heading">服务器封禁与申诉治理</h3>
     <p>封禁保留独立白名单权益，但阻止新申请／续期／批准／直接授予及延长。不能对本人封禁、解封或审核本人申诉；施加封禁者可以审核其他人的申诉。</p>
-    <div class="entry-form">
-      <label for="ban-action">封禁治理操作</label>
-      <select id="ban-action" v-model="action" :disabled="busy">
-        <option value="CREATE">创建独立服务器封禁</option>
-        <option value="LIFT">手动解除指定封禁</option>
-        <option value="REVIEW">审核封禁申诉</option>
-      </select>
-    </div>
-    <template v-if="action !== 'REVIEW'">
+    <template v-if="action === 'CREATE'">
       <form class="entry-form" @submit.prevent="inspectTarget">
         <label for="ban-target">封禁目标 LAS LOG 主体引用</label>
         <input id="ban-target" v-model="principal" :disabled="busy" autocomplete="off" />
@@ -258,36 +219,9 @@ onBeforeUnmount(() => {
       <div v-if="target" class="entry-confirm">
         <p>已检查封禁目标 {{ target.principalId }} · 服务器版本 {{ target.serverRevision }}</p>
         <p v-if="target.selfTarget">目标为本人，禁止创建或解除本人封禁。</p>
-        <form v-if="action === 'LIFT'" class="entry-form" @submit.prevent="inspectBan">
-          <label for="ban-selection">目标封禁记录</label>
-          <select id="ban-selection" v-model="selectedBan" :disabled="busy">
-            <option value="">请选择</option>
-            <option
-              v-for="row in target.items"
-              :key="row.banId"
-              :value="row.banId"
-            >{{ row.state }} · {{ row.banId }}</option>
-          </select>
-          <button class="button secondary" :disabled="busy || !selectedBan">明确读取指定封禁详情</button>
-        </form>
       </div>
     </template>
-    <template v-else>
-      <button class="button secondary" :disabled="busy" @click="loadQueue">读取服务器申诉队列</button>
-      <p v-if="queue && !queue.length">当前没有可审核的待处理申诉。</p>
-      <form v-if="queue?.length" class="entry-form" @submit.prevent="inspectAppeal">
-        <label for="ban-appeal-selection">待审核封禁申诉</label>
-        <select id="ban-appeal-selection" v-model="selectedAppeal" :disabled="busy">
-          <option value="">请选择</option>
-          <option
-            v-for="row in queue"
-            :key="row.appealId"
-            :value="row.appealId"
-          >{{ row.principalId }} · {{ row.appealId }}</option>
-        </select>
-        <button class="button secondary" :disabled="busy || !selectedAppeal">明确检查封禁申诉详情</button>
-      </form>
-    </template>
+    <button v-if="focus.action !== 'CREATE' && error" class="button secondary" :disabled="busy" @click="focus.action === 'REVIEW' ? inspectAppeal() : inspectFocusedBan()">重新读取精确记录</button>
     <div v-if="checkedBan" class="entry-confirm">
       <BanFacts :ban="checkedBan" />
     </div>
@@ -298,7 +232,7 @@ onBeforeUnmount(() => {
       <p>原始审核意见：<RetainedText :text="appeal.note" :expired="appeal.expiredTextFields?.includes('note')" absent="无附加意见" />
       </p>
     </div>
-    <form v-if="target || appeal" class="entry-form" @submit.prevent="submit">
+    <form v-if="(action === 'CREATE' && target) || ready" class="entry-form" @submit.prevent="submit">
       <template v-if="action === 'REVIEW'">
         <label for="ban-review-decision">申诉审核决定</label>
         <select id="ban-review-decision" v-model="decision" :disabled="busy">

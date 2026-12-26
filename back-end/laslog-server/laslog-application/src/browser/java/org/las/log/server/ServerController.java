@@ -18,16 +18,19 @@ import tools.jackson.databind.JsonNode;
 public final class ServerController {
     private final ServerManagementService service;
     private final ServerLifecycleService lifecycle;
+    private final ServerQueueService queues;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public ServerController(
             ServerManagementService service,
             ServerLifecycleService lifecycle,
+            ServerQueueService queues,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
         this.service = service;
         this.lifecycle = lifecycle;
+        this.queues = queues;
         this.browserSession = browserSession;
         this.errors = errors;
     }
@@ -45,6 +48,98 @@ public final class ServerController {
                         setValue(UUID.fromString(value));
                     }
                 });
+    }
+
+    @GetMapping("/api/v1/manage/servers")
+    public ResponseEntity<?> summaries(HttpServletRequest request, Authentication auth) {
+        var query = queueFilter(request, Set.of("state", "intake", "q"), "intake");
+        return response(request, queues.summary(browserSession.actor(request, auth), query));
+    }
+
+    @GetMapping("/api/v1/manage/servers/applications")
+    public ResponseEntity<?> applications(HttpServletRequest request, Authentication auth) {
+        return records(
+                request,
+                auth,
+                ServerQueueService.View.APPLICATIONS,
+                Set.of("principalId", "q", "state", "kind", "from", "to"));
+    }
+
+    @GetMapping("/api/v1/manage/servers/appeals")
+    public ResponseEntity<?> appeals(HttpServletRequest request, Authentication auth) {
+        return records(
+                request,
+                auth,
+                ServerQueueService.View.APPEALS,
+                Set.of("principalId", "q", "state", "from", "to"));
+    }
+
+    @GetMapping("/api/v1/manage/servers/bans")
+    public ResponseEntity<?> bans(HttpServletRequest request, Authentication auth) {
+        return records(
+                request,
+                auth,
+                ServerQueueService.View.BANS,
+                Set.of("principalId", "q", "state", "from", "to"));
+    }
+
+    @GetMapping("/api/v1/manage/servers/administrators")
+    public ResponseEntity<?> administrators(HttpServletRequest request, Authentication auth) {
+        return records(
+                request, auth, ServerQueueService.View.ADMINISTRATORS, Set.of("principalId", "q"));
+    }
+
+    @GetMapping("/api/v1/manage/servers/entitlements")
+    public ResponseEntity<?> ledger(HttpServletRequest request, Authentication auth) {
+        var query = queueFilter(request, Set.of("principalId", "q"), "kind");
+        return response(request, queues.ledger(browserSession.actor(request, auth), query));
+    }
+
+    private ResponseEntity<?> records(
+            HttpServletRequest request,
+            Authentication auth,
+            ServerQueueService.View view,
+            Set<String> allowed) {
+        var query = queueFilter(request, allowed, "kind");
+        return response(request, queues.records(browserSession.actor(request, auth), view, query));
+    }
+
+    private static ServerQueueService.Filter queueFilter(
+            HttpServletRequest request, Set<String> allowed, String kind) {
+        for (var item : request.getParameterMap().entrySet())
+            if ((!Set.of("serverId", "limit", "cursor").contains(item.getKey())
+                            && !allowed.contains(item.getKey()))
+                    || item.getValue().length != 1) invalid();
+        String limit = request.getParameter("limit");
+        String cursor = request.getParameter("cursor");
+        if (limit != null && !limit.matches("(?:[1-9][0-9]?|100)")) invalid();
+        if (cursor != null && !cursor.matches("[A-Za-z0-9_-]{1,2048}")) invalid();
+        return new ServerQueueService.Filter(
+                queueId(request.getParameter("serverId")),
+                queueId(request.getParameter("principalId")),
+                request.getParameter("q"),
+                request.getParameter("state"),
+                request.getParameter(kind),
+                queueTime(request.getParameter("from")),
+                queueTime(request.getParameter("to")),
+                PageParameters.of(limit == null ? null : Integer.parseInt(limit), cursor));
+    }
+
+    private static UUID queueId(String value) {
+        if (value == null) return null;
+        return uuidText(value);
+    }
+
+    private static Instant queueTime(String value) {
+        if (value == null) return null;
+        if (!value.matches(
+                "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z"))
+            invalid();
+        try {
+            return Instant.parse(value);
+        } catch (java.time.DateTimeException rejected) {
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        }
     }
 
     @GetMapping("/api/v1/servers")
@@ -320,7 +415,10 @@ public final class ServerController {
     }
 
     private static UUID uuid(JsonNode body, String field) {
-        String value = text(body, field);
+        return uuidText(text(body, field));
+    }
+
+    private static UUID uuidText(String value) {
         if (!value.matches(
                 "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
             invalid();

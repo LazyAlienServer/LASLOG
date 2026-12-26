@@ -92,6 +92,30 @@ public class ServerRuntimeConfiguration {
     }
 
     @Bean
+    ServerQueueService serverQueues(
+            ServerMapper servers,
+            org.las.log.server.infrastructure.ServerQueueMapper queues,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
+            SessionTokenCustody sessions,
+            SsoAccessObservationService access,
+            SsoAccessProperties query,
+            org.las.log.platform.retention.BusinessTextMetadata metadata,
+            org.las.log.api.pagination.ProtectedCursor cursors) {
+        return new ServerQueueService(
+                servers,
+                queues,
+                entry,
+                facts,
+                sessions,
+                access,
+                query.issuer(),
+                new org.las.log.platform.retention.BusinessTextProjection(metadata, time),
+                cursors,
+                time);
+    }
+
+    @Bean
     ServerRoleExpiryScheduler serverRoleExpiry(
             ServerAssignmentLifecycle lifecycle, org.las.log.identity.bff.BffProperties policy) {
         return new ServerRoleExpiryScheduler(

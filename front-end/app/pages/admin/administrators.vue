@@ -10,6 +10,7 @@ useHead({ title: '平台管理员 · LAS LOG' })
         <RecentPasswordPanel return-to="/admin/administrators" />
         <AdministratorGovernance @changed="scope.refresh()" />
       </WorkspaceCard>
+      <ServerAdministratorDirectory v-if="scope.entry?.initialization.state === 'READY'" :key="scope.entry.principalId ?? undefined" />
     </template>
   </ManagementArea>
 </template>
