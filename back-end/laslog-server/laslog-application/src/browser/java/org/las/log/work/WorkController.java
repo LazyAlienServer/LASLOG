@@ -1,25 +1,37 @@
 package org.las.log.work;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 @RestController
 public final class WorkController extends WorkHttp {
+    private static final JsonMapper QUERY_JSON =
+            JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final WorkService service;
     private final WorkAuditService audit;
+    private final WorkCatalogue catalogue;
 
     public WorkController(
-            WorkService service, WorkAuditService audit, BrowserSessionAccess browserSession) {
+            WorkService service,
+            WorkAuditService audit,
+            BrowserSessionAccess browserSession,
+            WorkCatalogue catalogue) {
         super(browserSession);
         this.service = service;
         this.audit = audit;
+        this.catalogue = catalogue;
     }
 
     @GetMapping("/api/v1/works/{w}/audit")
@@ -36,7 +48,7 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> create(
             @RequestBody JsonNode body, HttpServletRequest request, Authentication auth) {
         queries(request);
-        fields(body, false, "ownerType", "projectId", "title", "summary", "body", "confirmed");
+        textFields(body, false, "ownerType", "projectId", "title", "summary", "body", "confirmed");
         return created(
                 request,
                 service.create(
@@ -47,7 +59,8 @@ public final class WorkController extends WorkHttp {
                                 text(body, "title"),
                                 nullable(body, "summary"),
                                 nullable(body, "body"),
-                                bool(body, "confirmed")),
+                                bool(body, "confirmed"),
+                                tags(body)),
                         key(request),
                         requestId(request),
                         null));
@@ -62,7 +75,7 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, true, "ownerType", "projectId", "title", "summary", "body", "confirmed");
+        textFields(body, true, "ownerType", "projectId", "title", "summary", "body", "confirmed");
         if (!"PROJECT".equals(text(body, "ownerType"))
                 || !uuid(p).equals(nullableId(body, "projectId"))) invalid();
         return created(
@@ -75,7 +88,8 @@ public final class WorkController extends WorkHttp {
                                 text(body, "title"),
                                 nullable(body, "summary"),
                                 nullable(body, "body"),
-                                bool(body, "confirmed")),
+                                bool(body, "confirmed"),
+                                tags(body)),
                         key(request),
                         requestId(request),
                         intervention(body, true)));
@@ -96,6 +110,147 @@ public final class WorkController extends WorkHttp {
                                 query(request, "state"),
                                 limit(request),
                                 query(request, "cursor"))));
+    }
+
+    @GetMapping("/api/v1/platform/works")
+    ResponseEntity<?> platformList(HttpServletRequest request, Authentication auth) {
+        queries(
+                request,
+                "q",
+                "ownerType",
+                "project",
+                "author",
+                "state",
+                "visibility",
+                "updatedFrom",
+                "updatedBefore",
+                "limit",
+                "cursor");
+        return response(
+                request,
+                catalogue.platformList(
+                        actor(request, auth),
+                        new WorkCatalogue.GovernanceQuery(
+                                query(request, "q"),
+                                query(request, "ownerType"),
+                                optionalId(request, "project"),
+                                optionalId(request, "author"),
+                                query(request, "state"),
+                                query(request, "visibility"),
+                                updatedBound(request, "updatedFrom"),
+                                updatedBound(request, "updatedBefore"),
+                                limit(request),
+                                query(request, "cursor"))));
+    }
+
+    private static java.time.Instant updatedBound(HttpServletRequest request, String field) {
+        String value = query(request, field);
+        if (value == null) return null;
+        try {
+            if (!value.matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,6})?Z"))
+                invalid();
+            return java.time.Instant.parse(value);
+        } catch (java.time.DateTimeException failure) {
+            invalid();
+            return null;
+        }
+    }
+
+    @GetMapping("/api/v1/works/catalogue")
+    ResponseEntity<?> catalogue(HttpServletRequest request, Authentication auth) {
+        queries(
+                request,
+                "relationship",
+                "state",
+                "project",
+                "author",
+                "person",
+                "q",
+                "tags",
+                "tagMatch",
+                "sort",
+                "limit",
+                "cursor",
+                "anchor");
+        var tags = query(request, "tags");
+        List<String> selected = tags == null ? List.of() : parseTags(tags);
+        return response(
+                request,
+                service.catalogue(
+                        actor(request, auth),
+                        new WorkCatalogue.Query(
+                                query(request, "relationship"),
+                                query(request, "state"),
+                                optionalId(request, "project"),
+                                query(request, "author"),
+                                optionalId(request, "person"),
+                                query(request, "q"),
+                                selected,
+                                query(request, "tagMatch"),
+                                query(request, "sort"),
+                                limit(request),
+                                query(request, "cursor"),
+                                optionalId(request, "anchor"))));
+    }
+
+    @GetMapping("/api/v1/works/catalogue/tags")
+    ResponseEntity<?> tagSuggestions(HttpServletRequest request, Authentication auth) {
+        queries(request, "q", "project", "person", "state");
+        return response(
+                request,
+                java.util.Map.of(
+                        "items",
+                        catalogue.suggest(
+                                actor(request, auth),
+                                query(request, "q"),
+                                optionalId(request, "project"),
+                                optionalId(request, "person"),
+                                query(request, "state"))));
+    }
+
+    @GetMapping("/api/v1/works/{w}/tags")
+    ResponseEntity<?> tags(
+            @PathVariable String w, HttpServletRequest request, Authentication auth) {
+        queries(request);
+        var result = service.tags(actor(request, auth), uuid(w));
+        return versioned(result, result.version());
+    }
+
+    private static UUID optionalId(HttpServletRequest request, String name) {
+        var value = query(request, name);
+        return value == null ? null : uuid(value);
+    }
+
+    private static List<String> parseTags(String query) {
+        if (query.length() > 1024) invalid();
+        try {
+            return tagArray(QUERY_JSON.readTree(query));
+        } catch (tools.jackson.core.JacksonException failure) {
+            invalid();
+            return null;
+        }
+    }
+
+    private static void textFields(JsonNode body, boolean intervention, String... names) {
+        if (body != null && body.has("tags")) {
+            var extra = java.util.Arrays.copyOf(names, names.length + 1);
+            extra[names.length] = "tags";
+            fields(body, intervention, extra);
+        } else fields(body, intervention, names);
+    }
+
+    private static List<String> tags(JsonNode body) {
+        return body.has("tags") ? tagArray(body.get("tags")) : null;
+    }
+
+    private static List<String> tagArray(JsonNode tags) {
+        if (tags == null || !tags.isArray() || tags.size() > 5) invalid();
+        var values = new ArrayList<String>(tags.size());
+        for (var value : tags) {
+            if (!value.isString()) invalid();
+            values.add(value.stringValue());
+        }
+        return List.copyOf(values);
     }
 
     @GetMapping("/api/v1/works/{w}")
@@ -125,7 +280,7 @@ public final class WorkController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "title", "summary", "body", "confirmed");
+        textFields(body, platform(request), "version", "title", "summary", "body", "confirmed");
         return response(
                 request,
                 service.content(
@@ -136,7 +291,8 @@ public final class WorkController extends WorkHttp {
                                 text(body, "title"),
                                 nullable(body, "summary"),
                                 nullable(body, "body"),
-                                bool(body, "confirmed")),
+                                bool(body, "confirmed"),
+                                tags(body)),
                         match(request),
                         key(request),
                         requestId(request),

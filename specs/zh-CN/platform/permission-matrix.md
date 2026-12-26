@@ -44,7 +44,7 @@
 | 权限键 | 来源 | 访客 | 成员 | 平台管理员 | 边界 |
 | --- | --- | ---: | ---: | ---: | --- |
 | `profile.self.read/update` | BASELINE | 是 | 是 | 是 | 只读/改自己的 LAS LOG 资料 |
-| `people.directory.read` | MEMBERSHIP | 否 | 是 | 是 | 要求已初始化。可查社区目录、单人详情和社区头像；可读取经净化的社区活动，仅单人详情可披露符合条件的成员 QQ。 |
+| `people.directory.read` | MEMBERSHIP | 否 | 是 | 是 | 要求已初始化。可查社区目录、单人详情和社区头像；数字分页只统计可见资料，仅为获准的正式成员行返回活动摘要。原游标页和单人详情仍可读取经净化的社区活动，仅单人详情可披露符合条件的成员 QQ。 |
 | `platform.people.directory.read` | SYSTEM_ROLE | 否 | 否 | 是 | 已初始化普通管理员可查询本地非终态人员，包括暂停和待初始化主体。结果不含 QQ。 |
 | `notification.self.read` | BASELINE | 是 | 是 | 是 | 查看、确认自己的通知 |
 | `notification.self.preferences.update` | BASELINE | 是 | 是 | 是 | 仅修改本人全局普通白名单提醒；精确版本／确认／审计，无额外密码，不静音安全生命周期、不代改他人。 |
@@ -71,7 +71,7 @@ V1 不设置独立的邀请管理员、成员管理员或审计管理员。平�
 - **调用者例外**：认证／登出／CSRF、本人 `entry-state`／初始化／资料／通知／授权解释／安全会话、入站邀请检查与兑换、`BOOTSTRAP`／`RECOVERY` 保留原准入，不额外检查初始化；附加邀请资格不因兑换自动向待初始化者开放。本人按原约束退出项目、放弃白名单、撤回申请或申诉时，保留取得本人精确记录、版本或影响所必需的读取，不扩大为普通领域读取。所有权、作用域、版本、确认、幂等和既有业务限制不变。现有入口包括：
   - 项目成员本人：`GET /api/v1/projects/{projectId}/membership-exit-impact` 与 `POST /api/v1/projects/{projectId}/membership-exit`；负责人本人：`POST /api/v1/projects/{projectId}/owner-exit` 及退出所需的本人关系和版本读取，不豁免负责人治理列表。
   - 服务器权益、申请和申诉本人路径（均在 `/api/v1/servers/{serverId}` 下）：`POST /entitlements/{entitlementId}/surrender`（`GET /entitlements/{entitlementId}/me`）、`POST /applications/{applicationId}/withdraw`（本人范围内读取 `/applications/me` 与 `/applications/{applicationId}`）、`POST /appeals/{appealId}/withdraw`（本人范围内读 `/bans/{banId}/appeals/me` 与 `/appeals/{appealId}/me`）。
-- **目标规则与安全不变量**：新授或扩大资格须在候选筛选及写入时核验目标已初始化，查询结果不能替代提交检查。已存在的业务候选路由包括 `GET /api/v1/projects/{projectId}/member-targets` 与 `/role-assignment-targets`（同一项目路径下）、`GET /api/v1/works/{workId}/attribution-targets`、`GET /api/v1/servers/{serverId}/entitlements/targets`；所有入口沿用具体用途与作用域。治理查询、撤权、历史引用及既有关系处置不加此目标条件。`usable` 与最后可用管理员保护不看初始化；`MinecraftBrowserConfirmation`、身份绑定（包括首次／新增绑定）、直连准入及在线游戏安全机制不改。
+- **目标规则与安全不变量**：新授或扩大资格须在候选筛选及写入时核验目标已初始化，查询结果不能替代提交检查。已存在的业务候选路由包括 `GET /api/v1/projects/{projectId}/member-targets` 与 `/administrator-assignment-targets`（同一项目路径下）、`GET /api/v1/works/{workId}/attribution-targets`、`GET /api/v1/servers/{serverId}/entitlements/targets`；所有入口沿用具体用途与作用域。治理查询、撤权、历史引用及既有关系处置不加此目标条件。`usable` 与最后可用管理员保护不看初始化；`MinecraftBrowserConfirmation`、身份绑定（包括首次／新增绑定）、直连准入及在线游戏安全机制不改。
 - **社区人员查询（`MEMBERSHIP`／`PLATFORM`，仅合资格且已初始化的正式成员）**：`GET /api/v1/people`、按 `@handle` 或 `principalId` 的单人详情与社区头像共享成员准入和披露边界。访客／未入站拒绝，知道 UUID 不授访问；平台管理员按相同投影读取，只可见本地有效任命标签，不披露治理元数据。不同于 `profile.self.read`，不借此标记 `platform.content.read` 已全域实现。
 - **QQ 按目的披露**：仅合资格且已初始化的正式成员在普通详情看本地正常、已初始化正式成员的 QQ。目录、普通摘要与访客／降级主体普通详情无 QQ。特殊治理查阅仅按现有成员联络目的，由当前已初始化且拥有 `platform.membership.manage` 的普通管理员调用；要求发起登录内近期密码、单行非空理由、确认与 `MEMBER_CONTACT_READ` 最小审计，不扩张至访客。
 - **访客业务摘要与作用域头像**：仅在双侧授权的业务场景随业务响应返回必要摘要（`principalId`、`handle`、`displayName`、`hasAvatar`，不含 `bio`、QQ 或 SSO 状态）。资源所属服务在同一授权快照验证当前资源读权和目标关联，复用投影、头像读取与预算；不提供通用摘要 API 或访客 `principalId` 直读。
@@ -151,16 +151,16 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 
 ## 项目成员与治理
 
-| 权限键 | 负责人 | 项目管理员 | 普通成员/角色 | 平台管理员 |
+| 权限键 | 负责人 | 在任项目管理员 | 普通项目成员 | 平台管理员 |
 | --- | --- | --- | --- | --- |
-| `project.member.manage` | 是 | 仅被委派时 | 否 | 介入 |
+| `project.member.manage` | 是 | 是；不得移除同级／负责人 | 否 | 独立干预 |
 | `project.member_invitation.respond` | 否 | 否 | 受邀者本人 | 否 |
 | `project.membership.leave` | 是（先退出负责人） | 是 | 是 | 否，仅本人退出 |
-| `project.profile.update` | 是 | 仅被委派时 | 否 | 介入 |
+| `project.profile.update` | 是 | 是 | 否 | 独立干预 |
 | 旧项目一次性分类（不可授） | 是，当前成员且项目可变，明确确认受影响任期 | 否 | 否 | 否，平台身份不替代负责人 |
-| 已分类项目业务状态管理（固定权限，不进入旧委派配置） | 是，当前成员且项目可变 | 是，仍在任的当前项目成员 | 否 | 否，平台身份本身不授权 |
-| `project.role_assignment.manage` | 是 | 仅被委派时 | 否 | 介入 |
-| `project.role_definition.manage` | 是 | 否 | 否 | 介入 |
+| `project.business_status.manage`（已分类项目） | 是，当前成员且项目可变 | 是，仍在任的当前项目成员 | 否 | 否，平台身份本身不授权 |
+| 已分类项目进度、阶段及任务日常管理（不可分配） | 是，当前成员且项目可变 | 是，仍在任的当前项目成员 | 否 | 否，平台身份不替代项目关系 |
+| 已分类项目任务读取及自助（非角色授予） | 当前项目成员 | 当前项目成员 | 当前项目成员；只编辑及删除自建任务，只有当前指派者可改状态或勾选 | 须按实际项目成员、创建者或指派关系判定 |
 | `project.administrator.manage` | 是 | 否 | 否 | 介入 |
 | `project.owner.manage` | 所有负责人一致同意 | 否 | 否 | 仅强制介入 |
 | `project.visibility.manage` | 是 | 否 | 否 | 介入 |
@@ -168,11 +168,14 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 | `project.lifecycle.archive/restore` | 是 | 否 | 否 | 介入 |
 | `project.deletion.request/cancel` | 是 | 否 | 否 | 代表负责人介入 |
 | `project.deletion.hold`、`project.suspension.manage` | 否 | 否 | 否 | 是 |
-| `project.audit.read` | 是 | 无通用审计；仅所管理资源历史 | 否 | 有界继承审阅 |
+| `project.audit.read` | 是 | 否 | 否 | 有界继承审阅 |
+| `project.daily_audit.read` | 是 | 仅日常业务审计 | 否 | 有界继承审阅 |
+| 协作成员名册、合资格人数（只读） | 现时可读项目且为正式成员 | 同左 | 同左；按实际项目读取权限 | 仍核正式成员及实际项目读取；与原治理列表独立 |
+| 本人待处理邀请简介（只读） | 仅确切受邀者本人 | 同左 | 同左 | 平台身份不替代受邀者；不授项目权限 |
 
-项目负责人自动拥有项目内全部权限；管理员角色只能从发布时允许委派的能力中选择。普通角色可被标记为管理员可分配，但项目管理员不能给自己加角色、任命同级、创建新管理员层级、转移负责人或越出项目作用域。所有角色分配可选到期，负责人不会自动到期。V1 无项目-服务器关联权限。
+V94 使用[固定项目策略](../collaboration/project-management.md#固定治理策略v94)：管理员具有与负责人相同的日常管理范围，无普通授权角色、委派能力或逐项目开关。任免、负责人共识及其他核心保留；平台干预仍独立。保留历史和原任期，不授权未获精确复核的旧库。
 
-[项目类型与业务状态](../collaboration/project-management.md#项目类型与业务状态v6)只增加上述两项特定操作，保留原委派集及普通角色。V92 不迁移任何权力。一次性分类需要负责人查看、明确确认并提交当前管理员影响；两项操作均核当前登录／SSO、平台与项目成员、受抑制／冻结状态、版本、确认、幂等和必需审计。未经授权的访问不因读到状态、工作台路径或旧回执而获权。平台人员只有实际拥有同一项目的合法内部关系才可作为该关系执行普通操作；不新增独立的状态干预入口。
+[项目类型与业务状态](../collaboration/project-management.md#项目类型与业务状态v6)增加独立分类和状态操作。V92 不迁移任何权力；V94 切换固定治理，不改变分类的现时确认规则。一次性分类需要负责人查看、明确确认并提交当前管理员影响；两项操作均核当前登录／SSO、平台与项目成员、受抑制／冻结状态、版本、确认、幂等和必需审计。未经授权的访问不因读到状态、工作台路径或旧回执而获权。平台人员只有实际拥有同一项目的合法内部关系才可作为该关系执行普通操作；不新增独立的状态干预入口。
 
 普通成员准入仍须邀请并由当前有效平台成员接受，不能由管理者直接添加；受邀者失败不消耗或转让邀请，邀请原始有效期七天。唯一直接建立成员关系的窄例外是下述以特定唯一负责人丧失原因归档的零负责人恢复。普通成员退出结束依赖角色/管理员分配；负责人先走仅结束负责人关系的独立 owner-exit，再显式退出成员关系。普通成员移除不能悄悄改变负责人。
 
@@ -182,17 +185,17 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 
 | 精确权限键 | 来源／PROJECT 路径 | 可委派 |
 |---|---|---|
-| `project.member.manage`、`project.role_assignment.manage`、`project.profile.update` | `SCOPED_ASSIGNMENT`／`PROJECT_ADMIN` | 是，仅配置后的有效管理员，不授普通角色 |
+| `project.member.manage`、`project.profile.update`、`project.business_status.manage`、`project.announcement.manage`、`project.poll.manage` | `SCOPED_ASSIGNMENT`／`PROJECT_ADMIN` | 否，固定日常策略 |
 | `project.member_invitation.respond`、`project.membership.leave` | `BASELINE`／`PROJECT_SELF` | 否，仅本人精确目标/关系 |
-| `project.role_definition.manage`、`project.administrator.manage`、`project.owner.manage`、`project.visibility.manage`、`project.visitor_admission.manage`、`project.lifecycle.archive`、`project.lifecycle.restore`、`project.deletion.request`、`project.deletion.cancel` | `SCOPED_ASSIGNMENT`／`PROJECT_OWNER` | 否 |
+| `project.administrator.manage`、`project.owner.manage`、`project.visibility.manage`、`project.visitor_admission.manage`、`project.lifecycle.archive`、`project.lifecycle.restore`、`project.deletion.request`、`project.deletion.cancel` | `SCOPED_ASSIGNMENT`／`PROJECT_OWNER` | 否 |
 | `project.deletion.hold`、`project.suspension.manage` | `SYSTEM_ROLE`／`PROJECT_PLATFORM_ADMIN` | 否 |
-| `project.audit.read` | `SCOPED_ASSIGNMENT`／`PROJECT_READ`；合法平台审阅继承 `SYSTEM_ROLE` | 否 |
+| `project.audit.read`、`project.daily_audit.read` | `SCOPED_ASSIGNMENT`／`PROJECT_READ`；合法平台审阅继承 `SYSTEM_ROLE` | 否 |
 
-六来源仍 BASELINE、MEMBERSHIP、SYSTEM_ROLE、SCOPED_ASSIGNMENT、VISITOR_ASSIGNMENT、SERVICE_ASSIGNMENT，保有限精确派发，不重构 enum／来源。project.content.read 保 VISITOR_ASSIGNMENT／VISITOR＋准入／生命周期。原 project.create 现 implemented=true、MEMBERSHIP／PLATFORM scope／PROJECT_CREATE path、不可委派，核有效平台成员／无有效创建限制；新增 project.profile.update implemented=true、SCOPED_ASSIGNMENT／PROJECT／PROJECT_ADMIN，仅管理员配置可委派。普通资料写另核可变／版本／If-Match／key；平台只审阅须显式 PUT /platform/projects/{p}/interventions/profile 加 context／reason，不冒充负责人，无额外近期密码。profileUpdate 来源独立 mutable；PROFILE 精确 history 须 resourceId=projectId／当前资料权限，member.manage／role_assignment.manage 不替代，不保旧／新资料文本。未来内容键不可授，解释非复用 permit。
+权限解释保留既有六种来源。`project.create` 只供未受新建限制的有效平台成员；`project.content.read` 仍须符合访客准入和生命周期。资料写入须验证当前固定日常关系、可变状态、版本及操作键；平台在独立干预路径提供 context／理由。PROFILE 历史只查询精确项目，不保留旧、新文本。权限说明不是执行许可。
 
-当前合资格平台管理员可无干预理由、近期密码地读取治理、成员/负责人名册、管理者邀请详情、角色定义/配置/分配、负责人提案/响应和合法业务审计/历史。读取仍核当前 SSO/登录/平台、精确项目/资源及保留期限，只披露业务 DTO，不授普通负责人/委派写权限，也不披露受保护选票、Minecraft 来源或平台安全材料。
+当前合资格平台管理员可无干预理由、近期密码地读取治理、成员/负责人名册、管理者邀请详情、管理员任命与保留期内的历史角色证据、负责人提案/响应和合法业务审计/历史。读取仍核当前 SSO/登录/平台、精确项目/资源及保留期限，只披露业务 DTO，不授普通负责人/委派写权限，也不披露受保护选票、Minecraft 来源或平台安全材料。
 
-实际平台写类别走显式干预接口：成员邀请/移除、角色/管理员治理、强制负责人移除/窄恢复、可见性/准入、归档/恢复，以及代表负责人的删除请求/取消。每次要求适用 context/理由、已检查版本/确认、必需审计及负责人通知意图；目标准入/状态限制继续有效。普通退出和邀请响应仍限本人，平台不能冒充。每次负责人新增批准、强制移除、恢复任命和删除发起使用发起登录 900 秒近期密码证据，不给普通治理或读取增加统一密码门槛。
+实际平台写类别走显式干预接口：成员邀请/移除、管理员任免、强制负责人移除/窄恢复、可见性/准入、归档/恢复，以及代表负责人的删除请求/取消。每次要求适用 context/理由、已检查版本/确认、必需审计及负责人通知意图；目标准入/状态限制继续有效。普通退出和邀请响应仍限本人，平台不能冒充。每次负责人新增批准、强制移除、恢复任命和删除发起使用发起登录 900 秒近期密码证据，不给普通治理或读取增加统一密码门槛。
 
 普通新增负责人要求候选人是已有合资格项目成员，在项目锁及 `ownerSetVersion` 下获所有当前负责人一致同意；提案无人工到期，集合变化使旧待决同意失效。主动退出/强制移除拒绝移走最后一人。只有 `SOLE_OWNER_DELETED` 或 `SOLE_OWNER_DEMOTED` 归档且零负责人时可显式原子创建新成员记录及 `PLATFORM_INTERVENTION_REPLACEMENT` 负责人，不复活记录、不自动恢复/解除暂停/重置删除/授其他角色。
 
@@ -209,21 +212,22 @@ ADR-0035 移除此前规划但未进入已实现47键目录的 `server.offline_j
 | work.edit/publish/archive/visibility.manage/visitor_admission.manage/attribution.manage/draft.delete/deletion.request/deletion.cancel | BASELINE/WORK/WORK_OWNER | 否，个人owner；SYSTEM_ROLE只能显式干预候选 |
 | work.attribution.respond/withdraw | BASELINE/WORK/WORK_SELF | 否，精确本人请求/关系，不授一般read/manage |
 | work.deletion.hold | SYSTEM_ROLE/WORK/WORK_PLATFORM_ADMIN | 否 |
-| project.work.create/edit/publish/archive/attribution.manage/draft.delete六个精确键 | SCOPED_ASSIGNMENT/PROJECT/PROJECT_WORK | 是，ORDINARY、assignable；管理员配置亦允许 |
+| project.work.create | SCOPED_ASSIGNMENT/PROJECT/PROJECT_WORK | 否，现任有效项目成员 |
+| project.work.edit/publish/archive/attribution.manage/draft.delete | SCOPED_ASSIGNMENT/WORK/PROJECT_WORK | 否，精确作品日常管理；仅 edit 允许精确作者协作 |
 | project.work.deletion.request/cancel | SCOPED_ASSIGNMENT/PROJECT/PROJECT_OWNER | 否，OWNER_RESERVED |
 | work.read | 既有VISITOR_ASSIGNMENT/WORK/VISITOR | 个人作品双门槛，不增第八访客键 |
 
-ordinary只允许六个work业务键；admin配置原member.manage/role_assignment.manage/profile.update三键加六个。未知/治理不能混入ordinary。platform.content.read仍未实现为整个内容域能力，不能以作品Member受众读取冒充全域安装。
+作品拥有者作用域不变。项目作品由当前有效的精确创建者、项目负责人及在任项目管理员管理。显式接受协作、且同一次成员关系仍有效的精确作者仅编辑该作品文字、封面和附件；不发布或管理署名。存在历史署名、贡献者或外部身份不授权。
 
-WORK解释绑定精确WORK resourceId；project.work.*绑定PROJECT resourceId=projectId，child执行另查work.projectId；PLATFORM创建无resourceId。WORK_SELF仅BASELINE；WORK_OWNER及project work owner/business路径可显式SYSTEM_ROLE干预候选，不授普通admin写旁路。所有写保CURRENT_STATE_ON_EXECUTION/OPERATION_VALIDATION/CONFIRMATION_VERSION_AUDIT，删除request另OPERATION_SPECIFIC_PASSWORD。
+WORK 解释绑定精确 WORK；项目作品创建及核心永久删除操作绑定 PROJECT。PLATFORM 个人作品创建无 resourceId。平台角色不能替代普通写，干预候选或说明不是执行许可。写命令仍重新验证实际授权、确认、版本、审计及适用密码。
 
-manager-read仅edit/publish/archive/attribution.manage/draft.delete五键当前支持并集，不含create。PROJECT DRAFT精确creator仍有同项目create支持仅授read（含unpublish），不增mutable/edit/publish或UNUSED/summary/MANAGEMENT/audit/无关pending；失成员/角色/expiry及父read/暂停/删除屏障照常。署名不授read/manage。
+READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻结摘要，不代表每项可写；MINE为当前可读且personal owner=caller或project immutable creator=caller，加入/拥有/管理项目或署名不纳入他人作品。退出后本人创建的published仅在仍有正常受众read时留MINE；筛选只收窄，cursor绑定relationship。有用途文件随当前作品读取；未使用文件与库存需要作品管理关系或当前精确作者协作。读取不授权写。
 
-READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻结摘要，不代表每项可写；MINE为当前可读且personal owner=caller或project immutable creator=caller，加入/拥有/管理项目或署名不纳入他人作品。退出后本人创建的published仅在仍有正常受众read时留MINE；筛选只收窄，cursor绑定relationship。有用途文件随当前work read，UNUSED/summary需manager-read。读取不授权写。
+作品目录、标签联想与标签单独读取沿用对应作品的当前可读授权。仅统计当前可见作品，不返回创建者或不可展示的署名；`PARTICIPATING` 不授予访问权限。标签写入与内容编辑同权、同版本，不增加上传、署名或治理能力。
 
 ### 文件与存储管理读取
 
-`platform.storage.read`：`SYSTEM_ROLE / PLATFORM / PLATFORM_ADMIN`，不可委派、不可授访客、不是新增角色。每次使用需当前在任平台管理员、资料就绪、当前登录和新鲜资格；权限解释仅给候选，精确资源仍逐请求核验。隐藏、正在抑制和已删除的范围不返回，项目公告草稿仍由精确所有者或当前受委派项目管理员读取。此能力不授获文件内容、历史调查、选票、修改或删除权限。
+`platform.storage.read`：`SYSTEM_ROLE / PLATFORM / PLATFORM_ADMIN`，不可委派、不可授访客、不是新增角色。每次使用需当前在任平台管理员、资料就绪、当前登录和新鲜资格；权限解释仅给候选，精确资源仍逐请求核验。隐藏、正在抑制和已删除的范围不返回，项目公告草稿仍由有权限的项目负责人或当前在任、有资格的项目管理员读取。此能力不授获文件内容、历史调查、选票、修改或删除权限。
 
 `platform.operations.read` 与 `platform.audit.read` 同属 `SYSTEM_ROLE / PLATFORM / PLATFORM_ADMIN`，每次受保护读取重新核验当前资格；不可委派或授访客，不新增角色。分别限定为[当前本地运行证据、保留期内的普通审计元数据](admin-operations-contract.md)。目标引用不是资源授权；在线审计不授予理由、受保护投票、网络来源、撤回材料调查或导出权限。`platform.audit.export` 的近期密码与单独确认仍然适用。
 
@@ -231,11 +235,15 @@ READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻�
 
 `variant=thumbnail` 或 `variant=preview` 仅改变作品、公告和投票各自的文件 GET 表示，不授予新能力或扩大受众。作品未用文件仍要求管理读取；公告历史附件仍只通过原调查权限、近期密码及证据流程读取；投票附件不扩大选票披露。HEAD 和历史调查传输仅原件。没有按文件 ID 绕过所属域、公开 URL 或平台管理员专用底层下载接口。
 
+### 平台项目与作品管理列表
+
+两张管理列表仅使用现有平台审阅身份；服务器职务、项目关系、普通成员和访客都不获得此范围。`GET /api/v1/platform/projects` 与 `GET /api/v1/platform/works` 各自复用所属域当前授权和短会话游标，筛选先于分页，仅返回 `items,nextCursor`，不返回项目总数、作品正文、私人文件或隐藏身份。作品默认必须已发布并满足普通成员受众条件；项目归属作品继承父项目可见性。平台审阅身份、调用者本人项目关系及访客额外授予均不等于社区可见。许可范围内的私密和草稿须主动筛选；不新增调查或干预权限。摘要仅只读，所有干预均在完整详情中使用已有精确接口。
+
 ## 公告能力
 
 - `platform.announcement.manage`：平台管理员管理平台公告。
 - `server.announcement.manage`：该服务器服务器管理员或平台管理员管理服务器公告。
-- `project.announcement.manage`：项目负责人，或被配置委派的项目管理员管理项目公告；普通角色不能获得。
+- `project.announcement.manage`：项目负责人或当前有效项目管理员管理项目公告。
 - 成员通过 `platform.content.read` 读取普通平台/服务器公告；访客必须同时有 `announcement.read`（单条公告）或 `project.content.read`（项目公告）和对应公告/项目的访客受众准入。
 
 公告管理不授予服务器资格、投票或其他作用域权限；失去管理角色立即失权，创建者没有永久覆盖权。草稿、撤回版本和历史修订需相应审计/安全调查权限才能查看。
@@ -244,7 +252,7 @@ READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻�
 
 - `platform.poll.manage`：平台管理员。
 - `server.poll.manage`：目标服务器服务器管理员或平台管理员。
-- `project.poll.manage`：项目负责人，或配置委派的项目管理员。
+- `project.poll.manage`：项目负责人或当前有效项目管理员。
 - 成员投票资格分别来自平台成员、服务器有效资格或项目成员；管理员身份本身不产生投票资格。
 - 访客读取需要 `poll.read` + 投票访客准入；访客投票还需 `poll.vote` 且仍满足投票契约，`poll.vote` 不包含读取权。
 - 管理员遵守与普通参与者相同的结果显示时间，不能预览隐藏结果；受保护选票详情只能通过平台安全调查、二次认证、理由和不可变审计访问。

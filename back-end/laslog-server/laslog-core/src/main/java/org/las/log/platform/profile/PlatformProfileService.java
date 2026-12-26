@@ -96,6 +96,15 @@ public final class PlatformProfileService {
             boolean hasAvatar,
             @JsonInclude(JsonInclude.Include.NON_NULL) ProfileActivity.Summary activity) {}
 
+    public record DirectoryListItem(
+            UUID principalId,
+            String handle,
+            @JsonInclude(JsonInclude.Include.ALWAYS) String displayName,
+            String relationship,
+            boolean administrator,
+            boolean hasAvatar,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ProfileActivity.Summary activity) {}
+
     public record GovernancePerson(
             UUID principalId,
             String handle,
@@ -573,6 +582,59 @@ public final class PlatformProfileService {
                 });
     }
 
+    public NumberedPage<DirectoryListItem> numberedDirectory(
+            EntryActor actor,
+            String query,
+            String relationship,
+            String sort,
+            NumberedPageParameters page) {
+        return own(
+                actor,
+                COMMUNITY_DIRECTORY,
+                viewer -> {
+                    avatarBudget.requireOpen();
+                    boolean byName =
+                            switch (sort == null ? "HANDLE_ASC" : sort) {
+                                case "HANDLE_ASC" -> false;
+                                case "NAME_ASC" -> true;
+                                default -> throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
+                            };
+                    var search = directorySearch(query, relationship);
+                    var rows =
+                            mapper.numberedCommunity(
+                                    issuer,
+                                    search.pattern(),
+                                    search.handleOnly(),
+                                    relationship,
+                                    byName,
+                                    page.limit(),
+                                    page.offset());
+                    var first = rows.getFirst();
+                    if (first.id() == null) return new NumberedPage<>(List.of(), first.total());
+                    var summaries =
+                            activity.summaries(
+                                    rows.stream()
+                                            .filter(ProfileMapper.NumberedDirectoryRow::member)
+                                            .map(ProfileMapper.NumberedDirectoryRow::id)
+                                            .toList(),
+                                    now());
+                    var items =
+                            rows.stream()
+                                    .map(
+                                            row ->
+                                                    new DirectoryListItem(
+                                                            row.id(),
+                                                            row.handle(),
+                                                            row.displayName(),
+                                                            relationship(row.member()),
+                                                            row.administrator(),
+                                                            row.hasAvatar(),
+                                                            summaries.get(row.id())))
+                                    .toList();
+                    return new NumberedPage<>(items, first.total());
+                });
+    }
+
     public Detail communityDetail(EntryActor actor, String selector) {
         return own(
                 actor,
@@ -724,21 +786,8 @@ public final class PlatformProfileService {
             Function<R, UUID> id,
             Function<List<R>, List<T>> project) {
         int limit = PageParameters.of(requested, token).limit();
-        if (relationship != null
-                && !relationship.equals("MEMBER")
-                && !relationship.equals("VISITOR"))
-            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
-        if (rawQuery != null
-                && (rawQuery.length() > 128 || rawQuery.codePointCount(0, rawQuery.length()) > 64))
-            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
-        String query = text(rawQuery, 64, false);
-        if (query != null) query = query.toLowerCase(Locale.ROOT);
-        boolean handleOnly = query != null && query.startsWith("@");
-        String prefix = handleOnly ? query.substring(1) : query;
-        String pattern =
-                prefix == null
-                        ? null
-                        : prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        var search = directorySearch(rawQuery, relationship);
+        var query = search.query();
         // Length-prefix the free text; all other filter fields are validated enums or a UUID.
         String filter =
                 relationship
@@ -763,8 +812,8 @@ public final class PlatformProfileService {
                 select.apply(
                         new ProfileMapper.DirectoryFilter(
                                 issuer,
-                                pattern,
-                                handleOnly,
+                                search.pattern(),
+                                search.handleOnly(),
                                 relationship,
                                 state,
                                 exactId,
@@ -776,6 +825,27 @@ public final class PlatformProfileService {
             next = cursors.next(context, cursor, DIRECTORY_ORDER, id.apply(rows.getLast()));
         }
         return new DirectoryPage<>(project.apply(rows), next);
+    }
+
+    private record DirectorySearch(String query, String pattern, boolean handleOnly) {}
+
+    private static DirectorySearch directorySearch(String rawQuery, String relationship) {
+        if (relationship != null
+                && !relationship.equals("MEMBER")
+                && !relationship.equals("VISITOR"))
+            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
+        if (rawQuery != null
+                && (rawQuery.length() > 128 || rawQuery.codePointCount(0, rawQuery.length()) > 64))
+            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
+        String query = text(rawQuery, 64, false);
+        if (query != null) query = query.toLowerCase(Locale.ROOT);
+        boolean handleOnly = query != null && query.startsWith("@");
+        String prefix = handleOnly ? query.substring(1) : query;
+        String pattern =
+                prefix == null
+                        ? null
+                        : prefix.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return new DirectorySearch(query, pattern, handleOnly);
     }
 
     private static String relationship(boolean member) {

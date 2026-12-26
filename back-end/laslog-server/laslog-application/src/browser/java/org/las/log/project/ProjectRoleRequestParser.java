@@ -3,8 +3,6 @@ package org.las.log.project;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.DateTimeException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
@@ -27,28 +25,14 @@ enum ProjectRoleRequestParser {
         for (String field : fields) if (!body.has(field)) invalid();
     }
 
-    ProjectRoleService.RoleCommand role(JsonNode body) {
-        shape(body, "name", "administratorAssignable", "capabilities");
-        var guard = guard(body);
-        return new ProjectRoleService.RoleCommand(
-                guard.confirmed(),
-                guard.managementVersion(),
-                guard.ownerSetVersion(),
-                text(body, "name"),
-                bool(body, "administratorAssignable"),
-                strings(body, "capabilities"));
-    }
-
-    ProjectRoleService.AssignmentCommand assignment(JsonNode body, boolean administrator) {
-        if (administrator) shape(body, "principalId", "expiresAt");
-        else shape(body, "principalId", "roleId", "expiresAt");
+    ProjectRoleService.AssignmentCommand assignment(JsonNode body) {
+        shape(body, "principalId", "expiresAt");
         var guard = guard(body);
         return new ProjectRoleService.AssignmentCommand(
                 guard.confirmed(),
                 guard.managementVersion(),
                 guard.ownerSetVersion(),
                 uuid(text(body, "principalId")),
-                administrator ? null : uuid(text(body, "roleId")),
                 expiry(body.get("expiresAt")));
     }
 
@@ -67,10 +51,6 @@ enum ProjectRoleRequestParser {
         return value;
     }
 
-    static boolean administrator(String family) {
-        return family.equals("administrator-assignments");
-    }
-
     static String text(JsonNode body, String field) {
         if (!body.get(field).isString()) invalid();
         return body.get(field).stringValue();
@@ -79,17 +59,6 @@ enum ProjectRoleRequestParser {
     private static boolean bool(JsonNode body, String field) {
         if (!body.get(field).isBoolean()) invalid();
         return body.get(field).booleanValue();
-    }
-
-    static List<String> strings(JsonNode body, String field) {
-        var values = body.get(field);
-        if (!values.isArray()) invalid();
-        var result = new ArrayList<String>(values.size());
-        for (var value : values) {
-            if (!value.isString()) invalid();
-            result.add(value.stringValue());
-        }
-        return result;
     }
 
     static UUID uuid(String value) {

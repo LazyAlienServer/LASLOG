@@ -7,7 +7,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.las.log.project.ProjectRoleInterventionService.Intervention;
 import org.las.log.project.ProjectRoleService.AssignmentCommand;
@@ -21,7 +20,7 @@ final class ProjectRoleFingerprint {
         var expiry = command.expiresAt();
         return Arrays.asList(
                 command.principalId().toString(),
-                Objects.toString(command.roleId(), null),
+                null, // Preserve the old administrator fingerprint's absent ordinary-role slot.
                 expiry == null ? null : expiry.truncatedTo(ChronoUnit.MICROS).toString());
     }
 
@@ -64,7 +63,7 @@ final class ProjectRoleFingerprint {
                         fields));
     }
 
-    private static String digest(List<?> values) {
+    static String digest(List<?> values) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             part(digest, values);

@@ -6,15 +6,23 @@
 
 ## 归属、当前读取和权限
 
-作品恰属一个不可变PERSONAL主体或PROJECT项目。项目作品另存服务器取实际caller的不可变创建者UUID，客户端不能设置、普通详情不输出；创建不自动署名。署名、成员身份和创建者身份不转移所有权、不授编辑权。个人创建/管理需当前active Platform Member，owner固定本人。个人初始MEMBER_VISIBLE/admission=false；PRIVATE仅owner/platform与通过双门槛的访客。PROJECT继承父可见性/准入，个人控制字段为null。
+作品恰属一个不可变 PERSONAL 主体或 PROJECT 项目。项目作品保留服务端记录的不可变创建者，客户端不能赋值，普通详情不输出；创建不自动署名，不转移所有权。个人创建/管理及独立访客双门槛不变，项目作品继承父可见性和准入。
 
 平台可继承读，不继承普通写。代行只能独立干预路由，当前正式管理员、context=VIOLATION/SECURITY_EVENT/OWNER_UNAVAILABLE/DISPUTE/OWNER_REQUEST及必填单行reason≤512码点，通知个人owner或所有项目owner并审计。不新增MFA或普通编辑密码要求。既有work.read只授权精确已发布个人作品，需owner开启准入和有效平台分配；项目child使用既有project.content.read的WORK→PROJECT绑定。不新增第八访客键；grant不开放个人草稿/归档或管理，owner受限使访客失效但不删grant。
 
-六个ORDINARY可分配键为project.work.create/edit/publish/archive/attribution.manage/draft.delete。普通角色只允许这六个；单一管理员配置允许原project.member.manage、project.role_assignment.manage、project.profile.update加六个。project.work.deletion.request/cancel是OWNER_RESERVED，未知/治理/公告/投票键不能进入ordinary。manager-read只求edit/publish/archive/attribution.manage/draft.delete五键当前支持并集，不含create；有无限期支持则无限期，否则取有效支持最晚expiry，同时重查原proof deadline。
-
-PROJECT DRAFT精确创建者在同项目仍有当前project.work.create支持时可只读（含曾发布后撤回）；失去成员/角色/期限、父read屏障、暂停/删除隐藏均不可绕。该分支不增加mutable/edit/publish，也不开放UNUSED、summary、MANAGEMENT、audit或无关pending。
+当前有效项目成员可以创建作品，并管理本人创建的精确作品（编辑、发布／归档、邀请及未发布草稿删除）；负责人及有资格的在任管理员也可日常管理项目作品。永久删除已发表作品仍为核心治理。没有普通角色或管理员配置，`project.work.create` 为 PROJECT 作用域，五个日常作品键为 WORK 精确作用域。精确 AUTHOR 须显式确认协作，且同一次项目成员关系持续有效，才可以编辑这件作品的文字、封面和附件；不能发布、管理署名、删除草稿或执行核心治理。CONTRIBUTOR、外部署名和既有署名不自动授予上述能力。项目／作品冻结和父受众边界继续生效。
 
 GET /api/v1/works先SQL授权再分页：READABLE缺省为当前可读；MANAGEABLE为当前manager/owner/platform管理授权，保冻结只读摘要，不代表每项动作可执行；MINE为当前可读且PERSONAL owner=caller或PROJECT immutable creator=caller。加入项目、任项目负责人、管理他人作品或作者/贡献者署名都不会把他人项目作品加入MINE。本人退出后若仍有正常受众读取支持，本人创建的已发布作品仍可在MINE。模式可重叠、不授权限；owner/state筛选只收窄。cursor绑定规范relationship及owner/state/order/limit、principal/login/process/time generation，原五分钟不续。
+
+## V9 作品目录与标签
+
+`GET /api/v1/works/catalogue` 与原列表共用授权谓词；默认只读已发布作品。可按 `state`、`relationship`、`project`、已确认作者 `author`（不含 `@`）或资料 `person`（仅已发布且拥有或已确认为作者、贡献者）收窄。`q` 按空白分词，所有词须在标题或可展示简介中出现，不查询完整正文。缺手动简介时只使用保存内容时生成的纯文本摘要。搜索默认按完全匹配、前缀、标题包含、跨字段、仅摘要顺序，同级按最新更新和 UUID；也可显式选择首发新旧或最近更新。未记录历史首发时不显示推测日期；排序可回落到创建时间。
+
+目录项只返回卡片字段：标题、简介、时间、已授权当前封面、最多三位可展示的已确认作者及人数、标签和可读父项目名称；不含正文、创建者、贡献者、不可披露身份或点赞数字。封面不存在或不可读时只展示文字，不使用正文图或占位图。旧 `GET /api/v1/works` 保留原字段、状态默认、创建时排序和五分钟游标。
+
+目录响应只含 `items,nextCursor`，默认每批 20（1–100）。普通已发布列表的游标限同一个有效登录及条件，其余模式的游标保留五分钟。每次重查授权；`anchor` 在同一查询中从当前仍可读的准确作品处重新开始，不同传 `cursor`，不可读与缺失均为 404。浏览器持续追加、虚拟渲染，保留手动继续与失败重试入口；不轮询，也不把关键词、人、游标或位置写入列表网址。
+
+作品创建和内容保存可选 `tags` 数组，最多五项、每项标准化后 1–32 码点。去首尾空白、压缩内部空格；匹配键折叠 ASCII 大小写及全角字母数字，不改标点、不合并近义词。重复键去重；显示使用该作品的可见拼写。省略不改现有标签，空数组清空。版本、幂等、确认及强 ETag 与内容写入相同，不触发上传或署名。`GET /works/{w}/tags` 返回同一作品版本的标签。目录 `tags` 为 URL 编码的 JSON 字符串数组，`tagMatch=ALL|ANY` 默认为全部。`GET /works/catalogue/tags` 返回当前授权范围内最多十项匹配标签及其可见使用数；不披露其他作品的拼写、次数或存在性。删除作品同时移除标签关联及仅该作品使用的词条。
 
 ## 当前原文与未来安全渲染
 
@@ -44,6 +52,8 @@ version为当前内容/治理；filesVersion为库存/用途，初值0。正文/
 
 署名需已有LASLOG主体AUTHOR/CONTRIBUTOR同意：每work/principal/type一个有效PENDING，原30天不续；重复返回原请求不增审计/通知，即使正文版本变。精确目标accept/reject，manager cancel pending/remove current，本人withdraw。self只检查当前login/已知profile/精确绑定及非冻结，不要求项目成员/body read，也不授一般访问。本人inbox/关系只给ID/owner scope/type/deadline，不泄私有title/body/其它pending。当前关系保position；移除删当前行，仅留最小consent/action证据。
 
+既有 AUTHOR 的协作复核须用可选 `authorEditFor` 针对当前署名 ID 及精确版本发起，沿用同一待决 AUTHOR 位置和原 30 天截止。接受时重新核发起人与目标实时资格、原发起关系／任期及双方成员关系、署名和请求版本、时间及父状态，成功不改原署名 ID、接受依据、顺序或时间。失败或拒绝不改变原署名；同键只重读原回执，不能复活旧权限。成员离开后重加入、撤销或替换任期、撤回或替换署名均不能被旧邀请绕过；昵称变化不影响精确主体绑定。
+
 归档/暂停/删除WAITING/HELD/EXECUTING冻结普通mutation，含本人接受/拒绝/撤回；自动到期继续，worker迟到不延长期限。work自身RESTORE/曾发布7天删除例外不绕父冻结。删除主体在仍存项目作品只投影最小已删除用户/UUID/position，不留昵称/头像/联系方式。可逆限制/DEMOTE不删个人作品，仅可信eligible且非conflicted的ACCOUNT_DELETED永久事实触发。
 
 ## 精确HTTP合同
@@ -71,8 +81,8 @@ version为当前内容/治理；filesVersion为库存/用途，初值0。正文/
 | GET /works/{w}/attributions/{a} | 当前reader/精确本人/manager；`{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag，不嵌profile |
 | GET /works/{w}/attribution-targets | 当前attribution manager已知profile分页 |
 | GET/POST /works/{w}/attribution-requests | manager列表项`{requestId,workId,principalId,type,createdAt,expiresAt,effectiveState,initiatorId}`无ETag/revision/requestVersion，写前GET子详情；POST `{version,principalId,type,confirmed}`＋work If-Match |
-| GET /works/{w}/attribution-requests/{r} | manager/精确目标，固定请求字段/request revision ETag |
-| POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed}` ACCEPT/REJECT＋request If-Match |
+| GET /works/{w}/attribution-requests/{r} | manager/精确目标；`authorEditDisclosed` 披露协作，`authorEditFor` 标识精确原署名或为空，使用请求版本 ETag |
+| POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed,authorEditConfirmed?}` ACCEPT/REJECT＋request If-Match；同意披露协作的作者邀请时 `authorEditConfirmed:true` |
 | DELETE /works/{w}/attribution-requests/{r} | manager `{requestVersion,confirmed}`＋request If-Match |
 | DELETE /works/{w}/attributions/{a} | self/manager `{attributionVersion,confirmed}`＋relation If-Match |
 | GET /me/work-attribution-requests | 本人有效pending缺省，可选state |

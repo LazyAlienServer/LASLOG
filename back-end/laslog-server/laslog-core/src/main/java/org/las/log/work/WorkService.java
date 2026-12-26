@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.MarkdownSummary;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.project.ProjectAuthority.InterventionContext;
@@ -19,10 +20,32 @@ public final class WorkService {
             String title,
             String summary,
             String body,
-            boolean confirmed) {}
+            boolean confirmed,
+            List<String> tags) {
+        public Create(
+                String ownerType,
+                UUID projectId,
+                String title,
+                String summary,
+                String body,
+                boolean confirmed) {
+            this(ownerType, projectId, title, summary, body, confirmed, null);
+        }
+    }
 
     public record Content(
-            long version, String title, String summary, String body, boolean confirmed) {}
+            long version,
+            String title,
+            String summary,
+            String body,
+            boolean confirmed,
+            List<String> tags) {
+        public Content(long version, String title, String summary, String body, boolean confirmed) {
+            this(version, title, summary, body, confirmed, null);
+        }
+    }
+
+    public record Tags(List<String> items, String version) {}
 
     public record Lifecycle(long version, String action, boolean confirmed) {}
 
@@ -87,6 +110,7 @@ public final class WorkService {
     private final WorkImageReferences references;
     private final WorkImages images;
     private final ProtectedCursor cursors;
+    private final WorkCatalogue catalogue;
 
     public WorkService(
             WorkAccess access,
@@ -99,7 +123,8 @@ public final class WorkService {
             WorkText text,
             WorkImageReferences references,
             WorkImages images,
-            ProtectedCursor cursors) {
+            ProtectedCursor cursors,
+            WorkCatalogue catalogue) {
         this.access = access;
         this.authority = authority;
         this.projects = projects;
@@ -111,6 +136,7 @@ public final class WorkService {
         this.references = references;
         this.images = images;
         this.cursors = cursors;
+        this.catalogue = catalogue;
     }
 
     public Receipt create(
@@ -189,6 +215,26 @@ public final class WorkService {
                 "WORK_VISITOR_ADMISSION_CHANGED",
                 request,
                 () -> visitorAdmissionCommand(actor, id, body, match, key, request, intervention));
+    }
+
+    public Page<WorkCatalogue.Card> catalogue(EntryActor actor, WorkCatalogue.Query query) {
+        return catalogue.list(actor, query);
+    }
+
+    public List<WorkCatalogue.SearchHit> search(EntryActor actor, String query, int limit) {
+        return catalogue.search(actor, query, limit);
+    }
+
+    public Tags tags(EntryActor actor, UUID id) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var work = authority.read(c.caller(), id).work();
+                    var result = new Tags(works.tags(id), Long.toString(work.version()));
+                    authority.read(c.caller(), id);
+                    return result;
+                });
     }
 
     public Detail detail(EntryActor actor, UUID id) {
@@ -361,7 +407,8 @@ public final class WorkService {
         String title = text.title(body.title()),
                 summary = text.summary(body.summary()),
                 content = text.body(body.body());
-        String fingerprint =
+        var tags = body.tags() == null ? null : WorkTags.normalize(body.tags());
+        String base =
                 hash(
                         "WORK_CREATED",
                         body.ownerType(),
@@ -370,6 +417,8 @@ public final class WorkService {
                         summary,
                         content,
                         intervention);
+        String fingerprint = tagFingerprint(base, tags);
+        String generated = summary == null ? MarkdownSummary.extract(content) : null;
         return access.withContentCaller(
                 actor,
                 intervention,
@@ -410,6 +459,8 @@ public final class WorkService {
                                     at,
                                     at);
                     required(works.create(row));
+                    if (generated != null) required(works.generatedSummary(id, generated));
+                    if (tags != null && !tags.isEmpty()) replaceTags(id, tags);
                     commands.record(
                             c,
                             row,
@@ -448,8 +499,19 @@ public final class WorkService {
         String title = text.title(body.title()),
                 summary = text.summary(body.summary()),
                 content = text.body(body.body());
+        var tags = body.tags() == null ? null : WorkTags.normalize(body.tags());
         String fingerprint =
-                hash("CONTENT", id, body.version(), title, summary, content, match, intervention);
+                tagFingerprint(
+                        hash(
+                                "CONTENT",
+                                id,
+                                body.version(),
+                                title,
+                                summary,
+                                content,
+                                match,
+                                intervention),
+                        tags);
         var replay =
                 access.withContentCaller(
                         actor,
@@ -461,6 +523,7 @@ public final class WorkService {
                             return prior;
                         });
         if (replay != null) return replay;
+        String generated = summary == null ? MarkdownSummary.extract(content) : null;
         Set<UUID> ids = references.localImageIds(id, content);
         var prepared = images.prepare(actor, id, ids, intervention);
         return access.withContentCaller(
@@ -484,6 +547,8 @@ public final class WorkService {
                     required(
                             works.content(
                                     id, title, summary, content, !old.equals(ids), commands.now()));
+                    required(works.generatedSummary(id, generated));
+                    if (tags != null) replaceTags(id, tags);
                     var after = works.find(id);
                     String action = action("WORK_CONTENT_UPDATED", intervention);
                     commands.record(
@@ -500,6 +565,22 @@ public final class WorkService {
                             key,
                             fingerprint);
                 });
+    }
+
+    private static String tagFingerprint(String base, List<WorkTags.Tag> tags) {
+        if (tags == null) return base;
+        return hash(
+                base,
+                tags.stream()
+                        .map(tag -> hash(tag.key(), tag.label()))
+                        .collect(java.util.stream.Collectors.joining()));
+    }
+
+    private void replaceTags(UUID id, List<WorkTags.Tag> tags) {
+        works.lockTags(id, tags);
+        works.removeTags(id, tags);
+        if (!tags.isEmpty() && works.writeTags(id, tags) != tags.size())
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
     private Receipt lifecycleCommand(
@@ -663,17 +744,9 @@ public final class WorkService {
     }
 
     private boolean can(WorkAccess.Context c, WorkMapper.Access scope, String key) {
-        if (scope.frozen()) return false;
+        if (!WorkAuthority.mutable(scope, key.equals("work.archive"))) return false;
         if (scope.work().ownerType().equals("PERSONAL")) return scope.owner();
-        try {
-            projects.requireWorkCapability(
-                    c.caller(), scope.work().projectId(), "project." + key, true, null);
-            return true;
-        } catch (ApiException denied) {
-            if (denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
-                    || denied.code() == ApiErrorCode.PROJECT_READ_ONLY) return false;
-            throw denied;
-        }
+        return WorkAuthority.ordinaryProjectAction(scope, key);
     }
 
     public Receipt operation(EntryActor actor, UUID id) {

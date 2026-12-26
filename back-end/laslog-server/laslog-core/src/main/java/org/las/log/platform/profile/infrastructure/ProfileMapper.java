@@ -43,6 +43,15 @@ public interface ProfileMapper {
             boolean administrator,
             boolean hasAvatar) {}
 
+    record NumberedDirectoryRow(
+            UUID id,
+            String handle,
+            String displayName,
+            boolean member,
+            boolean administrator,
+            boolean hasAvatar,
+            long total) {}
+
     record GovernanceRow(
             UUID id,
             String handle,
@@ -83,6 +92,15 @@ public interface ProfileMapper {
     boolean callerReady(@Param("id") UUID id);
 
     List<DirectoryRow> community(@Param("filter") DirectoryFilter filter);
+
+    List<NumberedDirectoryRow> numberedCommunity(
+            @Param("issuer") String issuer,
+            @Param("pattern") String pattern,
+            @Param("handleOnly") boolean handleOnly,
+            @Param("kind") String kind,
+            @Param("byName") boolean byName,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
 
     List<CommunityName> communityNames(
             @Param("issuer") String issuer,

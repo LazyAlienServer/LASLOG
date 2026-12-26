@@ -11,7 +11,7 @@ import type { ProjectInitialStatus, ProjectType } from '~/utils/project-state'
 import type { BrowserCommandRecovery } from '~/composables/useBrowserCommandRecovery'
 
 const { recovery } = defineProps<{ recovery: BrowserCommandRecovery<ProjectCreateCommand> }>()
-const emit = defineEmits<{ created: [] }>()
+const emit = defineEmits<{ created: [receipt: ProjectProfileReceipt] }>()
 const session = useSession()
 const { pending, checking } = recovery
 const command = computed(() => pending.value?.command ?? null)
@@ -19,12 +19,12 @@ const eligibility = shallowRef<ProjectCreation | null>(null)
 const name = ref('')
 const summary = ref('')
 const projectType = ref<ProjectType | ''>('')
-const businessStatus = ref<ProjectInitialStatus | ''>('')
+const businessStatus = ref<ProjectInitialStatus>('PREPARING')
 const confirmed = ref(false)
 const retryConfirmed = ref(false)
 const busy = ref(false)
 const error = ref('')
-const receipt = shallowRef<ProjectProfileReceipt | null>(null)
+const completed = ref(false)
 let eligibilityRef: string | null = null
 let generation = 0
 const valid = computed(() => {
@@ -52,15 +52,15 @@ function resetSensitive() {
   name.value = ''
   summary.value = ''
   projectType.value = ''
-  businessStatus.value = ''
-  receipt.value = null
+  businessStatus.value = 'PREPARING'
+  completed.value = false
 }
 
 function complete(result: ProjectProfileReceipt, original: ProjectCreateCommand) {
   recovery.clear(original)
   resetSensitive()
-  receipt.value = result
-  emit('created')
+  completed.value = true
+  emit('created', result)
 }
 
 async function inspect() {
@@ -120,7 +120,6 @@ async function submit(retry = false) {
   }
   if (!expectedRef) return
   const current = ++generation
-  receipt.value = null
   resetChecks()
   busy.value = true
   error.value = ''
@@ -200,6 +199,10 @@ function discard() {
 watch([name, summary, projectType, businessStatus], () => {
   confirmed.value = false
 })
+onMounted(() => { if (!checking.value && !command.value) void inspect() })
+watch(checking, verifying => {
+  if (!verifying && !command.value && !eligibility.value && !busy.value && !completed.value) void inspect()
+})
 watch(
   session.state,
   () => {
@@ -217,61 +220,96 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="entry-panel" aria-labelledby="project-create-heading" :aria-busy="busy || checking">
-    <h3 id="project-create-heading">创建项目</h3>
-    <p>当前活跃平台成员且未受项目创建限制才可创建。创建后为首位负责人及项目成员，不额外分配管理员；默认成员可见、访客准入关闭。没有新密码门槛。</p>
-    <p v-if="checking" role="status">正在只读确认是否仍是原浏览器登录。</p>
-    <template v-else-if="!command">
-      <button class="button secondary" :disabled="busy" @click="inspect">检查本人项目创建资格</button>
-      <p
-        v-if="eligibility"
-        role="status"
-      >当前平台成员 {{ eligibility.member ? '是' : '否' }} · 创建暂停 {{ eligibility.creationSuspended ? '是' : '否' }} · 限制原到期 {{ eligibility.restrictionUntil ?? '无到期时间' }}。资格只用于显示，提交时服务端重新检查。</p>
-      <form class="entry-confirm" @submit.prevent="submit()">
-        <label for="project-create-name">项目名称（必填，1–64个Unicode码点）</label>
-        <input id="project-create-name" v-model="name" :disabled="busy" autocomplete="off" />
-        <p>{{ [...name].length }} / 64 码点；单行纯文本，保留中文、标点与表情。</p>
-        <label for="project-create-summary">项目简介（可选纯文本，最多500个Unicode码点）</label>
-        <textarea id="project-create-summary" v-model="summary" rows="4" :disabled="busy" />
-        <p>{{ [...summary].length }} / 500 码点；允许换行，空白简介清为未设置。</p>
-        <label for="project-create-type">项目类型（必选）</label>
-        <select id="project-create-type" v-model="projectType" :disabled="busy">
-          <option value="" disabled>选择项目类型</option>
-          <option v-for="(label, type) in projectTypes" :key="type" :value="type">{{ label }}</option>
-        </select>
-        <p>类型与游戏或服务器范围无关，创建后不可更改。</p>
-        <label for="project-create-business-status">初始业务状态（必选）</label>
-        <select id="project-create-business-status" v-model="businessStatus" :disabled="busy">
-          <option value="" disabled>选择初始状态</option>
-          <option value="PREPARING">{{ projectStatuses.PREPARING }}</option>
-          <option value="IN_PROGRESS">{{ projectStatuses.IN_PROGRESS }}</option>
-        </select>
-        <p v-if="!valid" role="note">名称和简介须符合Unicode码点长度及纯文本规则；不会截断补充平面字符或按HTML解释。</p>
-        <label class="checkbox-label">
-          <input
-            v-model="confirmed"
-            type="checkbox"
-            :disabled="busy || !valid || !projectType || !businessStatus || !eligibility?.member || eligibility.creationSuspended"
-          />确认创建独立项目并成为首位负责人和成员，不创建冗余管理员或服务器关系。</label>
-        <button
-          class="button primary"
-          :disabled="busy || !valid || !projectType || !businessStatus || !confirmed || !eligibility?.member || eligibility.creationSuspended"
-        >明确创建项目</button>
-      </form>
-    </template>
-    <div v-else-if="command && !busy" class="entry-confirm">
-      <p>结果未确认，项目可能已创建。原创建名称：{{ command.name }}。{{ projectTypes[command.projectType] }} · {{ projectStatuses[command.businessStatus] }}。原命令仅在内存保留；重试不会新建命令。</p>
-      <button class="button secondary" @click="lookup">按原操作键只读检查创建结果</button>
-      <label class="checkbox-label">
-        <input v-model="retryConfirmed" type="checkbox" />确认只重试同一原名称、简介和操作键，不重复创建项目。</label>
-      <button class="button secondary" :disabled="!retryConfirmed" @click="submit(true)">明确重试原项目创建</button>
-      <button class="button secondary" @click="discard">放弃内存创建命令（不撤回已创建结果）</button>
-    </div>
-    <div v-if="receipt" role="status">
-      <p>原创建回执 PROJECT_CREATED · {{ receipt.operationId }} · 项目 {{ receipt.projectId }}，不是当前资料或通知已投递。</p>
-      <NuxtLink :to="`/projects/${receipt.projectId}`" class="text-link">查看已创建项目当前资料</NuxtLink>
-    </div>
-    <p v-if="busy" role="status">正在明确检查或创建项目。</p>
+  <section class="create-project" aria-label="项目创建" :aria-busy="busy || checking">
+    <p v-if="checking" role="status">正在确认原浏览器登录…</p>
+    <p v-else-if="busy" role="status">正在检查资格或处理创建申请…</p>
     <p v-if="error" role="alert">{{ error }}</p>
+    <template v-if="!command && !checking && !completed">
+      <form v-if="eligibility?.member && !eligibility.creationSuspended" class="create-form" @submit.prevent="submit()">
+        <p class="form-note">你将成为首位负责人。项目默认对平台成员可见，访客不可访问。</p>
+        <label for="project-create-name"><span>项目名称 <small>必填 · 最多 64 字</small></span>
+          <input id="project-create-name" v-model="name" required :disabled="busy" autocomplete="off" />
+        </label>
+        <label for="project-create-summary"><span>简介 <small>选填 · 最多 500 字</small></span>
+          <textarea id="project-create-summary" v-model="summary" rows="3" :disabled="busy" />
+        </label>
+        <div class="create-options">
+          <label for="project-create-type">项目类型
+            <select id="project-create-type" v-model="projectType" required :disabled="busy" aria-describedby="create-type-help">
+              <option value="" disabled>选择类型</option>
+              <option v-for="(label, type) in projectTypes" :key="type" :value="type">{{ label }}</option>
+            </select>
+          </label>
+          <label for="project-create-business-status">初始状态
+            <select id="project-create-business-status" v-model="businessStatus" :disabled="busy">
+              <option value="PREPARING">{{ projectStatuses.PREPARING }}</option>
+              <option value="IN_PROGRESS">{{ projectStatuses.IN_PROGRESS }}</option>
+            </select>
+          </label>
+        </div>
+        <p id="create-type-help" class="form-note">项目类型确定后不可更改。</p>
+        <p v-if="name && !valid" role="status">请检查名称和简介的长度，名称不得换行。</p>
+        <label class="checkbox-label"><input v-model="confirmed" type="checkbox" :disabled="busy || !valid || !projectType" />确认创建项目并成为首位负责人和成员。</label>
+        <div class="actions"><button class="button primary" :disabled="busy || !valid || !projectType || !confirmed">创建项目</button></div>
+      </form>
+      <div v-else-if="!busy" class="create-form">
+        <p v-if="eligibility && !eligibility.member">只有当前平台成员可以新建项目。</p>
+        <p v-else-if="eligibility?.creationSuspended">当前项目创建资格受限，未创建项目。<template v-if="eligibility.restrictionUntil">限制截止于 {{ new Date(eligibility.restrictionUntil).toLocaleString('zh-CN') }}。</template></p>
+        <div class="actions"><button class="button secondary" @click="inspect">重新检查创建资格</button></div>
+      </div>
+    </template>
+    <div v-else-if="command && !busy && !checking" class="create-form">
+      <h3>确认创建结果</h3>
+      <p>「{{ command.name }}」可能已创建。请先查询原操作，不会重复提交。</p>
+      <div class="actions"><button class="button primary" @click="lookup">查询原创建结果</button></div>
+      <label class="checkbox-label"><input v-model="retryConfirmed" type="checkbox" />确认仅重试同一创建操作。</label>
+      <div class="actions">
+        <button class="button secondary" :disabled="!retryConfirmed" @click="submit(true)">重试原操作</button>
+        <button class="button secondary" @click="discard(); inspect()">不再跟踪</button>
+      </div>
+      <p class="form-note">不再跟踪不会撤回已创建的项目。</p>
+    </div>
+    <p v-if="completed" role="status">项目已创建，正在打开项目概览…</p>
   </section>
 </template>
+
+<style scoped>
+.create-project, .create-form {
+  display: grid;
+  gap: .75rem;
+}
+
+.create-form label:not(.checkbox-label) {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+  font-weight: 600;
+}
+
+.create-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.create-form :is(input:not([type='checkbox']), select, textarea) {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  inline-size: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: .55rem;
+  padding: .45rem .6rem;
+  font: inherit;
+  font-weight: 400;
+}
+
+.create-form small, .form-note {
+  color: var(--color-muted);
+  font-size: .875rem;
+  font-weight: 400;
+}
+.create-form small { margin-inline-start: .35rem; }
+.create-form [type='checkbox'] { flex-shrink: 0; }
+.create-form .checkbox-label { min-block-size: 2.75rem; }
+.create-project [role='alert'] { color: var(--color-warning); }
+</style>

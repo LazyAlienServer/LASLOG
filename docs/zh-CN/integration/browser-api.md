@@ -99,7 +99,7 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 {"name":"West Bridge","summary":null,"projectType":"ENGINEERING","businessStatus":"PREPARING","confirmed":true}
 ```
 
-旧客户端仍可同时省略 `projectType` 和 `businessStatus`；结果明确为未分类。项目列表可按这两项筛选，也可用 `UNCLASSIFIED` 查未分类。单项详情返回两值和管理版本 ETag；状态操作还使用当前负责人集合版本。负责人应先读取 `/classification` 的管理员任期影响，再提交同一路径的一次性确认。已分类项目的负责人或有效管理员可显式 `POST /business-status`；完成可带备注，完成后仅能重开为进行中。受到版本或影响冲突时重新检查，不新造操作键重试未知结果。详见[项目类型与业务状态](../../../specs/zh-CN/collaboration/project-management.md#项目类型与业务状态v6)。
+旧客户端仍可同时省略 `projectType` 和 `businessStatus`；结果明确为未分类。项目列表可按这两项筛选，也可用 `UNCLASSIFIED` 查未分类。`q` 只匹配获准项目的名称及可读简介，`lifecycle` 支持 `ACTIVE`、`ARCHIVED`；更改任何筛选后应从第一页读取。项目列表仍只返回项目和受保护的 `nextCursor`，不返回总数。单项详情返回项目类型、业务状态和管理版本 ETag；状态操作还使用当前负责人集合版本。负责人应先读取 `/classification` 的管理员任期影响，再提交同一路径的一次性确认。已分类项目的负责人或有效管理员可显式 `POST /business-status`；完成可带备注，完成后仅能重开为进行中。受到版本或影响冲突时重新检查，不新造操作键重试未知结果。详见[项目类型与业务状态](../../../specs/zh-CN/collaboration/project-management.md#项目类型与业务状态v6)。
 
 有成员管理权限时，先查 `GET /api/v1/projects/{project}/member-targets` 选定本站 `principalId`，再读 `GET /api/v1/projects/{project}/governance` 的 `ETag`、`data.managementVersion` 和 `data.ownerSetVersion`。确认后 `POST /api/v1/projects/{project}/member-invitations`，用该 ETag 作 `If-Match`，为邀请另建一个 `Idempotency-Key`：
 
@@ -126,7 +126,9 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 已初始化且合资格的正式成员可用 `GET /api/v1/people` 按 `@handle` 或昵称搜索，`GET /api/v1/profiles/{selector}` 以本站 UUID 或当前 `@handle` 查看详情。只有获准的单人详情才可能返回 QQ。社区头像路径用 UUID。治理查询走 `/api/v1/admin/people`，业务选人用各自候选接口。访客只在已获准的资源内读取摘要与缩略图。见[人员规范](../../../specs/zh-CN/platform/people-directory-and-handle-contract.md)。
 
-目录和资料可附带 `activity`；详情才可附带 `minecraftAccounts`，不接受任意人时长请求，也不返回游戏 UUID 或分服活动。本人通过 `GET /api/v1/me/minecraft-identities` 获取当前绑定及 `linkRef`，明确操作时 `PUT /api/v1/me/minecraft-identities/default` 写入该引用。前台路由提交空请求 `POST /api/v1/me/foreground-visit`：不发网址、页面内容、Referrer 或时间，两种写入均取得当前 CSRF，不自动重试，成功返回 `204`。详见 [Minecraft 活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md#本人展示偏好与社区资料)。
+社区目录可用 `page=1&limit=20&sort=HANDLE_ASC` 查编号页，配合 `relationship` 与 `q`。响应为 `{data:{items,total}}`；`total` 是筛选后、分页前当前可见的人数，超出末页仍返回该总数和空列表。`limit` 为 1–100、默认 20；可改用 `NAME_ASC` 按昵称排序。不得同时送入 `cursor`；省略 `page` 时仍使用原受保护游标，不可传 `sort`。治理和业务选人保持游标接口。
+
+目录和资料可附带 `activity`；编号页只为获准的正式成员行附带活动。详情才可附带 `minecraftAccounts`，不接受任意人时长请求，也不返回游戏 UUID 或分服活动。本人通过 `GET /api/v1/me/minecraft-identities` 获取当前绑定及 `linkRef`，明确操作时 `PUT /api/v1/me/minecraft-identities/default` 写入该引用。前台路由提交空请求 `POST /api/v1/me/foreground-visit`：不发网址、页面内容、Referrer 或时间，两种写入均取得当前 CSRF，不自动重试，成功返回 `204`。详见 [Minecraft 活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md#本人展示偏好与社区资料)。
 
 ## 精确人员管理详情
 

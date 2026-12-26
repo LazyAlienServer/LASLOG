@@ -27,6 +27,7 @@ const canInterveneOnCreate = ref(false)
 const createRoutineAvailable = ref(false)
 const createContext = ref(''), createReason = ref('')
 let listGeneration = 0, detailGeneration = 0, createGeneration = 0
+let disposed = false
 watch(kind, () => { scopeId.value = '' })
 watch(createScope, () => {
   createGeneration++; creating.value = false; createMode.value = null; createError.value = ''; createBusy.value = false
@@ -122,10 +123,11 @@ onMounted(() => {
   void loadList()
   void loadDetail(currentId.value)
 })
-onBeforeUnmount(() => { listGeneration++; detailGeneration++; createGeneration++ })
+onBeforeUnmount(() => { disposed = true; listGeneration++; detailGeneration++; createGeneration++ })
 async function accepted(data: PollReceipt) {
   await finishDraft?.(data)
   finishDraft = undefined
+  if (disposed) return
   receipt.value = data; unknown.value = false; notice.value = ''; creating.value = false
   if (attempt.value) attempt.value = { ...attempt.value, operationId: data.operationId }
   const selectedId = currentId.value?.toLowerCase()
@@ -134,6 +136,7 @@ async function accepted(data: PollReceipt) {
     await router.replace(draftLocation(data.pollId))
   }
   else if (selectedId && selectedId === data.pollId) void loadDetail(selectedId)
+  if (disposed) return
   refresh.value++; void loadList()
   if (pendingRequested) void loadPending()
 }
@@ -175,7 +178,7 @@ async function endTracking() {
 
 <template>
   <div class="poll-workspace">
-    <BulletinIndex v-if="!serverOverview && entry.principalId" domain="polls" :principal-id="entry.principalId" :locally-edited="localMarks" :fixed="fixed" :selected="currentId" :manage-allowed="member" :management-console="managementConsole" :refresh="refresh" />
+    <BulletinIndex v-if="!serverOverview && entry.principalId" domain="polls" :principal-id="entry.principalId" :locally-edited="localMarks" :fixed="fixed" :selected="currentId" :manage-allowed="member && (!projectId || !!projectCompose)" :management-console="managementConsole" :refresh="refresh" />
     <WorkspaceCard v-if="fixed === undefined && !managementConsole" title="我的待决策" icon="bell">
       <p>这里仅列出服务确认当前有资格、仍开放且没有当前选票的决策。</p>
       <p v-if="pendingBusy" role="status">正在读取待决策…</p>

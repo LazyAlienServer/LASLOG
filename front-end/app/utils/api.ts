@@ -32,6 +32,19 @@ function localApiPath(path: string) {
   }
 }
 
+const workId = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const progressActions = `progress/(?:mode|stages(?:/${workId}/(?:edit|move|primary|mark|reopen|delete))?)`
+const taskActions = `(?:edit|delete|state|complete|reopen|claim|exit|checklist(?:/${workId}/(?:edit|move|toggle|delete))?|assignments/${workId}/(?:assign|remove)|dependencies/${workId}/(?:add|delete))`
+const workPath = new RegExp(`^/api/v1/projects/(${workId})/(?:${progressActions}|tasks(?:/(${workId})/${taskActions})?)$`)
+const workVersion = new RegExp(`^"(progress|task)-(${workId})-(0|[1-9][0-9]{0,18})(-[0-9a-f]{64})?"$`)
+function validProjectWorkMatch(path: string, expected: string) {
+  const scope = workPath.exec(path)
+  const tag = workVersion.exec(expected)
+  return !!scope && !!tag && BigInt(tag[3]!) <= 9223372036854775807n
+    && (scope[2] ? tag[1] === 'task' && tag[2] === scope[2] && !!tag[4]
+      : tag[1] === 'progress' && tag[2] === scope[1] && !tag[4])
+}
+
 export async function requestJson<T>(
   path: string,
   decode: Decoder<T>,
@@ -51,7 +64,10 @@ export async function requestJson<T>(
     if (expected !== undefined) {
       const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
       const contentTag = /^\/api\/v1\/(?:platform\/)?(?:announcements|polls)\//.test(path) && /^"[0-9a-f]{64}"$/.test(expected)
-      if (match ? BigInt(match[1]!) > 9223372036854775807n : !contentTag) throw new Error('Invalid expected version')
+      const valid = method === 'POST' && workPath.test(path)
+        ? validProjectWorkMatch(path, expected)
+        : (match ? BigInt(match[1]!) <= 9223372036854775807n : contentTag)
+      if (!valid) throw new Error('Invalid expected version')
       headers.set('If-Match', expected)
     }
   }

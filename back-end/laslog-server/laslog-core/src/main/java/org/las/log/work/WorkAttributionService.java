@@ -8,6 +8,8 @@ import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.identity.access.SsoAccessObservation;
+import org.las.log.identity.access.SsoAccessState;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.*;
@@ -20,7 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class WorkAttributionService {
     public record Invite(long version, UUID principalId, String type, boolean confirmed) {}
 
-    public record Response(long requestVersion, String decision, boolean confirmed) {}
+    public record Response(
+            long requestVersion, String decision, boolean confirmed, boolean authorEditConfirmed) {}
 
     public record Cancel(long requestVersion, boolean confirmed) {}
 
@@ -36,7 +39,9 @@ public final class WorkAttributionService {
             String state,
             String revision,
             UUID initiatorId,
-            Instant endedAt) {}
+            Instant endedAt,
+            boolean authorEditDisclosed,
+            UUID authorEditFor) {}
 
     public record Pending(
             UUID requestId,
@@ -71,7 +76,6 @@ public final class WorkAttributionService {
 
     private final WorkAccess access;
     private final WorkAuthority authority;
-    private final ProjectAuthority projects;
     private final WorkMapper works;
     private final WorkAttributionMapper mapper;
     private final WorkAuditMapper audit;
@@ -85,7 +89,6 @@ public final class WorkAttributionService {
     public WorkAttributionService(
             WorkAccess access,
             WorkAuthority authority,
-            ProjectAuthority projects,
             WorkMapper works,
             WorkAttributionMapper mapper,
             WorkAuditMapper audit,
@@ -97,7 +100,6 @@ public final class WorkAttributionService {
             String issuer) {
         this.access = access;
         this.authority = authority;
-        this.projects = projects;
         this.works = works;
         this.mapper = mapper;
         this.audit = audit;
@@ -113,6 +115,7 @@ public final class WorkAttributionService {
             EntryActor actor,
             UUID work,
             Invite body,
+            UUID authorEditFor,
             String match,
             String key,
             String request,
@@ -122,7 +125,16 @@ public final class WorkAttributionService {
                 work,
                 "WORK_ATTRIBUTION_REQUESTED",
                 request,
-                () -> requestCommand(actor, work, body, match, key, request, intervention));
+                () ->
+                        requestCommand(
+                                actor,
+                                work,
+                                body,
+                                authorEditFor,
+                                match,
+                                key,
+                                request,
+                                intervention));
     }
 
     public Receipt respond(
@@ -179,6 +191,7 @@ public final class WorkAttributionService {
             EntryActor actor,
             UUID work,
             Invite body,
+            UUID authorEditFor,
             String match,
             String key,
             String request,
@@ -187,7 +200,12 @@ public final class WorkAttributionService {
         type(body.type());
         confirmed(body.confirmed());
         validKey(key);
-        String fingerprint = hash("INVITE", work, body, match, intervention);
+        if (authorEditFor != null && (intervention != null || !body.type().equals("AUTHOR")))
+            invalid();
+        String fingerprint =
+                authorEditFor == null
+                        ? hash("INVITE", work, body, match, intervention)
+                        : hash("AUTHOR_EDIT_INVITE", work, body, authorEditFor, match);
         var prior =
                 access.withCaller(
                         actor,
@@ -234,7 +252,9 @@ public final class WorkAttributionService {
                     org.las.log.authorization.PeopleAdmission.requireTarget(
                             Boolean.TRUE.equals(target.ready()));
                     var pending = mapper.pending(work, body.principalId(), body.type());
-                    if (pending != null)
+                    if (pending != null) {
+                        if (!Objects.equals(authorEditFor, pending.authorEditFor()))
+                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                         return commands.store(
                                 c,
                                 work,
@@ -245,8 +265,26 @@ public final class WorkAttributionService {
                                 before.filesVersion(),
                                 key,
                                 fingerprint);
+                    }
                     version(before.version(), body.version(), match);
                     Instant at = commands.now();
+                    var basis =
+                            intervention == null && body.type().equals("AUTHOR") && target.member()
+                                    ? mapper.authorEditBasis(work, c.caller().id(), target.id(), at)
+                                    : null;
+                    Long creditRevision = null;
+                    if (authorEditFor != null) {
+                        var credit = mapper.relation(work, authorEditFor);
+                        if (credit == null
+                                || !credit.principalId().equals(target.id())
+                                || !credit.type().equals("AUTHOR")) missing();
+                        if (basis == null
+                                || basis.membership().equals(credit.authorEditMembershipId()))
+                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                        creditRevision = credit.revision();
+                    } else if (mapper.hasCredit(work, target.id(), body.type())) {
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    }
                     UUID id = BusinessIds.at(at);
                     required(
                             mapper.insertRequest(
@@ -260,7 +298,10 @@ public final class WorkAttributionService {
                                             "PENDING",
                                             0,
                                             c.caller().id(),
-                                            null)));
+                                            null,
+                                            basis == null ? null : basis.proof(),
+                                            authorEditFor,
+                                            creditRevision)));
                     String action = WorkService.action("WORK_ATTRIBUTION_REQUESTED", intervention);
                     commands.record(
                             c,
@@ -350,17 +391,19 @@ public final class WorkAttributionService {
         if (body == null
                 || body.decision() == null
                 || !Set.of("ACCEPT", "REJECT").contains(body.decision())) invalid();
+        if (body.authorEditConfirmed() && !body.decision().equals("ACCEPT")) invalid();
         confirmed(body.confirmed());
         validKey(key);
+        String acceptedIntent = body.authorEditConfirmed() ? "ACCEPT_AUTHOR_EDIT" : body.decision();
         String fingerprint =
-                hash(work, id, body.requestVersion(), match, "RESPONSE", body.decision(), null);
+                hash(work, id, body.requestVersion(), match, "RESPONSE", acceptedIntent, null);
         var preflight =
                 access.withCaller(
                         actor,
                         body.decision().equals("ACCEPT"),
                         c -> {
                             var prior = commands.replay(c, key, fingerprint);
-                            if (prior != null) return new ResponseCheck(prior, false);
+                            if (prior != null) return new ResponseCheck(prior, false, null);
                             var root = authority.lockForSelf(work);
                             var row = mapper.request(work, id);
                             if (row == null || !row.principalId().equals(c.caller().id()))
@@ -369,12 +412,21 @@ public final class WorkAttributionService {
                             if (row.state().equals("PENDING")
                                     && !commands.now().isBefore(row.expiresAt())) {
                                 expire(root, row);
-                                return new ResponseCheck(null, true);
+                                return new ResponseCheck(null, true, null);
                             }
-                            return new ResponseCheck(null, false);
+                            pending(row);
+                            if (body.authorEditConfirmed()
+                                    != (body.decision().equals("ACCEPT")
+                                            && row.authorEditDisclosed())) invalid();
+                            return new ResponseCheck(
+                                    null,
+                                    false,
+                                    body.authorEditConfirmed() ? row.initiatorId() : null);
                         });
         if (preflight.receipt() != null) return preflight.receipt();
         if (preflight.expired()) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        var inviterObservation =
+                preflight.inviter() == null ? null : access.observe(preflight.inviter());
         return mutate(
                 actor,
                 work,
@@ -386,21 +438,33 @@ public final class WorkAttributionService {
                 request,
                 null,
                 "RESPONSE",
-                body.decision(),
+                acceptedIntent,
+                inviterObservation == null ? List.of() : List.of(inviterObservation),
                 (c, before) -> {
                     var row = mapper.request(work, id);
                     if (row == null || !row.principalId().equals(c.caller().id())) missing();
                     version(row.revision(), body.requestVersion(), match);
                     pending(row);
                     time.before(row.expiresAt());
-                    String state = body.decision().equals("ACCEPT") ? "ACCEPTED" : "REJECTED";
-                    if (state.equals("ACCEPTED"))
-                        org.las.log.authorization.PeopleAdmission.requireTarget(
-                                Boolean.TRUE.equals(c.caller().ready()));
+                    boolean accept = body.decision().equals("ACCEPT");
+                    if (body.authorEditConfirmed() != (accept && row.authorEditDisclosed()))
+                        invalid();
+                    String state = accept ? "ACCEPTED" : "REJECTED";
+                    UUID membership =
+                            body.authorEditConfirmed()
+                                    ? confirmInviter(c, row, inviterObservation)
+                                    : null;
                     required(mapper.transition(id, state, commands.now()));
-                    if (state.equals("ACCEPTED")) {
-                        required(
-                                mapper.accept(BusinessIds.at(commands.now()), row, commands.now()));
+                    if (accept) {
+                        if (row.authorEditFor() == null)
+                            required(
+                                    mapper.accept(
+                                            BusinessIds.at(commands.now()),
+                                            row,
+                                            commands.now(),
+                                            membership));
+                        else if (mapper.confirmAuthorEdit(row, membership) != 1)
+                            throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                         required(works.advance(work, false, commands.now()));
                     }
                     return state.equals("ACCEPTED")
@@ -409,7 +473,31 @@ public final class WorkAttributionService {
                 });
     }
 
-    private record ResponseCheck(Receipt receipt, boolean expired) {}
+    private record ResponseCheck(Receipt receipt, boolean expired, UUID inviter) {}
+
+    private UUID confirmInviter(
+            WorkAccess.Context c,
+            WorkAttributionMapper.Request row,
+            SsoAccessObservation observed) {
+        var inviter = facts.targetWithReadiness(row.initiatorId());
+        if (observed == null
+                || inviter == null
+                || !issuer.equals(inviter.issuer())
+                || !inviter.subject().equals(observed.subject())
+                || observed.state().decision() != SsoAccessState.Decision.ALLOWED
+                || !inviter.entered()
+                || inviter.terminal()
+                || inviter.suspended()
+                || !inviter.member()
+                || !Boolean.TRUE.equals(inviter.ready())
+                || !c.caller().member()) throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+        authority.write(inviter, row.workId(), "work.attribution.manage", false, null);
+        var basis =
+                mapper.authorEditBasis(row.workId(), inviter.id(), c.caller().id(), commands.now());
+        if (basis == null || !basis.proof().equals(row.authorEditBasis()))
+            throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+        return basis.membership();
+    }
 
     private Receipt cancelCommand(
             EntryActor actor,
@@ -433,6 +521,7 @@ public final class WorkAttributionService {
                 intervention,
                 "CANCEL",
                 null,
+                List.of(),
                 (c, before) -> {
                     authority.write(
                             c.caller(), work, "work.attribution.manage", false, intervention);
@@ -468,6 +557,7 @@ public final class WorkAttributionService {
                 intervention,
                 "REMOVE",
                 null,
+                List.of(),
                 (c, before) -> {
                     var row = mapper.relation(work, id);
                     if (row == null) missing();
@@ -495,15 +585,17 @@ public final class WorkAttributionService {
             InterventionContext intervention,
             String command,
             Object payload,
+            List<SsoAccessObservation> observations,
             java.util.function.BiFunction<WorkAccess.Context, WorkMapper.Row, String> operation) {
         confirmed(confirmed);
         validKey(key);
         String fingerprint = hash(work, target, version, match, command, payload, intervention);
         return access.withCaller(
                 actor,
+                observations,
                 command.equals("CANCEL")
                         || intervention != null
-                        || command.equals("RESPONSE") && "ACCEPT".equals(payload),
+                        || command.equals("RESPONSE") && !"REJECT".equals(payload),
                 c -> {
                     var prior = commands.replay(c, key, fingerprint);
                     if (prior != null) {
@@ -556,17 +648,7 @@ public final class WorkAttributionService {
     }
 
     private void manageRead(WorkAccess.Context c, UUID work) {
-        var scope = authority.manager(c.caller(), work);
-        if (scope.work().projectId() != null && !WorkAccess.platform(c)) {
-            var proof =
-                    projects.requireWorkCapability(
-                            c.caller(),
-                            scope.work().projectId(),
-                            "project.work.attribution.manage",
-                            false,
-                            null);
-            projects.recheckWorkCapability(c.caller(), proof);
-        }
+        authority.manager(c.caller(), work);
     }
 
     private void expireWork(WorkMapper.Row work) {
@@ -854,19 +936,7 @@ public final class WorkAttributionService {
     private void candidateScope(WorkAccess.Context c, UUID work) {
         var scope = authority.manager(c.caller(), work);
         if (scope.frozen()) throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
-        if (scope.work().projectId() == null) {
-            if (!c.caller().member() || !c.caller().id().equals(scope.work().ownerPrincipalId()))
-                missing();
-        } else {
-            var proof =
-                    projects.requireWorkCapability(
-                            c.caller(),
-                            scope.work().projectId(),
-                            "project.work.attribution.manage",
-                            false,
-                            null);
-            projects.recheckWorkCapability(c.caller(), proof);
-        }
+        if (!scope.dailyManager()) missing();
     }
 
     private static Instant last(ProtectedCursor.Page page) {
@@ -892,7 +962,9 @@ public final class WorkAttributionService {
                 row.state(),
                 Long.toString(row.revision()),
                 row.initiatorId(),
-                row.endedAt());
+                row.endedAt(),
+                row.authorEditDisclosed(),
+                row.authorEditFor());
     }
 
     private static Attribution view(WorkAttributionMapper.Relation row) {

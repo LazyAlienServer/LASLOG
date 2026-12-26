@@ -116,7 +116,7 @@ public final class ProjectAuditService {
         return browser(
                 actor,
                 c -> {
-                    authorize(c, project, type, resource);
+                    boolean daily = dailyOnly(c, project, type, resource);
                     var binding =
                             new ProtectedCursor.Context(
                                     type == null
@@ -126,7 +126,8 @@ public final class ProjectAuditService {
                                     c.actor().login().loginId(),
                                     c.generation(),
                                     "PROJECT:" + project,
-                                    type == null ? "" : type + ":" + resource,
+                                    (daily ? "DAILY:" : "")
+                                            + (type == null ? "" : type + ":" + resource),
                                     "EVENT_TIME_ID_DESC",
                                     limit);
                     var page =
@@ -138,6 +139,7 @@ public final class ProjectAuditService {
                                     project,
                                     type,
                                     resource,
+                                    daily,
                                     queriedAt,
                                     lastTime(page),
                                     page.lastId(),
@@ -182,7 +184,8 @@ public final class ProjectAuditService {
                                                     lifecycle.attribution(id).isPresent()
                                                             ? "DELETED_USER"
                                                             : "USER"));
-                    authorize(c, project, type, resource);
+                    if (dailyOnly(c, project, type, resource) != daily)
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     Instant completed = now();
                     var result = new ArrayList<Event>(rows.size());
                     for (var row : rows) {
@@ -221,7 +224,7 @@ public final class ProjectAuditService {
                 });
     }
 
-    private void authorize(Context c, UUID project, String type, UUID resource) {
+    private boolean dailyOnly(Context c, UUID project, String type, UUID resource) {
         var scope =
                 projects.access(project, c.caller().id(), c.caller().member(), platform(c), now());
         if (scope == null) {
@@ -229,19 +232,23 @@ public final class ProjectAuditService {
             if (type != null
                     && !mapper.resource(project, type, resource, c.caller().id(), true, now()))
                 missing();
-            return;
+            return false;
         }
         if (!scope.readable()) missing();
         boolean privileged = scope.owner() || platform(c);
-        if (type == null) {
-            if (!privileged) missing();
-            return;
+        if (!privileged) {
+            if (!scope.dailyManager()
+                    || scope.suspended()
+                    || scope.project().deletionExecuting()
+                    || type != null
+                            && !Set.of("PROFILE", "MEMBER_INVITATION", "MEMBERSHIP").contains(type))
+                missing();
+            if (scope.authorityUntil() != null) time.before(scope.authorityUntil());
         }
-        if (!privileged && (!scope.administrator() || scope.suspended())) missing();
-        if (!privileged && "PROFILE".equals(type) && !scope.profileUpdate()) missing();
-        if (scope.authorityUntil() != null) time.before(scope.authorityUntil());
-        if (!mapper.resource(project, type, resource, c.caller().id(), privileged, now()))
+        if (type != null
+                && !mapper.resource(project, type, resource, c.caller().id(), privileged, now()))
             missing();
+        return !privileged;
     }
 
     private <T> T browser(EntryActor actor, Function<Context, T> work) {

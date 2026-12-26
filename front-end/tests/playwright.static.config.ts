@@ -17,6 +17,8 @@ export default defineConfig({
     'managed-members.spec.ts', 'admin-operations.spec.ts', 'authorization.spec.ts', 'platform-access.spec.ts',
     'visual-foundation.spec.ts', 'workspace-access.spec.ts',
     'bulletin-centers.spec.ts', 'workspace-navigation.spec.ts',
+    'project-gallery.spec.ts', 'project-business-state.spec.ts', 'project-work.spec.ts', 'work-catalogue.spec.ts',
+    'project-task-graph.spec.ts', 'project-task-graph-flow.spec.ts', 'platform-content-governance.spec.ts',
   ],
   use: {
     baseURL,

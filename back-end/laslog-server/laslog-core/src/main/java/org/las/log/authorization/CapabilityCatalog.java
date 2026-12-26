@@ -241,7 +241,7 @@ public final class CapabilityCatalog {
                         "project.announcement.manage",
                         "project.poll.manage",
                         "project.member.manage",
-                        "project.role_assignment.manage",
+                        "project.business_status.manage",
                         "project.profile.update"))
             add(
                     rows,
@@ -250,7 +250,7 @@ public final class CapabilityCatalog {
                             Source.SCOPED_ASSIGNMENT,
                             Scope.PROJECT,
                             false,
-                            true,
+                            false,
                             Path.PROJECT_ADMIN,
                             true,
                             List.of(),
@@ -274,11 +274,7 @@ public final class CapabilityCatalog {
                                     "CURRENT_STATE_ON_EXECUTION",
                                     "OPERATION_VALIDATION",
                                     "CONFIRMATION_VERSION_AUDIT")));
-        for (String key :
-                List.of(
-                        "project.role_definition.manage",
-                        "project.administrator.manage",
-                        "project.owner.manage"))
+        for (String key : List.of("project.administrator.manage", "project.owner.manage"))
             add(
                     rows,
                     new Definition(
@@ -333,18 +329,19 @@ public final class CapabilityCatalog {
                                     "CURRENT_STATE_ON_EXECUTION",
                                     "OPERATION_VALIDATION",
                                     "CONFIRMATION_VERSION_AUDIT")));
-        add(
-                rows,
-                new Definition(
-                        "project.audit.read",
-                        Source.SCOPED_ASSIGNMENT,
-                        Scope.PROJECT,
-                        false,
-                        false,
-                        Path.PROJECT_READ,
-                        true,
-                        List.of(),
-                        List.of("CURRENT_STATE_ON_EXECUTION", "OPERATION_VALIDATION")));
+        for (String key : List.of("project.audit.read", "project.daily_audit.read"))
+            add(
+                    rows,
+                    new Definition(
+                            key,
+                            Source.SCOPED_ASSIGNMENT,
+                            Scope.PROJECT,
+                            false,
+                            false,
+                            Path.PROJECT_READ,
+                            true,
+                            List.of(),
+                            List.of("CURRENT_STATE_ON_EXECUTION", "OPERATION_VALIDATION")));
         add(
                 rows,
                 new Definition(
@@ -418,9 +415,9 @@ public final class CapabilityCatalog {
                     new Definition(
                             key,
                             Source.SCOPED_ASSIGNMENT,
-                            Scope.PROJECT,
+                            key.equals("project.work.create") ? Scope.PROJECT : Scope.WORK,
                             false,
-                            true,
+                            false,
                             Path.PROJECT_WORK,
                             true,
                             List.of(),

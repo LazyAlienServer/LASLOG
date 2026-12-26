@@ -43,9 +43,8 @@ public class ProjectRoleRuntimeConfiguration {
             ProjectRoleMapper roles,
             ProjectMembershipMapper memberships,
             PlatformJournal journal,
-            AuthorizationSubjects facts,
             ProjectRoleAccess authority,
             TimeAuthority time) {
-        return new ProjectRoleService(roles, memberships, journal, facts, authority, time);
+        return new ProjectRoleService(roles, memberships, journal, authority, time);
     }
 }

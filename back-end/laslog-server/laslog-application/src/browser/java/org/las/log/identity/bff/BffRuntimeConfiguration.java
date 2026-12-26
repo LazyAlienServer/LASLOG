@@ -546,7 +546,10 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/works",
+                                        "/api/v1/platform/works",
+                                        "/api/v1/works/catalogue/tags",
                                         "/api/v1/works/*",
+                                        "/api/v1/works/*/tags",
                                         "/api/v1/works/*/authority",
                                         "/api/v1/works/*/files",
                                         "/api/v1/works/*/files/summary",
@@ -640,10 +643,49 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/projects",
+                                        "/api/v1/platform/projects",
                                         "/api/v1/projects/*/governance",
                                         "/api/v1/projects/*/authority",
                                         "/api/v1/projects/*/members",
-                                        "/api/v1/projects/*/classification")
+                                        "/api/v1/projects/*/collaboration-roster",
+                                        "/api/v1/projects/*/classification",
+                                        "/api/v1/projects/*/progress",
+                                        "/api/v1/projects/*/progress/authority",
+                                        "/api/v1/projects/*/tasks",
+                                        "/api/v1/projects/*/tasks/*",
+                                        "/api/v1/projects/*/tasks/*/authority",
+                                        "/api/v1/projects/*/tasks/*/authority/dependencies",
+                                        "/api/v1/projects/*/tasks/*/assignment-candidates",
+                                        "/api/v1/me/tasks")
+                                .authenticated();
+                        authorize
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/projects/*/progress/mode",
+                                        "/api/v1/projects/*/progress/stages",
+                                        "/api/v1/projects/*/progress/stages/*/edit",
+                                        "/api/v1/projects/*/progress/stages/*/move",
+                                        "/api/v1/projects/*/progress/stages/*/primary",
+                                        "/api/v1/projects/*/progress/stages/*/mark",
+                                        "/api/v1/projects/*/progress/stages/*/reopen",
+                                        "/api/v1/projects/*/progress/stages/*/delete",
+                                        "/api/v1/projects/*/tasks",
+                                        "/api/v1/projects/*/tasks/*/edit",
+                                        "/api/v1/projects/*/tasks/*/delete",
+                                        "/api/v1/projects/*/tasks/*/state",
+                                        "/api/v1/projects/*/tasks/*/complete",
+                                        "/api/v1/projects/*/tasks/*/reopen",
+                                        "/api/v1/projects/*/tasks/*/claim",
+                                        "/api/v1/projects/*/tasks/*/exit",
+                                        "/api/v1/projects/*/tasks/*/assignments/*/assign",
+                                        "/api/v1/projects/*/tasks/*/assignments/*/remove",
+                                        "/api/v1/projects/*/tasks/*/checklist",
+                                        "/api/v1/projects/*/tasks/*/checklist/*/edit",
+                                        "/api/v1/projects/*/tasks/*/checklist/*/move",
+                                        "/api/v1/projects/*/tasks/*/checklist/*/toggle",
+                                        "/api/v1/projects/*/tasks/*/checklist/*/delete",
+                                        "/api/v1/projects/*/tasks/*/dependencies/*/add",
+                                        "/api/v1/projects/*/tasks/*/dependencies/*/delete")
                                 .authenticated();
                         authorize
                                 .requestMatchers(HttpMethod.GET, "/api/v1/projects/*")
@@ -664,6 +706,7 @@ public class BffRuntimeConfiguration {
                                         HttpMethod.GET,
                                         "/api/v1/me/project-invitations",
                                         "/api/v1/me/project-invitations/*",
+                                        "/api/v1/me/project-invitations/*/brief",
                                         "/api/v1/me/project-operations/by-key",
                                         "/api/v1/me/project-operations/*",
                                         "/api/v1/projects/*/member-invitations",
@@ -686,32 +729,20 @@ public class BffRuntimeConfiguration {
                         authorize
                                 .requestMatchers(
                                         HttpMethod.GET,
-                                        "/api/v1/projects/*/capabilities",
-                                        "/api/v1/projects/*/roles",
-                                        "/api/v1/projects/*/roles/*",
-                                        "/api/v1/projects/*/administrator-role",
-                                        "/api/v1/projects/*/role-assignments",
-                                        "/api/v1/projects/*/role-assignments/*",
+                                        "/api/v1/projects/*/administrator-assignment-targets",
                                         "/api/v1/projects/*/administrator-assignments",
                                         "/api/v1/projects/*/administrator-assignments/*")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.POST,
-                                        "/api/v1/projects/*/roles",
-                                        "/api/v1/projects/*/role-assignments",
                                         "/api/v1/projects/*/administrator-assignments")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.PUT,
-                                        "/api/v1/projects/*/roles/*",
-                                        "/api/v1/projects/*/administrator-role",
-                                        "/api/v1/projects/*/role-assignments/*",
                                         "/api/v1/projects/*/administrator-assignments/*")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.DELETE,
-                                        "/api/v1/projects/*/roles/*",
-                                        "/api/v1/projects/*/role-assignments/*",
                                         "/api/v1/projects/*/administrator-assignments/*")
                                 .authenticated();
                         authorize
@@ -776,29 +807,18 @@ public class BffRuntimeConfiguration {
                                 .authenticated();
                         authorize
                                 .requestMatchers(
-                                        HttpMethod.GET,
-                                        "/api/v1/projects/*/role-assignment-targets")
-                                .authenticated()
-                                .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/v1/platform/projects/*/interventions/member-invitations",
-                                        "/api/v1/platform/projects/*/interventions/roles",
-                                        "/api/v1/platform/projects/*/interventions/role-assignments",
                                         "/api/v1/platform/projects/*/interventions/administrator-assignments")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.PUT,
-                                        "/api/v1/platform/projects/*/interventions/roles/*",
-                                        "/api/v1/platform/projects/*/interventions/administrator-role",
-                                        "/api/v1/platform/projects/*/interventions/role-assignments/*",
                                         "/api/v1/platform/projects/*/interventions/administrator-assignments/*")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.DELETE,
                                         "/api/v1/platform/projects/*/interventions/member-invitations/*",
                                         "/api/v1/platform/projects/*/interventions/members/*",
-                                        "/api/v1/platform/projects/*/interventions/roles/*",
-                                        "/api/v1/platform/projects/*/interventions/role-assignments/*",
                                         "/api/v1/platform/projects/*/interventions/administrator-assignments/*")
                                 .authenticated();
                         authorize

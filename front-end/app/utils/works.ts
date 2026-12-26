@@ -4,7 +4,7 @@ import { pageInstant, protectedCursor, protectedPageQuery } from './protected-pa
 
 export type WorkState = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
 export type WorkVisibility = 'MEMBER_VISIBLE' | 'PRIVATE'
-export type WorkRelationship = 'READABLE' | 'MANAGEABLE' | 'MINE'
+export type WorkRelationship = 'READABLE' | 'MANAGEABLE' | 'MINE' | 'PARTICIPATING'
 export type WorkText = { title: string, summary: string | null, body: string | null }
 export type Work = WorkText & { workId: string, owner: { type: 'PERSONAL' | 'PROJECT', id: string }, state: WorkState, everPublished: boolean, visibility: WorkVisibility | null, visitorAdmission: boolean | null, coverFileId: string | null, version: string, createdAt: string, updatedAt: string }
 const flags = ['readable', 'mutable', 'edit', 'publish', 'archive', 'visibilityManage', 'visitorAdmissionManage', 'attributionManage', 'draftDelete', 'deletionRequest', 'deletionCancel', 'owner', 'platformReview'] as const
@@ -48,15 +48,6 @@ function page<T>(v: unknown, decode: (v: unknown) => T, id: (v: T) => string): W
   if (new Set(items.map(id)).size !== items.length) return fail()
   return { items, nextCursor: protectedCursor(v.nextCursor) }
 }
-export function fetchWorks(relationship: WorkRelationship, archived: boolean, cursor: string | null) {
-  if (!['READABLE', 'MANAGEABLE', 'MINE'].includes(relationship)) return fail()
-  return requestJson(`${base}${protectedPageQuery(cursor, 20)}&relationship=${relationship}${archived ? '&state=ARCHIVED' : ''}`, decodeEnvelope(v => page(v, value => {
-    const item = work(value)
-    if (archived && item.state !== 'ARCHIVED') return fail()
-    const { body: _body, ...summary } = item
-    return summary
-  }, v => v.workId)))
-}
 export function fetchWork(id: string) {
   return requestJson(path(id), decodeEnvelope((v, response) => {
     const item = work(v)
@@ -70,8 +61,9 @@ export function fetchWorkAuthority(id: string) {
     return Object.fromEntries(flags.map(flag => [flag, v[flag]])) as WorkAuthority
   }))
 }
-export async function workProjectCapability(project: string, capability: 'project.work.create' | 'project.work.archive') {
+export async function workProjectCapability(project: string) {
   refId(project)
+  const capability = 'project.work.create'
   return requestJson('/api/v1/me/authorization/explain', decodeEnvelope(v => {
     if (!isRecord(v) || v.capability !== capability || v.evaluatedPath !== 'PROJECT_WORK' || !pageInstant(v.recheckAt)) return fail()
     if (v.decision === 'DENIED') return false

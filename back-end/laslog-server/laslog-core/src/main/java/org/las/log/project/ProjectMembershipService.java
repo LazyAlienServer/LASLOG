@@ -151,11 +151,13 @@ public final class ProjectMembershipService {
                     if (subject == null
                             || !subject.entered()
                             || subject.terminal()
+                            || subject.suspended()
                             || !issuer.equals(subject.issuer())) missing();
                     org.las.log.authorization.PeopleAdmission.requireTarget(
                             Boolean.TRUE.equals(subject.ready()));
-                    if (mapper.member(project, target) != null) conflict();
                     Instant at = now();
+                    if (mapper.member(project, target) != null
+                            || mapper.invited(project, target, at)) conflict();
                     UUID invitation = BusinessIds.at(at);
                     require(
                             mapper.invite(
@@ -198,6 +200,37 @@ public final class ProjectMembershipService {
                     if (row == null || !row.principalId().equals(c.caller().id()))
                         invitationMissing();
                     return view(row);
+                });
+    }
+
+    <T> T readPendingInvitee(
+            EntryActor actor,
+            UUID invitation,
+            java.util.function.BiFunction<ProjectMembershipMapper.Invitation, ProjectMapper.Row, T>
+                    read) {
+        return browser(
+                actor,
+                false,
+                c -> {
+                    var initial = mapper.invitation(invitation);
+                    if (initial == null
+                            || !initial.principalId().equals(c.caller().id())
+                            || !initial.state().equals("PENDING")) invitationMissing();
+                    var project = mapper.share(initial.projectId());
+                    var row = mapper.invitation(invitation);
+                    Instant at = now();
+                    if (project == null
+                            || row == null
+                            || !initial.equals(row)
+                            || !at.isBefore(row.expiresAt())
+                            || !project.lifecycle().equals("ACTIVE")
+                            || project.deletionExecuting()
+                            || project.suspensionImposed()
+                                    && (project.suspensionUntil() == null
+                                            || at.isBefore(project.suspensionUntil())))
+                        invitationMissing();
+                    time.before(row.expiresAt());
+                    return read.apply(row, project);
                 });
     }
 
@@ -540,7 +573,7 @@ public final class ProjectMembershipService {
                     var page = token == null ? cursor.first(binding) : cursor.read(binding, token);
                     var rows =
                             mapper.invitationTargets(
-                                    issuer, project, search, page.lastId(), limit + 1);
+                                    issuer, project, now(), search, page.lastId(), limit + 1);
                     String next = null;
                     if (rows.size() > limit) {
                         rows = rows.subList(0, limit);
@@ -549,6 +582,24 @@ public final class ProjectMembershipService {
                                         binding, page, "PRINCIPAL", rows.getLast().principalId());
                     }
                     return new ProjectQueryService.Page<>(List.copyOf(rows), next);
+                });
+    }
+
+    public ProjectQueryService.Page<ProjectMembershipMapper.Target> qualifyTargets(
+            EntryActor actor, UUID project, List<UUID> principals) {
+        if (principals.isEmpty()
+                || principals.size() > 20
+                || new HashSet<>(principals).size() != principals.size()) invalid();
+        return browser(
+                actor,
+                false,
+                c -> {
+                    var scope = manage(c, project, false);
+                    if (!scope.memberManage()) missing();
+                    mutable(scope.project());
+                    var rows =
+                            mapper.qualifiedInvitationTargets(issuer, project, now(), principals);
+                    return new ProjectQueryService.Page<>(List.copyOf(rows), null);
                 });
     }
 
@@ -650,6 +701,9 @@ public final class ProjectMembershipService {
     }
 
     private Receipt receipt(ProjectMembershipMapper.Operation row, boolean repeated) {
+        boolean taskOperation =
+                row.action().startsWith("PROJECT_TASK_")
+                        || row.action().startsWith("PROJECT_PROGRESS_");
         return new Receipt(
                 row.operationId(),
                 row.projectId(),
@@ -658,7 +712,9 @@ public final class ProjectMembershipService {
                 row.outcome(),
                 row.acceptedAt(),
                 repeated,
-                "INTENT_RECORDED");
+                !taskOperation || mapper.operationNotificationRecorded(row.operationId())
+                        ? "INTENT_RECORDED"
+                        : "NOT_REQUIRED");
     }
 
     private Invitation view(ProjectMembershipMapper.Invitation row) {

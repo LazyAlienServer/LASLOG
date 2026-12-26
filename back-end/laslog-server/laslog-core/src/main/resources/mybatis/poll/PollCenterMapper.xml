@@ -34,9 +34,7 @@
             <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
             <choose>
                 <when test="manageable">
-                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins">
-                        <property name="manageCapability" value="project.poll.manage"/>
-                    </include>
+                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins"/>
                     WHERE (bulletin.server_id IS NULL OR parent_server.state='ACTIVE')
                       AND (bulletin.project_id IS NULL OR parent_project.lifecycle='ACTIVE' AND NOT relation.suspended)
                       AND <include refid="org.las.log.work.BulletinScopeSql.canManage"/>

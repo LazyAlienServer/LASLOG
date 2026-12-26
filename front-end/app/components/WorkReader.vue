@@ -3,13 +3,15 @@ import { ApiFailure } from '~/utils/api'
 import { onDraftEvent } from '~/utils/content-draft-store'
 import { cloudDraftImageMarkdown, draftImageLimit, referencedDraftImages } from '~/utils/draft-images'
 import type { DraftImageBudget } from '~/utils/draft-images'
-import { fetchProjectAuthority } from '~/utils/projects'
-import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, fetchWorkFile, fetchWorkFileSummary, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workProjectCapability, workText } from '~/utils/works'
+import { fetchWorkTags } from '~/utils/work-catalogue'
+import type { Tag } from '~/utils/work-catalogue'
+import { describeWorkError, fetchWork, fetchWorkAuthority, fetchWorkDeletion, fetchWorkFile, fetchWorkFileSummary, readWorkOperation, submitWorkOperation, uncertainWorkOperation, uploadWorkFile, workFileContent, workText } from '~/utils/works'
 import type { Work, WorkAuthority, WorkDeletion, WorkOperation, WorkText, WorkVisibility } from '~/utils/works'
 import { useWorkOperation } from '~/utils/works-operation'
 import { protectedLocalTime } from '~/utils/protected-page'
 
-const props = defineProps<{ id: string, principal: string | null }>()
+const props = defineProps<{ id: string, principal: string | null, platformConsole?: boolean }>()
+const emit = defineEmits<{ invalidated: [] }>()
 const session = useSession()
 const stopLogout = onDraftEvent((event) => {
   if ('logout' in event && event.logout === props.principal) session.reset()
@@ -27,6 +29,19 @@ const readError = ref('')
 const governanceError = ref('')
 const removed = ref(false)
 const title = ref(''), summary = ref(''), body = ref('')
+const editingTags = ref(false)
+const chosenTags = ref<Tag[]>([])
+const tagVersion = ref('')
+const { state: tagRead, refresh: refreshTags } = useListQuery(signal => {
+  const version = item.value?.version
+  if (editingTags.value && version && authority.value?.mutable) return fetchWorkTags(props.id, version, signal)
+}, () => session.state.value.status === 'authenticated' && !session.resuming.value ? session.state.value.user.sub : null)
+watch(tagRead, (state) => {
+  if (state.status === 'ready') {
+    chosenTags.value = state.data
+    tagVersion.value = item.value?.version ?? ''
+  } else tagVersion.value = ''
+})
 const invalidDraft = ref('')
 const draftSaving = ref(false)
 const savedVersion = ref<string>()
@@ -55,7 +70,7 @@ async function readEditableWork() {
   }
 }
 const localDraft = useContentDraft({
-  key: () => props.principal ? [props.principal, 'work', props.id] : null,
+  key: () => props.principal && !props.platformConsole ? [props.principal, 'work', props.id] : null,
   fields: () => ({ title: title.value, summary: summary.value, body: body.value }),
   apply: (fields) => { title.value = fields.title ?? ''; summary.value = fields.summary ?? ''; body.value = fields.body ?? '' },
   readRemote: readEditableWork,
@@ -88,12 +103,17 @@ async function load(expected: string | null = null, retain = false) {
     const current = await fetchWork(props.id)
     if (stamp !== generation) return
     if (expected !== null && BigInt(current.version) < BigInt(expected)) throw new Error('Stale work projection')
-    item.value = current
+    if (!props.platformConsole) item.value = current
     authority.value = null
     try {
       const access = await fetchWorkAuthority(props.id)
       if (stamp !== generation) return
-      authority.value = access
+      if (props.platformConsole && !access.platformReview) { item.value = null; emit('invalidated'); return }
+      item.value = current
+      authority.value = props.platformConsole
+        ? { ...access, mutable: false, owner: false, edit: false, publish: false, archive: false, visibilityManage: false,
+            visitorAdmissionManage: false, attributionManage: false, draftDelete: false, deletionRequest: false, deletionCancel: false }
+        : access
       if (localDraft.ready.value) {
         if (access.mutable) {
           localDraft.review(snapshot(current, current.version))
@@ -101,20 +121,21 @@ async function load(expected: string | null = null, retain = false) {
           if (stamp !== generation) return
         } else localDraft.hide()
       }
-      if (current.everPublished && (access.owner || access.platformReview || current.state === 'ARCHIVED' && current.owner.type === 'PROJECT')) {
+      if (current.everPublished && (access.owner || access.platformReview || current.state === 'ARCHIVED' && access.archive)) {
         const request = await fetchWorkDeletion(props.id)
         if (stamp !== generation) return
         deletion.value = request; deletionReady.value = true
-        if (current.state === 'ARCHIVED' && (!request || request.state === 'CANCELLED')) {
-          if (current.owner.type === 'PERSONAL') restore.value = access.owner
-          else if (access.owner || await workProjectCapability(current.owner.id, 'project.work.archive')) {
-            const project = await fetchProjectAuthority(current.owner.id)
-            if (stamp === generation) restore.value = project.mutable
-          }
-        }
+        restore.value = !props.platformConsole && current.state === 'ARCHIVED' && access.archive && (!request || request.state === 'CANCELLED')
       }
     }
-    catch (error) { if (stamp === generation) governanceError.value = describeWorkError(error) }
+    catch (error) {
+      if (stamp !== generation) return
+      if (props.platformConsole) {
+        item.value = null; authority.value = null
+        if (error instanceof ApiFailure && [401, 403].includes(error.status ?? 0)) emit('invalidated')
+      }
+      governanceError.value = describeWorkError(error)
+    }
   }
   catch (error) {
     if (stamp === generation) {
@@ -176,6 +197,11 @@ async function save() {
     const version = localDraft.base.value?.version
     const remote = await localDraft.refreshRemote()
     if (!version || !remote || remote.version !== version || localDraft.conflict.value) return
+    if (editingTags.value && tagVersion.value !== version) {
+      invalidDraft.value = '标签版本已变化，请重新读取并核对标签。'
+      return
+    }
+    const tags = editingTags.value ? { tags: chosenTags.value.map(tag => tag.label) } : {}
     workText(title.value, summary.value, body.value)
     const paths = new Map<string, string>()
     const images = referencedDraftImages({ body: body.value }, localDraft.images.value)
@@ -220,7 +246,7 @@ async function save() {
     if (!localDraft.authorized()) return
     submittedText = content
     await run({ work: props.id, action: 'WORK_CONTENT_UPDATED', target: props.id, version: String(BigInt(version) + 1n) }, async operation => {
-      try { return await submitWorkOperation(`/api/v1/works/${props.id}/content`, 'PUT', operation, { version, ...content }, version) }
+      try { return await submitWorkOperation(`/api/v1/works/${props.id}/content`, 'PUT', operation, { version, ...content, ...tags }, version) }
       catch (error) {
         if (error instanceof ApiFailure && [401, 403, 404, 409, 412].includes(error.status ?? 0)) await localDraft.refreshRemote()
         throw error
@@ -299,7 +325,7 @@ function holdDeletion() {
       <h3>正文原文</h3>
       <ContentMarkdown
         v-if="item.body !== null" :source="item.body" :work-id="item.workId"
-        :reading-progress="principal && item.state !== 'DRAFT' && item.visibility !== 'PRIVATE' && !localDraft.ready.value ? { principal, revision: item.version } : undefined"
+        :reading-progress="!platformConsole && principal && item.state !== 'DRAFT' && item.visibility !== 'PRIVATE' && !localDraft.ready.value ? { principal, revision: item.version } : undefined"
       />
       <p v-else>这部作品暂无正文。</p>
       <div v-if="authority?.mutable && !localDraft.ready.value" class="actions"><button class="button primary" :disabled="unavailable" @click="startEdit">编辑当前内容</button></div>
@@ -310,6 +336,11 @@ function holdDeletion() {
         <ContentDraftStatus :unsynced="localDraft.unsynced.value" :writing="localDraft.writing.value" :error="localDraft.error.value" :conflict="localDraft.conflict.value" :labels="fieldLabels" :disabled="unavailable" @discard="localDraft.discard" @review="localDraft.refreshRemote" @resolve="localDraft.resolve" />
         <label>标题（必填） <input v-model="title" required :readonly="unavailable || !!localDraft.conflict.value"/></label>
         <label>简介 <textarea v-model="summary" rows="3" :readonly="unavailable || !!localDraft.conflict.value" /></label>
+        <button type="button" class="button secondary" :aria-expanded="editingTags" :disabled="unavailable" @click="editingTags = !editingTags">{{ editingTags ? '不修改标签' : '编辑标签' }}</button>
+        <template v-if="editingTags">
+          <WorkTagInput v-if="tagVersion" v-model="chosenTags" :project="item.owner.type === 'PROJECT' ? item.owner.id : undefined" :state="item.state" :disabled="unavailable || !!localDraft.conflict.value" />
+          <ListState v-else :loading="tagRead.status === 'loading'" :error="tagRead.status === 'error' ? describeWorkError(tagRead.error) : ''" :empty="false" empty-message="" @retry="refreshTags" />
+        </template>
         <LazyContentEditor v-model="body" label="正文" :readonly="unavailable || !!localDraft.conflict.value" :saving="draftSaving" :saved-version="savedVersion" :work-id="item.workId" :local-images="localDraft.images.value" :image-budget="workImageBudget" @images="localDraft.images.value = $event" />
         <div class="actions"><button class="button primary" :disabled="unavailable || !!localDraft.conflict.value">保存内容</button><button type="button" class="button secondary" :disabled="unavailable" @click="localDraft.close">关闭编辑</button></div>
       </form>
@@ -337,9 +368,12 @@ function holdDeletion() {
       </details>
     </template>
   </WorkspaceCard>
-  <WorkAttachments v-if="item" :key="item.workId + ':' + inventoryGeneration" :work="item" :management="inventory" :editable="authority?.mutable === true" :blocked="blocked || loading || creditBusy || draftSaving" @image="insertImage" @working="fileBusy = $event" @changed="load($event, true)" />
-  <WorkCredits v-if="item" :work="item" :principal="principal" :manage="authority?.attributionManage === true" :blocked="blocked || loading || fileBusy || draftSaving" @working="creditBusy = $event" @changed="load($event, true)" />
+  <WorkAttachments v-if="item" :key="item.workId + ':' + inventoryGeneration" :work="item" :management="inventory" :editable="authority?.mutable === true" :platform-console="platformConsole && authority?.platformReview === true" :blocked="blocked || loading || creditBusy || draftSaving" @image="insertImage" @working="fileBusy = $event" @changed="load($event, true)" />
+  <WorkCredits v-if="item" :work="item" :principal="principal" :platform-console="platformConsole" :manage="platformConsole ? authority?.platformReview === true : authority?.attributionManage === true" :blocked="blocked || loading || fileBusy || draftSaving" @working="creditBusy = $event" @changed="load($event, true)" />
   <WorkAudit v-if="item && inventory" :id="item.workId" />
+  <PlatformWorkInterventions
+    v-if="platformConsole && item && authority?.platformReview" :work="item" :deletion="deletion" :disabled="unavailable"
+    @changed="load($event, true)" @invalidated="emit('invalidated')" />
 </template>
 
 <style scoped>

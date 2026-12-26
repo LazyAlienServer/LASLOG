@@ -132,15 +132,12 @@ final class ProjectRoleAccess {
                                 }));
     }
 
-    ProjectMapper.Access authorize(Context c, UUID project, boolean ownerOnly, boolean mutation) {
+    ProjectMapper.Access authorize(Context c, UUID project, boolean mutation) {
         var scope =
                 projects.access(project, c.caller().id(), c.caller().member(), platform(c), now());
         if (scope == null || !scope.readable() || !c.caller().member()) missing();
         if (!mutation && platform(c)) return scope;
-        if (!scope.owner()) {
-            if (ownerOnly || !roles.delegated(project, c.caller().id(), now())) missing();
-            if (scope.authorityUntil() != null) time.before(scope.authorityUntil());
-        }
+        if (!scope.owner()) missing();
         if (mutation
                 && (memberships.executing(project)
                         || scope.suspended()
@@ -149,54 +146,18 @@ final class ProjectRoleAccess {
         return scope;
     }
 
-    void assignmentAudience(
-            Context c,
-            ProjectMapper.Access scope,
-            ProjectRoleMapper.Assignment row,
-            boolean administrator) {
-        if (!scope.owner() && !platform(c))
-            assignmentTarget(c, scope, row.principalId(), row.roleId(), administrator);
-    }
-
-    void assignmentTarget(
-            Context c,
-            ProjectMapper.Access scope,
-            UUID principal,
-            UUID role,
-            boolean administrator) {
-        if (!administrator) {
-            var definition = role(scope.project().projectId(), role);
-            if (!scope.owner() && (definition.retired() || !definition.administratorAssignable()))
-                missing();
-            if (definition.retired()) conflict();
-        }
-        if (!scope.owner()
-                && (administrator
-                        || c.caller().id().equals(principal)
-                        || roles.privileged(scope.project().projectId(), principal, now())))
-            missing();
-    }
-
-    Target target(
-            EntryActor actor,
-            UUID project,
-            boolean administrator,
-            UUID principal,
-            UUID role,
-            UUID assignmentId) {
+    Target target(EntryActor actor, UUID project, UUID principal, UUID assignmentId) {
         var known =
                 command(
                         actor,
                         List.of(),
                         false,
                         c -> {
-                            var scope = authorize(c, project, administrator, true);
-                            if (assignmentId != null) {
-                                var row = assignment(project, assignmentId, administrator);
-                                if (!row.principalId().equals(principal)
-                                        || !Objects.equals(row.roleId(), role)) missing();
-                            }
-                            assignmentTarget(c, scope, principal, role, administrator);
+                            authorize(c, project, true);
+                            if (assignmentId != null
+                                    && !assignment(project, assignmentId)
+                                            .principalId()
+                                            .equals(principal)) missing();
                             var row = facts.target(principal);
                             if (row == null || !row.entered() || !issuer.equals(row.issuer()))
                                 missing();
@@ -224,14 +185,8 @@ final class ProjectRoleAccess {
         time.before(target.observation().validUntil());
     }
 
-    ProjectRoleMapper.Role role(UUID project, UUID id) {
-        var row = roles.role(project, id);
-        if (row == null) missing();
-        return row;
-    }
-
-    ProjectRoleMapper.Assignment assignment(UUID project, UUID id, boolean administrator) {
-        var row = roles.assignment(project, id, administrator);
+    ProjectRoleMapper.Assignment assignment(UUID project, UUID id) {
+        var row = roles.assignment(project, id);
         if (row == null) missing();
         return row;
     }

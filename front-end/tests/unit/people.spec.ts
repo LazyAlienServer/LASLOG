@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { decodeKnownPrincipal, decodeScopedPerson, fetchEntitlementPrincipals, personName } from '../../app/utils/known-principals'
 import { fetchProfilePresentation } from '../../app/utils/people'
 import { fetchProjectInvitationTargets } from '../../app/utils/project-invitations'
-import { fetchProjectRoleTargets } from '../../app/utils/project-roles'
+import { fetchProjectAdministratorTargets } from '../../app/utils/project-roles'
 
 const principalId = 'aa254809-8807-48df-b3be-8b849d233bc7'
 const project = 'aa254809-8807-48df-b3be-8b849d233bc8'
@@ -17,7 +17,7 @@ describe('scoped people', () => {
     vi.stubGlobal('fetch', fetch)
     for (const [load, id, path] of [
       [fetchProjectInvitationTargets, project, `/api/v1/projects/${project}/member-targets`],
-      [fetchProjectRoleTargets, project, `/api/v1/projects/${project}/role-assignment-targets`],
+      [fetchProjectAdministratorTargets, project, `/api/v1/projects/${project}/administrator-assignment-targets`],
       [fetchEntitlementPrincipals, server, `/api/v1/servers/${server}/entitlements/targets`],
     ] as const) {
       const result = await load(id, null, '@example_user')

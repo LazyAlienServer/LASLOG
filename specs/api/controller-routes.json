@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 424,
+    "annotated": 453,
     "protocol": 10,
-    "total": 434,
+    "total": 463,
     "byChannel": {
-      "browser": 409,
+      "browser": 438,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 381
+    "typedEligible": 410
   },
   "routes": [
     {
@@ -1345,6 +1345,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectMembershipController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/me/project-invitations/{invitation}/brief",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRosterController.java"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/me/project-invitations/{invitation}/response",
       "channel": "browser",
@@ -1375,6 +1383,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerRulesAcceptanceController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/tasks",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
     },
     {
       "method": "GET",
@@ -1754,6 +1770,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/platform/projects",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectController.java"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/platform/projects/{project}/deletion/hold",
       "channel": "browser",
@@ -1770,8 +1794,24 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/platform/projects/{project}/interventions/administrator-assignments",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/platform/projects/{project}/interventions/administrator-assignments/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
+    },
+    {
       "method": "PUT",
-      "path": "/api/v1/platform/projects/{project}/interventions/administrator-role",
+      "path": "/api/v1/platform/projects/{project}/interventions/administrator-assignments/{assignment}",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -1875,30 +1915,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/platform/projects/{project}/interventions/roles",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/platform/projects/{project}/interventions/roles/{role}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/platform/projects/{project}/interventions/roles/{role}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/platform/projects/{project}/interventions/visibility",
       "channel": "browser",
       "transport": "json",
@@ -1912,30 +1928,6 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/platform/projects/{project}/interventions/{family:role-assignments|administrator-assignments}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/platform/projects/{project}/interventions/{family:role-assignments|administrator-assignments}/{assignment}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/platform/projects/{project}/interventions/{family:role-assignments|administrator-assignments}/{assignment}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleInterventionController.java"
     },
     {
       "method": "GET",
@@ -1973,6 +1965,14 @@
           "application/json"
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/works",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
     },
     {
       "method": "PUT",
@@ -2391,7 +2391,39 @@
     },
     {
       "method": "GET",
-      "path": "/api/v1/projects/{project}/administrator-role",
+      "path": "/api/v1/projects/{project}/administrator-assignment-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/administrator-assignments",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/administrator-assignments",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/administrator-assignments/{assignment}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/administrator-assignments/{assignment}",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -2399,7 +2431,7 @@
     },
     {
       "method": "PUT",
-      "path": "/api/v1/projects/{project}/administrator-role",
+      "path": "/api/v1/projects/{project}/administrator-assignments/{assignment}",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -2447,14 +2479,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/v1/projects/{project}/capabilities",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "GET",
       "path": "/api/v1/projects/{project}/classification",
       "channel": "browser",
       "transport": "json",
@@ -2468,6 +2492,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/collaboration-roster",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRosterController.java"
     },
     {
       "method": "DELETE",
@@ -2662,6 +2694,86 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/progress",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/progress/authority",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/mode",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/delete",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/edit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/mark",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/move",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/primary",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/progress/stages/{stage}/reopen",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/projects/{project}/restore",
       "channel": "browser",
@@ -2671,51 +2783,187 @@
     },
     {
       "method": "GET",
-      "path": "/api/v1/projects/{project}/role-assignment-targets",
+      "path": "/api/v1/projects/{project}/tasks",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{project}/roles",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
     },
     {
       "method": "POST",
-      "path": "/api/v1/projects/{project}/roles",
+      "path": "/api/v1/projects/{project}/tasks",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/projects/{project}/roles/{role}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
     },
     {
       "method": "GET",
-      "path": "/api/v1/projects/{project}/roles/{role}",
+      "path": "/api/v1/projects/{project}/tasks/graph",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskGraphController.java"
     },
     {
-      "method": "PUT",
-      "path": "/api/v1/projects/{project}/roles/{role}",
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/tasks/{task}",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/tasks/{task}/assignment-candidates",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/assignments/{principal}/assign",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/assignments/{principal}/remove",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/tasks/{task}/authority",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/tasks/{task}/authority/dependencies",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/checklist",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/checklist/{item}/delete",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/checklist/{item}/edit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/checklist/{item}/move",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/checklist/{item}/toggle",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/claim",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/complete",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/delete",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/dependencies/{prerequisite}/add",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/dependencies/{prerequisite}/delete",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/edit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/exit",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/reopen",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/tasks/{task}/state",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectTaskController.java"
     },
     {
       "method": "GET",
@@ -2748,46 +2996,6 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}/{assignment}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}/{assignment}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/projects/{project}/{family:role-assignments|administrator-assignments}/{assignment}",
-      "channel": "browser",
-      "transport": "json",
-      "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRoleController.java"
     },
     {
       "method": "POST",
@@ -3420,6 +3628,22 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/works/catalogue",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/catalogue/tags",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/works/{workId}/people/{principalId}/avatar",
       "channel": "browser",
       "transport": "binary-download",
@@ -3688,6 +3912,14 @@
           "application/json"
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{w}/tags",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
     },
     {
       "method": "PUT",

@@ -6,6 +6,9 @@ import { personName } from '~/utils/known-principals'
 import { gameDuration, profileActivityTime } from '~/utils/profile-activity'
 
 const props = defineProps<{ target: string }>()
+const showWorks = ref(useWorkCatalogueReturn().returning())
+const viewer = useSession()
+const principal = computed(() => viewer.state.value.status === 'authenticated' ? viewer.state.value.user.sub : null)
 const profile = shallowRef<ProfilePresentation | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -90,6 +93,8 @@ onBeforeUnmount(reset)
           </li>
         </ul>
       </section>
+      <button class="button secondary" type="button" :aria-expanded="showWorks" @click="showWorks = !showWorks">{{ showWorks ? '收起创作作品' : '查看创作作品' }}</button>
+      <WorkLibrary v-if="showWorks" :person="profile.principalId" :principal="principal" member />
     </template>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <button class="button secondary" :disabled="busy" @click="load">重新检查资料</button>

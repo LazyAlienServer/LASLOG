@@ -34,8 +34,12 @@ public interface ProjectMapper {
             boolean suspended,
             Instant authorityUntil,
             boolean profileUpdate) {
+        public boolean dailyManager() {
+            return member && (owner || administrator);
+        }
+
         boolean businessStatusManager() {
-            return project.projectType() != null && member && (owner || administrator);
+            return project.projectType() != null && dailyManager();
         }
     }
 
@@ -55,6 +59,17 @@ public interface ProjectMapper {
             @Param("relationship") String relationship,
             @Param("type") String type,
             @Param("status") String status,
+            @Param("lifecycle") String lifecycle,
+            @Param("search") String search,
+            @Param("at") Instant at,
+            @Param("lastTime") Instant lastTime,
+            @Param("lastId") UUID lastId,
+            @Param("limit") int limit);
+
+    List<ProjectQueryService.GovernanceRow> platformList(
+            @Param("principal") UUID principal,
+            @Param("issuer") String issuer,
+            @Param("filter") ProjectQueryService.GovernanceFilter filter,
             @Param("at") Instant at,
             @Param("lastTime") Instant lastTime,
             @Param("lastId") UUID lastId,

@@ -177,6 +177,148 @@ class StorageAdministrationHttpIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void projectDraftStorageRequiresCurrentFixedAuthorityInTheExactProject() throws Exception {
+        browser.initializeEmptyStream();
+        var appointee = login(true);
+        var owner = login(true);
+        var formerWriter = login(true);
+        var suspendedAppointee = login(true);
+        var projectOnly = login(false);
+        var project = project("Fixed appointment storage");
+        var otherProject = project("Unrelated draft storage");
+
+        join(project, owner);
+        join(project, appointee);
+        join(project, formerWriter);
+        join(project, suspendedAppointee);
+        join(project, projectOnly);
+        jdbc.sql(
+                        "INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:project,:owner,now())")
+                .param("project", project)
+                .param("owner", owner.principal())
+                .update();
+        appoint(project, appointee);
+        appoint(project, projectOnly);
+        appoint(project, suspendedAppointee);
+        var former = appoint(project, formerWriter);
+        jdbc.sql(
+                        "UPDATE laslog.project_administrator_assignments SET ended_at=now() WHERE assignment_id=:id")
+                .param("id", former)
+                .update();
+
+        UUID volume =
+                jdbc.sql("SELECT store_id FROM laslog.content_file_store")
+                        .query(UUID.class)
+                        .single();
+        UUID draft = draftWithFile(project, formerWriter, volume);
+        UUID unrelated = draftWithFile(otherProject, formerWriter, volume);
+        String exact = BASE + "/resources/ANNOUNCEMENT/" + draft;
+        String rollup = BASE + "/resources/PROJECT/" + project;
+
+        mvc.perform(get("/api/v1/announcements/" + draft + "/files").session(appointee.session()))
+                .andExpect(status().isOk());
+        mvc.perform(get(exact).session(appointee.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(draft.toString()))
+                .andExpect(jsonPath("$.data.bytes").value("13"));
+        mvc.perform(
+                        get(BASE + "/resources")
+                                .session(appointee.session())
+                                .param("projectId", project.toString())
+                                .param("kind", "ANNOUNCEMENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(draft.toString()));
+        mvc.perform(get(rollup).session(appointee.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bytes").value("13"));
+        mvc.perform(get(exact).session(owner.session())).andExpect(status().isOk());
+        mvc.perform(get(BASE + "/resources/ANNOUNCEMENT/" + unrelated).session(owner.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(BASE + "/resources/ANNOUNCEMENT/" + unrelated).session(appointee.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(exact).session(formerWriter.session())).andExpect(status().isNotFound());
+        mvc.perform(get(exact).session(projectOnly.session())).andExpect(status().isForbidden());
+
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id")
+                .param("id", suspendedAppointee.principal())
+                .update();
+        mvc.perform(get(exact).session(suspendedAppointee.session()))
+                .andExpect(status().isForbidden());
+        jdbc.sql(
+                        """
+                        UPDATE laslog.project_memberships SET ended_at=now(),end_reason='REMOVED'
+                        WHERE project_id=:project AND principal_id=:principal
+                        """)
+                .param("project", project)
+                .param("principal", appointee.principal())
+                .update();
+        mvc.perform(get(exact).session(appointee.session())).andExpect(status().isNotFound());
+        mvc.perform(get(rollup).session(appointee.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bytes").value("0"));
+        mvc.perform(get(exact).session(owner.session())).andExpect(status().isOk());
+    }
+
+    private void join(UUID project, Login subject) {
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at)
+                        VALUES(gen_random_uuid(),:project,:principal,now())
+                        """)
+                .param("project", project)
+                .param("principal", subject.principal())
+                .update();
+    }
+
+    private UUID appoint(UUID project, Login subject) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO laslog.project_administrator_assignments(assignment_id,project_id,principal_id,created_at,expires_at)
+                        VALUES(gen_random_uuid(),:project,:principal,now(),now()+interval '1 day')
+                        RETURNING assignment_id
+                        """)
+                .param("project", project)
+                .param("principal", subject.principal())
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID draftWithFile(UUID project, Login writer, UUID volume) {
+        UUID draft = UUID.randomUUID(), file = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.announcements(announcement_id,scope_kind,project_id,priority,created_at,updated_at)
+                        VALUES(:draft,'PROJECT',:project,'NORMAL',now(),now())
+                        """)
+                .param("draft", draft)
+                .param("project", project)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcement_drafts VALUES(:draft,'Scope draft','private',NULL,now())")
+                .param("draft", draft)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.content_files VALUES(:file,'ANNOUNCEMENT',:draft,:volume,13,repeat('a',64),'ACTIVE',now())")
+                .param("file", file)
+                .param("draft", draft)
+                .param("volume", volume)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcement_files VALUES(:file,:draft,:writer,'private.txt','text/plain')")
+                .param("file", file)
+                .param("draft", draft)
+                .param("writer", writer.principal())
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.announcement_draft_files(announcement_id,file_id) VALUES(:draft,:file)")
+                .param("draft", draft)
+                .param("file", file)
+                .update();
+        return draft;
+    }
+
     private UUID announcement(UUID project, Login admin, UUID volume) {
         UUID id = UUID.randomUUID(), current = UUID.randomUUID(), historic = UUID.randomUUID();
         jdbc.sql(

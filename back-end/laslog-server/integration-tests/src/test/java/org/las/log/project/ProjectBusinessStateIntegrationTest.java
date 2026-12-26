@@ -146,7 +146,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
                 .isEqualTo(saved.operationId());
         assertThat(service.profile(other, project).projectType()).isEqualTo("LONG_TERM");
         assertThat(queries.authority(other, project).businessStatusManage()).isTrue();
-        assertThat(queries.authority(other, project).profileUpdate()).isFalse();
+        assertThat(queries.authority(other, project).profileUpdate()).isTrue();
         assertThat(change(other, project, "PAUSED", null, guard(project), key()).action())
                 .isEqualTo("PROJECT_BUSINESS_STATUS_CHANGED");
         wall.current = at.plusSeconds(40);

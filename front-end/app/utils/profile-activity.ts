@@ -1,4 +1,5 @@
 import { isRecord } from './api'
+import { activityCalendarDate, activityInstantLabel, activityRelativeLabel } from './activity-display'
 
 export type ActivityTime = { unit: 'MINUTE' | 'HOUR' | 'DAY', amount: number } | { unit: 'DATE', date: string }
 export interface ProfileActivity { defaultGameName?: string, playtimeSeconds?: number, lastActive?: ActivityTime }
@@ -48,28 +49,14 @@ export function decodeProfileGameAccounts(value: unknown): ProfileGameAccount[] 
   return accounts
 }
 
-const relative = new Intl.RelativeTimeFormat('zh-CN')
-const monthDay = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', timeZone: 'Asia/Shanghai' })
-const yearMonthDay = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Shanghai' })
-const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Shanghai' })
-
-function activityDate(date: Date) {
-  return (year.format(date) === year.format(new Date()) ? monthDay : yearMonthDay).format(date)
-}
-
 export function profileActivityTime(value: ActivityTime) {
-  if (value.unit === 'DATE') return activityDate(new Date(`${value.date}T00:00:00Z`))
-  if (value.amount === 0) return '刚刚'
+  if (value.unit === 'DATE') return activityCalendarDate(Date.parse(`${value.date}T00:00:00Z`), Date.now())
   const unit = value.unit === 'MINUTE' ? 'minute' : value.unit === 'HOUR' ? 'hour' : 'day'
-  return relative.format(-value.amount, unit)
+  return activityRelativeLabel(value.amount, unit)
 }
 
 export function bindingObservationTime(at: string, observedAt: string) {
-  const age = (Date.parse(observedAt) - Date.parse(at)) / 1000
-  if (age < 3600) return profileActivityTime({ unit: 'MINUTE', amount: Math.floor(age / 60) })
-  if (age < 86400) return profileActivityTime({ unit: 'HOUR', amount: Math.floor(age / 3600) })
-  if (age < 604800) return profileActivityTime({ unit: 'DAY', amount: Math.floor(age / 86400) })
-  return activityDate(new Date(at))
+  return activityInstantLabel(at, Date.parse(observedAt), Date.now())
 }
 
 export function gameDuration(seconds: number) {

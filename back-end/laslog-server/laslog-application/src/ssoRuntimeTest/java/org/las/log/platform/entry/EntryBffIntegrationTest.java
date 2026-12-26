@@ -250,7 +250,7 @@ class EntryBffIntegrationTest {
         }
         jdbc.sql("TRUNCATE laslog.server_lifecycle_changes").update();
         jdbc.sql(
-                        "TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
+                        "TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_tag_links,laslog.work_tags,laslog.project_task_assignments,laslog.project_task_checklist,laslog.project_task_dependencies,laslog.project_tasks,laslog.project_progress_stages,laslog.project_progress,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
                                 + "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_access_changes,laslog.platform_notifications,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,"
                                 + "laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,"
                                 + "laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"
@@ -1821,10 +1821,6 @@ class EntryBffIntegrationTest {
                 .param("u", member)
                 .update();
         jdbc.sql(
-                        "INSERT INTO laslog.project_administrator_capabilities VALUES(:p,'project.announcement.manage'),(:p,'project.poll.manage')")
-                .param("p", project)
-                .update();
-        jdbc.sql(
                         "INSERT INTO laslog.server_administrator_assignments(assignment_id,server_id,principal_id,created_at,state) VALUES(gen_random_uuid(),:s,:u,now(),'ACTIVE')")
                 .param("s", server)
                 .param("u", member)
@@ -2531,6 +2527,186 @@ class EntryBffIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/notifications/diagnostics").session(other.session))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void numberedCommunityDirectoryCountsOnlyVisibleMatchesBeforePaging() throws Exception {
+        var uri = "/api/v1/people";
+        var viewer = login();
+        fixtureMember(viewer);
+        var visitor = login();
+        var visitorId = fixtureMember(visitor);
+        directoryName(visitorId, "List match later");
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", visitorId)
+                .update();
+        var first = fixtureDirectoryPerson("https://auth.example", "List match");
+        var second = fixtureDirectoryPerson("https://auth.example", "List match");
+        var firstLink = UUID.randomUUID();
+        var visitorLink = UUID.randomUUID();
+        var linkedAt = Instant.now().minusSeconds(600);
+        displayTestLink(firstLink, UUID.randomUUID(), first, "PREMIUM", linkedAt);
+        displayTestLink(visitorLink, UUID.randomUUID(), visitorId, "PREMIUM", linkedAt);
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.minecraft_display_names(link_id, game_name, confirmed_at)
+                        VALUES (:first, 'Builder_1', now()), (:visitor, 'PrivateVisitor', now())
+                        """)
+                .param("first", firstLink)
+                .param("visitor", visitorLink)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.profile_foreground_visits(principal_id, visited_at)
+                        VALUES (:first, now() - interval '9 days'), (:visitor, now())
+                        """)
+                .param("first", first)
+                .param("visitor", visitorId)
+                .update();
+        String lastActiveDate =
+                jdbc.sql(
+                                """
+                                SELECT (visited_at AT TIME ZONE 'Asia/Shanghai')::date::text
+                                FROM laslog.profile_foreground_visits WHERE principal_id=:id
+                                """)
+                        .param("id", first)
+                        .query(String.class)
+                        .single();
+        jdbc.sql(
+                        "INSERT INTO laslog.platform_administrators(principal_id,active,established_at) VALUES(:id,true,now())")
+                .param("id", first)
+                .update();
+        var suspended = fixtureDirectoryPerson("https://auth.example", "List match");
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id")
+                .param("id", suspended)
+                .update();
+        var pending = fixtureDirectoryPerson("https://auth.example", "List match");
+        jdbc.sql("DELETE FROM laslog.profile_contacts WHERE principal_id=:id")
+                .param("id", pending)
+                .update();
+        var suppressed = fixtureDirectoryPerson("https://auth.example", "List match");
+        jdbc.sql("UPDATE laslog.platform_principals SET terminal=true WHERE principal_id=:id")
+                .param("id", suppressed)
+                .update();
+        fixtureDirectoryPerson("https://other.example", "List match");
+        awaitCommunityProfile(viewer, uri + "?page=1");
+
+        var members =
+                java.util.stream.Stream.of(first.toString(), second.toString()).sorted().toList();
+        for (int page = 1; page <= 3; page++) {
+            var expected = page <= 2 ? members.get(page - 1) : visitorId.toString();
+            var result =
+                    mvc.perform(
+                                    get(uri).session(viewer.session)
+                                            .param("q", "list MATCH")
+                                            .param("sort", "NAME_ASC")
+                                            .param("page", Integer.toString(page))
+                                            .param("limit", "1"))
+                            .andExpect(status().isOk())
+                            .andExpect(header().string("Cache-Control", "no-store"))
+                            .andExpect(jsonPath("$.data.total").value(3))
+                            .andExpect(jsonPath("$.data.items.length()").value(1))
+                            .andExpect(jsonPath("$.data.items[0].principalId").value(expected))
+                            .andExpect(
+                                    jsonPath("$.data.items[0].administrator")
+                                            .value(expected.equals(first.toString())))
+                            .andExpect(jsonPath("$.data.items[0].qq").doesNotHaveJsonPath())
+                            .andExpect(jsonPath("$.data.items[0].bio").doesNotHaveJsonPath())
+                            .andExpect(
+                                    jsonPath("$.data.items[0].minecraftAccounts")
+                                            .doesNotHaveJsonPath())
+                            .andExpect(jsonPath("$.data.nextCursor").doesNotHaveJsonPath())
+                            .andExpect(jsonPath("$.data.totalPages").doesNotHaveJsonPath());
+            if (expected.equals(first.toString())) {
+                result.andExpect(
+                                jsonPath("$.data.items[0].activity.defaultGameName")
+                                        .value("Builder_1"))
+                        .andExpect(
+                                jsonPath("$.data.items[0].activity.lastActive.unit").value("DATE"))
+                        .andExpect(
+                                jsonPath("$.data.items[0].activity.lastActive.date")
+                                        .value(lastActiveDate))
+                        .andExpect(
+                                jsonPath("$.data.items[0].activity.lastActive.amount")
+                                        .doesNotHaveJsonPath());
+            } else {
+                result.andExpect(jsonPath("$.data.items[0].activity").doesNotHaveJsonPath());
+            }
+        }
+        mvc.perform(
+                        get(uri).session(viewer.session)
+                                .param("q", "List match")
+                                .param("relationship", "MEMBER")
+                                .param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2));
+        mvc.perform(
+                        get(uri).session(viewer.session)
+                                .param("q", "List match")
+                                .param("relationship", "VISITOR")
+                                .param("page", "2147483647")
+                                .param("limit", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get(uri).session(viewer.session).param("page", "1").param("q", "@not-listed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0))
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get(uri).session(viewer.session).param("limit", "1").param("q", "List match"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nextCursor").isString())
+                .andExpect(jsonPath("$.data.total").doesNotHaveJsonPath());
+        mvc.perform(get(uri).session(visitor.session).param("page", "1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data").doesNotHaveJsonPath());
+        mvc.perform(get(uri).param("page", "1")).andExpect(status().isUnauthorized());
+        jdbc.sql(
+                        """
+                DELETE FROM laslog.profile_contacts
+                WHERE principal_id=(SELECT p.principal_id FROM laslog.platform_principals p WHERE subject=:subject)
+                """)
+                .param("subject", UUID.fromString(viewer.auth.getName()))
+                .update();
+        mvc.perform(get(uri).session(viewer.session).param("page", "1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("PROFILE_INITIALIZATION_REQUIRED"));
+    }
+
+    @Test
+    void numberedCommunityDirectoryRejectsMixedDuplicateAndMalformedParameters() throws Exception {
+        var viewer = login();
+        fixtureMember(viewer);
+        var uri = "/api/v1/people";
+        mvc.perform(get(uri).session(viewer.session).param("page", "1").param("cursor", ""))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(uri).session(viewer.session).param("page", "1", "2"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(uri).session(viewer.session).param("sort", "NAME_ASC"))
+                .andExpect(status().isBadRequest());
+        for (String malformed : List.of("", "0", "01", "+1", "2147483648")) {
+            mvc.perform(get(uri).session(viewer.session).param("page", malformed))
+                    .andExpect(status().isUnprocessableEntity());
+        }
+        mvc.perform(get(uri).session(viewer.session).param("page", "1").param("limit", "101"))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    private UUID fixtureDirectoryPerson(String issuer, String name) {
+        var id = UUID.randomUUID();
+        mapper.ensurePrincipal(new EntryMapper.Principal(id, issuer, UUID.randomUUID(), false));
+        mapper.insertProfile(id, Instant.now(), true);
+        org.las.log.test.PeopleFixtures.ready(jdbc, id);
+        directoryName(id, name);
+        return id;
+    }
+
+    private void directoryName(UUID id, String name) {
+        jdbc.sql(
+                        "UPDATE laslog.platform_profiles SET display_name=:name, profile_updated_at=now() WHERE principal_id=:id")
+                .param("name", name)
+                .param("id", id)
+                .update();
     }
 
     @Test

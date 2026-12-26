@@ -120,7 +120,7 @@ class ProjectAuditIntegrationTest {
     }
 
     @Test
-    void ownerBusinessAuditDoesNotBecomeDelegatedGeneralAudit() {
+    void appointmentAllowsDailyAuditButNotCoreOrInterventionEvidence() {
         UUID event =
                 change(
                         project,
@@ -133,7 +133,23 @@ class ProjectAuditIntegrationTest {
                 .extracting(ProjectAuditService.Event::eventId)
                 .containsExactly(event);
         delegate();
-        denied(() -> service.audit(admin, project, 20, null));
+        change(
+                project,
+                ownerId,
+                "PROJECT_MEMBER_REMOVED",
+                UUID.randomUUID(),
+                now.minusSeconds(5),
+                now.plusSeconds(10));
+        change(
+                project,
+                ownerId,
+                "PROJECT_ADMINISTRATOR_APPOINTED",
+                UUID.randomUUID(),
+                now.minusSeconds(3),
+                now.plusSeconds(10));
+        assertThat(service.audit(admin, project, 20, null).items())
+                .extracting(ProjectAuditService.Event::eventId)
+                .containsExactly(event);
         denied(() -> service.audit(owner, UUID.randomUUID(), 20, null));
     }
 
@@ -796,10 +812,6 @@ class ProjectAuditIntegrationTest {
                 .param("p", project)
                 .param("u", adminId)
                 .param("at", now.atOffset(ZoneOffset.UTC))
-                .update();
-        jdbc.sql(
-                        "INSERT INTO laslog.project_administrator_capabilities(project_id,capability) VALUES(:p,'project.member.manage')")
-                .param("p", project)
                 .update();
     }
 

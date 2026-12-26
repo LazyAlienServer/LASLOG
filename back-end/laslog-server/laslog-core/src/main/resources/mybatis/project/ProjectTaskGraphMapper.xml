@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectTaskGraphMapper">
+    <sql id="ids">
+        ARRAY[<foreach collection="ids" item="id" separator=",">#{id}::uuid</foreach>]
+    </sql>
+    <select id="groups" resultType="org.las.log.project.ProjectTaskGraph$Group">
+        SELECT stage_id,title FROM laslog.project_progress_stages WHERE project_id=#{project} ORDER BY position
+    </select>
+    <select id="nodes" resultType="org.las.log.project.ProjectTaskGraph$Node">
+        SELECT task_id,stage_id,title,state FROM laslog.project_tasks WHERE project_id=#{project}
+        <choose>
+            <when test="scope.taskId != null">AND task_id=#{scope.taskId}</when>
+            <when test="scope.stageId != null">AND stage_id=#{scope.stageId}</when>
+            <when test="scope.ungrouped">AND stage_id IS NULL</when>
+        </choose>
+        LIMIT #{limit}
+    </select>
+    <select id="neighbors" resultType="org.las.log.project.ProjectTaskGraph$Node">
+        WITH candidates AS MATERIALIZED (
+            SELECT <include refid="ids"/> AS ids
+        ), seen AS (
+            SELECT DISTINCT edge.task_id
+            FROM candidates c CROSS JOIN LATERAL unnest(c.ids) AS seed(id)
+            CROSS JOIN LATERAL (
+                (SELECT prerequisite_id AS task_id FROM laslog.project_task_dependencies
+                 WHERE project_id=#{project} AND task_id=seed.id AND NOT (prerequisite_id=ANY(c.ids)) LIMIT #{limit})
+                UNION ALL
+                (SELECT task_id FROM laslog.project_task_dependencies
+                 WHERE project_id=#{project} AND prerequisite_id=seed.id AND NOT (task_id=ANY(c.ids)) LIMIT #{limit})
+            ) edge
+            LIMIT #{limit}
+        )
+        SELECT t.task_id,t.stage_id,t.title,t.state FROM seen
+        JOIN laslog.project_tasks t ON t.project_id=#{project} AND t.task_id=seen.task_id
+    </select>
+    <select id="edges" resultType="org.las.log.project.ProjectTaskGraph$Edge">
+        WITH candidates AS (SELECT <include refid="ids"/> AS ids)
+        SELECT d.task_id,d.prerequisite_id FROM candidates c
+        JOIN laslog.project_task_dependencies d ON d.project_id=#{project}
+            AND d.task_id=ANY(c.ids) AND d.prerequisite_id=ANY(c.ids)
+        LIMIT #{limit}
+    </select>
+</mapper>

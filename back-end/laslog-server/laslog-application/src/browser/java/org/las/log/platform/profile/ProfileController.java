@@ -236,17 +236,28 @@ public final class ProfileController {
     }
 
     @GetMapping("/api/v1/people")
-    public ResponseEntity<
-                    ApiResponse<
-                            PlatformProfileService.DirectoryPage<
-                                    PlatformProfileService.DirectoryPerson>>>
-            people(
-                    @RequestParam(required = false) String q,
-                    @RequestParam(required = false) String relationship,
-                    @RequestParam(required = false) Integer limit,
-                    @RequestParam(required = false) String cursor,
-                    HttpServletRequest request,
-                    Authentication auth) {
+    public ResponseEntity<ApiResponse<?>> people(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String relationship,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor,
+            HttpServletRequest request,
+            Authentication auth) {
+        if (request.getParameter("page") != null) {
+            directoryQuery(request, "page", "limit", "sort", "q", "relationship");
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(
+                            ApiResponse.versioned(
+                                    service.numberedDirectory(
+                                            browserSession.actor(request, auth),
+                                            q,
+                                            relationship,
+                                            request.getParameter("sort"),
+                                            NumberedPageParameters.parse(
+                                                    request.getParameter("page"),
+                                                    request.getParameter("limit")))));
+        }
         directoryQuery(request, "q", "relationship", "limit", "cursor");
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

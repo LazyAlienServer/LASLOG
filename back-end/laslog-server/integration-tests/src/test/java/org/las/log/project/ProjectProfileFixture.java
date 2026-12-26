@@ -46,6 +46,7 @@ abstract class ProjectProfileFixture {
     ProjectProfileService service;
     ProjectQueryService queries;
     ProjectMembershipService membership;
+    ProtectedCursor cursor;
     SsoAccessObservationService access;
     SessionTokenCustody sessions;
     ProjectCommitClock wall;
@@ -63,6 +64,7 @@ abstract class ProjectProfileFixture {
                         true,
                         "fixture",
                         Map.of("fixture", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="));
+        cursor = new ProtectedCursor(keys, time);
         sessions = new SessionTokenCustody(custody, keys.cipher(), transactions, time);
         sessions.start();
         owner = actor();
@@ -92,25 +94,10 @@ abstract class ProjectProfileFixture {
                         profiles, members, projects, entry, facts, sessions, access, time, ISSUER);
         queries =
                 new ProjectQueryService(
-                        projects,
-                        entry,
-                        facts,
-                        sessions,
-                        access,
-                        time,
-                        new ProtectedCursor(keys, time),
-                        ISSUER);
+                        projects, entry, facts, sessions, access, time, cursor, ISSUER);
         membership =
                 new ProjectMembershipService(
-                        members,
-                        projects,
-                        entry,
-                        facts,
-                        sessions,
-                        access,
-                        time,
-                        new ProtectedCursor(keys, time),
-                        ISSUER);
+                        members, projects, entry, facts, sessions, access, time, cursor, ISSUER);
     }
 
     EntryActor actor() {

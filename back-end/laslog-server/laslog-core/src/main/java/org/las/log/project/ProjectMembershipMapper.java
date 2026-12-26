@@ -53,6 +53,8 @@ public interface ProjectMembershipMapper {
 
     Operation operation(@Param("id") UUID id, @Param("actor") UUID actor);
 
+    boolean operationNotificationRecorded(UUID id);
+
     int operationInsert(Operation row);
 
     int keyInsert(
@@ -117,9 +119,16 @@ public interface ProjectMembershipMapper {
     List<Target> invitationTargets(
             @Param("issuer") String issuer,
             @Param("project") UUID project,
+            @Param("at") Instant at,
             @Param("search") org.las.log.authorization.CandidateSearch search,
             @Param("after") UUID after,
             @Param("limit") int limit);
+
+    List<Target> qualifiedInvitationTargets(
+            @Param("issuer") String issuer,
+            @Param("project") UUID project,
+            @Param("at") Instant at,
+            @Param("principals") List<UUID> principals);
 
     boolean invited(
             @Param("project") UUID project,
@@ -129,8 +138,6 @@ public interface ProjectMembershipMapper {
     Membership member(@Param("project") UUID project, @Param("principal") UUID principal);
 
     boolean executing(@Param("project") UUID project);
-
-    boolean delegated(@Param("project") UUID project, @Param("capability") String capability);
 
     List<org.las.log.platform.action.ActionItem> pendingActions(
             @Param("principal") UUID principal,

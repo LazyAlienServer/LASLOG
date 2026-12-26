@@ -1,6 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import type { CsrfProof } from './api'
-import { securityInstant, securityTimeKey } from './browser-sessions'
+import { pageInstant, pageTimeKey } from './protected-page'
 import { decodeExecutionStatus, executionHeader } from './game-execution'
 import type { ExecutionState, ExecutionStatus } from './game-execution'
 import type { MinecraftIdentity } from './minecraft-identities'
@@ -21,22 +21,22 @@ export function fetchPremiumIdentity(selected: MinecraftIdentity) {
   return requestJson(`${identities}/${selected.identityUuid}`, decodeEnvelope((value): PremiumIdentity => {
     if (!isRecord(value) || value.mode !== 'PREMIUM' || value.state !== 'ACTIVE'
       || value.linkRef !== selected.linkRef || value.identityUuid !== selected.identityUuid
-      || !revision(value.revision) || !securityInstant(value.linkedAt)
-      || securityTimeKey(value.linkedAt) !== securityTimeKey(selected.linkedAt)) throw new Error('Wrong current own Premium binding')
+      || !revision(value.revision) || !pageInstant(value.linkedAt)
+      || pageTimeKey(value.linkedAt) !== pageTimeKey(selected.linkedAt)) throw new Error('Wrong current own Premium binding')
     return { linkRef: selected.linkRef, identityUuid: selected.identityUuid, linkedAt: value.linkedAt, revision: value.revision }
   }))
 }
 
 function releasedFact(value: unknown): PremiumReleased {
   if (!isRecord(value) || value.mode !== 'PREMIUM' || value.state !== 'RELEASED' || !uuid(value.operationRef)
-    || !uuid(value.linkRef) || !uuid(value.identityUuid) || !revision(value.revision) || !securityInstant(value.releasedAt)) throw new Error('Invalid Premium release fact')
+    || !uuid(value.linkRef) || !uuid(value.identityUuid) || !revision(value.revision) || !pageInstant(value.releasedAt)) throw new Error('Invalid Premium release fact')
   return { operationRef: value.operationRef, linkRef: value.linkRef, identityUuid: value.identityUuid, revision: value.revision, releasedAt: value.releasedAt }
 }
 
 function requireOriginal(fact: PremiumReleased, checked: PremiumIdentity) {
   if (fact.linkRef !== checked.linkRef || fact.identityUuid !== checked.identityUuid
     || BigInt(fact.revision) !== BigInt(checked.revision) + 1n
-    || securityTimeKey(fact.releasedAt) < securityTimeKey(checked.linkedAt)) throw new Error('Wrong Premium release generation')
+    || pageTimeKey(fact.releasedAt) < pageTimeKey(checked.linkedAt)) throw new Error('Wrong Premium release generation')
 }
 
 export function releasePremiumIdentity({ checked, key }: PremiumReleaseCommand, csrf: CsrfProof) {
@@ -72,7 +72,7 @@ export function fetchPremiumReleaseStatus(checked: PremiumReleased) {
   return requestJson(`${operations}/${checked.operationRef}`, decodeEnvelope((value) => {
     const result = statusFact(value)
     if (result.operationRef !== checked.operationRef || result.linkRef !== checked.linkRef || result.identityUuid !== checked.identityUuid
-      || result.revision !== checked.revision || securityTimeKey(result.releasedAt) !== securityTimeKey(checked.releasedAt)) throw new Error('Wrong original Premium operation')
+      || result.revision !== checked.revision || pageTimeKey(result.releasedAt) !== pageTimeKey(checked.releasedAt)) throw new Error('Wrong original Premium operation')
     return result
   }))
 }

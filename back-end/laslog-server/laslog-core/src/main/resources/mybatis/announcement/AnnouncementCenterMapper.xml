@@ -97,9 +97,7 @@
             <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
             <choose>
                 <when test="manageable">
-                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins">
-                        <property name="manageCapability" value="project.announcement.manage"/>
-                    </include>
+                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins"/>
                 </when>
                 <otherwise><include refid="readerGrantJoin"/></otherwise>
             </choose>

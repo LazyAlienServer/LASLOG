@@ -35,12 +35,17 @@ public interface WorkMapper {
             boolean readable,
             boolean manager,
             boolean owner,
-            boolean creatorRead,
+            boolean dailyManager,
+            boolean coeditor,
             boolean frozen,
             Instant supportUntil,
             boolean deleting,
             boolean parentFrozen,
-            boolean visitorRead) {}
+            boolean visitorRead) {
+        boolean canEdit() {
+            return dailyManager || coeditor;
+        }
+    }
 
     Row find(@Param("id") UUID id);
 
@@ -53,6 +58,80 @@ public interface WorkMapper {
     List<UUID> lockReadWorks(@Param("ids") List<UUID> ids);
 
     int create(Row row);
+
+    int generatedSummary(@Param("id") UUID id, @Param("summary") String summary);
+
+    List<String> tags(@Param("id") UUID id);
+
+    int lockTags(@Param("id") UUID id, @Param("tags") List<WorkTags.Tag> tags);
+
+    int removeTags(@Param("id") UUID id, @Param("tags") List<WorkTags.Tag> tags);
+
+    int writeTags(@Param("id") UUID id, @Param("tags") List<WorkTags.Tag> tags);
+
+    record CatalogueRow(
+            UUID id,
+            UUID projectId,
+            String projectName,
+            String title,
+            String summary,
+            String ownerType,
+            String state,
+            Instant publishedAt,
+            Instant updatedAt,
+            Instant sortTime,
+            int rank,
+            Instant supportUntil) {}
+
+    List<CatalogueRow> catalogue(
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("issuer") String issuer,
+            @Param("query") WorkCatalogue.Selection query,
+            @Param("point") WorkCatalogue.Point point,
+            @Param("limit") int limit,
+            @Param("at") Instant at);
+
+    record PlatformWork(
+            UUID id,
+            UUID projectId,
+            String projectName,
+            String title,
+            String ownerType,
+            String state,
+            String visibility,
+            boolean communityVisible,
+            boolean deleting,
+            Instant updatedAt) {}
+
+    List<PlatformWork> platformList(
+            @Param("principal") UUID principal,
+            @Param("issuer") String issuer,
+            @Param("filter") WorkCatalogue.GovernanceFilter filter,
+            @Param("after") Instant after,
+            @Param("lastId") UUID lastId,
+            @Param("limit") int limit,
+            @Param("at") Instant at);
+
+    record CatalogueAuthor(UUID workId, String handle, String displayName, long count) {}
+
+    List<CatalogueAuthor> catalogueAuthors(@Param("ids") List<UUID> ids);
+
+    List<Cover> catalogueCovers(@Param("ids") List<UUID> ids);
+
+    record CatalogueTag(UUID workId, String key, String label) {}
+
+    List<CatalogueTag> catalogueTags(@Param("ids") List<UUID> ids);
+
+    List<WorkCatalogue.TagSuggestion> tagSuggestions(
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("issuer") String issuer,
+            @Param("query") WorkCatalogue.Selection query,
+            @Param("tagPrefix") String tagPrefix,
+            @Param("at") Instant at);
 
     int content(
             @Param("id") UUID id,
@@ -78,6 +157,17 @@ public interface WorkMapper {
             @Param("principal") UUID principal,
             @Param("member") boolean member,
             @Param("platform") boolean platform,
+            @Param("at") Instant at);
+
+    record RosterCreditCount(UUID principalId, long count) {}
+
+    List<RosterCreditCount> rosterCredits(
+            @Param("project") UUID project,
+            @Param("principal") UUID principal,
+            @Param("issuer") String issuer,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("participants") List<UUID> participants,
             @Param("at") Instant at);
 
     List<Access> list(

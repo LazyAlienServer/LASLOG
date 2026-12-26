@@ -114,6 +114,12 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean
+    WorkCatalogue workCatalogue(
+            WorkAccess access, WorkMapper mapper, ProtectedCursor cursors, TimeAuthority time) {
+        return new WorkCatalogue(access, mapper, cursors, time);
+    }
+
+    @Bean
     WorkService workService(
             WorkAccess access,
             WorkAuthority authority,
@@ -125,7 +131,8 @@ public class WorkRuntimeConfiguration {
             WorkText text,
             WorkImageReferences refs,
             WorkImages images,
-            ProtectedCursor cursors) {
+            ProtectedCursor cursors,
+            WorkCatalogue catalogue) {
         return new WorkService(
                 access,
                 authority,
@@ -137,7 +144,8 @@ public class WorkRuntimeConfiguration {
                 text,
                 refs,
                 images,
-                cursors);
+                cursors,
+                catalogue);
     }
 
     @Bean
@@ -175,7 +183,6 @@ public class WorkRuntimeConfiguration {
     WorkAttributionService workAttributions(
             WorkAccess access,
             WorkAuthority authority,
-            ProjectAuthority projects,
             WorkMapper works,
             WorkAttributionMapper mapper,
             WorkAuditMapper audit,
@@ -188,7 +195,6 @@ public class WorkRuntimeConfiguration {
         return new WorkAttributionService(
                 access,
                 authority,
-                projects,
                 works,
                 mapper,
                 audit,

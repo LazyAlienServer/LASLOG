@@ -1,10 +1,8 @@
 package org.las.log.project;
 
 import static org.las.log.project.ProjectRoleRequestParser.INTERVENTION;
-import static org.las.log.project.ProjectRoleRequestParser.administrator;
 import static org.las.log.project.ProjectRoleRequestParser.guard;
 import static org.las.log.project.ProjectRoleRequestParser.header;
-import static org.las.log.project.ProjectRoleRequestParser.strings;
 import static org.las.log.project.ProjectRoleRequestParser.uuid;
 
 import jakarta.servlet.http.*;
@@ -37,143 +35,49 @@ public final class ProjectRoleInterventionController {
         this.errors = errors;
     }
 
-    @PostMapping("/roles")
-    public ResponseEntity<?> create(
-            @PathVariable String project,
-            @RequestBody JsonNode body,
-            HttpServletRequest request,
-            Authentication auth) {
-        query(request);
-        return response(
-                request,
-                service.createRole(
-                        browserSession.actor(request, auth),
-                        uuid(project),
-                        INTERVENTION.role(body),
-                        intent(body),
-                        header(request, "If-Match"),
-                        header(request, "Idempotency-Key"),
-                        RequestIdFilter.requestId(request)));
-    }
-
-    @PutMapping("/roles/{role}")
-    public ResponseEntity<?> update(
-            @PathVariable String project,
-            @PathVariable String role,
-            @RequestBody JsonNode body,
-            HttpServletRequest request,
-            Authentication auth) {
-        query(request);
-        return response(
-                request,
-                service.updateRole(
-                        browserSession.actor(request, auth),
-                        uuid(project),
-                        uuid(role),
-                        INTERVENTION.role(body),
-                        intent(body),
-                        header(request, "If-Match"),
-                        header(request, "Idempotency-Key"),
-                        RequestIdFilter.requestId(request)));
-    }
-
-    @DeleteMapping("/roles/{role}")
-    public ResponseEntity<?> retire(
-            @PathVariable String project,
-            @PathVariable String role,
-            @RequestBody JsonNode body,
-            HttpServletRequest request,
-            Authentication auth) {
-        query(request);
-        INTERVENTION.shape(body);
-        return response(
-                request,
-                service.retireRole(
-                        browserSession.actor(request, auth),
-                        uuid(project),
-                        uuid(role),
-                        guard(body),
-                        intent(body),
-                        header(request, "If-Match"),
-                        header(request, "Idempotency-Key"),
-                        RequestIdFilter.requestId(request)));
-    }
-
-    @PutMapping("/administrator-role")
-    public ResponseEntity<?> configure(
-            @PathVariable String project,
-            @RequestBody JsonNode body,
-            HttpServletRequest request,
-            Authentication auth) {
-        query(request);
-        INTERVENTION.shape(body, "capabilities");
-        var guard = guard(body);
-        return response(
-                request,
-                service.configureAdministrator(
-                        browserSession.actor(request, auth),
-                        uuid(project),
-                        new ProjectRoleService.AdministratorCommand(
-                                guard.confirmed(),
-                                guard.managementVersion(),
-                                guard.ownerSetVersion(),
-                                strings(body, "capabilities")),
-                        intent(body),
-                        header(request, "If-Match"),
-                        header(request, "Idempotency-Key"),
-                        RequestIdFilter.requestId(request)));
-    }
-
-    @PostMapping("/{family:role-assignments|administrator-assignments}")
+    @PostMapping("/administrator-assignments")
     public ResponseEntity<?> assign(
             @PathVariable String project,
-            @PathVariable String family,
             @RequestBody JsonNode body,
             HttpServletRequest request,
             Authentication auth) {
         query(request);
-        boolean administrator = administrator(family);
         return response(
                 request,
                 service.assign(
                         browserSession.actor(request, auth),
                         uuid(project),
-                        administrator,
-                        INTERVENTION.assignment(body, administrator),
+                        INTERVENTION.assignment(body),
                         intent(body),
                         header(request, "If-Match"),
                         header(request, "Idempotency-Key"),
                         RequestIdFilter.requestId(request)));
     }
 
-    @PutMapping("/{family:role-assignments|administrator-assignments}/{assignment}")
+    @PutMapping("/administrator-assignments/{assignment}")
     public ResponseEntity<?> extend(
             @PathVariable String project,
-            @PathVariable String family,
             @PathVariable String assignment,
             @RequestBody JsonNode body,
             HttpServletRequest request,
             Authentication auth) {
         query(request);
-        boolean administrator = administrator(family);
         return response(
                 request,
                 service.extend(
                         browserSession.actor(request, auth),
                         uuid(project),
-                        administrator,
                         uuid(assignment),
-                        INTERVENTION.assignment(body, administrator),
+                        INTERVENTION.assignment(body),
                         intent(body),
                         header(request, "If-Match"),
                         header(request, "Idempotency-Key"),
                         RequestIdFilter.requestId(request)));
     }
 
-    @DeleteMapping("/{family:role-assignments|administrator-assignments}/{assignment}")
+    @DeleteMapping("/administrator-assignments/{assignment}")
     public ResponseEntity<?> revoke(
             @PathVariable String project,
-            @PathVariable String family,
             @PathVariable String assignment,
             @RequestBody JsonNode body,
             HttpServletRequest request,
@@ -185,7 +89,6 @@ public final class ProjectRoleInterventionController {
                 service.revoke(
                         browserSession.actor(request, auth),
                         uuid(project),
-                        administrator(family),
                         uuid(assignment),
                         guard(body),
                         intent(body),

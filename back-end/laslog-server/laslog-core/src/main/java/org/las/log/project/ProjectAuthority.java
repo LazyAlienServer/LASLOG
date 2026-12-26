@@ -20,8 +20,6 @@ public final class ProjectAuthority implements DomainAuthority {
                     "project.member.manage",
                     "project.member_invitation.respond",
                     "project.membership.leave",
-                    "project.role_assignment.manage",
-                    "project.role_definition.manage",
                     "project.administrator.manage",
                     "project.owner.manage",
                     "project.visibility.manage",
@@ -33,13 +31,14 @@ public final class ProjectAuthority implements DomainAuthority {
                     "project.deletion.hold",
                     "project.suspension.manage",
                     "project.audit.read",
+                    "project.daily_audit.read",
+                    "project.business_status.manage",
                     "project.announcement.manage",
                     "project.poll.manage");
     private static final Set<String> SELF_CAPABILITIES =
             Set.of("project.member_invitation.respond", "project.membership.leave");
     private static final Set<String> OWNER_CAPABILITIES =
             Set.of(
-                    "project.role_definition.manage",
                     "project.administrator.manage",
                     "project.owner.manage",
                     "project.visibility.manage",
@@ -55,19 +54,16 @@ public final class ProjectAuthority implements DomainAuthority {
     private final ProjectMapper projects;
     private final ProjectMembershipMapper memberships;
     private final ProjectVisibilityMapper visibility;
-    private final ProjectWorkCapabilityMapper workCapabilities;
     private final TimeAuthority time;
 
     public ProjectAuthority(
             ProjectMapper projects,
             ProjectMembershipMapper memberships,
             ProjectVisibilityMapper visibility,
-            ProjectWorkCapabilityMapper workCapabilities,
             TimeAuthority time) {
         this.projects = projects;
         this.memberships = memberships;
         this.visibility = visibility;
-        this.workCapabilities = workCapabilities;
         this.time = time;
     }
 
@@ -80,7 +76,11 @@ public final class ProjectAuthority implements DomainAuthority {
             ProjectMapper.Access access,
             boolean childVisitorAdmitted,
             String capability,
-            InterventionContext intervention) {}
+            InterventionContext intervention) {
+        public boolean dailyManager() {
+            return access.dailyManager();
+        }
+    }
 
     public record InterventionContext(String context, String reason) {}
 
@@ -98,11 +98,9 @@ public final class ProjectAuthority implements DomainAuthority {
     private record CheckedWorkScope(
             Facts subject,
             ProjectMapper.Access access,
-            ProjectWorkCapabilityMapper.Support support,
             String capability,
             boolean mutable,
-            InterventionContext intervention,
-            boolean managerRead)
+            InterventionContext intervention)
             implements WorkScopeProof {
         public UUID projectId() {
             return access.projectId();
@@ -117,7 +115,7 @@ public final class ProjectAuthority implements DomainAuthority {
         }
 
         public Instant supportUntil() {
-            return support == null ? null : support.until();
+            return null;
         }
     }
 
@@ -138,34 +136,24 @@ public final class ProjectAuthority implements DomainAuthority {
                         "project.work.deletion.request",
                         "project.work.deletion.cancel")
                 .contains(capability)) invalid();
-        var current = workSnapshot(subject, projectId);
+        var current = snapshot(subject, projectId);
         if (!current.readable() || !subject.member()) missing();
-        var support =
-                workCapabilities.support(
-                        projectId,
-                        subject.id(),
-                        subject.member(),
-                        capability,
-                        false,
-                        time.instant());
         if (intervention != null) {
             validateIntervention(intervention);
             if (!platform(subject)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
         } else if (capability.equals("project.work.deletion.request")
                 || capability.equals("project.work.deletion.cancel")) {
             if (!current.owner()) missing();
-        } else if (support == null || !support.supported()) missing();
+        } else if (!current.member()) missing();
         if (memberships.executing(projectId)) readOnly();
         if (mutation) mutable(current);
-        if (support != null && support.until() != null) time.before(support.until());
-        return new CheckedWorkScope(
-                subject, current, support, capability, mutation, intervention, false);
+        // This proof pins the parent only. Existing-work daily rights require exact work proof.
+        return new CheckedWorkScope(subject, current, capability, mutation, intervention);
     }
 
     public void recheckWorkCapability(Facts subject, WorkScopeProof proof) {
         var original = (CheckedWorkScope) proof;
-        if (original == null || original.managerRead()) invalid();
-        if (original.supportUntil() != null) time.before(original.supportUntil());
+        if (original == null) invalid();
         if (!original.equals(
                 requireWorkCapability(
                         subject,
@@ -173,41 +161,6 @@ public final class ProjectAuthority implements DomainAuthority {
                         original.capability(),
                         original.mutable(),
                         original.intervention()))) conflict();
-    }
-
-    public WorkScopeProof requireWorkManagerRead(Facts subject, UUID projectId) {
-        var current = workSnapshot(subject, projectId);
-        if (!current.readable() || !subject.member()) missing();
-        var support =
-                workCapabilities.support(
-                        projectId, subject.id(), subject.member(), null, true, time.instant());
-        if (!platform(subject) && !current.owner() && (support == null || !support.supported()))
-            missing();
-        if (support != null && support.until() != null) time.before(support.until());
-        return new CheckedWorkScope(subject, current, support, null, false, null, true);
-    }
-
-    public void recheckWorkManagerRead(Facts subject, WorkScopeProof proof) {
-        var original = (CheckedWorkScope) proof;
-        if (original == null || !original.managerRead()) invalid();
-        if (original.supportUntil() != null) time.before(original.supportUntil());
-        if (!original.equals(requireWorkManagerRead(subject, original.access().projectId())))
-            conflict();
-    }
-
-    private ProjectMapper.Access workSnapshot(Facts subject, UUID projectId) {
-        var current = snapshot(subject, projectId);
-        return new ProjectMapper.Access(
-                current.projectId(),
-                current.project(),
-                current.owner(),
-                current.member(),
-                false,
-                false,
-                current.readable(),
-                current.suspended(),
-                null,
-                false);
     }
 
     public ScopeProof requireRead(Facts subject, UUID projectId, boolean childVisitorAdmitted) {
@@ -262,28 +215,23 @@ public final class ProjectAuthority implements DomainAuthority {
         boolean allowed = false;
         if (intervention != null) {
             if (!platform) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-            allowed = !SELF_CAPABILITIES.contains(capability);
+            allowed =
+                    !SELF_CAPABILITIES.contains(capability)
+                            && !capability.equals("project.business_status.manage");
         } else
             allowed =
                     switch (capability) {
                         case "project.member.manage" -> current.memberManage();
-                        case "project.role_assignment.manage" ->
-                                current.owner()
-                                        || (current.administrator()
-                                                && memberships.delegated(
-                                                        projectId,
-                                                        "project.role_assignment.manage"));
                         case "project.profile.update" -> current.profileUpdate();
-                        case "project.announcement.manage" ->
+                        case "project.business_status.manage" -> current.businessStatusManager();
+                        case "project.daily_audit.read" ->
                                 current.owner()
-                                        || (current.administrator()
-                                                && memberships.delegated(
-                                                        projectId, "project.announcement.manage"));
-                        case "project.poll.manage" ->
-                                current.owner()
-                                        || (current.administrator()
-                                                && memberships.delegated(
-                                                        projectId, "project.poll.manage"));
+                                        || platform
+                                        || current.dailyManager()
+                                                && !current.suspended()
+                                                && !current.project().deletionExecuting();
+                        case "project.announcement.manage", "project.poll.manage" ->
+                                current.dailyManager();
                         case "project.member_invitation.respond" ->
                                 memberships.invited(projectId, subject.id(), time.instant());
                         case "project.membership.leave" -> current.member() && !current.owner();
@@ -294,7 +242,8 @@ public final class ProjectAuthority implements DomainAuthority {
         if (!allowed) missing();
         if (!capability.equals("project.member_invitation.respond") && !current.readable())
             missing();
-        if (!capability.equals("project.audit.read")) {
+        if (!capability.equals("project.audit.read")
+                && !capability.equals("project.daily_audit.read")) {
             if (memberships.executing(projectId)) readOnly();
             switch (capability) {
                 case "project.suspension.manage",
@@ -437,7 +386,8 @@ public final class ProjectAuthority implements DomainAuthority {
         if (request.capability().equals("project.member.manage")) {
             if (current.readable()
                     && !current.suspended()
-                    && current.project().lifecycle().equals("ACTIVE")) {
+                    && current.project().lifecycle().equals("ACTIVE")
+                    && !current.project().deletionExecuting()) {
                 if (current.memberManage()) source = "SCOPED_ASSIGNMENT";
                 else if (subject.member() && subject.administrator()) source = "SYSTEM_ROLE";
             }
@@ -446,22 +396,16 @@ public final class ProjectAuthority implements DomainAuthority {
         } else if (request.capability().equals("project.member_invitation.respond")) {
             if (memberships.invited(request.resourceId(), subject.id(), time.instant()))
                 source = "BASELINE";
-        } else if (request.capability().equals("project.role_assignment.manage")) {
+        } else if (Set.of(
+                        "project.profile.update",
+                        "project.announcement.manage",
+                        "project.poll.manage")
+                .contains(request.capability())) {
             if (current.readable()
                     && !current.suspended()
-                    && current.project().lifecycle().equals("ACTIVE")) {
-                if (current.owner()
-                        || (current.administrator()
-                                && memberships.delegated(
-                                        request.resourceId(), "project.role_assignment.manage")))
-                    source = "SCOPED_ASSIGNMENT";
-                else if (subject.member() && subject.administrator()) source = "SYSTEM_ROLE";
-            }
-        } else if (request.capability().equals("project.profile.update")) {
-            if (current.readable()
-                    && !current.suspended()
-                    && current.project().lifecycle().equals("ACTIVE")) {
-                if (current.profileUpdate()) source = "SCOPED_ASSIGNMENT";
+                    && current.project().lifecycle().equals("ACTIVE")
+                    && !current.project().deletionExecuting()) {
+                if (current.dailyManager()) source = "SCOPED_ASSIGNMENT";
                 else if (subject.member() && subject.administrator()) source = "SYSTEM_ROLE";
             }
         } else if (OWNER_CAPABILITIES.contains(request.capability())) {
@@ -469,10 +413,23 @@ public final class ProjectAuthority implements DomainAuthority {
         } else if (PLATFORM_CAPABILITIES.contains(request.capability())) {
             if (subject.member() && subject.administrator() && current.readable())
                 source = "SYSTEM_ROLE";
-        } else if (request.capability().equals("project.audit.read")) {
-            if (current.owner() && current.readable()) source = "SCOPED_ASSIGNMENT";
-            else if (subject.member() && subject.administrator() && current.readable())
-                source = "SYSTEM_ROLE";
+        } else if (request.capability().equals("project.audit.read")
+                || request.capability().equals("project.daily_audit.read")) {
+            if (current.readable()
+                    && (current.owner()
+                            || request.capability().equals("project.daily_audit.read")
+                                    && current.dailyManager()
+                                    && !current.suspended()
+                                    && !current.project().deletionExecuting()))
+                source = "SCOPED_ASSIGNMENT";
+            else if (platform(subject) && current.readable()) source = "SYSTEM_ROLE";
+        } else if (request.capability().equals("project.business_status.manage")
+                && current.businessStatusManager()
+                && current.readable()
+                && !current.suspended()
+                && current.project().lifecycle().equals("ACTIVE")
+                && !current.project().deletionExecuting()) {
+            source = "SCOPED_ASSIGNMENT";
         }
         if (source == null) return denied();
         var row = current.project();

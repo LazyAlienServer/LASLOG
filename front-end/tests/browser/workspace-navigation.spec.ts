@@ -365,8 +365,8 @@ test('project stewardship stays in the project area, not the administration menu
   await page.goto('/projects')
   await expect(page.getByRole('link', { name: '项目管理', exact: true })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理', exact: true })).toHaveCount(0)
-  await page.getByLabel('项目关系筛选').selectOption('MANAGEABLE')
-  await expect(page.getByRole('button', { name: '读取项目第一页' })).toBeVisible()
+  await page.getByRole('navigation', { name: '项目目录视图' }).getByRole('link', { name: '项目广场' }).click()
+  await expect(page.getByLabel('项目关系').getByRole('option', { name: '可管理' })).toHaveCount(1)
   await expect(page.getByRole('complementary', { name: '管理空间导航' })).toHaveCount(0)
   const project = 'a6254809-8807-48df-b3be-8b849d233bca'
   const reads: string[] = []
@@ -375,7 +375,7 @@ test('project stewardship stays in the project area, not the administration menu
     return route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
   })
   await page.goto('/manage/projects')
-  await expect(page.getByRole('heading', { name: '此页面需要平台管理员权限' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('此页面仅供当前有权的平台管理员使用。')
   expect(reads).toEqual([])
   await page.goto(`/manage/projects?project=${project}`)
   await expect(page.getByRole('heading', { name: '所选项目的治理状态' })).toBeVisible()
@@ -433,7 +433,7 @@ test('content pages distinguish empty windows and render formatted text without 
   for (const path of ['announcements/browse', 'polls/browse']) {
     await page.route(url => url.pathname === '/api/v1/' + path, route => route.fulfill({ json: { data: { items: [], total: 0 } } }))
   }
-  for (const path of ['works', 'me/pending-decisions']) {
+  for (const path of ['works/catalogue', 'me/pending-decisions']) {
     await page.route(url => url.pathname === '/api/v1/' + path, route => route.fulfill({ json: empty }))
   }
   await page.goto('/announcements')
@@ -443,7 +443,7 @@ test('content pages distinguish empty windows and render formatted text without 
   await page.getByRole('button', { name: '读取待决策' }).click()
   await expect(page.getByText('目前没有待决策。')).toBeVisible()
   await page.goto('/works')
-  await expect(page.getByText('当前范围没有可显示的作品。')).toBeVisible()
+  await expect(page.getByText('此范围暂无可查看的作品。')).toBeVisible()
   await page.getByRole('button', { name: '新建草稿' }).click()
   await page.getByRole('button', { name: '源码', exact: true }).click()
   await page.getByRole('textbox', { name: '正文' }).fill('**正文预览**\n\n![remote](https://example.org/track)\n\n<img src=x onerror=alert(1)> [外部](javascript:alert(1))')

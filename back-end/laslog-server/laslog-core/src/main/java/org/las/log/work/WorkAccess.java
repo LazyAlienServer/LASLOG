@@ -59,6 +59,14 @@ public final class WorkAccess {
         return withCaller(actor, List.of(), requireReady, null, operation);
     }
 
+    <T> T withCaller(
+            EntryActor actor,
+            List<SsoAccessObservation> additional,
+            boolean requireReady,
+            Function<Context, T> operation) {
+        return withCaller(actor, additional, requireReady, null, operation);
+    }
+
     public <T> T withAvatarCaller(
             EntryActor actor, AvatarBudget.Lease lease, Function<Context, T> operation) {
         return withCaller(actor, List.of(), true, lease, operation);

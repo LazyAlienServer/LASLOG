@@ -11,7 +11,7 @@ This is a modular monolith. Keep the Java 21, Spring Boot, MyBatis and PostgreSQ
 | authorization | Capability catalog and fact evaluation. The owning service still checks current permissions and limits. |
 | server | Server rules, applications, entitlement sources, bans, reminders, deletion and the separate suppression ledger. |
 | gateway | Machine identities, endpoints, bindings, connections, execution receipts and activity. Server eligibility is not physical execution. |
-| project | Projects, visibility, ownership, memberships, roles and governance. |
+| project | Projects, visibility, ownership, memberships, fixed governance, progress and tasks. |
 | work | Works, attribution, file references and private storage coordination. Storage access is not content authorization. |
 | announcement | Drafts, revisions, pins, file links and acknowledgements. Reading a notification does not acknowledge an announcement. |
 | poll | Polls, options, ballots, results, de-identification and closure. Check reading, voting and investigating separately. |
@@ -170,6 +170,12 @@ A separate warm SQL probe compared V87 and V90 on the same isolated PostgreSQL 1
 | Same 512 arrivals at the 90-second cutoff | 7.537 / 9.668 | 7.283 / 10.219 |
 
 With no reporters, the lock-pair p50/p95 was 0.169/0.243 → 0.168/0.270 ms. With 512 fresh characters, the paired median population query took 1.352 ms longer in V90. At the stale cutoff both plans scanned all 512 arrivals but counted none. The original one-server HTTP p95 remains 88.817 → 180.844 ms; the warm SQL probe did not reproduce or explain that regression.
+
+## Project progress and tasks
+
+[Progress and task contracts](project-tasks.md) keep commands and page projections inside the project owner. The qualified SSO observation, initiating login, platform gate and caller profile precede the shared project-key and exclusive project-row locks. The fixed project authority proof remains current through audit, required outbox and receipt commit. Closing membership cuts outstanding assignments under the same project lock, including non-HTTP lifecycle flows. The project is the write-serialization root for task caps, ordering and dependency traversal; weak links never become execution requirements. Scoped project deletion purges tasks and owned children under its existing verified suppression root.
+
+List count and page rows share an authorized statement snapshot. The owner-local gallery projection receives only the already-locked authorized project page; it does not inspect arbitrary client IDs or query individual projects. The only persisted completion facts are task state and its current completion evidence. Status and aggregate progress do not drive each other.
 
 ## Publishing a business notice
 

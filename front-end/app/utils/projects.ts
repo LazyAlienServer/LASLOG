@@ -5,12 +5,14 @@ import { decodeKnownPrincipal } from './known-principals'
 import type { KnownPrincipal } from './known-principals'
 import { decodeProjectState } from './project-state'
 import type { ProjectFilters, ProjectState } from './project-state'
+import { decodePrimaryProgress } from './project-work'
+import type { PrimaryProgress } from './project-work'
 export type ProjectRelationship = 'READABLE' | 'MANAGEABLE' | 'MINE'
-export interface ProjectSummary extends ProjectState { projectId: string, name: string, summary: string | null, lifecycle: 'ACTIVE' | 'ARCHIVED', visibility: 'MEMBER_VISIBLE' | 'PROJECT_PRIVATE', createdAt: string }
+export interface ProjectSummary extends ProjectState { projectId: string, name: string, summary: string | null, lifecycle: 'ACTIVE' | 'ARCHIVED', visibility: 'MEMBER_VISIBLE' | 'PROJECT_PRIVATE', createdAt: string, progress?: PrimaryProgress }
 export interface ProjectPage { items: ProjectSummary[], nextCursor: string | null }
 export interface ProjectGovernance { projectId: string, managementVersion: string, ownerSetVersion: string, lifecycle: ProjectSummary['lifecycle'], archiveReason: 'SOLE_OWNER_DELETED' | 'SOLE_OWNER_DEMOTED' | null, visibility: ProjectSummary['visibility'], visitorAdmission: boolean, suspension: { imposed: boolean, until: string | null } }
 // memberManage describes a current authority source independently of mutable; platformReview also permits roster reads, never routine writes.
-export interface ProjectAuthority { projectId: string, managementVersion: string, ownerSetVersion: string, relationship: 'OWNER' | 'ADMINISTRATOR' | 'MEMBER' | 'PLATFORM_REVIEW' | 'READER', readable: boolean, mutable: boolean, memberManage: boolean, profileUpdate: boolean, owner: boolean, platformReview: boolean, classificationAvailable: boolean, businessStatusManage: boolean }
+export interface ProjectAuthority { projectId: string, managementVersion: string, ownerSetVersion: string, relationship: 'OWNER' | 'ADMINISTRATOR' | 'MEMBER' | 'PLATFORM_REVIEW' | 'READER', readable: boolean, mutable: boolean, memberManage: boolean, profileUpdate: boolean, owner: boolean, platformReview: boolean, classificationAvailable: boolean, businessStatusManage: boolean, dailyAudit: boolean }
 export interface ProjectMember extends KnownPrincipal { membershipId: string, joinedAt: string }
 export interface ProjectMembers { items: ProjectMember[], nextCursor: string | null }
 export interface ProjectCreation { member: boolean, creationSuspended: boolean, restrictionUntil: string | null }
@@ -20,7 +22,12 @@ function decodeSummary(value: unknown): ProjectSummary {
   if (typeof value.name !== 'string' || (value.summary !== null && typeof value.summary !== 'string')) throw new Error('Missing approved project profile projection')
   const canonical = projectProfileText(value.name, value.summary as string | null)
   if (canonical.name !== value.name || canonical.summary !== value.summary) throw new Error('Noncanonical project list text')
-  return { projectId: value.projectId.toLowerCase(), ...canonical, ...decodeProjectState(value), lifecycle: value.lifecycle as ProjectSummary['lifecycle'], visibility: value.visibility as ProjectSummary['visibility'], createdAt: value.createdAt }
+  const projectId = value.projectId.toLowerCase()
+  const state = decodeProjectState(value)
+  if (value.progress !== undefined && !state.projectType) throw new Error('Unexpected unclassified project progress')
+  const progress = value.progress !== undefined && state.projectType
+    ? decodePrimaryProgress(value.progress, projectId, state.projectType) : undefined
+  return { projectId, ...canonical, ...state, lifecycle: value.lifecycle as ProjectSummary['lifecycle'], visibility: value.visibility as ProjectSummary['visibility'], createdAt: value.createdAt, ...(progress ? { progress } : {}) }
 }
 function decodeProjects(value: unknown): ProjectPage {
   if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid project page')
@@ -33,7 +40,17 @@ export function fetchProjects(relationship: ProjectRelationship = 'READABLE', cu
   const query = new URLSearchParams(protectedPageQuery(cursor, 20))
   if (filters?.projectType) query.set('projectType', filters.projectType)
   if (filters?.businessStatus) query.set('businessStatus', filters.businessStatus)
-  return requestJson(`/api/v1/projects?relationship=${relationship}&${query}`, decodeEnvelope(decodeProjects))
+  if (filters?.lifecycle) query.set('lifecycle', filters.lifecycle)
+  if (filters?.q) query.set('q', filters.q)
+  return requestJson(`/api/v1/projects?relationship=${relationship}&${query}`, decodeEnvelope(value => {
+    const page = decodeProjects(value)
+    if (page.items.some(item =>
+      (filters?.projectType && (item.projectType ?? 'UNCLASSIFIED') !== filters.projectType)
+      || (filters?.businessStatus && (item.businessStatus ?? 'UNCLASSIFIED') !== filters.businessStatus)
+      || (filters?.lifecycle && item.lifecycle !== filters.lifecycle),
+    )) throw new Error('Project page does not match filters')
+    return page
+  }))
 }
 const revision = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 function projectPath(projectId: string) {
@@ -52,8 +69,8 @@ export function fetchProjectAuthority(projectId: string) {
   projectId = projectId.toLowerCase()
   return requestJson(`${projectPath(projectId)}/authority`, decodeEnvelope((value, response): ProjectAuthority => {
     if (!isRecord(value) || typeof value.projectId !== 'string' || value.projectId.toLowerCase() !== projectId || !revision(value.managementVersion) || !revision(value.ownerSetVersion) || typeof value.relationship !== 'string' || !['OWNER', 'ADMINISTRATOR', 'MEMBER', 'PLATFORM_REVIEW', 'READER'].includes(value.relationship) || ['readable', 'mutable', 'memberManage', 'profileUpdate', 'owner', 'platformReview'].some(key => typeof value[key] !== 'boolean') || response?.headers.has('ETag')) throw new Error('Invalid dynamic project authority')
-    if (['classificationAvailable', 'businessStatusManage'].some(key => value[key] !== undefined && typeof value[key] !== 'boolean')) throw new Error('Invalid project state authority')
-    return { projectId, managementVersion: value.managementVersion, ownerSetVersion: value.ownerSetVersion, relationship: value.relationship as ProjectAuthority['relationship'], readable: value.readable as boolean, mutable: value.mutable as boolean, memberManage: value.memberManage as boolean, profileUpdate: value.profileUpdate as boolean, owner: value.owner as boolean, platformReview: value.platformReview as boolean, classificationAvailable: value.classificationAvailable === true, businessStatusManage: value.businessStatusManage === true }
+    if (['classificationAvailable', 'businessStatusManage', 'dailyAudit'].some(key => value[key] !== undefined && typeof value[key] !== 'boolean')) throw new Error('Invalid project state authority')
+    return { projectId, managementVersion: value.managementVersion, ownerSetVersion: value.ownerSetVersion, relationship: value.relationship as ProjectAuthority['relationship'], readable: value.readable as boolean, mutable: value.mutable as boolean, memberManage: value.memberManage as boolean, profileUpdate: value.profileUpdate as boolean, owner: value.owner as boolean, platformReview: value.platformReview as boolean, classificationAvailable: value.classificationAvailable === true, businessStatusManage: value.businessStatusManage === true, dailyAudit: value.dailyAudit === true }
   }))
 }
 export function fetchProjectMembers(projectId: string, cursor: string | null = null) {

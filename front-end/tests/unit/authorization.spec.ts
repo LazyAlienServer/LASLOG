@@ -46,6 +46,21 @@ describe('shared definitions and explanation are not permission tokens', () => {
     expect(() => decodeChecked({ ...server, sources: ['VISITOR_ASSIGNMENT'] }, 'server.rules.manage', 'SERVER', id)).toThrow()
     expect(() => decodeChecked({ ...server, sources: ['SYSTEM_ROLE'], dependencies: base.dependencies }, 'server.rules.manage', 'SERVER', id)).toThrow()
   })
+  it('accepts fixed project metadata and exact-work proof, not retired delegation or another work', () => {
+    const fixture = catalogFixture()
+    const checks = ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CONFIRMATION_VERSION_AUDIT']
+    const profile = { key: 'project.profile.update', path: 'PROJECT_ADMIN', scopeType: 'PROJECT', source: 'SCOPED_ASSIGNMENT', implemented: true, ownerAvailable: true, visitorGrantable: false, delegable: false, requiredCapabilities: [], remainingChecks: checks }
+    const work = { ...profile, key: 'project.work.edit', path: 'PROJECT_WORK', scopeType: 'WORK' }
+    const catalog = decodeAuthorizationCatalog({ ...fixture, capabilities: [...fixture.capabilities, profile, work] })
+    expect(catalog.capabilities.find(row => row.key === profile.key)?.delegable).toBe(false)
+    expect(() => decodeAuthorizationCatalog({ ...fixture, capabilities: [...fixture.capabilities, { ...profile, delegable: true }] })).toThrow()
+    const base = candidateFixture()
+    const proof = { ...base, capability: work.key, scopeType: 'WORK', evaluatedPath: 'PROJECT_WORK', sources: ['SCOPED_ASSIGNMENT'], dependencies: [...base.dependencies, { kind: 'RESOURCE', revision: '3' }], remainingChecks: checks }
+    const query = { capability: work.key, resourceType: 'WORK', resourceId: id, principalId: id }
+    expect(decodeAuthorizationExplanation(proof, catalog, query).scopeId).toBe(id)
+    expect(() => decodeAuthorizationExplanation({ ...proof, scopeId: '08961f23-9276-4ba7-88c0-9fab37c14f87' }, catalog, query)).toThrow()
+    expect(() => decodeAuthorizationExplanation({ ...proof, scopeType: 'PROJECT' }, catalog, query)).toThrow()
+  })
   it('self rule acknowledgement remains baseline and retains current-rule validation without admin inheritance', () => {
     const base = candidateFixture(); const answer = { ...base, capability: 'server.rules.self.accept', evaluatedPath: 'SERVER_PARTICIPANT', scopeType: 'SERVER', dependencies: [...base.dependencies, { kind: 'RESOURCE', revision: '3' }], remainingChecks: ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_VALIDATION', 'CURRENT_RULES_VERSION', 'CONFIRMATION_VERSION_AUDIT'] }
     expect(decodeChecked(answer, 'server.rules.self.accept', 'SERVER', id).sources).toEqual(['BASELINE'])

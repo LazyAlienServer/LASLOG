@@ -37,7 +37,6 @@ class ProjectAuthorityIntegrationTest {
     @Autowired ProjectMembershipMapper members;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ProjectVisibilityMapper visibility;
-    @Autowired ProjectWorkCapabilityMapper workCapabilities;
     ProjectAuthority authority;
     TransactionTemplate tx;
     MutableClock wall;
@@ -51,7 +50,7 @@ class ProjectAuthorityIntegrationTest {
         time = new TimeAuthority(wall, () -> Duration.between(wall.origin, wall.current).toNanos());
         at = time.instant();
         tx = new TransactionTemplate(transactions);
-        authority = new ProjectAuthority(projects, members, visibility, workCapabilities, time);
+        authority = new ProjectAuthority(projects, members, visibility, time);
         owner = principal(true);
         reader = principal(false);
         admin = principal(true);
@@ -284,6 +283,9 @@ class ProjectAuthorityIntegrationTest {
                 () -> {
                     var f = current(reader);
                     var proof = authority.requireMember(f, project);
+                    assertThat(proof.dailyManager()).isFalse();
+                    assertThat(authority.requireMember(current(owner), project).dailyManager())
+                            .isTrue();
                     authority.recheckMember(f, proof);
                     return null;
                 });
@@ -392,15 +394,11 @@ class ProjectAuthorityIntegrationTest {
     }
 
     @Test
-    void implementedDelegatedCapabilityUsesCurrentMembershipAndOriginalExpiry() {
+    void fixedDailyCapabilityUsesCurrentMembershipAndOriginalExpiry() {
         jdbc.sql("UPDATE laslog.platform_profiles SET member=true WHERE principal_id=:u")
                 .param("u", reader)
                 .update();
         join(reader);
-        jdbc.sql(
-                        "INSERT INTO laslog.project_administrator_capabilities VALUES(:p,'project.role_assignment.manage')")
-                .param("p", project)
-                .update();
         jdbc.sql(
                         "INSERT INTO laslog.project_administrator_assignments(assignment_id,project_id,principal_id,created_at,expires_at) VALUES(:a,:p,:u,:at,:until)")
                 .param("a", UUID.randomUUID())
@@ -414,14 +412,15 @@ class ProjectAuthorityIntegrationTest {
                         owning(
                                 () -> {
                                     var f = current(reader);
+                                    assertThat(authority.requireMember(f, project).dailyManager())
+                                            .isTrue();
                                     var proof =
                                             authority.requireCapability(
-                                                    f,
-                                                    project,
-                                                    "project.role_assignment.manage",
-                                                    null);
+                                                    f, project, "project.member.manage", null);
                                     authority.recheckCapability(f, proof);
                                     wall.current = at.plusSeconds(10);
+                                    assertThat(authority.requireMember(f, project).dailyManager())
+                                            .isFalse();
                                     authority.recheckCapability(f, proof);
                                     return null;
                                 }),

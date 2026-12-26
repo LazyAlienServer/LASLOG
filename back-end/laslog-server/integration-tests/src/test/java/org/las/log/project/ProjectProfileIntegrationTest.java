@@ -297,10 +297,6 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .update();
         jdbc.sql(
-                        "INSERT INTO laslog.project_administrator_capabilities(project_id,capability) VALUES(:p,'project.profile.update')")
-                .param("p", project)
-                .update();
-        jdbc.sql(
                         "INSERT INTO laslog.project_administrator_assignments(assignment_id,project_id,principal_id,created_at,expires_at) VALUES(:a,:p,:u,:at,:until)")
                 .param("a", UUID.randomUUID())
                 .param("p", project)
@@ -311,7 +307,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void profileDelegationRequiresEffectiveConfiguredAdministratorInExactScope() {
+    void profileManagementRequiresEffectiveAdministratorInExactScope() {
         UUID project = create(), another = create();
         var g = guard(project);
         code(
@@ -357,29 +353,22 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void removingProfileCapabilityOrMembershipImmediatelyRevokesNormalWrite() {
+    void historicalConfigurationDoesNotAffectWriteButMembershipLossDoes() {
         UUID project = create();
         delegate(project, null);
         var g = guard(project);
-        jdbc.sql("DELETE FROM laslog.project_administrator_capabilities WHERE project_id=:p")
-                .param("p", project)
-                .update();
-        code(
-                () ->
+        assertThat(
                         service.update(
-                                other,
-                                project,
-                                "no-config",
-                                null,
-                                g,
-                                match(g),
-                                key(),
-                                "removed-config"),
-                ApiErrorCode.RESOURCE_NOT_FOUND);
-        jdbc.sql(
-                        "INSERT INTO laslog.project_administrator_capabilities VALUES(:p,'project.profile.update')")
-                .param("p", project)
-                .update();
+                                        other,
+                                        project,
+                                        "fixed-policy",
+                                        null,
+                                        g,
+                                        match(g),
+                                        key(),
+                                        "no-config")
+                                .outcome())
+                .isEqualTo("SUCCEEDED");
         jdbc.sql(
                         "UPDATE laslog.project_memberships SET ended_at=:at WHERE project_id=:p AND principal_id=:u")
                 .param("at", at.atOffset(ZoneOffset.UTC))
@@ -393,8 +382,8 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                                 project,
                                 "no-member",
                                 null,
-                                g,
-                                match(g),
+                                guard(project),
+                                match(guard(project)),
                                 key(),
                                 "lost-membership"),
                 ApiErrorCode.RESOURCE_NOT_FOUND);

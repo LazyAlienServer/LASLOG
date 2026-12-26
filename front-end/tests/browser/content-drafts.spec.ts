@@ -35,7 +35,13 @@ async function serve(context: BrowserContext) {
       return route.fulfill({ status: 303, headers: { Location: '/signed-out' } })
     }
     if (pathname === '/api/v1/entry-state') return data({ relationship: 'MEMBER', principalId: state.account, revision: '1', administrator: false, initialization: { state: 'READY', missing: [] } })
-    if (pathname === '/api/v1/works') return data({ items: [work(workId), work(otherWorkId)], nextCursor: null })
+    if (pathname === '/api/v1/works/catalogue') {
+      const items = new URLSearchParams(search).get('state') === 'DRAFT' ? [work(workId), work(otherWorkId)].map(item => ({
+        workId: item.workId, title: item.title, summary: item.summary, state: item.state, updatedAt: item.updatedAt,
+        firstPublishedAt: null, ownerType: 'PERSONAL', projectName: null, coverFileId: null, authorCount: 0, authors: [], tags: [],
+      })) : []
+      return data({ items, nextCursor: null })
+    }
     const match = /^\/api\/v1\/works\/([^/]+)(.*)$/.exec(pathname)
     if (!match) return fail(404, 'NOT_FOUND')
     const id = match[1]!, suffix = match[2]
@@ -86,7 +92,7 @@ test('local work drafts restore only in authorized editing and mark the server l
   await openWork(page)
   await typeDraft(page, 'Local rewrite')
   expect(calls).toEqual([])
-  await page.goto('/works')
+  await page.goto('/works?state=DRAFT')
   await expect(page.getByRole('listitem').filter({ hasText: 'Server title' }).getByText('未同步云端')).toBeVisible()
   await expect(page.getByText('Local rewrite')).toHaveCount(0)
   state.editable = false

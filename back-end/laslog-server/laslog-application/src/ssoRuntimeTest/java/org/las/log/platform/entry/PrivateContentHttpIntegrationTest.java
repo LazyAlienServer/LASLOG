@@ -11,6 +11,11 @@ import java.net.URI;
 import java.time.*;
 import java.util.*;
 import javax.imageio.ImageIO;
+import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.plugin.*;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.Test;
 import org.las.log.LasLogApplication;
 import org.las.log.identity.access.*;
@@ -63,6 +68,11 @@ class PrivateContentHttpIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class Fixture {
         @Bean
+        GovernanceSql governanceSql() {
+            return new GovernanceSql();
+        }
+
+        @Bean
         SsoAccessProperties transferFixtureProperties() {
             return new SsoAccessProperties(
                     true,
@@ -91,8 +101,50 @@ class PrivateContentHttpIntegrationTest {
         }
     }
 
+    @Intercepts(
+            @Signature(
+                    type = Executor.class,
+                    method = "query",
+                    args = {
+                        MappedStatement.class,
+                        Object.class,
+                        RowBounds.class,
+                        ResultHandler.class
+                    }))
+    static final class GovernanceSql implements Interceptor {
+        private final ThreadLocal<List<String>> active = new ThreadLocal<>();
+
+        List<String> record(WorkRead read) throws Exception {
+            var queries = new ArrayList<String>();
+            active.set(queries);
+            try {
+                read.read();
+                return queries;
+            } finally {
+                active.remove();
+            }
+        }
+
+        @Override
+        public Object intercept(Invocation call) throws Throwable {
+            var queries = active.get();
+            if (queries != null) {
+                String id = ((MappedStatement) call.getArgs()[0]).getId();
+                if (id.contains(".project.ProjectMapper.") || id.contains(".work.WorkMapper."))
+                    queries.add(id);
+            }
+            return call.proceed();
+        }
+    }
+
+    @FunctionalInterface
+    interface WorkRead {
+        void read() throws Exception;
+    }
+
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired GovernanceSql governanceSql;
     @Autowired EntryMapper entries;
     @Autowired IndependentBrowserFixture browser;
     @Autowired CustodyAuthorizedClientRepository clients;
@@ -475,6 +527,426 @@ class PrivateContentHttpIntegrationTest {
                         .query(UUID.class)
                         .single();
         return new Uploaded(id, collection + "/" + id + "/content");
+    }
+
+    @Test
+    void catalogueAuthorizesTagsSearchAndPreservesTheFirstPublicationAcrossConcurrentEdits()
+            throws Exception {
+        browser.initializeEmptyStream();
+        var owner = login(false);
+        var reader = login(false);
+        var csrf = proof(owner);
+        var other = login(false);
+        var otherCsrf = proof(other);
+        var catalogue = "/api/v1/works/catalogue";
+        var first =
+                createCatalogueWork(
+                        owner,
+                        csrf,
+                        "V96 Station",
+                        "[\"ＭＣ\",\"mc\",\"铁路\"]",
+                        "平台 建筑 <!-- internal -->");
+        var next = createCatalogueWork(other, otherCsrf, "V96 Second", "[\"mc\"]", "平台");
+        var hidden = createCatalogueWork(owner, csrf, "V96 Hidden", "[\"mc\",\"绝不公开\"]", "平台");
+        var obsolete = createCatalogueWork(owner, csrf, "V96 Obsolete", "[\"仅待清理\"]", "平台");
+        mvc.perform(
+                        get(catalogue)
+                                .session(reader.session())
+                                .param("state", "DRAFT")
+                                .param("q", "V96"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        publishWork(owner, csrf, first, 0, "PUBLISH");
+        publishWork(other, otherCsrf, next, 0, "PUBLISH");
+        var initial =
+                jdbc.sql("SELECT first_published_at FROM laslog.works WHERE work_id=:id")
+                        .param("id", first)
+                        .query(OffsetDateTime.class)
+                        .single();
+        publishWork(owner, csrf, first, 1, "UNPUBLISH");
+        publishWork(owner, csrf, first, 2, "PUBLISH");
+        assertThat(
+                        jdbc.sql("SELECT first_published_at FROM laslog.works WHERE work_id=:id")
+                                .param("id", first)
+                                .query(OffsetDateTime.class)
+                                .single())
+                .isEqualTo(initial);
+
+        String response =
+                mvc.perform(
+                                get(catalogue)
+                                        .session(reader.session())
+                                        .param("q", "v96 平台")
+                                        .param("sort", "PUBLISHED_ASC")
+                                        .param("tags", "[\"mc\"]")
+                                        .param("limit", "1"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items[0].workId").value(first.toString()))
+                        .andExpect(jsonPath("$.data.items[0].summary").value("平台 建筑"))
+                        .andExpect(jsonPath("$.data.items[0].body").doesNotHaveJsonPath())
+                        .andExpect(jsonPath("$.data.items[0].authors").isEmpty())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        var cursor = json.readTree(response).path("data").path("nextCursor").stringValue();
+        mvc.perform(
+                        get(catalogue)
+                                .session(reader.session())
+                                .param("q", "v96 平台")
+                                .param("sort", "PUBLISHED_ASC")
+                                .param("tags", "[\"mc\"]")
+                                .param("limit", "1")
+                                .param("cursor", cursor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].workId").value(next.toString()));
+        mvc.perform(
+                        get(catalogue)
+                                .session(owner.session())
+                                .param("q", "v96 平台")
+                                .param("sort", "PUBLISHED_ASC")
+                                .param("tags", "[\"mc\"]")
+                                .param("limit", "1")
+                                .param("cursor", cursor))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(catalogue).session(reader.session()).param("anchor", hidden.toString()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(catalogue).session(reader.session()).param("tags", "[\"mc\",\"铁路\"]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+        mvc.perform(
+                        get(catalogue)
+                                .session(reader.session())
+                                .param("q", "v96")
+                                .param("tagMatch", "ANY")
+                                .param("tags", "[\"mc\",\"铁路\"]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2));
+        mvc.perform(get(catalogue + "/tags").session(reader.session()).param("q", "mc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].uses").value(2));
+        mvc.perform(get(catalogue + "/tags").session(reader.session()).param("q", "绝不"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get("/api/v1/works/" + hidden + "/tags").session(reader.session()))
+                .andExpect(status().isNotFound());
+
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var a =
+                    pool.submit(
+                            () ->
+                                    updateCatalogueTags(
+                                            owner, csrf, first, "tag-race-a", "[\"mc\",\"同期\"]"));
+            var b =
+                    pool.submit(
+                            () ->
+                                    updateCatalogueTags(
+                                            owner, csrf, first, "tag-race-b", "[\"铁路\",\"同期\"]"));
+            assertThat(List.of(a.get(), b.get())).containsExactlyInAnyOrder(200, 412);
+        }
+        mvc.perform(get("/api/v1/works/" + first + "/tags").session(owner.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"v4\""))
+                .andExpect(jsonPath("$.data.items[1]").value("同期"));
+        mvc.perform(
+                        delete("/api/v1/works/" + obsolete)
+                                .session(owner.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("If-Match", "\"v0\"")
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType("application/json")
+                                .content("{\"version\":\"0\",\"confirmed\":true}"))
+                .andExpect(status().isOk());
+        assertThat(
+                        jdbc.sql("SELECT count(*) FROM laslog.work_tags WHERE tag_key='仅待清理'")
+                                .query(Long.class)
+                                .single())
+                .isZero();
+        assertThat(
+                        jdbc.sql("SELECT count(*) FROM laslog.work_tags WHERE tag_key='mc'")
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void platformGovernanceUsesItsOwnLoginAndFiltersBeforeProjectAndWorkWindows() throws Exception {
+        browser.initializeEmptyStream();
+        var platform = login(true);
+        var secondPlatform = login(true);
+        var owner = login(false);
+        var reader = login(false);
+        var guest = login(false);
+        var operator = login(false);
+        var suspended = login(true);
+        jdbc.sql("UPDATE laslog.platform_profiles SET suspended=true WHERE principal_id=:id")
+                .param("id", suspended.principal())
+                .update();
+        var server = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO laslog.managed_servers(server_id,name,created_at,updated_at) VALUES(:id,'M08 operator scope',now(),now())")
+                .param("id", server)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.server_administrator_assignments(assignment_id,server_id,principal_id,created_at,state)
+                VALUES(gen_random_uuid(),:id,:principal,now(),'ACTIVE')
+                """)
+                .param("id", server)
+                .param("principal", operator.principal())
+                .update();
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", guest.principal())
+                .update();
+        var legacy = UUID.randomUUID();
+        var restricted = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at)
+                VALUES(:first,'M08 Legacy','MEMBER_VISIBLE',now(),now()),
+                      (:hidden,'M08 Scoped','PROJECT_PRIVATE',now(),now())
+                """)
+                .param("first", legacy)
+                .param("hidden", restricted)
+                .update();
+        for (UUID project : List.of(legacy, restricted)) {
+            jdbc.sql(
+                            """
+                    INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at)
+                    VALUES(gen_random_uuid(),:p,:u,now())
+                    """)
+                    .param("p", project)
+                    .param("u", owner.principal())
+                    .update();
+            jdbc.sql(
+                            """
+                    INSERT INTO laslog.project_owners(project_id,principal_id,established_at)
+                    VALUES(:p,:u,now())
+                    """)
+                    .param("p", project)
+                    .param("u", owner.principal())
+                    .update();
+        }
+        mvc.perform(
+                        get("/api/v1/platform/projects")
+                                .session(platform.session())
+                                .param("projectType", "UNCLASSIFIED")
+                                .param("q", "M08 Legacy")
+                                .param("owner", owner.principal().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].projectId").value(legacy.toString()))
+                .andExpect(jsonPath("$.data.items[0].memberCount").value(1))
+                .andExpect(jsonPath("$.data.items[0].type").isEmpty())
+                .andExpect(jsonPath("$.data.items[0].summary").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.total").doesNotHaveJsonPath());
+        jdbc.sql("UPDATE laslog.projects SET suspension_imposed=true WHERE project_id=:id")
+                .param("id", restricted)
+                .update();
+        mvc.perform(
+                        get("/api/v1/platform/projects")
+                                .session(platform.session())
+                                .param("phase", "SUSPENDED")
+                                .param("visibility", "PROJECT_PRIVATE")
+                                .param("q", "M08"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].projectId").value(restricted.toString()))
+                .andExpect(jsonPath("$.data.items[0].suspended").value(true));
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_deletion_requests(request_id,project_id,actor_id,requested_at,due_at,state,revision)
+                VALUES(gen_random_uuid(),:id,:owner,now(),now()+interval '720 hours','WAITING',0)
+                """)
+                .param("id", restricted)
+                .param("owner", owner.principal())
+                .update();
+        mvc.perform(
+                        get("/api/v1/platform/projects")
+                                .session(platform.session())
+                                .param("phase", "DELETING")
+                                .param("q", "M08"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].projectId").value(restricted.toString()))
+                .andExpect(jsonPath("$.data.items[0].deletion").value("WAITING"));
+        for (var other : List.of(owner, reader, guest, operator, suspended)) {
+            for (String endpoint : List.of("/api/v1/platform/projects", "/api/v1/platform/works")) {
+                mvc.perform(get(endpoint).session(other.session()))
+                        .andExpect(status().isForbidden());
+            }
+        }
+
+        var csrf = proof(owner);
+        var first = createCatalogueWork(owner, csrf, "M08 First", "[]", "internal");
+        var second = createCatalogueWork(owner, csrf, "M08 Second", "[]", "internal");
+        var hidden = createCatalogueWork(owner, csrf, "M08 Private", "[]", "internal");
+        var draft = createCatalogueWork(owner, csrf, "M08 Draft", "[]", "internal");
+        publishWork(owner, csrf, first, 0, "PUBLISH");
+        publishWork(owner, csrf, second, 0, "PUBLISH");
+        publishWork(owner, csrf, hidden, 0, "PUBLISH");
+        jdbc.sql("UPDATE laslog.works SET visibility='PRIVATE' WHERE work_id=:id")
+                .param("id", hidden)
+                .update();
+        var projectWork = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.works(work_id,owner_type,project_id,created_by_principal_id,
+                  title,state,ever_published,created_at,updated_at)
+                VALUES(:id,'PROJECT',:project,:owner,'M08 Inherited','PUBLISHED',true,now(),now())
+                """)
+                .param("id", projectWork)
+                .param("project", restricted)
+                .param("owner", owner.principal())
+                .update();
+
+        String endpoint = "/api/v1/platform/works";
+        var firstResult =
+                mvc.perform(
+                                get(endpoint)
+                                        .session(platform.session())
+                                        .param("q", "M08")
+                                        .param("limit", "1"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items[0].workId").value(second.toString()))
+                        .andExpect(jsonPath("$.data.items[0].communityVisible").value(true))
+                        .andExpect(jsonPath("$.data.items[0].body").doesNotHaveJsonPath())
+                        .andExpect(jsonPath("$.data.total").doesNotHaveJsonPath())
+                        .andReturn();
+        String cursor =
+                json.readTree(firstResult.getResponse().getContentAsString())
+                        .path("data")
+                        .path("nextCursor")
+                        .stringValue();
+        mvc.perform(
+                        get(endpoint)
+                                .session(platform.session())
+                                .param("q", "M08")
+                                .param("limit", "1")
+                                .param("cursor", cursor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].workId").value(first.toString()))
+                .andExpect(jsonPath("$.data.nextCursor").isEmpty());
+        mvc.perform(
+                        get(endpoint)
+                                .session(secondPlatform.session())
+                                .param("q", "M08")
+                                .param("limit", "1")
+                                .param("cursor", cursor))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        get(endpoint)
+                                .session(platform.session())
+                                .param("q", "M08")
+                                .param("project", restricted.toString())
+                                .param("visibility", "PRIVATE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].workId").value(projectWork.toString()))
+                .andExpect(jsonPath("$.data.items[0].communityVisible").value(false));
+        mvc.perform(
+                        get(endpoint)
+                                .session(platform.session())
+                                .param("q", "M08 Draft")
+                                .param("state", "DRAFT")
+                                .param("visibility", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].workId").value(draft.toString()));
+        mvc.perform(get(endpoint).session(platform.session()).param("page", "1"))
+                .andExpect(status().isBadRequest());
+        var projects =
+                governanceSql.record(
+                        () ->
+                                mvc.perform(
+                                                get("/api/v1/platform/projects")
+                                                        .session(platform.session())
+                                                        .param("q", "M08")
+                                                        .param("limit", "10"))
+                                        .andExpect(status().isOk())
+                                        .andExpect(jsonPath("$.data.items.length()").value(2)));
+        assertThat(projects).hasSize(1);
+        var oneWork =
+                governanceSql.record(
+                        () ->
+                                mvc.perform(
+                                                get(endpoint)
+                                                        .session(platform.session())
+                                                        .param("q", "M08")
+                                                        .param("limit", "1"))
+                                        .andExpect(status().isOk())
+                                        .andExpect(jsonPath("$.data.items.length()").value(1)));
+        var twoWorks =
+                governanceSql.record(
+                        () ->
+                                mvc.perform(
+                                                get(endpoint)
+                                                        .session(platform.session())
+                                                        .param("q", "M08")
+                                                        .param("limit", "10"))
+                                        .andExpect(status().isOk())
+                                        .andExpect(jsonPath("$.data.items.length()").value(2)));
+        assertThat(twoWorks).containsExactlyElementsOf(oneWork).hasSize(4);
+    }
+
+    private UUID createCatalogueWork(
+            Login login, String csrf, String title, String tags, String body) throws Exception {
+        var result =
+                mvc.perform(
+                                post("/api/v1/works")
+                                        .session(login.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", csrf)
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/json")
+                                        .content(
+                                                """
+                                {"ownerType":"PERSONAL","projectId":null,"title":"%s","summary":null,
+                                "body":"%s","confirmed":true,"tags":%s}
+                                """
+                                                        .formatted(title, body, tags)))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return UUID.fromString(
+                json.readTree(result.getResponse().getContentAsString())
+                        .path("data")
+                        .path("workId")
+                        .stringValue());
+    }
+
+    private void publishWork(Login owner, String csrf, UUID work, int version, String action)
+            throws Exception {
+        mvc.perform(
+                        put("/api/v1/works/" + work + "/lifecycle")
+                                .session(owner.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .header("If-Match", "\"v" + version + "\"")
+                                .contentType("application/json")
+                                .content(
+                                        "{\"version\":\""
+                                                + version
+                                                + "\",\"confirmed\":true,\"action\":\""
+                                                + action
+                                                + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private int updateCatalogueTags(Login owner, String csrf, UUID work, String key, String tags)
+            throws Exception {
+        return mvc.perform(
+                        put("/api/v1/works/" + work + "/content")
+                                .session(owner.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", csrf)
+                                .header("If-Match", "\"v3\"")
+                                .header("Idempotency-Key", key)
+                                .contentType("application/json")
+                                .content(
+                                        """
+                                {"version":"3","title":"V96 Updated","summary":null,"body":"平台",
+                                "confirmed":true,"tags":%s}
+                                """
+                                                .formatted(tags)))
+                .andReturn()
+                .getResponse()
+                .getStatus();
     }
 
     private record Target(String domain, UUID id) {}

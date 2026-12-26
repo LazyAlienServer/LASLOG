@@ -20,6 +20,7 @@ export const personalNavigation = [
   { path: '/me/access', label: '我的访问资格', icon: 'key' },
   { path: '/me/security', label: '会话与安全', icon: 'shield' },
   { path: '/me/projects', label: '我的项目邀请', icon: 'ticket' },
+  { path: '/me/tasks', label: '我的任务', icon: 'check' },
   { path: '/onboarding', label: '入站与邀请', icon: 'ticket' },
 ] as const
 
@@ -48,6 +49,7 @@ export const managementNavigation = [
   {
     id: 'community', label: '社区内容', items: [
       { scope: 'PLATFORM', path: '/manage/projects', label: '项目管理', icon: 'cube' },
+      { scope: 'PLATFORM', path: '/manage/works', label: '作品管理', icon: 'file' },
       { scope: 'SERVER', path: '/manage/announcements', label: '公告管理', icon: 'bell' },
       { scope: 'SERVER', path: '/manage/polls', label: '投票管理', icon: 'check' },
     ],

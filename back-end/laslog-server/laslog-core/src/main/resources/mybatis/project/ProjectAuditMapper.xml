@@ -9,17 +9,15 @@
         <arg column="proposer_id" javaType="java.util.UUID"/><arg column="candidate_id" javaType="java.util.UUID"/><arg column="response" javaType="java.lang.String"/>
         <arg column="responded_at" javaType="java.time.Instant"/><arg column="consent_owner_set_version" javaType="java.lang.String"/>
     </constructor></resultMap>
-    <sql id="memberManage">EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=#{project} AND c.capability='project.member.manage')</sql>
-    <sql id="roleManage">EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=#{project} AND c.capability='project.role_assignment.manage')</sql>
     <select id="retired" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM laslog.project_deletion_tombstones WHERE project_id=#{project})</select>
     <select id="resource" resultType="boolean" useCache="false">
         SELECT EXISTS(
         <choose>
-            <when test="type == 'PROFILE'">SELECT 1 FROM laslog.projects p WHERE p.project_id=#{project} AND p.project_id=#{resource} AND (#{privileged} OR EXISTS(SELECT 1 FROM laslog.project_administrator_capabilities c WHERE c.project_id=p.project_id AND c.capability='project.profile.update'))</when>
-            <when test="type == 'MEMBER_INVITATION'">SELECT 1 FROM laslog.project_member_invitations i WHERE i.project_id=#{project} AND i.invitation_id=#{resource} AND (#{privileged} OR <include refid="memberManage"/>)</when>
-            <when test="type == 'MEMBERSHIP'">SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=#{project} AND m.membership_id=#{resource} AND (#{privileged} OR (<include refid="memberManage"/> AND m.principal_id&lt;&gt;#{principal} AND NOT EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=m.project_id AND o.principal_id=m.principal_id) AND NOT EXISTS(SELECT 1 FROM laslog.project_administrator_assignments a WHERE a.project_id=m.project_id AND a.principal_id=m.principal_id AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at}))))</when>
+            <when test="type == 'PROFILE'">SELECT 1 FROM laslog.projects p WHERE p.project_id=#{project} AND p.project_id=#{resource}</when>
+            <when test="type == 'MEMBER_INVITATION'">SELECT 1 FROM laslog.project_member_invitations i WHERE i.project_id=#{project} AND i.invitation_id=#{resource}</when>
+            <when test="type == 'MEMBERSHIP'">SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=#{project} AND m.membership_id=#{resource} AND (#{privileged} OR (m.principal_id&lt;&gt;#{principal} AND NOT EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=m.project_id AND o.principal_id=m.principal_id) AND NOT EXISTS(SELECT 1 FROM laslog.project_administrator_assignments a WHERE a.project_id=m.project_id AND a.principal_id=m.principal_id AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at}))))</when>
             <when test="type == 'ROLE'">SELECT 1 FROM laslog.project_roles r WHERE r.project_id=#{project} AND r.role_id=#{resource} AND #{privileged}</when>
-            <when test="type == 'ROLE_ASSIGNMENT'">SELECT 1 FROM laslog.project_role_assignments a JOIN laslog.project_roles r ON r.project_id=a.project_id AND r.role_id=a.role_id WHERE a.project_id=#{project} AND a.assignment_id=#{resource} AND (#{privileged} OR (<include refid="roleManage"/> AND r.administrator_assignable AND NOT r.retired AND a.principal_id&lt;&gt;#{principal} AND NOT EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=a.project_id AND o.principal_id=a.principal_id) AND NOT EXISTS(SELECT 1 FROM laslog.project_administrator_assignments p WHERE p.project_id=a.project_id AND p.principal_id=a.principal_id AND p.ended_at IS NULL AND (p.expires_at IS NULL OR p.expires_at&gt;#{at}))))</when>
+            <when test="type == 'ROLE_ASSIGNMENT'">SELECT 1 FROM laslog.project_role_assignments a WHERE a.project_id=#{project} AND a.assignment_id=#{resource} AND #{privileged}</when>
             <when test="type == 'ADMINISTRATOR_ASSIGNMENT'">SELECT 1 FROM laslog.project_administrator_assignments a WHERE a.project_id=#{project} AND a.assignment_id=#{resource} AND #{privileged}</when>
             <when test="type == 'OWNER_PROPOSAL'">SELECT 1 FROM laslog.project_owner_proposals p WHERE p.project_id=#{project} AND p.proposal_id=#{resource} AND #{privileged} UNION ALL SELECT 1 FROM laslog.project_owner_consent_evidence e WHERE e.project_id=#{project} AND e.proposal_id=#{resource} AND e.retain_until&gt;#{at} AND #{privileged}</when>
             <otherwise>SELECT 1 WHERE false</otherwise>
@@ -40,11 +38,27 @@
     <select id="events" resultMap="event" useCache="false">
         WITH business AS (
             SELECT c.event_id,c.project_id,c.actor_id,c.action,c.target_id,'SUCCEEDED'::text outcome,
-                CASE WHEN c.retain_until&gt;#{at} AND NOT c.reason_erased THEN c.reason END reason,c.occurred_at,c.retain_until reason_until,c.reason_erased,
+                CASE WHEN NOT #{daily} AND c.retain_until&gt;#{at} AND NOT c.reason_erased THEN c.reason END reason,c.occurred_at,c.retain_until reason_until,c.reason_erased,
                 v.previous_visibility,v.resulting_visibility,e.proposer_id,e.candidate_id,e.response,e.responded_at,e.owner_set_version::text consent_owner_set_version
-            FROM laslog.project_changes c LEFT JOIN laslog.project_visibility_events v ON v.event_id=c.event_id AND v.project_id=c.project_id AND v.retain_until&gt;#{at}
-            LEFT JOIN laslog.project_owner_consent_evidence e ON e.project_id=c.project_id AND e.proposal_id=c.target_id AND e.principal_id=c.actor_id AND c.action='OWNER_'||e.response AND e.retain_until&gt;#{at}
+            FROM laslog.project_changes c LEFT JOIN laslog.project_visibility_events v ON NOT #{daily} AND v.event_id=c.event_id AND v.project_id=c.project_id AND v.retain_until&gt;#{at}
+            LEFT JOIN laslog.project_owner_consent_evidence e ON NOT #{daily} AND e.project_id=c.project_id AND e.proposal_id=c.target_id AND e.principal_id=c.actor_id AND c.action='OWNER_'||e.response AND e.retain_until&gt;#{at}
             WHERE c.project_id=#{project} AND (c.retain_until&gt;#{at} OR NOT EXISTS(SELECT 1 FROM laslog.project_deletion_tombstones t WHERE t.project_id=c.project_id))
+            <if test="daily">
+                AND (c.action IN(
+                    'INVITATION_ISSUED','INVITATION_ACCEPTED','INVITATION_DECLINED','INVITATION_REVOKED',
+                    'MEMBER_REMOVED','MEMBERSHIP_LEFT','PROJECT_BUSINESS_STATUS_CHANGED',
+                    'PROJECT_PROGRESS_MODE_CHANGED',
+                    'PROJECT_PROGRESS_STAGE_CREATED','PROJECT_PROGRESS_STAGE_EDITED','PROJECT_PROGRESS_STAGE_MOVED',
+                    'PROJECT_PROGRESS_STAGE_PRIMARY_CHANGED','PROJECT_PROGRESS_STAGE_MARKED','PROJECT_PROGRESS_STAGE_REOPENED',
+                    'PROJECT_PROGRESS_STAGE_DELETED',
+                    'PROJECT_TASK_CREATED','PROJECT_TASK_EDITED','PROJECT_TASK_DELETED','PROJECT_TASK_STATE_CHANGED',
+                    'PROJECT_TASK_COMPLETED','PROJECT_TASK_REOPENED','PROJECT_TASK_CLAIMED','PROJECT_TASK_EXITED',
+                    'PROJECT_TASK_ASSIGNED','PROJECT_TASK_UNASSIGNED',
+                    'PROJECT_TASK_CHECKLIST_CREATED','PROJECT_TASK_CHECKLIST_EDITED','PROJECT_TASK_CHECKLIST_MOVED',
+                    'PROJECT_TASK_CHECKLIST_TOGGLED','PROJECT_TASK_CHECKLIST_DELETED',
+                    'PROJECT_TASK_DEPENDENCY_ADDED','PROJECT_TASK_DEPENDENCY_REMOVED')
+                  OR (c.action='PROJECT_PROFILE_CHANGED' AND c.reason IS NULL AND NOT c.reason_erased))
+            </if>
             <if test="type != null">AND c.target_id=#{resource}
                 <choose>
                     <when test="type == 'PROFILE'">AND c.project_id=#{resource} AND c.action='PROJECT_PROFILE_CHANGED'</when>
@@ -57,7 +71,7 @@
                     <otherwise>AND false</otherwise>
                 </choose>
             </if>
-            <if test="type == null">
+            <if test="type == null and !daily">
                 UNION ALL
                 SELECT v.event_id,v.project_id,p.principal_id,'PROJECT_VISIBILITY_ATTEMPT',NULL::uuid,v.outcome,NULL::text,v.occurred_at,v.retain_until,false,v.previous_visibility,v.resulting_visibility,NULL::uuid,NULL::uuid,NULL::text,NULL::timestamptz,NULL::text
                 FROM laslog.project_visibility_events v JOIN laslog.platform_principals p ON p.issuer=v.actor_issuer AND p.subject=v.actor_subject

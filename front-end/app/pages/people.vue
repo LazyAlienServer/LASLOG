@@ -1,6 +1,16 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['session'] })
+definePageMeta({ middleware: ['session'], listQuery: true })
 useHead({ title: '人员目录 · LAS LOG' })
+const router = useRouter()
+const session = useSession()
+let subject = session.state.value.status === 'authenticated' ? session.state.value.user.sub : null
+watch(session.state, (current) => {
+  if (current.status === 'checking') return
+  const next = current.status === 'authenticated' ? current.user.sub : null
+  const route = router.currentRoute.value
+  if (subject && subject !== next && route.path === '/people' && route.fullPath !== '/people') void router.replace('/people')
+  subject = next
+})
 </script>
 
 <template>
@@ -13,7 +23,7 @@ useHead({ title: '人员目录 · LAS LOG' })
         <WorkspaceCard title="社区人员" icon="users">
           <p v-if="entry.relationship !== 'MEMBER'" role="status">平台访客不能查看社区人员目录。</p>
           <p v-else-if="entry.initialization.state !== 'READY'" role="status">请先<NuxtLink class="text-link" to="/me/profile">完成资料初始化</NuxtLink>，再查看人员目录。</p>
-          <PeopleDirectoryPanel v-else :key="entry.principalId ?? ''" />
+          <CommunityPeopleList v-else :key="entry.principalId ?? ''" />
         </WorkspaceCard>
       </EntryAccess>
     </SessionBoundary>

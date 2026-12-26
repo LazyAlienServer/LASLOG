@@ -31,7 +31,10 @@ public final class ProjectQueryService {
                     String projectType,
             @com.fasterxml.jackson.annotation.JsonInclude(
                             com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
-                    String businessStatus) {}
+                    String businessStatus,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    ProjectTaskQueries.PrimaryProgress progress) {}
 
     public record Suspension(boolean imposed, Instant until) {}
 
@@ -57,13 +60,31 @@ public final class ProjectQueryService {
             boolean platformReview,
             boolean profileUpdate,
             boolean classificationAvailable,
-            boolean businessStatusManage) {}
+            boolean businessStatusManage,
+            boolean dailyAudit) {}
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
+    public record GovernanceFilter(
+            String q, String type, UUID owner, String visibility, String phase) {}
+
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record GovernanceRow(
+            UUID projectId,
+            String name,
+            String type,
+            String ownerLabel,
+            long memberCount,
+            String lifecycle,
+            String visibility,
+            boolean suspended,
+            String deletion,
+            Instant createdAt) {}
+
     public record Creation(boolean member, boolean creationSuspended, Instant restrictionUntil) {}
 
-    private record Context(EntryActor actor, Facts caller, UUID generation) {}
+    private record Context(EntryActor actor, Facts caller, UUID generation, boolean qualified) {}
 
     private record Access(
             ProjectMapper.Row row,
@@ -123,6 +144,31 @@ public final class ProjectQueryService {
             String status,
             Integer requested,
             String token) {
+        return list(actor, relationship, type, status, null, null, requested, token);
+    }
+
+    public Page<Summary> list(
+            EntryActor actor,
+            String relationship,
+            String type,
+            String status,
+            String lifecycle,
+            String search,
+            Integer requested,
+            String token) {
+        return list(actor, relationship, type, status, lifecycle, search, requested, token, null);
+    }
+
+    public Page<Summary> list(
+            EntryActor actor,
+            String relationship,
+            String type,
+            String status,
+            String lifecycle,
+            String search,
+            Integer requested,
+            String token,
+            Function<List<UUID>, Map<UUID, ProjectTaskQueries.PrimaryProgress>> primaryProgress) {
         String selected = relationship == null ? "READABLE" : relationship;
         if (!switch (selected) {
             case "READABLE", "MANAGEABLE", "MINE" -> true;
@@ -130,14 +176,33 @@ public final class ProjectQueryService {
         }) invalid();
         if (!validFilter(type, ProjectProfileService.TYPES)
                 || !validFilter(status, ProjectProfileService.STATUSES)) invalid();
+        if (lifecycle != null && !lifecycle.equals("ACTIVE") && !lifecycle.equals("ARCHIVED"))
+            invalid();
+        if (search != null
+                && (search.isBlank()
+                        || search.codePointCount(0, search.length()) > 64
+                        || search.codePoints()
+                                .anyMatch(
+                                        cp ->
+                                                Character.isISOControl(cp)
+                                                        || Character.getType(cp)
+                                                                == Character.SURROGATE
+                                                        || cp == 0x2028
+                                                        || cp == 0x2029))) invalid();
         String filter =
-                type == null && status == null
+                lifecycle != null || search != null
                         ? selected
-                        : selected
                                 + "|"
-                                + (type == null ? "" : type)
+                                + part(type)
                                 + "|"
-                                + (status == null ? "" : status);
+                                + part(status)
+                                + "|"
+                                + part(lifecycle)
+                                + "|"
+                                + part(search)
+                        : type == null && status == null
+                                ? selected
+                                : selected + "|" + part(type) + "|" + part(status);
         int limit = limit(requested);
         return browse(
                 actor,
@@ -153,6 +218,8 @@ public final class ProjectQueryService {
                                     selected,
                                     type,
                                     status,
+                                    lifecycle,
+                                    search,
                                     now(),
                                     lastTime(page),
                                     page.lastId(),
@@ -176,6 +243,23 @@ public final class ProjectQueryService {
                                         last.createdAt().toString(),
                                         last.projectId());
                     }
+                    Map<UUID, ProjectTaskQueries.PrimaryProgress> progress = Map.of();
+                    if (primaryProgress != null && c.caller().member()) {
+                        var projectIds =
+                                rows.stream()
+                                        .filter(ProjectMapper.Access::member)
+                                        .map(ProjectMapper.Access::project)
+                                        .filter(
+                                                row ->
+                                                        row.projectType() != null
+                                                                && !row.deletionExecuting())
+                                        .map(ProjectMapper.Row::projectId)
+                                        .toList();
+                        if (!projectIds.isEmpty()) {
+                            BrowserLoginAuthority.requireQualification(c.qualified());
+                            progress = primaryProgress.apply(projectIds);
+                        }
+                    }
                     var output = new ArrayList<Summary>(rows.size());
                     for (var snapshot : rows) {
                         var row = snapshot.project();
@@ -188,9 +272,69 @@ public final class ProjectQueryService {
                                         row.visibility(),
                                         row.createdAt(),
                                         row.projectType(),
-                                        row.businessStatus()));
+                                        row.businessStatus(),
+                                        progress.get(row.projectId())));
                     }
                     return new Page<>(List.copyOf(output), next);
+                });
+    }
+
+    private static String part(String value) {
+        return value == null ? "" : value;
+    }
+
+    public Page<GovernanceRow> platformList(
+            EntryActor actor, GovernanceFilter input, Integer requested, String token) {
+        String keyword = input.q() == null ? "" : input.q().strip();
+        if (keyword.codePointCount(0, keyword.length()) > 120
+                || keyword.codePoints().anyMatch(Character::isISOControl)
+                || !validFilter(input.type(), ProjectProfileService.TYPES)
+                || input.visibility() != null
+                        && !Set.of("MEMBER_VISIBLE", "PROJECT_PRIVATE")
+                                .contains(input.visibility())) invalid();
+        String phase = Objects.requireNonNullElse(input.phase(), "ALL");
+        if (!Set.of("ALL", "SUSPENDED", "ARCHIVED", "DELETING").contains(phase)) invalid();
+        int size = org.las.log.api.PageParameters.of(requested, token).limit();
+        var filter =
+                new GovernanceFilter(
+                        keyword, input.type(), input.owner(), input.visibility(), phase);
+        return browser(
+                actor,
+                c -> {
+                    if (!platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    var context =
+                            binding(
+                                    c,
+                                    "PLATFORM_PROJECTS",
+                                    "PROJECTS",
+                                    phase
+                                            + "|"
+                                            + input.type()
+                                            + "|"
+                                            + input.owner()
+                                            + "|"
+                                            + input.visibility()
+                                            + "|"
+                                            + keyword,
+                                    "CREATED_DESC",
+                                    size);
+                    var page = token == null ? cursor.first(context) : cursor.read(context, token);
+                    var rows =
+                            mapper.platformList(
+                                    c.caller().id(),
+                                    issuer,
+                                    filter,
+                                    now(),
+                                    lastTime(page),
+                                    page.lastId(),
+                                    size + 1);
+                    if (rows.size() <= size) return new Page<>(rows, null);
+                    var items = List.copyOf(rows.subList(0, size));
+                    var tail = items.getLast();
+                    return new Page<>(
+                            items,
+                            cursor.next(
+                                    context, page, tail.createdAt().toString(), tail.projectId()));
                 });
     }
 
@@ -219,8 +363,10 @@ public final class ProjectQueryService {
                 actor,
                 c -> {
                     var p = resolve(c, project);
-                    boolean mutable = p.row().lifecycle().equals("ACTIVE") && !p.suspended();
-                    boolean stateMutable = mutable && !p.row().deletionExecuting();
+                    boolean mutable =
+                            p.row().lifecycle().equals("ACTIVE")
+                                    && !p.suspended()
+                                    && !p.row().deletionExecuting();
                     String relationship =
                             p.owner()
                                     ? "OWNER"
@@ -240,11 +386,9 @@ public final class ProjectQueryService {
                             p.owner(),
                             p.platform(),
                             p.profileUpdate(),
-                            stateMutable
-                                    && p.owner()
-                                    && p.member()
-                                    && p.row().projectType() == null,
-                            stateMutable && p.businessStatusManager());
+                            mutable && p.owner() && p.member() && p.row().projectType() == null,
+                            mutable && p.businessStatusManager(),
+                            p.administrator() && !p.suspended() && !p.row().deletionExecuting());
                 });
     }
 
@@ -298,7 +442,8 @@ public final class ProjectQueryService {
     private <T> T browser(EntryActor actor, Function<Context, T> work) {
         return loginAuthority.qualified(
                 actor,
-                (login, deadline) -> authorized(actor, login.processGeneration(), deadline, work));
+                (login, deadline) ->
+                        authorized(actor, login.processGeneration(), deadline, true, work));
     }
 
     private <T> T browse(EntryActor actor, Function<Context, T> work) {
@@ -309,6 +454,7 @@ public final class ProjectQueryService {
                                 actor,
                                 login.processGeneration(),
                                 deadline,
+                                qualified,
                                 c -> {
                                     if (platform(c))
                                         BrowserLoginAuthority.requireQualification(qualified);
@@ -317,7 +463,11 @@ public final class ProjectQueryService {
     }
 
     private <T> T authorized(
-            EntryActor actor, UUID generation, Instant deadline, Function<Context, T> work) {
+            EntryActor actor,
+            UUID generation,
+            Instant deadline,
+            boolean qualified,
+            Function<Context, T> work) {
         if (!entry.shareGate()) unavailable();
         var caller = facts.own(issuer, actor.subject());
         usable(caller);
@@ -326,7 +476,7 @@ public final class ProjectQueryService {
         usable(caller);
         org.las.log.authorization.PeopleAdmission.requireCaller(
                 Boolean.TRUE.equals(caller.ready()));
-        T value = work.apply(new Context(actor, caller, generation));
+        T value = work.apply(new Context(actor, caller, generation, qualified));
         var current = facts.own(issuer, actor.subject());
         usable(current);
         time.before(deadline);

@@ -10,7 +10,7 @@ import org.las.log.platform.visitor.*;
 import org.las.log.project.*;
 import org.las.log.time.TimeAuthority;
 
-/** Current owner/ordinary-role authority. Platform review is not ordinary write. */
+/** Current exact-work authority. Platform review is not ordinary write. */
 public final class WorkAuthority implements DomainAuthority {
     private static final Set<String> KEYS =
             Set.of(
@@ -59,12 +59,7 @@ public final class WorkAuthority implements DomainAuthority {
         var scope = snapshot(caller, id);
         if (!scope.readable()) missing();
         deadline(scope);
-        if (scope.creatorRead() && !scope.manager()) {
-            var proof =
-                    projects.requireWorkCapability(
-                            caller, scope.work().projectId(), "project.work.create", false, null);
-            projects.recheckWorkCapability(caller, proof);
-        } else if (scope.visitorRead()) {
+        if (scope.visitorRead()) {
             String key =
                     scope.work().ownerType().equals("PERSONAL")
                             ? "work.read"
@@ -85,10 +80,14 @@ public final class WorkAuthority implements DomainAuthority {
         var scope = snapshot(caller, id);
         if (!scope.readable() || !scope.manager()) missing();
         deadline(scope);
-        if (scope.work().ownerType().equals("PROJECT")) {
-            var proof = projects.requireWorkManagerRead(caller, scope.work().projectId());
-            projects.recheckWorkManagerRead(caller, proof);
-        }
+        return scope;
+    }
+
+    public WorkMapper.Access fileManager(Facts caller, UUID id) {
+        var scope = snapshot(caller, id);
+        if (!scope.readable() || (!scope.manager() && (!scope.coeditor() || scope.frozen())))
+            missing();
+        deadline(scope);
         return scope;
     }
 
@@ -118,14 +117,30 @@ public final class WorkAuthority implements DomainAuthority {
         if (row == null) missing();
         var scope = snapshot(caller, id);
         if (!scope.readable()) missing();
+        if (initial.projectId() != null
+                && intervention == null
+                && !ordinaryProjectAction(scope, capability)) missing();
         deadline(scope);
-        if (scope.frozen()
-                && !(allowArchived
-                        && row.state().equals("ARCHIVED")
-                        && !scope.deleting()
-                        && !scope.parentFrozen()))
-            throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
+        if (!mutable(scope, allowArchived)) throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
         return scope;
+    }
+
+    static boolean mutable(WorkMapper.Access scope, boolean allowArchived) {
+        return !scope.frozen()
+                || allowArchived
+                        && scope.work().state().equals("ARCHIVED")
+                        && !scope.deleting()
+                        && !scope.parentFrozen();
+    }
+
+    static boolean ordinaryProjectAction(WorkMapper.Access scope, String capability) {
+        return switch (capability) {
+            case "work.edit" -> scope.canEdit();
+            case "work.publish", "work.archive", "work.attribution.manage", "work.draft.delete" ->
+                    scope.dailyManager();
+            case "work.deletion.request", "work.deletion.cancel" -> scope.owner();
+            default -> false;
+        };
     }
 
     WorkMapper.Row lockForSelf(UUID id) {
@@ -193,7 +208,9 @@ public final class WorkAuthority implements DomainAuthority {
                     ? new Proof(true, "MEMBERSHIP", "PLATFORM", null, List.of(), null)
                     : denied();
         try {
-            if (key.startsWith("project.work.")) {
+            if (key.equals("project.work.create")
+                    || key.equals("project.work.deletion.request")
+                    || key.equals("project.work.deletion.cancel")) {
                 String source = "SCOPED_ASSIGNMENT";
                 ProjectAuthority.WorkScopeProof proof;
                 try {
@@ -229,7 +246,15 @@ public final class WorkAuthority implements DomainAuthority {
             }
             var scope = snapshot(caller, request.resourceId());
             String source = null;
-            if (key.equals("work.attribution.respond") || key.equals("work.attribution.withdraw")) {
+            if (key.startsWith("project.work.")) {
+                if (scope.work().projectId() == null
+                        || !scope.readable()
+                        || !mutable(scope, key.equals("project.work.archive"))) return denied();
+                if (ordinaryProjectAction(scope, key.substring("project.".length())))
+                    source = "SCOPED_ASSIGNMENT";
+                else if (caller.member() && caller.administrator()) source = "SYSTEM_ROLE";
+            } else if (key.equals("work.attribution.respond")
+                    || key.equals("work.attribution.withdraw")) {
                 boolean requestKey = key.equals("work.attribution.respond");
                 if (scope.frozen()
                         || !attributions.self(
@@ -250,8 +275,7 @@ public final class WorkAuthority implements DomainAuthority {
                                 new AuthorizationDependency(
                                         "RESOURCE", Long.toString(scope.work().version()))),
                         until);
-            }
-            if (key.equals("work.deletion.hold")) {
+            } else if (key.equals("work.deletion.hold")) {
                 if (caller.member() && caller.administrator()) source = "SYSTEM_ROLE";
             } else if (scope.work().ownerType().equals("PERSONAL") && scope.owner())
                 source = "BASELINE";

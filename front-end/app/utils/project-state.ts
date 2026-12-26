@@ -22,6 +22,8 @@ export interface ProjectState {
 export interface ProjectFilters {
   projectType?: ProjectType | 'UNCLASSIFIED'
   businessStatus?: ProjectBusinessStatus | 'UNCLASSIFIED'
+  lifecycle?: 'ACTIVE' | 'ARCHIVED'
+  q?: string
 }
 
 export function decodeProjectState(value: Record<string, unknown>): ProjectState {

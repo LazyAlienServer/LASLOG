@@ -13,7 +13,7 @@ const localMarks = useContentDraftMarks(() => props.principalId, 'announcement')
 const route = useRoute()
 const selected = computed(() => {
   if (fixed.value === undefined) return props.selected
-  return !props.overview && fixed.value?.kind === 'SERVER' && announcementId(route.query.id) ? route.query.id.toLowerCase() : null
+  return !props.overview && fixed.value && announcementId(route.query.id) ? route.query.id.toLowerCase() : null
 })
 const refresh = ref(0)
 const preview = shallowRef<Awaited<ReturnType<typeof readAnnouncements>> | null>(null)

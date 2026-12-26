@@ -34,14 +34,14 @@ export function projectProfileText(name: string, summary: string | null) {
   if (/^[\p{White_Space}\p{Zs}]+$/u.test(normalized)) throw new Error('Project name cannot be Unicode whitespace only')
   return { name: normalized, summary: normalizeServerText(summary, 500, false, true) }
 }
-export function fetchProjectProfile(projectId: string) {
+export function fetchProjectProfile(projectId: string, signal?: AbortSignal) {
   const id = ref(projectId)
   return requestJson(`/api/v1/projects/${id}`, decodeEnvelope((value, response): ProjectProfile => {
     if (!isRecord(value) || value.projectId !== id || typeof value.name !== 'string' || (value.summary !== null && typeof value.summary !== 'string') || !revision(value.revision) || response?.headers.get('ETag') !== `"v${value.revision}"`) throw new Error('Invalid stable project profile')
     const canonical = projectProfileText(value.name, value.summary as string | null)
     if (canonical.name !== value.name || canonical.summary !== value.summary) throw new Error('Noncanonical project profile')
     return { projectId: id, ...canonical, ...decodeProjectState(value), revision: value.revision }
-  }))
+  }), { signal })
 }
 function receipt(value: unknown, action: ProjectProfileReceipt['action'], projectId?: string): ProjectProfileReceipt {
   if (!isRecord(value) || typeof value.operationId !== 'string' || !uuid.test(value.operationId) || typeof value.projectId !== 'string' || !uuid.test(value.projectId) || (projectId !== undefined && value.projectId !== ref(projectId)) || value.action !== action || value.targetId !== value.projectId || value.outcome !== 'SUCCEEDED' || !pageInstant(value.acceptedAt) || typeof value.repeated !== 'boolean' || value.notificationStatus !== 'INTENT_RECORDED') throw new Error('Invalid original project profile receipt')

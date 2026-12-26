@@ -107,9 +107,7 @@ async function readReceipt() {
     <p v-else-if="receipt" role="status">
       已建立草稿。回执：{{ receipt.operationId }}。
       <NuxtLink
-        class="text-link" :to="fixed?.kind === 'PROJECT'
-          ? { path: '/announcements', query: { id: receipt.announcementId, view: 'manage' } }
-          : { path: route.path, query: { ...route.query, id: receipt.announcementId, view: fixed || managementConsole ? undefined : 'manage' } }"
+        class="text-link" :to="{ path: route.path, query: { ...route.query, id: receipt.announcementId, view: fixed || managementConsole ? undefined : 'manage' } }"
       >
         打开草稿继续发布
       </NuxtLink>

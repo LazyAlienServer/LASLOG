@@ -55,10 +55,7 @@ public final class ProjectContentAccess {
         var parent = access(caller, id);
         if (parent == null || !parent.readable()) return null;
         return new AnnouncementManagement(
-                parent.owner()
-                        || parent.administrator()
-                                && memberships.delegated(id, "project.announcement.manage"),
-                parent.authorityUntil());
+                parent.dailyManager(), parent.owner() ? null : parent.authorityUntil());
     }
 
     /** A second, current read after audience checks. Visibility alone never gives a vote. */

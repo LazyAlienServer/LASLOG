@@ -16,6 +16,12 @@
         <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
         <arg column="administrator" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
     </constructor></resultMap>
+    <resultMap id="numberedDirectoryRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$NumberedDirectoryRow"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
+        <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
+        <arg column="administrator" javaType="_boolean"/><arg column="has_avatar" javaType="_boolean"/>
+        <arg column="total" javaType="_long"/>
+    </constructor></resultMap>
     <resultMap id="governanceRow" type="org.las.log.platform.profile.infrastructure.ProfileMapper$GovernanceRow"><constructor>
         <idArg column="principal_id" javaType="java.util.UUID"/><arg column="handle" javaType="java.lang.String"/>
         <arg column="display_name" javaType="java.lang.String"/><arg column="member" javaType="_boolean"/>
@@ -41,14 +47,21 @@
         NOT p.suspended AND NOT laslog.profile_is_suppressed(p.principal_id)
         AND laslog.people_ready(p.principal_id)
     </sql>
-    <sql id="directoryFilters">
-        <if test="filter.kind == 'MEMBER'">AND p.member</if>
-        <if test="filter.kind == 'VISITOR'">AND NOT p.member</if>
-        <if test="filter.pattern != null">
-            AND (h.canonical_handle LIKE #{filter.pattern} ESCAPE '!'
-                <if test="!filter.handleOnly">OR lower(p.display_name) LIKE lower(#{filter.pattern}) ESCAPE '!'</if>)
+    <sql id="directorySearchFilters">
+        <if test="${prefix}kind == 'MEMBER'">AND p.member</if>
+        <if test="${prefix}kind == 'VISITOR'">AND NOT p.member</if>
+        <if test="${prefix}pattern != null">
+            AND (h.canonical_handle LIKE #{${prefix}pattern} ESCAPE '!'
+                <if test="!${prefix}handleOnly">OR lower(p.display_name) LIKE lower(#{${prefix}pattern}) ESCAPE '!'</if>)
         </if>
+    </sql>
+    <sql id="directoryFilters">
+        <include refid="directorySearchFilters"><property name="prefix" value="filter."/></include>
         <if test="filter.after != null">AND p.principal_id &gt; #{filter.after}</if>
+    </sql>
+    <sql id="numberedDirectoryOrder">
+        <if test="byName">lower(v.display_name) NULLS LAST,</if>
+        v.handle, v.principal_id
     </sql>
     <select id="shareCallerProfile" resultMap="org.las.log.platform.entry.infrastructure.EntryMapper.profile" useCache="false">
         SELECT principal_id,entered_at,member,suspended,revision FROM laslog.platform_profiles
@@ -62,6 +75,26 @@
         WHERE i.issuer=#{filter.issuer} AND <include refid="communityTarget"/>
         <include refid="directoryFilters"/>
         ORDER BY p.principal_id LIMIT #{filter.limit}
+    </select>
+    <select id="numberedCommunity" resultMap="numberedDirectoryRow" useCache="false">
+        WITH visible AS MATERIALIZED (
+            SELECT p.principal_id,h.canonical_handle AS handle,p.display_name,p.member
+            <include refid="communityFrom"/>
+            WHERE i.issuer=#{issuer} AND <include refid="communityTarget"/>
+            <include refid="directorySearchFilters"><property name="prefix" value=""/></include>
+        ), paged AS (
+            SELECT v.* FROM visible v
+            ORDER BY <include refid="numberedDirectoryOrder"/>
+            LIMIT #{limit} OFFSET #{offset}
+        )
+        SELECT v.principal_id,v.handle,v.display_name,COALESCE(v.member,false) AS member,
+               (COALESCE(a.active,false) AND COALESCE(v.member,false)) AS administrator,
+               EXISTS (SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=v.principal_id) AS has_avatar,
+               totals.total
+        FROM (SELECT count(*) AS total FROM visible) totals
+        LEFT JOIN paged v ON true
+        LEFT JOIN laslog.platform_administrators a ON a.principal_id=v.principal_id
+        ORDER BY <include refid="numberedDirectoryOrder"/>
     </select>
     <select id="communityNames" resultMap="communityName" useCache="false" flushCache="true">
         SELECT p.principal_id,COALESCE(p.display_name,'@' || h.canonical_handle) AS display_name,p.member,

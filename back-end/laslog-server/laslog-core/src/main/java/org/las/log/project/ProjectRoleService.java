@@ -3,9 +3,8 @@ package org.las.log.project;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import org.las.log.api.*;
-import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
@@ -17,26 +16,11 @@ import org.las.log.time.TimeAuthority;
 public final class ProjectRoleService {
     public record Guard(boolean confirmed, String managementVersion, String ownerSetVersion) {}
 
-    public record RoleCommand(
-            boolean confirmed,
-            String managementVersion,
-            String ownerSetVersion,
-            String name,
-            boolean administratorAssignable,
-            List<String> capabilities) {}
-
-    public record AdministratorCommand(
-            boolean confirmed,
-            String managementVersion,
-            String ownerSetVersion,
-            List<String> capabilities) {}
-
     public record AssignmentCommand(
             boolean confirmed,
             String managementVersion,
             String ownerSetVersion,
             UUID principalId,
-            UUID roleId,
             Instant expiresAt) {}
 
     public record Receipt(
@@ -52,7 +36,6 @@ public final class ProjectRoleService {
     private final ProjectRoleMapper roles;
     private final ProjectMembershipMapper memberships;
     private final PlatformJournal entry;
-    private final AuthorizationSubjects facts;
     private final ProjectRoleAccess authority;
     private final TimeAuthority time;
 
@@ -60,185 +43,25 @@ public final class ProjectRoleService {
             ProjectRoleMapper roles,
             ProjectMembershipMapper memberships,
             PlatformJournal entry,
-            AuthorizationSubjects facts,
             ProjectRoleAccess authority,
             TimeAuthority time) {
         this.roles = roles;
         this.memberships = memberships;
         this.entry = entry;
-        this.facts = facts;
         this.authority = authority;
         this.time = time;
-    }
-
-    public Receipt createRole(
-            EntryActor actor,
-            UUID project,
-            RoleCommand command,
-            String expected,
-            String key,
-            String requestId) {
-        var guard = ProjectRoleWriteRules.guard(command);
-        String name = ProjectRoleWriteRules.roleName(command.name());
-        var capabilities = ProjectRoleWriteRules.capabilities(command.capabilities(), false);
-        return mutate(
-                actor,
-                project,
-                "PROJECT_ROLE_CREATED",
-                null,
-                guard,
-                expected,
-                key,
-                requestId,
-                List.of(),
-                List.of(name, command.administratorAssignable(), capabilities),
-                (c, scope) -> {
-                    UUID id = BusinessIds.at(authority.now());
-                    require(
-                            roles.insertRole(
-                                    new ProjectRoleMapper.Role(
-                                            id,
-                                            project,
-                                            name,
-                                            command.administratorAssignable(),
-                                            false,
-                                            0)));
-                    replaceCapabilities(roles, project, id, capabilities);
-                    return id;
-                });
-    }
-
-    public Receipt updateRole(
-            EntryActor actor,
-            UUID project,
-            UUID id,
-            RoleCommand command,
-            String expected,
-            String key,
-            String requestId) {
-        var guard = ProjectRoleWriteRules.guard(command);
-        String name = ProjectRoleWriteRules.roleName(command.name());
-        var capabilities = ProjectRoleWriteRules.capabilities(command.capabilities(), false);
-        return mutate(
-                actor,
-                project,
-                "PROJECT_ROLE_UPDATED",
-                id,
-                guard,
-                expected,
-                key,
-                requestId,
-                List.of(),
-                List.of(name, command.administratorAssignable(), capabilities),
-                (c, scope) -> {
-                    var row = authority.role(project, id);
-                    version(row.revision(), expected);
-                    if (row.retired()) conflict();
-                    require(
-                            roles.updateRole(
-                                    new ProjectRoleMapper.Role(
-                                            id,
-                                            project,
-                                            name,
-                                            command.administratorAssignable(),
-                                            false,
-                                            row.revision())));
-                    replaceCapabilities(roles, project, id, capabilities);
-                    return id;
-                });
-    }
-
-    public Receipt retireRole(
-            EntryActor actor,
-            UUID project,
-            UUID id,
-            Guard guard,
-            String expected,
-            String key,
-            String requestId) {
-        return mutate(
-                actor,
-                project,
-                "PROJECT_ROLE_RETIRED",
-                id,
-                guard,
-                expected,
-                key,
-                requestId,
-                List.of(),
-                List.of(),
-                (c, scope) -> {
-                    var row = authority.role(project, id);
-                    version(row.revision(), expected);
-                    if (row.retired()) conflict();
-                    Instant at = authority.now();
-                    for (var assignment : roles.roleAssignments(project, id, at)) {
-                        require(
-                                roles.updateAssignment(
-                                        assignment, false, assignment.expiresAt(), at));
-                        record(
-                                c,
-                                project,
-                                "PROJECT_ROLE_ASSIGNMENT_ENDED",
-                                assignment.assignmentId(),
-                                requestId,
-                                assignment.principalId());
-                    }
-                    require(
-                            roles.updateRole(
-                                    new ProjectRoleMapper.Role(
-                                            id,
-                                            project,
-                                            row.name(),
-                                            row.administratorAssignable(),
-                                            true,
-                                            row.revision())));
-                    return id;
-                });
-    }
-
-    public Receipt configureAdministrator(
-            EntryActor actor,
-            UUID project,
-            AdministratorCommand command,
-            String expected,
-            String key,
-            String requestId) {
-        if (command == null) invalid();
-        var guard =
-                new Guard(
-                        command.confirmed(),
-                        command.managementVersion(),
-                        command.ownerSetVersion());
-        var capabilities = ProjectRoleWriteRules.capabilities(command.capabilities(), true);
-        return mutate(
-                actor,
-                project,
-                "PROJECT_ADMINISTRATOR_CONFIGURED",
-                project,
-                guard,
-                expected,
-                key,
-                requestId,
-                List.of(),
-                List.of(capabilities),
-                (c, scope) -> {
-                    replaceCapabilities(roles, project, null, capabilities);
-                    return project;
-                });
     }
 
     public Receipt assign(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             AssignmentCommand command,
             String expected,
             String key,
             String requestId) {
-        var guard = ProjectRoleWriteRules.assignmentCommand(command, administrator);
+        var guard = ProjectRoleWriteRules.assignmentCommand(command);
         var fields = ProjectRoleFingerprint.assignment(command);
-        String action = administrator ? "PROJECT_ADMINISTRATOR_APPOINTED" : "PROJECT_ROLE_ASSIGNED";
+        String action = "PROJECT_ADMINISTRATOR_APPOINTED";
         var replay =
                 grantReplay(
                         actor,
@@ -250,14 +73,7 @@ public final class ProjectRoleService {
                         expected,
                         key);
         if (replay != null) return replay;
-        var target =
-                authority.target(
-                        actor,
-                        project,
-                        administrator,
-                        command.principalId(),
-                        command.roleId(),
-                        null);
+        var target = authority.target(actor, project, command.principalId(), null);
         Instant expires = precision(command.expiresAt());
         return mutate(
                 actor,
@@ -270,17 +86,10 @@ public final class ProjectRoleService {
                 requestId,
                 List.of(target.observation()),
                 fields,
-                (c, scope) -> {
-                    authority.assignmentTarget(
-                            c, scope, command.principalId(), command.roleId(), administrator);
+                () -> {
                     authority.eligible(target, project);
                     validExpiry(expires);
-                    if (roles.effectiveAssignment(
-                                    project,
-                                    command.principalId(),
-                                    command.roleId(),
-                                    administrator,
-                                    authority.now())
+                    if (roles.effectiveAssignment(project, command.principalId(), authority.now())
                             != null) conflict();
                     UUID id = BusinessIds.at(authority.now());
                     require(
@@ -289,12 +98,10 @@ public final class ProjectRoleService {
                                             id,
                                             project,
                                             command.principalId(),
-                                            command.roleId(),
                                             authority.now(),
                                             expires,
                                             null,
-                                            0),
-                                    administrator));
+                                            0)));
                     if (expires != null) time.before(expires);
                     return id;
                 });
@@ -303,23 +110,17 @@ public final class ProjectRoleService {
     public Receipt extend(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             UUID id,
             AssignmentCommand command,
             String expected,
             String key,
             String requestId) {
-        var guard = ProjectRoleWriteRules.assignmentCommand(command, administrator);
+        var guard = ProjectRoleWriteRules.assignmentCommand(command);
         var fields = ProjectRoleFingerprint.assignment(command);
-        String action =
-                administrator
-                        ? "PROJECT_ADMINISTRATOR_EXTENDED"
-                        : "PROJECT_ROLE_ASSIGNMENT_EXTENDED";
+        String action = "PROJECT_ADMINISTRATOR_EXTENDED";
         var replay = grantReplay(actor, project, action, id, guard, fields, expected, key);
         if (replay != null) return replay;
-        var target =
-                authority.target(
-                        actor, project, administrator, command.principalId(), command.roleId(), id);
+        var target = authority.target(actor, project, command.principalId(), id);
         Instant expires = precision(command.expiresAt());
         return mutate(
                 actor,
@@ -332,12 +133,9 @@ public final class ProjectRoleService {
                 requestId,
                 List.of(target.observation()),
                 fields,
-                (c, scope) -> {
-                    var row = authority.assignment(project, id, administrator);
-                    if (!row.principalId().equals(command.principalId())
-                            || !Objects.equals(row.roleId(), command.roleId())) missing();
-                    authority.assignmentTarget(
-                            c, scope, row.principalId(), row.roleId(), administrator);
+                () -> {
+                    var row = authority.assignment(project, id);
+                    if (!row.principalId().equals(command.principalId())) missing();
                     version(row.revision(), expected);
                     live(row);
                     authority.eligible(target, project);
@@ -345,7 +143,7 @@ public final class ProjectRoleService {
                     if (row.expiresAt() == null
                             || (expires != null && !expires.isAfter(row.expiresAt()))) conflict();
                     time.before(row.expiresAt());
-                    require(roles.updateAssignment(row, administrator, expires, null));
+                    require(roles.updateAssignment(row, expires, null));
                     return id;
                 });
     }
@@ -353,14 +151,12 @@ public final class ProjectRoleService {
     public Receipt revoke(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             UUID id,
             Guard guard,
             String expected,
             String key,
             String requestId) {
-        String action =
-                administrator ? "PROJECT_ADMINISTRATOR_REVOKED" : "PROJECT_ROLE_ASSIGNMENT_REVOKED";
+        String action = "PROJECT_ADMINISTRATOR_REVOKED";
         return mutate(
                 actor,
                 project,
@@ -372,15 +168,11 @@ public final class ProjectRoleService {
                 requestId,
                 List.of(),
                 List.of(),
-                (c, scope) -> {
-                    var row = authority.assignment(project, id, administrator);
-                    authority.assignmentTarget(
-                            c, scope, row.principalId(), row.roleId(), administrator);
+                () -> {
+                    var row = authority.assignment(project, id);
                     version(row.revision(), expected);
                     live(row);
-                    require(
-                            roles.updateAssignment(
-                                    row, administrator, row.expiresAt(), authority.now()));
+                    require(roles.updateAssignment(row, row.expiresAt(), authority.now()));
                     return id;
                 });
     }
@@ -396,7 +188,7 @@ public final class ProjectRoleService {
             String requestId,
             List<SsoAccessObservation> observations,
             List<?> payload,
-            BiFunction<Context, ProjectMapper.Access, UUID> work) {
+            Supplier<UUID> work) {
         ProjectRoleWriteRules.validate(guard);
         ProjectRoleWriteRules.validKey(key);
         String fingerprint =
@@ -413,44 +205,23 @@ public final class ProjectRoleService {
 
                     var locked = memberships.lock(project);
                     if (locked == null) missing();
-                    boolean ordinaryAssignment =
-                            switch (action) {
-                                case "PROJECT_ROLE_ASSIGNED",
-                                        "PROJECT_ROLE_ASSIGNMENT_EXTENDED",
-                                        "PROJECT_ROLE_ASSIGNMENT_REVOKED" ->
-                                        true;
-                                default -> false;
-                            };
-                    var scope = authority.authorize(c, project, !ordinaryAssignment, true);
+                    authority.authorize(c, project, true);
                     if (!Long.toString(locked.managementVersion()).equals(guard.managementVersion())
                             || !Long.toString(locked.ownerSetVersion())
                                     .equals(guard.ownerSetVersion())) {
                         throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                     }
-                    switch (action) {
-                        case "PROJECT_ROLE_CREATED",
-                                "PROJECT_ADMINISTRATOR_CONFIGURED",
-                                "PROJECT_ROLE_ASSIGNED",
-                                "PROJECT_ADMINISTRATOR_APPOINTED" ->
-                                version(locked.managementVersion(), expected);
-                        default -> {}
-                    }
-                    UUID result = work.apply(c, scope);
+                    if (action.equals("PROJECT_ADMINISTRATOR_APPOINTED"))
+                        version(locked.managementVersion(), expected);
+                    UUID result = work.get();
                     require(memberships.advance(project, authority.now()));
-                    UUID recipient =
-                            switch (action) {
-                                case "PROJECT_ROLE_ASSIGNED",
-                                        "PROJECT_ROLE_ASSIGNMENT_EXTENDED",
-                                        "PROJECT_ROLE_ASSIGNMENT_REVOKED",
-                                        "PROJECT_ADMINISTRATOR_APPOINTED",
-                                        "PROJECT_ADMINISTRATOR_EXTENDED",
-                                        "PROJECT_ADMINISTRATOR_REVOKED" ->
-                                        authority
-                                                .assignment(project, result, !ordinaryAssignment)
-                                                .principalId();
-                                default -> null;
-                            };
-                    record(c, project, action, result, requestId, recipient);
+                    record(
+                            c,
+                            project,
+                            action,
+                            result,
+                            requestId,
+                            authority.assignment(project, result).principalId());
                     var current = memberships.share(project);
                     if (current == null) missing();
                     var operation =
@@ -513,16 +284,6 @@ public final class ProjectRoleService {
                 });
     }
 
-    private void record(Context c, UUID project, String action, UUID target, String requestId) {
-        record(
-                c,
-                project,
-                action,
-                target,
-                requestId,
-                target != null && facts.target(target) != null ? target : null);
-    }
-
     private void record(
             Context c, UUID project, String action, UUID target, String requestId, UUID recipient) {
         Instant at = authority.now();
@@ -556,14 +317,6 @@ public final class ProjectRoleService {
         if (recipient != null) recipients.add(recipient);
         for (UUID principal : recipients)
             require(entry.publish(event, principal, "PROJECT_ROLE_CHANGED", at));
-    }
-
-    static void replaceCapabilities(
-            ProjectRoleMapper roles, UUID project, UUID role, List<String> values) {
-        int count = roles.capabilityCount(project, role);
-        if (roles.clearCapabilities(project, role) != count) unavailable();
-        if (!values.isEmpty() && roles.insertCapabilities(project, role, values) != values.size())
-            unavailable();
     }
 
     private static Receipt receipt(ProjectMembershipMapper.Operation row, boolean repeated) {

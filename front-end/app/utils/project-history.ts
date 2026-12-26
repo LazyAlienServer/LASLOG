@@ -1,11 +1,11 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { protectedCursor, pageInstant, protectedPageQuery, pageTimeKey } from './protected-page'
-export type ProjectHistoryResource = 'MEMBER_INVITATION' | 'MEMBERSHIP' | 'ROLE' | 'ROLE_ASSIGNMENT' | 'ADMINISTRATOR_ASSIGNMENT' | 'OWNER_PROPOSAL'
+export type ProjectHistoryResource = 'PROFILE' | 'MEMBER_INVITATION' | 'MEMBERSHIP' | 'ROLE' | 'ROLE_ASSIGNMENT' | 'ADMINISTRATOR_ASSIGNMENT' | 'OWNER_PROPOSAL'
 export interface ProjectEvent { eventId: string, projectId: string, actor: { principalId: string | null, kind: 'USER' | 'DELETED_USER' | 'SYSTEM' }, action: string, targetId: string | null, outcome: 'SUCCEEDED' | 'DENIED' | 'UNAVAILABLE', reason: string | null, reasonExpired: boolean, occurredAt: string, previousVisibility: 'MEMBER_VISIBLE' | 'PROJECT_PRIVATE' | null, resultingVisibility: 'MEMBER_VISIBLE' | 'PROJECT_PRIVATE' | null, consent: { proposerId: string, candidateId: string, response: 'APPROVE' | 'REJECT', respondedAt: string, ownerSetVersion: string } | null }
 export interface ProjectHistory { items: ProjectEvent[], nextCursor: string | null }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function fetchProjectHistory(projectId: string, resource: { type: ProjectHistoryResource, id: string } | null = null, cursor: string | null = null) {
-  if (!uuid.test(projectId) || (resource && (!uuid.test(resource.id) || !['MEMBER_INVITATION', 'MEMBERSHIP', 'ROLE', 'ROLE_ASSIGNMENT', 'ADMINISTRATOR_ASSIGNMENT', 'OWNER_PROPOSAL'].includes(resource.type)))) throw new Error('Invalid bounded project history scope')
+  if (!uuid.test(projectId) || (resource && (!uuid.test(resource.id) || !['PROFILE', 'MEMBER_INVITATION', 'MEMBERSHIP', 'ROLE', 'ROLE_ASSIGNMENT', 'ADMINISTRATOR_ASSIGNMENT', 'OWNER_PROPOSAL'].includes(resource.type)))) throw new Error('Invalid bounded project history scope')
   const query = protectedPageQuery(cursor, 20)
   return requestJson(`/api/v1/projects/${projectId.toLowerCase()}/${resource ? 'history' : 'audit'}${query}${resource ? `&resourceType=${resource.type}&resourceId=${resource.id.toLowerCase()}` : ''}`, decodeEnvelope((value): ProjectHistory => {
     if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid project history page')

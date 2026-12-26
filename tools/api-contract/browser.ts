@@ -4,10 +4,11 @@ import type { BulletinItem, fetchBulletins, readAnnouncementConfirmation } from 
 import type { fetchAdminAssignments, fetchAdminInvitations, fetchAdminRedemptions } from '../../front-end/app/utils/admin-history';
 import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
 import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
-import type { fetchGovernancePeople, fetchManagedPerson, fetchPeople, fetchProfilePresentation } from '../../front-end/app/utils/people';
+import type { fetchGovernancePeople, fetchManagedPerson, fetchPeoplePage, fetchProfilePresentation } from '../../front-end/app/utils/people';
 import type { fetchMemberConnections, fetchMemberGames, fetchMemberProjects, fetchMemberWorks } from '../../front-end/app/utils/managed-members';
 import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
 import type { fetchProjects, fetchProjectAuthority } from '../../front-end/app/utils/projects';
+import type { fetchProjectTaskGraph } from '../../front-end/app/utils/project-task-graph';
 import type { editServerPresentation, fetchServer, fetchServerPresentation } from '../../front-end/app/utils/servers';
 
 type Data<Operation extends { responses: { 200: { content: { 'application/json': { data: unknown } } } } }> =
@@ -23,6 +24,7 @@ type EntryShape = Omit<Entry, 'initialization'> & {
 };
 type Redeem = paths['/api/v1/invitations/redeem']['post'];
 type Command = Redeem['requestBody']['content']['application/json'];
+type CommunityPeople = Data<paths['/api/v1/people']['get']>;
 type ServerPresentation = paths['/api/v1/servers/{id}/presentation'];
 type SavePresentation = ServerPresentation['put']['requestBody']['content']['application/json'];
 type BulletinProjection<Fields extends keyof BulletinItem> =
@@ -38,7 +40,7 @@ export type BrowserContract = [
   Fits<NonNullable<Command['serverConsents']>, Parameters<typeof redeemInvitation>[2]>,
   Fits<Client<typeof fetchOwnProfile>, Data<paths['/api/v1/me/profile']['get']>>,
   Fits<Client<typeof initializeOwnProfile>, Data<paths['/api/v1/me/profile/initialization']['put']>>,
-  Fits<Client<typeof fetchPeople>, Data<paths['/api/v1/people']['get']>>,
+  Fits<Client<typeof fetchPeoplePage>, Extract<CommunityPeople, { total: number }>>,
   Fits<Client<typeof fetchGovernancePeople>, Data<paths['/api/v1/admin/people']['get']>>,
   Fits<Client<typeof fetchProfilePresentation>, Data<paths['/api/v1/profiles/{selector}']['get']>>,
   Fits<Client<typeof fetchAdminInvitations>, Data<paths['/api/v1/admin/invitations']['get']>>,
@@ -52,6 +54,7 @@ export type BrowserContract = [
   Fits<Client<typeof fetchProjects>, Data<paths['/api/v1/projects']['get']>>,
   Fits<Client<typeof fetchProjectProfile>, Data<paths['/api/v1/projects/{project}']['get']>>,
   Fits<Client<typeof fetchProjectAuthority>, Data<paths['/api/v1/projects/{project}/authority']['get']>>,
+  Fits<Client<typeof fetchProjectTaskGraph>, Data<paths['/api/v1/projects/{project}/tasks/graph']['get']>>,
   Fits<Client<typeof fetchProjectClassification>, Data<paths['/api/v1/projects/{project}/classification']['get']>>,
   Fits<Client<typeof changeProjectState>, Data<paths['/api/v1/projects/{project}/classification']['post']>>,
   Fits<Client<typeof changeProjectState>, Data<paths['/api/v1/projects/{project}/business-status']['post']>>,

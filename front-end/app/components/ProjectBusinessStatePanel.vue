@@ -20,6 +20,7 @@ const businessStatus = ref<ProjectBusinessStatus | ''>('')
 const acknowledged = ref(false)
 const note = ref('')
 const classification = computed(() => props.profile.projectType === null)
+const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 const options = computed(() => (Object.keys(projectStatuses) as ProjectBusinessStatus[]).filter(status => {
   const current = props.profile.businessStatus
   return current !== status && (current !== 'COMPLETED' || status === 'IN_PROGRESS')
@@ -118,13 +119,14 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
 </script>
 
 <template>
-  <section class="entry-confirm" aria-labelledby="project-business-state-heading" :aria-busy="busy">
-    <h4 id="project-business-state-heading">项目类型与业务状态</h4>
-    <p>项目类型：{{ profile.projectType ? projectTypes[profile.projectType] : '未分类' }} · 业务状态：{{ profile.businessStatus ? projectStatuses[profile.businessStatus] : '未分类' }}</p>
+  <section class="project-state-controls" aria-labelledby="project-business-state-heading" :aria-busy="busy">
+    <h3 id="project-business-state-heading">类型与业务状态</h3>
     <p>业务状态不影响项目归档、平台暂停或内容可见性；标为完成不会冻结协作。</p>
-    <button v-if="!command" class="button secondary" :disabled="busy" @click="inspect">检查业务状态操作权限</button>
+    <div v-if="!command && !editable" class="actions">
+      <button class="button secondary" :disabled="busy" @click="inspect">{{ classification ? '查看分类影响' : '更改业务状态' }}</button>
+    </div>
     <p v-if="authority && !editable" role="status">当前没有可用的业务状态操作。</p>
-    <form v-if="editable && !command" class="entry-confirm" @submit.prevent="submit()">
+    <form v-if="editable && !command" class="project-state-form" @submit.prevent="submit()">
       <template v-if="preview">
         <p>仅项目负责人可以一次性分类。类型确认后不可更改；在任且有效的项目管理员将获得业务状态管理权，不获得核心治理权。</p>
         <p v-if="preview.affectedTerms.length === 0">没有发现受影响的未结束、未到期管理员任期。</p>
@@ -132,7 +134,7 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
           <p>受影响的管理员任期（{{ preview.affectedTerms.length }}）：以下仅为本地资格信息，实际操作时仍实时核权。</p>
           <ol>
             <li v-for="(term, index) in preview.affectedTerms" :key="index">
-              开始 {{ term.startsAt }} · 到期 {{ term.expiresAt ?? '无固定到期' }} · 当前本地资格{{ term.locallyEligible ? '满足' : '未确认' }}
+              开始 {{ date.format(new Date(term.startsAt)) }} · {{ term.expiresAt ? `到期 ${date.format(new Date(term.expiresAt))}` : '无固定到期' }} · 当前本地资格{{ term.locallyEligible ? '满足' : '未确认' }}
             </li>
           </ol>
           <label class="checkbox-label"><input v-model="acknowledged" type="checkbox" :disabled="busy" />我已了解这些任期的业务状态权限变化</label>
@@ -149,14 +151,18 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
         <option v-for="status in options" :key="status" :value="status">{{ projectStatuses[status] }}</option>
       </select>
       <template v-if="businessStatus === 'COMPLETED' && !preview">
+        <LazyProjectWorkCompletionReview v-if="profile.projectType" :project-id="profile.projectId" :scope="{ kind: 'PROJECT', projectType: profile.projectType }" />
         <label for="project-completion-note">完成备注（可选，最多 512 码点）</label>
         <textarea id="project-completion-note" v-model="note" rows="3" :disabled="busy" />
         <p v-if="completionNote === undefined" role="alert">请缩短备注或移除不受支持的字符。</p>
       </template>
       <label class="checkbox-label"><input v-model="confirmed" type="checkbox" :disabled="busy || !ready" />{{ preview ? '确认一次性分类并记录决定' : '确认变更项目业务状态' }}</label>
-      <button class="button primary" :disabled="busy || !ready || !confirmed">{{ preview ? '确认分类' : '更新业务状态' }}</button>
+      <div class="actions">
+        <button class="button primary" :disabled="busy || !ready || !confirmed">{{ preview ? '确认分类' : '更新业务状态' }}</button>
+        <button type="button" class="button secondary" :disabled="busy" @click="resetInspection">取消</button>
+      </div>
     </form>
-    <div v-if="command && !busy" class="entry-confirm">
+    <div v-if="command && !busy" class="project-state-form">
       <p>原操作可能已经提交。不会自动重放或生成新的操作键。</p>
       <button class="button secondary" @click="lookup">按原操作键检查状态变更回执</button>
       <label class="checkbox-label"><input v-model="retryConfirmed" type="checkbox" />确认重试相同原命令</label>
@@ -168,3 +174,37 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
 </template>
+
+<style scoped>
+.project-state-controls, .project-state-form {
+  display: grid;
+  gap: .6rem;
+}
+
+.project-state-controls {
+  padding-block-end: .75rem;
+  border-block-end: 1px solid var(--color-border);
+}
+.project-state-controls h3 { font-size: 1rem; }
+
+.project-state-form {
+  padding: .75rem;
+  border-radius: .6rem;
+  background: var(--color-background);
+}
+
+.project-state-form ol {
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+
+.project-state-form :is(select, textarea) {
+  min-block-size: 2.75rem;
+  inline-size: min(100%, 32rem);
+  border: 1px solid var(--color-border);
+  border-radius: .5rem;
+  padding: .35rem .55rem;
+  font: inherit;
+}
+.project-state-form .checkbox-label { min-block-size: 2.75rem; }
+</style>

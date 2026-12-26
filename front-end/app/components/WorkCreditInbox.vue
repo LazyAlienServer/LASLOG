@@ -45,8 +45,12 @@ async function act(row: CreditRow, action: 'ACCEPT' | 'REJECT' | 'WITHDRAW') {
       if (stamp !== generation) return
       loading.value = false
       if (checked.principalId !== props.principal || checked.type !== row.type || checked.state !== 'PENDING' || checked.expiresAt !== row.deadline || Date.parse(checked.expiresAt) <= Date.now()) { error.value = '邀请已变更或过期，请重新读取。'; return }
-      if (!window.confirm(`确认${action === 'ACCEPT' ? '同意' : '拒绝'}此${labels[row.type]}署名邀请？`)) return
-      await run({ action: action === 'ACCEPT' ? 'WORK_ATTRIBUTION_ACCEPTED' : 'WORK_ATTRIBUTION_REJECTED', work: row.workId, target: row.requestId }, operation => submitWorkOperation(`/api/v1/works/${row.workId}/attribution-requests/${row.requestId}/response`, 'POST', operation, { requestVersion: checked.revision, decision: action }, checked.revision))
+      const authorEditConfirmed = action === 'ACCEPT' && checked.authorEditDisclosed
+      const prompt = authorEditConfirmed
+        ? `${checked.authorEditFor ? '确认现有作者署名的协作权限？原署名不会改变。' : '确认接受作者署名及协作权限？'}仅在这次项目成员关系仍有效时，可协作编辑这件作品的文字、封面和附件，不允许发布、删除草稿或管理署名。`
+        : `确认${action === 'ACCEPT' ? '同意' : '拒绝'}此${labels[row.type]}署名邀请？`
+      if (!window.confirm(prompt)) return
+      await run({ action: action === 'ACCEPT' ? 'WORK_ATTRIBUTION_ACCEPTED' : 'WORK_ATTRIBUTION_REJECTED', work: row.workId, target: row.requestId }, operation => submitWorkOperation(`/api/v1/works/${row.workId}/attribution-requests/${row.requestId}/response`, 'POST', operation, { requestVersion: checked.revision, decision: action, ...(authorEditConfirmed ? { authorEditConfirmed } : {}) }, checked.revision))
     }
     else if (action === 'WITHDRAW' && row.attributionId) {
       const checked = await fetchWorkCredit(row.workId, row.attributionId)
@@ -65,7 +69,7 @@ onMounted(() => { if (props.target) void load() })
 
 <template>
   <WorkspaceCard title="我的署名与邀请" icon="user">
-    <p>署名信息不授予作品访问权限；不可读作品不会在这里展示标题或正文。</p>
+    <p>署名本身不授予项目成员资格。只有同时具备有效项目成员关系且明确接受协作权限的作者可以编辑作品；不可读作品不会在这里展示标题或正文。</p>
     <button v-if="target" class="button secondary" :disabled="loading || blocked" @click="load()">重新检查署名邀请</button>
     <div v-else class="actions">
       <button class="button secondary" :disabled="loading || blocked" @click="inbox = true; load()">查看待回应邀请</button>

@@ -16,7 +16,14 @@ public interface WorkAttributionMapper {
             String state,
             long revision,
             UUID initiatorId,
-            Instant endedAt) {}
+            Instant endedAt,
+            String authorEditBasis,
+            UUID authorEditFor,
+            Long authorEditForRevision) {
+        boolean authorEditDisclosed() {
+            return authorEditBasis != null;
+        }
+    }
 
     record Relation(
             UUID attributionId,
@@ -26,7 +33,8 @@ public interface WorkAttributionMapper {
             long position,
             long revision,
             Instant acceptedAt,
-            UUID acceptedRequestId) {}
+            UUID acceptedRequestId,
+            UUID authorEditMembershipId) {}
 
     record Person(
             UUID principalId, String kind, String displayName, String handle, boolean hasAvatar) {}
@@ -85,6 +93,11 @@ public interface WorkAttributionMapper {
 
     Relation relation(@Param("work") UUID work, @Param("id") UUID id);
 
+    boolean hasCredit(
+            @Param("work") UUID work,
+            @Param("principal") UUID principal,
+            @Param("type") String type);
+
     UUID avatarPrincipal(
             @Param("work") UUID work,
             @Param("principal") UUID principal,
@@ -96,7 +109,21 @@ public interface WorkAttributionMapper {
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
 
-    int accept(@Param("id") UUID id, @Param("request") Request request, @Param("at") Instant at);
+    record AuthorEditBasis(UUID membership, String proof) {}
+
+    AuthorEditBasis authorEditBasis(
+            @Param("work") UUID work,
+            @Param("inviter") UUID inviter,
+            @Param("recipient") UUID recipient,
+            @Param("at") Instant at);
+
+    int accept(
+            @Param("id") UUID id,
+            @Param("request") Request request,
+            @Param("at") Instant at,
+            @Param("membership") UUID membership);
+
+    int confirmAuthorEdit(@Param("request") Request request, @Param("membership") UUID membership);
 
     int remove(@Param("id") UUID id);
 

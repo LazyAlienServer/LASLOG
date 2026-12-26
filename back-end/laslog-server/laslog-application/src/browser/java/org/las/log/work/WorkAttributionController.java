@@ -77,7 +77,17 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, platform(request), "version", "principalId", "type", "confirmed");
+        boolean reconsent = body != null && body.has("authorEditFor");
+        if (reconsent)
+            fields(
+                    body,
+                    platform(request),
+                    "version",
+                    "principalId",
+                    "type",
+                    "confirmed",
+                    "authorEditFor");
+        else fields(body, platform(request), "version", "principalId", "type", "confirmed");
         return created(
                 request,
                 service.request(
@@ -88,6 +98,7 @@ public final class WorkAttributionController extends WorkHttp {
                                 uuid(text(body, "principalId")),
                                 text(body, "type"),
                                 bool(body, "confirmed")),
+                        reconsent ? uuid(text(body, "authorEditFor")) : null,
                         match(request),
                         key(request),
                         requestId(request),
@@ -115,7 +126,10 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        fields(body, false, "requestVersion", "decision", "confirmed");
+        boolean editConsent = body != null && body.has("authorEditConfirmed");
+        if (editConsent)
+            fields(body, false, "requestVersion", "decision", "confirmed", "authorEditConfirmed");
+        else fields(body, false, "requestVersion", "decision", "confirmed");
         return response(
                 request,
                 service.respond(
@@ -125,7 +139,8 @@ public final class WorkAttributionController extends WorkHttp {
                         new WorkAttributionService.Response(
                                 version(body, "requestVersion"),
                                 text(body, "decision"),
-                                bool(body, "confirmed")),
+                                bool(body, "confirmed"),
+                                editConsent && bool(body, "authorEditConfirmed")),
                         match(request),
                         key(request),
                         requestId(request)));

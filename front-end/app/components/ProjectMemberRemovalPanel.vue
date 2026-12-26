@@ -81,7 +81,7 @@ async function submit(retry = false) {
       !confirmed.value ||
       command.value ||
       (!props.intervention &&
-        (!props.authority.memberManage || !props.authority.mutable || props.authority.platformReview))
+        (!props.authority.memberManage || !props.authority.mutable))
     )
       return
     let normalized: string | null

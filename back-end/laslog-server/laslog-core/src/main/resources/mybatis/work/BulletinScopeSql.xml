@@ -70,8 +70,7 @@
         LEFT JOIN LATERAL (
             SELECT true AS present, a.expires_at AS until
             FROM laslog.project_administrator_assignments a
-            JOIN laslog.project_administrator_capabilities c USING(project_id)
-            WHERE relation.participant AND NOT relation.owner AND c.capability='${manageCapability}'
+            WHERE relation.participant AND NOT relation.owner
               AND a.project_id=bulletin.project_id AND a.principal_id=reader.principal_id
               AND a.ended_at IS NULL AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
         ) project_manager ON true
@@ -82,7 +81,7 @@
             WHEN 'SERVER' THEN <include refid="org.las.log.work.BulletinScopeSql.serverAvailable"/>
                 AND (reader.is_admin OR server_manager.present)
             WHEN 'PROJECT' THEN <include refid="org.las.log.work.BulletinScopeSql.projectAvailable"/>
-                AND (relation.owner OR project_manager.present)
+                AND relation.participant AND (relation.owner OR coalesce(project_manager.present,false))
                 AND (NOT relation.suspended OR relation.owner OR reader.is_admin)
             ELSE false END
     </sql>

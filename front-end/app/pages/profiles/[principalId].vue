@@ -3,6 +3,17 @@ definePageMeta({ middleware: ['session'] })
 useHead({ title: 'LAS LOG 资料 · LAS LOG' })
 const route = useRoute()
 const target = computed(() => typeof route.params.principalId === 'string' ? route.params.principalId : '')
+const router = useRouter()
+const { previousDirectory } = usePeopleDirectoryReturn()
+const directory = computed(() => route.path.startsWith('/profiles/@') ? previousDirectory() : undefined)
+function returnToDirectory(event: MouseEvent, navigate: (event: MouseEvent) => unknown) {
+  if (directory.value && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault()
+    router.back()
+  } else {
+    void navigate(event)
+  }
+}
 </script>
 
 <template>
@@ -14,6 +25,8 @@ const target = computed(() => typeof route.params.principalId === 'string' ? rou
         <ProfilePresentationPanel v-else :key="`${entry.principalId}:${target}`" :target="target" />
       </WorkspaceCard>
     </EntryAccess>
-    <NuxtLink class="text-link" to="/people">返回人员目录</NuxtLink>
+    <NuxtLink v-slot="{ href, navigate }" :to="directory ?? '/people'" custom>
+      <a class="text-link" :href="href ?? undefined" @click="returnToDirectory($event, navigate)">返回人员目录</a>
+    </NuxtLink>
   </PersonalArea>
 </template>

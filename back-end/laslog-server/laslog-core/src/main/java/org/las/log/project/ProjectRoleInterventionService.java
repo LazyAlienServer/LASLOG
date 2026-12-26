@@ -56,224 +56,20 @@ public final class ProjectRoleInterventionService {
         this.issuer = issuer;
     }
 
-    public ProjectRoleService.Receipt createRole(
-            EntryActor actor,
-            UUID project,
-            ProjectRoleService.RoleCommand body,
-            Intervention intervention,
-            String match,
-            String key,
-            String request) {
-        var guard = ProjectRoleWriteRules.guard(body);
-        String name = ProjectRoleWriteRules.roleName(body.name());
-        var capabilities = ProjectRoleWriteRules.capabilities(body.capabilities(), false);
-        var intent = intent(intervention);
-        String hash =
-                ProjectRoleFingerprint.intervention(
-                        project,
-                        "ROLE_CREATE",
-                        null,
-                        guard,
-                        match,
-                        intent,
-                        List.of(name, body.administratorAssignable(), capabilities));
-        return command(
-                actor,
-                project,
-                guard,
-                match,
-                key,
-                hash,
-                intent,
-                request,
-                List.of(),
-                true,
-                c -> {
-                    UUID id = BusinessIds.at(now());
-                    require(
-                            roles.insertRole(
-                                    new ProjectRoleMapper.Role(
-                                            id,
-                                            project,
-                                            name,
-                                            body.administratorAssignable(),
-                                            false,
-                                            0)));
-                    ProjectRoleService.replaceCapabilities(roles, project, id, capabilities);
-                    return complete(c, project, "PROJECT_ROLE_CREATED", id, null, intent, request);
-                });
-    }
-
-    public ProjectRoleService.Receipt updateRole(
-            EntryActor actor,
-            UUID project,
-            UUID role,
-            ProjectRoleService.RoleCommand body,
-            Intervention intervention,
-            String match,
-            String key,
-            String request) {
-        var guard = ProjectRoleWriteRules.guard(body);
-        String name = ProjectRoleWriteRules.roleName(body.name());
-        var capabilities = ProjectRoleWriteRules.capabilities(body.capabilities(), false);
-        var intent = intent(intervention);
-        String hash =
-                ProjectRoleFingerprint.intervention(
-                        project,
-                        "ROLE_UPDATE",
-                        role,
-                        guard,
-                        match,
-                        intent,
-                        List.of(name, body.administratorAssignable(), capabilities));
-        return command(
-                actor,
-                project,
-                guard,
-                match,
-                key,
-                hash,
-                intent,
-                request,
-                List.of(),
-                false,
-                c -> {
-                    var row = role(project, role);
-                    version(row.revision(), match);
-                    if (row.retired()) conflict();
-                    require(
-                            roles.updateRole(
-                                    new ProjectRoleMapper.Role(
-                                            role,
-                                            project,
-                                            name,
-                                            body.administratorAssignable(),
-                                            false,
-                                            row.revision())));
-                    ProjectRoleService.replaceCapabilities(roles, project, role, capabilities);
-                    return complete(
-                            c, project, "PROJECT_ROLE_UPDATED", role, null, intent, request);
-                });
-    }
-
-    public ProjectRoleService.Receipt retireRole(
-            EntryActor actor,
-            UUID project,
-            UUID role,
-            ProjectRoleService.Guard guard,
-            Intervention intervention,
-            String match,
-            String key,
-            String request) {
-        var intent = intent(intervention);
-        String hash =
-                ProjectRoleFingerprint.intervention(
-                        project, "ROLE_RETIRE", role, guard, match, intent, List.of());
-        return command(
-                actor,
-                project,
-                guard,
-                match,
-                key,
-                hash,
-                intent,
-                request,
-                List.of(),
-                false,
-                c -> {
-                    var row = role(project, role);
-                    version(row.revision(), match);
-                    if (row.retired()) conflict();
-                    Instant at = now();
-                    for (var assignment : roles.roleAssignments(project, role, at)) {
-                        require(
-                                roles.updateAssignment(
-                                        assignment, false, assignment.expiresAt(), at));
-                        record(
-                                c,
-                                project,
-                                "PROJECT_ROLE_ASSIGNMENT_ENDED",
-                                assignment.assignmentId(),
-                                assignment.principalId(),
-                                intent,
-                                request);
-                    }
-                    require(
-                            roles.updateRole(
-                                    new ProjectRoleMapper.Role(
-                                            role,
-                                            project,
-                                            row.name(),
-                                            row.administratorAssignable(),
-                                            true,
-                                            row.revision())));
-                    return complete(
-                            c, project, "PROJECT_ROLE_RETIRED", role, null, intent, request);
-                });
-    }
-
-    public ProjectRoleService.Receipt configureAdministrator(
-            EntryActor actor,
-            UUID project,
-            ProjectRoleService.AdministratorCommand body,
-            Intervention intervention,
-            String match,
-            String key,
-            String request) {
-        if (body == null) invalid();
-        var guard =
-                new ProjectRoleService.Guard(
-                        body.confirmed(), body.managementVersion(), body.ownerSetVersion());
-        var capabilities = ProjectRoleWriteRules.capabilities(body.capabilities(), true);
-        var intent = intent(intervention);
-        String hash =
-                ProjectRoleFingerprint.intervention(
-                        project,
-                        "ADMIN_CONFIGURE",
-                        project,
-                        guard,
-                        match,
-                        intent,
-                        List.of(capabilities));
-        return command(
-                actor,
-                project,
-                guard,
-                match,
-                key,
-                hash,
-                intent,
-                request,
-                List.of(),
-                true,
-                c -> {
-                    ProjectRoleService.replaceCapabilities(roles, project, null, capabilities);
-                    return complete(
-                            c,
-                            project,
-                            "PROJECT_ADMINISTRATOR_CONFIGURED",
-                            project,
-                            null,
-                            intent,
-                            request);
-                });
-    }
-
     public ProjectRoleService.Receipt assign(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             ProjectRoleService.AssignmentCommand body,
             Intervention intervention,
             String match,
             String key,
             String request) {
-        var guard = ProjectRoleWriteRules.assignmentCommand(body, administrator);
+        var guard = ProjectRoleWriteRules.assignmentCommand(body);
         var intent = intent(intervention);
         String hash =
                 ProjectRoleFingerprint.intervention(
                         project,
-                        administrator ? "ADMIN_APPOINT" : "ROLE_ASSIGN",
+                        "ADMIN_APPOINT",
                         body.principalId(),
                         guard,
                         match,
@@ -281,7 +77,7 @@ public final class ProjectRoleInterventionService {
                         ProjectRoleFingerprint.assignment(body));
         var replay = replayPreflight(actor, project, key, hash);
         if (replay != null) return replay;
-        var target = target(actor, project, administrator, body, null);
+        var target = target(actor, project, body, null);
         return command(
                 actor,
                 project,
@@ -294,17 +90,11 @@ public final class ProjectRoleInterventionService {
                 List.of(target.observation()),
                 true,
                 c -> {
-                    definition(project, body.roleId(), administrator);
                     eligible(target, project);
                     Instant expires = precision(body.expiresAt());
                     expiry(expires);
-                    if (roles.effectiveAssignment(
-                                    project,
-                                    body.principalId(),
-                                    body.roleId(),
-                                    administrator,
-                                    now())
-                            != null) conflict();
+                    if (roles.effectiveAssignment(project, body.principalId(), now()) != null)
+                        conflict();
                     UUID id = BusinessIds.at(now());
                     require(
                             roles.insertAssignment(
@@ -312,19 +102,15 @@ public final class ProjectRoleInterventionService {
                                             id,
                                             project,
                                             body.principalId(),
-                                            body.roleId(),
                                             now(),
                                             expires,
                                             null,
-                                            0),
-                                    administrator));
+                                            0)));
                     if (expires != null) time.before(expires);
                     return complete(
                             c,
                             project,
-                            administrator
-                                    ? "PROJECT_ADMINISTRATOR_APPOINTED"
-                                    : "PROJECT_ROLE_ASSIGNED",
+                            "PROJECT_ADMINISTRATOR_APPOINTED",
                             id,
                             body.principalId(),
                             intent,
@@ -335,19 +121,18 @@ public final class ProjectRoleInterventionService {
     public ProjectRoleService.Receipt extend(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             UUID assignment,
             ProjectRoleService.AssignmentCommand body,
             Intervention intervention,
             String match,
             String key,
             String request) {
-        var guard = ProjectRoleWriteRules.assignmentCommand(body, administrator);
+        var guard = ProjectRoleWriteRules.assignmentCommand(body);
         var intent = intent(intervention);
         String hash =
                 ProjectRoleFingerprint.intervention(
                         project,
-                        administrator ? "ADMIN_EXTEND" : "ROLE_EXTEND",
+                        "ADMIN_EXTEND",
                         assignment,
                         guard,
                         match,
@@ -355,7 +140,7 @@ public final class ProjectRoleInterventionService {
                         ProjectRoleFingerprint.assignment(body));
         var replay = replayPreflight(actor, project, key, hash);
         if (replay != null) return replay;
-        var target = target(actor, project, administrator, body, assignment);
+        var target = target(actor, project, body, assignment);
         return command(
                 actor,
                 project,
@@ -368,9 +153,8 @@ public final class ProjectRoleInterventionService {
                 List.of(target.observation()),
                 false,
                 c -> {
-                    var row = assignment(project, assignment, administrator);
+                    var row = assignment(project, assignment);
                     binding(row, body);
-                    definition(project, row.roleId(), administrator);
                     version(row.revision(), match);
                     live(row);
                     eligible(target, project);
@@ -378,13 +162,11 @@ public final class ProjectRoleInterventionService {
                     expiry(expires);
                     if (row.expiresAt() == null
                             || (expires != null && !expires.isAfter(row.expiresAt()))) conflict();
-                    require(roles.updateAssignment(row, administrator, expires, null));
+                    require(roles.updateAssignment(row, expires, null));
                     return complete(
                             c,
                             project,
-                            administrator
-                                    ? "PROJECT_ADMINISTRATOR_EXTENDED"
-                                    : "PROJECT_ROLE_ASSIGNMENT_EXTENDED",
+                            "PROJECT_ADMINISTRATOR_EXTENDED",
                             assignment,
                             row.principalId(),
                             intent,
@@ -395,7 +177,6 @@ public final class ProjectRoleInterventionService {
     public ProjectRoleService.Receipt revoke(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             UUID assignment,
             ProjectRoleService.Guard guard,
             Intervention intervention,
@@ -405,13 +186,7 @@ public final class ProjectRoleInterventionService {
         var intent = intent(intervention);
         String hash =
                 ProjectRoleFingerprint.intervention(
-                        project,
-                        administrator ? "ADMIN_REVOKE" : "ROLE_REVOKE",
-                        assignment,
-                        guard,
-                        match,
-                        intent,
-                        List.of());
+                        project, "ADMIN_REVOKE", assignment, guard, match, intent, List.of());
         return command(
                 actor,
                 project,
@@ -424,17 +199,14 @@ public final class ProjectRoleInterventionService {
                 List.of(),
                 false,
                 c -> {
-                    var row = assignment(project, assignment, administrator);
-                    definition(project, row.roleId(), administrator);
+                    var row = assignment(project, assignment);
                     version(row.revision(), match);
                     live(row);
-                    require(roles.updateAssignment(row, administrator, row.expiresAt(), now()));
+                    require(roles.updateAssignment(row, row.expiresAt(), now()));
                     return complete(
                             c,
                             project,
-                            administrator
-                                    ? "PROJECT_ADMINISTRATOR_REVOKED"
-                                    : "PROJECT_ROLE_ASSIGNMENT_REVOKED",
+                            "PROJECT_ADMINISTRATOR_REVOKED",
                             assignment,
                             row.principalId(),
                             intent,
@@ -575,7 +347,6 @@ public final class ProjectRoleInterventionService {
     private Target target(
             EntryActor actor,
             UUID project,
-            boolean administrator,
             ProjectRoleService.AssignmentCommand body,
             UUID assignment) {
         var principal =
@@ -584,9 +355,7 @@ public final class ProjectRoleInterventionService {
                         List.of(),
                         c -> {
                             mutable(c, project);
-                            if (assignment != null)
-                                binding(assignment(project, assignment, administrator), body);
-                            definition(project, body.roleId(), administrator);
+                            if (assignment != null) binding(assignment(project, assignment), body);
                             var current = facts.target(body.principalId());
                             if (current == null
                                     || !current.entered()
@@ -660,27 +429,15 @@ public final class ProjectRoleInterventionService {
                                 }));
     }
 
-    private ProjectRoleMapper.Role role(UUID project, UUID role) {
-        var row = roles.role(project, role);
+    private ProjectRoleMapper.Assignment assignment(UUID project, UUID assignment) {
+        var row = roles.assignment(project, assignment);
         if (row == null) missing();
         return row;
-    }
-
-    private ProjectRoleMapper.Assignment assignment(
-            UUID project, UUID assignment, boolean administrator) {
-        var row = roles.assignment(project, assignment, administrator);
-        if (row == null) missing();
-        return row;
-    }
-
-    private void definition(UUID project, UUID role, boolean administrator) {
-        if (!administrator && role(project, role).retired()) conflict();
     }
 
     private static void binding(
             ProjectRoleMapper.Assignment row, ProjectRoleService.AssignmentCommand body) {
-        if (!row.principalId().equals(body.principalId())
-                || !Objects.equals(row.roleId(), body.roleId())) missing();
+        if (!row.principalId().equals(body.principalId())) missing();
     }
 
     private static Intervention intent(Intervention value) {

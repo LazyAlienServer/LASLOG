@@ -17,6 +17,25 @@ import org.springframework.beans.factory.annotation.Autowired;
  * real PG.
  */
 class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
+    private java.time.Instant legacyAssignmentEnd(UUID id) {
+        var value =
+                jdbc.sql(
+                                "SELECT ended_at FROM laslog.project_role_assignments WHERE assignment_id=:id")
+                        .param("id", id)
+                        .query((rs, row) -> rs.getObject(1, java.time.OffsetDateTime.class))
+                        .list()
+                        .getFirst();
+        return value == null ? null : value.toInstant();
+    }
+
+    private String legacyAssignmentRevision(UUID id) {
+        return jdbc.sql(
+                        "SELECT revision::text FROM laslog.project_role_assignments WHERE assignment_id=:id")
+                .param("id", id)
+                .query(String.class)
+                .single();
+    }
+
     @Autowired ProjectMembershipMapper memberships;
     @Autowired ProjectMemberInterventionMapper interventionMapper;
     @Autowired ProjectRoleMapper roleMapper;
@@ -298,8 +317,7 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
         assertThat(service.members(owner, project, 100, null).items())
                 .extracting(ProjectMember::principalId)
                 .doesNotContain(readerId);
-        assertThat(roleQueries.assignment(owner, project, false, assignment).endedAt())
-                .isEqualTo(now);
+        assertThat(legacyAssignmentEnd(assignment)).isEqualTo(now);
         member(project);
         assertThat(service.authority(reader, project).relationship()).isEqualTo("MEMBER");
         assertThatThrownBy(
@@ -411,8 +429,7 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
                                                     ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE));
             assertThat(service.authority(reader, project).relationship())
                     .isEqualTo("ADMINISTRATOR");
-            assertThat(roleQueries.assignment(owner, project, false, assignment).endedAt())
-                    .isNull();
+            assertThat(legacyAssignmentEnd(assignment)).isNull();
             assertThatThrownBy(() -> ordinary.status(administrator, null, "rollback-role-ending"))
                     .isInstanceOfSatisfying(
                             ApiException.class,
@@ -450,9 +467,8 @@ class ProjectMemberInterventionIntegrationTest extends ProjectReadFixture {
                 etag(g),
                 "expired-row-immutable",
                 "remove");
-        assertThat(roleQueries.assignment(owner, project, false, assignment).endedAt()).isNull();
-        assertThat(roleQueries.assignment(owner, project, false, assignment).revision())
-                .isEqualTo("0");
+        assertThat(legacyAssignmentEnd(assignment)).isNull();
+        assertThat(legacyAssignmentRevision(assignment)).isEqualTo("0");
     }
 
     @Test

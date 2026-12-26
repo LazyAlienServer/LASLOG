@@ -701,6 +701,43 @@ class ProjectDeletionIntegrationTest {
 
     @Test
     void scopedPurgeDoesNotNeedTriggerDisablingAndIndependentRootRetriesAfterActualPurgeFailure() {
+        UUID task = UUID.randomUUID(), prerequisite = UUID.randomUUID();
+        jdbc.sql(
+                        "UPDATE laslog.projects SET project_type='ENGINEERING',business_status='IN_PROGRESS' WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_tasks(project_id,task_id,stage_id,creator_id,title,priority,state,created_at,updated_at)
+                SELECT project_id,ids.id,stage_id,:creator,'Scoped fixture task',1,'TODO',now(),now()
+                FROM laslog.project_progress_stages CROSS JOIN (VALUES (:task),(:prerequisite)) ids(id)
+                WHERE project_id=:p AND primary_stage
+                """)
+                .param("p", project)
+                .param("creator", id(second))
+                .param("task", task)
+                .param("prerequisite", prerequisite)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_task_assignments
+                SELECT project_id,:task,membership_id FROM laslog.project_memberships
+                WHERE project_id=:p AND principal_id=:principal AND ended_at IS NULL
+                """)
+                .param("p", project)
+                .param("task", task)
+                .param("principal", id(second))
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_task_checklist VALUES(:p,:task,uuidv7(),'Check this',0,false)")
+                .param("p", project)
+                .param("task", task)
+                .update();
+        jdbc.sql("INSERT INTO laslog.project_task_dependencies VALUES(:p,:task,:prerequisite)")
+                .param("p", project)
+                .param("task", task)
+                .param("prerequisite", prerequisite)
+                .update();
         recent(first);
         request(first);
         String name = "project_purge_fault_" + UUID.randomUUID().toString().replace("-", "");
@@ -722,6 +759,12 @@ class ProjectDeletionIntegrationTest {
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
             assertThat(ledger.head().sequence()).isEqualTo(1);
             assertThat(service.detail(second, project).deletion().state()).isEqualTo("EXECUTING");
+            assertThat(
+                            jdbc.sql("SELECT task_id FROM laslog.project_tasks WHERE project_id=:p")
+                                    .param("p", project)
+                                    .query(UUID.class)
+                                    .list())
+                    .containsExactlyInAnyOrder(task, prerequisite);
         } finally {
             jdbc.sql("DROP TRIGGER " + name + " ON laslog.project_memberships").update();
             jdbc.sql("DROP FUNCTION laslog." + name + "()").update();
@@ -730,6 +773,24 @@ class ProjectDeletionIntegrationTest {
         executor.replayRoot(ledger.after(0, 1, 1).getFirst());
         code(() -> service.detail(second, project), ApiErrorCode.RESOURCE_NOT_FOUND);
         assertThat(ledger.head().sequence()).isEqualTo(1);
+        for (String table :
+                List.of(
+                        "project_progress",
+                        "project_progress_stages",
+                        "project_tasks",
+                        "project_task_assignments",
+                        "project_task_checklist",
+                        "project_task_dependencies"))
+            assertThat(
+                            jdbc.sql(
+                                            "SELECT count(*) FROM laslog."
+                                                    + table
+                                                    + " WHERE project_id=:p")
+                                    .param("p", project)
+                                    .query(Long.class)
+                                    .single())
+                    .as(table)
+                    .isZero();
     }
 
     @Test

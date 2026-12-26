@@ -9,7 +9,7 @@
 | 读取场景 | 调用者和目标 | 披露范围 |
 | --- | --- | --- |
 | 本人资料 `GET /api/v1/me/profile` | 当前已入站、未暂停的本人，含待初始化成员和访客 | 本人可编辑字段、关系所需的 `qqRequired`、版本及改名时间。未入站返回 403，不自动建档。 |
-| 社区目录 `GET /api/v1/people` | 合资格且已初始化的正式成员；同发行方、本地正常且已初始化的成员与访客可被找到 | `principalId`、`handle`、`displayName`、`relationship`、`administrator`、`hasAvatar`。不含简介或 QQ。 |
+| 社区目录 `GET /api/v1/people` | 合资格且已初始化的正式成员；同发行方、本地正常且已初始化的成员与访客可被找到 | `principalId`、`handle`、`displayName`、`relationship`、`administrator`、`hasAvatar`。数字页返回当前筛选的授权总数，可含获准的正式成员行活动；原游标页投影不变。两者均不含简介、游戏绑定或 QQ。 |
 | 社区详情 `GET /api/v1/profiles/{selector}` | 同目录。`selector` 是本地 UUID 或当前 `@handle` | 增加 `bio`；只有正常且已初始化的正式成员目标才披露 `qq`。不要求专门的近期密码、理由或治理审计。 |
 | 平台治理 `GET /api/v1/admin/people` | 已初始化且有权的普通管理员；包含已暂停及待初始化的非终态主体 | 增加访问与初始化状态，不批量返回 QQ。管理员标签只表示本地有效任命，不代表实时治理资格。 |
 | 业务人员摘要 | 所属模块按资源范围、当前读权及人员关联决定 | 仅随已授权业务返回所需字段。无通用查人接口，不带 QQ、简介或 SSO 状态。 |

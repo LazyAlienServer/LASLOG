@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.work.WorkAttributionMapper">
- <resultMap id="request" type="org.las.log.work.WorkAttributionMapper$Request"><constructor><idArg column="request_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="initiator_id" javaType="java.util.UUID"/><arg column="ended_at" javaType="java.time.Instant"/></constructor></resultMap>
- <resultMap id="relation" type="org.las.log.work.WorkAttributionMapper$Relation"><constructor><idArg column="attribution_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="position" javaType="_long"/><arg column="revision" javaType="_long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="accepted_request_id" javaType="java.util.UUID"/></constructor></resultMap>
+ <resultMap id="request" type="org.las.log.work.WorkAttributionMapper$Request"><constructor><idArg column="request_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="initiator_id" javaType="java.util.UUID"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="author_edit_basis" javaType="java.lang.String"/><arg column="author_edit_for" javaType="java.util.UUID"/><arg column="author_edit_for_revision" javaType="java.lang.Long"/></constructor></resultMap>
+ <resultMap id="relation" type="org.las.log.work.WorkAttributionMapper$Relation"><constructor><idArg column="attribution_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="position" javaType="_long"/><arg column="revision" javaType="_long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="accepted_request_id" javaType="java.util.UUID"/><arg column="author_edit_membership_id" javaType="java.util.UUID"/></constructor></resultMap>
  <select id="request" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND request_id=#{id} FOR UPDATE</select>
  <select id="pending" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND principal_id=#{principal} AND type=#{type} AND state='PENDING' FOR UPDATE</select>
  <resultMap id="personalCredit" type="org.las.log.work.WorkAttributionMapper$PersonalCredit">
@@ -47,9 +47,10 @@
  </select>
  <select id="due" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE state='PENDING' AND expires_at&lt;=#{at} ORDER BY work_id,request_id LIMIT #{limit}</select>
  <select id="workDue" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND state='PENDING' AND expires_at&lt;=#{at} ORDER BY request_id FOR UPDATE</select>
- <insert id="insertRequest">INSERT INTO laslog.work_attribution_requests VALUES(#{requestId},#{workId},#{principalId},#{type},#{createdAt},#{expiresAt},#{state},#{revision},#{initiatorId},#{endedAt})</insert>
+ <insert id="insertRequest">INSERT INTO laslog.work_attribution_requests(request_id,work_id,principal_id,type,created_at,expires_at,state,revision,initiator_id,ended_at,author_edit_basis,author_edit_for,author_edit_for_revision) VALUES(#{requestId},#{workId},#{principalId},#{type},#{createdAt},#{expiresAt},#{state},#{revision},#{initiatorId},#{endedAt},#{authorEditBasis},#{authorEditFor},#{authorEditForRevision})</insert>
  <update id="transition">UPDATE laslog.work_attribution_requests SET state=#{state},revision=revision+1,ended_at=#{at} WHERE request_id=#{id} AND state='PENDING' AND revision&lt;9223372036854775807</update>
  <select id="relation" resultMap="relation" useCache="false">SELECT * FROM laslog.work_attributions WHERE work_id=#{work} AND attribution_id=#{id} FOR UPDATE</select>
+ <select id="hasCredit" resultType="boolean" useCache="false">SELECT EXISTS(SELECT FROM laslog.work_attributions WHERE work_id=#{work} AND principal_id=#{principal} AND type=#{type})</select>
  <select id="avatarPrincipal" resultType="java.util.UUID" useCache="false">
   SELECT i.principal_id FROM laslog.works w JOIN laslog.platform_principals i ON i.principal_id=#{principal}
   JOIN laslog.platform_profiles p ON p.principal_id=i.principal_id
@@ -61,7 +62,34 @@
   <if test="lastTime != null">AND (accepted_at,attribution_id)&gt;(#{lastTime},#{lastId})</if>
   ORDER BY accepted_at,attribution_id LIMIT #{limit}
  </select>
- <insert id="accept">INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,revision,accepted_at,accepted_request_id) SELECT #{id},#{request.workId},#{request.principalId},#{request.type},COALESCE(max(position)+1,0),0,#{at},#{request.requestId} FROM laslog.work_attributions WHERE work_id=#{request.workId}</insert>
+ <resultMap id="authorEditBasis" type="org.las.log.work.WorkAttributionMapper$AuthorEditBasis"><constructor>
+  <arg column="membership" javaType="java.util.UUID"/><arg column="proof" javaType="java.lang.String"/>
+ </constructor></resultMap>
+ <select id="authorEditBasis" resultMap="authorEditBasis" useCache="false">
+  SELECT recipient.membership_id AS membership, jsonb_build_array(recipient.membership_id, inviter.membership_id,
+    CASE WHEN w.created_by_principal_id=#{inviter} THEN jsonb_build_array('CREATOR')
+         WHEN owner.principal_id IS NOT NULL THEN jsonb_build_array('OWNER',p.owner_set_version)
+         WHEN a.assignment_id IS NOT NULL THEN jsonb_build_array('ADMINISTRATOR',a.assignment_id,a.revision)
+    END)::text AS proof
+  FROM laslog.works w JOIN laslog.projects p USING(project_id)
+  JOIN laslog.project_memberships inviter ON inviter.project_id=w.project_id AND inviter.principal_id=#{inviter} AND inviter.ended_at IS NULL
+  JOIN laslog.project_memberships recipient ON recipient.project_id=w.project_id AND recipient.principal_id=#{recipient} AND recipient.ended_at IS NULL
+  LEFT JOIN laslog.project_owners owner ON owner.project_id=w.project_id AND owner.principal_id=#{inviter}
+  LEFT JOIN laslog.project_administrator_assignments a ON a.project_id=w.project_id AND a.principal_id=#{inviter} AND a.ended_at IS NULL
+       AND (a.expires_at IS NULL OR a.expires_at&gt;#{at})
+  WHERE w.work_id=#{work} AND (w.created_by_principal_id=#{inviter} OR owner.principal_id IS NOT NULL OR a.assignment_id IS NOT NULL)
+ </select>
+ <insert id="accept">INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,revision,accepted_at,accepted_request_id,author_edit_request_id,author_edit_membership_id)
+  SELECT #{id},#{request.workId},#{request.principalId},#{request.type},COALESCE(max(position)+1,0),0,#{at},#{request.requestId},
+         CASE WHEN CAST(#{membership} AS uuid) IS NOT NULL THEN #{request.requestId} END,#{membership}
+  FROM laslog.work_attributions WHERE work_id=#{request.workId}
+ </insert>
+ <update id="confirmAuthorEdit">
+  UPDATE laslog.work_attributions SET author_edit_request_id=#{request.requestId},author_edit_membership_id=#{membership},revision=revision+1
+  WHERE attribution_id=#{request.authorEditFor} AND work_id=#{request.workId} AND principal_id=#{request.principalId} AND type='AUTHOR'
+    AND revision=#{request.authorEditForRevision} AND revision&lt;9223372036854775807
+    AND author_edit_membership_id IS DISTINCT FROM #{membership}
+ </update>
  <delete id="remove">DELETE FROM laslog.work_attributions WHERE attribution_id=#{id}</delete>
  <select id="self" resultType="boolean" useCache="false">SELECT EXISTS(SELECT 1 FROM <choose><when test="request">laslog.work_attribution_requests WHERE state='PENDING' AND expires_at&gt;#{at}</when><otherwise>laslog.work_attributions WHERE true</otherwise></choose> AND work_id=#{work} AND principal_id=#{principal})</select>
  <select id="selfDeadline" resultType="java.time.Instant" useCache="false">SELECT max(expires_at) FROM laslog.work_attribution_requests WHERE work_id=#{work} AND principal_id=#{principal} AND state='PENDING' AND expires_at&gt;#{at}</select>

@@ -9,12 +9,16 @@ const revisionHash = /^[0-9a-f]{64}$/
 const capabilityKey = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/
 const wireName = /^[A-Z][A-Z0-9_]*$/
 export const visitorResourceTypes = ['SERVER', 'PROJECT', 'WORK', 'ANNOUNCEMENT', 'POLL']
+export const scopedResourceTypes = ['SERVER', 'PROJECT', 'WORK']
+const projectDaily = ['project.member.manage', 'project.profile.update', 'project.business_status.manage', 'project.announcement.manage', 'project.poll.manage']
+const projectAudit = ['project.audit.read', 'project.daily_audit.read']
+const projectWork = ['project.work.create', 'project.work.edit', 'project.work.publish', 'project.work.archive', 'project.work.attribution.manage', 'project.work.draft.delete']
 const selfKeys = ['profile.self.read', 'profile.self.update', 'notification.self.read', 'notification.self.preferences.update', 'authorization.self.explain', 'session.self.manage', 'minecraft.identity_link.self.manage']
 const adminKeys = ['platform.invitation.manage', 'platform.visitor_access.manage', 'platform.membership.manage', 'platform.access_suspension.manage', 'platform.administrator.manage', 'platform.authorization.explain', 'platform.audit.export', 'platform.gateway.manage', 'platform.announcement.manage', 'platform.poll.manage', 'minecraft.authentication_route.change']
 const optionalAdminKeys = ['minecraft.authentication_route.change', 'platform.minecraft_connection.manage', 'platform.minecraft_source.investigate', 'platform.storage.read', 'platform.operations.read', 'platform.audit.read']
 const serverEditKeys = ['server.profile.update', 'server.rules.manage', 'server.resources.manage', 'server.application_intake.manage', 'server.whitelist_application.review', 'server.whitelist_entitlement.grant', 'server.whitelist_entitlement.remove', 'server.whitelist_entitlement.extend', 'server.ban.manage', 'server.ban_appeal.review', 'server.announcement.manage', 'server.poll.manage']
 const serverRiskKeys = ['server.create', 'server.administrator.manage', 'server.whitelist_cooldown.end', 'server.lifecycle.archive', 'server.lifecycle.restore', 'server.deletion.request', 'server.deletion.cancel', 'server.deletion.hold']
-type SupportedPath = 'SELF' | 'PLATFORM_ADMIN' | 'VISITOR' | 'MEMBERSHIP_PENDING' | 'SERVER_CREATE' | 'SERVER_PLATFORM_ADMIN' | 'SERVER_ADMIN' | 'SERVER_PARTICIPANT' | 'SERVER_APPLICATION' | 'SERVER_SELF' | 'PROJECT_CREATE' | 'PROJECT_ADMIN' | 'WORK_CREATE'
+type SupportedPath = 'SELF' | 'PLATFORM_ADMIN' | 'VISITOR' | 'MEMBERSHIP_PENDING' | 'SERVER_CREATE' | 'SERVER_PLATFORM_ADMIN' | 'SERVER_ADMIN' | 'SERVER_PARTICIPANT' | 'SERVER_APPLICATION' | 'SERVER_SELF' | 'PROJECT_CREATE' | 'PROJECT_ADMIN' | 'PROJECT_READ' | 'PROJECT_WORK' | 'WORK_CREATE'
 interface CatalogStamp { protocolVersion: 1, catalogRevision: string }
 interface CapabilityRow { key: string, source: string, scopeType: string, visitorGrantable: boolean, delegable: boolean, path: string, implemented: boolean, ownerAvailable: boolean, requiredCapabilities: string[], remainingChecks: string[] }
 export interface CapabilityDefinition extends CapabilityRow { path: SupportedPath }
@@ -28,7 +32,7 @@ const sourceInvestigation = ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_SPECIFIC_P
 const reasons = ['AUTHORITY_PRESENT', 'MISSING_PLATFORM_ADMINISTRATOR', 'SUBJECT_RESTRICTED', 'IMPLEMENTATION_UNAVAILABLE', 'OWNER_MISMATCH', 'RESOURCE_DOMAIN_UNAVAILABLE', 'RESOURCE_ACCESS_NOT_ESTABLISHED']
 function remaining(key: string) {
   if (['server.rules.self.accept', 'server.whitelist.apply', 'server.whitelist.renew'].includes(key)) return [...regular, 'CURRENT_RULES_VERSION', 'CONFIRMATION_VERSION_AUDIT']
-  if (['server.whitelist.withdraw', 'server.whitelist.surrender', 'server.ban_appeal.submit', 'project.create', 'project.profile.update', 'work.create'].includes(key)) return mutation
+  if (projectDaily.includes(key) || projectWork.includes(key) || ['server.whitelist.withdraw', 'server.whitelist.surrender', 'server.ban_appeal.submit', 'project.create', 'work.create'].includes(key)) return mutation
   if (['server.whitelist_entitlement.remove', 'server.ban.manage', 'server.ban_appeal.review'].includes(key) || (adminKeys.includes(key) && key !== 'platform.authorization.explain') || serverRiskKeys.includes(key)) return password
   if (key === 'platform.minecraft_connection.manage') return ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_SPECIFIC_PASSWORD', 'SPECIFIC_REASON', 'CONFIRMATION_VERSION_AUDIT', 'EXACT_CONNECTION_OWNER']
   if (key === 'server.session.end') return ['CURRENT_STATE_ON_EXECUTION', 'OPERATION_SPECIFIC_PASSWORD', 'SPECIFIC_REASON', 'CONFIRMATION_VERSION_AUDIT', 'EXACT_NATIVE_ARRIVAL_CLAIM']
@@ -45,7 +49,10 @@ function supported(key: string): Pick<CapabilityDefinition, 'source' | 'scopeTyp
   if (Object.hasOwn(visitorScopes, key)) return { source: 'VISITOR_ASSIGNMENT', scopeType: visitorScopes[key]!, path: 'VISITOR', implemented: true, delegable: false }
   if (key === 'platform.content.read') return { source: 'MEMBERSHIP', scopeType: 'PLATFORM', path: 'MEMBERSHIP_PENDING', implemented: false, delegable: false }
   if (key === 'project.create' || key === 'work.create') return { source: 'MEMBERSHIP', scopeType: 'PLATFORM', path: key === 'project.create' ? 'PROJECT_CREATE' : 'WORK_CREATE', implemented: true, delegable: false }
-  if (key === 'project.profile.update') return { source: 'SCOPED_ASSIGNMENT', scopeType: 'PROJECT', path: 'PROJECT_ADMIN', implemented: true, delegable: true }
+  if (projectDaily.includes(key) || projectAudit.includes(key) || projectWork.includes(key)) {
+    const work = projectWork.includes(key)
+    return { source: 'SCOPED_ASSIGNMENT', scopeType: work && key !== 'project.work.create' ? 'WORK' : 'PROJECT', path: work ? 'PROJECT_WORK' : projectAudit.includes(key) ? 'PROJECT_READ' : 'PROJECT_ADMIN', implemented: true, delegable: false }
+  }
   if (key === 'server.create') return { source: 'SYSTEM_ROLE', scopeType: 'PLATFORM', path: 'SERVER_CREATE', implemented: true, delegable: false }
   if (serverRiskKeys.includes(key)) return { source: 'SYSTEM_ROLE', scopeType: 'SERVER', path: 'SERVER_PLATFORM_ADMIN', implemented: true, delegable: false }
   if (serverEditKeys.includes(key) || ['server.session.read', 'server.session.end'].includes(key)) return { source: 'SCOPED_ASSIGNMENT', scopeType: 'SERVER', path: 'SERVER_ADMIN', implemented: true, delegable: false }
@@ -96,7 +103,7 @@ export function decodeAuthorizationExplanation(value: unknown, catalog: Authoriz
   const scopeId = value.scopeId
   if (candidate) {
     const source = sources[0]
-    const inherited = source === 'SYSTEM_ROLE' && (def.path === 'SERVER_ADMIN' || def.path === 'PROJECT_ADMIN')
+    const inherited = source === 'SYSTEM_ROLE' && (['SERVER_ADMIN', 'PROJECT_ADMIN', 'PROJECT_READ', 'PROJECT_WORK'].includes(def.path) && def.key !== 'project.business_status.manage')
     const visitor = source === 'VISITOR_ASSIGNMENT' && def.path === 'SERVER_APPLICATION'
     if (!def.implemented || !def.ownerAvailable || value.reason !== 'AUTHORITY_PRESENT' || sources.length !== 1 || (source !== def.source && !inherited && !visitor) || value.scopeType !== def.scopeType) throw new Error('Invalid candidate provenance')
     if (def.scopeType === 'PLATFORM' ? scopeId !== null : typeof scopeId !== 'string' || !uuid.test(scopeId) || (exactScope !== null && scopeId.toLowerCase() !== exactScope.toLowerCase())) throw new Error('Invalid candidate scope')
@@ -110,7 +117,7 @@ export function decodeAuthorizationExplanation(value: unknown, catalog: Authoriz
     return { kind: row.kind, revision: row.revision }
   })
   const kinds = ['PLATFORM', 'PROFILE']
-  if (candidate && (def.path === 'VISITOR' || ['SERVER', 'PROJECT'].includes(def.scopeType))) kinds.push('RESOURCE')
+  if (candidate && (def.path === 'VISITOR' || scopedResourceTypes.includes(def.scopeType))) kinds.push('RESOURCE')
   if (candidate && (def.path === 'VISITOR' || def.scopeType === 'PROJECT')) kinds.push('SCOPE')
   if (candidate && def.key === 'poll.vote') kinds.push('SUPPORT_RESOURCE', 'SUPPORT_SCOPE')
   const actual = dependencies.map(row => row.kind)
@@ -119,7 +126,22 @@ export function decodeAuthorizationExplanation(value: unknown, catalog: Authoriz
   if (remainingChecks.length !== def.remainingChecks.length || def.remainingChecks.some(check => !remainingChecks.includes(check))) throw new Error('Wrong operation checks')
   return { ...stamp, capability: def.key, evaluatedPath: def.path, decision: value.decision, reason: value.reason, sources, scopeType: candidate ? def.scopeType : null, scopeId: typeof scopeId === 'string' ? scopeId : null, dependencies, recheckAt: value.recheckAt, remainingChecks }
 }
+const projectLabels: Record<string, string> = {
+  'project.member.manage': '管理项目成员',
+  'project.business_status.manage': '变更已分类项目业务状态',
+  'project.announcement.manage': '管理项目公告',
+  'project.poll.manage': '管理项目投票',
+  'project.audit.read': '读取项目治理审计',
+  'project.daily_audit.read': '读取项目日常业务审计',
+  'project.work.create': '创建项目作品',
+  'project.work.edit': '编辑精确项目作品',
+  'project.work.publish': '发布精确项目作品',
+  'project.work.archive': '归档或恢复精确项目作品',
+  'project.work.attribution.manage': '管理精确作品署名',
+  'project.work.draft.delete': '删除精确作品的未发布草稿',
+}
 export function capabilityLabel(key: string) {
+  if (projectLabels[key]) return projectLabels[key]
   if (key === 'platform.gateway.manage') return '管理网关范围与服务密钥（平台管理员／近期密码）'
   if (key === 'notification.self.preferences.update') return '修改本人普通通知偏好'
   if (key === 'platform.audit.export') return '导出普通操作日志（近期密码）'
@@ -148,6 +170,6 @@ export function fetchAuthorizationCatalog() { return requestJson('/api/v1/author
 export async function explainAuthorization(catalog: AuthorizationCatalog, capability: string, resourceType: string, resourceId: string | null, principalId: string | null, ownPrincipalId: string) {
   const def = catalog.capabilities.find(row => row.key === capability)
   if (!def || !uuid.test(ownPrincipalId) || (principalId !== null && !uuid.test(principalId)) || (resourceId !== null && !uuid.test(resourceId))) throw new Error('Invalid explanation reference')
-  if (def.path === 'VISITOR' ? resourceId === null || !visitorResourceTypes.includes(resourceType) : resourceType !== def.scopeType || (['SERVER', 'PROJECT'].includes(def.scopeType) !== (resourceId !== null))) throw new Error('Wrong explanation resource')
+  if (def.path === 'VISITOR' ? resourceId === null || !visitorResourceTypes.includes(resourceType) : resourceType !== def.scopeType || (scopedResourceTypes.includes(def.scopeType) !== (resourceId !== null))) throw new Error('Wrong explanation resource')
   return requestJson(principalId === null ? '/api/v1/me/authorization/explain' : '/api/v1/admin/authorization/explain', decodeEnvelope(value => decodeAuthorizationExplanation(value, catalog, { capability, resourceType, resourceId, principalId: principalId ?? ownPrincipalId })), { method: 'POST', body: { capability, resourceType, resourceId, ...(principalId === null ? {} : { principalId }) }, csrf: await fetchProof() })
 }

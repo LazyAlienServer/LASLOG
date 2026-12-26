@@ -1,6 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
-import { securityInstant, securityTimeKey } from './browser-sessions'
+import { pageInstant, pageTimeKey } from './protected-page'
 import { withExecution } from './game-execution'
 import type { ExecutionState } from './game-execution'
 export interface OfflineIdentity { linkRef: string, mode: 'OFFLINE', identityUuid: string, state: 'ACTIVE', revision: string, linkedAt: string }
@@ -9,11 +9,11 @@ export interface OfflineReleaseStatus { operationRef: string, linkRef: string, m
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
 const revision = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 export function decodeOfflineIdentity(value: unknown, identityUuid: string): OfflineIdentity {
-  if (!isRecord(value) || !uuid(value.linkRef) || value.identityUuid !== identityUuid || !uuid(value.identityUuid) || value.mode !== 'OFFLINE' || value.state !== 'ACTIVE' || !revision(value.revision) || !securityInstant(value.linkedAt)) throw new Error('Invalid current own offline link')
+  if (!isRecord(value) || !uuid(value.linkRef) || value.identityUuid !== identityUuid || !uuid(value.identityUuid) || value.mode !== 'OFFLINE' || value.state !== 'ACTIVE' || !revision(value.revision) || !pageInstant(value.linkedAt)) throw new Error('Invalid current own offline link')
   return { linkRef: value.linkRef, mode: 'OFFLINE', identityUuid, state: 'ACTIVE', revision: value.revision, linkedAt: value.linkedAt }
 }
 function releasedFact(value: unknown) {
-  if (!isRecord(value) || !uuid(value.operationRef) || !uuid(value.linkRef) || !uuid(value.identityUuid) || value.mode !== 'OFFLINE' || value.state !== 'RELEASED' || !revision(value.revision) || !securityInstant(value.releasedAt)) throw new Error('Invalid offline release fact')
+  if (!isRecord(value) || !uuid(value.operationRef) || !uuid(value.linkRef) || !uuid(value.identityUuid) || value.mode !== 'OFFLINE' || value.state !== 'RELEASED' || !revision(value.revision) || !pageInstant(value.releasedAt)) throw new Error('Invalid offline release fact')
   return { operationRef: value.operationRef, linkRef: value.linkRef, mode: 'OFFLINE' as const, identityUuid: value.identityUuid, state: 'RELEASED' as const, revision: value.revision, releasedAt: value.releasedAt }
 }
 export function fetchOfflineIdentity(identityUuid: string) { if (!uuid(identityUuid)) throw new Error('Invalid offline identity'); return requestJson(`/api/v1/me/minecraft/offline-identities/${identityUuid}`, decodeEnvelope(value => decodeOfflineIdentity(value, identityUuid))) }
@@ -21,7 +21,7 @@ export async function releaseOfflineIdentity(checked: OfflineIdentity, key: stri
   if (!uuid(checked.linkRef) || !uuid(checked.identityUuid) || checked.mode !== 'OFFLINE' || checked.state !== 'ACTIVE' || !revision(checked.revision)) throw new Error('Invalid offline release inspection')
   return requestJson(`/api/v1/me/minecraft/offline-identities/${checked.linkRef}/release`, decodeEnvelope(withExecution((value): OfflineReleased => {
     const result = releasedFact(value)
-    if (!isRecord(value) || typeof value.repeated !== 'boolean' || result.linkRef !== checked.linkRef || result.identityUuid !== checked.identityUuid || BigInt(result.revision) !== BigInt(checked.revision) + 1n || securityTimeKey(result.releasedAt) < securityTimeKey(checked.linkedAt)) throw new Error('Swapped offline release receipt')
+    if (!isRecord(value) || typeof value.repeated !== 'boolean' || result.linkRef !== checked.linkRef || result.identityUuid !== checked.identityUuid || BigInt(result.revision) !== BigInt(checked.revision) + 1n || pageTimeKey(result.releasedAt) < pageTimeKey(checked.linkedAt)) throw new Error('Swapped offline release receipt')
     return { ...result, repeated: value.repeated }
   })), { method: 'POST', csrf: await fetchProof(), headers: { 'Idempotency-Key': key }, body: { confirmed: true, saveHandoverAcknowledged: true, expectedRevision: checked.revision } })
 }

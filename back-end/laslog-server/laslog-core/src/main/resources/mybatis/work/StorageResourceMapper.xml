@@ -45,24 +45,24 @@
       UNION ALL
       SELECT 'ANNOUNCEMENT',a.announcement_id,
              CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END,a.project_id,a.current_revision,
-             CASE WHEN own.present IS NULL THEN manager.expires_at END
+             manager.expires_at
       FROM laslog.announcements a LEFT JOIN projects j USING(project_id) LEFT JOIN servers s USING(server_id)
       LEFT JOIN laslog.announcement_drafts d USING(announcement_id)
       LEFT JOIN laslog.announcement_revisions r ON r.revision_id=a.current_revision AND r.announcement_id=a.announcement_id
+      <!-- Like ProjectContentAccess.announcementManagement, direct project review needs both
+           current membership and an exact owner or fixed administrator term. -->
       LEFT JOIN LATERAL (
-        SELECT true AS present FROM laslog.project_owners o
-        WHERE o.project_id=j.project_id AND o.principal_id=#{principal}
-      ) own ON a.state='DRAFT'
-      LEFT JOIN LATERAL (
-        SELECT true AS present, ad.expires_at FROM laslog.project_administrator_assignments ad
-        JOIN laslog.project_memberships m ON m.project_id=ad.project_id AND m.principal_id=ad.principal_id AND m.ended_at IS NULL
-        JOIN laslog.project_administrator_capabilities cap ON cap.project_id=ad.project_id AND cap.capability='project.announcement.manage'
-        WHERE ad.project_id=j.project_id AND ad.principal_id=#{principal} AND ad.ended_at IS NULL
-          AND (ad.expires_at IS NULL OR ad.expires_at &gt; #{at})
-      ) manager ON a.state='DRAFT' AND own.present IS NULL
+        SELECT true AS present,ad.expires_at FROM laslog.project_memberships m
+        LEFT JOIN laslog.project_owners own USING(project_id,principal_id)
+        LEFT JOIN laslog.project_administrator_assignments ad
+          ON ad.project_id=m.project_id AND ad.principal_id=m.principal_id AND own.principal_id IS NULL
+          AND ad.ended_at IS NULL AND (ad.expires_at IS NULL OR ad.expires_at &gt; #{at})
+        WHERE m.project_id=j.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL
+          AND (own.principal_id IS NOT NULL OR ad.assignment_id IS NOT NULL)
+      ) manager ON a.state='DRAFT'
       WHERE a.state&lt;&gt;'WITHDRAWN' AND (a.project_id IS NULL OR j.project_id IS NOT NULL)
         AND (a.server_id IS NULL OR s.server_id IS NOT NULL)
-        AND (a.state&lt;&gt;'DRAFT' OR a.project_id IS NULL OR own.present OR manager.present)
+        AND (a.state&lt;&gt;'DRAFT' OR a.project_id IS NULL OR manager.present)
         AND (CASE WHEN a.current_revision IS NULL THEN a.state='DRAFT' AND d.title IS NOT NULL ELSE r.title IS NOT NULL END)
         <if test="exact != null and kind == 'ANNOUNCEMENT'">AND a.announcement_id=#{exact}</if>
       UNION ALL

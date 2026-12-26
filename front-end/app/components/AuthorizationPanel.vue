@@ -4,6 +4,7 @@ import {
   executionCheckLabel,
   explainAuthorization,
   fetchAuthorizationCatalog,
+  scopedResourceTypes,
   visitorResourceTypes,
 } from '~/utils/authorization'
 import type { AuthorizationCatalog, AuthorizationExplanation } from '~/utils/authorization'
@@ -34,7 +35,7 @@ const answer = computed(() =>
 )
 const requiresResource = computed(
   () =>
-    !!selected.value && (selected.value.path === 'VISITOR' || ['SERVER', 'PROJECT'].includes(selected.value.scopeType)),
+    !!selected.value && (selected.value.path === 'VISITOR' || scopedResourceTypes.includes(selected.value.scopeType)),
 )
 const resourceTypes = computed(() =>
   selected.value?.path === 'VISITOR' ? visitorResourceTypes : selected.value ? [selected.value.scopeType] : [],

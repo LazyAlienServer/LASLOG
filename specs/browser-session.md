@@ -14,6 +14,8 @@ Admission checks the original generation, identity, binding, revocation fence an
 
 **Caller and subject checks are separate.** `GET /api/v1/people` and `GET /api/v1/profiles/{selector}` require eligible members who have completed setup. Visitors cannot use community avatar URLs to bypass that rule. Only the individual detail of an eligible member discloses QQ. `GET /api/v1/admin/people` never returns QQ; `POST /api/v1/admin/members/{principalId}/contact` is a separate governance operation. [Local disclosure rules (Chinese)](zh-CN/platform/profile-contract.md) apply to the subject without a per-person SSO lookup.
 
+The community list opts into numbered paging with `page`; its exact total counts only profiles visible to the caller after filtering. Numbered rows omit biography, contact and game bindings; authorized member rows may include the existing activity summary, but visitor rows never do. Without `page`, existing cursor consumers keep their response and disclosure rules. Governance and scoped candidate lists remain cursor-only.
+
 | Operation | Authority |
 | --- | --- |
 | Self profile and notifications, eligible community reads, entry status, own browser login inventory and exact logout; ordinary work/project use, poll participation, own rules acceptance and whitelist applications | Current RP login and the owning service's current business state; an OP outage alone is not a denial. Membership, initialization, suspensions, permission, versions, CSRF and target-specific restrictions still apply. |

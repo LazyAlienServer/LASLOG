@@ -4,6 +4,7 @@ import { fetchProjectExitImpact, fetchProjectOperationByKey, leaveProjectMembers
 import type { ProjectExitImpact, ProjectReceipt } from '~/utils/project-invitations'
 
 const props = defineProps<{ projectId: string }>()
+const emit = defineEmits<{ left: [] }>()
 const checked = shallowRef<ProjectExitImpact | null>(null)
 const command = shallowRef<{ checked: ProjectExitImpact; key: string } | null>(null)
 const receipt = shallowRef<ProjectReceipt | null>(null)
@@ -65,6 +66,7 @@ async function submit(retry = false) {
     if (current === generation) {
       receipt.value = result
       command.value = null
+      emit('left')
     }
   } catch (value) {
     if (current === generation) {
@@ -95,6 +97,7 @@ async function lookup() {
     if (current === generation) {
       receipt.value = result
       command.value = null
+      emit('left')
       checked.value = null
     }
   } catch (value) {
@@ -121,7 +124,7 @@ onBeforeUnmount(clear)
     <p>只检查本人精确成员关系，不读取私有名册或管理资料。成员退出会结束其依赖的普通角色及管理员分配，不删除共享内容。</p>
     <button class="button secondary" :disabled="busy" @click="inspect">检查本人所选项目退出影响</button>
     <form v-if="checked && !command" class="entry-confirm" @submit.prevent="submit()">
-      <p>本人成员关系 {{ checked.membershipId }} · 治理版本 {{ checked.managementVersion }}。</p>
+      <p>已确认当前成员关系。退出不会删除共享内容。</p>
       <p v-if="checked.owner">当前为负责人，{{ checked.lastOwner ? '最后负责人不得退出。' : '必须使用独立负责人退出流程，不能通过普通成员退出结束所有权。' }}</p>
       <template v-else>
         <label class="checkbox-label">
@@ -130,7 +133,7 @@ onBeforeUnmount(clear)
       </template>
     </form>
     <div v-if="command" class="entry-confirm">
-      <p>保留的原退出关系 {{ command.checked.membershipId }}；只在内存。</p>
+      <p>退出结果尚未确认。可以查询原回执。</p>
       <button class="button secondary" :disabled="busy" @click="lookup">按原操作键只读检查本人退出</button>
       <label class="checkbox-label">
         <input v-model="retryConfirmed" type="checkbox" :disabled="busy" />确认只重试同一原关系、版本及操作键。</label>
@@ -140,7 +143,7 @@ onBeforeUnmount(clear)
     <p
       v-if="receipt"
       role="status"
-    >本人退出原回执 {{ receipt.operationId }} · 已结束关系 {{ receipt.targetId }}。回执不是当前详情；通知意图不等已投递。</p>
+    >已退出项目；通知尚未确认送达。</p>
     <p v-if="busy" role="status">正在明确检查或提交本人退出。</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>

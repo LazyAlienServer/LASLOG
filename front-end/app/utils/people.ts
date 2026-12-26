@@ -1,11 +1,13 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import { isPeopleHandle, peopleSearchQuery } from './known-principals'
+import { numberedPage } from './numbered-page'
 import { protectedCursor } from './protected-page'
 import { normalizeProfileText, qqPattern, validHandle } from './profile'
 import { decodeProfileActivity, decodeProfileGameAccounts } from './profile-activity'
 import type { ProfileActivity, ProfileGameAccount } from './profile-activity'
 
 export type PeopleRelationship = 'MEMBER' | 'VISITOR'
+export type PeopleSort = 'HANDLE_ASC' | 'NAME_ASC'
 export type GovernancePeopleState = 'NORMAL' | 'SUSPENDED' | 'PENDING_INITIALIZATION'
 export interface DirectoryPerson {
   principalId: string
@@ -37,6 +39,8 @@ function directoryPerson(value: unknown, governance: boolean): DirectoryPerson {
   return { principalId: value.principalId, handle: value.handle as string | null, displayName: value.displayName, relationship: value.relationship, administrator: value.administrator, hasAvatar: value.hasAvatar, ...(activity ? { activity } : {}) }
 }
 
+const directoryListFields = { principalId: true, handle: true, displayName: true, relationship: true, administrator: true, hasAvatar: true, activity: true }
+
 function directoryPage<T extends DirectoryPerson>(value: unknown, person: (row: unknown) => T) {
   if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 20) throw new Error('Invalid people page')
   const items = value.items.map(person)
@@ -44,8 +48,19 @@ function directoryPage<T extends DirectoryPerson>(value: unknown, person: (row: 
   return { items, nextCursor: protectedCursor(value.nextCursor) }
 }
 
-export function fetchPeople(query: string, relationship: PeopleRelationship | '', cursor: string | null) {
-  return requestJson(`/api/v1/people${peopleSearchQuery(cursor, query)}${relationship ? `&relationship=${relationship}` : ''}`, decodeEnvelope(value => directoryPage(value, row => directoryPerson(row, false))))
+export function fetchPeoplePage(page: number, limit: number, sort: PeopleSort, query: string, relationship: PeopleRelationship | '', signal: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit), sort })
+  if (query) params.set('q', query)
+  if (relationship) params.set('relationship', relationship)
+  return requestJson(`/api/v1/people?${params}`, decodeEnvelope((value) => {
+    const result = numberedPage(value, page, limit, (row) => {
+      if (!isRecord(row) || Object.keys(row).some(key => !Object.hasOwn(directoryListFields, key))
+        || (row.relationship !== 'MEMBER' && 'activity' in row)) throw new Error('Invalid list projection')
+      return directoryPerson(row, false)
+    })
+    if (new Set(result.items.map(row => row.principalId)).size !== result.items.length) throw new Error('Duplicate directory person')
+    return result
+  }), { signal })
 }
 
 export function fetchGovernancePeople(query: string, relationship: PeopleRelationship | '', state: GovernancePeopleState | '', exactId: string, cursor: string | null) {

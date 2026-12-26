@@ -28,48 +28,48 @@ async function load(next = false) {
   try {
     const result = await fetchProjectHistory(
       props.projectId,
-      props.generalAudit && general.value ? null : { type: resourceType.value, id: resourceId.value.trim() },
+      !props.generalAudit || general.value ? null : { type: resourceType.value, id: resourceId.value.trim() },
       cursor,
     )
     if (current === generation) page.value = result
   } catch {
     if (current === generation)
       error.value =
-        '当前审计／资源历史范围不可确认，旧页面已清除；不能用角色管理权读取一般审计、负责人投票或安全资料。续页失效须明确重读第一页。'
+        '当前审计或资源历史范围不可确认，旧页面已清除。续页失效时请重新读取第一页。'
   } finally {
     if (current === generation) busy.value = false
   }
 }
 
 watch([resourceType, resourceId, general], clear, { flush: 'sync' })
-watch(() => props.projectId, clear, { flush: 'sync' })
+watch(() => [props.projectId, props.generalAudit], clear, { flush: 'sync' })
 onBeforeUnmount(clear)
 </script>
 
 <template>
   <section class="entry-panel" aria-labelledby="project-history-heading" :aria-busy="busy">
     <h3 id="project-history-heading">项目业务审计／精确资源历史</h3>
-    <p>负责人／平台审阅可读有界业务审计；受委派管理员只读当前可管理资源普通历史及本人回执。负责人共识同意／拒绝属于合法治理证据，不是私密投票选票。项目根删除后只有当前平台审阅可读原保留期内的独立证据，不恢复旧负责人ACL；没有网络安全来源、退役资料或私密投票。</p>
+    <p v-if="generalAudit">负责人和平台审阅可查询有界治理历史，包括已退役的角色证据。项目删除后，只有当前平台审阅可读原保留期内的独立证据。</p>
+    <p v-else>在任项目管理员只读日常业务审计，不包含核心治理或平台干预。</p>
     <label v-if="generalAudit" class="checkbox-label">
       <input v-model="general" type="checkbox" :disabled="busy" />读取此项目一般业务审计（负责人／平台审阅）</label>
-    <template v-if="!general || !generalAudit">
+    <template v-if="generalAudit && !general">
       <label for="project-history-type">精确资源类型</label>
       <select id="project-history-type" v-model="resourceType" :disabled="busy">
         <option value="MEMBER_INVITATION">成员邀请</option>
         <option value="MEMBERSHIP">成员关系</option>
-        <option value="ROLE_ASSIGNMENT">普通角色分配</option>
-        <template v-if="generalAudit">
-          <option value="ROLE">普通角色定义</option>
-          <option value="ADMINISTRATOR_ASSIGNMENT">管理员分配</option>
-          <option value="OWNER_PROPOSAL">负责人提案及合法共识证据</option>
-        </template>
+        <option value="PROFILE">项目资料</option>
+        <option value="ROLE_ASSIGNMENT">历史普通角色分配</option>
+        <option value="ROLE">历史普通角色定义</option>
+        <option value="ADMINISTRATOR_ASSIGNMENT">管理员任命</option>
+        <option value="OWNER_PROPOSAL">负责人提案及合法共识证据</option>
       </select>
       <label for="project-history-id">已知精确业务资源引用</label>
       <input id="project-history-id" v-model="resourceId" :disabled="busy" autocomplete="off" />
     </template>
     <button
       class="button secondary"
-      :disabled="busy || (!(general && generalAudit) && !resourceId.trim())"
+      :disabled="busy || (generalAudit && !general && !resourceId.trim())"
       @click="load()"
     >明确读取项目业务历史第一页</button>
     <div v-if="page" class="entry-confirm">

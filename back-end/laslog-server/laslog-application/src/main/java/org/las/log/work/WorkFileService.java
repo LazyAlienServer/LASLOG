@@ -170,7 +170,7 @@ public final class WorkFileService {
                 c -> {
                     var scope =
                             view.equals("MANAGEMENT")
-                                    ? authority.manager(c.caller(), work)
+                                    ? authority.fileManager(c.caller(), work)
                                     : authority.read(c.caller(), work);
                     var binding =
                             WorkService.binding(
@@ -201,7 +201,7 @@ public final class WorkFileService {
                                 cursors.next(
                                         binding, page, last.createdAt().toString(), last.fileId());
                     }
-                    if (view.equals("MANAGEMENT")) authority.manager(c.caller(), work);
+                    if (view.equals("MANAGEMENT")) authority.fileManager(c.caller(), work);
                     else authority.read(c.caller(), work);
                     return new WorkService.Page<>(
                             rows.stream().map(WorkFileService::descriptor).toList(), next);
@@ -213,10 +213,10 @@ public final class WorkFileService {
                 actor,
                 true,
                 c -> {
-                    var scope = authority.manager(c.caller(), work);
+                    var scope = authority.fileManager(c.caller(), work);
                     var total = files.summary(work);
                     if (total.total() != scope.work().fileBytes()) unavailable();
-                    authority.manager(c.caller(), work);
+                    authority.fileManager(c.caller(), work);
                     return new Summary(
                             Long.toString(scope.work().filesVersion()),
                             Long.toString(total.total()),
@@ -610,7 +610,7 @@ public final class WorkFileService {
             WorkAccess.Context c, WorkMapper.Access permission, UUID id) {
         var row = files.find(permission.workId(), id);
         WorkImages.active(row);
-        if (row.uses().isEmpty()) authority.manager(c.caller(), permission.workId());
+        if (row.uses().isEmpty()) authority.fileManager(c.caller(), permission.workId());
         return row;
     }
 

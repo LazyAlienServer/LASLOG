@@ -6,7 +6,7 @@ import type { WorkPage } from './works'
 export type CreditType = 'AUTHOR' | 'CONTRIBUTOR'
 export interface CreditPerson { principalId: string, displayName: string }
 export interface Credit { attributionId: string, workId: string, principalId: string, type: CreditType, revision: string }
-export interface CreditRequest { requestId: string, workId: string, principalId: string, type: CreditType, state: string, expiresAt: string }
+export interface CreditRequest { requestId: string, workId: string, principalId: string, type: CreditType, state: string, expiresAt: string, authorEditDisclosed: boolean, authorEditFor: string | null }
 export interface OwnCredit { workId: string, ownerType: 'PERSONAL' | 'PROJECT', type: CreditType, requestId: string | null, attributionId: string | null, deadline: string | null }
 const invalid = (): never => { throw new Error('Invalid attribution data') }
 const version = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(v) && BigInt(v) <= 9223372036854775807n
@@ -29,7 +29,9 @@ function invitation(v: unknown, work: string, detail: boolean): CreditRequest {
   if (!isRecord(v) || !isWorkId(v.requestId) || v.workId !== work || !isWorkId(v.principalId) || !type(v.type) || !pageInstant(v.createdAt) || !pageInstant(v.expiresAt) || !isWorkId(v.initiatorId)) return invalid()
   const state = detail ? v.state : v.effectiveState
   if (typeof state !== 'string' || !['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'EXPIRED'].includes(state)) return invalid()
-  return { requestId: v.requestId, workId: work, principalId: v.principalId, type: v.type, expiresAt: v.expiresAt, state }
+  if (v.authorEditDisclosed !== undefined && (typeof v.authorEditDisclosed !== 'boolean' || v.authorEditDisclosed && v.type !== 'AUTHOR')) return invalid()
+  if (v.authorEditFor != null && (!isWorkId(v.authorEditFor) || v.authorEditDisclosed !== true)) return invalid()
+  return { requestId: v.requestId, workId: work, principalId: v.principalId, type: v.type, expiresAt: v.expiresAt, state, authorEditDisclosed: v.authorEditDisclosed === true, authorEditFor: v.authorEditFor ?? null }
 }
 export function fetchWorkCredits(work: string, cursor: string | null = null) {
   return list(`${workPath(work)}/attributions`, cursor, (v) => {

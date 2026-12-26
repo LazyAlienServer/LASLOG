@@ -1,6 +1,6 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import type { Decoder } from './api'
-import { securityCursor } from './browser-sessions'
+import { protectedCursor } from './protected-page'
 
 export const historyRanges = { '24h': '过去 24 小时', '7d': '过去 7 天', '30d': '过去 30 天', year: '按年' } as const
 export const playtimeRanges = { today: '今天', '7d': '最近 7 天', '30d': '最近 30 天', year: '按年', all: '全部时间' } as const
@@ -156,14 +156,12 @@ function decodeLeaderboard(value: unknown): ActivityLeaderboard {
         || (item.displayName !== null && typeof item.displayName !== 'string')) throw new Error('Invalid leaderboard item')
       return { rank: item.rank, displayName: item.displayName, seconds: item.seconds }
     }),
-    nextCursor: securityCursor(value.nextCursor),
+    nextCursor: protectedCursor(value.nextCursor),
   }
 }
 
 function activityGet<T>(path: string, decode: Decoder<T>, signal: AbortSignal) {
-  return requestJson(path, decodeEnvelope(decode), {}, (input, init) =>
-    fetch(input, { ...init, signal: AbortSignal.any([signal, init.signal!]) }),
-  )
+  return requestJson(path, decodeEnvelope(decode), { signal })
 }
 
 function rangeQuery(range: HistoryRange | PlaytimeRange, year: number, scope?: string) {

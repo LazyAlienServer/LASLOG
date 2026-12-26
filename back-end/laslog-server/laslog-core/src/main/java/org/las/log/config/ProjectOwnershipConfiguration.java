@@ -37,8 +37,7 @@ public class ProjectOwnershipConfiguration {
             ProjectMapper projects,
             ProjectMembershipMapper memberships,
             ProjectVisibilityMapper visibility,
-            ProjectWorkCapabilityMapper workCapabilities,
             org.las.log.time.TimeAuthority time) {
-        return new ProjectAuthority(projects, memberships, visibility, workCapabilities, time);
+        return new ProjectAuthority(projects, memberships, visibility, time);
     }
 }
