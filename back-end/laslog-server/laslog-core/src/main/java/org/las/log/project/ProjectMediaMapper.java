@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.*;
+import org.apache.ibatis.type.ArrayTypeHandler;
+import org.las.log.project.ProjectMediaDocuments.Key;
 
 @Mapper
 public interface ProjectMediaMapper {
@@ -18,7 +20,17 @@ public interface ProjectMediaMapper {
     record DocumentRow(
             UUID project, ProjectMediaDocuments.Kind kind, UUID document, String state) {}
 
-    record Proof(boolean exists, String markdown) {}
+    record RestorationRow(
+            UUID project,
+            ProjectMediaDocuments.Kind kind,
+            UUID document,
+            String state,
+            long bytes,
+            int images,
+            long maxImageBytes,
+            UUID[] linked,
+            boolean ownerExists,
+            String markdown) {}
 
     record SourceRow(UUID project, UUID document, String markdown) {}
 
@@ -140,36 +152,55 @@ public interface ProjectMediaMapper {
         """)
     int forget(@Param("key") ProjectMediaDocuments.Key key, @Param("at") Instant at);
 
+    @ConstructorArgs({
+        @Arg(column = "project_id", javaType = UUID.class),
+        @Arg(column = "document_kind", javaType = ProjectMediaDocuments.Kind.class),
+        @Arg(column = "document_id", javaType = UUID.class),
+        @Arg(column = "state", javaType = String.class),
+        @Arg(column = "bytes", javaType = long.class),
+        @Arg(column = "images", javaType = int.class),
+        @Arg(column = "max_image_bytes", javaType = long.class),
+        @Arg(column = "linked", javaType = UUID[].class, typeHandler = ArrayTypeHandler.class),
+        @Arg(column = "owner_exists", javaType = boolean.class),
+        @Arg(column = "markdown", javaType = String.class)
+    })
     @Select(
             """
-        <script>SELECT project_id,document_kind,document_id,state FROM laslog.project_media_documents
-        <if test="after != null">WHERE (project_id,document_kind,document_id)&gt;
-            (#{after.project},#{after.kind},#{after.document})</if>
-        ORDER BY project_id,document_kind,document_id LIMIT #{limit}</script>
+        <script>
+        WITH page AS MATERIALIZED (
+            SELECT project_id,document_kind,document_id,state FROM laslog.project_media_documents
+            <if test="after != null">WHERE (project_id,document_kind,document_id)&gt;
+                (#{after.project},#{after.kind},#{after.document})</if>
+            ORDER BY project_id,document_kind,document_id LIMIT #{limit}
+        )
+        SELECT d.project_id,d.document_kind,d.document_id,d.state,i.bytes,i.images,i.max_image_bytes,i.linked,
+            CASE d.document_kind WHEN 'DESCRIPTION' THEN p.project_id IS NOT NULL
+                WHEN 'TASK' THEN t.task_id IS NOT NULL WHEN 'TASK_COMPLETION' THEN t.task_id IS NOT NULL
+                WHEN 'STAGE' THEN s.stage_id IS NOT NULL WHEN 'MILESTONE' THEN s.stage_id IS NOT NULL
+                ELSE false END AS owner_exists,
+            CASE d.document_kind WHEN 'DESCRIPTION' THEN a.description WHEN 'TASK' THEN t.description
+                WHEN 'TASK_COMPLETION' THEN t.completion_note ELSE s.description END AS markdown
+        FROM page d
+        LEFT JOIN laslog.projects p ON p.project_id=d.project_id AND d.state='BOUND'
+        LEFT JOIN laslog.project_presentations a ON a.project_id=p.project_id AND d.document_kind='DESCRIPTION'
+        LEFT JOIN laslog.project_tasks t ON (t.project_id,t.task_id)=(d.project_id,d.document_id)
+            AND d.state='BOUND' AND d.document_kind IN ('TASK','TASK_COMPLETION')
+        LEFT JOIN laslog.project_progress_stages s ON (s.project_id,s.stage_id)=(p.project_id,d.document_id)
+            AND ((d.document_kind='STAGE' AND p.project_type='ENGINEERING')
+                OR (d.document_kind='MILESTONE' AND p.project_type='LONG_TERM'))
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(sum(c.size),0)::bigint AS bytes,count(*)::int AS images,
+                COALESCE(max(c.size),0)::bigint AS max_image_bytes,
+                COALESCE(array_agg(m.image_id) FILTER (WHERE m.unreferenced_at IS NULL
+                    AND c.owner_kind='PROJECT_MEDIA' AND c.owner_id=d.project_id AND c.state='ACTIVE'),
+                    ARRAY[]::uuid[]) AS linked
+            FROM laslog.project_media_images m JOIN laslog.content_files c ON c.file_id=m.image_id
+            WHERE (m.project_id,m.document_kind,m.document_id)=(d.project_id,d.document_kind,d.document_id)
+        ) i
+        ORDER BY d.project_id,d.document_kind,d.document_id
+        </script>
         """)
-    List<DocumentRow> documents(@Param("after") DocumentRow after, @Param("limit") int limit);
-
-    @Select(
-            """
-        SELECT EXISTS(SELECT 1 FROM laslog.projects WHERE project_id=#{key.project}) AS present,
-            (SELECT description FROM laslog.project_presentations WHERE project_id=#{key.project}) AS markdown
-        """)
-    Proof projectProof(@Param("key") ProjectMediaDocuments.Key key);
-
-    @Select(
-            """
-        SELECT true, CASE WHEN #{key.kind}='TASK_COMPLETION' THEN completion_note ELSE description END
-        FROM laslog.project_tasks WHERE project_id=#{key.project} AND task_id=#{key.document}
-        """)
-    Proof taskProof(@Param("key") ProjectMediaDocuments.Key key);
-
-    @Select(
-            """
-        SELECT true,s.description FROM laslog.project_progress_stages s JOIN laslog.projects p USING(project_id)
-        WHERE s.project_id=#{key.project} AND s.stage_id=#{key.document}
-        AND p.project_type=CASE WHEN #{key.kind}='STAGE' THEN 'ENGINEERING' ELSE 'LONG_TERM' END
-        """)
-    Proof progressProof(@Param("key") ProjectMediaDocuments.Key key);
+    List<RestorationRow> restorationPage(@Param("after") Key after, @Param("limit") int limit);
 
     @Select(
             "SELECT description,derived_summary FROM laslog.project_presentations WHERE project_id=#{project}")

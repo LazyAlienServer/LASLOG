@@ -4,7 +4,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.project.ProjectMediaDocuments.Budget;
@@ -46,19 +45,20 @@ public final class ProjectMediaIntegrity {
             transactions.executeWithoutResult(
                     status -> probes.values().forEach(OwnerProbe::verifySources));
         }
-        ProjectMediaMapper.DocumentRow cursor = null;
+        Key cursor = null;
         while (true) {
             var after = cursor;
             var page =
                     Objects.requireNonNull(
                             transactions.execute(
                                     s -> {
-                                        var rows = media.documents(after, PAGE);
+                                        var rows = media.restorationPage(after, PAGE);
                                         for (var row : rows) verify(row);
                                         return rows;
                                     }));
             if (page.size() < PAGE) return;
-            cursor = page.getLast();
+            var last = page.getLast();
+            cursor = new Key(last.project(), last.kind(), last.document());
         }
     }
 
@@ -88,9 +88,9 @@ public final class ProjectMediaIntegrity {
         }
     }
 
-    private void verify(ProjectMediaMapper.DocumentRow row) {
+    private void verify(ProjectMediaMapper.RestorationRow row) {
         var key = new Key(row.project(), row.kind(), row.document());
-        var linked = media.referenced(key.project(), key.kind().name(), key.document(), Set.of());
+        var linked = row.linked();
         var owner =
                 switch (key.kind()) {
                     case PROJECT_POST, PROJECT_COMPLETION -> {
@@ -101,35 +101,30 @@ public final class ProjectMediaIntegrity {
                     default -> null;
                 };
         var budget = owner == null ? Budget.DOCUMENT : owner.budget();
-        var usage = media.usage(key);
-        if (usage.bytes() > budget.totalBytes()
-                || usage.images() > budget.maxImages()
-                || usage.maxImageBytes() > budget.perImageBytes()) throw invalid();
+        if (row.bytes() > budget.totalBytes()
+                || row.images() > budget.maxImages()
+                || row.maxImageBytes() > budget.perImageBytes()) throw invalid();
         if (!"BOUND".equals(row.state())) {
-            if (!linked.isEmpty()) throw invalid();
+            if (linked.length != 0) throw invalid();
             return;
         }
         if (key.kind() == Kind.COVER) {
-            if (linked.size() > 1) throw invalid();
+            if (linked.length > 1) throw invalid();
             return;
         }
-        var proof =
-                switch (key.kind()) {
-                    case DESCRIPTION -> proof(media.projectProof(key));
-                    case TASK, TASK_COMPLETION -> proof(media.taskProof(key));
-                    case STAGE, MILESTONE -> proof(media.progressProof(key));
-                    case PROJECT_POST, PROJECT_COMPLETION ->
-                            Objects.requireNonNull(owner).content(key);
-                    case COVER -> throw invalid();
-                };
-        if (proof == null || !proof.exists()) throw invalid();
-        var expected = ProjectMediaReferences.images(key, proof.markdown());
-        if (expected.size() != linked.size()
-                || linked.stream().anyMatch(i -> !expected.contains(i.imageId()))) throw invalid();
-    }
-
-    private static Content proof(ProjectMediaMapper.Proof row) {
-        return row == null ? null : new Content(row.exists(), row.markdown());
+        String markdown = row.markdown();
+        if (owner == null) {
+            if (!row.ownerExists()) throw invalid();
+        } else {
+            Content proof = owner.content(key);
+            if (proof == null || !proof.exists()) throw invalid();
+            markdown = proof.markdown();
+        }
+        var expected = ProjectMediaReferences.images(key, markdown);
+        if (expected.size() != linked.length) throw invalid();
+        for (var image : linked) {
+            if (!expected.contains(image)) throw invalid();
+        }
     }
 
     private static ApiException invalid() {
