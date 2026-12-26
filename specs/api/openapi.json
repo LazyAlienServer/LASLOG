@@ -48054,6 +48054,243 @@
           }
         ]
       }
+    },
+    "/api/v1/profiles/{person}/community-summary": {
+      "get": {
+        "operationId": "getProfileCommunitySummary",
+        "summary": "Read a currently visible profile’s community summary",
+        "description": "A ready member may read the currently authorized totals for one admitted profile. Personal ownership and confirmed non-owned credits are disjoint. Received likes count current owned or AUTHOR work likes and authored project post likes, not CONTRIBUTOR-only work or work feed entries. Defaults to at most three previews from each owner; false requests totals only. No permission grant.",
+        "tags": [
+          "Platform"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized snapshot.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PersonOverview"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{person}/projects": {
+      "get": {
+        "operationId": "listProfileProjects",
+        "summary": "List a currently visible profile’s participating projects",
+        "description": "Only current memberships that intersect the viewer’s project authorization. Archived rows remain readable within that authorization. Cursor binds the current browser login, subject, filters and limit.",
+        "tags": [
+          "Platform"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "lifecycle",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "ARCHIVED"
+              ]
+            }
+          },
+          {
+            "name": "projectType",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ENGINEERING",
+                "LONG_TERM",
+                "UNCLASSIFIED"
+              ]
+            }
+          },
+          {
+            "name": "businessStatus",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PREPARING",
+                "IN_PROGRESS",
+                "PAUSED",
+                "COMPLETED",
+                "UNCLASSIFIED"
+              ]
+            }
+          },
+          {
+            "name": "relationship",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OWNER",
+                "ADMINISTRATOR",
+                "MEMBER"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized snapshot.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PersonProjectPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -55381,12 +55618,19 @@
                 "hasAvatar": {
                   "type": "boolean",
                   "description": "PROFILE only. Whether the actor has a saved LASLOG profile avatar, not a Minecraft skin."
+                },
+                "project": {
+                  "$ref": "#/components/schemas/WorkspaceProjectSummary"
                 }
               },
               "required": [
                 "id"
               ]
             }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/OwnWorkspaceSummary",
+            "description": "PROFILE only. Current actor totals; null fields are unavailable, not zero."
           }
         },
         "required": [
@@ -69910,8 +70154,7 @@
                   "total",
                   "dueSoon",
                   "overdue",
-                  "nearest",
-                  "overdueItems"
+                  "items"
                 ],
                 "properties": {
                   "total": {
@@ -69931,20 +70174,13 @@
                     "minimum": 0,
                     "description": "Subset whose deadline is at or before evaluation time."
                   },
-                  "nearest": {
+                  "items": {
                     "type": "array",
-                    "maxItems": 3,
+                    "maxItems": 5,
                     "items": {
                       "$ref": "#/components/schemas/WorkspaceTaskPreview"
                     },
-                    "description": "Earliest upcoming deadlines, followed by undated items. Stable project and task ID tie-breakers."
-                  },
-                  "overdueItems": {
-                    "type": "array",
-                    "maxItems": 3,
-                    "items": {
-                      "$ref": "#/components/schemas/WorkspaceTaskPreview"
-                    }
+                    "description": "Overdue, due today (Asia/Shanghai), upcoming, undated in progress, then other incomplete tasks. Ties use ascending deadline, project ID and task ID."
                   }
                 }
               }
@@ -69971,7 +70207,11 @@
           "projectId",
           "taskId",
           "title",
-          "deadline"
+          "projectName",
+          "state",
+          "deadline",
+          "bucket",
+          "hasUnfinishedPrerequisite"
         ],
         "properties": {
           "projectId": {
@@ -69985,12 +70225,39 @@
             "minLength": 1,
             "maxLength": 120
           },
+          "projectName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "IN_PROGRESS",
+              "BLOCKED"
+            ]
+          },
           "deadline": {
             "type": [
               "string",
               "null"
             ],
             "format": "date-time"
+          },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "OVERDUE",
+              "TODAY",
+              "UPCOMING",
+              "UNDATED_IN_PROGRESS",
+              "OTHER"
+            ]
+          },
+          "hasUnfinishedPrerequisite": {
+            "type": "boolean",
+            "description": "An incomplete prerequisite in the same currently readable project. Does not disclose prerequisite IDs, titles, or a graph."
           }
         }
       },
@@ -70145,6 +70412,576 @@
           },
           "notificationStatus": {
             "const": "NOT_REQUIRED"
+          }
+        }
+      },
+      "PersonOverview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "totals",
+          "works",
+          "projects"
+        ],
+        "properties": {
+          "totals": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "personalWorks",
+              "participatingWorks",
+              "projects",
+              "receivedLikes"
+            ],
+            "properties": {
+              "personalWorks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "participatingWorks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "projects": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "receivedLikes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "works": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/WorkCatalogueRow"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/PersonProject"
+            }
+          }
+        }
+      },
+      "PersonProjectPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PersonProject"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          }
+        }
+      },
+      "PersonProject": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "name",
+          "lifecycle",
+          "projectType",
+          "businessStatus",
+          "relationship",
+          "activityAt"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "lifecycle": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ARCHIVED"
+            ]
+          },
+          "projectType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ENGINEERING",
+                  "LONG_TERM"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "businessStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PREPARING",
+                  "IN_PROGRESS",
+                  "PAUSED",
+                  "COMPLETED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMINISTRATOR",
+              "MEMBER"
+            ]
+          },
+          "activityAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkspaceProjectSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "businessStatus",
+          "relationship",
+          "progress",
+          "ongoingTasks",
+          "coverId"
+        ],
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ENGINEERING",
+                  "LONG_TERM"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "businessStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PREPARING",
+                  "IN_PROGRESS",
+                  "PAUSED",
+                  "COMPLETED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "ADMINISTRATOR",
+              "MEMBER"
+            ]
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceProjectProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ongoingTasks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current cover of this authorized workspace card, if any. Read only through the project's exact thumbnail route."
+          }
+        }
+      },
+      "WorkspaceProjectProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "projectType",
+          "lastActivity",
+          "primary",
+          "engineeringTasks",
+          "overallPercent"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "projectType": {
+            "type": "string",
+            "enum": [
+              "ENGINEERING",
+              "LONG_TERM"
+            ]
+          },
+          "lastActivity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "primary": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "stageId",
+                  "title",
+                  "completedAt",
+                  "tasks"
+                ],
+                "properties": {
+                  "stageId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "completedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tasks": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "total",
+                      "completed",
+                      "percent"
+                    ],
+                    "properties": {
+                      "total": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "completed": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "percent": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engineeringTasks": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "total",
+                  "completed",
+                  "percent"
+                ],
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "completed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "percent": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overallPercent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "WorkCatalogueRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "workId",
+          "ownerType",
+          "projectName",
+          "title",
+          "summary",
+          "state",
+          "firstPublishedAt",
+          "updatedAt",
+          "coverFileId",
+          "authors",
+          "authorCount",
+          "tags",
+          "likes"
+        ],
+        "properties": {
+          "workId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "ownerType": {
+            "enum": [
+              "PROJECT",
+              "PERSONAL"
+            ]
+          },
+          "projectName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "PUBLISHED",
+              "DRAFT",
+              "ARCHIVED"
+            ]
+          },
+          "firstPublishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverFileId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authors": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "handle",
+                "displayName"
+              ],
+              "properties": {
+                "handle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "authorCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "label"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentLikeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OwnWorkspaceSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bio",
+          "projects",
+          "works",
+          "likes"
+        ],
+        "properties": {
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "works": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }

@@ -9,6 +9,7 @@ import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.platform.profile.PlatformProfileService.CommunityScope;
 import org.las.log.time.TimeAuthority;
 
 /** Current authorized catalogue projection and its aggregate-search seam. */
@@ -100,6 +101,10 @@ public final class WorkCatalogue {
             boolean deleting,
             Instant updatedAt) {}
 
+    public record ProfileTotals(long personal, long participating, long likes) {}
+
+    public record WorkspaceTotals(long works, long likes) {}
+
     public record SearchHit(
             UUID workId,
             String title,
@@ -127,6 +132,92 @@ public final class WorkCatalogue {
         this.cursors = cursors;
         this.time = time;
         this.likes = likes;
+    }
+
+    public ProfileTotals profileTotals(CommunityScope scope) {
+        var totals =
+                stableTotals(
+                        scope.viewer(),
+                        true,
+                        scope.platformReviewer(),
+                        scope.actor().issuer(),
+                        scope.person(),
+                        false);
+        return new ProfileTotals(totals.personal(), totals.participating(), totals.likes());
+    }
+
+    public WorkspaceTotals workspaceTotals(EntryActor actor) {
+        return access.withContentReader(
+                actor,
+                true,
+                context -> {
+                    var principal = context.caller().id();
+                    var totals =
+                            stableTotals(
+                                    principal,
+                                    context.caller().member(),
+                                    WorkAccess.platform(context),
+                                    actor.issuer(),
+                                    principal,
+                                    true);
+                    return new WorkspaceTotals(totals.works(), totals.likes());
+                });
+    }
+
+    private WorkMapper.ContentTotals stableTotals(
+            UUID viewer,
+            boolean member,
+            boolean platform,
+            String issuer,
+            UUID person,
+            boolean workspace) {
+        var before = time.instant();
+        var parents =
+                mapper.contentParents(
+                        viewer, member, platform, issuer, person, workspace, before, true);
+        var totals =
+                mapper.contentTotals(viewer, member, platform, issuer, person, workspace, before);
+        if (totals.supportUntil() != null) time.before(totals.supportUntil());
+        var now = time.instant();
+        if (!totals.equals(
+                        mapper.contentTotals(
+                                viewer, member, platform, issuer, person, workspace, now))
+                || !parents.equals(
+                        mapper.contentParents(
+                                viewer, member, platform, issuer, person, workspace, now, false)))
+            conflict();
+        return totals;
+    }
+
+    public List<Card> profilePreview(CommunityScope scope) {
+        var selection =
+                select(
+                        new Query(
+                                "READABLE",
+                                "PUBLISHED",
+                                null,
+                                null,
+                                scope.person(),
+                                null,
+                                List.of(),
+                                null,
+                                null,
+                                3,
+                                null,
+                                null));
+        var reader =
+                new Reader(scope.viewer(), true, scope.platformReviewer(), scope.actor().issuer());
+        var initial = lockedRows(reader, selection, null, 3);
+        var rows = project(initial, true, reader);
+        if (!rows(reader, selection, null, 3).equals(initial)) conflict();
+        deadlines(initial);
+        return rows;
+    }
+
+    private record Reader(UUID viewer, boolean member, boolean platform, String issuer) {
+        private Reader(WorkAccess.Context c) {
+            this(c.caller().id(), c.caller().member(), WorkAccess.platform(c), c.actor().issuer());
+        }
     }
 
     WorkService.Page<Card> list(EntryActor actor, Query query) {
@@ -163,7 +254,12 @@ public final class WorkCatalogue {
                     Point point = null;
                     WorkMapper.CatalogueRow anchor = null;
                     if (query.anchor() != null) {
-                        var exact = rows(c, selection, new Point(0, null, query.anchor(), true), 1);
+                        var exact =
+                                rows(
+                                        new Reader(c),
+                                        selection,
+                                        new Point(0, null, query.anchor(), true),
+                                        1);
                         if (exact.isEmpty()) WorkCommands.missing();
                         anchor = exact.getFirst();
                         point = new Point(anchor.rank(), anchor.sortTime(), anchor.id(), true);
@@ -176,12 +272,13 @@ public final class WorkCatalogue {
                                         page.lastId(),
                                         false);
                     }
-                    var initial = lockedRows(c, selection, point, limit + 1);
+                    var reader = new Reader(c);
+                    var initial = lockedRows(reader, selection, point, limit + 1);
                     if (anchor != null && (initial.isEmpty() || !initial.getFirst().equals(anchor)))
                         conflict();
                     var visible = initial.size() > limit ? initial.subList(0, limit) : initial;
-                    var cards = project(visible, c);
-                    if (!rows(c, selection, point, limit + 1).equals(initial)) conflict();
+                    var cards = project(visible, true, reader);
+                    if (!rows(reader, selection, point, limit + 1).equals(initial)) conflict();
                     deadlines(initial);
                     String next = null;
                     if (initial.size() > limit) {
@@ -327,8 +424,9 @@ public final class WorkCatalogue {
                 actor,
                 true,
                 c -> {
-                    var rows = lockedRows(c, selection, null, limit);
-                    var cards = project(rows, null);
+                    var reader = new Reader(c);
+                    var rows = lockedRows(reader, selection, null, limit);
+                    var cards = project(rows, false, reader);
                     var result = new ArrayList<SearchHit>(cards.size());
                     for (int i = 0; i < cards.size(); i++) {
                         var card = cards.get(i);
@@ -350,7 +448,7 @@ public final class WorkCatalogue {
                                         label,
                                         card.projectName()));
                     }
-                    if (!rows(c, selection, null, limit).equals(rows)) conflict();
+                    if (!rows(reader, selection, null, limit).equals(rows)) conflict();
                     deadlines(rows);
                     return List.copyOf(result);
                 });
@@ -384,7 +482,7 @@ public final class WorkCatalogue {
     }
 
     private List<WorkMapper.CatalogueRow> lockedRows(
-            WorkAccess.Context c, Selection selection, Point point, int limit) {
+            Reader c, Selection selection, Point point, int limit) {
         var initial = rows(c, selection, point, limit);
         var parents =
                 initial.stream()
@@ -403,12 +501,12 @@ public final class WorkCatalogue {
     }
 
     private List<WorkMapper.CatalogueRow> rows(
-            WorkAccess.Context c, Selection selection, Point point, int limit) {
+            Reader c, Selection selection, Point point, int limit) {
         return mapper.catalogue(
-                c.caller().id(),
-                c.caller().member(),
-                WorkAccess.platform(c),
-                c.actor().issuer(),
+                c.viewer(),
+                c.member(),
+                c.platform(),
+                c.issuer(),
                 selection,
                 point,
                 limit,
@@ -420,9 +518,21 @@ public final class WorkCatalogue {
     }
 
     private List<Card> project(
-            List<WorkMapper.CatalogueRow> rows, WorkAccess.Context catalogueViewer) {
+            List<WorkMapper.CatalogueRow> rows, boolean includeTags, Reader reader) {
         if (rows.isEmpty()) return List.of();
         var ids = rows.stream().map(WorkMapper.CatalogueRow::id).toList();
+        var likeStates =
+                includeTags
+                        ? likes.batch(
+                                ContentLikes.Kind.WORK,
+                                rows.stream()
+                                        .filter(WorkCatalogue::showLikes)
+                                        .map(WorkMapper.CatalogueRow::id)
+                                        .toList(),
+                                reader.viewer(),
+                                false,
+                                reader.member())
+                        : Map.<UUID, ContentLikes.State>of();
         var authors =
                 mapper.catalogueAuthors(ids).stream()
                         .collect(Collectors.groupingBy(WorkMapper.CatalogueAuthor::workId));
@@ -432,23 +542,10 @@ public final class WorkCatalogue {
                                 Collectors.toMap(
                                         WorkMapper.Cover::workId, WorkMapper.Cover::fileId));
         var tags =
-                catalogueViewer != null
+                includeTags
                         ? mapper.catalogueTags(ids).stream()
                                 .collect(Collectors.groupingBy(WorkMapper.CatalogueTag::workId))
                         : Map.<UUID, List<WorkMapper.CatalogueTag>>of();
-        boolean member = catalogueViewer != null && catalogueViewer.caller().member();
-        var liked =
-                catalogueViewer == null
-                        ? Map.<UUID, ContentLikes.State>of()
-                        : likes.batch(
-                                ContentLikes.Kind.WORK,
-                                rows.stream()
-                                        .filter(WorkCatalogue::showsLikes)
-                                        .map(WorkMapper.CatalogueRow::id)
-                                        .toList(),
-                                catalogueViewer.caller().id(),
-                                false,
-                                member);
         return rows.stream()
                 .map(
                         row -> {
@@ -474,18 +571,18 @@ public final class WorkCatalogue {
                                     tags.getOrDefault(row.id(), List.of()).stream()
                                             .map(tag -> new Tag(tag.key(), tag.label()))
                                             .toList(),
-                                    catalogueViewer != null && showsLikes(row)
+                                    includeTags && showLikes(row)
                                             ? ContentLikes.forTarget(
-                                                    liked,
+                                                    likeStates,
                                                     row.id(),
-                                                    member && !row.frozen(),
-                                                    member)
+                                                    reader.member() && !row.frozen(),
+                                                    reader.member())
                                             : null);
                         })
                 .toList();
     }
 
-    private static boolean showsLikes(WorkMapper.CatalogueRow row) {
+    private static boolean showLikes(WorkMapper.CatalogueRow row) {
         return !row.deleting() && !row.state().equals("DRAFT");
     }
 

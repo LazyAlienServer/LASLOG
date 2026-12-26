@@ -15,7 +15,8 @@ const localMarks = useContentDraftMarks(() => props.principal, 'work')
 const labels = { PUBLISHED: '已发布', DRAFT: '草稿', ARCHIVED: '已归档' }
 const initial = router.currentRoute.value.query
 const filters = shallowRef<WorkFilters>({
-  q: '', project: props.project, person: props.person, tags: [], anyTag: false, author: '', relationship: 'READABLE',
+  q: '', project: props.project, person: props.person, tags: [], anyTag: false, author: '',
+  relationship: !props.person && !props.project && initial.relationship === 'MINE' ? 'MINE' : 'READABLE',
   state: !props.person && (initial.state === 'DRAFT' || initial.state === 'ARCHIVED') ? initial.state : 'PUBLISHED',
   sort: initial.sort === 'PUBLISHED_DESC' || initial.sort === 'PUBLISHED_ASC' || initial.sort === 'UPDATED_DESC' ? initial.sort : '',
 })
@@ -79,8 +80,8 @@ const normalizedQuery = () => search.value.trim().replace(/\s+/gu, ' ')
 function location() {
   const route = router.currentRoute.value
   if (route.path !== '/works' || props.linked || props.invalidLink) return
-  const { state, sort } = filters.value
-  const next = { path: '/works', query: { ...(state === 'PUBLISHED' ? {} : { state }), ...(sort ? { sort } : {}) } }
+  const { state, sort, relationship } = filters.value
+  const next = { path: '/works', query: { ...(state === 'PUBLISHED' ? {} : { state }), ...(sort ? { sort } : {}), ...(relationship === 'MINE' ? { relationship } : {}) } }
   if (route.fullPath !== router.resolve(next).fullPath) void router.replace(next)
 }
 function apply(change: Partial<WorkFilters>) {

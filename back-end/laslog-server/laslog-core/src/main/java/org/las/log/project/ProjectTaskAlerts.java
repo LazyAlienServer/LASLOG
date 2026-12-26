@@ -1,6 +1,7 @@
 package org.las.log.project;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -10,10 +11,28 @@ import org.las.log.platform.entry.EntryActor;
 
 /** A compact projection of the current assignee's authorized tasks, not an inbox. */
 public final class ProjectTaskAlerts {
-    public record Item(UUID projectId, UUID taskId, String title, Instant deadline) {}
+    private static final ZoneId COMMUNITY_DAY = ZoneId.of("Asia/Shanghai");
+    private static final Bucket[] BUCKETS = Bucket.values();
 
-    public record Summary(
-            long total, long dueSoon, long overdue, List<Item> nearest, List<Item> overdueItems) {}
+    public enum Bucket {
+        OVERDUE,
+        TODAY,
+        UPCOMING,
+        UNDATED_IN_PROGRESS,
+        OTHER
+    }
+
+    public record Item(
+            UUID projectId,
+            UUID taskId,
+            String title,
+            String projectName,
+            ProjectTaskQueries.State state,
+            Instant deadline,
+            Bucket bucket,
+            boolean hasUnfinishedPrerequisite) {}
+
+    public record Summary(long total, long dueSoon, long overdue, List<Item> items) {}
 
     public record Snapshot(Instant asOf, Instant validUntil, Summary summary) {
         public void requireCurrent(Instant at) {
@@ -36,19 +55,27 @@ public final class ProjectTaskAlerts {
                 false,
                 caller -> {
                     Instant at = access.now();
-                    var rows = mapper.summary(caller.id(), caller.facts().member(), at);
+                    Instant tomorrow =
+                            at.atZone(COMMUNITY_DAY)
+                                    .toLocalDate()
+                                    .plusDays(1)
+                                    .atStartOfDay(COMMUNITY_DAY)
+                                    .toInstant();
+                    var rows = mapper.summary(caller.id(), caller.facts().member(), at, tomorrow);
                     var counts = rows.getFirst();
-                    var nearest = new ArrayList<Item>(3);
-                    var overdue = new ArrayList<Item>(3);
+                    var items = new ArrayList<Item>(rows.size());
                     for (var row : rows) {
                         if (row.taskId() == null) continue;
-                        (row.overdueItem() ? overdue : nearest)
-                                .add(
-                                        new Item(
-                                                row.projectId(),
-                                                row.taskId(),
-                                                row.title(),
-                                                row.deadline()));
+                        items.add(
+                                new Item(
+                                        row.projectId(),
+                                        row.taskId(),
+                                        row.title(),
+                                        row.projectName(),
+                                        ProjectTaskQueries.State.valueOf(row.state()),
+                                        row.deadline(),
+                                        BUCKETS[row.bucket()],
+                                        row.hasUnfinishedPrerequisite()));
                     }
                     var snapshot =
                             new Snapshot(
@@ -58,8 +85,7 @@ public final class ProjectTaskAlerts {
                                             counts.total(),
                                             counts.dueSoon(),
                                             counts.overdue(),
-                                            List.copyOf(nearest),
-                                            List.copyOf(overdue)));
+                                            List.copyOf(items)));
                     snapshot.requireCurrent(access.now());
                     if (snapshot.validUntil() != null) access.before(snapshot.validUntil());
                     return snapshot;

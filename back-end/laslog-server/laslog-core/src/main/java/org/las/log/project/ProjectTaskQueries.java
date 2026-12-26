@@ -307,6 +307,14 @@ public final class ProjectTaskQueries {
         return Map.copyOf(result);
     }
 
+    Map<UUID, Long> ongoingForWorkspace(List<UUID> selectedProjects) {
+        if (selectedProjects.isEmpty()) return Map.of();
+        var result = new HashMap<UUID, Long>();
+        for (var row : mapper.ongoingForPage(selectedProjects))
+            result.put(row.projectId(), row.count());
+        return result;
+    }
+
     public ProgressAuthority progressAuthority(EntryActor actor, UUID project) {
         return access.run(
                 actor,

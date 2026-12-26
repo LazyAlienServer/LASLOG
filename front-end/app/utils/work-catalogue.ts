@@ -34,9 +34,9 @@ function tag(value: unknown): Tag {
 const text = (value: unknown): value is string | null => value === null || typeof value === 'string'
 const handle = (value: unknown): value is string => typeof value === 'string' && value.length >= 3 && value.length <= 32 && /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(value)
 
-function card(value: unknown, scope: WorkFilters): WorkCard {
+export function decodeWorkCard(value: unknown, state: WorkState): WorkCard {
   if (!isRecord(value) || !isWorkId(value.workId) || typeof value.title !== 'string' || !text(value.summary)
-    || (value.ownerType !== 'PERSONAL' && value.ownerType !== 'PROJECT') || !text(value.projectName) || value.state !== scope.state
+    || (value.ownerType !== 'PERSONAL' && value.ownerType !== 'PROJECT') || !text(value.projectName) || value.state !== state
     || !pageInstant(value.updatedAt) || (value.firstPublishedAt !== null && !pageInstant(value.firstPublishedAt))
     || (value.coverFileId !== null && !isWorkId(value.coverFileId)) || !Array.isArray(value.authors) || !Array.isArray(value.tags)
     || value.authors.length > 3 || value.tags.length > 5 || typeof value.authorCount !== 'number' || !Number.isSafeInteger(value.authorCount)
@@ -46,8 +46,8 @@ function card(value: unknown, scope: WorkFilters): WorkCard {
     return { handle: author.handle, displayName: author.displayName }
   })
   const likes = value.likes == null ? null : decodeLikeState(value.likes)
-  if ((scope.state === 'DRAFT' && likes !== null) || (scope.state === 'ARCHIVED' && likes?.canLike)) throw new Error('Invalid catalogue likes')
-  return { workId: value.workId, ownerType: value.ownerType, projectName: value.projectName, title: value.title, summary: value.summary, state: scope.state, firstPublishedAt: value.firstPublishedAt, updatedAt: value.updatedAt, coverFileId: value.coverFileId, authors, authorCount: value.authorCount, tags: value.tags.map(tag), likes }
+  if ((state === 'DRAFT' && likes !== null) || (state === 'ARCHIVED' && likes?.canLike)) throw new Error('Invalid catalogue likes')
+  return { workId: value.workId, ownerType: value.ownerType, projectName: value.projectName, title: value.title, summary: value.summary, state, firstPublishedAt: value.firstPublishedAt, updatedAt: value.updatedAt, coverFileId: value.coverFileId, authors, authorCount: value.authorCount, tags: value.tags.map(tag), likes }
 }
 
 export function fetchWorkCatalogue(scope: WorkFilters, cursor: string | null, signal: AbortSignal, anchor?: string): Promise<CataloguePage> {
@@ -63,7 +63,7 @@ export function fetchWorkCatalogue(scope: WorkFilters, cursor: string | null, si
   if (anchor) query.set('anchor', anchor)
   return requestJson(`${catalogue}?${query}`, decodeEnvelope((data) => {
     if (!isRecord(data) || !Array.isArray(data.items) || data.items.length > 20) throw new Error('Invalid catalogue page')
-    const items = data.items.map(value => card(value, scope))
+    const items = data.items.map(value => decodeWorkCard(value, scope.state))
     if (new Set(items.map(item => item.workId)).size !== items.length || (anchor && items[0]?.workId !== anchor)) throw new Error('Invalid catalogue position')
     return { items, nextCursor: protectedCursor(data.nextCursor) }
   }), { signal })

@@ -84,6 +84,10 @@
           AND i.issuer=#{issuer} AND NOT pp.suspended AND NOT laslog.profile_is_suppressed(i.principal_id))
     </if>
     <if test="query.person != null">
+      AND NOT relation.deleting
+      AND NOT EXISTS (SELECT 1 FROM laslog.work_suppression_roots s WHERE s.work_id=w.work_id)
+      AND (p.project_id IS NULL OR (NOT p.deletion_executing
+        AND NOT EXISTS (SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)))
       AND EXISTS(SELECT 1 FROM laslog.platform_principals i JOIN laslog.platform_profiles pp USING(principal_id)
         WHERE i.principal_id=#{query.person} AND i.issuer=#{issuer} AND #{member}
           AND laslog.people_ready(i.principal_id) AND NOT pp.suspended AND NOT laslog.profile_is_suppressed(i.principal_id))
@@ -97,6 +101,43 @@
       <choose><when test="query.anyTag">&gt;0</when><otherwise>=#{tagCount}</otherwise></choose>
     </if>
   </sql>
+  <sql id="currentPersonContent">
+    proof.readable AND NOT relation.deleting AND w.state='PUBLISHED'
+    AND NOT EXISTS (SELECT 1 FROM laslog.work_suppression_roots s WHERE s.work_id=w.work_id)
+    AND (p.project_id IS NULL OR (NOT p.deletion_executing
+      AND NOT EXISTS (SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)))
+    AND ((w.owner_type='PERSONAL' AND w.owner_principal_id=#{person})
+      <if test="workspace">OR w.created_by_principal_id=#{person}</if>
+      OR EXISTS (SELECT 1 FROM laslog.work_attributions a WHERE a.work_id=w.work_id AND a.principal_id=#{person}
+        AND a.type IN ('AUTHOR','CONTRIBUTOR')))
+  </sql>
+  <select id="contentParents" resultType="java.util.UUID" useCache="false" flushCache="true">
+    SELECT parent.project_id FROM laslog.projects parent
+    JOIN (SELECT DISTINCT w.project_id FROM laslog.works w
+      <include refid="proofJoins"/>
+      WHERE w.project_id IS NOT NULL AND <include refid="currentPersonContent"/>
+    ) ids ON ids.project_id=parent.project_id
+    ORDER BY parent.project_id <if test="lock">FOR SHARE OF parent</if>
+  </select>
+  <select id="contentTotals" resultType="org.las.log.work.WorkMapper$ContentTotals" useCache="false" flushCache="true">
+    WITH current_works AS MATERIALIZED (
+      SELECT w.work_id, COALESCE(w.owner_type='PERSONAL' AND w.owner_principal_id=#{person},false) AS personal,
+        <choose><when test="workspace">true</when><otherwise>
+          COALESCE(w.owner_type='PERSONAL' AND w.owner_principal_id=#{person},false) OR EXISTS (
+            SELECT 1 FROM laslog.work_attributions a WHERE a.work_id=w.work_id AND a.principal_id=#{person} AND a.type='AUTHOR')
+        </otherwise></choose> AS receives_likes,
+        proof.support_until
+      FROM laslog.works w <include refid="proofJoins"/>
+      WHERE <include refid="currentPersonContent"/>
+      ORDER BY w.work_id FOR SHARE OF w
+    )
+    SELECT count(*) FILTER (WHERE personal) AS personal,
+      count(*) FILTER (WHERE NOT personal) AS participating, count(*) AS works,
+      (SELECT count(*) FROM current_works target JOIN laslog.content_likes l ON l.liked_work=target.work_id
+         WHERE target.receives_likes AND NOT laslog.profile_is_suppressed(l.liker_id)) AS likes,
+      min(support_until) AS support_until
+    FROM current_works
+  </select>
   <sql id="catalogueProse">
     CROSS JOIN LATERAL (SELECT COALESCE(w.summary,w.generated_summary) AS summary) text
     <if test="!query.tokens.isEmpty()">

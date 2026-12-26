@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import java.sql.Connection;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -22,6 +23,7 @@ import org.las.log.platform.notification.ImmediateInbox;
 import org.las.log.platform.notification.infrastructure.NotificationMapper;
 import org.las.log.project.ProjectTaskCommands.TaskSpec;
 import org.las.log.project.ProjectTaskQueries.Priority;
+import org.las.log.project.ProjectTaskQueries.State;
 import org.las.log.project.ProjectTaskWrite.Request;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -90,12 +92,9 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
         assertThat(read.summary().total()).isEqualTo(4);
         assertThat(read.summary().dueSoon()).isEqualTo(1);
         assertThat(read.summary().overdue()).isEqualTo(1);
-        assertThat(read.summary().nearest())
+        assertThat(read.summary().items())
                 .extracting(ProjectTaskAlerts.Item::taskId)
-                .containsExactly(nearest, next, undated);
-        assertThat(read.summary().overdueItems())
-                .extracting(ProjectTaskAlerts.Item::taskId)
-                .containsExactly(overdue);
+                .containsExactly(overdue, nearest, next, undated);
         assertThat(alerts.mine(admin).summary().total()).isZero();
         assertThat(read.validUntil()).isEqualTo(at.plusSeconds(10));
         wall.advanceAtNextCommit = at.plusSeconds(10);
@@ -103,6 +102,49 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
         assertThat(alerts.mine(other).summary().dueSoon()).isEqualTo(2);
         end(p, other);
         assertThat(alerts.mine(other).summary().total()).isZero();
+    }
+
+    @Test
+    void previewOrdersFiveBucketsUsingShanghaiMidnightAndOnlyShowsCurrentPrerequisiteFact() {
+        UUID p = project();
+        join(p, other);
+        join(p, admin);
+        Instant midnight = Instant.parse("2026-11-05T16:00:00Z");
+        UUID future = task(p, "Tomorrow", midnight.plusSeconds(1), other, admin);
+        UUID today = task(p, "Today", midnight.minusSeconds(1), other);
+        UUID overdue = task(p, "Overdue", at.plusSeconds(1), other);
+        UUID ordinary1 = task(p, "First undated", null, other);
+        UUID ordinary2 = task(p, "Second undated", null, other);
+        UUID inProgress = task(p, "Undated work in progress", null, other);
+        writes.state(other, p, inProgress, taskGuard(other, p, inProgress), State.IN_PROGRESS);
+        UUID prereq = task(p, "Unassigned prerequisite", null);
+        writes.dependency(owner, p, future, prereq, taskGuard(owner, p, future), true);
+
+        wall.current = at.plusSeconds(2);
+        var snapshot = alerts.mine(other).summary();
+        var firstOrdinary =
+                List.of(ordinary1, ordinary2).stream()
+                        .min(Comparator.comparing(UUID::toString))
+                        .orElseThrow();
+        assertThat(snapshot.total()).isEqualTo(6);
+        assertThat(snapshot.overdue()).isOne();
+        assertThat(snapshot.items())
+                .extracting(ProjectTaskAlerts.Item::taskId)
+                .containsExactly(overdue, today, future, inProgress, firstOrdinary);
+        assertThat(snapshot.items())
+                .extracting(item -> item.bucket().name())
+                .containsExactly("OVERDUE", "TODAY", "UPCOMING", "UNDATED_IN_PROGRESS", "OTHER");
+        assertThat(snapshot.items().get(2))
+                .satisfies(
+                        item -> {
+                            assertThat(item.projectName()).isEqualTo("Task alerts fixture");
+                            assertThat(item.state()).isEqualTo(State.TODO);
+                            assertThat(item.hasUnfinishedPrerequisite()).isTrue();
+                        });
+        assertThat(alerts.mine(admin).validUntil()).isEqualTo(midnight);
+        writes.complete(owner, p, prereq, taskGuard(owner, p, prereq), null);
+        assertThat(alerts.mine(other).summary().items().get(2).hasUnfinishedPrerequisite())
+                .isFalse();
     }
 
     @Test

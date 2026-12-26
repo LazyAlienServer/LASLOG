@@ -24,6 +24,11 @@
           AND p.project_id IN <foreach collection="projects" item="project" open="(" separator="," close=")">#{project}</foreach>
         GROUP BY p.project_id,g.project_id,s.project_id,s.stage_id
     </select>
+    <select id="ongoingForPage" resultType="org.las.log.project.ProjectTaskMapper$Ongoing" useCache="false">
+        SELECT project_id,count(*) AS count FROM laslog.project_tasks WHERE state='IN_PROGRESS'
+        AND project_id IN <foreach collection="projects" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY project_id
+    </select>
     <select id="totals" resultType="org.las.log.project.ProjectTaskMapper$Totals">
         SELECT stage_id,count(*) AS total,count(*) FILTER(WHERE state='COMPLETED') AS completed FROM laslog.project_tasks WHERE project_id=#{project}
         GROUP BY GROUPING SETS ((stage_id),()) HAVING GROUPING(stage_id)=1 OR stage_id IS NOT NULL

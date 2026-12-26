@@ -85,6 +85,28 @@ public interface WorkMapper {
             boolean frozen,
             boolean deleting) {}
 
+    record ContentTotals(
+            long personal, long participating, long works, long likes, Instant supportUntil) {}
+
+    List<UUID> contentParents(
+            @Param("principal") UUID viewer,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("issuer") String issuer,
+            @Param("person") UUID person,
+            @Param("workspace") boolean workspace,
+            @Param("at") Instant at,
+            @Param("lock") boolean lock);
+
+    ContentTotals contentTotals(
+            @Param("principal") UUID viewer,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("issuer") String issuer,
+            @Param("person") UUID person,
+            @Param("workspace") boolean workspace,
+            @Param("at") Instant at);
+
     List<CatalogueRow> catalogue(
             @Param("principal") UUID principal,
             @Param("member") boolean member,

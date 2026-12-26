@@ -15,7 +15,7 @@ const emptyGroups = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUN
   .map(kind => ({ kind, ...empty, nextCursor: null }))
 const workspaceActions = (principal: string) => ({
   business: { principalId: principal, groups: emptyGroups }, taskStatus: 'EMPTY',
-  tasks: { total: 0, dueSoon: 0, overdue: 0, nearest: [], overdueItems: [] },
+  tasks: { total: 0, dueSoon: 0, overdue: 0, items: [] },
   checkedAt: '2026-12-23T03:00:00Z', validUntil: null,
 })
 const otherPrincipal = 'c4308734-41d5-43a6-aab0-1833736c547f'

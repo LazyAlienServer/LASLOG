@@ -1177,7 +1177,9 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/me/profile",
                                         "/api/v1/me/profile/avatar",
                                         "/api/v1/profiles/*",
-                                        "/api/v1/profiles/*/avatar")
+                                        "/api/v1/profiles/*/avatar",
+                                        "/api/v1/profiles/*/community-summary",
+                                        "/api/v1/profiles/*/projects")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.GET,

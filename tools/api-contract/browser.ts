@@ -8,6 +8,7 @@ import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/
 import type { fetchGovernancePeople, fetchManagedPerson, fetchPeoplePage, fetchProfilePresentation } from '../../front-end/app/utils/people';
 import type { fetchMemberConnections, fetchMemberGames, fetchMemberProjects, fetchMemberWorks } from '../../front-end/app/utils/managed-members';
 import type { fetchNotificationContext } from '../../front-end/app/utils/notifications';
+import type { fetchPersonSummary, fetchPersonProjects } from '../../front-end/app/utils/person-overview';
 import type { fetchProjectActivity } from '../../front-end/app/utils/project-activity';
 import type { fetchDocumentBudget, fetchProjectMedia } from '../../front-end/app/utils/project-media';
 import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
@@ -50,6 +51,8 @@ export type BrowserContract = [
   Fits<Client<typeof fetchPeoplePage>, Extract<CommunityPeople, { total: number }>>,
   Fits<Client<typeof fetchGovernancePeople>, Data<paths['/api/v1/admin/people']['get']>>,
   Fits<Client<typeof fetchProfilePresentation>, Data<paths['/api/v1/profiles/{selector}']['get']>>,
+  Fits<Client<typeof fetchPersonSummary>, Data<paths['/api/v1/profiles/{person}/community-summary']['get']>>,
+  Fits<Client<typeof fetchPersonProjects>, Data<paths['/api/v1/profiles/{person}/projects']['get']>>,
   Fits<Client<typeof fetchAdminInvitations>, Data<paths['/api/v1/admin/invitations']['get']>>,
   Fits<Client<typeof fetchAdminRedemptions>, Data<paths['/api/v1/admin/invitations/{id}/redemptions']['get']>>,
   Fits<Client<typeof fetchAdminAssignments>, Data<paths['/api/v1/admin/visitor-assignments']['get']>>,

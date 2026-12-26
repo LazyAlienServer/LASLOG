@@ -14,9 +14,11 @@ import org.las.log.platform.entry.PlatformEntryService;
 import org.las.log.platform.profile.PlatformProfileService;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.project.ProjectTaskAlerts;
+import org.las.log.project.ProjectTaskQueries;
 import org.las.log.server.ServerManagementService;
 import org.las.log.server.ServerRulesAcceptanceService;
 import org.las.log.time.TimeAuthority;
+import org.las.log.work.WorkCatalogue;
 import org.las.log.work.WorkService;
 
 /** Each section runs the owner's authorized read. No shared write transaction or HTTP fan-out. */
@@ -46,19 +48,27 @@ public final class HomeOverview {
             Instant at,
             @JsonInclude(JsonInclude.Include.NON_NULL) String gameName,
             @JsonInclude(JsonInclude.Include.NON_NULL) Boolean defaultDisplay,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean hasAvatar) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean hasAvatar,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+                    ProjectQueryService.WorkspaceDetail project) {
         Card(UUID id, String title, String detail, Instant at) {
-            this(id, title, detail, at, null, null, null);
+            this(id, title, detail, at, null, null, null, null);
         }
     }
 
-    public record Block(Status status, List<Card> items) {
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record OwnSummary(String bio, Long projects, Long works, Long likes) {}
+
+    public record Block(
+            Status status,
+            List<Card> items,
+            @JsonInclude(JsonInclude.Include.NON_NULL) OwnSummary summary) {
         static Block of(List<Card> items) {
-            return new Block(items.isEmpty() ? Status.EMPTY : Status.DATA, items);
+            return new Block(items.isEmpty() ? Status.EMPTY : Status.DATA, items, null);
         }
 
         static Block missing(Status status) {
-            return new Block(status, List.of());
+            return new Block(status, List.of(), null);
         }
     }
 
@@ -82,7 +92,9 @@ public final class HomeOverview {
     private final ServerRulesAcceptanceService servers;
     private final ServerManagementService management;
     private final ProjectQueryService projects;
+    private final ProjectTaskQueries progress;
     private final WorkService works;
+    private final WorkCatalogue catalogue;
     private final AnnouncementService announcements;
     private final PersonalActions actions;
     private final ProjectTaskAlerts tasks;
@@ -95,7 +107,9 @@ public final class HomeOverview {
             ServerRulesAcceptanceService servers,
             ServerManagementService management,
             ProjectQueryService projects,
+            ProjectTaskQueries progress,
             WorkService works,
+            WorkCatalogue catalogue,
             AnnouncementService announcements,
             PersonalActions actions,
             ProjectTaskAlerts tasks,
@@ -106,7 +120,9 @@ public final class HomeOverview {
         this.servers = servers;
         this.management = management;
         this.projects = projects;
+        this.progress = progress;
         this.works = works;
+        this.catalogue = catalogue;
         this.announcements = announcements;
         this.actions = actions;
         this.tasks = tasks;
@@ -190,6 +206,22 @@ public final class HomeOverview {
         return new View(before, Collections.unmodifiableMap(blocks), preview);
     }
 
+    private static <T> T summary(java.util.function.Supplier<T> read) {
+        try {
+            return read.get();
+        } catch (ApiException failure) {
+            return switch (failure.code()) {
+                case ACCESS_DENIED,
+                        RESOURCE_NOT_FOUND,
+                        STATE_CONFLICT,
+                        FILE_STORAGE_UNAVAILABLE,
+                        PROFILE_LOOKUP_UNAVAILABLE ->
+                        null;
+                default -> throw failure;
+            };
+        }
+    }
+
     private Block query(
             EntryActor actor, PlatformEntryService.EntryState current, Section section) {
         return switch (section) {
@@ -198,7 +230,10 @@ public final class HomeOverview {
                 var view = profiles.read(actor);
                 if (!view.principalId().equals(current.principalId()))
                     throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                yield Block.of(
+                Long projectCount = summary(() -> projects.workspaceCount(actor));
+                var workTotals = summary(() -> catalogue.workspaceTotals(actor));
+                yield new Block(
+                        Status.DATA,
                         List.of(
                                 new Card(
                                         view.principalId(),
@@ -207,7 +242,13 @@ public final class HomeOverview {
                                         view.enteredAt(),
                                         null,
                                         null,
-                                        view.hasAvatar())));
+                                        view.hasAvatar(),
+                                        null)),
+                        new OwnSummary(
+                                view.bio(),
+                                projectCount,
+                                workTotals == null ? null : workTotals.works(),
+                                workTotals == null ? null : workTotals.likes()));
             }
             case IDENTITIES ->
                     Block.of(
@@ -221,6 +262,7 @@ public final class HomeOverview {
                                                             i.linkedAt(),
                                                             i.gameName(),
                                                             i.defaultDisplay(),
+                                                            null,
                                                             null))
                                     .toList());
             case SERVERS -> {
@@ -242,14 +284,18 @@ public final class HomeOverview {
             }
             case PROJECTS ->
                     Block.of(
-                            projects.list(actor, "MINE", 3, null).items().stream()
+                            projects.workspace(actor, progress).stream()
                                     .map(
                                             p ->
                                                     new Card(
                                                             p.projectId(),
                                                             p.name(),
                                                             p.lifecycle(),
-                                                            p.createdAt()))
+                                                            p.activityAt(),
+                                                            null,
+                                                            null,
+                                                            null,
+                                                            p.detail()))
                                     .toList());
             case WORKS ->
                     Block.of(

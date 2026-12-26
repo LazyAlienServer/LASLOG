@@ -63,7 +63,10 @@ test('foreground visits send only a CSRF proof and the profile renders approved 
     json: { data: { items: [{ ...member, activity }], total: 1 } },
   }))
   let detailReads = 0
-  await page.route(url => url.pathname.startsWith('/api/v1/profiles/'), (route) => {
+  await page.route('**/api/v1/profiles/*/community-summary*', route => route.fulfill({ json: { data: {
+    totals: { personalWorks: 0, participatingWorks: 0, projects: 0, receivedLikes: 0 }, works: [], projects: [],
+  } } }))
+  await page.route(url => /^\/api\/v1\/profiles\/[^/]+$/.test(url.pathname), (route) => {
     detailReads++
     return route.fulfill({ json: { data: { ...member, bio: null, activity, minecraftAccounts: [
       { mode: 'PREMIUM', gameName: 'Builder_1', defaultDisplay: true, lastObserved: { unit: 'DATE', date: '2025-08-16' }, playtimeSeconds: 120 },

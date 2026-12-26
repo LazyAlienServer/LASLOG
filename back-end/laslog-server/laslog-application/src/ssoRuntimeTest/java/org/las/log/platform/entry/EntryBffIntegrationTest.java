@@ -2449,8 +2449,8 @@ class EntryBffIntegrationTest {
         UUID project = UUID.randomUUID(), membership = UUID.randomUUID(), task = UUID.randomUUID();
         jdbc.sql(
                         """
-                INSERT INTO laslog.projects(project_id,name,project_type,business_status,created_at,updated_at)
-                VALUES (:p,'Scope','ENGINEERING','PREPARING',now(),now())
+                INSERT INTO laslog.projects(project_id,name,visibility,project_type,business_status,created_at,updated_at)
+                VALUES (:p,'Scope','PROJECT_PRIVATE','ENGINEERING','PREPARING',now(),now())
                 """)
                 .param("p", project)
                 .update();
@@ -2477,7 +2477,31 @@ class EntryBffIntegrationTest {
         mvc.perform(get(home).session(caller.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sections.PROFILE.status").value("DATA"))
+                .andExpect(jsonPath("$.data.sections.PROFILE.summary.projects").value(1))
+                .andExpect(jsonPath("$.data.sections.PROFILE.summary.works").value(0))
+                .andExpect(
+                        jsonPath("$.data.sections.PROJECTS.items[0].id").value(project.toString()))
+                .andExpect(
+                        jsonPath(
+                                        "$.data.sections.PROJECTS.items[0].project.progress.engineeringTasks.total")
+                                .value(1))
+                .andExpect(
+                        jsonPath(
+                                        "$.data.sections.PROJECTS.items[0].project.progress.engineeringTasks.completed")
+                                .value(0))
                 .andExpect(jsonPath("$.data.actions").doesNotExist());
+        String profile = "/api/v1/profiles/" + person;
+        mvc.perform(get(profile + "/community-summary").session(caller.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totals.projects").value(1))
+                .andExpect(jsonPath("$.data.projects[0].projectId").value(project.toString()));
+        mvc.perform(get(profile + "/community-summary").session(other.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totals.projects").value(0))
+                .andExpect(jsonPath("$.data.projects").isEmpty());
+        mvc.perform(get(profile + "/projects").session(other.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
         mvc.perform(get(home).session(caller.session).param("sections", "PROFILE,ACTIONS"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -2489,11 +2513,16 @@ class EntryBffIntegrationTest {
                 .andExpect(jsonPath("$.data.actions.tasks.dueSoon").value(1))
                 .andExpect(jsonPath("$.data.actions.tasks.overdue").value(0))
                 .andExpect(
-                        jsonPath("$.data.actions.tasks.nearest[0].projectId")
+                        jsonPath("$.data.actions.tasks.items[0].projectId")
                                 .value(project.toString()))
+                .andExpect(jsonPath("$.data.actions.tasks.items[0].taskId").value(task.toString()))
+                .andExpect(jsonPath("$.data.actions.tasks.items[0].projectName").value("Scope"))
+                .andExpect(jsonPath("$.data.actions.tasks.items[0].state").value("BLOCKED"))
                 .andExpect(
-                        jsonPath("$.data.actions.tasks.nearest[0].taskId").value(task.toString()))
-                .andExpect(jsonPath("$.data.actions.tasks.nearest[0].description").doesNotExist());
+                        jsonPath("$.data.actions.tasks.items[0].hasUnfinishedPrerequisite")
+                                .value(false))
+                .andExpect(jsonPath("$.data.actions.tasks.items[0].prerequisiteId").doesNotExist())
+                .andExpect(jsonPath("$.data.actions.tasks.items[0].description").doesNotExist());
         mvc.perform(get(home).session(caller.session).param("sections", "PROFILE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.actions").doesNotExist());
@@ -2508,7 +2537,7 @@ class EntryBffIntegrationTest {
         mvc.perform(get(home).session(caller.session).param("sections", "ACTIONS"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.actions.tasks.total").value(0))
-                .andExpect(jsonPath("$.data.actions.tasks.nearest").isEmpty());
+                .andExpect(jsonPath("$.data.actions.tasks.items").isEmpty());
     }
 
     @Test

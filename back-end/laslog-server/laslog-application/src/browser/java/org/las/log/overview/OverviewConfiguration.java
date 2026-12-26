@@ -6,8 +6,10 @@ import org.las.log.platform.entry.PlatformEntryService;
 import org.las.log.platform.profile.PlatformProfileService;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.project.ProjectTaskAlerts;
+import org.las.log.project.ProjectTaskQueries;
 import org.las.log.server.ServerManagementService;
 import org.las.log.server.ServerRulesAcceptanceService;
+import org.las.log.work.WorkCatalogue;
 import org.las.log.work.WorkService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -30,6 +32,12 @@ public class OverviewConfiguration {
             org.las.log.time.TimeAuthority time) {
         return new PersonalActions(
                 entry, members, owners, credits, announcements, polls, cursors, time);
+    }
+
+    @Bean
+    PersonOverview personOverview(
+            PlatformProfileService profiles, ProjectQueryService projects, WorkCatalogue works) {
+        return new PersonOverview(profiles, projects, works);
     }
 
     @Bean
@@ -61,7 +69,9 @@ public class OverviewConfiguration {
             ServerRulesAcceptanceService servers,
             ServerManagementService management,
             ProjectQueryService projects,
+            ProjectTaskQueries progress,
             WorkService works,
+            WorkCatalogue catalogue,
             AnnouncementService announcements,
             PersonalActions actions,
             ProjectTaskAlerts tasks,
@@ -73,7 +83,9 @@ public class OverviewConfiguration {
                 servers,
                 management,
                 projects,
+                progress,
                 works,
+                catalogue,
                 announcements,
                 actions,
                 tasks,

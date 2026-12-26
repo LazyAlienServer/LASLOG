@@ -667,6 +667,81 @@ public final class PlatformProfileService {
                 });
     }
 
+    /**
+     * Canonical admitted viewer/target held for composed profile content reads, not a content
+     * grant.
+     */
+    public static final class CommunityScope {
+        private final EntryActor actor;
+        private final UUID viewer;
+        private final UUID person;
+        private final boolean platformReviewer;
+
+        private CommunityScope(
+                EntryActor actor, UUID viewer, UUID person, boolean platformReviewer) {
+            this.actor = actor;
+            this.viewer = viewer;
+            this.person = person;
+            this.platformReviewer = platformReviewer;
+        }
+
+        public EntryActor actor() {
+            return actor;
+        }
+
+        public UUID viewer() {
+            return viewer;
+        }
+
+        public UUID person() {
+            return person;
+        }
+
+        public boolean platformReviewer() {
+            return platformReviewer;
+        }
+    }
+
+    public <T> T withCommunityScope(
+            EntryActor actor, UUID person, Function<CommunityScope, T> projection) {
+        try {
+            return browser.reviewable(
+                    actor,
+                    (login, deadline, qualified) ->
+                            guarded(
+                                    actor,
+                                    COMMUNITY_DIRECTORY,
+                                    false,
+                                    viewer -> {
+                                        var target = mapper.shareCommunityTarget(issuer, person);
+                                        if (target == null || !person.equals(target))
+                                            throw unavailable();
+                                        boolean platformReviewer =
+                                                entry.activeAdministrator(viewer.id());
+                                        if (platformReviewer)
+                                            BrowserLoginAuthority.requireQualification(qualified);
+                                        T result =
+                                                projection.apply(
+                                                        new CommunityScope(
+                                                                actor,
+                                                                viewer.id(),
+                                                                person,
+                                                                platformReviewer));
+                                        if (!person.equals(
+                                                mapper.shareCommunityTarget(issuer, person)))
+                                            throw unavailable();
+                                        PeopleAdmission.requireCaller(
+                                                mapper.callerReady(viewer.id()));
+                                        if (entry.activeAdministrator(viewer.id())
+                                                != platformReviewer)
+                                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                        return result;
+                                    }));
+        } catch (org.springframework.dao.DataAccessException failure) {
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        }
+    }
+
     public void foregroundVisit(EntryActor actor) {
         own(
                 actor,

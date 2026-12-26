@@ -84,7 +84,7 @@ export function fetchManagedPerson(selector: string, viewer: string) {
   }))
 }
 
-export function fetchProfilePresentation(selector: string) {
+export function fetchProfilePresentation(selector: string, signal?: AbortSignal) {
   const byHandle = selector.startsWith('@')
   if (byHandle ? !validHandle(selector.slice(1)) : !principalId.test(selector)) throw new ApiFailure('http', 404, 'RESOURCE_NOT_FOUND')
   return requestJson(`/api/v1/profiles/${selector}`, decodeEnvelope((value): ProfilePresentation => {
@@ -97,5 +97,5 @@ export function fetchProfilePresentation(selector: string) {
     if (qq === undefined) return result
     if (person.relationship !== 'MEMBER' || typeof qq !== 'string' || !qqPattern.test(qq)) throw new Error('Invalid disclosed contact')
     return { ...result, qq }
-  }))
+  }), { signal })
 }

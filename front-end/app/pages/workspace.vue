@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Section, SummaryCard } from '~/utils/overview'
+import { projectRelationships, projectUpdateLabel } from '~/utils/person-overview'
 
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '工作台 · LAS LOG' })
@@ -9,6 +10,10 @@ const { state: overview, busy, refresh, serversBusy, refreshServers } = useOverv
 const entry = computed(() => overview.value?.entry)
 const profile = computed(() => overview.value?.sections.PROFILE?.items[0])
 const announcements = computed(() => overview.value?.sections.ANNOUNCEMENTS)
+const totals = computed(() => overview.value?.sections.PROFILE?.summary)
+const number = new Intl.NumberFormat('zh-CN')
+const displayTotal = (count?: number | null) => count == null ? '—' : number.format(count)
+const myWorks = { path: '/works', query: { relationship: 'MINE' } }
 const accountName = computed(() => profile.value?.title || (state.value.status === 'authenticated' ? state.value.user.username : ''))
 const ready = computed(() => entry.value?.initialization.state === 'READY')
 const server = ref<SummaryCard | null>(null)
@@ -23,7 +28,7 @@ const lists = {
   secondary: [
     { section: 'IDENTITIES', title: 'Minecraft 账号', icon: 'cube', path: '/me/security', empty: '还没有绑定游戏账号。' },
     { section: 'PROJECTS', title: '我的项目', icon: 'cube', path: '/projects', empty: '还没有参与项目。' },
-    { section: 'WORKS', title: '我的作品', icon: 'file', path: '/works', empty: '还没有创建作品。' },
+    { section: 'WORKS', title: '我的作品', icon: 'file', path: '/works?relationship=MINE', empty: '还没有创建作品。' },
   ],
 } satisfies Record<string, { section: Section, title: string, icon: string, path: string, empty: string }[]>
 const copied = ref('')
@@ -34,7 +39,7 @@ async function copyHandle() {
   catch { copied.value = '请手动复制' }
 }
 function applicationSubmitted(kind: 'INITIAL' | 'RENEWAL', repeated: boolean) {
-  if (!server.value) return
+  if (!server.value || session.resuming.value) return
   server.value = null
   const label = kind === 'RENEWAL' ? '续期申请' : '白名单申请'
   accessNotice.value = `${label}${repeated ? '原始提交已确认' : '已提交'}。提交不授予白名单或入服许可，也不延长现有权益。`
@@ -44,6 +49,7 @@ function applicationSubmitted(kind: 'INITIAL' | 'RENEWAL', repeated: boolean) {
 watch(overview, () => { server.value = null; announcement.value = null; copied.value = '' })
 watch([
   () => state.value.status === 'authenticated' ? state.value.user.sub : null,
+  () => session.resumeRevision.value,
   () => entry.value?.principalId,
   () => entry.value?.relationship,
   () => entry.value?.initialization.state,
@@ -82,6 +88,14 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
                   </div>
                 </div>
               </div>
+              <template v-if="ready">
+                <p v-if="totals?.bio" class="workspace-bio">{{ totals.bio }}</p>
+                <div class="workspace-totals" aria-label="本人的当前参与统计">
+                  <NuxtLink to="/projects"><strong>{{ displayTotal(totals?.projects) }}</strong> 项目</NuxtLink>
+                  <NuxtLink :to="myWorks"><strong>{{ displayTotal(totals?.works) }}</strong> 作品</NuxtLink>
+                  <NuxtLink :to="myWorks"><strong>{{ displayTotal(totals?.likes) }}</strong> 获赞</NuxtLink>
+                </div>
+              </template>
               <p v-if="busy" role="status">正在读取工作台…</p>
               <p v-else-if="!entry" role="alert">入站状态尚未确认。请重新检查后查看个人数据。</p>
               <NuxtLink v-else-if="entry.relationship === 'UNENTERED'" class="button primary" to="/onboarding">接受入站邀请</NuxtLink>
@@ -89,6 +103,7 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
               <div v-else class="profile-actions">
                 <NuxtLink to="/me/access">访问资格</NuxtLink>
                 <NuxtLink to="/me/projects">项目邀请</NuxtLink>
+
                 <NuxtLink to="/me/security">会话与安全</NuxtLink>
               </div>
             </WorkspaceCard>
@@ -136,7 +151,7 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
                 暂时无法读取，请稍后刷新。
                 <button v-if="group.section === 'SERVERS'" type="button" class="button secondary" :disabled="serversBusy" @click="refreshServers">重读服务器资格</button>
               </p>
-              <ul v-else class="home-list">
+              <ul v-else class="home-list" :class="{ 'own-projects': group.section === 'PROJECTS' }">
                 <li v-for="row in overview.sections[group.section]?.items" :key="row.id">
                   <template v-if="group.section === 'SERVERS'">
                     <NuxtLink :to="'/servers/' + row.id">{{ row.title }}</NuxtLink>
@@ -151,8 +166,40 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
                     </NuxtLink>
                     <span v-if="row.defaultDisplay" class="status-tag">默认</span>
                   </template>
+                  <article v-else-if="group.section === 'PROJECTS'">
+                    <div class="project-summary-head">
+                      <NuxtLink :to="`/projects/${row.id}`">{{ row.title }}</NuxtLink>
+                      <span v-if="row.project" class="status-tag">{{ projectRelationships[row.project.relationship] }}</span>
+                    </div>
+                    <template v-if="row.project">
+                      <ProjectCoverImage
+                        v-if="row.project.coverId && entry?.principalId"
+                        :key="`${entry.principalId}:${row.id}:${row.project.coverId}`"
+                        class="workspace-project-cover"
+                        :project-id="row.id"
+                        :image-id="row.project.coverId"
+                        :principal="entry.principalId"
+                        thumbnail
+                      />
+                      <ProjectBadges :state="row.project" :archived="row.detail === 'ARCHIVED'" />
+                      <p v-if="row.project.progress?.primary">
+                        {{ row.project.projectType === 'LONG_TERM' ? '主要里程碑' : '当前阶段' }}：{{ row.project.progress.primary.title }}
+                      </p>
+                      <p v-if="row.project.ongoingTasks !== null">进行中的任务：{{ number.format(row.project.ongoingTasks) }}</p>
+                      <template v-if="row.project.progress?.engineeringTasks">
+                        <p v-if="row.project.progress.engineeringTasks.total === 0">尚未设置任务</p>
+                        <template v-else>
+                          <p>已完成 {{ row.project.progress.engineeringTasks.completed }} / {{ row.project.progress.engineeringTasks.total }} 项任务</p>
+                          <progress v-if="row.project.progress.overallPercent !== null" :value="row.project.progress.overallPercent" max="100" :aria-label="`${row.title} 总体任务进度`" />
+                          <span v-if="row.project.progress.overallPercent !== null">{{ row.project.progress.overallPercent }}%</span>
+                        </template>
+                      </template>
+                      <p v-if="row.at"><time :datetime="row.at">最近更新：{{ projectUpdateLabel(row.at) }}</time></p>
+                    </template>
+                    <span v-else class="status-tag">{{ titles[row.detail ?? ''] }}</span>
+                  </article>
                   <template v-else>
-                    <NuxtLink :to="group.section === 'PROJECTS' ? '/projects/' + row.id : { path: '/works', query: { work: row.id } }">{{ row.title }}</NuxtLink>
+                    <NuxtLink :to="{ path: '/works', query: { work: row.id } }">{{ row.title }}</NuxtLink>
                     <span class="status-tag">{{ titles[row.detail ?? ''] }}</span>
                   </template>
                 </li>
@@ -182,6 +229,44 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
 </template>
 
 <style scoped>
+.workspace-totals, .project-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .9rem;
+}
+
+.workspace-totals a, .project-summary-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-block-size: 44px;
+}
+
+.workspace-bio {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.own-projects li > article { inline-size: 100%; }
+.own-projects article p { margin-block: .25rem; }
+
+.workspace-project-cover {
+  max-inline-size: 8rem;
+}
+
+.workspace-project-cover:has(img) { margin-block: .3rem; }
+
+.own-projects progress {
+  inline-size: min(70%, 19rem);
+  margin-inline-end: .55rem;
+  accent-color: var(--color-primary);
+}
+
 .workspace h1 {
   margin-block: 0 1rem;
   font-size: 1.5rem;
@@ -237,7 +322,7 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
   display: flex;
   gap: 8px 24px;
   flex-wrap: wrap;
-  margin-top: 8px;
+  margin-top: 16px;
 }
 
 .profile-actions a, .home-tools button {
@@ -280,7 +365,7 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-block: 4px;
+  padding-block: 9px;
   overflow-wrap: anywhere;
   font-size: 0.92rem;
 }
@@ -307,7 +392,7 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
 .identity-link {
   display: grid;
   align-content: center;
-  min-height: 44px;
+  min-block-size: 44px;
 }
 
 .home-list a:hover, .profile-actions a:hover, .home-tools button:hover, .notice-link:hover {
@@ -325,7 +410,11 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
 }
 
 @media (width <= 840px) {
-  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .home-grid :deep(.surface-card) { padding: 16px; }
   .home-list li { flex-wrap: wrap; }
   .home-tools { justify-content: center; }
 }

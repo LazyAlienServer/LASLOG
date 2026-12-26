@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { actionLocation, actionTypes, fetchActions } from '~/utils/action-items'
+import { activityDateTime } from '~/utils/activity-display'
 import type { ActionGroup, ActionItem, ActionKind } from '~/utils/action-items'
 import type { EntryState } from '~/utils/entry'
 import { fetchActionPreview } from '~/utils/overview'
+import { taskStates } from '~/utils/project-work'
 import { taskLocation } from '~/utils/workspace-actions'
 import type { WorkspaceActions } from '~/utils/workspace-actions'
 
@@ -131,22 +133,23 @@ onBeforeUnmount(clear)
           <span>即将到期 <strong>{{ preview.tasks.dueSoon }}</strong></span>
           <span>已逾期 <strong>{{ preview.tasks.overdue }}</strong></span>
         </p>
-        <ul v-if="preview.tasks.overdueItems.length || preview.tasks.nearest.length" class="action-list task-list">
-          <li v-for="item in preview.tasks.overdueItems.slice(0, 1)" :key="item.projectId + item.taskId">
+        <ul v-if="preview.tasks.items.length" class="action-list task-list">
+          <li v-for="item in preview.tasks.items" :key="item.projectId + item.taskId">
             <div>
               <NuxtLink class="action-link" :to="taskLocation(item)">{{ item.title }}</NuxtLink>
-              <small v-if="item.deadline">已逾期 · <time :datetime="item.deadline">{{ dates.format(new Date(item.deadline)) }}</time></small>
-            </div>
-            <NuxtLink v-if="preview.tasks.overdue > 1" class="action-link" to="/me/tasks">另有 {{ preview.tasks.overdue - 1 }} 项逾期</NuxtLink>
-          </li>
-          <li v-for="item in preview.tasks.nearest.slice(0, 2)" :key="item.projectId + item.taskId">
-            <div>
-              <NuxtLink class="action-link" :to="taskLocation(item)">{{ item.title }}</NuxtLink>
-              <small v-if="item.deadline">截止 <time :datetime="item.deadline">{{ dates.format(new Date(item.deadline)) }}</time></small>
-              <small v-else>无截止时间</small>
+              <small>
+                {{ item.projectName }} · <span class="status-tag">{{ taskStates[item.state] }}</span>
+                <template v-if="item.deadline">
+                  · {{ item.bucket === 'OVERDUE' ? '已逾期' : item.bucket === 'TODAY' ? '今日截止' : '截止' }}
+                  <time :datetime="item.deadline">{{ activityDateTime(item.deadline) }}</time>
+                </template>
+                <template v-else> · 无截止时间</template>
+              </small>
+              <small v-if="item.hasUnfinishedPrerequisite">有未完成的前置任务</small>
             </div>
           </li>
         </ul>
+        <p v-else class="task-empty">暂无待完成的项目任务。</p>
       </template>
       <p v-else role="status">
         项目任务暂不可用。<button class="action-link" type="button" :disabled="busy" @click="refresh()">重新读取任务</button>
@@ -271,6 +274,12 @@ onBeforeUnmount(clear)
   color: var(--color-muted);
 }
 .task-counts strong { font-variant-numeric: tabular-nums; }
+
+.task-empty {
+  margin: 8px 0 0;
+  font-size: .875rem;
+  color: var(--color-muted);
+}
 .task-list li > div { min-width: 0; }
 .task-list .action-link { white-space: normal; }
 

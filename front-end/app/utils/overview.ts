@@ -1,7 +1,11 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { decodeEntry } from './entry'
-import type { EntryState } from './entry'
 import { optionalGameName } from './profile-activity'
+import { projectRelationships } from './person-overview'
+import { decodeProjectState } from './project-state'
+import type { ProjectState } from './project-state'
+import { decodePrimaryProgress } from './project-work'
+import type { PrimaryProgress } from './project-work'
 import { pageInstant } from './protected-page'
 import { decodeWorkspaceActions } from './workspace-actions'
 import type { WorkspaceActions } from './workspace-actions'
@@ -10,12 +14,27 @@ const limits = { PROFILE: 1, IDENTITIES: 3, SERVERS: 6, PROJECTS: 3, WORKS: 3, A
 export type Section = keyof typeof limits
 export type SummaryCard = {
   id: string, title: string | null, detail: string | null, at: string | null,
-  gameName?: string, defaultDisplay?: boolean, hasAvatar?: boolean,
+  gameName?: string, defaultDisplay?: boolean, hasAvatar?: boolean, project?: ProjectSummary,
 }
-export type SummaryBlock = { status: 'DATA' | 'EMPTY' | 'UNAVAILABLE' | 'RESTRICTED', items: SummaryCard[] }
-export type Overview = { entry: EntryState, sections: Partial<Record<Section, SummaryBlock>>, actions: WorkspaceActions | null }
+type ProjectSummary = ProjectState & {
+  relationship: keyof typeof projectRelationships, progress: PrimaryProgress | null, ongoingTasks: number | null, coverId: string | null,
+}
+type OwnSummary = { bio: string | null, projects: number | null, works: number | null, likes: number | null }
+export type SummaryBlock = { status: 'DATA' | 'EMPTY' | 'UNAVAILABLE' | 'RESTRICTED', items: SummaryCard[], summary?: OwnSummary }
+export type Overview = { entry: ReturnType<typeof decodeEntry>, sections: Partial<Record<Section, SummaryBlock>>, actions: WorkspaceActions | null }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function invalid(): never { throw new Error('Invalid workspace overview') }
+
+function nullableCount(value: unknown) {
+  if (value === null) return null
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return invalid()
+  return value
+}
+
+function ownSummary(value: unknown): OwnSummary {
+  if (!isRecord(value) || !(value.bio === null || typeof value.bio === 'string')) return invalid()
+  return { bio: value.bio, projects: nullableCount(value.projects), works: nullableCount(value.works), likes: nullableCount(value.likes) }
+}
 
 function card(value: unknown, section: Section): SummaryCard {
   if (!isRecord(value) || typeof value.id !== 'string' || !uuid.test(value.id)) return invalid()
@@ -33,6 +52,18 @@ function card(value: unknown, section: Section): SummaryCard {
   } else if (section === 'PROFILE') {
     if (value.hasAvatar !== undefined && typeof value.hasAvatar !== 'boolean') return invalid()
     result.hasAvatar = value.hasAvatar
+  } else if (section === 'PROJECTS' && value.project !== undefined) {
+    const data = value.project
+    if (!isRecord(data) || (detail !== 'ACTIVE' && detail !== 'ARCHIVED') || !at
+      || typeof data.relationship !== 'string' || !Object.hasOwn(projectRelationships, data.relationship)) return invalid()
+    const state = decodeProjectState({ projectType: data.type, businessStatus: data.businessStatus })
+    const ongoingTasks = nullableCount(data.ongoingTasks)
+    if ((state.projectType === 'LONG_TERM') !== (ongoingTasks !== null)) return invalid()
+    if ((state.projectType === null) !== (data.progress === null)) return invalid()
+    const coverId = data.coverId ?? null
+    if (coverId !== null && (typeof coverId !== 'string' || !uuid.test(coverId))) return invalid()
+    result.project = { ...state, ongoingTasks, coverId, relationship: data.relationship as ProjectSummary['relationship'],
+      progress: state.projectType ? decodePrimaryProgress(data.progress, result.id, state.projectType) : null }
   }
   return result
 }
@@ -51,7 +82,8 @@ function fetchSections(requested: Section[], includeActions: boolean, signal?: A
       if ((status === 'DATA') !== (block.items.length > 0) || (entry.initialization.state !== 'READY' && status !== 'RESTRICTED')) return invalid()
       const items = block.items.map(item => card(item, name))
       if ((name === 'MANAGEMENT' || name === 'PROFILE') && items.some(item => item.id !== entry.principalId)) return invalid()
-      sections[name] = { status, items }
+      sections[name] = { status, items, ...(name === 'PROFILE' && status === 'DATA' && block.summary !== undefined
+        ? { summary: ownSummary(block.summary) } : {}) }
     }
     const actions = includeActions && entry.principalId && value.actions !== undefined ? decodeWorkspaceActions(value.actions, entry.principalId) : null
     return { entry, sections, actions }

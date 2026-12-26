@@ -16,8 +16,11 @@ public interface ProjectTaskAlertMapper {
             UUID projectId,
             UUID taskId,
             String title,
+            String projectName,
+            String state,
             Instant deadline,
-            boolean overdueItem) {}
+            int bucket,
+            boolean hasUnfinishedPrerequisite) {}
 
     record Candidate(UUID projectId, UUID taskId, UUID recipient, Instant deadline, int phase) {}
 
@@ -26,7 +29,8 @@ public interface ProjectTaskAlertMapper {
     List<Row> summary(
             @Param("principal") UUID principal,
             @Param("platformMember") boolean platformMember,
-            @Param("at") Instant at);
+            @Param("at") Instant at,
+            @Param("tomorrow") Instant tomorrow);
 
     List<Candidate> candidates(@Param("at") Instant at, @Param("limit") int limit);
 

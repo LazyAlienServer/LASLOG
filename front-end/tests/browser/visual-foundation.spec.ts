@@ -29,8 +29,9 @@ async function identity(page: Page, administrator = false) {
       business: { principalId, groups },
       taskStatus: 'DATA',
       tasks: {
-        total: 1, dueSoon: 0, overdue: 0, overdueItems: [],
-        nearest: [{ projectId: serverId, taskId: '019a0000-0000-7000-8000-000000000014', title: '核对工坊材料', deadline: null }],
+        total: 1, dueSoon: 0, overdue: 0,
+        items: [{ projectId: serverId, taskId: '019a0000-0000-7000-8000-000000000014', title: '核对工坊材料',
+          projectName: '主城扩建', state: 'IN_PROGRESS', deadline: null, bucket: 'UNDATED_IN_PROGRESS', hasUnfinishedPrerequisite: false }],
       },
       checkedAt: after, validUntil: null,
     } : undefined

@@ -60,7 +60,7 @@ async function identity(page: Page, administrator = false, scopes: ('SERVER' | '
     const requested = new URL(route.request().url()).searchParams.get('sections')
     const actions = requested?.split(',').includes('ACTIONS') ? {
       business: { principalId, groups: readGroups() }, taskStatus: 'EMPTY',
-      tasks: { total: 0, dueSoon: 0, overdue: 0, nearest: [], overdueItems: [] },
+      tasks: { total: 0, dueSoon: 0, overdue: 0, items: [] },
       checkedAt: at, validUntil: null,
     } : undefined
     return route.fulfill({ json: { data: { entry, sections: requested === 'ACTIONS' ? {} : sections, actions } } })

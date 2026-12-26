@@ -7,18 +7,26 @@ const other = 'f3411327-4a62-41ff-8277-c160586ea560'
 const first = '13254809-8807-48df-b3be-8b849d233bc2'
 const second = '13254809-8807-48df-b3be-8b849d233bc3'
 const third = '13254809-8807-48df-b3be-8b849d233bc4'
+const fourth = '13254809-8807-48df-b3be-8b849d233bc5'
+const fifth = '13254809-8807-48df-b3be-8b849d233bc6'
 const kinds = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE']
 const groups = kinds.map(kind => ({ kind, status: 'EMPTY', items: [], nextCursor: null }))
 const checkedAt = '2026-10-01T00:00:00Z'
 const future = { projectId: serverId, taskId: first, title: '安装主线路', deadline: '2026-10-02T00:00:00Z' }
 const past = { projectId: serverId, taskId: second, title: '核对旧图纸', deadline: '2026-09-30T00:00:00Z' }
 function preview(principal: string, title: string | null, validUntil: string | null = null) {
+  const defaults = { projectId: serverId, projectName: '当前项目', state: 'TODO', hasUnfinishedPrerequisite: false, deadline: null }
   return {
     business: { principalId: principal, groups }, taskStatus: title ? 'DATA' : 'EMPTY', checkedAt, validUntil,
     tasks: {
-      total: title ? 3 : 0, dueSoon: title ? 1 : 0, overdue: title ? 1 : 0,
-      nearest: title ? [{ ...future, title }, { projectId: serverId, taskId: third, title: '校对工单', deadline: null }] : [],
-      overdueItems: title ? [past] : [],
+      total: title ? 6 : 0, dueSoon: title ? 2 : 0, overdue: title ? 1 : 0,
+      items: title ? [
+        { ...defaults, ...past, bucket: 'OVERDUE' },
+        { ...defaults, taskId: fourth, title: '巡检今日进度', deadline: '2026-10-01T09:00:00Z', bucket: 'TODAY' },
+        { ...defaults, ...future, title, bucket: 'UPCOMING', state: 'BLOCKED', hasUnfinishedPrerequisite: true },
+        { ...defaults, taskId: third, title: '校对工单', state: 'IN_PROGRESS', bucket: 'UNDATED_IN_PROGRESS' },
+        { ...defaults, taskId: fifth, title: '比较材料', bucket: 'OTHER' },
+      ] : [],
     },
   }
 }
@@ -80,10 +88,18 @@ test('one authorized home call hydrates current tasks and the compact business p
   await page.setViewportSize({ width: 375, height: 825 })
   await page.goto('/workspace')
   const taskGroup = page.getByRole('region', { name: '项目任务' })
-  await expect(taskGroup).toContainText('待完成 3')
-  await expect(taskGroup).toContainText('即将到期 1')
+  await expect(taskGroup).toContainText('待完成 6')
+  await expect(taskGroup).toContainText('即将到期 2')
   await expect(taskGroup).toContainText('已逾期 1')
-  await expect(taskGroup).toContainText('无截止时间')
+  await expect(taskGroup.getByRole('link').filter({ hasNotText: '我的任务' })).toHaveText([
+    past.title, '巡检今日进度', future.title, '校对工单', '比较材料',
+  ])
+  await expect(taskGroup.getByRole('listitem').filter({ hasText: '巡检今日进度' })).toContainText('今日截止')
+  await expect(taskGroup.getByRole('listitem').filter({ hasText: '校对工单' })).toContainText('无截止时间')
+  const blocked = taskGroup.getByRole('listitem').filter({ hasText: future.title })
+  await expect(blocked).toContainText('当前项目')
+  await expect(blocked).toContainText('受阻')
+  await expect(blocked).toContainText('有未完成的前置任务')
   await expect(taskGroup.getByRole('link', { name: future.title })).toHaveAttribute('href', `/projects/${serverId}?tab=tasks&task=${first}`)
   await expect(taskGroup.getByRole('link', { name: '我的任务' })).toHaveAttribute('href', '/me/tasks')
   await expect(page.getByRole('button', { name: '待处理 0' })).toBeVisible()

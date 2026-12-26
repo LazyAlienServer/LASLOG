@@ -86,6 +86,46 @@ public interface ProjectMapper {
         """)
     List<Display> display(@Param("ids") List<UUID> projects);
 
+    record WorkspaceRow(
+            UUID projectId,
+            String name,
+            String lifecycle,
+            String projectType,
+            String businessStatus,
+            String relationship,
+            Instant activityAt,
+            Instant authorityUntil) {}
+
+    List<WorkspaceRow> workspace(@Param("principal") UUID principal, @Param("at") Instant at);
+
+    List<UUID> lockWorkspaceProjects(@Param("ids") List<UUID> projects);
+
+    record WorkspaceCover(UUID projectId, UUID imageId) {}
+
+    List<WorkspaceCover> workspaceCovers(@Param("ids") List<UUID> projects);
+
+    record PersonFilter(String lifecycle, String type, String status, String relationship) {}
+
+    record PersonTotals(long projects, long postLikes, Instant authorityUntil) {}
+
+    PersonTotals personTotals(
+            @Param("principal") UUID viewer,
+            @Param("person") UUID person,
+            @Param("platformAdmin") boolean platformReviewer,
+            @Param("includePosts") boolean posts,
+            @Param("at") Instant at);
+
+    List<WorkspaceRow> personProjects(
+            @Param("principal") UUID viewer,
+            @Param("person") UUID person,
+            @Param("platformAdmin") boolean platformReviewer,
+            @Param("filter") PersonFilter filter,
+            @Param("at") Instant at,
+            @Param("afterLifecycle") String afterLifecycle,
+            @Param("after") Instant after,
+            @Param("afterId") UUID afterId,
+            @Param("limit") int limit);
+
     List<ProjectMember> members(
             @Param("id") UUID id, @Param("after") UUID after, @Param("limit") int limit);
 }

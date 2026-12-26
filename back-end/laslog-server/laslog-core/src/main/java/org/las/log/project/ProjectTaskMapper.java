@@ -136,6 +136,10 @@ public interface ProjectTaskMapper {
             @Param("issuer") String issuer,
             @Param("actor") UUID actor);
 
+    record Ongoing(UUID projectId, long count) {}
+
+    List<Ongoing> ongoingForPage(@Param("projects") List<UUID> projects);
+
     int advanceProgress(@Param("project") UUID project, @Param("activity") Instant activity);
 
     int mode(

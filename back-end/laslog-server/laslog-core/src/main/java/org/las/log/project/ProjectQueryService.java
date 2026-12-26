@@ -13,6 +13,7 @@ import org.las.log.identity.session.*;
 import org.las.log.platform.BrowserGate;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.platform.profile.PlatformProfileService.CommunityScope;
 import org.las.log.time.TimeAuthority;
 
 /** Current owning-transaction project reads; a returned capability projection is never a permit. */
@@ -35,6 +36,21 @@ public final class ProjectQueryService {
             @com.fasterxml.jackson.annotation.JsonInclude(
                             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
                     ProjectTaskQueries.PrimaryProgress progress) {}
+
+    public record WorkspaceDetail(
+            String type,
+            String businessStatus,
+            String relationship,
+            ProjectTaskQueries.PrimaryProgress progress,
+            Long ongoingTasks,
+            UUID coverId) {}
+
+    public record WorkspaceCard(
+            UUID projectId,
+            String name,
+            String lifecycle,
+            Instant activityAt,
+            WorkspaceDetail detail) {}
 
     public record Suspension(boolean imposed, Instant until) {}
 
@@ -96,6 +112,17 @@ public final class ProjectQueryService {
             boolean suspended,
             boolean profileUpdate,
             boolean businessStatusManager) {}
+
+    public record PersonProject(
+            UUID projectId,
+            String name,
+            String lifecycle,
+            String projectType,
+            String businessStatus,
+            String relationship,
+            Instant activityAt) {}
+
+    public record PersonTotals(long projects, long postLikes) {}
 
     private final ProjectMapper mapper;
     private final BrowserGate entry;
@@ -290,6 +317,235 @@ public final class ProjectQueryService {
                     }
                     return new Page<>(List.copyOf(output), next);
                 });
+    }
+
+    public List<WorkspaceCard> workspace(EntryActor actor, ProjectTaskQueries tasks) {
+        return loginAuthority.reviewable(
+                actor,
+                (login, deadline, qualified) ->
+                        authorized(
+                                actor,
+                                login.processGeneration(),
+                                deadline,
+                                qualified,
+                                context -> {
+                                    if (!context.caller().member()) return List.of();
+                                    var principal = context.caller().id();
+                                    var selected = mapper.workspace(principal, now());
+                                    if (selected.isEmpty()) return List.of();
+                                    var ids =
+                                            selected.stream()
+                                                    .map(ProjectMapper.WorkspaceRow::projectId)
+                                                    .toList();
+                                    if (mapper.lockWorkspaceProjects(ids).size() != ids.size())
+                                        unavailable();
+                                    if (!selected.equals(mapper.workspace(principal, now())))
+                                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                    for (var row : selected)
+                                        if (row.authorityUntil() != null)
+                                            time.before(row.authorityUntil());
+                                    var typed =
+                                            selected.stream()
+                                                    .filter(row -> row.projectType() != null)
+                                                    .map(ProjectMapper.WorkspaceRow::projectId)
+                                                    .toList();
+                                    if (!typed.isEmpty())
+                                        BrowserLoginAuthority.requireQualification(qualified);
+                                    var progress = tasks.primaryForAuthorizedProjects(typed);
+                                    if (progress.size() != typed.size()) unavailable();
+                                    var ongoing =
+                                            tasks.ongoingForWorkspace(
+                                                    selected.stream()
+                                                            .filter(
+                                                                    row ->
+                                                                            "LONG_TERM"
+                                                                                    .equals(
+                                                                                            row
+                                                                                                    .projectType()))
+                                                            .map(
+                                                                    ProjectMapper.WorkspaceRow
+                                                                            ::projectId)
+                                                            .toList());
+                                    var covers = new HashMap<UUID, UUID>();
+                                    for (var cover : mapper.workspaceCovers(ids))
+                                        covers.put(cover.projectId(), cover.imageId());
+                                    if (!selected.equals(mapper.workspace(principal, now())))
+                                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                                    return selected.stream()
+                                            .map(
+                                                    row ->
+                                                            new WorkspaceCard(
+                                                                    row.projectId(),
+                                                                    row.name(),
+                                                                    row.lifecycle(),
+                                                                    row.activityAt(),
+                                                                    new WorkspaceDetail(
+                                                                            row.projectType(),
+                                                                            row.businessStatus(),
+                                                                            row.relationship(),
+                                                                            progress.get(
+                                                                                    row
+                                                                                            .projectId()),
+                                                                            "LONG_TERM"
+                                                                                            .equals(
+                                                                                                    row
+                                                                                                            .projectType())
+                                                                                    ? ongoing
+                                                                                            .getOrDefault(
+                                                                                                    row
+                                                                                                            .projectId(),
+                                                                                                    0L)
+                                                                                    : null,
+                                                                            covers.get(
+                                                                                    row
+                                                                                            .projectId()))))
+                                            .toList();
+                                }));
+    }
+
+    public long workspaceCount(EntryActor actor) {
+        return loginAuthority.ordinary(
+                actor,
+                (login, deadline) ->
+                        authorized(
+                                actor,
+                                login.processGeneration(),
+                                deadline,
+                                false,
+                                context -> {
+                                    if (!context.caller().member()) return 0L;
+                                    var principal = context.caller().id();
+                                    return stablePersonTotals(principal, principal, false, false)
+                                            .projects();
+                                }));
+    }
+
+    public PersonTotals profileTotals(CommunityScope scope) {
+        var totals =
+                stablePersonTotals(scope.viewer(), scope.person(), scope.platformReviewer(), true);
+        return new PersonTotals(totals.projects(), totals.postLikes());
+    }
+
+    private ProjectMapper.PersonTotals stablePersonTotals(
+            UUID viewer, UUID person, boolean platformReviewer, boolean includePosts) {
+        var totals = mapper.personTotals(viewer, person, platformReviewer, includePosts, now());
+        if (totals.authorityUntil() != null) time.before(totals.authorityUntil());
+        if (!totals.equals(
+                mapper.personTotals(viewer, person, platformReviewer, includePosts, now())))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        return totals;
+    }
+
+    public List<PersonProject> profilePreview(CommunityScope scope) {
+        var filter = new ProjectMapper.PersonFilter(null, null, null, null);
+        return stablePersonProjects(scope, filter, null, null, null, 3).stream()
+                .map(ProjectQueryService::personProject)
+                .toList();
+    }
+
+    public Page<PersonProject> profileProjects(
+            CommunityScope scope,
+            String lifecycle,
+            String type,
+            String status,
+            String relationship,
+            Integer requested,
+            String token) {
+        if (lifecycle != null && !Set.of("ACTIVE", "ARCHIVED").contains(lifecycle)
+                || !validFilter(type, ProjectProfileService.TYPES)
+                || !validFilter(status, ProjectProfileService.STATUSES)
+                || relationship != null
+                        && !Set.of("OWNER", "ADMINISTRATOR", "MEMBER").contains(relationship))
+            invalid();
+        int limit = limit(requested);
+        var filter = new ProjectMapper.PersonFilter(lifecycle, type, status, relationship);
+        var login = scope.actor().login();
+        var binding =
+                new ProtectedCursor.Context(
+                        "PROFILE_PROJECTS",
+                        scope.viewer(),
+                        login.loginId(),
+                        login.processGeneration(),
+                        scope.person().toString(),
+                        part(lifecycle)
+                                + "|"
+                                + part(type)
+                                + "|"
+                                + part(status)
+                                + "|"
+                                + part(relationship),
+                        "LIFECYCLE_ACTIVITY_DESC",
+                        limit);
+        var position = token == null ? cursor.first(binding) : cursor.read(binding, token);
+        var after = position.lastTime() == null ? null : position.lastTime().split("\\|", 2);
+        var rows =
+                stablePersonProjects(
+                        scope,
+                        filter,
+                        after == null ? null : after[0],
+                        after == null ? null : Instant.parse(after[1]),
+                        position.lastId(),
+                        limit + 1);
+        String next = null;
+        if (rows.size() > limit) {
+            rows = rows.subList(0, limit);
+            var last = rows.getLast();
+            next =
+                    cursor.next(
+                            binding,
+                            position,
+                            last.lifecycle() + "|" + last.activityAt(),
+                            last.projectId());
+        }
+        return new Page<>(rows.stream().map(ProjectQueryService::personProject).toList(), next);
+    }
+
+    private List<ProjectMapper.WorkspaceRow> stablePersonProjects(
+            CommunityScope scope,
+            ProjectMapper.PersonFilter filter,
+            String afterLifecycle,
+            Instant after,
+            UUID afterId,
+            int limit) {
+        var selected =
+                mapper.personProjects(
+                        scope.viewer(),
+                        scope.person(),
+                        scope.platformReviewer(),
+                        filter,
+                        now(),
+                        afterLifecycle,
+                        after,
+                        afterId,
+                        limit);
+        if (selected.isEmpty()) return selected;
+        var ids = selected.stream().map(ProjectMapper.WorkspaceRow::projectId).toList();
+        if (mapper.lockWorkspaceProjects(ids).size() != ids.size()) unavailable();
+        if (!selected.equals(
+                mapper.personProjects(
+                        scope.viewer(),
+                        scope.person(),
+                        scope.platformReviewer(),
+                        filter,
+                        now(),
+                        afterLifecycle,
+                        after,
+                        afterId,
+                        limit))) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+        for (var row : selected)
+            if (row.authorityUntil() != null) time.before(row.authorityUntil());
+        return selected;
+    }
+
+    private static PersonProject personProject(ProjectMapper.WorkspaceRow row) {
+        return new PersonProject(
+                row.projectId(),
+                row.name(),
+                row.lifecycle(),
+                row.projectType(),
+                row.businessStatus(),
+                row.relationship(),
+                row.activityAt());
     }
 
     private static String part(String value) {

@@ -9,7 +9,7 @@
     <sql id="suspended">p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{at})</sql>
     <select id="summary" resultType="org.las.log.project.ProjectTaskAlertMapper$Row" useCache="false">
         WITH matched AS MATERIALIZED (
-            SELECT t.project_id,t.task_id,t.title,t.deadline, p.suspension_until,
+            SELECT t.project_id,t.task_id,t.title,p.name AS project_name,t.state,t.deadline,p.suspension_until,
                 (<include refid="suspended"/>) AS suspended
             FROM laslog.project_memberships m
             JOIN laslog.projects p USING(project_id)
@@ -21,20 +21,33 @@
             SELECT count(*) FILTER (WHERE NOT suspended) AS total,
                 count(*) FILTER (WHERE NOT suspended AND deadline&gt;#{at} AND deadline&lt;=#{at}::timestamptz+interval '72 hours') AS due_soon,
                 count(*) FILTER (WHERE NOT suspended AND deadline&lt;=#{at}) AS overdue,
-                min(CASE WHEN suspended THEN suspension_until
-                    WHEN deadline&gt;#{at}::timestamptz+interval '72 hours' THEN deadline-interval '72 hours'
-                    WHEN deadline&gt;#{at} THEN deadline END) AS valid_until
+                LEAST(
+                    min(CASE WHEN suspended THEN suspension_until
+                        WHEN deadline&gt;#{at}::timestamptz+interval '72 hours' THEN deadline-interval '72 hours'
+                        WHEN deadline&gt;#{at} THEN deadline END),
+                    CASE WHEN bool_or(NOT suspended AND deadline&gt;=#{tomorrow}) THEN #{tomorrow}::timestamptz END
+                ) AS valid_until
             FROM matched
-        ), preview AS (
-            (SELECT project_id,task_id,title,deadline,false AS overdue_item FROM matched
-             WHERE NOT suspended AND (deadline&gt;#{at} OR deadline IS NULL)
-             ORDER BY deadline NULLS LAST,project_id,task_id LIMIT 3)
-            UNION ALL
-            (SELECT project_id,task_id,title,deadline,true FROM matched
-             WHERE NOT suspended AND deadline&lt;=#{at} ORDER BY deadline,project_id,task_id LIMIT 3)
+        ), preview AS MATERIALIZED (
+            SELECT project_id,task_id,title,project_name,state,deadline,
+                CASE WHEN deadline&lt;=#{at} THEN 0
+                     WHEN deadline&lt;#{tomorrow} THEN 1
+                     WHEN deadline IS NOT NULL THEN 2
+                     WHEN state='IN_PROGRESS' THEN 3
+                     ELSE 4 END AS bucket
+            FROM matched WHERE NOT suspended
+            ORDER BY bucket,deadline NULLS LAST,project_id,task_id LIMIT 5
         )
-        SELECT total,due_soon,overdue,valid_until,project_id,task_id,title,deadline,COALESCE(overdue_item,false) AS overdue_item
-        FROM counts LEFT JOIN preview ON true ORDER BY overdue_item,deadline,project_id,task_id
+        SELECT c.total,c.due_soon,c.overdue,c.valid_until,p.project_id,p.task_id,p.title,p.project_name,
+            p.state,p.deadline,COALESCE(p.bucket,0) AS bucket,
+            EXISTS (
+                SELECT 1 FROM laslog.project_task_dependencies d
+                JOIN laslog.project_tasks prerequisite
+                  ON prerequisite.project_id=d.project_id AND prerequisite.task_id=d.prerequisite_id
+                WHERE d.project_id=p.project_id AND d.task_id=p.task_id AND prerequisite.state&lt;&gt;'COMPLETED'
+            ) AS has_unfinished_prerequisite
+        FROM counts c LEFT JOIN preview p ON true
+        ORDER BY p.bucket,p.deadline NULLS LAST,p.project_id,p.task_id
     </select>
     <select id="candidates" resultType="org.las.log.project.ProjectTaskAlertMapper$Candidate" useCache="false">
         WITH tasks AS NOT MATERIALIZED (

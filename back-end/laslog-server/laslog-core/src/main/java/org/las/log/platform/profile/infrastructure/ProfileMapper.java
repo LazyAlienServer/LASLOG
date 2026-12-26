@@ -89,6 +89,8 @@ public interface ProfileMapper {
 
     EntryMapper.Profile shareCallerProfile(@Param("id") UUID id);
 
+    UUID shareCommunityTarget(@Param("issuer") String issuer, @Param("id") UUID id);
+
     boolean callerReady(@Param("id") UUID id);
 
     List<DirectoryRow> community(@Param("filter") DirectoryFilter filter);
