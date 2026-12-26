@@ -132,6 +132,8 @@ class ProjectProfileHttpIntegrationTest {
                         "wire",
                         UUID.randomUUID(),
                         "work-owner",
+                        UUID.randomUUID(),
+                        "activity-owner",
                         UUID.randomUUID());
         final Map<String, UUID> subjects =
                 Map.of(
@@ -146,6 +148,8 @@ class ProjectProfileHttpIntegrationTest {
                         "wire",
                         UUID.randomUUID(),
                         "work-owner",
+                        UUID.randomUUID(),
+                        "activity-owner",
                         UUID.randomUUID());
         @Autowired EntryMapper entry;
         @Autowired JdbcClient jdbc;
@@ -614,7 +618,9 @@ class ProjectProfileHttpIntegrationTest {
     void projectActivityAndWorkLikesUseCurrentBrowserProofAndTheSamePublishedTarget()
             throws Exception {
         identities.seed();
-        Login owner = login("owner"), reader = login("delegate"), visitor = login("visitor");
+        Login owner = login("activity-owner"),
+                reader = login("delegate"),
+                visitor = login("visitor");
         var created =
                 ok(
                         send(
