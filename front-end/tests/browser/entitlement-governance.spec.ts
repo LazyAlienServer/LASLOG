@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { impactReading, inspectImpact } from '../fixtures/operation-impact'
 import { directEntitlementFixture, governanceTargetFixture } from '../fixtures/entitlement-governance'
 import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
 import { applicationId } from '../fixtures/whitelist-applications'
 import { entitlementId } from '../fixtures/whitelist-review'
 const confirmation = /确认将此权益动作/
 async function identity(page: Page, withEntitlement = false) {
+  await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/removal-impact`, route => route.fulfill({ json: impactReading('SERVER_ENTITLEMENT_REMOVE', serverId, entitlementId, ['0', '0'], [{ code: 'REMOVE_EXACT_ENTITLEMENT', kind: 'CHANGE' }, { code: 'OTHER_ENTITLEMENT_SUPPORT', kind: 'PRESERVED', count: 1 }]) }))
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
@@ -43,12 +45,12 @@ test('pending blocks bypass while existing effective sources allow explicit inde
 test('administrative removal requires exact inspection, handles password refusal and never auto-runs on return', async ({ page }) => {
   await identity(page, true); let commands = 0
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/remove`, route => { commands++; expect(route.request().headers()['if-match']).toBe('"v0"'); expect(route.request().postDataJSON()).toEqual({ reason: 'correction', confirmed: true }); return route.fulfill({ status: 403, json: { error: { code: 'RECENT_AUTHENTICATION_REQUIRED' } } }) })
-  await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('correction'); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('行政移除需要当前浏览器登录最近15分钟的密码证据', { exact: false })).toBeVisible(); expect(commands).toBe(1); await page.reload(); await expect(page.getByRole('heading', { name: '受管服务器配置' })).toBeVisible(); expect(commands).toBe(1); await expect(page.getByRole('button', { name: '明确行政移除指定权益' })).toHaveCount(0)
+  await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('correction'); await inspectImpact(page); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('行政移除需要当前浏览器登录最近15分钟的密码证据', { exact: false })).toBeVisible(); expect(commands).toBe(1); await page.reload(); await expect(page.getByRole('heading', { name: '受管服务器配置' })).toBeVisible(); expect(commands).toBe(1); await expect(page.getByRole('button', { name: '明确行政移除指定权益' })).toHaveCount(0)
 })
 test('successful removal reports immutable ending and unavailable email without claiming delivery', async ({ page }) => {
   await identity(page, true)
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/remove`, route => route.fulfill({ json: { data: directEntitlementFixture('ADMINISTRATIVE_REMOVAL') } }))
-  await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('correction'); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('行政移除已确认，同服务器重新申请冷却7天', { exact: false })).toBeVisible(); await expect(page.getByText('原始结束理由：correction', { exact: true })).toBeVisible(); await expect(page.getByText('邮件渠道不可用（CHANNEL_UNAVAILABLE）', { exact: false })).toBeVisible()
+  await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('correction'); await inspectImpact(page); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('行政移除已确认，同服务器重新申请冷却7天', { exact: false })).toBeVisible(); await expect(page.getByText('原始结束理由：correction', { exact: true })).toBeVisible(); await expect(page.getByText('邮件渠道不可用（CHANNEL_UNAVAILABLE）', { exact: false })).toBeVisible()
 })
 test('owner surrender warns and sends only checked-version confirmation without extra password', async ({ page }) => {
   await identity(page); let commands = 0
@@ -63,7 +65,7 @@ test('surrender conflicts clear detail and require a fresh read without retry', 
 test('grant reasons are escaped, keyboard usable and wrap at mobile large text and landscape', async ({ page }) => {
   await identity(page, true); const literal = '<img src=x onerror="window.__entitlementExecuted=true">'
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}`, route => { const row = directEntitlementFixture(); return route.fulfill({ headers: { ETag: '"v0"' }, json: { ...row, grant: { ...row.grant, reason: literal } } }) })
-  await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await inspectRemoval(page); await page.addStyleTag({ content: ':root { font-size: 24px; }' }); await expect(page.getByText(`原始授予理由：${literal}`, { exact: true })).toBeVisible(); expect(await page.evaluate(() => Object.hasOwn(window, '__entitlementExecuted'))).toBe(false); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await page.getByRole('checkbox', { name: confirmation }).focus(); await page.keyboard.press('Space'); await expect(page.getByRole('checkbox', { name: confirmation })).toBeChecked(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.setViewportSize({ width: 812, height: 375 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await inspectRemoval(page); await page.addStyleTag({ content: ':root { font-size: 24px; }' }); await expect(page.getByText(`原始授予理由：${literal}`, { exact: true })).toBeVisible(); expect(await page.evaluate(() => Object.hasOwn(window, '__entitlementExecuted'))).toBe(false); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await inspectImpact(page); await expect(page.getByRole('checkbox', { name: confirmation })).toBeEnabled(); await page.getByRole('checkbox', { name: confirmation }).focus(); await page.keyboard.press('Space'); await expect(page.getByRole('checkbox', { name: confirmation })).toBeChecked(); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.setViewportSize({ width: 812, height: 375 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 test('mismatched entitlement ETag never enables ending or changes another target', async ({ page }) => {
   await identity(page, true); await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}`, route => route.fulfill({ headers: { ETag: '"v9"' }, json: directEntitlementFixture() }))
@@ -85,14 +87,14 @@ test('support loss returned during removal is not presented as an administrative
   await identity(page, true); const active = { ...directEntitlementFixture(), eligibility: 'VISITOR' }
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}`, route => route.fulfill({ headers: { ETag: '"v0"' }, json: active }))
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/remove`, route => route.fulfill({ json: { data: directEntitlementFixture('VISITOR_ACCESS_ENDED') } }))
-  await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('未执行行政移除、不新增冷却', { exact: false })).toBeVisible(); await expect(page.getByText('行政移除已确认，同服务器重新申请冷却7天', { exact: false })).toHaveCount(0)
+  await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await inspectImpact(page); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('未执行行政移除、不新增冷却', { exact: false })).toBeVisible(); await expect(page.getByText('行政移除已确认，同服务器重新申请冷却7天', { exact: false })).toHaveCount(0)
 })
 test('pending ending displays separate execution state and checks the receipt without resubmitting', async ({ page }) => {
   await page.clock.install()
   await identity(page, true); let endings = 0; let reads = 0
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/remove`, route => { endings++; return route.fulfill({ status: 202, headers: { 'X-Game-Execution': 'ENFORCEMENT_PENDING' }, json: { data: directEntitlementFixture('ADMINISTRATIVE_REMOVAL') } }) })
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/execution`, route => { reads++; return route.fulfill({ json: { data: { state: 'APPLIED', pendingCommands: '0', appliedCommands: '1' } } }) })
-  await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click()
+  await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await inspectImpact(page); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click()
   await expect(page.getByText('游戏执行待确认', { exact: false })).toBeVisible(); expect(reads).toBe(0); expect(endings).toBe(1)
   await page.clock.fastForward(3_100)
   await expect(page.getByText('本次权益结束的游戏执行回执已确认', { exact: false })).toBeVisible()

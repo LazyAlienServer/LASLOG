@@ -126,6 +126,47 @@ public final class ServerLifecycleService {
                 });
     }
 
+    public OperationImpact archiveImpact(EntryActor actor, UUID server) {
+        return browser(
+                actor,
+                false,
+                caller -> {
+                    requirePlatform(caller);
+                    var row = servers.share(server);
+                    var request =
+                            new AuthorizationRequest("server.lifecycle.archive", "SERVER", server);
+                    var proof = authority.resolve(caller, request);
+                    if (row == null || !proof.candidate()) missing();
+                    if (!row.state().equals("ACTIVE")) conflict();
+                    var at = now();
+                    int pending = mapper.pendingCount(server);
+                    if (pending > 1000 || row.revision() == Long.MAX_VALUE) unavailable();
+                    var inspection = authority.inspect(caller, server);
+                    int admitted =
+                            inspection.candidate() ? executions.admittedOnServer(server, null) : -1;
+                    authority.recheck(caller, request, proof);
+                    if (!inspection.equals(authority.inspect(caller, server))) conflict();
+                    return new OperationImpact(
+                                    "SERVER_ARCHIVE",
+                                    server,
+                                    server,
+                                    List.of(Long.toString(row.revision())),
+                                    OperationImpact.deadline(at, proof.until(), inspection.until()),
+                                    List.of(
+                                            OperationImpact.change("SERVER_ARCHIVE"),
+                                            OperationImpact.change("CLOSE_APPLICATIONS", pending),
+                                            OperationImpact.preserved(
+                                                    "SERVER_ARCHIVE_RETAINS_RECORDS"),
+                                            admitted < 0 || admitted > 1000
+                                                    ? OperationImpact.unknown(
+                                                            "ADMITTED_CONNECTIONS")
+                                                    : OperationImpact.change(
+                                                            "ADMITTED_CONNECTIONS", admitted),
+                                            OperationImpact.unknown("GAME_EXECUTION")))
+                            .current(now());
+                });
+    }
+
     public Result change(
             EntryActor actor,
             UUID server,

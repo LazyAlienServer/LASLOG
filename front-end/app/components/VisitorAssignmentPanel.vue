@@ -34,11 +34,15 @@ const session = useSession()
 let live = true
 const available = computed(() => catalog.value?.find(c => c.key === capability.value)?.ownerAvailable === true)
 const selected = computed(() => target.value?.assignments.find(row => row.id === assignmentId.value))
-const overlap = computed(() => {
-  const checked = selected.value
-  return checked && target.value ? target.value.assignments.filter(row => row.id !== checked.id && row.state === 'ACTIVE'
-    && row.capability === checked.capability && row.scopeType === checked.scopeType && row.scopeId === checked.scopeId).length : 0
-})
+const impact = useOperationImpact(() => {
+  const row = selected.value
+  if (!props.administrator || mode.value !== 'REVOKE' || !target.value || targetId.value.trim() !== target.value.principalId
+    || row?.state !== 'ACTIVE' || !row.ownerAvailable) return null
+  return {
+    action: 'VISITOR_REVOKE', scopeId: row.scopeId, targetId: row.id,
+    versions: [target.value.revision, row.revision], intent: reason.value,
+  }
+}, () => { confirmed.value = false })
 
 async function run(work: () => Promise<void>) {
   if (busy.value) return
@@ -87,14 +91,16 @@ async function inspect() {
 }
 
 async function submit() {
-  if (!confirmed.value || !target.value || !props.administrator || !reason.value.trim()) return
+  if (busy.value || !confirmed.value || !target.value || !props.administrator || !reason.value.trim()) return
   if (
     mode.value === 'CREATE'
       ? !available.value || !scopeId.value.trim()
       : !selected.value || !selected.value.ownerAvailable || selected.value.state !== 'ACTIVE'
   )
     return
+  if (mode.value === 'REVOKE' && (!await impact.verify() || !confirmed.value)) return
   const checked = target.value
+  if (!checked) return
   await run(async () => {
     if (mode.value === 'CREATE')
       await createVisitorAssignment(
@@ -237,17 +243,22 @@ onBeforeUnmount(() => {
           <input id="visitor-expiry" v-model="expiresAt" placeholder="2026-12-31T00:00:00Z" :disabled="busy" />
         </template>
         <p>每条授权独立。结束最后一份服务器资格支持会结束依赖权益，后来新建授权不会恢复旧权益。</p>
-        <p v-if="selected && mode === 'REVOKE'" class="notice">
-          <template v-if="overlap">当前另有 {{ overlap }} 条同能力与范围的有效授权；此次只撤销所选记录。</template>
-          <template v-else>本次检查未发现同能力与范围的其他有效访客授权；仍可能存在独立业务权限。</template>
-        </p>
         <label for="visitor-reason">访客授权原因</label>
         <textarea id="visitor-reason" v-model="reason" maxlength="512" rows="3" :disabled="busy" />
+        <OperationImpact
+          v-if="selected?.state === 'ACTIVE' && selected.ownerAvailable && mode === 'REVOKE'"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || !reason.trim()"
+          @inspect="impact.inspect"
+        />
         <label class="checkbox-label">
-          <input v-model="confirmed" type="checkbox" :disabled="busy" />确认对上述主体、资源与动作提交独立访客授权变更。</label>
+          <input v-model="confirmed" type="checkbox" :disabled="busy || (mode === 'REVOKE' && (!impact.ready.value || impact.pending.value))" />确认对上述主体、资源与动作提交独立访客授权变更。</label>
         <button
           class="button primary"
-          :disabled="busy || !confirmed || !reason.trim() || (mode === 'CREATE' ? !available || !scopeId.trim() : !selected || selected.state !== 'ACTIVE' || !selected.ownerAvailable)"
+          :disabled="busy || !confirmed || !reason.trim() || impact.pending.value || (mode === 'CREATE' ? !available || !scopeId.trim() : !selected || selected.state !== 'ACTIVE' || !selected.ownerAvailable)"
           @click="submit"
         >明确提交访客授权</button>
       </div>

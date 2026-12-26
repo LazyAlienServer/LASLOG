@@ -177,6 +177,14 @@ public final class ServerController {
         return response(request, lifecycle.history(browserSession.actor(request, auth), id));
     }
 
+    @GetMapping("/api/v1/servers/{id}/archive-impact")
+    public ResponseEntity<?> archiveImpact(
+            @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
+        if (!request.getParameterMap().isEmpty())
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        return response(request, lifecycle.archiveImpact(browserSession.actor(request, auth), id));
+    }
+
     @PostMapping("/api/v1/servers/{id}/archive")
     public ResponseEntity<?> archive(
             @PathVariable UUID id,

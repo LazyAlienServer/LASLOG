@@ -2503,6 +2503,54 @@
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/governance/AdministratorController.java"
       }
     },
+    "/api/v1/admin/visitor-assignments/{id}/revoke-impact": {
+      "get": {
+        "operationId": "getVisitorRevokeImpact",
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Inspect revocation of one visitor assignment",
+        "description": "Requires current platform visitor-governance authority. Counts current alternative assignments only for the exact unsuppressed holder, capability and resource; other eligibility and downstream content access are not inferred.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java"
+      }
+    },
     "/api/v1/admin/people": {
       "get": {
         "operationId": "listGovernancePeople",
@@ -15071,6 +15119,54 @@
         ]
       }
     },
+    "/api/v1/platform/projects/{project}/interventions/archive-impact": {
+      "get": {
+        "operationId": "getProjectInterventionArchiveImpact",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Inspect project archive under platform intervention authority",
+        "description": "Requires current platform intervention authority for the exact project, not ordinary project administration. Submission still requires a reason and context.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
+      }
+    },
     "/api/v1/platform/projects/{project}/interventions/archive": {
       "post": {
         "tags": [
@@ -15259,6 +15355,54 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/platform/projects/{project}/interventions/deletion-impact": {
+      "get": {
+        "operationId": "getProjectInterventionDeletionImpact",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Inspect a new project deletion request under platform intervention authority",
+        "description": "Requires current platform intervention authority for the exact project. This read does not waive reason, context, versions or recent password on submission.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java"
       }
     },
     "/api/v1/platform/projects/{project}/interventions/deletion": {
@@ -24115,6 +24259,54 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/archive-impact": {
+      "get": {
+        "operationId": "getProjectArchiveImpact",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Inspect project archive as the owner",
+        "description": "Requires current owner authority and an eligible exact project. Does not estimate readers or change authorizations.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
+      }
+    },
     "/api/v1/projects/{project}/archive": {
       "post": {
         "tags": [
@@ -24660,6 +24852,54 @@
         "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
         "security": [{ "SessionCookie": [], "CsrfProof": [] }]
+      }
+    },
+    "/api/v1/projects/{project}/deletion-impact": {
+      "get": {
+        "operationId": "getProjectDeletionImpact",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Inspect a new project deletion request as the owner",
+        "description": "Requires current owner authority. The preview neither starts the separate thirty-day wait nor lists future purge children.",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java"
       }
     },
     "/api/v1/projects/{project}/deletion": {
@@ -31856,6 +32096,54 @@
         ]
       }
     },
+    "/api/v1/servers/{id}/archive-impact": {
+      "get": {
+        "operationId": "getServerArchiveImpact",
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Inspect archive of one active server",
+        "description": "Requires current platform archive authority. Counts pending applications. Counts visible confirmed connections with stored ALLOW only with current server session-read authority; this does not establish physical disconnect.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+      }
+    },
     "/api/v1/servers/{id}/archive": {
       "post": {
         "operationId": "archiveManagedServer",
@@ -35730,6 +36018,62 @@
         "description": "Read own bans for a server Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true."
       }
     },
+    "/api/v1/servers/{server}/bans/targets/{principal}/impact": {
+      "get": {
+        "operationId": "getServerBanCreationImpact",
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Inspect effects of banning one exact target on a server",
+        "description": "Requires current scoped ban authority and an exact unsuppressed non-self target. Counts the affected pending application, if any; the confirmed ALLOW-associated connection count requires independent server session-read authority.",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "principal",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java"
+      }
+    },
     "/api/v1/servers/{server}/bans/targets/{principal}": {
       "get": {
         "operationId": "getServerBanTarget",
@@ -36530,6 +36874,54 @@
           }
         },
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/source/NetworkSourceController.java"
+      }
+    },
+    "/api/v1/servers/{server}/deletion-impact": {
+      "get": {
+        "operationId": "getServerDeletionRequestImpact",
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Inspect a new deletion request for an archived server",
+        "description": "Requires current platform deletion authority. Does not start the wait, revoke invites or list future purge children.",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.server-deletion.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java"
       }
     },
     "/api/v1/servers/{server}/deletion": {
@@ -37805,6 +38197,62 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java",
         "description": "Read an own whitelist entitlement source Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true."
+      }
+    },
+    "/api/v1/servers/{server}/entitlements/{entitlement}/removal-impact": {
+      "get": {
+        "operationId": "getEntitlementRemovalImpact",
+        "tags": [
+          "Servers"
+        ],
+        "summary": "Inspect administrative removal of one whitelist entitlement",
+        "description": "Requires current scoped remove authority and an exact live entitlement of an unsuppressed target. Counts other current effective sources, not a game admission decision.",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "entitlement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/OperationImpactReading"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java"
       }
     },
     "/api/v1/servers/{server}/entitlements/{entitlement}/remove": {
@@ -42567,6 +43015,42 @@
       "ServerQueueCursor": {"$ref": "#/components/parameters/PeopleCursor"}
     },
     "responses": {
+      "OperationImpactReading": {
+        "description": "Current owner facts, not an execution receipt, preauthorization or command input.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          },
+          "X-Request-Id": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestId"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestId",
+                "data"
+              ],
+              "properties": {
+                "requestId": {
+                  "$ref": "#/components/schemas/RequestId"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/OperationImpact"
+                }
+              }
+            }
+          }
+        }
+      },
       "ServerQueueBadRequest": {
         "$ref": "#/components/responses/BadRequest",
         "description": "Invalid query or expired, invalid, or mismatched cursor."
@@ -44113,6 +44597,108 @@
       }
     },
     "schemas": {
+      "OperationImpact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "scopeId",
+          "targetId",
+          "versions",
+          "recheckAt",
+          "effects"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "SERVER_BAN",
+              "SERVER_ENTITLEMENT_REMOVE",
+              "VISITOR_REVOKE",
+              "PROJECT_ARCHIVE",
+              "PROJECT_ARCHIVE_INTERVENTION",
+              "PROJECT_DELETE",
+              "PROJECT_DELETE_INTERVENTION",
+              "SERVER_ARCHIVE",
+              "SERVER_DELETE"
+            ]
+          },
+          "scopeId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "versions": {
+            "description": "Action-specific inspected owner revisions. Server deletion ends with the cancelled request reference, or an empty string. These are not command headers or authorization tokens.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "maxLength": 36
+            }
+          },
+          "recheckAt": {
+            "description": "Do not confirm at or after this instant; read current facts again before explicit submission.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "effects": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/OperationImpactEffect"
+            }
+          }
+        }
+      },
+      "OperationImpactEffect": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "kind"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CHANGE",
+              "PRESERVED",
+              "UNKNOWN"
+            ]
+          },
+          "count": {
+            "description": "Measured only within its declared visible scope; unknown is never zero.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "UNKNOWN"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "count": {
+              "type": "null"
+            }
+          }
+        }
+      },
       "AdminStorageKind": {"type": "string", "enum": ["PROJECT", "WORK", "ANNOUNCEMENT", "POLL"]},
       "AdminStorageResource": {
         "type": "object",

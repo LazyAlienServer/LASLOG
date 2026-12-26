@@ -66,6 +66,15 @@ const ready = computed(
           (!!detail.value.expiresAt && Date.parse(detail.value.expiresAt) > Date.now()))),
 )
 
+const impact = useOperationImpact(() => {
+  const row = detail.value
+  if (operation.value !== 'REMOVE' || !ready.value || !row) return null
+  return {
+    action: 'SERVER_ENTITLEMENT_REMOVE', scopeId: row.serverId, targetId: row.entitlementId,
+    versions: [row.revision], intent: reason.value,
+  }
+}, () => { confirmed.value = false })
+
 function clearConfirmation() {
   confirmed.value = false
   key = null
@@ -161,6 +170,8 @@ async function inspectEntitlement() {
 
 async function submit() {
   if (busy.value || !ready.value || !valid.value || !confirmed.value || !target.value) return
+  if (operation.value === 'REMOVE' && (!await impact.verify() || !confirmed.value)) return
+  if (!target.value) return
   const current = generation
   const checked = target.value
   const checkedDetail = detail.value
@@ -355,14 +366,25 @@ onBeforeUnmount(() => {
           <input id="entitlement-extension-expiry" v-model="expires" :disabled="busy" autocomplete="off" />
         </template>
       </template>
-      <p v-else class="governance-warning">行政移除不可撤销，会产生同服务器7天重新申请冷却；它不是封禁。提交须当前登录最近15分钟密码证据，认证返回后须重新检查并明确提交。</p>
+      <template v-else>
+        <p class="governance-warning">行政移除不是封禁。提交须当前登录最近15分钟密码证据，认证返回后须重新检查并明确提交。</p>
+        <OperationImpact
+          v-if="ready"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || !valid"
+          @inspect="impact.inspect"
+        />
+      </template>
       <p v-if="reason && !valid" role="alert">请检查理由长度、纯文本格式和未来 UTC 到期时间。</p>
       <label class="checkbox-label">
-        <input v-model="confirmed" type="checkbox" :disabled="busy || !ready || !valid" />确认将此权益动作提交到已检查的目标、服务器与精确版本。</label>
+        <input v-model="confirmed" type="checkbox" :disabled="busy || !ready || !valid || (operation === 'REMOVE' && (!impact.ready.value || impact.pending.value))" />确认将此权益动作提交到已检查的目标、服务器与精确版本。</label>
       <button
         class="button"
         :class="operation === 'REMOVE' ? 'secondary' : 'primary'"
-        :disabled="busy || !ready || !valid || !confirmed"
+        :disabled="busy || !ready || !valid || !confirmed || impact.pending.value"
       >{{ operation === 'GRANT' ? target.member ? '明确直接授予成员权益' : '明确直接授予访客权益' : operation === 'EXTEND' ? '明确直接延长指定权益' : '明确行政移除指定权益' }}</button>
     </form>
     <p v-if="busy" role="status">正在确认权益管理权限与当前状态。</p>

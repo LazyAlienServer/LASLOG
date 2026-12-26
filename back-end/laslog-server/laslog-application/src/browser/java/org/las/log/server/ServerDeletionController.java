@@ -46,6 +46,15 @@ public final class ServerDeletionController {
         return response(request, service.view(browserSession.actor(request, auth), server));
     }
 
+    @GetMapping("/api/v1/servers/{server}/deletion-impact")
+    public ResponseEntity<?> requestImpact(
+            @PathVariable UUID server, HttpServletRequest request, Authentication auth) {
+        if (!request.getParameterMap().isEmpty())
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        return response(
+                request, service.requestImpact(browserSession.actor(request, auth), server));
+    }
+
     @GetMapping("/api/v1/servers/{server}/deletion-history")
     public ResponseEntity<?> history(
             @PathVariable UUID server, HttpServletRequest request, Authentication auth) {

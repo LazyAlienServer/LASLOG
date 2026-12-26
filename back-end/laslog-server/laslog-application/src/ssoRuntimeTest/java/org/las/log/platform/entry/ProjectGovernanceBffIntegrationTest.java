@@ -679,6 +679,56 @@ class ProjectGovernanceBffIntegrationTest {
     }
 
     @Test
+    void ownerAndInterventionImpactsStaySeparateAndCannotAuthorizeAStaleArchive() throws Exception {
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.platform_administrators(principal_id,active,established_at)
+                VALUES(:p,true,now())
+                """)
+                .param("p", recipientId)
+                .update();
+        var intervention = "/api/v1/platform/projects/" + project + "/interventions";
+        mvc.perform(get(base() + "/archive-impact").session(stranger.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(base() + "/deletion-impact").session(recipient.session))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(base() + "/deletion-impact").session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("PROJECT_DELETE"))
+                .andExpect(jsonPath("$.data.effects[3].kind").value("UNKNOWN"));
+        mvc.perform(get(intervention + "/deletion-impact").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("PROJECT_DELETE_INTERVENTION"));
+        mvc.perform(get(intervention + "/archive-impact").session(recipient.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.action").value("PROJECT_ARCHIVE_INTERVENTION"));
+        mvc.perform(get(base() + "/archive-impact").session(owner.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.effects[1].kind").value("PRESERVED"));
+
+        String original = etag(), payload = "{" + guard() + "}";
+        mvc.perform(
+                        command(
+                                owner,
+                                base() + "/archive",
+                                payload,
+                                UUID.randomUUID().toString(),
+                                original))
+                .andExpect(status().isOk());
+        mvc.perform(get(base() + "/archive-impact").session(owner.session))
+                .andExpect(status().isConflict());
+        mvc.perform(
+                        command(
+                                owner,
+                                base() + "/archive",
+                                payload,
+                                UUID.randomUUID().toString(),
+                                original))
+                .andExpect(status().isPreconditionFailed());
+    }
+
+    @Test
     void
             finiteDelegatedCandidateHasResourceScopeDependenciesAndRevocationInvalidatesTheNextRealCommand()
                     throws Exception {

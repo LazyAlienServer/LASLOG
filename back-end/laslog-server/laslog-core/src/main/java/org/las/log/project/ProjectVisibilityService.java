@@ -249,6 +249,34 @@ public final class ProjectVisibilityService {
                 });
     }
 
+    public OperationImpact archiveImpact(EntryActor actor, UUID project, boolean intervention) {
+        return browser(
+                actor,
+                false,
+                c -> {
+                    if (intervention) platform(c);
+                    var row = intervention ? review(c, project, true) : owner(c, project, true);
+                    lifecycleTransition(row, "ARCHIVED");
+                    var at = now();
+                    return new OperationImpact(
+                                    intervention
+                                            ? "PROJECT_ARCHIVE_INTERVENTION"
+                                            : "PROJECT_ARCHIVE",
+                                    project,
+                                    project,
+                                    List.of(
+                                            Long.toString(row.managementVersion()),
+                                            Long.toString(row.ownerSetVersion())),
+                                    OperationImpact.deadline(at),
+                                    List.of(
+                                            OperationImpact.change("PROJECT_ARCHIVE"),
+                                            OperationImpact.preserved(
+                                                    "PROJECT_ARCHIVE_RETAINS_RELATIONSHIPS"),
+                                            OperationImpact.unknown("PROJECT_AUDIENCE_TOTALS")))
+                            .current(now());
+                });
+    }
+
     public ProjectMembershipService.Receipt archive(
             EntryActor actor, UUID project, Guard guard, String match, String key, String request) {
         return lifecycle(actor, project, "ARCHIVED", guard, match, key, request);
@@ -277,9 +305,7 @@ public final class ProjectVisibilityService {
                     if (prior != null) return prior;
                     var p = owner(c, project, true);
                     versions(p, guard, match);
-                    barrier(p);
-                    if (suspended(p)) readOnly();
-                    if (p.lifecycle().equals(value)) conflict();
+                    lifecycleTransition(p, value);
                     require(settings.lifecycle(project, value));
                     Instant at = now();
                     return complete(
@@ -479,9 +505,7 @@ public final class ProjectVisibilityService {
                     if (prior != null) return prior;
                     var p = review(c, project, true);
                     versions(p, guard, match);
-                    barrier(p);
-                    if (suspended(p)) readOnly();
-                    if (p.lifecycle().equals(value)) conflict();
+                    lifecycleTransition(p, value);
                     require(settings.lifecycle(project, value));
                     Instant at = now();
                     return complete(
@@ -770,6 +794,12 @@ public final class ProjectVisibilityService {
                 ? new Restriction(principal, false, null, "0")
                 : new Restriction(
                         principal, row.imposed(), row.until(), Long.toString(row.revision()));
+    }
+
+    private void lifecycleTransition(ProjectMapper.Row p, String value) {
+        barrier(p);
+        if (suspended(p)) readOnly();
+        if (p.lifecycle().equals(value)) conflict();
     }
 
     private void mutable(ProjectMapper.Row p) {

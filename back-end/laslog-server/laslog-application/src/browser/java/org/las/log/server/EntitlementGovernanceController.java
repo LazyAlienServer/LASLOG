@@ -101,6 +101,19 @@ public final class EntitlementGovernanceController {
                         RequestIdFilter.requestId(request)));
     }
 
+    @GetMapping("/api/v1/servers/{server}/entitlements/{entitlement}/removal-impact")
+    public ResponseEntity<?> removalImpact(
+            @PathVariable UUID server,
+            @PathVariable UUID entitlement,
+            HttpServletRequest request,
+            Authentication auth) {
+        if (!request.getParameterMap().isEmpty())
+            throw new ApiException(ApiErrorCode.INVALID_REQUEST);
+        return response(
+                request,
+                service.removalImpact(browserSession.actor(request, auth), server, entitlement));
+    }
+
     @PostMapping("/api/v1/servers/{server}/entitlements/{entitlement}/remove")
     public ResponseEntity<?> remove(
             @PathVariable UUID server,

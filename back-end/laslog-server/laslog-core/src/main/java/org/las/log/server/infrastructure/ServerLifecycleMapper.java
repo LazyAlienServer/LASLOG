@@ -32,6 +32,8 @@ public interface ServerLifecycleMapper {
 
     List<WhitelistApplicationMapper.Row> pending(@Param("server") UUID server);
 
+    int pendingCount(@Param("server") UUID server);
+
     List<UUID> recipients(@Param("server") UUID server, @Param("time") Instant time);
 
     int insert(Change change);

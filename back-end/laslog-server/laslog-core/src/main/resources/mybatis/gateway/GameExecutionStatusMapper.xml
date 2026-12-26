@@ -45,4 +45,15 @@
     <select id="forPrincipalOnServer" resultMap="counts" useCache="false">
         <include refid="subject"/> AND (x.target_id=#{server,jdbcType=OTHER} OR x.target_id IS NULL)
     </select>
+    <select id="admittedOnServer" resultType="int" useCache="false">
+        SELECT count(*) FROM (
+            SELECT c.connection_id FROM laslog.gateway_game_connections c
+            WHERE c.state='IDENTITY_CONFIRMED' AND c.principal_id IS NOT NULL
+                AND NOT laslog.profile_is_suppressed(c.principal_id)
+                <if test="param2 != null">AND c.principal_id=#{param2}</if>
+                AND EXISTS(SELECT 1 FROM laslog.gateway_admission_decisions d
+                            WHERE d.connection_id=c.connection_id AND d.server_id=#{param1} AND d.decision='ALLOW')
+            LIMIT 1001
+        ) visible
+    </select>
 </mapper>

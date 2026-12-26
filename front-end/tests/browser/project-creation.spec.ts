@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { principalId } from '../fixtures/servers'
 import { browserLoginFixture, captureCommand, holdReply, lostLoginCases, newLoginRef, pauseTabRecheck, restoreFixtureLogin } from '../fixtures/browser-login'
 import type { CapturedCommand } from '../fixtures/browser-login'
+import { impactReading, inspectImpact } from '../fixtures/operation-impact'
 
 const projectId = '019a0000-0000-7000-8000-000000000024'
 const operationId = '019a0000-0000-7000-8000-000000000025'
@@ -189,4 +190,81 @@ test('project management still opens a selected manageable project without a cre
   await expect(page.getByRole('button', { name: '检查所选项目治理与当前权限' })).toBeVisible()
   await expect(page.getByRole('button', { name: eligibilityLabel, exact: true })).toHaveCount(0)
   expect(activity.checks).toBe(0)
+})
+
+test('project archive and deletion show different owner impact and retain the original archive key on ambiguity', async ({ page }) => {
+  await browserLoginFixture(page)
+  const path = `/api/v1/projects/${projectId}`
+  let archived = false
+  let archiveKey: string | undefined
+  let deletions = 0
+  const originalArchive = {
+    ...receipt, action: 'PROJECT_ARCHIVED', targetId: null, outcome: 'SUCCEEDED',
+  }
+  const versions = () => ({ projectId, managementVersion: archived ? '1' : '0', ownerSetVersion: '0' })
+  await page.route('**/api/v1/projects?*', route => route.fulfill({ json: { data: {
+    items: [{ projectId, name: '可管理项目', summary: null, lifecycle: 'ACTIVE', visibility: 'PROJECT_PRIVATE', createdAt: '2026-11-14T12:00:00Z' }],
+    nextCursor: null,
+  } } }))
+  await page.route(`**${path}/governance`, route => route.fulfill({
+    headers: { ETag: `"v${versions().managementVersion}"` },
+    json: { data: { ...versions(), lifecycle: archived ? 'ARCHIVED' : 'ACTIVE', archiveReason: null, visibility: 'PROJECT_PRIVATE', visitorAdmission: true, suspension: { imposed: false, until: null } } },
+  }))
+  await page.route(`**${path}/authority`, route => route.fulfill({ json: { data: {
+    ...versions(), relationship: 'OWNER', readable: true, mutable: !archived, memberManage: !archived, profileUpdate: !archived, owner: true, platformReview: false,
+  } } }))
+  await page.route(`**${path}/archive-impact`, route => route.fulfill({ json: impactReading('PROJECT_ARCHIVE', projectId, projectId, ['0', '0'], [
+    { code: 'PROJECT_ARCHIVE', kind: 'CHANGE' },
+    { code: 'PROJECT_ARCHIVE_RETAINS_RELATIONSHIPS', kind: 'PRESERVED' },
+    { code: 'PROJECT_AUDIENCE_TOTALS', kind: 'UNKNOWN' },
+  ]) }))
+  await page.route(`**${path}/archive`, route => {
+    expect(archiveKey).toBeUndefined()
+    archiveKey = route.request().headers()['idempotency-key']
+    expect(archiveKey).toMatch(/^[a-f0-9-]{36}$/)
+    expect(route.request().headers()['if-match']).toBe('"v0"')
+    archived = true
+    return route.abort('connectionreset')
+  })
+  await page.route('**/api/v1/me/project-operations/by-key', route => {
+    expect(route.request().headers()['idempotency-key']).toBe(archiveKey)
+    return route.fulfill({ json: { data: originalArchive } })
+  })
+  await page.route(`**${path}/deletion`, route => {
+    if (route.request().method() === 'GET') return route.fulfill({ headers: { ETag: '"v1"' }, json: { data: { ...versions(), deletion: null } } })
+    deletions++
+    expect(route.request().headers()['if-match']).toBe('"v1"')
+    expect(route.request().headers()['idempotency-key']).not.toBe(archiveKey)
+    return route.fulfill({ json: { data: { ...receipt, action: 'PROJECT_DELETION_REQUEST', outcome: 'WAITING' } } })
+  })
+  await page.route(`**${path}/deletion-impact`, route => route.fulfill({ json: impactReading('PROJECT_DELETE', projectId, projectId, ['1', '0'], [
+    { code: 'START_30_DAY_WAIT', kind: 'CHANGE' },
+    { code: 'PROJECT_DELETE_RETAINS_INDEPENDENT_RECORDS', kind: 'PRESERVED' },
+    { code: 'DELETION_CHILD_TOTALS', kind: 'UNKNOWN' },
+  ]) }))
+  await page.goto('/manage/projects')
+  await page.getByRole('button', { name: '读取项目第一页' }).click()
+  await page.getByRole('button', { name: `选择项目 ${projectId}` }).click()
+  const governance = page.getByRole('button', { name: '检查所选项目治理与当前权限' })
+  await governance.click()
+  await page.getByLabel('负责人设置操作').selectOption('ARCHIVE')
+  await inspectImpact(page)
+  await expect(page.getByText(/项目转为只读，不启动删除/)).toBeVisible()
+  await expect(page.getByText('没有经过授权核实的读者或子内容总数')).toBeVisible()
+  expect(archiveKey).toBeUndefined()
+  await page.getByRole('checkbox', { name: /确认对已检查版本执行所选设置/ }).check()
+  await page.getByRole('button', { name: '明确提交负责人项目设置' }).click()
+  await page.getByRole('button', { name: '按原操作键只读检查项目设置' }).click()
+  await expect(page.getByText(/原设置回执 PROJECT_ARCHIVED/)).toBeVisible()
+
+  await governance.click()
+  await page.getByRole('button', { name: '检查项目永久删除请求' }).click()
+  await inspectImpact(page)
+  await expect(page.getByText(/建立独立的 30 天删除请求/)).toBeVisible()
+  await expect(page.getByText('未核实未来执行时的子项范围与数量')).toBeVisible()
+  expect(deletions).toBe(0)
+  await page.getByRole('checkbox', { name: /确认对已检查的精确项目/ }).check()
+  await page.getByRole('button', { name: '明确提交项目删除治理' }).click()
+  await expect(page.getByText(/PROJECT_DELETION_REQUEST/)).toBeVisible()
+  expect(deletions).toBe(1)
 })

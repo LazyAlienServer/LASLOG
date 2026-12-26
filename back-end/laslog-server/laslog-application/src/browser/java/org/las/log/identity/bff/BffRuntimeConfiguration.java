@@ -740,6 +740,10 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/me/project-creation",
                                         "/api/v1/platform/principals/*/project-creation-restriction",
                                         "/api/v1/projects/*/deletion",
+                                        "/api/v1/projects/*/archive-impact",
+                                        "/api/v1/projects/*/deletion-impact",
+                                        "/api/v1/platform/projects/*/interventions/archive-impact",
+                                        "/api/v1/platform/projects/*/interventions/deletion-impact",
                                         "/api/v1/platform/projects/*/tombstone",
                                         "/api/v1/projects/*/audit",
                                         "/api/v1/projects/*/history")
@@ -902,7 +906,9 @@ public class BffRuntimeConfiguration {
                         }
                         authorize
                                 .requestMatchers(
-                                        HttpMethod.GET, "/api/v1/servers/*/lifecycle-history")
+                                        HttpMethod.GET,
+                                        "/api/v1/servers/*/lifecycle-history",
+                                        "/api/v1/servers/*/archive-impact")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.POST,
@@ -914,6 +920,7 @@ public class BffRuntimeConfiguration {
                                         HttpMethod.GET,
                                         "/api/v1/servers/*/bans/me",
                                         "/api/v1/servers/*/bans/targets/*",
+                                        "/api/v1/servers/*/bans/targets/*/impact",
                                         "/api/v1/servers/*/bans/*",
                                         "/api/v1/servers/*/bans/*/appeals/me",
                                         "/api/v1/servers/*/appeals/review-queue",
@@ -941,6 +948,7 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/servers/*/bans/*/execution/me",
                                         "/api/v1/admin/platform-access/*/execution",
                                         "/api/v1/admin/visitor-assignments/*/execution",
+                                        "/api/v1/admin/visitor-assignments/*/revoke-impact",
                                         "/api/v1/me/visitor-assignments/*/execution",
                                         "/api/v1/admin/gateways/*/execution")
                                 .authenticated();
@@ -962,6 +970,7 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/servers/*/entitlements/targets/*",
                                         "/api/v1/servers/*/entitlements/*",
                                         "/api/v1/servers/*/entitlements/*/me",
+                                        "/api/v1/servers/*/entitlements/*/removal-impact",
                                         "/api/v1/servers/*/entitlements/*/execution",
                                         "/api/v1/servers/*/entitlements/*/execution/me")
                                 .authenticated()
@@ -1092,7 +1101,8 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/servers/*/deletion",
-                                        "/api/v1/servers/*/deletion-history")
+                                        "/api/v1/servers/*/deletion-history",
+                                        "/api/v1/servers/*/deletion-impact")
                                 .authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/servers/*/deletion")
                                 .authenticated()

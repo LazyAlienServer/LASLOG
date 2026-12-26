@@ -139,6 +139,13 @@ public final class VisitorController {
                         RequestIdFilter.requestId(request)));
     }
 
+    @GetMapping("/api/v1/admin/visitor-assignments/{id}/revoke-impact")
+    public ResponseEntity<ApiResponse<OperationImpact>> revokeImpact(
+            @PathVariable UUID id, HttpServletRequest request, Authentication auth) {
+        AdminHistoryRequest.only(request);
+        return response(request, service.revokeImpact(browserSession.actor(request, auth), id));
+    }
+
     @PostMapping("/api/v1/admin/visitor-assignments/{id}/revoke")
     public ResponseEntity<?> revoke(
             @PathVariable UUID id,

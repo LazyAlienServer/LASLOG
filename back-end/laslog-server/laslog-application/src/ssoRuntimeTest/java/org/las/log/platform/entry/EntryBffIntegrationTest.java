@@ -1348,6 +1348,17 @@ class EntryBffIntegrationTest {
         fixtureAdmin(admin);
         recent(admin);
         UUID server = server(admin);
+        String archiveImpact = "/api/v1/servers/" + server + "/archive-impact";
+        var member = login();
+        fixtureMember(member);
+        mvc.perform(get(archiveImpact).session(member.session)).andExpect(status().isForbidden());
+        mvc.perform(get(archiveImpact).session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.action").value("SERVER_ARCHIVE"))
+                .andExpect(jsonPath("$.data.effects[1].count").value(0));
+        mvc.perform(get("/api/v1/servers/" + server + "/deletion-impact").session(admin.session))
+                .andExpect(status().isConflict());
         String path = "/api/v1/servers/" + server + "/deletion";
         mvc.perform(
                         post("/api/v1/servers/" + server + "/archive")
@@ -1358,6 +1369,13 @@ class EntryBffIntegrationTest {
                                 .contentType("application/json")
                                 .content("{\"reason\":\"retire\",\"confirmed\":true}"))
                 .andExpect(status().isOk());
+        mvc.perform(get(path + "-impact").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.versions[0]").value("1"))
+                .andExpect(
+                        jsonPath("$.data.effects[2].code")
+                                .value("SERVER_DELETE_REVOKES_LINKED_INVITES"))
+                .andExpect(jsonPath("$.data.effects[4].kind").value("UNKNOWN"));
         var view = deletion.view(actor(admin), server);
         mvc.perform(
                         post(path)
@@ -5494,6 +5512,25 @@ class EntryBffIntegrationTest {
         mvc.perform(get(base + "/bans/targets/" + principal).session(scoped.session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.serverRevision").value("3"));
+        String impact = base + "/bans/targets/" + principal + "/impact";
+        mvc.perform(get(impact)).andExpect(status().isUnauthorized());
+        mvc.perform(get(impact).session(member.session)).andExpect(status().isNotFound());
+        mvc.perform(get(impact).session(scoped.session).param("principalId", scopeId.toString()))
+                .andExpect(status().isBadRequest());
+        var effects =
+                mvc.perform(get(impact).session(scoped.session))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(jsonPath("$.data.targetId").value(principal.toString()))
+                        .andExpect(jsonPath("$.data.effects[1].count").value(1))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(effects)
+                .doesNotContain(member.auth.getName(), "subject", "connectionId", "reason");
+        mvc.perform(get(base + "/applications/" + app).session(member.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("SUBMITTED"));
         var result =
                 mvc.perform(
                                 post(base + "/bans")

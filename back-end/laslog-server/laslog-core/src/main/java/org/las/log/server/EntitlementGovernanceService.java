@@ -473,6 +473,57 @@ public final class EntitlementGovernanceService {
                 });
     }
 
+    public OperationImpact removalImpact(EntryActor actor, UUID server, UUID id) {
+        return safe(
+                () ->
+                        guard.browser.qualified(
+                                actor,
+                                Mode.READY_READ,
+                                null,
+                                context -> {
+                                    var proof = guard.management(context, server, REMOVE);
+                                    var row = existing(server, id, false);
+                                    var target = guard.known(row.principalId());
+                                    if (target.terminal()
+                                            || servers.people(List.of(target.id())).stream()
+                                                    .noneMatch(
+                                                            p -> !p.kind().equals("DELETED_USER")))
+                                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                                    active(row);
+                                    var at = guard.now();
+                                    var support = supports.snapshot(row.principalId(), server);
+                                    if (row.eligibility().equals("VISITOR"))
+                                        participation.requireVisitorSupport(
+                                                row.principalId(), server);
+                                    int other =
+                                            support.sourceIds().size()
+                                                    - (support.sourceIds().contains(id) ? 1 : 0);
+                                    guard.recheck(context, server, REMOVE, proof);
+                                    supports.recheck(support);
+                                    return new OperationImpact(
+                                                    "SERVER_ENTITLEMENT_REMOVE",
+                                                    server,
+                                                    id,
+                                                    List.of(
+                                                            Long.toString(row.revision()),
+                                                            support.revision()),
+                                                    OperationImpact.deadline(
+                                                            at,
+                                                            proof.until(),
+                                                            row.expiresAt(),
+                                                            support.nextRecheckAt()),
+                                                    List.of(
+                                                            OperationImpact.change(
+                                                                    "REMOVE_EXACT_ENTITLEMENT"),
+                                                            OperationImpact.preserved(
+                                                                    "OTHER_ENTITLEMENT_SUPPORT",
+                                                                    other),
+                                                            OperationImpact.unknown(
+                                                                    "GAME_EXECUTION")))
+                                            .current(guard.now());
+                                }));
+    }
+
     public Detail remove(
             EntryActor actor,
             UUID server,

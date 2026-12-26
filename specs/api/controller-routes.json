@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 407,
+    "annotated": 416,
     "protocol": 10,
-    "total": 417,
+    "total": 426,
     "byChannel": {
-      "browser": 392,
+      "browser": 401,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 364
+    "typedEligible": 373
   },
   "routes": [
     {
@@ -429,6 +429,14 @@
     {
       "method": "POST",
       "path": "/api/v1/admin/visitor-assignments/{id}/revoke",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/visitor-assignments/{id}/revoke-impact",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -1738,6 +1746,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/platform/projects/{project}/interventions/archive-impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/platform/projects/{project}/interventions/deletion",
       "channel": "browser",
@@ -1748,6 +1764,14 @@
     {
       "method": "POST",
       "path": "/api/v1/platform/projects/{project}/interventions/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/platform/projects/{project}/interventions/deletion-impact",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -2327,6 +2351,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/projects/{project}/archive-impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectVisibilityController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/projects/{project}/audit",
       "channel": "browser",
       "transport": "json",
@@ -2392,6 +2424,14 @@
     {
       "method": "POST",
       "path": "/api/v1/projects/{project}/deletion",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectDeletionController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/deletion-impact",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -2799,6 +2839,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/servers/{id}/archive-impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/servers/{id}/execution",
       "channel": "browser",
       "transport": "json",
@@ -3007,6 +3055,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/servers/{server}/bans/targets/{principal}/impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/BanController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/servers/{server}/bans/{ban}",
       "channel": "browser",
       "transport": "json",
@@ -3134,6 +3190,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/deletion-impact",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/ServerDeletionController.java"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/servers/{server}/entitlements",
       "channel": "browser",
@@ -3224,6 +3288,14 @@
     {
       "method": "GET",
       "path": "/api/v1/servers/{server}/entitlements/{entitlement}/me",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/server/EntitlementGovernanceController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/servers/{server}/entitlements/{entitlement}/removal-impact",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,

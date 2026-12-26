@@ -122,6 +122,15 @@ public final class ProjectVisibilityController {
                         RequestIdFilter.requestId(request)));
     }
 
+    @GetMapping("/api/v1/projects/{project}/archive-impact")
+    ResponseEntity<?> archiveImpact(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                service.archiveImpact(browserSession.actor(request, auth), uuid(project), false));
+    }
+
     @PostMapping("/api/v1/projects/{project}/archive")
     ResponseEntity<?> archive(
             @PathVariable String project,
@@ -274,6 +283,15 @@ public final class ProjectVisibilityController {
                         header(request, "If-Match", false),
                         header(request, "Idempotency-Key", true),
                         RequestIdFilter.requestId(request)));
+    }
+
+    @GetMapping("/api/v1/platform/projects/{project}/interventions/archive-impact")
+    ResponseEntity<?> interventionArchiveImpact(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                service.archiveImpact(browserSession.actor(request, auth), uuid(project), true));
     }
 
     @PostMapping("/api/v1/platform/projects/{project}/interventions/archive")

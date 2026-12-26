@@ -24,6 +24,15 @@ const valid = computed(() => {
   }
 })
 
+const impact = useOperationImpact(() => {
+  if (!props.platform || action.value !== 'ARCHIVE') return null
+  const { serverId, revision } = props.checked
+  return {
+    action: 'SERVER_ARCHIVE', scopeId: serverId, targetId: serverId,
+    versions: [revision], intent: reason.value,
+  }
+}, () => { confirmed.value = false })
+
 function failure(value: unknown) {
   confirmed.value = false
   history.value = null
@@ -63,6 +72,7 @@ async function load() {
 
 async function submit() {
   if (busy.value || !props.platform || !valid.value || !confirmed.value) return
+  if (action.value === 'ARCHIVE' && (!await impact.verify() || !confirmed.value)) return
   const current = generation
   busy.value = true
   error.value = ''
@@ -138,11 +148,20 @@ onBeforeUnmount(() => {
       <label for="server-lifecycle-reason">{{ action === 'ARCHIVE' ? '归档' : '恢复' }}服务器理由（必填，最多512字符）</label>
       <input id="server-lifecycle-reason" v-model="reason" :disabled="busy" autocomplete="off" />
       <p v-if="reason && !valid" role="alert">请输入必填单行纯文本理由，最多512字符。</p>
+      <OperationImpact
+        v-if="action === 'ARCHIVE'"
+        inspectable
+        :items="impact.reading.value?.items"
+        :status="impact.status.value"
+        :pending="impact.pending.value"
+        :disabled="busy || !valid"
+        @inspect="impact.inspect"
+      />
       <label class="checkbox-label">
-        <input v-model="confirmed" type="checkbox" :disabled="busy || !valid" />确认按已检查服务器版本{{ action === 'ARCHIVE' ? '归档并关闭所有待审申请' : '恢复但保持申请入口暂停' }}，保留独立历史与到期。</label>
+        <input v-model="confirmed" type="checkbox" :disabled="busy || !valid || (action === 'ARCHIVE' && (!impact.ready.value || impact.pending.value))" />确认按已检查服务器版本{{ action === 'ARCHIVE' ? '归档并关闭所有待审申请' : '恢复但保持申请入口暂停' }}，保留独立历史与到期。</label>
       <button
         class="button secondary"
-        :disabled="busy || !valid || !confirmed"
+        :disabled="busy || !valid || !confirmed || impact.pending.value"
       >{{ action === 'ARCHIVE' ? '明确归档服务器' : '明确恢复服务器' }}</button>
     </form>
     <p v-else>你可读取本服生命周期历史；归档与恢复仅平台管理员可执行。</p>

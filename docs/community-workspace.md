@@ -53,6 +53,8 @@ The first request returns one window per group (limit 1–100, default 5). Conti
 
 The workspace shows your saved LASLOG profile avatar when available. As a visitor, select it to open your own profile settings. The Minecraft account card shows up to three current bindings, with the saved default first even if it is older. The card uses only confirmed game names; a missing name is shown as not recorded, not replaced by a UUID. Set the default under **Sessions and security**.
 
+You can also unlink your own current Premium binding under **Sessions and security**. Check the exact binding and whether it is your display default; submission requires recent SSO password verification in the same browser login. Unlinking does not transfer Mojang credentials or delete or move saves. The receipt records the unlink, not physical disconnection. If no receipt arrives, check using the original operation key before deciding whether to explicitly retry the same command once. Closing the panel clears the key without undoing any unlink that may have been recorded.
+
 The workspace’s Server Status card checks up to six authorized servers independently every 60 seconds while visible. The global activity overview checks every 15 seconds; selected online history checks every five minutes. A server space rechecks access on return and can refresh its own online count manually. Manual refresh does not reload the entire workspace. Rankings do not poll or return to page one when the counts refresh.
 
 A first failure shows an error and offers a retry where permitted. The current activity count shows a stale notice after three temporary failures; workspace status, online history, and unread counts show one after two. The notice gives the last update time. Retries back off, and success clears the notice. Unconfirmed login or access clears the affected data, and denied reads do not retry automatically.
@@ -114,6 +116,14 @@ In **Invitation management**, choose Member or Visitor first, then decide whethe
 Filter invitation history by issuer, kind, state or creation time. Open a record for redemptions and separate attachment activation states. Issuer and recipient links use non-secret LAS LOG references. Activation describes past issuance, not a current entitlement. Revocation stops future redemption and closes pending attachments; it does not undo established membership or independent access already granted.
 
 In **Visitor access**, filter by person, resource, capability, state and term. Check the exact source and any overlapping records before changing an expiry or removing a record. A remaining source is not a server entry decision, and no other matching source does not mean all access will end. These actions keep the existing checks for permission, recent password, reason, version and confirmation. The platform administrator page lists appointment and usability separately and uses the existing protected appointment and revoke operations.
+
+## Check the impact before a governance action
+
+Creating a server ban, removing one whitelist grant, changing platform access, revoking one visitor grant, and requesting project or server archive or deletion show **Changes**, **Preserved**, and **Not confirmed**. Select the exact target, check its impact, then confirm. If the scope, action, expiry, or checked facts change, review them and confirm again. An expired or failed check does not submit anything.
+
+A ban can reject a pending application without removing its holder’s independent grants. Removing one entitlement or visitor grant does not remove overlapping sources. Project archive makes the project read-only without starting deletion; server archive closes pending applications without a new cooldown. A deletion request waits 30 days under the existing hold and cancellation rules. Server deletion may stop future redemption of linked invitations; it does not undo independent rights already established elsewhere.
+
+Counts reflect only facts you are permitted to see. Confirmed connections with a recorded admission are not a live player count or a physical disconnect receipt. Where the owner cannot verify a count, the impact says so. All existing permission, reason, recent-password, version and last-usable-administrator safeguards still apply.
 
 ## My access to one server
 

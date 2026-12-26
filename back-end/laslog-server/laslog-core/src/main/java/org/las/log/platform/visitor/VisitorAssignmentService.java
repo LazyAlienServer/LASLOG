@@ -2,6 +2,7 @@ package org.las.log.platform.visitor;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -367,6 +368,67 @@ public final class VisitorAssignmentService {
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
 
+    public OperationImpact revokeImpact(EntryActor actor, UUID id) {
+        return browser(
+                actor,
+                List.of(),
+                true,
+                false,
+                () -> {
+                    var row = id == null ? null : mapper.find(id);
+                    if (row == null || entry.profileSuppressed(row.principalId()))
+                        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    targetProfile(row.principalId(), false);
+                    var at = now();
+                    if (!current(row, at)) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    var capability = VisitorCapability.from(row.capability());
+                    var scope = resources.scope(capability, row.scopeId());
+                    int others = 0;
+                    Instant next = row.expiresAt();
+                    for (var alternative : bounded(row.principalId())) {
+                        if (alternative.id().equals(id)
+                                || !alternative.capability().equals(row.capability())
+                                || !alternative.scopeId().equals(row.scopeId())
+                                || !current(alternative, at)) continue;
+                        others++;
+                        var expiry = alternative.expiresAt();
+                        if (expiry != null && (next == null || expiry.isBefore(next)))
+                            next = expiry;
+                    }
+                    var effects = new ArrayList<OperationImpact.Effect>();
+                    effects.add(OperationImpact.change("REVOKE_EXACT_VISITOR_ASSIGNMENT"));
+                    effects.add(OperationImpact.preserved("OTHER_VISITOR_SUPPORT", others));
+                    effects.add(OperationImpact.preserved("VISITOR_RETAINS_INDEPENDENT_RIGHTS"));
+                    if (others == 0) {
+                        switch (capability) {
+                            case SERVER_ACCESS_QUALIFY -> {
+                                effects.add(OperationImpact.change("LAST_SERVER_VISITOR_SOURCE"));
+                                effects.add(
+                                        OperationImpact.unknown("VISITOR_DEPENDENT_SERVER_TOTALS"));
+                            }
+                            case PROJECT_CONTENT_READ -> {
+                                effects.add(OperationImpact.change("LAST_PROJECT_VISITOR_SOURCE"));
+                                effects.add(
+                                        OperationImpact.unknown(
+                                                "VISITOR_DEPENDENT_PROJECT_TOTALS"));
+                            }
+                            default -> effects.add(OperationImpact.change("LAST_VISITOR_SOURCE"));
+                        }
+                    }
+                    return new OperationImpact(
+                                    "VISITOR_REVOKE",
+                                    row.scopeId(),
+                                    id,
+                                    List.of(
+                                            Long.toString(governance.lockGate().revision()),
+                                            Long.toString(row.revision()),
+                                            scope.revision()),
+                                    OperationImpact.deadline(at, next),
+                                    List.copyOf(effects))
+                            .current(now());
+                });
+    }
+
     public VisitorAssignment revoke(
             EntryActor actor,
             UUID id,
@@ -642,9 +704,13 @@ public final class VisitorAssignmentService {
     }
 
     private boolean current(Row row) {
+        return current(row, now());
+    }
+
+    private static boolean current(Row row, Instant at) {
         return row.state().equals("ACTIVE")
-                && !now().isBefore(row.createdAt())
-                && (row.expiresAt() == null || now().isBefore(row.expiresAt()));
+                && !at.isBefore(row.createdAt())
+                && (row.expiresAt() == null || at.isBefore(row.expiresAt()));
     }
 
     private void active(Row row) {

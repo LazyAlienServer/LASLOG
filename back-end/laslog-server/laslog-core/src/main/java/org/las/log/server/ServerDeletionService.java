@@ -95,6 +95,42 @@ public final class ServerDeletionService implements DomainAuthority {
                 caller -> view(server, mapper.raw(server), mapper.latest(server)));
     }
 
+    public OperationImpact requestImpact(EntryActor actor, UUID server) {
+        return browser(
+                actor,
+                false,
+                false,
+                caller -> {
+                    var row = servers.share(server);
+                    if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    var current = mapper.latest(server);
+                    requireArchived(row);
+                    requireRequestAvailable(current);
+                    var at = now();
+                    return new OperationImpact(
+                                    "SERVER_DELETE",
+                                    server,
+                                    server,
+                                    List.of(
+                                            Long.toString(row.revision()),
+                                            current == null
+                                                    ? "0"
+                                                    : Long.toString(current.revision()),
+                                            current == null ? "" : current.requestId().toString()),
+                                    OperationImpact.deadline(at),
+                                    List.of(
+                                            OperationImpact.change("START_30_DAY_WAIT"),
+                                            OperationImpact.change(
+                                                    "SERVER_DELETE_OWNED_RECORDS_AT_EXECUTION"),
+                                            OperationImpact.change(
+                                                    "SERVER_DELETE_REVOKES_LINKED_INVITES"),
+                                            OperationImpact.preserved(
+                                                    "SERVER_DELETE_RETAINS_INDEPENDENT_RIGHTS"),
+                                            OperationImpact.unknown("DELETION_CHILD_TOTALS")))
+                            .current(now());
+                });
+    }
+
     public List<History> history(EntryActor actor, UUID server) {
         return browser(
                 actor,
@@ -151,13 +187,11 @@ public final class ServerDeletionService implements DomainAuthority {
                                     expectedRevision,
                                     current == null ? "0" : Long.toString(current.revision())))
                         throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-                    if (!row.state().equals("ARCHIVED"))
-                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    requireArchived(row);
                     Instant time = now();
                     UUID id = current == null ? null : current.requestId();
                     if (action.equals("REQUEST")) {
-                        if (current != null && !current.state().equals("CANCELLED"))
-                            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                        requireRequestAvailable(current);
                         id = BusinessIds.at(time);
                         current =
                                 new ServerDeletionMapper.Request(
@@ -385,6 +419,15 @@ public final class ServerDeletionService implements DomainAuthority {
                     || failure instanceof SsoStateUnavailableException) throw failure;
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         }
+    }
+
+    private static void requireArchived(ServerMapper.Row row) {
+        if (!row.state().equals("ARCHIVED")) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    private static void requireRequestAvailable(ServerDeletionMapper.Request current) {
+        if (current != null && !current.state().equals("CANCELLED"))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
     private static void requirePlatform(Facts caller) {

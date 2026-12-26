@@ -48,6 +48,15 @@ public final class ProjectDeletionController {
                 request, service.tombstone(browserSession.actor(request, auth), uuid(project)));
     }
 
+    @GetMapping("/api/v1/projects/{project}/deletion-impact")
+    ResponseEntity<?> requestImpact(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                service.requestImpact(browserSession.actor(request, auth), uuid(project), false));
+    }
+
     @PostMapping("/api/v1/projects/{project}/deletion")
     ResponseEntity<?> initiate(
             @PathVariable String project,
@@ -86,6 +95,15 @@ public final class ProjectDeletionController {
                         header(request, "If-Match", false),
                         header(request, "Idempotency-Key", true),
                         RequestIdFilter.requestId(request)));
+    }
+
+    @GetMapping("/api/v1/platform/projects/{project}/interventions/deletion-impact")
+    ResponseEntity<?> interventionRequestImpact(
+            @PathVariable String project, HttpServletRequest request, Authentication auth) {
+        noQuery(request);
+        return response(
+                request,
+                service.requestImpact(browserSession.actor(request, auth), uuid(project), true));
     }
 
     @PostMapping("/api/v1/platform/projects/{project}/interventions/deletion")

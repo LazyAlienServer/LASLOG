@@ -132,6 +132,22 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 服务器权益、申请、封禁、申诉与任命复用各自现有管理查询的 `principalId`，准确冷却仅在选择服务器后由其原接口检查。审核或处置打开原业务页面。在线审计复用 `/api/v1/admin/audit/events` 的 `targetKind=MEMBER`、`targetId` 及 UTC 时间范围；`actorId` 不是目标筛选，结果不能代替各领域的完整历史。权限诊断复用原管理员解释接口；浏览器不使用结果授权真实操作。
 
+## 高风险操作影响
+
+影响读取使用同源会话、不接受查询参数（既有平台访问接口的 `action` 除外），返回 `Cache-Control: no-store`，不是操作回执或执行许可。
+
+| 操作 | 只读路径 |
+| ---- | ---- |
+| 暂停、恢复平台访问或降级 | `/api/v1/admin/platform-access/{principal}/impact?action=…`（既有版本、职责摘要与 digest） |
+| 新建封禁 | `/api/v1/servers/{server}/bans/targets/{principal}/impact` |
+| 移除指定白名单权益 | `/api/v1/servers/{server}/entitlements/{entitlement}/removal-impact` |
+| 撤销指定访客授权 | `/api/v1/admin/visitor-assignments/{id}/revoke-impact` |
+| 负责人归档／发起删除 | `/api/v1/projects/{project}/archive-impact`；`/api/v1/projects/{project}/deletion-impact` |
+| 独立平台项目干预 | `/api/v1/platform/projects/{project}/interventions/archive-impact`；同前缀的 `deletion-impact` |
+| 服务器归档／发起删除 | `/api/v1/servers/{server}/archive-impact`；同前缀的 `deletion-impact` |
+
+新接口返回对应动作、精确 `scopeId` / `targetId`、所属领域版本、`recheckAt` 和按 `CHANGE`、`PRESERVED`、`UNKNOWN` 分类的影响。未知不填零。会话、目标、输入、版本或影响变化后，浏览器取消原确认；超过 `recheckAt` 须重查。用户明确提交时先再次读取，若观察到变化只展示新结果，不自动写入。预检到提交之间仍可能有并发变化；最终执行遵循原命令的锁、版本、权限、期限、确认、CSRF、密码与幂等约束，不将影响读取当成事务承诺。领域回执、网关执行与物理断开是独立证据。
+
 ## 平台邀请与访客授权历史
 
 `GET /api/v1/admin/invitations` 按签发人、类型、状态、签发时间筛选。`GET /api/v1/admin/invitations/{id}/redemptions` 分开返回人员兑换和附带权益的激活结果。两者都不返回原始邀请码、摘要或 SSO 主体。已发放是历史结果，不是当前权限。撤销邀请仍走原接口，不撤回已生效资格。

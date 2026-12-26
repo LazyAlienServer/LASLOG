@@ -101,6 +101,35 @@ public final class ProjectDeletionService {
                 });
     }
 
+    public OperationImpact requestImpact(EntryActor actor, UUID project, boolean intervention) {
+        return browser(
+                actor,
+                false,
+                c -> {
+                    if (intervention && !platform(c)) missing();
+                    var row = locked(project);
+                    var scope = audience(c, project, !intervention);
+                    requireRequestAvailable(project);
+                    var at = now();
+                    return new OperationImpact(
+                                    intervention ? "PROJECT_DELETE_INTERVENTION" : "PROJECT_DELETE",
+                                    project,
+                                    project,
+                                    List.of(
+                                            Long.toString(row.managementVersion()),
+                                            Long.toString(row.ownerSetVersion())),
+                                    OperationImpact.deadline(at, scope.authorityUntil()),
+                                    List.of(
+                                            OperationImpact.change("START_30_DAY_WAIT"),
+                                            OperationImpact.change(
+                                                    "PROJECT_DELETE_OWNED_RECORDS_AT_EXECUTION"),
+                                            OperationImpact.preserved(
+                                                    "PROJECT_DELETE_RETAINS_INDEPENDENT_RECORDS"),
+                                            OperationImpact.unknown("DELETION_CHILD_TOTALS")))
+                            .current(now());
+                });
+    }
+
     public ProjectTombstone tombstone(EntryActor actor, UUID project) {
         return browser(
                 actor,
@@ -135,9 +164,7 @@ public final class ProjectDeletionService {
                                     var row = locked(project);
                                     audience(c, project, true);
                                     versions(row, guard, expected);
-                                    var prior = deletions.latest(project);
-                                    if (prior != null && !prior.state().equals("CANCELLED"))
-                                        conflict();
+                                    requireRequestAvailable(project);
                                     Instant at = now();
                                     UUID id = BusinessIds.at(at);
                                     require(
@@ -235,8 +262,7 @@ public final class ProjectDeletionService {
                                 var row = locked(project);
                                 audience(c, project, false);
                                 versions(row, guard, expected);
-                                var prior = deletions.latest(project);
-                                if (prior != null && !prior.state().equals("CANCELLED")) conflict();
+                                requireRequestAvailable(project);
                                 Instant at = now();
                                 UUID id = BusinessIds.at(at);
                                 require(
@@ -501,6 +527,11 @@ public final class ProjectDeletionService {
                 row.acceptedAt(),
                 repeated,
                 "INTENT_RECORDED");
+    }
+
+    private void requireRequestAvailable(UUID project) {
+        var prior = deletions.latest(project);
+        if (prior != null && !prior.state().equals("CANCELLED")) conflict();
     }
 
     private ProjectMapper.Row locked(UUID project) {

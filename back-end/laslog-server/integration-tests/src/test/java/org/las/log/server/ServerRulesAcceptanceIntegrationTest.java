@@ -8714,6 +8714,102 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     @Test
+    void impactReadsCurrentSupportAndPendingWorkWithoutChangingTheirRecords() {
+        UUID server = open();
+        var expiring =
+                direct(
+                        admin,
+                        server,
+                        other,
+                        clock.instant().plusSeconds(1),
+                        "expires",
+                        "impact-short-source");
+        var retained = direct(admin, server, other, null, "retained", "impact-retained-source");
+        var pending = submit(member, server, "private application", "impact-application");
+        var removal = entitlementGovernance.removalImpact(admin, server, retained.entitlementId());
+        assertThat(removal.effects())
+                .contains(
+                        OperationImpact.preserved("OTHER_ENTITLEMENT_SUPPORT", 1),
+                        OperationImpact.unknown("GAME_EXECUTION"));
+        assertThat(removal.recheckAt()).isEqualTo(clock.instant().plusSeconds(1));
+        assertThat(serverLifecycle.archiveImpact(admin, server).effects())
+                .contains(OperationImpact.change("CLOSE_APPLICATIONS", 1));
+        assertThat(banService.createImpact(admin, server, id(member)).effects())
+                .contains(OperationImpact.change("REJECT_TARGET_APPLICATION", 1));
+        assertThat(applicationMapper.get(pending.applicationId()).state()).isEqualTo("SUBMITTED");
+        assertThat(lifecycleMapper.history(server)).isEmpty();
+
+        clock.advance(1);
+        assertCode(() -> removal.current(clock.instant()), ApiErrorCode.STATE_CONFLICT);
+        assertThat(
+                        entitlementGovernance
+                                .removalImpact(admin, server, retained.entitlementId())
+                                .effects())
+                .contains(OperationImpact.preserved("OTHER_ENTITLEMENT_SUPPORT", 0));
+        assertCode(
+                () -> entitlementGovernance.removalImpact(admin, server, expiring.entitlementId()),
+                ApiErrorCode.STATE_CONFLICT);
+        assertThat(reviewMapper.entitlement(expiring.entitlementId()).state()).isEqualTo("ACTIVE");
+        assertThat(archive(server).closedApplications()).isEqualTo(1);
+        assertCode(() -> serverLifecycle.archiveImpact(admin, server), ApiErrorCode.STATE_CONFLICT);
+    }
+
+    @Test
+    void visitorImpactDistinguishesAlternativeExpiryFromACompetingGrantAndHidesSuppressedTargets() {
+        UUID server = open();
+        var chosen = qualify(visitor, server, null);
+        var due = qualify(visitor, server, clock.instant().plusSeconds(1));
+        qualify(visitor, create(true), null);
+        var initial = assignments.revokeImpact(admin, chosen.id());
+        assertThat(initial.effects())
+                .contains(OperationImpact.preserved("OTHER_VISITOR_SUPPORT", 1));
+        assertThat(initial.effects())
+                .doesNotContain(OperationImpact.change("LAST_SERVER_VISITOR_SOURCE"));
+        assertThat(initial.recheckAt()).isEqualTo(clock.instant().plusSeconds(1));
+        clock.advance(1);
+        assertCode(() -> initial.current(clock.instant()), ApiErrorCode.STATE_CONFLICT);
+        var sole = assignments.revokeImpact(admin, chosen.id());
+        assertThat(sole.effects())
+                .contains(
+                        OperationImpact.preserved("OTHER_VISITOR_SUPPORT", 0),
+                        OperationImpact.change("LAST_SERVER_VISITOR_SOURCE"),
+                        OperationImpact.unknown("VISITOR_DEPENDENT_SERVER_TOTALS"));
+        assertThat(visitorMapper.find(due.id()).state()).isEqualTo("ACTIVE");
+
+        qualify(visitor, server, null);
+        assertCode(
+                () ->
+                        assignments.revoke(
+                                admin,
+                                chosen.id(),
+                                "old overlap",
+                                true,
+                                sole.versions().getFirst(),
+                                "stale-revoke-impact"),
+                ApiErrorCode.PRECONDITION_FAILED);
+        assertThat(visitorMapper.find(chosen.id()).state()).isEqualTo("ACTIVE");
+        assertThat(assignments.revokeImpact(admin, chosen.id()).effects())
+                .contains(OperationImpact.preserved("OTHER_VISITOR_SUPPORT", 1));
+
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_trusted_deleted_subjects
+                    (issuer,subject,deleted_at,first_eligible_at,audit_id)
+                    SELECT issuer,subject,now(),now(),:event
+                    FROM laslog.platform_principals WHERE principal_id=:principal
+                """)
+                .param("event", UUID.randomUUID())
+                .param("principal", id(visitor))
+                .update();
+        assertCode(
+                () -> assignments.revokeImpact(admin, chosen.id()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertCode(
+                () -> banService.createImpact(admin, server, id(visitor)),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
     void restoreNeverReopensApplicationsOrIntakeAndAllowsLaterExplicitOpen() {
         UUID server = open();
         var app = submit(member, server, "request", "archive-restore-pending");

@@ -5,6 +5,7 @@ import type { AccessAction, AccessImpact } from '~/utils/platform-access'
 import type { ExecutionReference } from '~/utils/game-execution'
 import type { GovernancePerson } from '~/utils/people'
 import { personName } from '~/utils/known-principals'
+import type { ImpactItem } from '~/utils/operation-impact'
 
 const props = defineProps<{ person: GovernancePerson; administratorId: string }>()
 const emit = defineEmits<{ changed: []; execution: [checked: ExecutionReference] }>()
@@ -24,6 +25,22 @@ const lastAdministrator = computed(
     preview.value.remainingUsableAdministrators === '0' &&
     preview.value.impacts.length > 0,
 )
+
+const impactItems = computed<ImpactItem[]>(() => {
+  if (!preview.value) return []
+  const rows: ImpactItem[] = preview.value.impacts.map(row => ({
+    key: `${row.domain}:${row.resourceId}:${row.effect}`,
+    kind: 'CHANGE',
+    label: `${impactLabel(row.effect)} · 所属 ${row.domain} · 资源 ${row.resourceId}`,
+    count: null,
+  }))
+  const preserved = preview.value.action === 'DEMOTE'
+    ? '保留资料、创作、历史及独立访客授权；再次成为成员仍需新邀请。'
+    : '不变更现有成员关系、角色、资料和历史，也不重建已结束的关系。'
+  rows.push({ key: 'preserved', kind: 'PRESERVED', label: preserved, count: null })
+  rows.push({ key: 'unknown', kind: 'UNKNOWN', label: '其他独立来源的有效权限和游戏侧实际执行仍需分别确认。', count: null })
+  return rows
+})
 
 async function run(work: () => Promise<void>) {
   if (busy.value) return
@@ -67,8 +84,20 @@ async function inspect() {
 async function change() {
   if (!preview.value || preview.value.target.principalId !== props.person.principalId || !confirmed.value || !reason.value.trim() || lastAdministrator.value) return
   const checked = preview.value
+  const text = reason.value.trim()
   await run(async () => {
-    const result = await changePlatformAccess(checked, reason.value.trim(), lifetime.signal)
+    const current = await fetchAccessImpact(checked.target.principalId, checked.action)
+    if (!live() || !confirmed.value || props.person.principalId !== checked.target.principalId
+      || action.value !== checked.action || current.action !== checked.action
+      || current.target.principalId !== checked.target.principalId || reason.value.trim() !== text) return
+    preview.value = current
+    if (current.revision !== checked.revision || current.impactDigest !== checked.impactDigest
+      || current.remainingUsableAdministrators !== checked.remainingUsableAdministrators) {
+      error.value = '治理影响已更新。请阅读当前结果，再明确确认。'
+      return
+    }
+    if (lastAdministrator.value) return
+    const result = await changePlatformAccess(checked, text, lifetime.signal)
     if (!live()) return
     emit('execution', { kind: 'PRINCIPAL', reference: checked.target.principalId, initialState: result.executionState })
     preview.value = null
@@ -77,13 +106,13 @@ async function change() {
   })
 }
 
-watch(action, () => {
+watch([action, () => props.person.principalId, () => props.person.suspended, () => props.person.relationship], () => {
   preview.value = null
   confirmed.value = false
-})
+}, { flush: 'sync' })
 watch(reason, () => {
   confirmed.value = false
-})
+}, { flush: 'sync' })
 watch(
   () => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null,
   () => {
@@ -114,15 +143,7 @@ onBeforeUnmount(() => lifetime.abort())
       <p>已验证目标：{{ personName(person) }}</p>
       <p>当前：{{ preview.target.member ? '平台成员' : '平台访客' }} · {{ preview.target.suspended ? '访问已暂停' : '访问未暂停' }} · {{ preview.target.active ? '有管理员分配' : '无管理员分配' }}</p>
       <p>平台版本：{{ preview.revision }} · 操作后剩余可用管理员：{{ preview.remainingUsableAdministrators }}</p>
-      <ul v-if="preview.impacts.length">
-        <li
-          v-for="impact in preview.impacts"
-          :key="`${impact.domain}:${impact.resourceId}:${impact.effect}`"
-        >{{ impactLabel(impact.effect) }} · 所属 {{ impact.domain }} · 资源 {{ impact.resourceId }} · 版本 {{ impact.version }}</li>
-      </ul>
-      <p v-else>当前没有状态或责任变化；提交仍会检查当前权限和版本。</p>
-      <p>上方仅显示原治理命令已核对的具体变化，不预测另一个来源、其他领域的有效权限或实际游戏连接结果。</p>
-      <p v-if="action === 'DEMOTE'">降级不会删除资料、创作或历史，也不会隐式删除独立访客授权。重新成为成员需要接受新的成员邀请。</p>
+      <OperationImpact :items="impactItems" />
       <p v-if="lastAdministrator" role="alert">此操作会失去最后一位可用管理员，必须先建立另一位可用管理员。</p>
       <label for="access-reason">治理原因</label>
       <textarea id="access-reason" v-model="reason" maxlength="512" rows="3" :disabled="busy" />

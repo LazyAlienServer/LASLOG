@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { impactReading, inspectImpact } from '../fixtures/operation-impact'
 import type { Page } from '@playwright/test'
 
 const caller = 'aa254809-8807-48df-b3be-8b849d233bc6'
@@ -113,6 +114,7 @@ test('visitor history selects an exact row and requires proof without hiding ove
   await page.route('**/api/v1/visitor-capabilities', route => route.fulfill({ json: { data: Object.entries({
     'server.content.read': 'SERVER', 'project.content.read': 'PROJECT', 'work.read': 'WORK', 'announcement.read': 'ANNOUNCEMENT', 'poll.read': 'POLL', 'poll.vote': 'POLL', 'server.access.qualify': 'SERVER',
   }).map(([key, scopeType]) => ({ key, scopeType, ownerAvailable: true })) } }))
+  await page.route(`**/api/v1/admin/visitor-assignments/${id}/revoke-impact`, route => route.fulfill({ json: impactReading('VISITOR_REVOKE', scope, id, ['12', '2', '0'], [{ code: 'REVOKE_EXACT_VISITOR_ASSIGNMENT', kind: 'CHANGE' }, { code: 'OTHER_VISITOR_SUPPORT', kind: 'PRESERVED', count: 1 }]) }))
   let writes = 0
   await page.route(`**/api/v1/admin/visitor-assignments/${id}/revoke`, route => {
     writes++
@@ -123,12 +125,13 @@ test('visitor history selects an exact row and requires proof without hiding ove
   await page.goto(`/admin/visitor-access?principalId=${recipient}&scopeType=POLL&scopeId=${scope}`)
   await page.getByRole('button', { name: '检查此记录并管理' }).click()
   await page.getByRole('button', { name: '检查访客授权目标' }).click()
-  await expect(page.getByText('当前另有 1 条同能力与范围的有效授权；此次只撤销所选记录。')).toBeVisible()
   await expect(page.getByText(subject)).toHaveCount(0)
   await expect(page.getByLabel('当前授权记录')).toHaveValue(id)
   await expect(page.getByRole('button', { name: '明确提交访客授权' })).toBeDisabled()
-  await page.screenshot({ path: testInfo.outputPath('visitor-assignment-overlap.png'), fullPage: true })
   await page.getByLabel('访客授权原因').fill('精确撤销')
+  await inspectImpact(page)
+  await expect(page.getByRole('region', { name: '本次操作影响' }).getByText('同能力、同资源仍有效的其他访客授权：1 项')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('visitor-assignment-overlap.png'), fullPage: true })
   await page.getByRole('checkbox', { name: /确认对上述主体/ }).check()
   await page.getByRole('button', { name: '明确提交访客授权' }).click()
   await expect(page.getByText(/请完成当前浏览器的密码重新认证/)).toBeVisible()

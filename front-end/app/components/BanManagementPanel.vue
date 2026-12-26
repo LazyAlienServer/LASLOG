@@ -55,6 +55,14 @@ const ready = computed(() =>
         && !(props.focus.action === 'REVIEW' && props.focus.self),
 )
 
+const impact = useOperationImpact(() => {
+  if (action.value !== 'CREATE' || !target.value || !ready.value) return null
+  return {
+    action: 'SERVER_BAN', scopeId: target.value.serverId, targetId: target.value.principalId,
+    versions: [target.value.serverRevision], intent: `${expires.value}:${reason.value}`,
+  }
+}, () => { confirmed.value = false })
+
 function clearConfirmation() {
   confirmed.value = false
   key = null
@@ -144,8 +152,9 @@ function inspectFocusedBan() {
   })
 }
 
-function submit() {
+async function submit() {
   if (busy.value || !ready.value || !valid.value || !confirmed.value) return
+  if (action.value === 'CREATE' && (!await impact.verify() || !confirmed.value || !valid.value)) return
   void run(
     async () => {
       if (action.value === 'CREATE') {
@@ -245,13 +254,22 @@ onBeforeUnmount(() => {
       <template v-if="action === 'CREATE'">
         <label for="ban-expiry">封禁到期时间（可选，UTC Z）</label>
         <input id="ban-expiry" v-model="expires" :disabled="busy" autocomplete="off" />
-        <p>留空无限期；创建无需额外密码。生效会系统拒绝同服待审初始／续期申请，产生7天申请冷却；不删除既有权益。</p>
+        <p>留空无限期；创建无需额外密码。有待审申请被拒绝时才新增该申请的7天冷却。</p>
+        <OperationImpact
+          v-if="ready"
+          inspectable
+          :items="impact.reading.value?.items"
+          :status="impact.status.value"
+          :pending="impact.pending.value"
+          :disabled="busy || !valid"
+          @inspect="impact.inspect"
+        />
       </template>
       <p v-else-if="action === 'LIFT' || decision === 'ACCEPT'">此解封操作要求当前浏览器登录最近15分钟密码证据。解封只解除限制，不创建或恢复已结束的权益。</p>
       <p v-if="reason && !valid" role="alert">请检查单行理由长度及未来UTC到期时间。</p>
       <label class="checkbox-label">
-        <input v-model="confirmed" type="checkbox" :disabled="busy || !ready || !valid" />确认对已检查的目标、封禁／申诉及精确版本提交所选动作。</label>
-      <button class="button secondary" :disabled="busy || !ready || !valid || !confirmed">明确提交封禁治理动作</button>
+        <input v-model="confirmed" type="checkbox" :disabled="busy || !ready || !valid || (action === 'CREATE' && (!impact.ready.value || impact.pending.value))" />确认对已检查的目标、封禁／申诉及精确版本提交所选动作。</label>
+      <button class="button secondary" :disabled="busy || !ready || !valid || !confirmed || impact.pending.value">明确提交封禁治理动作</button>
     </form>
     <p v-if="busy" role="status">正在确认封禁治理状态。</p>
     <p v-if="error" role="alert" class="caption">{{ error }}</p>

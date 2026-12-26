@@ -64,6 +64,28 @@ test('last usable administrator is explained and cannot be confirmed in the prev
   await expect(page.getByRole('checkbox', { name: /确认以当前账号对上述主体执行所选动作/ })).toBeDisabled()
   await expect(page.getByRole('button', { name: '明确提交平台治理' })).toBeDisabled()
 })
+test('loss of the other usable administrator after inspection blocks the old confirmation', async ({ page }) => {
+  await identity(page)
+  let remaining = '1'
+  let commands = 0
+  await page.route(`**/api/v1/admin/platform-access/${target}/impact?*`, route => route.fulfill({ json: { data: { ...impact, remainingUsableAdministrators: remaining } } }))
+  await page.route(`**/api/v1/admin/platform-access/${target}`, route => {
+    commands++
+    return route.fulfill({ status: 500 })
+  })
+  await page.goto(`/admin/members/${target}`)
+  await preview(page)
+  await page.getByLabel('治理原因', { exact: true }).fill('交接')
+  const confirm = page.getByRole('checkbox', { name: /确认以当前账号/ })
+  await confirm.check()
+  remaining = '0'
+  await page.getByRole('button', { name: '明确提交平台治理' }).click()
+  await expect(page.getByText('此操作会失去最后一位可用管理员，必须先建立另一位可用管理员。')).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  await expect(confirm).not.toBeChecked()
+  expect(commands).toBe(0)
+})
+
 test('changing action invalidates impact and mobile large text keeps all resource references visible', async ({ page }) => {
   await identity(page)
   await page.route(`**/api/v1/admin/platform-access/${target}/impact?*`, route => route.fulfill({ json: { data: impact } }))

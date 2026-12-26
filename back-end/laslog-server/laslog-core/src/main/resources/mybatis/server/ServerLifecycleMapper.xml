@@ -9,7 +9,9 @@
         <arg column="closed_applications" javaType="_int"/><arg column="email_status" javaType="java.lang.String"/><arg column="occurred_at" javaType="java.time.Instant"/><arg column="retain_until" javaType="java.time.Instant"/>
     </constructor></resultMap>
     <update id="transition">UPDATE laslog.managed_servers SET state=#{state},application_intake='PAUSED',revision=revision+1,updated_at=#{time} WHERE server_id=#{server}</update>
-    <select id="pending" resultMap="org.las.log.server.infrastructure.WhitelistApplicationMapper.row" useCache="false">SELECT * FROM laslog.whitelist_applications WHERE server_id=#{server} AND state='SUBMITTED' ORDER BY application_id LIMIT 1001</select>
+    <sql id="pendingApplications">FROM laslog.whitelist_applications WHERE server_id=#{server} AND state='SUBMITTED'</sql>
+    <select id="pending" resultMap="org.las.log.server.infrastructure.WhitelistApplicationMapper.row" useCache="false">SELECT * <include refid="pendingApplications"/> ORDER BY application_id LIMIT 1001</select>
+    <select id="pendingCount" resultType="int" useCache="false">SELECT count(*) FROM (SELECT 1 <include refid="pendingApplications"/> LIMIT 1001) pending</select>
     <select id="recipients" resultType="java.util.UUID" useCache="false">
         SELECT principal_id FROM (
             SELECT principal_id FROM laslog.server_administrator_assignments WHERE server_id=#{server} AND state='ACTIVE' AND created_at&lt;=#{time} AND (expires_at IS NULL OR expires_at&gt;#{time})

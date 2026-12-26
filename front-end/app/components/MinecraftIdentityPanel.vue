@@ -14,14 +14,40 @@ const defaultSaved = ref(false)
 const savingDefault = ref(false)
 const selectedOffline = ref('')
 const offlineSelection = ref(0)
+const selectedPremium = shallowRef<MinecraftIdentity | null>(null)
+const premiumLocked = ref(false)
+const readButton = useTemplateRef<HTMLButtonElement>('readButton')
+let premiumOpener: HTMLElement | null = null
 let generation = 0
 
+function clearPremium() {
+  selectedPremium.value = null
+  premiumLocked.value = false
+  premiumOpener = null
+}
+
+function selectPremium(row: MinecraftIdentity, event: MouseEvent) {
+  if (busy.value || savingDefault.value || premiumLocked.value) return
+  selectedOffline.value = ''
+  premiumOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  selectedPremium.value = row
+}
+
+async function closePremium() {
+  const opener = premiumOpener
+  clearPremium()
+  await nextTick()
+  if (opener?.isConnected) opener.focus()
+  else readButton.value?.focus()
+}
+
 async function load(next = false, afterDefaultSaved = false) {
-  if (busy.value || savingDefault.value || (next && !page.value?.nextCursor)) return
+  if (busy.value || savingDefault.value || premiumLocked.value || (next && !page.value?.nextCursor)) return
   const cursor = next ? page.value!.nextCursor : null
   const current = ++generation
   page.value = null
   selectedOffline.value = ''
+  clearPremium()
   busy.value = true
   error.value = ''
   defaultSaved.value = afterDefaultSaved
@@ -44,12 +70,13 @@ async function load(next = false, afterDefaultSaved = false) {
 }
 
 async function setDefault(row: MinecraftIdentity) {
-  if (busy.value || savingDefault.value || row.defaultDisplay) return
+  if (busy.value || savingDefault.value || premiumLocked.value || row.defaultDisplay) return
   const current = ++generation
   const subject = session.state.value.status === 'authenticated' ? session.state.value.user.sub : null
   const stillCurrent = () => current === generation && session.state.value.status === 'authenticated' && session.state.value.user.sub === subject
   savingDefault.value = true
   selectedOffline.value = ''
+  clearPremium()
   error.value = ''
   defaultSaved.value = false
   try {
@@ -87,6 +114,7 @@ watch(
     generation++
     page.value = null
     selectedOffline.value = ''
+    clearPremium()
     error.value = ''
     defaultSaved.value = false
     busy.value = false
@@ -105,7 +133,7 @@ onBeforeUnmount(() => {
   <section class="entry-panel" aria-labelledby="minecraft-identities-heading" :aria-busy="busy || savingDefault">
     <h3 id="minecraft-identities-heading">我的Minecraft绑定与账号状态</h3>
     <p>只显示本人当前有效的身份绑定，不列已释放历史。PREMIUM与OFFLINE为独立身份；绑定不代表在线、服务器白名单或当前入服许可。离线身份每次新连接仍须本人确认。</p>
-    <button class="button secondary" :disabled="busy || savingDefault" @click="load()">读取本人Minecraft绑定与账号状态</button>
+    <button ref="readButton" class="button secondary" :disabled="busy || savingDefault || premiumLocked" @click="load()">读取本人Minecraft绑定与账号状态</button>
     <template v-if="page">
       <div class="notice">
         <p>本次授权检查：SSO服务访问允许 · LASLOG平台访问正常 · {{ page.account.relationship === 'MEMBER' ? '正式成员' : '平台访客' }}。这是本次读取时状态，不是持续有效的准入许可。</p>
@@ -121,20 +149,26 @@ onBeforeUnmount(() => {
         <p v-if="row.playtimeSeconds !== undefined">本次绑定游玩时长：{{ gameDuration(row.playtimeSeconds) }}</p>
         <p v-if="row.lastObservedAt">最后游戏观测：{{ bindingObservationTime(row.lastObservedAt, page.observedAt) }}</p>
         <p v-if="row.playtimeSeconds === undefined && !row.lastObservedAt">本次绑定暂无游戏活动记录。</p>
-        <button v-if="!row.defaultDisplay" class="button secondary" :disabled="busy || savingDefault" @click="setDefault(row)">
+        <button v-if="!row.defaultDisplay" class="button secondary" :disabled="busy || savingDefault || premiumLocked" @click="setDefault(row)">
           将 {{ row.gameName ?? row.identityUuid }} 设为默认展示
         </button>
         <button
           v-if="row.mode === 'OFFLINE'"
           class="button secondary"
-          :disabled="busy || savingDefault"
-          @click="selectedOffline = row.identityUuid; offlineSelection++"
+          :disabled="busy || savingDefault || premiumLocked"
+          @click="clearPremium(); selectedOffline = row.identityUuid; offlineSelection++"
         >选择管理离线身份 {{ row.identityUuid }}</button>
+        <button
+          v-else
+          class="button secondary"
+          :disabled="busy || savingDefault || premiumLocked || selectedPremium?.linkRef === row.linkRef"
+          @click="selectPremium(row, $event)"
+        >解绑正版身份{{ row.gameName ? ` ${row.gameName}` : '' }}</button>
       </article>
       <button
         v-if="page.nextCursor"
         class="button secondary"
-        :disabled="busy || savingDefault"
+        :disabled="busy || savingDefault || premiumLocked"
         @click="load(true)"
       >读取下一页本人Minecraft绑定</button>
       <p v-else>当前绑定已到本次查询末页，无全量计数。</p>
@@ -146,7 +180,15 @@ onBeforeUnmount(() => {
       @invalidate-sibling="invalidateFromRelease"
       @recheck-current="emit('recheckCurrent', $event)"
     />
-    <p>默认账号仅用于展示，不改变认证、白名单或入服资格。解除离线绑定仍需单独读取详情并确认。</p>
+    <PremiumIdentityManagementPanel
+      v-if="selectedPremium"
+      :key="selectedPremium.linkRef"
+      :selected="selectedPremium"
+      @close="closePremium"
+      @lock="premiumLocked = $event"
+      @invalidate-sibling="invalidateFromRelease"
+    />
+    <p>默认账号仅用于展示，不改变认证、白名单或入服资格。解绑需单独读取所选身份详情并确认。</p>
     <p v-if="savingDefault" role="status">正在保存默认展示账号…</p>
     <p v-else-if="busy" role="status">正在读取本人绑定与本次账号状态。</p>
     <p v-else-if="defaultSaved && page" role="status">默认展示账号已保存。</p>

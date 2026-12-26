@@ -8,11 +8,12 @@ export default defineConfig({
   testDir: './browser',
   outputDir: '../test-results/static',
   testMatch: [
-    'activity.spec.ts', 'minecraft-confirmation.spec.ts', 'session-management.spec.ts', 'project-creation.spec.ts',
+    'activity.spec.ts', 'minecraft-confirmation.spec.ts', 'session-management.spec.ts', 'premium-identity-release.spec.ts', 'project-creation.spec.ts',
     'entry.spec.ts', 'notifications.spec.ts', 'people.spec.ts', 'profile.spec.ts', 'refresh-policy.spec.ts',
     'servers.spec.ts', 'server-space.spec.ts', 'content-drafts.spec.ts', 'content-reader.spec.ts',
     'gateway-endpoints.spec.ts', 'gateway-console.spec.ts', 'admin-history.spec.ts', 'storage-admin.spec.ts',
     'server-queues.spec.ts', 'whitelist-review.spec.ts', 'renewal.spec.ts', 'bans.spec.ts',
+    'entitlement-governance.spec.ts', 'server-deletion.spec.ts', 'server-lifecycle.spec.ts', 'visitor-assignments.spec.ts',
     'managed-members.spec.ts', 'admin-operations.spec.ts', 'authorization.spec.ts', 'platform-access.spec.ts',
     'visual-foundation.spec.ts', 'workspace-access.spec.ts',
   ],

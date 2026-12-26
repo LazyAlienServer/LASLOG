@@ -15,4 +15,7 @@ public interface GameExecutionQuery {
     Counts forPrincipal(UUID principal);
 
     Counts forPrincipalOnServer(UUID principal, UUID server);
+
+    /** Bounded snapshot of visible, still-confirmed connections with an ALLOW for this server. */
+    int admittedOnServer(UUID server, UUID principal);
 }

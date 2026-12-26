@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { impactReading, inspectImpact } from '../fixtures/operation-impact'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
 const none = { serverId: id, serverRevision: '2', serverState: 'ARCHIVED', requestId: null, state: 'NONE', revision: '0', requestedAt: null, dueAt: null, irreversibleAt: null, emailStatus: 'CHANNEL_UNAVAILABLE' }
 const held = { ...none, requestId: id, state: 'HELD', revision: '1', requestedAt: '2026-10-01T00:00:00Z', dueAt: '2026-10-31T00:00:00Z' }
 async function identity(page: Page) {
+  await page.route(`**/api/v1/servers/${id}/deletion-impact`, route => route.fulfill({ json: impactReading('SERVER_DELETE', id, id, ['2', '0', ''], [{ code: 'START_30_DAY_WAIT', kind: 'CHANGE' }, { code: 'DELETION_CHILD_TOTALS', kind: 'UNKNOWN' }]) }))
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
@@ -17,7 +19,7 @@ test('deletion request is explicit and pins root plus inspected request and serv
     if (route.request().method() === 'POST') { commands++; expect(route.request().headers()['if-match']).toBe('"v2"'); expect(route.request().postDataJSON()).toEqual({ serverId: id, action: 'REQUEST', requestId: null, expectedRequestRevision: '0', reason: 'retire after review', confirmed: true }); return route.fulfill({ json: { data: { ...held, state: 'WAITING', serverRevision: '3', revision: '0' } } }) }
     return route.fulfill({ json: { data: none } })
   })
-  await inspect(page); expect(commands).toBe(0); await page.getByLabel('删除治理理由', { exact: false }).fill('retire after review'); await expect(page.getByRole('button', { name: '明确提交删除治理操作' })).toBeDisabled(); await page.getByRole('checkbox', { name: '确认对已检查的服务器和精确请求版本', exact: false }).check(); await page.getByRole('button', { name: '明确提交删除治理操作' }).click(); await expect(page.getByText('删除状态 WAITING', { exact: false })).toBeVisible(); expect(commands).toBe(1)
+  await inspect(page); expect(commands).toBe(0); await page.getByLabel('删除治理理由', { exact: false }).fill('retire after review'); await expect(page.getByRole('button', { name: '明确提交删除治理操作' })).toBeDisabled(); await inspectImpact(page); await page.getByRole('checkbox', { name: '确认对已检查的服务器和精确请求版本', exact: false }).check(); await page.getByRole('button', { name: '明确提交删除治理操作' }).click(); await expect(page.getByText('删除状态 WAITING', { exact: false })).toBeVisible(); expect(commands).toBe(1)
 })
 test('unhold retains original deadline, changing action clears consent and password failure never replays', async ({ page }) => {
   await identity(page); let commands = 0

@@ -155,6 +155,54 @@ public final class BanService {
                 });
     }
 
+    public OperationImpact createImpact(EntryActor actor, UUID server, UUID principal) {
+        return browser(
+                actor,
+                false,
+                true,
+                c -> {
+                    management(c, server, "server.ban.manage");
+                    known(principal);
+                    if (servers.people(List.of(principal)).stream()
+                            .noneMatch(p -> !p.kind().equals("DELETED_USER"))) missing();
+                    self(c, principal);
+                    var row = servers.share(server);
+                    var at = now();
+                    var existing = mapper.storedActive(principal, server);
+                    if (existing != null
+                            && (existing.expiresAt() == null || at.isBefore(existing.expiresAt())))
+                        conflict();
+                    var pending = applications.pending(principal, server);
+                    if (pending != null && pending.revision() == Long.MAX_VALUE) unavailable();
+                    var inspection = authority.inspect(c.caller(), server);
+                    int admitted =
+                            inspection.candidate()
+                                    ? executions.admittedOnServer(server, principal)
+                                    : -1;
+                    management(c, server, "server.ban.manage");
+                    if (!inspection.equals(authority.inspect(c.caller(), server))) conflict();
+                    return new OperationImpact(
+                                    "SERVER_BAN",
+                                    server,
+                                    principal,
+                                    List.of(Long.toString(row.revision())),
+                                    OperationImpact.deadline(at, inspection.until()),
+                                    List.of(
+                                            OperationImpact.change("BLOCK_SERVER_ADMISSION"),
+                                            OperationImpact.change(
+                                                    "REJECT_TARGET_APPLICATION",
+                                                    pending == null ? 0 : 1),
+                                            OperationImpact.preserved("BAN_RETAINS_ENTITLEMENTS"),
+                                            admitted < 0 || admitted > 1000
+                                                    ? OperationImpact.unknown(
+                                                            "ADMITTED_CONNECTIONS")
+                                                    : OperationImpact.change(
+                                                            "ADMITTED_CONNECTIONS", admitted),
+                                            OperationImpact.unknown("GAME_EXECUTION")))
+                            .current(now());
+                });
+    }
+
     public List<BanDetail> own(EntryActor actor, UUID server) {
         return browser(
                 actor,

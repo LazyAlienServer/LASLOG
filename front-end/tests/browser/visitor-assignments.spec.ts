@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { impactReading, inspectImpact } from '../fixtures/operation-impact'
 const id = 'd3254809-8807-48df-b3be-8b849d233bc1'
 const scope = 'dd254809-8807-48df-b3be-8b849d233bc2'
 const keys: Record<string, string> = { 'server.content.read': 'SERVER', 'project.content.read': 'PROJECT', 'work.read': 'WORK', 'announcement.read': 'ANNOUNCEMENT', 'poll.read': 'POLL', 'poll.vote': 'POLL', 'server.access.qualify': 'SERVER' }
 async function identity(page: Page, available: boolean) {
+  await page.route(`**/api/v1/admin/visitor-assignments/${id}/revoke-impact`, route => route.fulfill({ json: impactReading('VISITOR_REVOKE', scope, id, ['1', '0', '0'], [{ code: 'REVOKE_EXACT_VISITOR_ASSIGNMENT', kind: 'CHANGE' }, { code: 'OTHER_VISITOR_SUPPORT', kind: 'PRESERVED', count: 0 }]) }))
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: id, username: 'Fixture' } } }))
   await page.route('**/api/auth/recent-password', route => route.fulfill({ json: { recent: false, authTime: null, expiresAt: null } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } }))
@@ -59,6 +61,6 @@ test('visitor qualification revocation reports cumulative pending cascades and c
   await page.route(`**/api/v1/admin/visitor-assignments/targets/${id}`, route => route.fulfill({ json: { data: { principalId: id, issuer: 'https://auth.example', subject: id, revision: '1', assignments: [assignment] } } }))
   await page.route(`**/api/v1/admin/visitor-assignments/${id}/revoke`, route => { commands++; return route.fulfill({ status: 202, headers: { 'X-Game-Execution': 'ENFORCEMENT_PENDING' }, json: { data: { ...assignment, state: 'REVOKED', revision: '1' } } }) })
   await page.route(`**/api/v1/admin/visitor-assignments/${id}/execution`, route => { reads++; return route.fulfill({ json: { data: { state: 'APPLIED', pendingCommands: '0', appliedCommands: '2' } } }) })
-  await page.goto('/admin/visitor-access'); await inspect(page); await page.getByLabel('访客授权动作').selectOption('REVOKE'); await page.getByLabel('当前授权记录').selectOption(id); await page.getByLabel('访客授权原因').fill('end qualification'); await page.getByRole('checkbox', { name: /确认对上述主体、资源与动作/ }).check(); await page.getByRole('button', { name: '明确提交访客授权' }).click()
+  await page.goto('/admin/visitor-access'); await inspect(page); await page.getByLabel('访客授权动作').selectOption('REVOKE'); await page.getByLabel('当前授权记录').selectOption(id); await page.getByLabel('访客授权原因').fill('end qualification'); await inspectImpact(page); await page.getByRole('checkbox', { name: /确认对上述主体、资源与动作/ }).check(); await page.getByRole('button', { name: '明确提交访客授权' }).click()
   await expect(page.getByText('游戏执行待确认', { exact: false })).toBeVisible(); expect(reads).toBe(0); await page.getByRole('button', { name: '读取此范围的游戏执行状态' }).click(); await expect(page.getByText('此范围已记录的游戏执行指令均有回执', { exact: false })).toBeVisible(); expect(commands).toBe(1); expect(reads).toBe(1)
 })
