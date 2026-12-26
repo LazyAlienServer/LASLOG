@@ -184,7 +184,10 @@ public final class StorageAdministration {
                     ProtectedCursor.Page paging = null;
                     ApiException rejectedCursor = null;
                     try {
-                        paging = cursor == null ? cursors.first(context) : cursors.read(context, cursor);
+                        paging =
+                                cursor == null
+                                        ? cursors.first(context)
+                                        : cursors.read(context, cursor);
                     } catch (ApiException failure) {
                         if (projectId == null || failure.code() != ApiErrorCode.INVALID_REQUEST)
                             throw failure;
@@ -259,7 +262,8 @@ public final class StorageAdministration {
                 actor,
                 true,
                 c -> {
-                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     return read.apply(c);
                 });
     }

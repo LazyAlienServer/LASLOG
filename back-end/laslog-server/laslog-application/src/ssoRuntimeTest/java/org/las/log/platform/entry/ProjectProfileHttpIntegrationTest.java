@@ -812,8 +812,8 @@ class ProjectProfileHttpIntegrationTest {
         }
     }
 
-    private String notificationContext(Login recipient, String kind, String targetKind, String target)
-            throws Exception {
+    private String notificationContext(
+            Login recipient, String kind, String targetKind, String target) throws Exception {
         String inbox = "/api/v1/me/notifications";
         for (var row : ok(get(recipient, inbox))) {
             if (!kind.equals(row.path("kind").stringValue())) continue;

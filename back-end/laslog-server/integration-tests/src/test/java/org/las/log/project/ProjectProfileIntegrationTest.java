@@ -286,7 +286,9 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                 .update();
         wall.current = at.plusSeconds(10);
         code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
-        code(() -> profileQueries.profile(other, UUID.randomUUID()), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () -> profileQueries.profile(other, UUID.randomUUID()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
     }
 
     void delegate(UUID project, Instant until) {

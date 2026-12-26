@@ -30,18 +30,28 @@ public class ProjectProfileRuntimeConfiguration {
 
     @Bean
     ProjectProfileAccess projectProfileAccess(
-            ProjectProfileMapper profiles, ProjectMapper projects, PlatformMutation entry,
-            AuthorizationSubjects facts, SessionTokenCustody sessions,
-            SsoAccessObservationService access, TimeAuthority time, SsoAccessProperties properties) {
+            ProjectProfileMapper profiles,
+            ProjectMapper projects,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
+            SessionTokenCustody sessions,
+            SsoAccessObservationService access,
+            TimeAuthority time,
+            SsoAccessProperties properties) {
         return new ProjectProfileAccess(
                 profiles, projects, entry, facts, sessions, access, time, properties.issuer());
     }
 
     @Bean
     ProjectCompletionOperations projectCompletionOperations(
-            ProjectProfileAccess access, ProjectProfileMapper profiles, ProjectMembershipMapper members,
-            ProjectMapper projects, ProjectCompletions completions, TimeAuthority time) {
-        return new ProjectCompletionOperations(access, profiles, members, projects, completions, time);
+            ProjectProfileAccess access,
+            ProjectProfileMapper profiles,
+            ProjectMembershipMapper members,
+            ProjectMapper projects,
+            ProjectCompletions completions,
+            TimeAuthority time) {
+        return new ProjectCompletionOperations(
+                access, profiles, members, projects, completions, time);
     }
 
     @Bean

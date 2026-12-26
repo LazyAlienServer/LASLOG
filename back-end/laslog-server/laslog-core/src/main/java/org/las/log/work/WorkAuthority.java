@@ -131,7 +131,10 @@ public final class WorkAuthority implements DomainAuthority {
         return ids ->
                 Set.copyOf(
                         works.mentionReaders(
-                                work, ids, caller.issuer(), time.instant().truncatedTo(ChronoUnit.MICROS)));
+                                work,
+                                ids,
+                                caller.issuer(),
+                                time.instant().truncatedTo(ChronoUnit.MICROS)));
     }
 
     static boolean mutable(WorkMapper.Access scope, boolean allowArchived) {

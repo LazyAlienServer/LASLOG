@@ -175,9 +175,18 @@ class PlatformRecoveryIntegrationTest {
                         profileMapper, entry, access, sessions, passwords, "https://auth.example");
         profiles =
                 new org.las.log.platform.profile.PlatformProfileService(
-                        profileMapper, profileActivity, entry, profileAccess, passwords, clock,
-                        "https://auth.example", transactions, event -> {}, avatars);
+                        profileMapper,
+                        profileActivity,
+                        entry,
+                        profileAccess,
+                        passwords,
+                        clock,
+                        "https://auth.example",
+                        transactions,
+                        event -> {},
+                        avatars);
     }
+
     @Autowired org.las.log.platform.profile.ProfileActivity profileActivity;
 
     @Test

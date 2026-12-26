@@ -4,14 +4,14 @@ import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.access.*;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.interaction.ContentLikes;
-import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.BrowserGate;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
@@ -94,7 +94,8 @@ public class WorkRuntimeConfiguration {
             ContentStorageCoordinator coordinator,
             TimeAuthority time,
             ContentFileMapper catalog) {
-        return new LocalContentFileStore(properties.storageSettings(), coordinator, time, catalog::known);
+        return new LocalContentFileStore(
+                properties.storageSettings(), coordinator, time, catalog::known);
     }
 
     @Bean
@@ -105,7 +106,8 @@ public class WorkRuntimeConfiguration {
             WorkProperties properties,
             TimeAuthority time,
             PlatformTransactionManager transactions) {
-        return new ContentFileMaintenance(files, catalog, store, properties.storageSettings(), time, transactions);
+        return new ContentFileMaintenance(
+                files, catalog, store, properties.storageSettings(), time, transactions);
     }
 
     @Bean
@@ -190,9 +192,16 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkQueries workQueries(
-            ContentAccess access, WorkAuthority authority, WorkMapper works, WorkAttributionMapper attributions,
-            ProtectedCursor cursors, ContentLikes likes, ReferenceDocuments references, TimeAuthority time) {
-        return new WorkQueries(access, authority, works, attributions, cursors, likes, references, time);
+            ContentAccess access,
+            WorkAuthority authority,
+            WorkMapper works,
+            WorkAttributionMapper attributions,
+            ProtectedCursor cursors,
+            ContentLikes likes,
+            ReferenceDocuments references,
+            TimeAuthority time) {
+        return new WorkQueries(
+                access, authority, works, attributions, cursors, likes, references, time);
     }
 
     @Bean
@@ -291,15 +300,22 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkAttributionExpiry workAttributionExpiry(
-            WorkAttributionMapper mapper, WorkAuditMapper audit, TimeAuthority time,
+            WorkAttributionMapper mapper,
+            WorkAuditMapper audit,
+            TimeAuthority time,
             SsoAccessProperties query) {
         return new WorkAttributionExpiry(mapper, audit, time, query.issuer());
     }
 
     @Bean
     WorkAttributionQueries workAttributionQueries(
-            ContentAccess access, WorkAuthority authority, WorkAttributionMapper mapper,
-            WorkAttributionExpiry expiry, ProtectedCursor cursors, TimeAuthority time, BffProperties bff) {
+            ContentAccess access,
+            WorkAuthority authority,
+            WorkAttributionMapper mapper,
+            WorkAttributionExpiry expiry,
+            ProtectedCursor cursors,
+            TimeAuthority time,
+            BffProperties bff) {
         return new WorkAttributionQueries(
                 access, authority, mapper, expiry, cursors, time, bff.issuer().toString());
     }
@@ -346,11 +362,13 @@ public class WorkRuntimeConfiguration {
             PlatformTransactionManager transactions) {
         return new WorkStorageRecovery(
                 store,
-                new ContentStorageRecovery(store, catalog, properties.storageSettings(), transactions),
-                () -> workFiles.fileCatalogConsistent()
-                        && announcementFiles.fileCatalogConsistent()
-                        && pollFiles.fileCatalogConsistent()
-                        && media.fileCatalogConsistent(),
+                new ContentStorageRecovery(
+                        store, catalog, properties.storageSettings(), transactions),
+                () ->
+                        workFiles.fileCatalogConsistent()
+                                && announcementFiles.fileCatalogConsistent()
+                                && pollFiles.fileCatalogConsistent()
+                                && media.fileCatalogConsistent(),
                 works,
                 refs,
                 projectMedia,

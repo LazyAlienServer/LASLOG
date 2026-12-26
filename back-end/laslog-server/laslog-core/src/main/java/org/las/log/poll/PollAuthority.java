@@ -170,9 +170,7 @@ public final class PollAuthority {
     }
 
     static boolean deadlineReached(PollMapper.Row row, Instant at) {
-        return row.state().equals("OPEN")
-                && row.deadline() != null
-                && !at.isBefore(row.deadline());
+        return row.state().equals("OPEN") && row.deadline() != null && !at.isBefore(row.deadline());
     }
 
     PollMapper.Row effective(PollMapper.Row row) {

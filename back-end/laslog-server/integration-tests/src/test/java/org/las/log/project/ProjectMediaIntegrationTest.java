@@ -123,7 +123,8 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                         other, project, DESCRIPTION, image, ProjectMediaService.Read::image);
         assertThat(observed.mediaType()).isEqualTo("image/png");
         assertThat(media.read(other, project).description()).isEqualTo(markdown(project, image));
-        assertThat(profileQueries.profile(other, project).summary()).isEqualTo("Manual *plaintext*");
+        assertThat(profileQueries.profile(other, project).summary())
+                .isEqualTo("Manual *plaintext*");
         missing(other, wrong, DESCRIPTION, image);
         missing(other, project, COVER, image);
         jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=:p")

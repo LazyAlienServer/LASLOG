@@ -30,9 +30,14 @@ final class ProjectProfileAccess {
     private final String issuer;
 
     ProjectProfileAccess(
-            ProjectProfileMapper profiles, ProjectMapper projects, PlatformMutation entry,
-            AuthorizationSubjects facts, SessionTokenCustody sessions,
-            SsoAccessObservationService access, TimeAuthority time, String issuer) {
+            ProjectProfileMapper profiles,
+            ProjectMapper projects,
+            PlatformMutation entry,
+            AuthorizationSubjects facts,
+            SessionTokenCustody sessions,
+            SsoAccessObservationService access,
+            TimeAuthority time,
+            String issuer) {
         this.profiles = profiles;
         this.projects = projects;
         this.entry = entry;
@@ -44,7 +49,8 @@ final class ProjectProfileAccess {
 
     <T> T review(EntryActor actor, BiFunction<Context, Boolean, T> work) {
         return loginAuthority.reviewable(
-                actor, (login, deadline, qualified) ->
+                actor,
+                (login, deadline, qualified) ->
                         authorized(actor, false, deadline, c -> work.apply(c, qualified)));
     }
 

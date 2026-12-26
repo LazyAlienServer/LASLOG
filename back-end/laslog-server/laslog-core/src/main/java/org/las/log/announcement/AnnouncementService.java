@@ -13,10 +13,10 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.api.text.MarkdownSummary;
 import org.las.log.api.text.SearchTerms;
-import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
-import org.las.log.bulletin.BulletinText;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.bulletin.BulletinQuery;
+import org.las.log.bulletin.BulletinText;
 import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
@@ -28,7 +28,9 @@ import org.las.log.reference.ReferenceMentions;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
 
-/** The caller's current short transaction is owned by ContentAccess, not an old operation receipt. */
+/**
+ * The caller's current short transaction is owned by ContentAccess, not an old operation receipt.
+ */
 public final class AnnouncementService {
     public record Create(
             String scopeKind,

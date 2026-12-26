@@ -114,8 +114,10 @@ class HumanBrowserFlowIntegrationTest {
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry properties) throws Exception {
         if (communityMode()) {
-            var storageRoot = Files.createTempDirectory(
-                    Files.createDirectories(Path.of("build")).toAbsolutePath(), "community-content-");
+            var storageRoot =
+                    Files.createTempDirectory(
+                            Files.createDirectories(Path.of("build")).toAbsolutePath(),
+                            "community-content-");
             var storageId = UUID.randomUUID();
             properties.add("laslog.work.storage.root", storageRoot::toString);
             properties.add("laslog.work.storage.id", storageId::toString);
@@ -153,8 +155,7 @@ class HumanBrowserFlowIntegrationTest {
                         "T21_SAME_STATE_CONTROL",
                         "T21_SAME_FACTS_ACCEPTANCE",
                         "T21_DIFFERENT_STATE_AFTERFIX")
-                .contains(MODE))
-            properties.add("laslog.sso.reconciliation.enabled", () -> true);
+                .contains(MODE)) properties.add("laslog.sso.reconciliation.enabled", () -> true);
         if (controlMode()) properties.add("laslog.human.same-state-control", () -> true);
     }
 
@@ -318,7 +319,11 @@ class HumanBrowserFlowIntegrationTest {
                 assertThat(evidence.path("scenarios").path("T01").path("status").stringValue())
                         .isEqualTo("PASSED");
             if (communityMode())
-                assertThat(evidence.path("scenarios").path("COMMUNITY").path("status").stringValue())
+                assertThat(
+                                evidence.path("scenarios")
+                                        .path("COMMUNITY")
+                                        .path("status")
+                                        .stringValue())
                         .isEqualTo("PASSED");
             assertThat(evidence.path("checks").isArray()).isTrue();
             for (var check : evidence.path("checks")) {
@@ -671,7 +676,8 @@ class HumanBrowserFlowIntegrationTest {
                                 require(gateways.addScope(GATEWAY, SERVER));
                                 if (!gateways.scopes(GATEWAY).equals(List.of(SERVER)))
                                     throw new IllegalStateException("Fixture derived scope absent");
-                                if (Set.of("T09", "T09_REMAINING").contains(MODE)) seedProjects(now);
+                                if (Set.of("T09", "T09_REMAINING").contains(MODE))
+                                    seedProjects(now);
                                 if (communityMode()) seedCommunityProject(now);
                                 if (discoveryMode()) seedDiscovery(now);
                                 // C2 does not put browser-only logins on the active polling lane.
@@ -701,16 +707,28 @@ class HumanBrowserFlowIntegrationTest {
 
         private void seedCommunityProject(Instant now) {
             var at = now.atOffset(ZoneOffset.UTC);
-            require(jdbc.sql(
-                            "INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,'Community browser project','PROJECT_PRIVATE',:at,:at)")
-                    .param("p", PROJECT).param("at", at).update());
+            require(
+                    jdbc.sql(
+                                    "INSERT INTO laslog.projects(project_id,name,visibility,created_at,updated_at) VALUES(:p,'Community browser project','PROJECT_PRIVATE',:at,:at)")
+                            .param("p", PROJECT)
+                            .param("at", at)
+                            .update());
             for (UUID member : List.of(PRINCIPAL_A, PRINCIPAL_B))
-                require(jdbc.sql(
-                                "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,:at)")
-                        .param("m", UUID.randomUUID()).param("p", PROJECT).param("u", member).param("at", at).update());
-            require(jdbc.sql(
-                            "INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,:at)")
-                    .param("p", PROJECT).param("u", PRINCIPAL_A).param("at", at).update());
+                require(
+                        jdbc.sql(
+                                        "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,:at)")
+                                .param("m", UUID.randomUUID())
+                                .param("p", PROJECT)
+                                .param("u", member)
+                                .param("at", at)
+                                .update());
+            require(
+                    jdbc.sql(
+                                    "INSERT INTO laslog.project_owners(project_id,principal_id,established_at) VALUES(:p,:u,:at)")
+                            .param("p", PROJECT)
+                            .param("u", PRINCIPAL_A)
+                            .param("at", at)
+                            .update());
         }
 
         private void seedProjects(Instant now) {
@@ -1297,7 +1315,8 @@ class HumanBrowserFlowIntegrationTest {
             boolean recent = bool(body, "recentPassword");
             if (!Set.of("A1", "A2", "B1", "RECOVERY1", "ADMIN_NO_PASSWORD").contains(actor)
                     || (actor.equals("ADMIN_NO_PASSWORD") && recent)
-                    || (actor.equals("RECOVERY1") && !Set.of("T09", "T09_REMAINING").contains(MODE)))
+                    || (actor.equals("RECOVERY1")
+                            && !Set.of("T09", "T09_REMAINING").contains(MODE)))
                 throw new FixtureRefusal();
             UUID subject =
                     actor.equals("RECOVERY1")

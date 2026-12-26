@@ -2224,7 +2224,8 @@ class EntryBffIntegrationTest {
     }
 
     @Test
-    void overduePollCommandsKeepDeadlineAndCloseEvidenceBeforeOrAfterMaintenance() throws Exception {
+    void overduePollCommandsKeepDeadlineAndCloseEvidenceBeforeOrAfterMaintenance()
+            throws Exception {
         var admin = login();
         fixtureAdmin(admin);
         var reader = login();
@@ -2243,8 +2244,14 @@ class EntryBffIntegrationTest {
                                 .andExpect(jsonPath("$.data.poll.version").value(1))
                                 .andReturn()
                                 .getResponse();
-                castOverduePollCommand(admin, csrf, path, detail.getHeader("ETag"), "EXTEND",
-                        due.plusSeconds(600), UUID.randomUUID().toString())
+                castOverduePollCommand(
+                                admin,
+                                csrf,
+                                path,
+                                detail.getHeader("ETag"),
+                                "EXTEND",
+                                due.plusSeconds(600),
+                                UUID.randomUUID().toString())
                         .andExpect(status().isConflict());
                 if (order.equals("worker-first")) {
                     assertThat(pollMaintenance.reconcileOverdue(20)).isOne();
@@ -2272,16 +2279,21 @@ class EntryBffIntegrationTest {
                 }
                 castOverduePollCommand(admin, csrf, path, tag, action, null, key)
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.data.operationId").value(
-                                json.readTree(receipt.getContentAsString()).path("data")
-                                        .path("operationId").stringValue()));
+                        .andExpect(
+                                jsonPath("$.data.operationId")
+                                        .value(
+                                                json.readTree(receipt.getContentAsString())
+                                                        .path("data")
+                                                        .path("operationId")
+                                                        .stringValue()));
                 assertThat(pollMaintenance.reconcileOverdue(20)).isZero();
                 mvc.perform(get(path).session(reader.session))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.poll.closedAt").value(due.toString()))
                         .andExpect(jsonPath("$.data.poll.archived").value(action.equals("ARCHIVE")))
-                        .andExpect(jsonPath("$.data.effectiveState").value(
-                                action.equals("ARCHIVE") ? "CLOSED" : "CANCELLED"));
+                        .andExpect(
+                                jsonPath("$.data.effectiveState")
+                                        .value(action.equals("ARCHIVE") ? "CLOSED" : "CANCELLED"));
                 assertThat(
                                 jdbc.sql(
                                                 """
@@ -2315,8 +2327,12 @@ class EntryBffIntegrationTest {
         String csrf = proof(admin.session());
         UUID poll = overduePoll(subject, Instant.now().minusSeconds(60));
         String path = "/api/v1/polls/" + poll;
-        String tag = mvc.perform(get(path).session(admin.session))
-                .andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+        String tag =
+                mvc.perform(get(path).session(admin.session))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader("ETag");
         String key = UUID.randomUUID().toString();
         jdbc.sql(
                         """
@@ -2334,10 +2350,18 @@ class EntryBffIntegrationTest {
         try {
             castOverduePollCommand(admin, csrf, path, tag, "ARCHIVE", null, key)
                     .andExpect(status().isServiceUnavailable());
-            assertThat(jdbc.sql("SELECT state FROM laslog.polls WHERE poll_id=:id")
-                    .param("id", poll).query(String.class).single()).isEqualTo("OPEN");
-            assertThat(jdbc.sql("SELECT count(*) FROM laslog.poll_changes WHERE poll_id=:id")
-                    .param("id", poll).query(Long.class).single()).isZero();
+            assertThat(
+                            jdbc.sql("SELECT state FROM laslog.polls WHERE poll_id=:id")
+                                    .param("id", poll)
+                                    .query(String.class)
+                                    .single())
+                    .isEqualTo("OPEN");
+            assertThat(
+                            jdbc.sql("SELECT count(*) FROM laslog.poll_changes WHERE poll_id=:id")
+                                    .param("id", poll)
+                                    .query(Long.class)
+                                    .single())
+                    .isZero();
         } finally {
             jdbc.sql("DROP TRIGGER fixture_reject_archive_audit ON laslog.poll_changes").update();
             jdbc.sql("DROP FUNCTION laslog.fixture_reject_archive_audit()").update();
@@ -2378,13 +2402,20 @@ class EntryBffIntegrationTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions castOverduePollCommand(
-            Login admin, String csrf, String path, String tag, String action,
-            Instant targetDeadline, String key) throws Exception {
-        var body = json.createObjectNode()
-                .put("version", "1")
-                .put("action", action)
-                .put("reason", "Confirmed schedule change")
-                .put("confirmed", true);
+            Login admin,
+            String csrf,
+            String path,
+            String tag,
+            String action,
+            Instant targetDeadline,
+            String key)
+            throws Exception {
+        var body =
+                json.createObjectNode()
+                        .put("version", "1")
+                        .put("action", action)
+                        .put("reason", "Confirmed schedule change")
+                        .put("confirmed", true);
         if (targetDeadline == null) body.putNull("deadline");
         else body.put("deadline", targetDeadline.toString());
         return mvc.perform(

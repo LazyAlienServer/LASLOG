@@ -118,12 +118,14 @@ abstract class ProjectProfileFixture {
                         time,
                         null);
         var callerAccess =
-                new ProjectProfileAccess(profiles, projects, entry, facts, sessions, access, time, ISSUER);
+                new ProjectProfileAccess(
+                        profiles, projects, entry, facts, sessions, access, time, ISSUER);
         var completions = new ProjectCompletions(completionRows, documents(), references());
         var classificationImpact = new ProjectClassificationImpact(profiles, time);
         profileQueries = new ProjectProfileQueries(callerAccess, classificationImpact);
         completionOperations =
-                new ProjectCompletionOperations(callerAccess, profiles, members, projects, completions, time);
+                new ProjectCompletionOperations(
+                        callerAccess, profiles, members, projects, completions, time);
         service =
                 new ProjectProfileService(
                         profiles,
@@ -172,7 +174,10 @@ abstract class ProjectProfileFixture {
             mediaFixture =
                     ProjectMediaStoreFixture.open(
                             mediaRoot == null ? mediaFixtureRoot : mediaRoot,
-                            mediaCatalog, mediaFiles, time, transactions);
+                            mediaCatalog,
+                            mediaFiles,
+                            time,
+                            transactions);
         return mediaFixture;
     }
 

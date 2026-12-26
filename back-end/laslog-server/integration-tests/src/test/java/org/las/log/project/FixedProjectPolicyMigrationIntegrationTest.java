@@ -2,14 +2,14 @@ package org.las.log.project;
 
 import static org.assertj.core.api.Assertions.*;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -226,7 +226,8 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
 
             var approved = review(url, user, pass);
             assertThat(approved.digest).isNotEqualTo(inspected.digest);
-            Path restoredMedia = combined ? Files.createTempDirectory(mediaFixtureRoot, name) : null;
+            Path restoredMedia =
+                    combined ? Files.createTempDirectory(mediaFixtureRoot, name) : null;
             Boot<SeededTask> first;
             if (combined) {
                 migrate(approved(url, approved), user, pass, "94");
@@ -242,7 +243,9 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                 pass,
                                 approved.digest,
                                 app -> {
-                                    try (var restored = RestoredTasks.open(app, owner, admin, member, restoredMedia)) {
+                                    try (var restored =
+                                            RestoredTasks.open(
+                                                    app, owner, admin, member, restoredMedia)) {
                                         return restored.seed(project);
                                     }
                                 });
@@ -322,8 +325,15 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                             approved.digest,
                                             app -> {
                                                 if (combined) {
-                                                    try (var restored = RestoredTasks.open(app, owner, admin, member, restoredMedia)) {
-                                                        restored.verifyReplayAndPurge(project, first.result());
+                                                    try (var restored =
+                                                            RestoredTasks.open(
+                                                                    app,
+                                                                    owner,
+                                                                    admin,
+                                                                    member,
+                                                                    restoredMedia)) {
+                                                        restored.verifyReplayAndPurge(
+                                                                project, first.result());
                                                     }
                                                 }
                                                 return null;
@@ -928,14 +938,16 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                 .param("root", root)
                 .update();
 
-        db.sql("CREATE TABLE laslog.unknown_project_purge_owner(project_id uuid NOT NULL)").update();
+        db.sql("CREATE TABLE laslog.unknown_project_purge_owner(project_id uuid NOT NULL)")
+                .update();
         assertThatThrownBy(
                         () ->
                                 db.sql("SELECT laslog.purge_suppressed_project(:root)")
                                         .param("root", root)
                                         .query(Integer.class)
                                         .single())
-                .hasMessageContaining("Unregistered project deletion owner: unknown_project_purge_owner");
+                .hasMessageContaining(
+                        "Unregistered project deletion owner: unknown_project_purge_owner");
         db.sql("DROP TABLE laslog.unknown_project_purge_owner").update();
         db.sql("CREATE TABLE laslog.v101_unknown_work_owner(work_id uuid NOT NULL)").update();
         assertThatThrownBy(
@@ -956,10 +968,10 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                 .hasMessageContaining("Unregistered poll deletion owner: v101_unknown_poll_owner");
         db.sql("DROP TABLE laslog.v101_unknown_poll_owner").update();
         assertThat(
-                            db.sql("SELECT count(*) FROM laslog.resource_references")
-                                    .query(Long.class)
-                                    .single())
-                    .isEqualTo(6);
+                        db.sql("SELECT count(*) FROM laslog.resource_references")
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(6);
 
         int workRows =
                 db.sql("SELECT laslog.purge_work_draft(:work)")
@@ -1048,10 +1060,10 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                 .list())
                 .containsExactly("Surviving user");
         assertThat(
-                            db.sql("SELECT count(*) FROM laslog.reference_mention_state")
-                                    .query(Long.class)
-                                    .single())
-                    .isZero();
+                        db.sql("SELECT count(*) FROM laslog.reference_mention_state")
+                                .query(Long.class)
+                                .single())
+                .isZero();
         return List.of(workRows, suppressedWorkRows, projectRows);
     }
 
@@ -1205,9 +1217,14 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
             ProjectTasksIntegrationTest fixture,
             EntryActor owner,
             EntryActor manager,
-            EntryActor member) implements AutoCloseable {
+            EntryActor member)
+            implements AutoCloseable {
         static RestoredTasks open(
-                ConfigurableApplicationContext app, UUID owner, UUID manager, UUID member, Path mediaRoot) {
+                ConfigurableApplicationContext app,
+                UUID owner,
+                UUID manager,
+                UUID member,
+                Path mediaRoot) {
             var fixture = new ProjectTasksIntegrationTest();
             fixture.mediaRoot = mediaRoot;
             app.getAutowireCapableBeanFactory().autowireBean(fixture);

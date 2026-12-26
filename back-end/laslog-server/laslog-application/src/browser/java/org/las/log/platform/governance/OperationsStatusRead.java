@@ -148,7 +148,8 @@ public final class OperationsStatusRead {
                 actor,
                 true,
                 c -> {
-                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c))
+                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     return current(sections);
                 });
     }

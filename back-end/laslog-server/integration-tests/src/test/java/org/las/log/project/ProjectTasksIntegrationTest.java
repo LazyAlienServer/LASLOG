@@ -1179,7 +1179,12 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                 task,
                 taskGuard(owner, p, task),
                 new TaskSpec(
-                        "Current assignments", null, Priority.NORMAL, null, at.plusSeconds(60), null));
+                        "Current assignments",
+                        null,
+                        Priority.NORMAL,
+                        null,
+                        at.plusSeconds(60),
+                        null));
         assertThat(taskReads.detail(owner, p, task).body().participants())
                 .extracting(Participant::principalId)
                 .containsExactlyInAnyOrder(id(other), id(admin));

@@ -73,7 +73,8 @@ class WorkStorageRecoveryIntegrationTest {
                 new ContentStorageSettings.Transfer(Duration.ofMinutes(1), 4096),
                 new ContentStorageSettings.Upload(4, 2),
                 new ContentStorageSettings.Download(8, 6, 4, 2),
-                new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), batch, Duration.ofHours(24)),
+                new ContentStorageSettings.Cleanup(
+                        Duration.ofMinutes(15), batch, Duration.ofHours(24)),
                 new WorkProperties.Http(1572864),
                 new WorkProperties.Uses(100),
                 new ContentStorageSettings.Images(262144));
@@ -83,10 +84,11 @@ class WorkStorageRecoveryIntegrationTest {
         new WorkStorageRecovery(
                         store,
                         new ContentStorageRecovery(store, catalog, p.storageSettings(), tx),
-                        () -> files.fileCatalogConsistent()
-                                && announcements.fileCatalogConsistent()
-                                && polls.fileCatalogConsistent()
-                                && media.fileCatalogConsistent(),
+                        () ->
+                                files.fileCatalogConsistent()
+                                        && announcements.fileCatalogConsistent()
+                                        && polls.fileCatalogConsistent()
+                                        && media.fileCatalogConsistent(),
                         works,
                         images,
                         new ProjectMediaIntegrity(media, tx, java.util.List.of()),
@@ -108,7 +110,9 @@ class WorkStorageRecoveryIntegrationTest {
                 new EntryMapper.Principal(owner, "https://auth.example", UUID.randomUUID(), false));
         var work = new UUID(0, 65);
         var last = new UUID(0, 257);
-        try (var store = new LocalContentFileStore(size.storageSettings(), coordinator, time, catalog::known)) {
+        try (var store =
+                new LocalContentFileStore(
+                        size.storageSettings(), coordinator, time, catalog::known)) {
             recover(store, size);
             jdbc.sql(
                             """
@@ -143,13 +147,18 @@ class WorkStorageRecoveryIntegrationTest {
                 Files.write(path, new byte[] {1});
             }
         }
-        try (var store = new LocalContentFileStore(size.storageSettings(), coordinator, time, catalog::known)) {
+        try (var store =
+                new LocalContentFileStore(
+                        size.storageSettings(), coordinator, time, catalog::known)) {
             recover(store, full);
             assertThat(store.ready()).isTrue();
-            var operations = new ContentStorageOperations(store, catalog, resources::usage, coordinator, time);
+            var operations =
+                    new ContentStorageOperations(
+                            store, catalog, resources::usage, coordinator, time);
             operations.sample();
             assertThat(operations.snapshot().usage().originals())
-                    .containsExactly(new ContentStorageOperations.OriginalUsage("WORK", "IMAGE", 257, 257));
+                    .containsExactly(
+                            new ContentStorageOperations.OriginalUsage("WORK", "IMAGE", 257, 257));
             assertThat(operations.snapshot().usage().pending())
                     .isEqualTo(new ContentStorageOperations.Inventory(0, 0));
             Files.write(object(last), new byte[] {2});
@@ -170,7 +179,8 @@ class WorkStorageRecoveryIntegrationTest {
             Files.write(object(orphan), new byte[] {3});
             Files.setLastModifiedTime(object(orphan), FileTime.from(Instant.EPOCH));
             Files.setLastModifiedTime(object(last), FileTime.from(Instant.EPOCH));
-            new ContentFileMaintenance(deletions, catalog, store, size.storageSettings(), time, tx).cleanup();
+            new ContentFileMaintenance(deletions, catalog, store, size.storageSettings(), time, tx)
+                    .cleanup();
             assertThat(object(orphan)).doesNotExist();
             assertThat(object(last)).exists();
             Files.delete(object(last));
@@ -187,10 +197,13 @@ class WorkStorageRecoveryIntegrationTest {
         var cutoffTime = new TimeAuthority(Clock.fixed(cutoff, ZoneOffset.UTC), System::nanoTime);
         var pinned = new UUID(1, 1);
         var orphan = new UUID(2, 1);
-        try (var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
+        try (var store =
+                new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
-            var maintenance = new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), cutoffTime, tx);
+            var maintenance =
+                    new ContentFileMaintenance(
+                            deletions, catalog, store, p.storageSettings(), cutoffTime, tx);
             var held = store.receive(pinned, 1, new ByteArrayInputStream(new byte[] {1}));
             intent(pinned, held.sha256(), cutoff.minusSeconds(10));
             Files.setLastModifiedTime(object(pinned), FileTime.from(Instant.EPOCH));
@@ -213,7 +226,8 @@ class WorkStorageRecoveryIntegrationTest {
                 // Keep another intent due on every pass, including one waiting behind this batch.
                 for (int i = 4; i < 8; i++) {
                     var following = new UUID(i, 1);
-                    var queued = store.receive(following, 1, new ByteArrayInputStream(new byte[] {4}));
+                    var queued =
+                            store.receive(following, 1, new ByteArrayInputStream(new byte[] {4}));
                     intent(following, queued.sha256(), cutoff.minusSeconds(8 - i));
                     maintenance.cleanup();
                     assertThat(object(next)).doesNotExist();
@@ -231,11 +245,13 @@ class WorkStorageRecoveryIntegrationTest {
                     new TimeAuthority(
                             Clock.fixed(cutoff.plus(Duration.ofMinutes(15)), ZoneOffset.UTC),
                             System::nanoTime);
-            new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), later, tx).cleanup();
+            new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), later, tx)
+                    .cleanup();
             assertThat(object(pinned)).doesNotExist();
             assertThat(intentCode(pinned)).isEmpty();
             assertThat(
-                            jdbc.sql("SELECT count(*) FROM laslog.content_file_deletions WHERE store_id=:store")
+                            jdbc.sql(
+                                            "SELECT count(*) FROM laslog.content_file_deletions WHERE store_id=:store")
                                     .param("store", volume)
                                     .query(Integer.class)
                                     .single())
@@ -250,14 +266,17 @@ class WorkStorageRecoveryIntegrationTest {
         var p = properties(ContentStorageSettings.VerificationMode.SIZE, 1);
         var coordinator = new ContentStorageCoordinator(p.storageSettings());
         var id = new UUID(1, 1);
-        try (var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
+        try (var store =
+                new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
             var saved = store.receive(id, 1, new ByteArrayInputStream(new byte[] {1}));
             intent(id, saved.sha256(), time.instant().minusSeconds(1));
             var invalidVariant = object(id).resolveSibling(id + ".thumb");
             Files.createDirectory(invalidVariant);
-            var maintenance = new ContentFileMaintenance(deletions, catalog, store, p.storageSettings(), time, tx);
+            var maintenance =
+                    new ContentFileMaintenance(
+                            deletions, catalog, store, p.storageSettings(), time, tx);
             maintenance.processDeletions();
             assertThat(object(id)).exists();
             assertThat(intentAttempts(id)).isOne();
@@ -313,7 +332,8 @@ class WorkStorageRecoveryIntegrationTest {
     void pinnedReadAndCommitDuringSweepBothProtectOldObjects() throws Exception {
         var p = properties(ContentStorageSettings.VerificationMode.SIZE);
         var coordinator = new ContentStorageCoordinator(p.storageSettings());
-        try (var store = new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
+        try (var store =
+                new LocalContentFileStore(p.storageSettings(), coordinator, time, catalog::known)) {
             store.initialize(null, true);
             store.markReady();
             var pinned = new UUID(1, 0);
