@@ -1,12 +1,10 @@
 package org.las.log.reference;
 
 import java.util.List;
-import org.las.log.api.ApiErrorCode;
-import org.las.log.api.ApiException;
-import org.las.log.api.BusinessIds;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.platform.ContentCommandAudit;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.notification.MentionNoticePublisher;
 import org.las.log.platform.profile.ProfileReferenceOwner;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
 import org.las.log.project.ProjectMapper;
@@ -18,7 +16,6 @@ import org.las.log.time.TimeAuthority;
 import org.las.log.work.ProjectReferenceEditorController;
 import org.las.log.work.ReferenceBacklinkController;
 import org.las.log.work.ReferenceBacklinkPages;
-import org.las.log.authorization.ContentAccess;
 import org.las.log.work.WorkAuthority;
 import org.las.log.work.WorkMapper;
 import org.las.log.work.WorkReferenceOwner;
@@ -98,35 +95,7 @@ public class ReferenceRuntimeConfiguration {
     @Bean
     ReferenceMentions referenceMentions(
             ReferenceMentionMapper history, ReferenceResolver resolver, PlatformJournal journal) {
-        return new ReferenceMentions(
-                history,
-                resolver,
-                notice -> {
-                    var at = notice.at();
-                    var event = BusinessIds.at(at);
-                    if (journal.audit(
-                                    new PlatformJournal.Audit(
-                                            event,
-                                            notice.issuer(),
-                                            notice.actor(),
-                                            notice.kind(),
-                                            notice.source(),
-                                            "SUCCEEDED",
-                                            "CHANGE_CONFIRMED",
-                                            null,
-                                            null,
-                                            notice.requestId(),
-                                            at,
-                                            ContentCommandAudit.retain(at)))
-                            != 1) {
-                        throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                    }
-                    for (var recipient : notice.recipients()) {
-                        if (journal.publish(event, recipient, notice.kind(), at) != 1) {
-                            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-                        }
-                    }
-                });
+        return new ReferenceMentions(history, resolver, new MentionNoticePublisher(journal));
     }
 
     @Bean
