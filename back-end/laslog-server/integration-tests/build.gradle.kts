@@ -63,7 +63,7 @@ verify("verifyApplicationStartup", distribution, "Exercise the packaged applicat
 tasks.named("check") { dependsOn(":test", "verifyApplicationStartup") }
 
 // Explicit acceptance tasks never join the standard build; a missing provider is not a pass.
-verify("verifyHumanBrowserFlow", suite("humanBrowserTest", browserFixture = true), "Verify human HTTP and generated browser flows (COMMUNITY for static BFF/PG)") {
+verify("verifyHumanBrowserFlow", suite("humanBrowserTest", browserFixture = true), "Verify human HTTP and generated browser flows") {
     outputs.upToDateWhen { false }
     systemProperty("laslog.human.mode", providers.gradleProperty("laslogHumanBrowserMode").orElse("T01").get())
     systemProperty("laslog.human.projectRoot", rootProject.file("../..").absolutePath)
