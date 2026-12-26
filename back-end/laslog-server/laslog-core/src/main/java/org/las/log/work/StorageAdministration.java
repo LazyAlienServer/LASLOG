@@ -88,6 +88,23 @@ public final class StorageAdministration {
         this.time = time;
     }
 
+    public record Capacity(Instant observedAt, String files, String bytes, String usableBytes) {}
+
+    public Capacity capacity(EntryActor actor) {
+        return qualified(
+                actor,
+                ignored -> {
+                    var usage = operations.currentUsage();
+                    if (usage == null) return null;
+                    var inventory = usage.inventory();
+                    return new Capacity(
+                            usage.observedAt(),
+                            number(inventory.files()),
+                            number(inventory.bytes()),
+                            number(usage.usableBytes()));
+                });
+    }
+
     public Summary summary(EntryActor actor) {
         return qualified(
                 actor,

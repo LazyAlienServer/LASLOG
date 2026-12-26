@@ -107,6 +107,46 @@ public abstract class WorkHttp {
         return value;
     }
 
+    protected static BulletinQuery bulletinQuery(
+            HttpServletRequest request, boolean announcements) {
+        if (announcements) {
+            queries(
+                    request,
+                    "scopeKind",
+                    "scopeId",
+                    "q",
+                    "sort",
+                    "archived",
+                    "state",
+                    "priority",
+                    "page",
+                    "limit");
+        } else {
+            queries(
+                    request,
+                    "scopeKind",
+                    "scopeId",
+                    "q",
+                    "sort",
+                    "archived",
+                    "state",
+                    "page",
+                    "limit");
+        }
+        String id = query(request, "scopeId");
+        String archived = query(request, "archived");
+        if (archived != null && !Set.of("true", "false").contains(archived)) invalid();
+        return new BulletinQuery(
+                query(request, "scopeKind"),
+                id == null ? null : uuid(id),
+                query(request, "q"),
+                query(request, "sort"),
+                "true".equals(archived),
+                query(request, "state"),
+                query(request, "priority"),
+                NumberedPageParameters.parse(query(request, "page"), query(request, "limit")));
+    }
+
     protected static Integer limit(HttpServletRequest request) {
         String value = query(request, "limit");
         if (value == null) return null;

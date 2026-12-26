@@ -183,10 +183,12 @@ test('project management still opens a selected manageable project without a cre
     expect(new URL(route.request().url()).searchParams.get('relationship')).toBe('MANAGEABLE')
     return route.fulfill({ json: { data: { items: [{ projectId, name: '可管理项目', summary: null, lifecycle: 'ACTIVE', visibility: 'PROJECT_PRIVATE', createdAt: '2026-11-14T12:00:00Z' }], nextCursor: null } } })
   })
-  await page.getByRole('link', { name: '项目管理', exact: true }).click()
-  const manageable = page.getByRole('region', { name: '选择当前可管理项目' })
-  await manageable.getByRole('button', { name: '读取项目第一页' }).click()
-  await manageable.getByRole('button', { name: `选择项目 ${projectId}` }).click()
+  await expect(page.getByRole('link', { name: '项目管理', exact: true })).toHaveCount(0)
+  await page.getByLabel('项目关系筛选').selectOption('MANAGEABLE')
+  await page.getByRole('button', { name: '读取项目第一页' }).click()
+  const governanceLink = page.getByRole('link', { name: '检查项目治理' })
+  await expect(governanceLink).toHaveAttribute('href', `/manage/projects?project=${projectId}`)
+  await governanceLink.click()
   await expect(page.getByRole('button', { name: '检查所选项目治理与当前权限' })).toBeVisible()
   await expect(page.getByRole('button', { name: eligibilityLabel, exact: true })).toHaveCount(0)
   expect(activity.checks).toBe(0)
@@ -202,10 +204,6 @@ test('project archive and deletion show different owner impact and retain the or
     ...receipt, action: 'PROJECT_ARCHIVED', targetId: null, outcome: 'SUCCEEDED',
   }
   const versions = () => ({ projectId, managementVersion: archived ? '1' : '0', ownerSetVersion: '0' })
-  await page.route('**/api/v1/projects?*', route => route.fulfill({ json: { data: {
-    items: [{ projectId, name: '可管理项目', summary: null, lifecycle: 'ACTIVE', visibility: 'PROJECT_PRIVATE', createdAt: '2026-11-14T12:00:00Z' }],
-    nextCursor: null,
-  } } }))
   await page.route(`**${path}/governance`, route => route.fulfill({
     headers: { ETag: `"v${versions().managementVersion}"` },
     json: { data: { ...versions(), lifecycle: archived ? 'ARCHIVED' : 'ACTIVE', archiveReason: null, visibility: 'PROJECT_PRIVATE', visitorAdmission: true, suspension: { imposed: false, until: null } } },
@@ -242,9 +240,7 @@ test('project archive and deletion show different owner impact and retain the or
     { code: 'PROJECT_DELETE_RETAINS_INDEPENDENT_RECORDS', kind: 'PRESERVED' },
     { code: 'DELETION_CHILD_TOTALS', kind: 'UNKNOWN' },
   ]) }))
-  await page.goto('/manage/projects')
-  await page.getByRole('button', { name: '读取项目第一页' }).click()
-  await page.getByRole('button', { name: `选择项目 ${projectId}` }).click()
+  await page.goto(`/manage/projects?project=${projectId}`)
   const governance = page.getByRole('button', { name: '检查所选项目治理与当前权限' })
   await governance.click()
   await page.getByLabel('负责人设置操作').selectOption('ARCHIVE')

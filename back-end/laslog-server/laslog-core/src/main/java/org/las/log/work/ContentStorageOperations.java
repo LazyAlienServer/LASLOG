@@ -53,6 +53,10 @@ public final class ContentStorageOperations {
         return new Snapshot(store.ready(), usage, coordinator.snapshot(), store.derivatives());
     }
 
+    Usage currentUsage() {
+        return store.ready() ? usage : null;
+    }
+
     public void sample() {
         if (store.ready()) {
             long volume = store.totalSpace(), usable = store.usableSpace();

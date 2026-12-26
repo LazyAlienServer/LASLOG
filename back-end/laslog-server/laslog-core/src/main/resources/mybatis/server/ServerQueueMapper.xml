@@ -49,6 +49,36 @@
     <sql id="liveBan">
         b.state='ACTIVE' AND b.created_at&lt;=#{w.time} AND (b.expires_at IS NULL OR b.expires_at&gt;#{w.time})
     </sql>
+    <resultMap id="pending" type="org.las.log.server.infrastructure.ServerQueueMapper$Pending"><constructor>
+        <arg column="applications" javaType="_long"/><arg column="appeals" javaType="_long"/>
+        <arg column="expires_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="pendingApplications">
+        SELECT a.server_id,a.principal_id FROM page JOIN laslog.whitelist_applications a USING(server_id)
+        WHERE page.state='ACTIVE' AND a.state='SUBMITTED'
+    </sql>
+    <sql id="pendingAppeals">
+        SELECT a.server_id,a.principal_id,a.ban_id FROM page JOIN laslog.server_ban_appeals a USING(server_id)
+        WHERE a.state='SUBMITTED'
+    </sql>
+    <sql id="visibleApplications">
+        FROM pending_applications <include refid="subject"/>
+        WHERE NOT p.suspended AND <include refid="subjectVisible"/>
+    </sql>
+    <sql id="visibleAppeals">
+        FROM pending_appeals a <include refid="subject"/>
+        JOIN laslog.server_bans b ON (b.ban_id,b.server_id,b.principal_id)=(a.ban_id,a.server_id,a.principal_id)
+        WHERE <include refid="liveBan"/> AND <include refid="subjectVisible"/>
+    </sql>
+    <select id="pending" resultMap="pending" useCache="false">
+        WITH page AS MATERIALIZED (
+            SELECT server_id,state FROM laslog.managed_servers WHERE server_id IN <include refid="scopeIds"/>
+        ), pending_applications AS (<include refid="pendingApplications"/>),
+        pending_appeals AS (<include refid="pendingAppeals"/>)
+        SELECT applications.n applications, appeals.n appeals, appeals.expires_at
+        FROM (SELECT count(*) n <include refid="visibleApplications"/>) applications
+        CROSS JOIN (SELECT count(*) n, min(b.expires_at) expires_at <include refid="visibleAppeals"/>) appeals
+    </select>
     <select id="summary" resultMap="summary" useCache="false">
         WITH page AS MATERIALIZED (
             SELECT server_id,name,state,application_intake AS intake FROM laslog.managed_servers
@@ -58,21 +88,13 @@
             <if test="w.kind != null">AND application_intake=#{w.kind}</if>
             <if test="w.search != null">AND strpos(lower(name),lower(#{w.search}))&gt;0</if>
             ORDER BY server_id LIMIT #{w.size}
-        ), pending_applications AS MATERIALIZED (
-            SELECT a.server_id,a.principal_id FROM page JOIN laslog.whitelist_applications a USING(server_id)
-            WHERE page.state='ACTIVE' AND a.state='SUBMITTED'
-        ), applications AS (
-            SELECT server_id, count(*) n FROM pending_applications <include refid="subject"/>
-            WHERE NOT p.suspended AND <include refid="subjectVisible"/>
+        ), pending_applications AS MATERIALIZED (<include refid="pendingApplications"/>),
+        applications AS (
+            SELECT server_id, count(*) n <include refid="visibleApplications"/>
             GROUP BY server_id
-        ), pending_appeals AS MATERIALIZED (
-            SELECT a.server_id,a.principal_id,a.ban_id FROM page JOIN laslog.server_ban_appeals a USING(server_id)
-            WHERE a.state='SUBMITTED'
-        ), appeals AS (
-            SELECT a.server_id, count(*) n, min(b.expires_at) cutoff FROM pending_appeals a
-            <include refid="subject"/>
-            JOIN laslog.server_bans b ON (b.ban_id,b.server_id,b.principal_id)=(a.ban_id,a.server_id,a.principal_id)
-            WHERE <include refid="liveBan"/> AND <include refid="subjectVisible"/>
+        ), pending_appeals AS MATERIALIZED (<include refid="pendingAppeals"/>),
+        appeals AS (
+            SELECT a.server_id, count(*) n, min(b.expires_at) cutoff <include refid="visibleAppeals"/>
             GROUP BY a.server_id
         ), administrators AS (
             SELECT server_id, count(*) n, min(a.expires_at) cutoff FROM page

@@ -62,6 +62,8 @@ X-CSRF-TOKEN: <本次证明>
 
 ### 5. 查服务器和分页
 
+`GET /api/v1/overview/management?sections=TOTALS,PENDING` 返回当前管理作用域和两个聚合区块，不遍历分页。省略 `sections` 时取全部六类（另有 `OPERATIONS`、`STORAGE`、`GOVERNANCE`、`ACTIONS`）；参数键或区块名重复返回 `400`。固定服务器管理员不会收到其他作用域的数据：仅有受管服务器总数、本作用域待审数和可用导航，平台专属区块为 `RESTRICTED` 并带 `data: null`。当前登录及作用域不满足时请求失败，而不是返回空列表。所有写入仍经原有精确资源接口处理。
+
 `GET /api/v1/servers/available` 返回参与者可见的 `data.items`（含 `serverId`、`name`、`revision`）和 `qualificationOwnerAvailable`。管理列表是 `GET /api/v1/servers`。这两个列表都不接受分页参数。
 
 有管理权限时，服务器连接列表才使用下面的分页方式：

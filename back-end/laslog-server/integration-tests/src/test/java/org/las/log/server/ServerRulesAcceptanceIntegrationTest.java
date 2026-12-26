@@ -7147,7 +7147,7 @@ class ServerRulesAcceptanceIntegrationTest {
     void crossServerQueueViewsHonorCurrentScopeVisibilityAndEffectiveUnion() {
         var sql = new ArrayList<String>();
         var queues = queueService(sql);
-        UUID server = open(), foreign = create(true);
+        UUID server = open(), foreign = open();
         management.assign(
                 admin,
                 server,
@@ -7170,6 +7170,8 @@ class ServerRulesAcceptanceIntegrationTest {
                 renew(member, server, finite.entitlementId(), "private statement", "queue-renew");
         accept(other, server);
         var initial = submit(other, server, "first application", "queue-first");
+        accept(other, foreign);
+        submit(other, foreign, "outside scope", "queue-foreign");
         var work =
                 queues.records(
                         member,
@@ -7269,7 +7271,19 @@ class ServerRulesAcceptanceIntegrationTest {
                                 .items())
                 .extracting(ServerQueueService.Record::id)
                 .containsExactly(appeal.id());
+        var overview = queues.inspectManagement(member, true, true, true);
+        assertThat(overview.platform()).isFalse();
+        assertThat(overview.serverCount()).isEqualTo(1);
+        assertThat(overview.pending()).isEqualTo(new ServerQueueService.Pending(1, 1));
+        assertThat(queues.inspectManagement(admin, true, true, false).pending())
+                .isEqualTo(new ServerQueueService.Pending(2, 1));
+        queues.verifyManagement(member, overview.proof(), null);
         clock.advance(10);
+        assertCode(
+                () -> queues.verifyManagement(member, overview.proof(), null),
+                ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        var fresh = queues.inspectManagement(member, true, true, true);
+        assertThat(fresh.pending()).isEqualTo(new ServerQueueService.Pending(1, 0));
         assertThat(
                         queues.records(
                                         member,
@@ -7328,6 +7342,10 @@ class ServerRulesAcceptanceIntegrationTest {
                 .containsExactly(permanent.entitlementId());
         var suppressedHolder = actor(true, true);
         direct(admin, server, suppressedHolder, null, "suppressed", "queue-hidden-grant");
+        accept(suppressedHolder, foreign);
+        submit(suppressedHolder, foreign, "hidden app", "queue-hidden-application");
+        assertThat(queues.inspectManagement(admin, false, true, false).pending())
+                .isEqualTo(new ServerQueueService.Pending(2, 0));
         jdbc.sql(
                         """
                 INSERT INTO laslog.personal_work_suppression_roots
@@ -7344,7 +7362,12 @@ class ServerRulesAcceptanceIntegrationTest {
                                                 server, id(suppressedHolder), null, null, 20, null))
                                 .items())
                 .isEmpty();
+        assertThat(queues.inspectManagement(admin, false, true, false).pending())
+                .isEqualTo(new ServerQueueService.Pending(1, 0));
         clock.advance(18);
+        assertCode(
+                () -> queues.verifyManagement(member, fresh.proof(), null),
+                ApiErrorCode.STATE_CONFLICT);
         assertThat(
                         queues.records(
                                         admin,

@@ -616,6 +616,18 @@ public final class PlatformProfileService {
                 });
     }
 
+    public record Population(long members, long visitors) {}
+
+    public Population governancePopulation(EntryActor actor) {
+        return own(
+                actor,
+                GOVERNANCE_DIRECTORY,
+                viewer -> {
+                    var counts = mapper.governancePopulation(viewer.issuer());
+                    return new Population(counts.members(), counts.visitors());
+                });
+    }
+
     public DirectoryPage<GovernancePerson> governanceDirectory(
             EntryActor actor,
             String query,

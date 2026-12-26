@@ -54,6 +54,12 @@ public interface ServerQueueMapper {
 
     List<Summary> summary(@Param("w") Window window);
 
+    record Pending(long applications, long appeals, Instant expiresAt) {}
+
+    record PendingScope(List<UUID> scope, String issuer, Instant time) {}
+
+    Pending pending(@Param("w") PendingScope scope);
+
     List<Row> records(@Param("view") View view, @Param("w") Window window);
 
     List<LedgerRow> ledger(@Param("w") Window window);

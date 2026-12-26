@@ -3,6 +3,8 @@ package org.las.log.poll;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.work.BulletinQuery;
 
 @Mapper
 public interface PollMapper {
@@ -44,6 +46,15 @@ public interface PollMapper {
     record PageOption(UUID pollId, UUID optionId, String label, Integer position) {}
 
     List<PageOption> pageOptions(@Param("rows") List<Row> rows);
+
+    List<PollCenter.Row> center(
+            @Param("caller") Facts caller,
+            @Param("query") BulletinQuery query,
+            @Param("offset") long offset,
+            @Param("manageable") boolean manageable,
+            @Param("at") Instant at);
+
+    List<UUID> pinCenterPage(@Param("ids") List<UUID> ids);
 
     record Ballot(
             UUID ballotId,

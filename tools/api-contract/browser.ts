@@ -1,5 +1,6 @@
 // The contract job supplies this module in a temporary directory. No Nuxt build required.
 import type { paths } from 'laslog-openapi';
+import type { BulletinItem, fetchBulletins, readAnnouncementConfirmation } from '../../front-end/app/utils/bulletins';
 import type { fetchAdminAssignments, fetchAdminInvitations, fetchAdminRedemptions } from '../../front-end/app/utils/admin-history';
 import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
 import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
@@ -24,6 +25,11 @@ type Redeem = paths['/api/v1/invitations/redeem']['post'];
 type Command = Redeem['requestBody']['content']['application/json'];
 type ServerPresentation = paths['/api/v1/servers/{id}/presentation'];
 type SavePresentation = ServerPresentation['put']['requestBody']['content']['application/json'];
+type BulletinProjection<Fields extends keyof BulletinItem> =
+  Omit<Client<typeof fetchBulletins>, 'items'> & { items: Pick<BulletinItem, Fields>[] };
+type CommonBulletinFields = 'id' | 'scopeKind' | 'scopeId' | 'scopeName' | 'title' | 'state' | 'updatedAt';
+type AnnouncementPage = BulletinProjection<CommonBulletinFields | 'pinPosition' | 'priority' | 'confirmation'>;
+type PollPage = BulletinProjection<CommonBulletinFields | 'archived'>;
 
 export type BrowserContract = [
   Fits<EntryShape, Data<paths['/api/v1/entry-state']['get']>>,
@@ -52,4 +58,9 @@ export type BrowserContract = [
   Fits<Client<typeof fetchServerPresentation>, Data<ServerPresentation['get']>>,
   Fits<Client<typeof fetchServer>, ServerPresentation['put']['responses'][200]['content']['application/json']>,
   Fits<SavePresentation, Parameters<typeof editServerPresentation>[1] & { confirmed: true }>,
+  Fits<AnnouncementPage, Data<paths['/api/v1/announcements/browse']['get']>>,
+  Fits<AnnouncementPage, Data<paths['/api/v1/announcements/manageable']['get']>>,
+  Fits<PollPage, Data<paths['/api/v1/polls/browse']['get']>>,
+  Fits<PollPage, Data<paths['/api/v1/polls/manageable']['get']>>,
+  Fits<Client<typeof readAnnouncementConfirmation>, Data<paths['/api/v1/announcements/{id}/acknowledgements/summary']['get']>>,
 ];

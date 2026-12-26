@@ -35,7 +35,7 @@ function localApiPath(path: string) {
 export async function requestJson<T>(
   path: string,
   decode: Decoder<T>,
-  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string } } = {},
+  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string }, signal?: AbortSignal } = {},
   fetcher: Fetcher = globalThis.fetch,
 ): Promise<T> {
   localApiPath(path)
@@ -66,7 +66,8 @@ export async function requestJson<T>(
   }
   if (options.octetStream !== undefined) headers.set('Content-Type', 'application/octet-stream')
   else if (options.body !== undefined) headers.set('Content-Type', 'application/json')
-  const signal = AbortSignal.timeout(options.octetStream ? 120000 : 8000)
+  const timeout = AbortSignal.timeout(options.octetStream ? 120000 : 8000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   let response: Response
   let body: unknown
   try {
@@ -82,6 +83,7 @@ export async function requestJson<T>(
   catch {
     throw new ApiFailure('network')
   }
+  if (signal.aborted) throw new ApiFailure('network')
   const requestId = response.headers.get('X-Request-Id')
   if (!response.ok) {
     const error = isRecord(body) && isRecord(body.error) ? body.error : null

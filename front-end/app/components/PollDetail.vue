@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
+import { bulletinScopeLabels } from '~/utils/bulletins'
 import type { EntryState } from '~/utils/entry'
-import { futurePollDate, inspectPoll, namedBallots, ownBallot, pollAuthority, pollError, pollFiles, pollPath, pollResults } from '~/utils/polls'
-import type { CheckedPoll, PollAuthority, PollBallot, PollDraftOutcome, PollFile, PollNamedBallot, PollOwnBallot, PollResult, PollWrite } from '~/utils/polls'
+import { futurePollDate, inspectPoll, ownBallot, pollAuthority, pollError, pollFiles, pollPath, pollResults } from '~/utils/polls'
+import type { CheckedPoll, PollAuthority, PollBallot, PollDraftOutcome, PollFile, PollOwnBallot, PollResult, PollWrite } from '~/utils/polls'
 import { inspectPollEligibility } from '~/utils/polls-eligibility'
 import type { PollEligibility } from '~/utils/polls-eligibility'
 
@@ -12,7 +13,8 @@ const authority = shallowRef<PollAuthority | null>(null), authorityError = ref('
 const eligible = shallowRef<PollEligibility | null>(null)
 const own = shallowRef<PollOwnBallot | null>(null), ownError = ref(''), ownBusy = ref(true)
 const result = shallowRef<PollResult | null>(null), resultError = ref(''), resultBusy = ref(false)
-const named = ref<PollNamedBallot[]>([]), namedCursor = ref<string | null>(null), namedBusy = ref(false), namedError = ref(''), namedRead = ref(false)
+const percentFormat = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 })
+function share(total: number, participation: number) { return participation === 0 ? 0 : total / participation }
 const files = ref<PollFile[]>([]), filesBusy = ref(true), filesError = ref('')
 const ballotConfirmed = ref(false), lifecycleConfirmed = ref(false), picked = ref<string[]>([]), ballotMode = ref<'choices' | 'abstain' | 'withdraw'>('choices')
 const editing = ref(false), feedback = ref(''), ending = ref(''), reason = ref(''), deadline = ref('')
@@ -37,6 +39,9 @@ const lifecycle = computed(() => {
 })
 const lifecycleLabels = { OPEN: '开放并冻结契约', CLOSE: '提前关闭', EXTEND: '延长截止时间', CANCEL: '取消并使结果失效', ARCHIVE: '归档' }
 const states = { DRAFT: '草稿', OPEN: '开放', CLOSED: '已关闭', CANCELLED: '已取消' }
+const resultLabels = { LIVE: '开放时实时显示', AFTER_VOTE: '投票后', AFTER_CLOSE: '关闭后' }
+const visitorRule = computed(() => props.poll.visitorVoting ? '有专属授权的访客可投票' : props.poll.visitorAdmission ? '访客可按授权读取，不可投票' : '不接纳访客')
+const decisionRule = computed(() => props.poll.ratioNumerator === null ? '严格简单多数' : `${props.poll.ratioNumerator}/${props.poll.ratioDenominator}`)
 const conclusions = { PASSED: '通过', FAILED: '未通过', NO_QUORUM: '未达法定人数' }
 const extensions: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown' }
 const requiresReason = computed(() => ['CLOSE', 'EXTEND', 'CANCEL'].includes(ending.value))
@@ -67,14 +72,6 @@ async function loadResults() {
   }
   catch (e) { resultError.value = e instanceof ApiFailure && e.status === 403 && e.code === 'ACCESS_DENIED' ? '服务未披露汇总结果。无法从隐藏状态判断参与人数或选项票数。' : pollError(e) }
   finally { resultBusy.value = false }
-}
-async function loadNamed(more: boolean) {
-  if (namedBusy.value) return
-  namedBusy.value = true; namedError.value = ''
-  if (!more) { named.value = []; namedCursor.value = null; namedRead.value = false }
-  try { const data = await namedBallots(props.poll.id, more ? namedCursor.value : null); data.items.forEach(assertChoices); named.value = [...named.value, ...data.items]; namedCursor.value = data.cursor; namedRead.value = true }
-  catch (e) { namedError.value = pollError(e) }
-  finally { namedBusy.value = false }
 }
 function choose(id: string, event: Event) {
   const selected = (event.target as HTMLInputElement).checked
@@ -176,8 +173,7 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
       <p>{{ states[poll.state] }}{{ poll.archived ? ' · 已归档' : '' }} · {{ poll.kind === 'PLATFORM' ? '平台' : poll.kind === 'SERVER' ? '服务器' : '项目' }} <span v-if="poll.scopeId">{{ poll.scopeId }}</span></p>
       <ContentMarkdown v-if="poll.description" :source="poll.description" />
       <p>{{ poll.outcomeType === 'DECISION' ? '决策' : '调查' }} · {{ poll.privacy === 'NAMED' ? '署名选票' : '受保护选票（非匿名）' }} · 最多选择 {{ poll.maxSelections }} 项 · {{ poll.abstention ? '允许弃权' : '不允许弃权' }}</p>
-      <p>汇总披露：{{ poll.resultVisibility === 'LIVE' ? '开放时实时显示' : poll.resultVisibility === 'AFTER_VOTE' ? '投票后' : '关闭后' }} · {{ poll.visitorVoting ? '有专属授权的访客可投票' : poll.visitorAdmission ? '访客可按授权读取，不可投票' : '发布契约不接纳访客' }}</p>
-      <p v-if="poll.outcomeType === 'DECISION'">法定人数：{{ poll.quorum ?? '不限' }} · 通过比例：{{ poll.ratioNumerator === null ? '严格简单多数' : `${poll.ratioNumerator}/${poll.ratioDenominator}` }}</p>
+      <p>汇总披露：{{ resultLabels[poll.resultVisibility] }} · {{ visitorRule }}</p>
       <p v-if="poll.deadline">截止：<time :datetime="poll.deadline">{{ poll.deadline }}</time></p>
       <p v-if="poll.cancellationReason">取消原因：{{ poll.cancellationReason }} · 操作者：{{ poll.cancelledBy ?? '不可读取' }} · {{ poll.cancelledAt }}</p>
       <ol><li v-for="o in poll.options" :key="o.id">{{ optionLabel(o.id) }}</li></ol>
@@ -209,21 +205,20 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
         <p v-if="resultBusy" role="status">正在读取服务披露的汇总…</p>
         <p v-if="resultError" role="status">{{ resultError }}</p>
         <template v-if="result">
-          <p>参与人数：{{ result.participation }}</p>
-          <ul><li v-for="count in result.options" :key="count.id">{{ optionLabel(count.id) }}：{{ count.total }}</li></ul>
-          <p v-if="result.conclusion">决策结论：{{ conclusions[result.conclusion] }}（不会自动执行业务操作）</p>
+          <p>有效参与：{{ result.participation }} 人<span v-if="poll.abstention">（含弃权）</span></p>
+          <p v-if="poll.selectionMode === 'MULTIPLE_CHOICE'">每项比例以有效参与人数为分母；多选合计可超过 100%。</p>
+          <ul class="result-options" aria-label="选项与参与比例">
+            <li v-for="count in result.options" :key="count.id">
+              <div class="result-label"><strong>{{ optionLabel(count.id) }}</strong><span>{{ count.total }} 人 · {{ percentFormat.format(share(count.total, result.participation)) }}</span></div>
+              <div class="result-track" aria-hidden="true"><span :style="{ inlineSize: `${share(count.total, result.participation) * 100}%` }" /></div>
+            </li>
+          </ul>
+          <p v-if="poll.outcomeType === 'DECISION'">
+            法定人数：{{ poll.quorum === null ? '不限' : `${result.participation} / ${poll.quorum} · ${result.participation >= poll.quorum ? '已达到' : '未达到'}` }} · 通过比例：{{ decisionRule }}
+          </p>
+          <p v-if="result.conclusion"><strong>决策结论：{{ conclusions[result.conclusion] }}</strong>，不会自动执行业务操作。</p>
         </template>
         <button class="button secondary" :disabled="resultBusy" @click="loadResults">重读汇总</button>
-        <template v-if="poll.privacy === 'NAMED' && poll.state === 'CLOSED'">
-          <h3>最终署名选票</h3>
-          <p>请单独向服务请求署名明细；汇总可读不代表个人明细已披露。</p>
-          <p v-if="namedBusy" role="status">正在读取署名选票…</p>
-          <p v-if="namedError" role="alert">{{ namedError }}</p>
-          <p v-if="namedRead && !named.length && !namedCursor">没有可读取的署名选票。</p>
-          <ul v-if="named.length"><li v-for="(ballot, index) in named" :key="index">{{ ballot.principal ?? '已删除用户' }}：{{ voteLabel(ballot) }}</li></ul>
-          <button class="button secondary" :disabled="namedBusy" @click="loadNamed(false)">{{ namedRead ? '重新读取署名选票' : '读取署名选票' }}</button>
-          <button v-if="namedCursor" class="button secondary" :disabled="namedBusy" @click="loadNamed(true)">更多署名选票</button>
-        </template>
       </template>
     </WorkspaceCard>
     <WorkspaceCard title="附件" icon="cube">
@@ -251,7 +246,13 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
             <label>管理动作 <select v-model="ending" required><option value="">请选择</option><option v-for="action in lifecycle" :key="action" :value="action">{{ lifecycleLabels[action] }}</option></select></label>
             <label v-if="requiresReason">操作理由 <input v-model="reason" required/></label>
             <label v-if="ending === 'EXTEND'">新截止时间（本地时间） <input v-model="deadline" type="datetime-local" required/></label>
-            <label><input v-model="lifecycleConfirmed" type="checkbox" :disabled="!ending"/> 确认执行所选生命周期操作。</label>
+            <div v-if="ending === 'OPEN'" role="group" aria-label="开放前核对">
+              <p>将开放「{{ poll.title }}」 · {{ bulletinScopeLabels[poll.kind] }} <template v-if="poll.scopeId">· {{ poll.scopeId }}</template> · {{ poll.options.length }} 个选项 · 最多可选 {{ poll.maxSelections }} 项。</p>
+              <p>{{ poll.privacy === 'NAMED' ? '署名选票' : '受保护选票' }} · {{ poll.abstention ? '允许弃权' : '不允许弃权' }} · {{ resultLabels[poll.resultVisibility] }}披露汇总 · {{ visitorRule }}。</p>
+              <p v-if="poll.outcomeType === 'DECISION'">法定人数：{{ poll.quorum ?? '不限' }} · 通过比例：{{ decisionRule }}。</p>
+              <p>{{ poll.deadline ? `截止 ${poll.deadline}` : '不限期' }} · {{ poll.notifyEligible ? '通知符合资格的人员' : '不发送开放通知' }}。开放后将冻结投票契约。</p>
+            </div>
+            <label><input v-model="lifecycleConfirmed" type="checkbox" :disabled="!ending"/> {{ ending === 'OPEN' ? '确认按以上配置开放投票。' : '确认执行所选生命周期操作。' }}</label>
             <button class="button primary" :disabled="!ending || !lifecycleConfirmed || ending === 'OPEN' && editingDirty">执行管理动作</button>
           </fieldset>
         </form>
@@ -277,6 +278,37 @@ onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
 </template>
 
 <style scoped>
+.result-options {
+  list-style: none;
+  display: grid;
+  gap: .75rem;
+  padding: 0;
+}
+
+.result-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.result-track {
+  block-size: .625rem;
+  margin-block-start: .25rem;
+  border-radius: .375rem;
+  background: color-mix(in srgb, currentcolor 15%, transparent);
+  overflow: hidden;
+}
+
+.result-track span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: currentcolor;
+}
+
 .poll-detail, .poll-form, fieldset {
   display: grid;
   gap: .75rem;

@@ -5,7 +5,10 @@ import type { ProjectPage, ProjectRelationship } from '~/utils/projects'
 import { projectStatuses, projectTypes } from '~/utils/project-state'
 import type { ProjectFilters } from '~/utils/project-state'
 
-const props = withDefaults(defineProps<{ management?: boolean, principal: string | null }>(), { management: false })
+const props = withDefaults(defineProps<{ management?: boolean, offerManaged?: boolean, principal: string | null }>(), {
+  management: false,
+  offerManaged: false,
+})
 const localMarks = useContentDraftMarks(() => props.principal, 'project')
 const relationship = ref<ProjectRelationship>(props.management ? 'MANAGEABLE' : 'READABLE')
 const projectType = ref<NonNullable<ProjectFilters['projectType']> | ''>('')
@@ -61,6 +64,7 @@ onBeforeUnmount(clear)
       <select id="project-relationship" v-model="relationship" :disabled="busy">
         <option value="READABLE">当前可读</option>
         <option value="MINE">我的关系</option>
+        <option v-if="offerManaged" value="MANAGEABLE">我可管理</option>
       </select>
     </template>
     <div class="entry-confirm">
@@ -90,6 +94,7 @@ onBeforeUnmount(clear)
         <p>类型：{{ project.projectType ? projectTypes[project.projectType] : '未分类' }} · 业务状态：{{ project.businessStatus ? projectStatuses[project.businessStatus] : '未分类' }}</p>
         <p>{{ project.lifecycle }} · {{ project.visibility }} · 创建时间 {{ project.createdAt }}</p>
         <NuxtLink :to="`/projects/${project.projectId}`" class="text-link">查看项目资料</NuxtLink>
+        <NuxtLink v-if="!management && relationship === 'MANAGEABLE'" :to="{ path: '/manage/projects', query: { project: project.projectId } }" class="text-link">检查项目治理</NuxtLink>
         <button
           v-if="management"
           class="button secondary"

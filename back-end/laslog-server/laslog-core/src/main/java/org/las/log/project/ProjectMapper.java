@@ -46,6 +46,8 @@ public interface ProjectMapper {
             @Param("platformAdmin") boolean platformAdmin,
             @Param("at") Instant at);
 
+    long governanceCount();
+
     List<Access> list(
             @Param("principal") UUID principal,
             @Param("platformMember") boolean platformMember,

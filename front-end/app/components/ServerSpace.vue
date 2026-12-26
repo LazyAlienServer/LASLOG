@@ -97,7 +97,7 @@ async function copyAddress() {
       </div>
       <ActivityPlaytimePanel :server-id="serverId" />
     </div>
-    <AnnouncementBrowse v-else-if="tab === 'announcements'" :principal-id="entry.principalId!" :selected="null" :server-id="serverId" />
+    <AnnouncementBrowse v-else-if="tab === 'announcements'" :principal-id="entry.principalId!" :selected="null" :server-id="serverId" :member="entry.relationship === 'MEMBER'" />
     <PollWorkspace v-else-if="tab === 'polls'" :entry="entry" :server-id="serverId" />
     <div v-else-if="tab === 'activity'" class="stack-cards">
       <ActivityParticipationPanel v-if="member" :scopes="scopes" fixed-scope />

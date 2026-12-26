@@ -543,6 +543,36 @@ public final class AnnouncementService {
                 });
     }
 
+    public boolean creationScope(EntryActor actor, String kind, UUID id) {
+        scope(kind, id);
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    authority.manageScope(c.caller(), kind, id, true, null);
+                    return true;
+                });
+    }
+
+    public NumberedPage<AnnouncementCenter.Item> center(
+            EntryActor actor, BulletinQuery query, boolean manageable) {
+        query.validateAnnouncementFilters();
+        return access.withContentReader(
+                actor,
+                true,
+                c ->
+                        BulletinQuery.read(
+                                time,
+                                at ->
+                                        mapper.center(
+                                                c.caller(),
+                                                query,
+                                                query.paging().offset(),
+                                                manageable,
+                                                at),
+                                mapper::pinCenterPage));
+    }
+
     public Receipt operation(EntryActor actor, UUID operation) {
         return access.withCaller(
                 actor,
@@ -681,6 +711,31 @@ public final class AnnouncementService {
 
     public record Acknowledgement(UUID principalId, boolean acknowledged, Instant acknowledgedAt) {}
 
+    public AnnouncementCenter.Confirmation confirmation(EntryActor actor, UUID id) {
+        return access.withCaller(
+                actor,
+                List.of(),
+                c -> {
+                    var row = acknowledgementTarget(c, id);
+                    var before = mapper.confirmation(id, row.currentRevision(), time.instant());
+                    acknowledgementTarget(c, id);
+                    var current = mapper.confirmation(id, row.currentRevision(), time.instant());
+                    if (current == null || !current.equals(before)) conflict();
+                    if (current.validUntil() != null) time.before(current.validUntil());
+                    return current.view();
+                });
+    }
+
+    private AnnouncementMapper.Row acknowledgementTarget(WorkAccess.Context c, UUID id) {
+        var row = authority.manage(c.caller(), id, false, null);
+        if (!authority.audience(c.caller(), row)) missing();
+        if (!row.requiresAck()
+                || row.currentRevision() == null
+                || !authority.effectiveState(row).equals("PUBLISHED")) conflict();
+        if (row.expiresAt() != null) time.before(row.expiresAt());
+        return row;
+    }
+
     public Page<AnnouncementAcknowledgementRow> acknowledgements(
             EntryActor actor, UUID id, Integer requested, String cursor) {
         int limit = PageParameters.of(requested, cursor).limit();
@@ -688,10 +743,7 @@ public final class AnnouncementService {
                 actor,
                 List.of(),
                 c -> {
-                    var row = authority.manage(c.caller(), id, false, null);
-                    if (!row.requiresAck()
-                            || row.currentRevision() == null
-                            || !authority.effectiveState(row).equals("PUBLISHED")) conflict();
+                    var row = acknowledgementTarget(c, id);
                     var binding =
                             new ProtectedCursor.Context(
                                     "ANNOUNCEMENT_ACKS",
@@ -704,32 +756,38 @@ public final class AnnouncementService {
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    UUID scanned = page.lastId();
-                    var candidates = facts.activeProfilesAfter(scanned, 1001);
-                    var principals = new ArrayList<UUID>(limit);
-                    boolean more = false;
-                    for (var candidate : candidates) {
-                        scanned = candidate.id();
-                        if (!authority.audience(candidate, row)) continue;
-                        if (principals.size() == limit) {
-                            more = true;
-                            break;
-                        }
-                        principals.add(scanned);
+                    var before =
+                            mapper.currentAckPage(
+                                    id,
+                                    row.currentRevision(),
+                                    page.lastId(),
+                                    limit + 1,
+                                    time.instant());
+                    acknowledgementTarget(c, id);
+                    var current =
+                            mapper.currentAckPage(
+                                    id,
+                                    row.currentRevision(),
+                                    page.lastId(),
+                                    limit + 1,
+                                    time.instant());
+                    if (!current.equals(before)) conflict();
+                    boolean more = current.size() > limit;
+                    var items = more ? current.subList(0, limit) : current;
+                    for (var person : items) {
+                        if (person.validUntil() != null) time.before(person.validUntil());
                     }
-                    List<AnnouncementAcknowledgementRow> result =
-                            principals.isEmpty()
-                                    ? List.of()
-                                    : List.copyOf(
-                                            mapper.ackPage(row.currentRevision(), principals));
                     String next =
                             more
-                                    ? cursors.next(binding, page, "PRINCIPAL", principals.getLast())
-                                    : candidates.size() == 1001
-                                            ? cursors.next(binding, page, "PRINCIPAL", scanned)
-                                            : null;
-                    if (row.expiresAt() != null) time.before(row.expiresAt());
-                    return new Page<>(result, next);
+                                    ? cursors.next(
+                                            binding,
+                                            page,
+                                            "PRINCIPAL",
+                                            items.getLast().principalId())
+                                    : null;
+                    return new Page<>(
+                            items.stream().map(AnnouncementCenter.AudiencePerson::view).toList(),
+                            next);
                 });
     }
 

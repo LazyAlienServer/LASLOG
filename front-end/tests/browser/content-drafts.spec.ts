@@ -356,7 +356,7 @@ test('announcement browser restores a correction draft while published readers k
   await expect(editor).toHaveValue('Local correction')
   await page.getByRole('combobox', { name: '操作', exact: true }).selectOption('SAVE_DRAFT')
   await page.getByRole('checkbox', { name: '我确认保存正文草稿' }).check()
-  await page.getByRole('button', { name: '提交保存正文草稿' }).click()
+  await page.getByRole('button', { name: '保存正文草稿', exact: true }).click()
   await expect(page.getByText('已同步云端', { exact: true })).toBeVisible()
   await expect(page.getByText('Published notice', { exact: true })).toBeVisible()
   expect(draftBody).toBe('Local correction')
@@ -402,7 +402,7 @@ test('unopened poll restores edited explanation and options without opening the 
   await expect(editor).toHaveValue('Local explanation')
   await expect(page.getByRole('textbox', { name: '选项（每行一项）' })).toHaveValue('One\nLocal option')
   expect(writes).toEqual([])
-  await page.getByRole('checkbox', { name: '确认保存此作用域的草稿，不会自动开放。' }).check()
+  await page.getByRole('checkbox', { name: '确认按以上配置保存草稿，不会自动开放。' }).check()
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
   await expect(page.getByText('服务已确认 POLL_DRAFT_SAVED', { exact: false })).toBeVisible()
   await expect(page.getByText('Local explanation', { exact: true })).toBeVisible()
@@ -418,7 +418,6 @@ test('project profile reopens authorized plain text and keeps the versioned manu
     const request = route.request(), path = new URL(request.url()).pathname
     const base = `/api/v1/projects/${workId}`
     const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : {} })
-    if (path === '/api/v1/projects') return data({ items: [profile()], nextCursor: null })
     if (path === base) return data({ ...profile(), revision: version }, `"v${version}"`)
     if (path === `${base}/governance`) return data({ ...profile(), managementVersion: version, ownerSetVersion: '7',
       archiveReason: null, visitorAdmission: false, suspension: { imposed: false, until: null } }, `"v${version}"`)
@@ -435,12 +434,10 @@ test('project profile reopens authorized plain text and keeps the versioned manu
     return route.fallback()
   })
   const inspect = async () => {
-    await page.getByRole('button', { name: '读取项目第一页' }).click()
-    await page.getByRole('button', { name: `选择项目 ${workId}` }).click()
     await page.getByRole('button', { name: '检查所选项目治理与当前权限' }).click()
     await page.getByRole('button', { name: '检查当前项目资料版本' }).click()
   }
-  await page.goto('/manage/projects')
+  await page.goto(`/manage/projects?project=${workId}`)
   await inspect()
   const editor = page.getByRole('textbox', { name: /项目简介（可选纯文本/ })
   await editor.fill('Local <b>plain text</b>')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
 import { ApiFailure } from '~/utils/api'
 import {
   acknowledgeAnnouncement, announcementContent, announcementDownload, announcementExpiry, announcementFailure, announcementFileAccept,
@@ -7,9 +8,11 @@ import {
 } from '~/utils/announcements'
 import type { Acknowledgement, Attachment, CheckedAnnouncement, Command, Content, OperationSnapshot, Presentation, Receipt, ReceiptAction } from '~/utils/announcements'
 import { useAnnouncementOperations } from '~/utils/announcements-operations'
+import { bulletinPriorities, bulletinScopeLabels, readAnnouncementConfirmation } from '~/utils/bulletins'
+import type { BulletinScope, Confirmation } from '~/utils/bulletins'
 import { protectedLocalTime } from '~/utils/protected-page'
 
-const props = defineProps<{ id: string, principalId: string }>()
+const props = defineProps<{ id: string, principalId: string, returnTo?: RouteLocationRaw, scope?: BulletinScope }>()
 const emit = defineEmits<{ changed: [] }>()
 const item = shallowRef<CheckedAnnouncement | null>(null)
 const readError = ref('')
@@ -27,6 +30,9 @@ const draftError = ref('')
 const audience = shallowRef<Awaited<ReturnType<typeof readAnnouncementAudience>> | null>(null)
 const audienceError = ref('')
 const audienceBusy = ref(false)
+const progress = shallowRef<Confirmation | null>(null)
+const progressError = ref('')
+const progressBusy = ref(false)
 const editing = reactive<Content>({ title: '', body: '' })
 const savingText = ref(false)
 let submittedText: Content | null = null
@@ -68,7 +74,7 @@ const draftClean = computed(() => textSaved.value && omitted.value.length === 0 
 const restorable = computed(() => !item.value?.expiresAt || Date.parse(item.value.expiresAt) > Date.now())
 type ManageAction = Command | 'PIN_CHANGED' | 'DRAFT_DELETED' | 'DRAFT_FILES_CHANGED' | 'FILE_UPLOADED'
 const labels: Record<ManageAction, string> = {
-  SAVE_DRAFT: '保存正文草稿', PUBLISH: '正式发布', CORRECT: '提交纠正修订', PRESENTATION: '更新优先级、受众与到期设置',
+  SAVE_DRAFT: '保存正文草稿', PUBLISH: '正式发布', CORRECT: '发布更正修订', PRESENTATION: '更新优先级、受众与到期设置',
   ARCHIVE: '归档', RESTORE: '恢复发布', WITHDRAW: '撤回（不可恢复）', CANCEL_DRAFT: '丢弃纠正草稿',
   PIN_CHANGED: '更新置顶位置', DRAFT_DELETED: '删除未发布草稿', DRAFT_FILES_CHANGED: '从草稿移除所选附件', FILE_UPLOADED: '上传附件到草稿',
 }
@@ -83,7 +89,7 @@ const options = computed((): ManageAction[] => {
   }
 })
 const applyable = computed(() => !draftError.value && selectedAction.value !== '' && (options.value.includes(selectedAction.value) || (canManage.value && contentEditable.value && textSaved.value && draftFiles.value !== null && ['DRAFT_FILES_CHANGED', 'FILE_UPLOADED'].includes(selectedAction.value))))
-watch(selectedAction, () => { confirmed.value = false; inputError.value = '' })
+watch([selectedAction, notifyAudience, draftClean], () => { confirmed.value = false; inputError.value = '' })
 watch(() => presentation.priority, (priority) => { if (priority === 'NORMAL') presentation.requiresAck = false })
 
 async function load() {
@@ -91,10 +97,15 @@ async function load() {
   loading.value = true; item.value = null; readError.value = ''; ownAck.value = null; ownAckError.value = ''
   publicFiles.value = null; publicFileError.value = ''; canManage.value = null; authorityError.value = ''
   draft.value = null; draftFiles.value = null; draftError.value = ''; audience.value = null; audienceError.value = ''
+  progress.value = null; progressError.value = ''; progressBusy.value = false
   selectedAction.value = ''; confirmed.value = false; omitted.value = []; file.value = null
   try {
     const detail = await readAnnouncement(props.id)
     if (request !== generation) return
+    if (props.scope && (detail.scopeKind !== props.scope.kind || detail.scopeId !== props.scope.id)) {
+      readError.value = '未找到记录，或当前没有读取权限。'
+      return
+    }
     const [authority, ack, attachments] = await Promise.allSettled([
       detail.state === 'WITHDRAWN' ? Promise.resolve(false) : readAnnouncementAuthority(props.id),
       detail.state === 'PUBLISHED' && detail.requiresAck ? readAnnouncementOwnAck(props.id, props.principalId) : Promise.resolve(null),
@@ -131,6 +142,7 @@ async function load() {
     Object.assign(presentation, { priority: detail.priority, requiresAck: detail.requiresAck, visitorAdmission: detail.visitorAdmission, expiresAt: detail.expiresAt })
     replaceExpiry.value = false; expiry.value = ''; notifyAudience.value = false; explanation.value = ''
     pin.value = detail.pinPosition === 1 ? '1' : detail.pinPosition === 2 ? '2' : detail.pinPosition === 3 ? '3' : ''
+    if (canManage.value && detail.state === 'PUBLISHED' && detail.requiresAck) void loadProgress()
   }
   catch (cause) {
     if (request === generation) {
@@ -139,6 +151,18 @@ async function load() {
     }
   }
   finally { if (request === generation) loading.value = false }
+}
+async function loadProgress() {
+  const revision = item.value?.revisionId
+  if (!revision || !canManage.value || progressBusy.value) return
+  const request = generation
+  progressBusy.value = true; progress.value = null; progressError.value = ''
+  try {
+    const result = await readAnnouncementConfirmation(props.id, revision)
+    if (request === generation) progress.value = result
+  }
+  catch (cause) { if (request === generation) progressError.value = announcementFailure(cause) }
+  finally { if (request === generation) progressBusy.value = false }
 }
 async function loadAudience(cursor: string | null = null) {
   const current = item.value
@@ -262,7 +286,7 @@ onBeforeUnmount(() => { generation++ })
   <WorkspaceCard title="公告详情" icon="bell">
     <div class="actions">
       <button v-if="!deleted" class="button secondary" :disabled="locked" @click="load">重新读取详情</button>
-      <NuxtLink class="button secondary" to="/announcements">关闭详情</NuxtLink>
+      <NuxtLink class="button secondary" :to="returnTo ?? '/announcements'" :replace="!!returnTo">关闭详情</NuxtLink>
     </div>
     <p v-if="loading" class="state-message" role="status">正在读取公告与当前可用操作…</p>
     <p v-else-if="readError" class="state-message" role="alert">{{ readError }}</p>
@@ -348,16 +372,18 @@ onBeforeUnmount(() => { generation++ })
               <label><input v-model="replaceExpiry" type="checkbox"/> 更新到期时间</label>
               <label v-if="replaceExpiry">新的到期时间（本地时间，留空以清除） <input v-model="expiry" type="datetime-local"/></label>
             </template>
-            <template v-if="selectedAction === 'PUBLISH' || selectedAction === 'CORRECT'">
+            <div v-if="selectedAction === 'PUBLISH' || selectedAction === 'CORRECT'" role="group" aria-label="发布前核对">
+              <p>将发布「{{ draft?.title }}」 · {{ bulletinScopeLabels[item.scopeKind] }} <template v-if="item.scopeId">· {{ item.scopeId }}</template> · {{ bulletinPriorities[item.priority] }} · {{ draftFiles?.length ?? 0 }} 件附件。</p>
+              <p>{{ item.requiresAck ? '需确认此修订' : '无需阅读确认' }} · {{ item.visitorAdmission ? '接纳获授权访客' : '不接纳访客' }} · {{ item.expiresAt ? `到期 ${protectedLocalTime(item.expiresAt)}` : '不限期' }}。</p>
               <label v-if="item.priority === 'NORMAL'"><input v-model="notifyAudience" type="checkbox"/> 向当前受众发送站内通知</label>
-              <p v-else>重要及紧急公告的发布和纠正会向当前受众发送站内通知。</p>
-            </template>
+              <p v-else>会向当前受众发送站内通知。</p>
+            </div>
             <label v-if="selectedAction === 'WITHDRAW'">公开撤回说明（不含敏感信息） <textarea v-model="explanation" rows="3" required /></label>
             <label v-if="selectedAction === 'PIN_CHANGED'">置顶位置 <select v-model="pin"><option value="">取消置顶</option><option value="1">第 1 位</option><option value="2">第 2 位</option><option value="3">第 3 位</option></select></label>
             <p v-if="item.state === 'ARCHIVED' && !restorable">到期时间已过。请先更新或清除到期时间，再恢复发布。</p>
             <template v-if="selectedAction && applyable">
               <label><input v-model="confirmed" type="checkbox" required/> 我确认{{ labels[selectedAction] }}</label>
-              <div class="actions"><button class="button primary" :disabled="!confirmed">提交{{ labels[selectedAction] }}</button></div>
+              <div class="actions"><button class="button primary" :disabled="!confirmed">{{ labels[selectedAction] }}</button></div>
             </template>
           </fieldset>
         </form>
@@ -365,11 +391,25 @@ onBeforeUnmount(() => { generation++ })
         <section v-if="item.state === 'PUBLISHED' && item.requiresAck" aria-label="当前受众确认名单">
           <h4>当前受众确认名单</h4>
           <p>只包括当前需确认修订的当前受众，不是阅读次数或历史名单。</p>
+          <p v-if="progressBusy" role="status">正在读取当前修订的确认进度…</p>
+          <p v-else-if="progressError" role="alert">{{ progressError }}</p>
+          <dl v-else-if="progress" class="identity-details">
+            <dt>应确认</dt><dd>{{ progress.eligible }} 人</dd>
+            <dt>已确认</dt><dd>{{ progress.confirmed }} 人</dd>
+            <dt>待确认</dt><dd>{{ progress.pending }} 人</dd>
+          </dl>
           <button class="button secondary" :disabled="locked" @click="loadAudience()">读取当前确认名单</button>
           <p v-if="audienceBusy" role="status">正在读取当前受众…</p>
           <p v-else-if="audienceError" role="alert">{{ audienceError }}</p>
           <template v-else-if="audience">
-            <ul v-if="audience.items.length"><li v-for="row in audience.items" :key="row.principalId">{{ row.principalId }} · {{ row.acknowledgedAt ? `已确认 ${protectedLocalTime(row.acknowledgedAt)}` : '未确认' }}</li></ul>
+            <ul v-if="audience.items.length">
+              <li v-for="row in audience.items" :key="row.principalId">
+                <strong>{{ row.kind === 'DELETED_USER' ? '已删除用户' : row.displayName ?? (row.handle ? `@${row.handle}` : row.principalId) }}</strong>
+                <span v-if="row.displayName && row.handle"> @{{ row.handle }}</span> ·
+                <template v-if="row.acknowledgedAt">已确认 <time :datetime="row.acknowledgedAt">{{ protectedLocalTime(row.acknowledgedAt) }}</time></template>
+                <template v-else>待确认</template>
+              </li>
+            </ul>
             <p v-else>{{ audience.nextCursor ? '本页没有名单条目，可以继续查询。' : '本页没有名单条目。' }}</p>
             <button v-if="audience.nextCursor" class="button secondary" :disabled="locked" @click="loadAudience(audience.nextCursor)">下一页确认名单</button>
           </template>

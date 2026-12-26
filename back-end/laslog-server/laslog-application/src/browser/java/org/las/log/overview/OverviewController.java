@@ -17,16 +17,19 @@ import org.springframework.web.bind.annotation.*;
         havingValue = "true")
 public final class OverviewController {
     private final HomeOverview overview;
+    private final ManagementOverview management;
     private final PersonalActions actions;
     private final BrowserSessionAccess sessions;
     private final ApiErrorWriter errors;
 
     public OverviewController(
             HomeOverview overview,
+            ManagementOverview management,
             PersonalActions actions,
             BrowserSessionAccess sessions,
             ApiErrorWriter errors) {
         this.overview = overview;
+        this.management = management;
         this.actions = actions;
         this.sessions = sessions;
         this.errors = errors;
@@ -69,7 +72,7 @@ public final class OverviewController {
     @GetMapping("/api/v1/overview/home")
     public ResponseEntity<ApiResponse<HomeOverview.View>> home(
             HttpServletRequest request, Authentication auth) {
-        var selection = sections(request);
+        var selection = sections(request, HomeOverview.Section.class);
         try {
             var value =
                     overview.read(
@@ -84,18 +87,33 @@ public final class OverviewController {
         }
     }
 
-    private static EnumSet<HomeOverview.Section> sections(HttpServletRequest request) {
+    @GetMapping("/api/v1/overview/management")
+    public ResponseEntity<ApiResponse<ManagementOverview.View>> management(
+            HttpServletRequest request, Authentication auth) {
+        var selection = sections(request, ManagementOverview.Section.class);
+        try {
+            var value = management.read(sessions.actor(request, auth), selection);
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(ApiResponse.of(request, value));
+        } catch (SecurityStateException failure) {
+            throw new ApiException(BrowserSessionAccess.sessionError(request));
+        }
+    }
+
+    private static <S extends Enum<S>> EnumSet<S> sections(
+            HttpServletRequest request, Class<S> type) {
         if (request.getQueryString() == null && request.getParameterMap().isEmpty())
-            return EnumSet.allOf(HomeOverview.Section.class);
+            return EnumSet.allOf(type);
         var values = request.getParameterValues("sections");
         if (request.getParameterMap().size() != 1
                 || values == null
                 || values.length != 1
                 || values[0].length() > 128) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-        var sections = EnumSet.noneOf(HomeOverview.Section.class);
+        var sections = EnumSet.noneOf(type);
         for (String value : values[0].split(",", -1)) {
             try {
-                if (!sections.add(HomeOverview.Section.valueOf(value)))
+                if (!sections.add(Enum.valueOf(type, value)))
                     throw new ApiException(ApiErrorCode.INVALID_REQUEST);
             } catch (IllegalArgumentException invalid) {
                 throw new ApiException(ApiErrorCode.INVALID_REQUEST);

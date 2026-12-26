@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bulletinScopeLabels } from '~/utils/bulletins'
 import { futurePollDate, pollUuid } from '~/utils/polls'
 import type { CheckedPoll, Poll, PollDraftOutcome, PollScope } from '~/utils/polls'
 import type { DraftFields } from '~/utils/content-draft-store'
@@ -66,6 +67,9 @@ const localDraft = useContentDraft({
 })
 const locked = computed(() => props.disabled || saving.value || !!props.draft && (!localDraft.ready.value || !!localDraft.conflict.value))
 watch(locked, disabled => { if (disabled) confirmed.value = false })
+watch([title, description, privacy, selectionMode, maxSelections, abstention, resultVisibility, outcomeType,
+  quorum, numerator, denominator, visitorAdmission, visitorVoting, notifyEligible, deadline, changeDeadline, options],
+() => { confirmed.value = false })
 watch([localDraft.unsynced, localDraft.conflict], ([dirty, conflict]) => emit('dirty', dirty || !!conflict))
 onMounted(async () => {
   if (!props.draft) return
@@ -142,27 +146,31 @@ async function save() {
         <label>选择方式 <select v-model="selectionMode"><option value="SINGLE_CHOICE">单选</option><option value="MULTIPLE_CHOICE">多选</option></select></label>
         <label v-if="selectionMode === 'MULTIPLE_CHOICE'">最多可选 <input v-model.number="maxSelections" type="number" min="1" step="1" required/></label>
       </template>
-      <template v-else>
-        <p>决策固定为单选：赞成或反对。</p>
-        <label>法定人数（留空不设） <input v-model="quorum" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]*"/></label>
-        <p>比例留空时使用严格简单多数，平票不通过。</p>
-        <label>通过比例分子 <input v-model="numerator" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]*"/></label>
-        <label>通过比例分母 <input v-model="denominator" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]*"/></label>
-      </template>
-      <label><input v-model="abstention" type="checkbox"/> 允许弃权</label>
+      <p v-else>决策固定为单选：赞成或反对。</p>
     </fieldset>
-    <fieldset :disabled="locked">
-      <legend>披露、访客与期限</legend>
-      <label>选票隐私 <select v-model="privacy"><option value="PROTECTED">受保护</option><option value="NAMED">署名</option></select></label>
-      <p>{{ privacy === 'NAMED' ? '最终署名选票仅在有效关闭后向获准受众披露。' : '普通结果仅披露汇总；受保护不等于匿名。' }}</p>
-      <label>汇总何时公开 <select v-model="resultVisibility"><option value="AFTER_CLOSE">关闭后</option><option value="AFTER_VOTE">投票后</option><option value="LIVE">开放时实时显示</option></select></label>
-      <label><input v-model="visitorAdmission" type="checkbox"/> 受众含有读取授权的访客</label>
-      <label><input v-model="visitorVoting" type="checkbox" :disabled="!visitorAdmission"/> 允许具有该投票专属授权的访客投票</label>
-      <label><input v-model="notifyEligible" type="checkbox"/> 开放时通知符合资格的人员（决策默认通知）</label>
-      <label v-if="originalDeadline"><input v-model="changeDeadline" type="checkbox" @change="!changeDeadline && (deadline = localDeadline(originalDeadline))"/> 替换原截止时间 {{ originalDeadline }}</label>
-      <label v-if="changeDeadline">截止时间（本地时间，留空为不限期） <input v-model="deadline" type="datetime-local"/></label>
-    </fieldset>
-    <label><input v-model="confirmed" type="checkbox" :disabled="locked"/> 确认保存此作用域的草稿，不会自动开放。</label>
+    <details>
+      <summary>高级设置</summary>
+      <fieldset :disabled="locked">
+        <legend>资格、披露与期限</legend>
+        <template v-if="outcomeType === 'DECISION'">
+          <label>法定人数（留空不设） <input v-model="quorum" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]*"/></label>
+          <p>比例留空时使用严格简单多数，平票不通过。</p>
+          <label>通过比例分子 <input v-model="numerator" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]*"/></label>
+          <label>通过比例分母 <input v-model="denominator" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]*"/></label>
+        </template>
+        <label><input v-model="abstention" type="checkbox"/> 允许弃权</label>
+        <label>选票隐私 <select v-model="privacy"><option value="PROTECTED">受保护</option><option value="NAMED">署名</option></select></label>
+        <p>{{ privacy === 'NAMED' ? '署名模式遵守独立披露规则；此页面只展示汇总。' : '普通结果仅披露汇总；受保护不等于匿名。' }}</p>
+        <label>汇总何时公开 <select v-model="resultVisibility"><option value="AFTER_CLOSE">关闭后</option><option value="AFTER_VOTE">投票后</option><option value="LIVE">开放时实时显示</option></select></label>
+        <label><input v-model="visitorAdmission" type="checkbox"/> 受众含有读取授权的访客</label>
+        <label><input v-model="visitorVoting" type="checkbox" :disabled="!visitorAdmission"/> 允许具有该投票专属授权的访客投票</label>
+        <label><input v-model="notifyEligible" type="checkbox"/> 开放时通知符合资格的人员（决策默认通知）</label>
+        <label v-if="originalDeadline"><input v-model="changeDeadline" type="checkbox" @change="!changeDeadline && (deadline = localDeadline(originalDeadline))"/> 替换原截止时间 {{ originalDeadline }}</label>
+        <label v-if="changeDeadline">截止时间（本地时间，留空为不限期） <input v-model="deadline" type="datetime-local"/></label>
+      </fieldset>
+    </details>
+    <p>配置：{{ bulletinScopeLabels[kind] }} · {{ outcomeType === 'DECISION' ? `决策（法定人数 ${quorum || '不限'}；通过比例 ${numerator || denominator ? `${numerator || '—'}/${denominator || '—'}` : '简单多数'}）` : selectionMode === 'SINGLE_CHOICE' ? '单选调查' : `多选调查（最多 ${maxSelections} 项）` }} · {{ privacy === 'PROTECTED' ? '受保护' : '署名' }} · {{ { AFTER_CLOSE: '关闭后', AFTER_VOTE: '投票后', LIVE: '实时' }[resultVisibility] }}披露汇总 · {{ visitorAdmission ? visitorVoting ? '接纳获授权访客读与投' : '仅接纳获授权访客阅读' : '不接纳访客' }} · {{ changeDeadline ? deadline ? `结束于 ${deadline.replace('T', ' ')}` : '不限期' : `保留截止时间 ${originalDeadline}` }}。</p>
+    <label><input v-model="confirmed" type="checkbox" :disabled="locked"/> 确认按以上配置保存草稿，不会自动开放。</label>
     <p v-if="error" role="alert">{{ error }}</p>
     <button class="button primary" :disabled="locked || !confirmed">{{ draft ? '保存草稿' : '创建草稿' }}</button>
   </form>
@@ -183,4 +191,10 @@ textarea, input:not([type="checkbox"]), select {
   font: inherit;
 }
 button { justify-self: start; }
+
+summary {
+  min-block-size: 44px;
+  cursor: pointer;
+  align-content: center;
+}
 </style>

@@ -61,6 +61,12 @@ A bounded recipient page now joins reminders by event and recipient. The existin
 
 Platform audit records announcement-history and poll investigations without a dependency from announcements to polls. The respective owners still authorize revision, file and ballot disclosure. Successful evidence and the platform event share one event ID and commit in the disclosure transaction. Failure is recorded independently after rollback. No changes to access rules, tables, retention or HTTP contracts. Revert the dependency manifest together with this slice.
 
+## Bulletin centers
+
+Announcement and poll centers apply distinct reader and direct-management predicates in one set projection per domain, then title search, ordering and numbered paging. The transaction pins the selected parents and content in order, repeats the authorized projection at the final time, and fails closed on a changed page; it also respects the caller’s session, profile and applicable expiry bounds. No per-scope fan-out, full bodies or ballot data. Announcement progress is aggregated for the selected managed page only; the protected roster and exact-revision summary require their own current manager check. Legacy scoped cursor contracts and commands remain independent. No schema or authorization capability change.
+
+The center state filter uses each domain's effective lifecycle before counting and paging. Announcement priority uses the redacted projection, never a withdrawn row's former metadata. A console route requires a current platform or server management context, but its list and detail use the same individual domain authorization as the business routes. Project-only management remains on those business routes.
+
 ## Content list comparison
 
 Same administrator login, 20 published platform announcements and 20 open decisions, two choices each and no existing ballots. MockMvc GET through the BFF includes session checks, authorization and serialization, not network time. Same environment, warm-up and sampling as the inbox. Counts include all intercepted MyBatis statement preparations. Median and p95 are milliseconds.

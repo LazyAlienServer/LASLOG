@@ -33,6 +33,16 @@
     )
     <include refid="publicMetadata"/> ORDER BY a.occurred_at DESC,a.event_id DESC
   </select>
+  <resultMap id="recent" type="org.las.log.platform.retention.infrastructure.AuditTrailMapper$RecentRow"><constructor>
+    <arg column="event_id" javaType="java.util.UUID"/><arg column="occurred_at" javaType="java.time.Instant"/>
+    <arg column="action" javaType="java.lang.String"/><arg column="outcome" javaType="java.lang.String"/>
+    <arg column="retain_until" javaType="java.time.Instant"/>
+  </constructor></resultMap>
+  <select id="recent" resultMap="recent" useCache="false">
+    SELECT event_id,occurred_at,action,outcome,retain_until FROM laslog.platform_audit_events
+    WHERE occurred_at&gt;=#{from} AND occurred_at&lt;#{until} AND retain_until&gt;#{until}
+    ORDER BY occurred_at DESC,event_id DESC LIMIT #{size}
+  </select>
   <select id="event" resultMap="event" useCache="false">
     WITH selected AS MATERIALIZED (
       SELECT <include refid="selectMetadata"/> FROM laslog.platform_audit_events

@@ -63,6 +63,14 @@ public final class AuditTrailRead {
 
     public record Page(List<Event> items, String nextCursor) {}
 
+    public record RecentEvent(
+            UUID id, Instant occurredAt, Module module, String action, Outcome outcome) {}
+
+    /**
+     * Internal read result; a combining caller must honor its retention deadline before returning.
+     */
+    public record Recent(List<RecentEvent> items, boolean limited, Instant retainUntil) {}
+
     public record Query(
             Instant fromAt,
             Instant untilAt,
@@ -198,6 +206,38 @@ public final class AuditTrailRead {
                 });
     }
 
+    public Recent recent(EntryActor actor) {
+        return qualified(
+                actor,
+                ignored -> {
+                    var now = time.instant();
+                    var rows =
+                            audit.recent(now.minus(Duration.ofDays(31)), now, MAX_CANDIDATES + 1);
+                    var items = new ArrayList<RecentEvent>(5);
+                    Instant cutoff = null;
+                    for (int i = 0;
+                            i < Math.min(rows.size(), MAX_CANDIDATES) && items.size() < 5;
+                            i++) {
+                        var row = rows.get(i);
+                        if (!ordinary(row.action(), row.retainUntil(), now)) continue;
+                        if (cutoff == null || row.retainUntil().isBefore(cutoff))
+                            cutoff = row.retainUntil();
+                        items.add(
+                                new RecentEvent(
+                                        row.id(),
+                                        row.occurredAt(),
+                                        module(row.action()),
+                                        row.action(),
+                                        Outcome.valueOf(row.outcome())));
+                    }
+                    if (cutoff != null) time.before(cutoff);
+                    return new Recent(
+                            List.copyOf(items),
+                            items.size() < 5 && rows.size() > MAX_CANDIDATES,
+                            cutoff);
+                });
+    }
+
     public Detail detail(EntryActor actor, UUID id) {
         return qualified(
                 actor,
@@ -242,10 +282,14 @@ public final class AuditTrailRead {
             throw new ApiException(ApiErrorCode.INVALID_REQUEST);
     }
 
+    private static boolean ordinary(String action, Instant retainUntil, Instant now) {
+        return now.isBefore(retainUntil)
+                && ACTION.matcher(action).matches()
+                && !RESTRICTED.matcher(action).find();
+    }
+
     private static Event retained(AuditTrailMapper.Row row, Instant now) {
-        if (!now.isBefore(row.retainUntil())
-                || !ACTION.matcher(row.action()).matches()
-                || RESTRICTED.matcher(row.action()).find()) return null;
+        if (!ordinary(row.action(), row.retainUntil(), now)) return null;
         String action = row.action();
         var known = RESOURCE_ACTIONS.get(action);
         return new Event(

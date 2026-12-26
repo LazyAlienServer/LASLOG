@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.poll.PollMapper">
+    <resultMap id="centerRow" type="org.las.log.poll.PollCenter$Row">
+        <constructor>
+            <arg column="id" javaType="java.util.UUID"/>
+            <arg column="scope_kind" javaType="java.lang.String"/>
+            <arg column="scope_id" javaType="java.util.UUID"/>
+            <arg column="scope_name" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="archived" javaType="java.lang.Boolean"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+            <arg column="version" javaType="java.lang.Long"/>
+            <arg column="total" javaType="_long"/>
+            <arg column="valid_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <select id="center" resultMap="centerRow" useCache="false" flushCache="true">
+        WITH candidates AS (
+            SELECT bulletin.poll_id AS id, bulletin.scope_kind,
+                   coalesce(bulletin.server_id,bulletin.project_id) AS scope_id,
+                   coalesce(parent_server.name,parent_project.name) AS scope_name, bulletin.title,
+                   CASE WHEN bulletin.state='OPEN' AND bulletin.deadline&lt;=#{at}
+                        THEN 'CLOSED' ELSE bulletin.state END AS state,
+                   bulletin.archived, bulletin.updated_at, bulletin.version,
+                   LEAST(CASE WHEN bulletin.state='OPEN' AND bulletin.deadline&gt;#{at} THEN bulletin.deadline END,
+                       <choose>
+                           <when test="manageable">server_manager.until, project_manager.until</when>
+                           <otherwise>guest.until</otherwise>
+                       </choose>) AS access_until
+            FROM laslog.polls bulletin
+            <include refid="org.las.log.work.BulletinScopeSql.caller"/>
+            <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
+            <choose>
+                <when test="manageable">
+                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins">
+                        <property name="manageCapability" value="project.poll.manage"/>
+                    </include>
+                    WHERE (bulletin.server_id IS NULL OR parent_server.state='ACTIVE')
+                      AND (bulletin.project_id IS NULL OR parent_project.lifecycle='ACTIVE' AND NOT relation.suspended)
+                      AND <include refid="org.las.log.work.BulletinScopeSql.canManage"/>
+                </when>
+                <otherwise>
+                    <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+                        <property name="grantScope" value="POLL"/>
+                        <property name="idColumn" value="poll_id"/>
+                        <property name="grantCapability" value="poll.read"/>
+                    </include>
+                    WHERE bulletin.state&lt;&gt;'DRAFT' AND <include refid="org.las.log.work.BulletinScopeSql.canRead"/>
+                </otherwise>
+            </choose>
+            <include refid="org.las.log.work.BulletinScopeSql.filters"/>
+            <if test="!query.archived">AND NOT bulletin.archived</if>
+        ), authorized AS MATERIALIZED (
+            SELECT * FROM candidates <where><include refid="org.las.log.work.BulletinScopeSql.displayFilters"/></where>
+        ), page AS (
+            SELECT * FROM authorized ORDER BY <include refid="org.las.log.work.BulletinScopeSql.order"/>
+            LIMIT #{query.paging.limit} OFFSET #{offset}
+        ), totals AS (
+            SELECT count(*) AS total,min(access_until) AS valid_until FROM authorized
+        )
+        SELECT page.id,scope_kind,scope_id,scope_name,title,state,archived,updated_at,version,total,valid_until
+        FROM totals LEFT JOIN page ON true ORDER BY <include refid="org.las.log.work.BulletinScopeSql.order"/>
+    </select>
+    <select id="pinCenterPage" resultType="java.util.UUID" useCache="false" flushCache="true">
+        <include refid="org.las.log.work.BulletinScopeSql.lockPage">
+            <property name="table" value="polls"/>
+            <property name="idColumn" value="poll_id"/>
+        </include>
+    </select>
+</mapper>

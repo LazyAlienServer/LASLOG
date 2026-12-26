@@ -4096,6 +4096,61 @@
         ]
       }
     },
+    "/api/v1/announcements/browse": {
+      "parameters": [
+        {"$ref":"#/components/parameters/BulletinScopeKind"}, {"$ref":"#/components/parameters/BulletinScopeId"},
+        {"$ref":"#/components/parameters/BulletinTitle"}, {"$ref":"#/components/parameters/BulletinSort"},
+        {"$ref":"#/components/parameters/AnnouncementCenterState"}, {"$ref":"#/components/parameters/AnnouncementCenterPriority"},
+        {"$ref":"#/components/parameters/BulletinArchive"}, {"$ref":"#/components/parameters/BulletinPage"}, {"$ref":"#/components/parameters/BulletinLimit"}
+      ],
+      "get": {
+        "tags":["Announcements"], "operationId":"browseAnnouncements",
+        "summary":"Browse announcements currently readable across all scopes",
+        "description":"Private, numbered title-only summaries. Drafts stay in management; an authorized withdrawal marker has no title or revision. This read never includes confirmation progress.",
+        "responses":{
+          "200":{"$ref":"#/components/responses/AnnouncementCenterPage"},
+          "400":{"$ref":"#/components/responses/BadRequest"}, "401":{"$ref":"#/components/responses/Unauthorized"},
+          "403":{"$ref":"#/components/responses/Forbidden"}, "409":{"$ref":"#/components/responses/Conflict"},
+          "422":{"$ref":"#/components/responses/UnprocessableEntity"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+      }
+    },
+    "/api/v1/announcements/creation-scope": {
+      "parameters":[{"$ref":"#/components/parameters/BulletinCreationKind"},{"$ref":"#/components/parameters/BulletinCreationId"}],
+      "get":{
+        "tags":["Announcements"], "operationId":"getAnnouncementCreationScope", "summary":"Check current direct announcement creation authority for one exact scope",
+        "responses":{
+          "200":{"$ref":"#/components/responses/BulletinCreationScope"}, "400":{"$ref":"#/components/responses/BadRequest"},
+          "401":{"$ref":"#/components/responses/Unauthorized"}, "403":{"$ref":"#/components/responses/Forbidden"}, "404":{"$ref":"#/components/responses/NotFound"},
+          "409":{"$ref":"#/components/responses/Conflict"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+      }
+    },
+    "/api/v1/announcements/manageable": {
+      "parameters": [
+        {"$ref":"#/components/parameters/BulletinScopeKind"}, {"$ref":"#/components/parameters/BulletinScopeId"},
+        {"$ref":"#/components/parameters/BulletinTitle"}, {"$ref":"#/components/parameters/BulletinSort"},
+        {"$ref":"#/components/parameters/AnnouncementCenterState"}, {"$ref":"#/components/parameters/AnnouncementCenterPriority"},
+        {"$ref":"#/components/parameters/BulletinArchive"}, {"$ref":"#/components/parameters/BulletinPage"}, {"$ref":"#/components/parameters/BulletinLimit"}
+      ],
+      "get": {
+        "tags":["Announcements"], "operationId":"listManageableAnnouncements",
+        "summary":"List announcements directly manageable by the current account across scopes",
+        "description":"Includes authorized drafts and batch progress for the eligible current revision, never bodies, historical audiences, or interventions.",
+        "responses":{
+          "200":{"$ref":"#/components/responses/AnnouncementCenterPage"},
+          "400":{"$ref":"#/components/responses/BadRequest"}, "401":{"$ref":"#/components/responses/Unauthorized"},
+          "403":{"$ref":"#/components/responses/Forbidden"}, "409":{"$ref":"#/components/responses/Conflict"},
+          "422":{"$ref":"#/components/responses/UnprocessableEntity"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+      }
+    },
     "/api/v1/announcements/{id}": {
       "get": {
         "tags": [
@@ -4533,6 +4588,22 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java",
         "description": "Get own acknowledgement of the current required revision Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true."
+      }
+    },
+    "/api/v1/announcements/{id}/acknowledgements/summary": {
+      "get":{
+        "tags":["Announcements"], "operationId":"getAnnouncementConfirmationSummary",
+        "summary":"Get confirmation totals for the exact current revision as its manager",
+        "description":"Only the currently eligible audience is counted. Managers need the same current scope authority as the acknowledgement people route; ordinary readers use their self endpoint. No historic counts or person identities.",
+        "parameters":[{"in":"path","name":"id","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses":{
+          "200":{"$ref":"#/components/responses/AnnouncementConfirmation"},
+          "400":{"$ref":"#/components/responses/BadRequest"}, "401":{"$ref":"#/components/responses/Unauthorized"},
+          "403":{"$ref":"#/components/responses/Forbidden"}, "404":{"$ref":"#/components/responses/NotFound"},
+          "409":{"$ref":"#/components/responses/Conflict"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
       }
     },
     "/api/v1/announcements/{id}/authority": {
@@ -5487,6 +5558,46 @@
           "laslog.onboarding.enabled"
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
+      }
+    },
+    "/api/v1/overview/management": {
+      "get": {
+        "tags": ["Platform"],
+        "operationId": "getManagementOverview",
+        "summary": "Read the current authorized management overview",
+        "description": "Requires a qualified current platform administrator or fixed-scope server administrator with a ready profile. Reads only requested sections from their owners under independent authorization, then rechecks current scope. No staff identifiers, application text, operational evidence or platform totals are returned to scoped server managers. Not a cross-domain snapshot or permission to act.",
+        "parameters": [
+          {
+            "name": "sections",
+            "in": "query",
+            "description": "Omit to select all. Otherwise send one comma-separated field with distinct section names. Repeated query keys, repeated names, empty names and unknown parameters are rejected.",
+            "schema": { "type": "string", "maxLength": 128, "pattern": "^(TOTALS|PENDING|OPERATIONS|STORAGE|GOVERNANCE|ACTIONS)(,(TOTALS|PENDING|OPERATIONS|STORAGE|GOVERNANCE|ACTIONS))*$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized scope and exactly the requested section keys.",
+            "headers": {
+              "Cache-Control": { "required": true, "schema": { "const": "no-store" } },
+              "X-Request-Id": { "schema": { "$ref": "#/components/schemas/RequestId" } }
+            },
+            "content": { "application/json": { "schema": {
+              "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": {
+                "requestId": { "$ref": "#/components/schemas/RequestId" },
+                "data": { "$ref": "#/components/schemas/ManagementOverview" }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "406": { "$ref": "#/components/responses/NotAcceptable" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java"
       }
     },
     "/api/v1/overview/home": {
@@ -21449,6 +21560,59 @@
             "CsrfProof": []
           }
         ]
+      }
+    },
+    "/api/v1/polls/browse": {
+      "parameters": [
+        {"$ref":"#/components/parameters/BulletinScopeKind"}, {"$ref":"#/components/parameters/BulletinScopeId"},
+        {"$ref":"#/components/parameters/BulletinTitle"}, {"$ref":"#/components/parameters/BulletinSort"},
+        {"$ref":"#/components/parameters/PollCenterState"},
+        {"$ref":"#/components/parameters/BulletinArchive"}, {"$ref":"#/components/parameters/BulletinPage"}, {"$ref":"#/components/parameters/BulletinLimit"}
+      ],
+      "get":{
+        "tags":["Polls"], "operationId":"browsePolls", "summary":"Browse polls currently readable across all scopes",
+        "description":"Private, numbered title-only summaries. Includes no drafts, result rules, ballot choices, voter identities, or counts.",
+        "responses":{
+          "200":{"$ref":"#/components/responses/PollCenterPage"},
+          "400":{"$ref":"#/components/responses/BadRequest"}, "401":{"$ref":"#/components/responses/Unauthorized"},
+          "403":{"$ref":"#/components/responses/Forbidden"}, "409":{"$ref":"#/components/responses/Conflict"},
+          "422":{"$ref":"#/components/responses/UnprocessableEntity"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+      }
+    },
+    "/api/v1/polls/creation-scope": {
+      "parameters":[{"$ref":"#/components/parameters/BulletinCreationKind"},{"$ref":"#/components/parameters/BulletinCreationId"}],
+      "get":{
+        "tags":["Polls"], "operationId":"getPollCreationScope", "summary":"Check current direct poll creation authority for one exact scope",
+        "responses":{
+          "200":{"$ref":"#/components/responses/BulletinCreationScope"}, "400":{"$ref":"#/components/responses/BadRequest"},
+          "401":{"$ref":"#/components/responses/Unauthorized"}, "403":{"$ref":"#/components/responses/Forbidden"}, "404":{"$ref":"#/components/responses/NotFound"},
+          "409":{"$ref":"#/components/responses/Conflict"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+      }
+    },
+    "/api/v1/polls/manageable": {
+      "parameters": [
+        {"$ref":"#/components/parameters/BulletinScopeKind"}, {"$ref":"#/components/parameters/BulletinScopeId"},
+        {"$ref":"#/components/parameters/BulletinTitle"}, {"$ref":"#/components/parameters/BulletinSort"},
+        {"$ref":"#/components/parameters/PollCenterState"},
+        {"$ref":"#/components/parameters/BulletinArchive"}, {"$ref":"#/components/parameters/BulletinPage"}, {"$ref":"#/components/parameters/BulletinLimit"}
+      ],
+      "get":{
+        "tags":["Polls"], "operationId":"listManageablePolls", "summary":"List polls directly manageable by the current account across scopes",
+        "description":"Includes authorized drafts but no intervention-only rows, bodies, result rules, ballot choices, voter identities, or counts.",
+        "responses":{
+          "200":{"$ref":"#/components/responses/PollCenterPage"},
+          "400":{"$ref":"#/components/responses/BadRequest"}, "401":{"$ref":"#/components/responses/Unauthorized"},
+          "403":{"$ref":"#/components/responses/Forbidden"}, "409":{"$ref":"#/components/responses/Conflict"},
+          "422":{"$ref":"#/components/responses/UnprocessableEntity"}, "503":{"$ref":"#/components/responses/Unavailable"}
+        },
+        "x-required-properties":["laslog.sso.enabled","laslog.onboarding.enabled"],
+        "x-source":"back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
       }
     },
     "/api/v1/polls/{id}": {
@@ -42949,6 +43113,18 @@
       "ActivityNoStore": {"description": "Do not store the response.", "schema": {"type": "string", "const": "no-store"}}
     },
     "parameters": {
+      "BulletinScopeKind":{"name":"scopeKind","in":"query","description":"Omit for all readable or directly manageable scopes.","schema":{"type":"string","enum":["PLATFORM","SERVER","PROJECT"]}},
+      "BulletinScopeId":{"name":"scopeId","in":"query","description":"Optional exact server or project UUID for the matching scopeKind; omit for a type-only filter or PLATFORM.","schema":{"$ref":"#/components/schemas/Uuid"}},
+      "BulletinCreationKind":{"name":"scopeKind","in":"query","required":true,"schema":{"type":"string","enum":["PLATFORM","SERVER","PROJECT"]}},
+      "BulletinCreationId":{"name":"scopeId","in":"query","description":"Required for SERVER or PROJECT; omit for PLATFORM.","schema":{"$ref":"#/components/schemas/Uuid"}},
+      "BulletinTitle":{"name":"q","in":"query","description":"Case-insensitive literal title substring only. Leading and trailing whitespace are ignored. No control characters.","schema":{"type":"string","maxLength":200}},
+      "BulletinSort":{"name":"sort","in":"query","description":"Timestamp or case-insensitive title order with an ID tie-breaker. For announcements NEWEST places live pins first.","schema":{"type":"string","enum":["NEWEST","OLDEST","TITLE_ASC","TITLE_DESC"],"default":"NEWEST"}},
+      "BulletinArchive":{"name":"archived","in":"query","description":"Include archived rows in addition to current rows. An explicit announcement state=ARCHIVED selects archived announcements regardless of this flag.","schema":{"type":"boolean","default":false}},
+      "AnnouncementCenterState":{"name":"state","in":"query","description":"Exact effective announcement state. Expired published announcements are archived. Does not expose drafts through browse or withdrawals through manageable.","schema":{"type":"string","enum":["DRAFT","PUBLISHED","ARCHIVED","WITHDRAWN"]}},
+      "AnnouncementCenterPriority":{"name":"priority","in":"query","description":"Exact disclosed announcement priority. Never matches a withdrawn notice.","schema":{"type":"string","enum":["NORMAL","IMPORTANT","URGENT"]}},
+      "PollCenterState":{"name":"state","in":"query","description":"Exact effective poll lifecycle state, independent of whether archived rows are included. An elapsed open deadline is closed.","schema":{"type":"string","enum":["DRAFT","OPEN","CLOSED","CANCELLED"]}},
+      "BulletinPage":{"name":"page","in":"query","description":"Canonical positive decimal without a sign or leading zeros.","schema":{"type":"integer","minimum":1,"maximum":2147483647,"default":1}},
+      "BulletinLimit":{"name":"limit","in":"query","description":"Canonical positive decimal without a sign or leading zeros.","schema":{"type":"integer","minimum":1,"maximum":100,"default":20}},
       "ContentVariant": {
         "name": "variant",
         "in": "query",
@@ -43015,6 +43191,26 @@
       "ServerQueueCursor": {"$ref": "#/components/parameters/PeopleCursor"}
     },
     "responses": {
+      "AnnouncementCenterPage":{
+        "description":"Authorized announcement page with an exact total before pagination.",
+        "headers":{"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+        "content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["requestId","data"],"properties":{"requestId":{"$ref":"#/components/schemas/RequestId"},"data":{"$ref":"#/components/schemas/AnnouncementCenterPage"}}}}}
+      },
+      "PollCenterPage":{
+        "description":"Authorized poll page with an exact total before pagination.",
+        "headers":{"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+        "content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["requestId","data"],"properties":{"requestId":{"$ref":"#/components/schemas/RequestId"},"data":{"$ref":"#/components/schemas/PollCenterPage"}}}}}
+      },
+      "AnnouncementConfirmation":{
+        "description":"Current manager-only acknowledgement totals.",
+        "headers":{"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+        "content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["requestId","data"],"properties":{"requestId":{"$ref":"#/components/schemas/RequestId"},"data":{"$ref":"#/components/schemas/AnnouncementConfirmation"}}}}}
+      },
+      "BulletinCreationScope":{
+        "description":"The current account may directly create a draft in the checked scope. Not an authorization token.",
+        "headers":{"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+        "content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["requestId","data"],"properties":{"requestId":{"$ref":"#/components/schemas/RequestId"},"data":{"type":"object","additionalProperties":false,"required":["canManage"],"properties":{"canManage":{"type":"boolean","const":true}}}}}}}
+      },
       "OperationImpactReading": {
         "description": "Current owner facts, not an execution receipt, preauthorization or command input.",
         "headers": {
@@ -44597,6 +44793,145 @@
       }
     },
     "schemas": {
+      "ManagementOverview": {
+        "type": "object", "additionalProperties": false, "required": ["scope", "sections"],
+        "properties": {
+          "scope": { "enum": ["PLATFORM", "SERVER"] },
+          "sections": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "TOTALS": { "$ref": "#/components/schemas/ManagementTotalsBlock" },
+              "PENDING": { "$ref": "#/components/schemas/ManagementPendingBlock" },
+              "OPERATIONS": { "$ref": "#/components/schemas/ManagementOperationsBlock" },
+              "STORAGE": { "$ref": "#/components/schemas/ManagementStorageBlock" },
+              "GOVERNANCE": { "$ref": "#/components/schemas/ManagementGovernanceBlock" },
+              "ACTIONS": { "$ref": "#/components/schemas/ManagementActionsBlock" }
+            }
+          }
+        }
+      },
+      "ManagementAbsentBlock": {
+        "type": "object", "additionalProperties": false, "required": ["status", "data"],
+        "properties": { "status": { "enum": ["EMPTY", "RESTRICTED", "UNAVAILABLE"] }, "data": { "type": "null" } }
+      },
+      "ManagementTotalsBlock": {
+        "type": "object", "additionalProperties": false, "required": ["status", "data"],
+        "properties": {
+          "status": { "const": "DATA" },
+          "data": {
+            "type": "object", "additionalProperties": false, "required": ["managedServers"],
+            "dependentRequired": { "members": ["visitors", "projects"], "visitors": ["members", "projects"], "projects": ["members", "visitors"] },
+            "description": "SERVER includes managedServers only. PLATFORM counts entered unsuppressed members and visitors of this issuer, retained projects not being deleted, and visible managed servers.",
+            "properties": {
+              "managedServers": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "members": { "type": "integer", "minimum": 0 },
+              "visitors": { "type": "integer", "minimum": 0 },
+              "projects": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      },
+      "ManagementPendingBlock": {
+        "type": "object", "additionalProperties": false, "required": ["status", "data"],
+        "properties": {
+          "status": { "const": "DATA" },
+          "data": {
+            "type": "object", "additionalProperties": false, "required": ["applications", "appeals"],
+            "description": "Effective pending records across the exact authorized scope. Applications include renewals; appeals count only while the ban remains effective.",
+            "properties": { "applications": { "type": "integer", "minimum": 0 }, "appeals": { "type": "integer", "minimum": 0 } }
+          }
+        }
+      },
+      "ManagementEvidence": {
+        "type": "object", "additionalProperties": false, "required": ["state", "observedAt", "evidence"],
+        "properties": {
+          "state": { "enum": ["CURRENT", "DEGRADED", "UNKNOWN", "DISABLED"] },
+          "observedAt": { "anyOf": [{"$ref": "#/components/schemas/Instant"}, {"type": "null"}] },
+          "evidence": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,47}$" }
+        }
+      },
+      "ManagementOperationsBlock": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ManagementAbsentBlock" },
+          {
+            "type": "object", "additionalProperties": false, "required": ["status", "data"],
+            "properties": {
+              "status": { "const": "DATA" },
+              "data": {
+                "type": "object", "additionalProperties": false, "required": ["application", "gateway", "delivery"],
+                "properties": {
+                  "application": { "$ref": "#/components/schemas/ManagementEvidence" },
+                  "gateway": { "$ref": "#/components/schemas/ManagementEvidence" },
+                  "delivery": { "$ref": "#/components/schemas/ManagementEvidence" }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ManagementStorageBlock": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ManagementAbsentBlock" },
+          {
+            "type": "object", "additionalProperties": false, "required": ["status", "data"],
+            "properties": {
+              "status": { "const": "DATA" },
+              "data": {
+                "type": "object", "additionalProperties": false, "required": ["observedAt", "aged", "files", "bytes", "usableBytes"],
+                "description": "Cached original file usage and usable volume space, not a new disk probe. An aged sample is not current; missing space is never inferred as zero.",
+                "properties": {
+                  "observedAt": { "$ref": "#/components/schemas/Instant" }, "aged": { "type": "boolean" },
+                  "files": { "$ref": "#/components/schemas/DecimalVersion" },
+                  "bytes": { "$ref": "#/components/schemas/DecimalVersion" },
+                  "usableBytes": { "$ref": "#/components/schemas/DecimalVersion" }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ManagementGovernanceBlock": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/ManagementAbsentBlock" },
+          {
+            "type": "object", "additionalProperties": false, "required": ["status", "data"],
+            "properties": {
+              "status": { "const": "DATA" },
+              "data": {
+                "type": "object", "additionalProperties": false, "required": ["items", "limited"],
+                "description": "Up to five recent retained ordinary governance events. No investigation details, reasons, staff identifiers or cursor.",
+                "properties": {
+                  "limited": { "type": "boolean" },
+                  "items": {
+                    "type": "array", "minItems": 1, "maxItems": 5,
+                    "items": {
+                      "type": "object", "additionalProperties": false, "required": ["id", "occurredAt", "module", "action", "outcome"],
+                      "properties": {
+                        "id": { "$ref": "#/components/schemas/Uuid" },
+                        "occurredAt": { "$ref": "#/components/schemas/Instant" },
+                        "module": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,47}$" },
+                        "action": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,47}$" },
+                        "outcome": { "enum": ["SUCCEEDED", "DENIED", "UNAVAILABLE"] }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ManagementActionsBlock": {
+        "type": "object", "additionalProperties": false, "required": ["status", "data"],
+        "properties": {
+          "status": { "const": "DATA" },
+          "data": {
+            "type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true,
+            "description": "Known links to existing management workflows; not commands or grants.",
+            "items": { "enum": ["MEMBERS", "INVITATIONS", "PROJECTS", "SERVERS", "APPLICATIONS", "APPEALS", "ENTITLEMENTS"] }
+          }
+        }
+      },
       "OperationImpact": {
         "type": "object",
         "additionalProperties": false,
@@ -44872,6 +45207,39 @@
             }
           }},
           "nextCursor": {"type": ["string", "null"]}
+        }
+      },
+      "AnnouncementConfirmation":{
+        "type":"object","additionalProperties":false,"required":["revisionId","eligible","confirmed","pending"],
+        "properties":{"revisionId":{"$ref":"#/components/schemas/Uuid"},"eligible":{"type":"integer","minimum":0},"confirmed":{"type":"integer","minimum":0},"pending":{"type":"integer","minimum":0}}
+      },
+      "AnnouncementCenterPage":{
+        "type":"object","additionalProperties":false,"required":["items","total"],
+        "properties":{"items":{"type":"array","maxItems":100,"items":{"$ref":"#/components/schemas/AnnouncementCenterItem"}},"total":{"type":"integer","minimum":0}}
+      },
+      "AnnouncementCenterItem":{
+        "type":"object","additionalProperties":false,"required":["id","scopeKind","scopeId","scopeName","title","state","priority","pinPosition","updatedAt","confirmation"],
+        "properties":{
+          "id":{"$ref":"#/components/schemas/Uuid"}, "scopeKind":{"type":"string","enum":["PLATFORM","SERVER","PROJECT"]},
+          "scopeId":{"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}, "scopeName":{"type":["string","null"]},
+          "title":{"type":["string","null"],"description":"Null for withdrawn notices."},
+          "state":{"type":"string","enum":["DRAFT","PUBLISHED","ARCHIVED","WITHDRAWN"]},
+          "priority":{"type":["string","null"],"enum":["NORMAL","IMPORTANT","URGENT",null]},
+          "pinPosition":{"type":["integer","null"],"minimum":1,"maximum":3}, "updatedAt":{"$ref":"#/components/schemas/Instant"},
+          "confirmation":{"description":"Null for browse or if no current published revision requires confirmation.","anyOf":[{"$ref":"#/components/schemas/AnnouncementConfirmation"},{"type":"null"}]}
+        }
+      },
+      "PollCenterPage":{
+        "type":"object","additionalProperties":false,"required":["items","total"],
+        "properties":{"items":{"type":"array","maxItems":100,"items":{"$ref":"#/components/schemas/PollCenterItem"}},"total":{"type":"integer","minimum":0}}
+      },
+      "PollCenterItem":{
+        "type":"object","additionalProperties":false,"required":["id","scopeKind","scopeId","scopeName","title","state","archived","updatedAt"],
+        "properties":{
+          "id":{"$ref":"#/components/schemas/Uuid"}, "scopeKind":{"type":"string","enum":["PLATFORM","SERVER","PROJECT"]},
+          "scopeId":{"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}, "scopeName":{"type":["string","null"]},
+          "title":{"type":"string"}, "state":{"type":"string","enum":["DRAFT","OPEN","CLOSED","CANCELLED"]},
+          "archived":{"type":"boolean"}, "updatedAt":{"$ref":"#/components/schemas/Instant"}
         }
       },
       "AnnouncementAcknowledgement": {

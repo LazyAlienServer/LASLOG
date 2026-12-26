@@ -502,7 +502,8 @@ public class BffRuntimeConfiguration {
                         authorize
                                 .requestMatchers(
                                         HttpMethod.GET,
-                                        "/api/v1/announcements/*/acknowledgements/self")
+                                        "/api/v1/announcements/*/acknowledgements/self",
+                                        "/api/v1/announcements/*/acknowledgements/summary")
                                 .authenticated()
                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/announcements/*/draft")
                                 .authenticated()
@@ -1062,6 +1063,7 @@ public class BffRuntimeConfiguration {
                                         HttpMethod.GET,
                                         "/api/v1/entry-state",
                                         "/api/v1/overview/home",
+                                        "/api/v1/overview/management",
                                         "/api/v1/me/action-items",
                                         "/api/v1/admin/invitations",
                                         "/api/v1/admin/invitations/*",

@@ -19,3 +19,5 @@
 `v1` 表示 API 代际。`/api/auth/…` 等使用各自声明的路径，不能统一加前缀。发行号标识一套网页和后端，Flyway 版本标识数据库迁移进度，两者都不用作 API 文件名。针对旧版本开发时，查对应标签下的规范和脚本，不用当前分支的类型替代。
 
 项目列表的类型和业务状态筛选、旧项目分类预览／提交及业务状态命令见[项目治理合同](../collaboration/project-management.md#项目类型与业务状态v6)与 [English project API contract](../../project-business-state.md)。
+
+[公告](../collaboration/announcement-management.md#公告中心与可管理列表)与[投票](../collaboration/poll-management.md#投票中心与可管理列表)另有独立的跨作用域浏览、可管理页和精确创建范围检查。普通数字页不替代旧作用域或敏感游标；重复参数和格式错误调用按接口拒绝，不解释为相邻页或全部作用域。

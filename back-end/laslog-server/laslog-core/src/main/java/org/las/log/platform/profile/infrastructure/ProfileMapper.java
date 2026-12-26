@@ -94,6 +94,10 @@ public interface ProfileMapper {
 
     List<GovernanceRow> governance(@Param("filter") DirectoryFilter filter);
 
+    record Population(long members, long visitors) {}
+
+    Population governancePopulation(@Param("issuer") String issuer);
+
     String memberContact(@Param("issuer") String issuer, @Param("id") UUID id);
 
     record Avatar(byte[] png) {}

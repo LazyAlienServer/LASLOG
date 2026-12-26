@@ -525,6 +525,8 @@ public final class PollService {
                                     && polls.current(id, c.caller().id()) != null))
                         throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     var result = results.calculate(row);
+                    authority.read(c.caller(), id);
+                    if (state.equals("OPEN") && row.deadline() != null) time.before(row.deadline());
                     return state.equals("CLOSED")
                             ? result
                             : new PollResults.Result(
@@ -757,6 +759,37 @@ public final class PollService {
                                             ? authority.canManage(c.caller(), row)
                                             : authority.audience(c.caller(), row));
                 });
+    }
+
+    public boolean creationScope(EntryActor actor, String kind, UUID id) {
+        if (!Set.of("PLATFORM", "SERVER", "PROJECT").contains(kind)
+                || (kind.equals("PLATFORM") != (id == null))) invalid();
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    authority.manage(c.caller(), kind, id, null);
+                    return true;
+                });
+    }
+
+    public NumberedPage<PollCenter.Item> center(
+            EntryActor actor, BulletinQuery query, boolean manageable) {
+        query.validatePollFilters();
+        return access.withContentReader(
+                actor,
+                true,
+                c ->
+                        BulletinQuery.read(
+                                time,
+                                at ->
+                                        polls.center(
+                                                c.caller(),
+                                                query,
+                                                query.paging().offset(),
+                                                manageable,
+                                                at),
+                                polls::pinCenterPage));
     }
 
     public Page<Detail> serverOverview(EntryActor actor, UUID server) {

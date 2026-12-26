@@ -14,9 +14,9 @@ export interface ProjectAuthority { projectId: string, managementVersion: string
 export interface ProjectMember extends KnownPrincipal { membershipId: string, joinedAt: string }
 export interface ProjectMembers { items: ProjectMember[], nextCursor: string | null }
 export interface ProjectCreation { member: boolean, creationSuspended: boolean, restrictionUntil: string | null }
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const projectUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function decodeSummary(value: unknown): ProjectSummary {
-  if (!isRecord(value) || typeof value.projectId !== 'string' || !uuid.test(value.projectId) || typeof value.lifecycle !== 'string' || !['ACTIVE', 'ARCHIVED'].includes(value.lifecycle) || typeof value.visibility !== 'string' || !['MEMBER_VISIBLE', 'PROJECT_PRIVATE'].includes(value.visibility) || !pageInstant(value.createdAt)) throw new Error('Invalid project selection projection')
+  if (!isRecord(value) || typeof value.projectId !== 'string' || !projectUuid.test(value.projectId) || typeof value.lifecycle !== 'string' || !['ACTIVE', 'ARCHIVED'].includes(value.lifecycle) || typeof value.visibility !== 'string' || !['MEMBER_VISIBLE', 'PROJECT_PRIVATE'].includes(value.visibility) || !pageInstant(value.createdAt)) throw new Error('Invalid project selection projection')
   if (typeof value.name !== 'string' || (value.summary !== null && typeof value.summary !== 'string')) throw new Error('Missing approved project profile projection')
   const canonical = projectProfileText(value.name, value.summary as string | null)
   if (canonical.name !== value.name || canonical.summary !== value.summary) throw new Error('Noncanonical project list text')
@@ -37,7 +37,7 @@ export function fetchProjects(relationship: ProjectRelationship = 'READABLE', cu
 }
 const revision = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n
 function projectPath(projectId: string) {
-  if (!uuid.test(projectId)) throw new Error('Invalid project reference')
+  if (!projectUuid.test(projectId)) throw new Error('Invalid project reference')
   return `/api/v1/projects/${projectId.toLowerCase()}`
 }
 export function fetchProjectGovernance(projectId: string) {
@@ -60,7 +60,7 @@ export function fetchProjectMembers(projectId: string, cursor: string | null = n
   return requestJson(`${projectPath(projectId)}/members${protectedPageQuery(cursor, 20)}`, decodeEnvelope((value): ProjectMembers => {
     if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) throw new Error('Invalid project members page')
     const items = value.items.map((row): ProjectMember => {
-      if (!isRecord(row) || typeof row.membershipId !== 'string' || !uuid.test(row.membershipId) || !pageInstant(row.joinedAt)) throw new Error('Invalid project membership')
+      if (!isRecord(row) || typeof row.membershipId !== 'string' || !projectUuid.test(row.membershipId) || !pageInstant(row.joinedAt)) throw new Error('Invalid project membership')
       return { ...decodeKnownPrincipal(row), membershipId: row.membershipId, joinedAt: row.joinedAt }
     })
     if (new Set(items.map(row => row.membershipId.toLowerCase())).size !== items.length || items.some((row, index) => index > 0 && row.principalId.toLowerCase() <= items[index - 1]!.principalId.toLowerCase())) throw new Error('Invalid project member order')

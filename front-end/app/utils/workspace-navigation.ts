@@ -23,35 +23,41 @@ export const personalNavigation = [
   { path: '/onboarding', label: '入站与邀请', icon: 'ticket' },
 ] as const
 
+export function isManagementOverviewPath(path: string) {
+  return path === '/manage' || path === '/manage/'
+}
+
 export const managementNavigation = [
   {
-    label: '平台治理', scope: 'PLATFORM', items: [
-      { path: '/admin/members', label: '成员访问治理', icon: 'users' },
-      { path: '/admin/invitations', label: '邀请管理', icon: 'ticket' },
-      { path: '/admin/administrators', label: '平台管理员', icon: 'shield' },
-      { path: '/admin/visitor-access', label: '访客授权', icon: 'key' },
+    id: 'governance', label: '平台治理', items: [
+      { scope: 'PLATFORM', path: '/admin/members', label: '成员访问治理', icon: 'users' },
+      { scope: 'PLATFORM', path: '/admin/invitations', label: '邀请管理', icon: 'ticket' },
+      { scope: 'PLATFORM', path: '/admin/administrators', label: '平台管理员', icon: 'shield' },
+      { scope: 'PLATFORM', path: '/admin/visitor-access', label: '访客授权', icon: 'key' },
     ],
   },
   {
-    label: '服务器', scope: 'SERVER', items: [
-      { path: '/manage/servers', label: '服务器管理', icon: 'server' },
-      { path: '/manage/whitelist', label: '白名单申请', icon: 'check' },
-      { path: '/manage/server-entitlements', label: '权益台账', icon: 'key' },
-      { path: '/manage/server-moderation', label: '封禁与申诉', icon: 'shield' },
+    id: 'game', label: '游戏服务', items: [
+      { scope: 'SERVER', path: '/manage/servers', label: '服务器管理', icon: 'server' },
+      { scope: 'SERVER', path: '/manage/whitelist', label: '白名单申请', icon: 'check' },
+      { scope: 'SERVER', path: '/manage/server-entitlements', label: '权益台账', icon: 'key' },
+      { scope: 'SERVER', path: '/manage/server-moderation', label: '封禁与申诉', icon: 'shield' },
+      { scope: 'PLATFORM', path: '/admin/gateways', label: '网关管理', icon: 'network' },
     ],
   },
   {
-    label: '项目治理', scope: 'PLATFORM', items: [
-      { path: '/manage/projects', label: '项目管理', icon: 'cube' },
+    id: 'community', label: '社区内容', items: [
+      { scope: 'PLATFORM', path: '/manage/projects', label: '项目管理', icon: 'cube' },
+      { scope: 'SERVER', path: '/manage/announcements', label: '公告管理', icon: 'bell' },
+      { scope: 'SERVER', path: '/manage/polls', label: '投票管理', icon: 'check' },
     ],
   },
   {
-    label: '运行与审计', scope: 'PLATFORM', items: [
-      { path: '/admin/gateways', label: '网关管理', icon: 'network' },
-      { path: '/admin/delivery', label: '消息投递', icon: 'bell' },
-      { path: '/admin/operations', label: '执行与运行状态', icon: 'activity' },
-      { path: '/admin/storage', label: '文件与存储', icon: 'cube' },
-      { path: '/admin/audit', label: '审计与保留', icon: 'file' },
+    id: 'system', label: '系统管理', items: [
+      { scope: 'PLATFORM', path: '/admin/operations', label: '执行与运行状态', icon: 'activity' },
+      { scope: 'PLATFORM', path: '/admin/storage', label: '文件与存储', icon: 'cube' },
+      { scope: 'PLATFORM', path: '/admin/delivery', label: '消息投递', icon: 'bell' },
+      { scope: 'PLATFORM', path: '/admin/audit', label: '审计与保留', icon: 'file' },
     ],
   },
 ] as const

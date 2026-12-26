@@ -16,6 +16,7 @@ export default defineConfig({
     'entitlement-governance.spec.ts', 'server-deletion.spec.ts', 'server-lifecycle.spec.ts', 'visitor-assignments.spec.ts',
     'managed-members.spec.ts', 'admin-operations.spec.ts', 'authorization.spec.ts', 'platform-access.spec.ts',
     'visual-foundation.spec.ts', 'workspace-access.spec.ts',
+    'bulletin-centers.spec.ts', 'workspace-navigation.spec.ts',
   ],
   use: {
     baseURL,

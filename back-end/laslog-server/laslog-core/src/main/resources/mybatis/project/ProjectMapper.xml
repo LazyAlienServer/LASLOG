@@ -35,6 +35,11 @@
     </sql>
     <sql id="proofFields">p.*,relation.is_owner,relation.is_member,COALESCE(administrator.present,false) AS is_administrator,base.member_manage,base.profile_update,proof.readable,relation.suspended,proof.authority_until</sql>
     <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/> WHERE p.project_id=#{id} FOR SHARE OF p</select>
+    <select id="governanceCount" resultType="_long" useCache="false">
+        SELECT count(*) FROM laslog.projects p
+        WHERE NOT p.deletion_executing AND NOT EXISTS (
+            SELECT 1 FROM laslog.project_suppression_roots r WHERE r.project_id=p.project_id)
+    </select>
     <select id="list" resultMap="access" useCache="false">
         SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="proofJoins"/>
         WHERE proof.readable

@@ -102,6 +102,15 @@ public final class ProjectQueryService {
         this.issuer = issuer;
     }
 
+    public long governanceCount(EntryActor actor) {
+        return browser(
+                actor,
+                c -> {
+                    if (!platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    return mapper.governanceCount();
+                });
+    }
+
     public Page<Summary> list(
             EntryActor actor, String relationship, Integer requested, String token) {
         return list(actor, relationship, null, null, requested, token);

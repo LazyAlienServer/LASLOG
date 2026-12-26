@@ -31,6 +31,14 @@
 
 已执行验证与局限见[阶段实现记录](../implementation/collaboration/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
 
+## 公告中心与可管理列表
+
+`GET /api/v1/announcements/browse` 按当前调用者的阅读权限跨平台、服务器、项目查询；不含草稿。`GET /api/v1/announcements/manageable` 只列当前直接管理范围，含草稿，不以平台项目干预扩大范围。两个入口在授权后返回短摘要 `{items,total}`。默认 `page=1&limit=20`（上限 100），`q` 只搜标题；可按 `scopeKind`、`scopeKind` 加精确 `scopeId`、`sort` 和 `archived=true` 筛选。原作用域游标入口保留；详情强 ETag 不含动态权限或统计。撤回标记按既有受众权限显示，无原标题、正文或修订，不可按原标题匹配。
+
+`state` 可选 `DRAFT`、`PUBLISHED`、`ARCHIVED` 或 `WITHDRAWN`，在当前有效状态上筛选；到期公告按归档处理，明确 `state=ARCHIVED` 时不必另传 `archived=true`。`priority` 可选 `NORMAL`、`IMPORTANT` 或 `URGENT`，只匹配可披露的优先级，不匹配撤回记录。`/manage/announcements` 只提供平台或服务器管理入口；仅获项目直接管理权时继续从 `/announcements?view=manage` 进入。两处沿用同一个域鉴权，不给项目干预或详情写入增权。
+
+在「我可管理」批量展示以及 `GET /api/v1/announcements/{id}/acknowledgements/summary` 返回的 `revisionId,eligible,confirmed,pending` 均只限当前可管理且需确认的有效发布修订。已有打开但未确认的人不算已确认；原确认人失去资格后不计入当前进度；修订更正不继承确认。人员与确认时间仍由独立管理者游标读取，读者仅可读取 `self`。`GET /api/v1/announcements/creation-scope` 检查精确创建范围，不是授权票据。
+
 ## 已确认边界
 
 - 公告是持久化的有作用域信息，且恰属于平台、受管服务器或项目之一。

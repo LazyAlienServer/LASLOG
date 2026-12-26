@@ -3,6 +3,8 @@ package org.las.log.announcement;
 import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
+import org.las.log.authorization.AuthorizationSubjects.Facts;
+import org.las.log.work.BulletinQuery;
 
 @Mapper
 public interface AnnouncementMapper {
@@ -89,6 +91,15 @@ public interface AnnouncementMapper {
             @Param("after") UUID after,
             @Param("limit") int limit);
 
+    List<AnnouncementCenter.Row> center(
+            @Param("caller") Facts caller,
+            @Param("query") BulletinQuery query,
+            @Param("offset") long offset,
+            @Param("manageable") boolean manageable,
+            @Param("at") Instant at);
+
+    List<UUID> pinCenterPage(@Param("ids") List<UUID> ids);
+
     boolean scopeLock(@Param("scope") String scope, @Param("id") UUID id);
 
     List<Row> pins(@Param("scope") String scope, @Param("id") UUID id);
@@ -122,8 +133,15 @@ public interface AnnouncementMapper {
             "SELECT acknowledged_at FROM laslog.announcement_acknowledgements WHERE revision_id=#{revision} AND principal_id=#{principal}")
     Instant ownAck(@Param("revision") UUID revision, @Param("principal") UUID principal);
 
-    List<AnnouncementAcknowledgementRow> ackPage(
-            @Param("revision") UUID revision, @Param("principals") List<UUID> principals);
+    AnnouncementCenter.ConfirmationProjection confirmation(
+            @Param("id") UUID id, @Param("revision") UUID revision, @Param("at") Instant at);
+
+    List<AnnouncementCenter.AudiencePerson> currentAckPage(
+            @Param("id") UUID id,
+            @Param("revision") UUID revision,
+            @Param("after") UUID after,
+            @Param("limit") int limit,
+            @Param("at") Instant at);
 
     @Select("SELECT laslog.anchor_withdrawn_announcement(#{id})")
     int anchorWithdrawal(@Param("id") UUID id);

@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 416,
+    "annotated": 424,
     "protocol": 10,
-    "total": 426,
+    "total": 434,
     "byChannel": {
-      "browser": 401,
+      "browser": 409,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 373
+    "typedEligible": 381
   },
   "routes": [
     {
@@ -465,6 +465,30 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/announcements/browse",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/creation-scope",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/manageable",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/announcements/{id}",
       "channel": "browser",
       "transport": "json",
@@ -495,6 +519,14 @@
     {
       "method": "GET",
       "path": "/api/v1/announcements/{id}/acknowledgements/self",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/announcement/AnnouncementController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements/{id}/acknowledgements/summary",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -1458,6 +1490,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/overview/management",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/OverviewController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/people",
       "channel": "browser",
       "transport": "json",
@@ -2131,6 +2171,30 @@
           "application/json"
         ]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/browse",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/creation-scope",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/polls/manageable",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
     },
     {
       "method": "GET",

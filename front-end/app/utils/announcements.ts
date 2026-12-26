@@ -1,7 +1,6 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
-import { fetchProjectAuthority } from './projects'
-import { pageInstant, protectedCursor, protectedPageQuery } from './protected-page'
+import { protectedCursor, protectedPageQuery } from './protected-page'
 
 const base = '/api/v1/announcements'
 const operations = '/api/v1/me/announcement-operations'
@@ -107,38 +106,6 @@ export function readAnnouncementAuthority(id: string) {
     return typeof canManage === 'boolean' ? canManage : invalid()
   }))
 }
-export async function checkAnnouncementScope(scope: Scope, existingAnnouncement: string | null = null) {
-  if (scope.scopeKind === 'PROJECT' && scope.scopeId) {
-    const authority = await fetchProjectAuthority(scope.scopeId)
-    if (!authority.mutable) return 'denied'
-    if (authority.owner) return 'allowed'
-    if (authority.relationship !== 'ADMINISTRATOR') return 'denied'
-    // V71 does not expose this delegation in the project scope projection.
-    // Use domain authority when a reference is available; otherwise the command
-    // itself still checks the exact delegation, without platform intervention.
-    if (existingAnnouncement) {
-      const row = await readAnnouncement(existingAnnouncement)
-      if (row.scopeKind === 'PROJECT' && row.scopeId === scope.scopeId) return await readAnnouncementAuthority(existingAnnouncement) ? 'allowed' : 'denied'
-    }
-    return 'candidate'
-  }
-  const capability = `${scope.scopeKind.toLowerCase()}.announcement.manage`
-  // Ask the resource-owning capability evaluator. SYSTEM_ROLE is inherited for
-  // server management only; project composition never uses intervention authority.
-  return requestJson('/api/v1/me/authorization/explain', decodeEnvelope(value => {
-    const r = record(value)
-    const evaluatedPath = scope.scopeKind === 'PLATFORM' ? 'PLATFORM_ADMIN' : `${scope.scopeKind}_ADMIN`
-    if (r.protocolVersion !== 1 || typeof r.catalogRevision !== 'string' || !/^[0-9a-f]{64}$/.test(r.catalogRevision)
-      || r.capability !== capability || r.evaluatedPath !== evaluatedPath || !pageInstant(r.recheckAt) || !Array.isArray(r.sources)) invalid()
-    if (r.decision === 'DENIED' || r.decision === 'UNAVAILABLE') {
-      if (r.sources.length || r.scopeType !== null || r.scopeId !== null) invalid()
-      return r.decision === 'DENIED' ? 'denied' : 'unknown'
-    }
-    if (r.decision !== 'CANDIDATE' || r.reason !== 'AUTHORITY_PRESENT' || r.scopeType !== scope.scopeKind || r.scopeId !== scope.scopeId || r.sources.length !== 1) invalid()
-    if (r.sources[0] !== (scope.scopeKind === 'PLATFORM' ? 'SYSTEM_ROLE' : 'SCOPED_ASSIGNMENT') && !(scope.scopeKind === 'SERVER' && r.sources[0] === 'SYSTEM_ROLE')) return 'denied'
-    return Date.parse(r.recheckAt) > Date.now() ? 'allowed' : 'unknown'
-  }), { method: 'POST', csrf: await fetchProof(), body: { capability, resourceType: scope.scopeKind, resourceId: scope.scopeId } })
-}
 export function readAnnouncementDraft(item: CheckedAnnouncement) {
   return requestJson(`${path(item.announcementId)}/draft`, decodeEnvelope(value => {
     if (value === null && item.state !== 'DRAFT') return null
@@ -160,7 +127,15 @@ export function readAnnouncementOwnAck(id: string, principal: string) {
   }))
 }
 export function readAnnouncementAudience(id: string, cursor: string | null) {
-  return requestJson(`${path(id)}/acknowledgements${protectedPageQuery(cursor, 20)}`, decodeEnvelope(value => page(value, ack, row => row.principalId)))
+  return requestJson(`${path(id)}/acknowledgements${protectedPageQuery(cursor, 20)}`, decodeEnvelope(value => page(value, row => {
+    const person = record(row)
+    if (!oneOf(person.kind, ['MEMBER', 'VISITOR', 'UNENTERED', 'DELETED_USER'])
+      || !(person.handle === null || typeof person.handle === 'string')
+      || !(person.displayName === null || typeof person.displayName === 'string')
+      || typeof person.hasAvatar !== 'boolean'
+      || (person.kind === 'DELETED_USER' && (person.handle !== null || person.displayName !== null || person.hasAvatar))) invalid()
+    return { ...ack(person), handle: person.handle, displayName: person.displayName, kind: person.kind }
+  }, row => row.principalId)))
 }
 const mediaTypes = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown' } as const
 export const announcementFileAccept = Object.keys(mediaTypes).map(extension => `.${extension}`).join(',')

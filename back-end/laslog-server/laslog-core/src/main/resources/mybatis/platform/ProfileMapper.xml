@@ -85,12 +85,27 @@
             <otherwise>AND h.issuer=#{issuer} AND h.canonical_handle=#{handle}</otherwise>
         </choose>
     </select>
+    <resultMap id="population" type="org.las.log.platform.profile.infrastructure.ProfileMapper$Population"><constructor>
+        <arg column="members" javaType="_long"/><arg column="visitors" javaType="_long"/>
+    </constructor></resultMap>
+    <sql id="governancePeopleVisible">
+        NOT i.terminal
+        AND NOT EXISTS (SELECT 1 FROM laslog.project_trusted_deleted_subjects d
+                        WHERE d.issuer=i.issuer AND d.subject=i.subject)
+        AND NOT EXISTS (SELECT 1 FROM laslog.personal_work_suppression_roots r
+                        WHERE r.principal_id=p.principal_id)
+    </sql>
+    <select id="governancePopulation" resultMap="population" useCache="false">
+        SELECT count(*) FILTER (WHERE p.member) members, count(*) FILTER (WHERE NOT p.member) visitors
+        FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
+        WHERE i.issuer=#{issuer} AND <include refid="governancePeopleVisible"/>
+    </select>
     <select id="governance" resultMap="governanceRow" useCache="false">
         SELECT <include refid="directoryFields"/>,p.suspended,laslog.people_ready(p.principal_id) AS ready
         FROM laslog.platform_principals i JOIN laslog.platform_profiles p USING(principal_id)
         LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.is_current
         LEFT JOIN laslog.platform_administrators a ON a.principal_id=p.principal_id
-        WHERE i.issuer=#{filter.issuer} AND NOT laslog.profile_is_suppressed(p.principal_id)
+        WHERE i.issuer=#{filter.issuer} AND <include refid="governancePeopleVisible"/>
         <if test="filter.exactId != null">AND p.principal_id=#{filter.exactId}</if>
         <choose>
             <when test="filter.state == 'NORMAL'">AND NOT p.suspended AND laslog.people_ready(p.principal_id)</when>

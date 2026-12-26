@@ -79,18 +79,11 @@ export function inspectPoll(pollId: string) {
 export interface PollAuthority { canManage: boolean; canIntervene: boolean }
 export interface PollBallot { abstention: boolean; optionIds: string[] }
 export interface PollOwnBallot extends PollBallot { id: string; acceptedAt: string }
-export interface PollNamedBallot extends PollBallot { principal: string | null }
 export interface PollResult { participation: number; options: { id: string; total: number }[]; conclusion: 'PASSED' | 'FAILED' | 'NO_QUORUM' | null }
 export interface PollFile { id: string; name: string; size: number }
 export function pollAuthority(pollId: string) { return read<PollAuthority>(`${pollPath(pollId)}/authority`, v => { const r = record(v); return { canManage: boolean(r.canManage), canIntervene: boolean(r.canIntervene) } }) }
 function ballot(v: unknown): PollBallot { const r = record(v); return { abstention: boolean(r.abstention), optionIds: array(r.optionIds, id) } }
 export function ownBallot(pollId: string) { return read<PollOwnBallot>(`${pollPath(pollId)}/ballots/self`, v => { const r = record(v); return { ...ballot(r), id: id(r.ballotId), acceptedAt: instant(r.acceptedAt) } }) }
-export function namedBallots(pollId: string, cursor: string | null) {
-  return read(`${pollPath(pollId)}/ballots/named?${pagination(cursor)}`, page<PollNamedBallot>(v => {
-    const r = record(v), attribution = choice(r.attributionKind, ['PRINCIPAL', 'DELETED_USER'])
-    return { ...ballot(r), principal: attribution === 'PRINCIPAL' ? id(r.principalId) : null }
-  }))
-}
 export function pollResults(pollId: string) { return read<PollResult>(`${pollPath(pollId)}/results`, v => {
   const r = record(v)
   return { participation: uint(r.participation), options: array(r.options, item => { const c = record(item); return { id: id(c.optionId), total: uint(c.total) } }), conclusion: nullable(r.conclusion, c => choice(c, ['PASSED', 'FAILED', 'NO_QUORUM'])) }

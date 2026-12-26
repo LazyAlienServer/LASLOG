@@ -76,6 +76,39 @@ public final class AnnouncementController extends WorkHttp {
                         "true".equals(query(r, "archived"))));
     }
 
+    @GetMapping("/api/v1/announcements/browse")
+    ResponseEntity<?> browse(HttpServletRequest r, Authentication a) {
+        var query = bulletinQuery(r, true);
+        return response(r, service.center(actor(r, a), query, false));
+    }
+
+    @GetMapping("/api/v1/announcements/manageable")
+    ResponseEntity<?> manageable(HttpServletRequest r, Authentication a) {
+        var query = bulletinQuery(r, true);
+        return response(r, service.center(actor(r, a), query, true));
+    }
+
+    @GetMapping("/api/v1/announcements/creation-scope")
+    ResponseEntity<?> creationScope(HttpServletRequest r, Authentication a) {
+        queries(r, "scopeKind", "scopeId");
+        String scope = query(r, "scopeId");
+        return response(
+                r,
+                java.util.Map.of(
+                        "canManage",
+                        service.creationScope(
+                                actor(r, a),
+                                requiredQuery(r, "scopeKind"),
+                                scope == null ? null : uuid(scope))));
+    }
+
+    @GetMapping("/api/v1/announcements/{id}/acknowledgements/summary")
+    ResponseEntity<?> confirmation(
+            @PathVariable String id, HttpServletRequest r, Authentication a) {
+        queries(r);
+        return response(r, service.confirmation(actor(r, a), uuid(id)));
+    }
+
     @PostMapping(
             value = {"/api/v1/announcements", "/api/v1/platform/announcement-interventions"},
             consumes = "application/json")

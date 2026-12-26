@@ -10,6 +10,14 @@ V56/catalog `t13-a1` runtime-p1 是已编译可执行候选，不是投票完整
 
 已执行验证与局限见[阶段实现记录](../implementation/collaboration/history-through-v70.md)。此节保留标题供已引用的历史资料定位。
 
+## 投票中心与可管理列表
+
+`GET /api/v1/polls/browse` 默认跨平台、服务器和项目显示当前可读的投票，不含草稿；`GET /api/v1/polls/manageable` 另列当前可直接管理的内容，含草稿，不含仅可干预的项目。两个入口在授权后返回短摘要 `{items,total}`，默认 `page=1&limit=20`（上限 100）。可用 `scopeKind`、`scopeKind` 加精确 `scopeId`、标题 `q`、`sort` 或 `archived=true`。列表没有正文、结果配置、汇总、选票或投票人。精确 `GET /api/v1/polls/creation-scope` 检查创建权限，原写入命令重新核权。保留原作用域列表、详情与敏感游标接口。
+
+`state` 可选 `DRAFT`、`OPEN`、`CLOSED` 或 `CANCELLED`，到期的开放投票按关闭处理。归档开关独立；投票不接受 `priority`。`/manage/polls` 给平台或服务器管理员保留管理侧栏；仅获项目直接管理权时仍可使用 `/polls?view=manage` 或项目投票分区，不获得后台入口。项目详情链接绑定当前项目，不在项目分区显示其他作用域的投票。
+
+界面结果区只显示当前合同允许披露的汇总，管理者不豁免；既有署名明细 API 是单独合同，不与汇总混用。调查各选项以有效参与人数为分母，弃权计入，撤回不计。决策另显示法定人数与关闭后的最终结论，选项图示不替代原通过比例计算。
+
 ## 已确认边界
 
 - 投票“能否读取”和“能否投票”是两个独立判定。

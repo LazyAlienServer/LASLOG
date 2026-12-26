@@ -10,7 +10,7 @@ const active = computed(() => workspaceNavigation.findIndex(({ path }) => {
 const scrollingDown = ref(false)
 const holding = ref('')
 const mode = computed(() => {
-  if (route.path.startsWith('/admin/') || route.path.startsWith('/manage/')) return 'hidden'
+  if (route.path === '/manage' || route.path.startsWith('/admin/') || route.path.startsWith('/manage/')) return 'hidden'
   return route.meta.dock ?? 'fixed'
 })
 let scrollAnchor = 0
@@ -91,7 +91,7 @@ onBeforeUnmount(clearHold)
       v-if="canManage('SERVER')"
       class="admin-shortcut"
       :class="{ held: holding === 'admin' }"
-      to="/manage/servers"
+      to="/manage"
       aria-label="管理"
       @pointerdown="startHold($event, 'admin')"
       @contextmenu="preventTouchMenu"

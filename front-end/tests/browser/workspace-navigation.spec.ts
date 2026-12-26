@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
+import { browserLoginFixture } from '../fixtures/browser-login'
 import { applicationFixture, applicationId, applicationsFixture, checkedApplicationRules } from '../fixtures/whitelist-applications'
 import { renewalOverview } from '../fixtures/renewal'
 import { banFixture, banId, ownAppealsFixture } from '../fixtures/bans'
@@ -8,8 +9,43 @@ import { acceptanceFixture, accessFixture, availableFixture, previewFixture } fr
 
 const actionKinds = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE']
 const noActions = actionKinds.map(kind => ({ kind, status: 'EMPTY', items: [], nextCursor: null }))
+const at = '2026-10-01T00:00:00Z'
+const data = <T>(value: T) => ({ status: 'DATA', data: value })
+const restricted = { status: 'RESTRICTED', data: null }
+const managementApi = '**/api/v1/overview/management'
+const foregroundVisit = '/api/v1/me/foreground-visit'
+const businessWrite = (request: Request) => request.method() !== 'GET' && new URL(request.url()).pathname !== foregroundVisit
+const platformOverview = { data: {
+  scope: 'PLATFORM',
+  sections: {
+    TOTALS: data({ managedServers: 6, members: 341, visitors: 27, projects: 19 }),
+    PENDING: data({ applications: 9, appeals: 2 }),
+    OPERATIONS: data({
+      application: { state: 'CURRENT', observedAt: at, evidence: 'ACCEPTING_TRAFFIC' },
+      gateway: { state: 'DEGRADED', observedAt: at, evidence: 'REPORTER_COVERAGE_GAP' },
+      delivery: { state: 'UNKNOWN', observedAt: null, evidence: 'NO_DELIVERY_RUN' },
+    }),
+    STORAGE: data({ observedAt: at, aged: true, files: '47', bytes: '123456', usableBytes: '987654321' }),
+    GOVERNANCE: data({ items: [{ id: serverId, occurredAt: at, module: 'PROJECT', action: 'PROJECT_ARCHIVED', outcome: 'SUCCEEDED' }], limited: false }),
+    ACTIONS: data(['MEMBERS', 'INVITATIONS', 'PROJECTS', 'SERVERS', 'APPLICATIONS', 'APPEALS', 'ENTITLEMENTS']),
+  },
+} }
+const scopedOverview = { data: {
+  scope: 'SERVER',
+  sections: {
+    TOTALS: data({ managedServers: 1 }),
+    PENDING: data({ applications: 3, appeals: 1 }),
+    OPERATIONS: restricted, STORAGE: restricted, GOVERNANCE: restricted,
+    ACTIONS: data(['SERVERS', 'APPLICATIONS', 'APPEALS', 'ENTITLEMENTS']),
+  },
+} }
 
 async function identity(page: Page, administrator = false, scopes: ('SERVER' | 'PROJECT')[] = []) {
+  await browserLoginFixture(page)
+  await page.route(`**${foregroundVisit}`, route => {
+    expect(route.request().method()).toBe('POST')
+    return route.fulfill({ status: 204 })
+  })
   const grants = administrator ? ['PLATFORM'] : scopes
   const entry = { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } }
   const empty = { status: 'EMPTY', items: [] }
@@ -216,7 +252,7 @@ test('a late server status cannot repopulate the card after the authenticated ac
 test('reminders are on demand, excluded from counters and respect pending renewal and failure', async ({ page }, testInfo) => {
   await identity(page)
   const requests: string[] = []
-  page.on('request', request => { if (request.method() !== 'GET') requests.push(request.url()) })
+  page.on('request', request => { if (businessWrite(request)) requests.push(request.url()) })
   let reads = 0
   await page.route('**/api/v1/me/server-access', route => {
     reads++
@@ -264,7 +300,7 @@ test('application dialog follows the current source and refreshes to a pending w
   await identity(page)
   const writes: string[] = []
   let pending = false
-  page.on('request', req => { if (req.method() !== 'GET') writes.push(req.url()) })
+  page.on('request', req => { if (businessWrite(req)) writes.push(req.url()) })
   await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
   await page.route(`**/api/v1/servers/${serverId}/preview`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: checkedApplicationRules().preview }))
   await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: checkedApplicationRules().acceptance } }))
@@ -301,13 +337,13 @@ test('application dialog follows the current source and refreshes to a pending w
 test('home uses confirmed management scope and opens current rules without accepting them', async ({ page }, testInfo) => {
   await identity(page, true)
   await page.route(`**/api/v1/servers/${serverId}/applications/me`, route => route.fulfill({ json: { data: applicationsFixture() } }))
-  let writes = 0
-  page.on('request', request => { if (request.method() !== 'GET') writes++ })
+  const writes: string[] = []
+  page.on('request', request => { if (businessWrite(request)) writes.push(new URL(request.url()).pathname) })
   await page.route('**/api/v1/servers/available', route => route.fulfill({ json: { data: availableFixture() } }))
   await page.route(`**/api/v1/servers/${serverId}/preview`, route => route.fulfill({ headers: { ETag: '"v3"' }, json: checkedApplicationRules().preview }))
   await page.route(`**/api/v1/servers/${serverId}/rule-acceptance`, route => route.fulfill({ json: { data: acceptanceFixture() } }))
   await page.goto('/workspace')
-  await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/manage/servers')
+  await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/manage')
   await expect(page.getByText('99+', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Managed · 查看规则与申请' })).toHaveText('申请白名单')
   await page.getByRole('button', { name: '查看规则与申请' }).click()
@@ -316,7 +352,7 @@ test('home uses confirmed management scope and opens current rules without accep
   await page.screenshot({ path: testInfo.outputPath('server-initial.png') })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(writes).toBe(0)
+  expect(writes).toEqual([])
   await page.route('**/api/v1/overview/home*', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
   await page.getByRole('button', { name: '重新检查入站状态' }).click()
   await expect(page.getByText(/入站状态尚未确认/)).toBeVisible()
@@ -327,20 +363,45 @@ test('home uses confirmed management scope and opens current rules without accep
 test('project stewardship stays in the project area, not the administration menu', async ({ page }) => {
   await identity(page, false, ['PROJECT'])
   await page.goto('/projects')
-  await expect(page.getByRole('link', { name: '项目管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '项目管理', exact: true })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理', exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: '项目管理', exact: true }).click()
+  await page.getByLabel('项目关系筛选').selectOption('MANAGEABLE')
   await expect(page.getByRole('button', { name: '读取项目第一页' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: '管理空间导航' })).toHaveCount(0)
+  const project = 'a6254809-8807-48df-b3be-8b849d233bca'
+  const reads: string[] = []
+  await page.route(url => url.pathname.startsWith('/api/v1/projects'), route => {
+    reads.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
+  })
+  await page.goto('/manage/projects')
+  await expect(page.getByRole('heading', { name: '此页面需要平台管理员权限' })).toBeVisible()
+  expect(reads).toEqual([])
+  await page.goto(`/manage/projects?project=${project}`)
+  await expect(page.getByRole('heading', { name: '所选项目的治理状态' })).toBeVisible()
+  await page.getByRole('button', { name: '检查所选项目治理与当前权限' }).click()
+  await expect(page.getByText(/项目已不可访问/)).toBeVisible()
+  expect(reads).toEqual([`/api/v1/projects/${project}/governance`])
 })
 
-test('server administrators see only their own group even when also managing projects', async ({ page }, testInfo) => {
+test('server administrators see scoped navigation even when also managing projects', async ({ page }, testInfo) => {
   await identity(page, false, ['SERVER', 'PROJECT'])
+  await page.route(managementApi, route => route.fulfill({ json: scopedOverview }))
   await page.goto('/servers')
   await page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: '管理' }).click()
-  await page.waitForURL('**/manage/servers')
+  await page.waitForURL('**/manage')
   const side = page.getByRole('complementary', { name: '管理空间导航' })
-  await expect(side.getByRole('link')).toHaveText(['服务器管理', '白名单申请', '权益台账', '封禁与申诉'])
+  await expect(page.getByText('仅限当前可管理的服务器')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '服务器概况' })).toBeVisible()
+  await expect(page.getByText('正式成员')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /系统运行状态|文件与存储|近期治理记录/ })).toHaveCount(0)
+  await expect(side.getByRole('button')).toHaveText(['游戏服务', '社区内容'])
+  await side.getByRole('button', { name: '游戏服务' }).click()
+  await expect(side.getByRole('navigation', { name: '游戏服务' }).getByRole('link')).toHaveText(['服务器管理', '白名单申请', '权益台账', '封禁与申诉'])
+  await side.getByRole('button', { name: '社区内容' }).click()
+  await expect(side.getByRole('link', { name: '公告管理' })).toHaveAttribute('href', '/manage/announcements')
+  await expect(side.getByRole('link', { name: '投票管理' })).toHaveAttribute('href', '/manage/polls')
+  await expect(side.getByRole('link', { name: '项目管理' })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('server-administration.png') })
   await page.route('**/api/v1/overview/home*', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } } }))
   await page.getByRole('link', { name: '返回工作台' }).click()
@@ -352,9 +413,16 @@ test('platform administration exposes all assigned groups and the inbox stays ou
   await identity(page, true)
   await page.goto('/manage/servers')
   const side = page.getByRole('complementary', { name: '管理空间导航' })
-  await expect(side.getByRole('navigation', { name: '平台治理' })).toBeVisible()
-  await expect(side.getByRole('navigation', { name: '运行与审计' })).toBeVisible()
-  await expect(side.getByRole('link', { name: '项目管理' })).toBeVisible()
+  await expect(side.getByRole('navigation', { name: '游戏服务' })).toBeVisible()
+  await expect(side.getByRole('button', { name: '平台治理' })).toHaveAttribute('aria-expanded', 'false')
+  await side.getByRole('button', { name: '系统管理' }).click()
+  await expect(side.getByRole('navigation', { name: '系统管理' })).toBeVisible()
+  const community = side.getByRole('button', { name: '社区内容' })
+  await community.focus()
+  await page.keyboard.press('Space')
+  await expect(community).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Tab')
+  await expect(side.getByRole('link', { name: '项目管理' })).toBeFocused()
   await expect(page.getByRole('banner').getByRole('link', { name: '消息中心' })).toHaveAttribute('href', '/notifications')
   await expect(page.getByRole('navigation', { name: '主要导航' }).getByRole('link', { name: /消息|通知/ })).toHaveCount(0)
 })
@@ -362,16 +430,18 @@ test('platform administration exposes all assigned groups and the inbox stays ou
 test('content pages distinguish empty windows and render formatted text without loading remote images', async ({ page }) => {
   await identity(page)
   const empty = { data: { items: [], nextCursor: null } }
-  for (const path of ['announcements', 'polls', 'works', 'me/pending-decisions']) {
+  for (const path of ['announcements/browse', 'polls/browse']) {
+    await page.route(url => url.pathname === '/api/v1/' + path, route => route.fulfill({ json: { data: { items: [], total: 0 } } }))
+  }
+  for (const path of ['works', 'me/pending-decisions']) {
     await page.route(url => url.pathname === '/api/v1/' + path, route => route.fulfill({ json: empty }))
   }
   await page.goto('/announcements')
-  await expect(page.getByText('本页没有可读公告。')).toBeVisible()
-  const pending = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/me/pending-decisions' && response.ok())
+  await expect(page.getByText('暂无符合条件的公告。')).toBeVisible()
   await page.goto('/polls')
-  await pending
+  await expect(page.getByText('暂无符合条件的投票。')).toBeVisible()
+  await page.getByRole('button', { name: '读取待决策' }).click()
   await expect(page.getByText('目前没有待决策。')).toBeVisible()
-  await expect(page.getByText('此作用域没有当前账号可读的投票。')).toBeVisible()
   await page.goto('/works')
   await expect(page.getByText('当前范围没有可显示的作品。')).toBeVisible()
   await page.getByRole('button', { name: '新建草稿' }).click()
@@ -384,7 +454,7 @@ test('content pages distinguish empty windows and render formatted text without 
 test('identity token claims never open platform administration and entry outages remain unknown', async ({ page }) => {
   await identity(page)
   let commands = 0
-  page.on('request', request => { if (request.method() === 'POST') commands++ })
+  page.on('request', request => { if (businessWrite(request)) commands++ })
   await page.goto('/admin/members')
   await expect(page.getByRole('heading', { name: '此页面需要平台管理员权限' })).toBeVisible()
   await expect(page.getByLabel('治理目标的 LAS LOG 主体引用')).toHaveCount(0)
@@ -431,7 +501,7 @@ test('participant tile opens checked dynamic details without accepting rules or 
   await identity(page)
   await page.route('**/api/v1/me/server-access', route => route.fulfill({ json: { data: accessFixture() } }))
   let previews = 0; let commands = 0
-  page.on('request', request => { if (request.method() === 'POST') commands++ })
+  page.on('request', request => { if (businessWrite(request)) commands++ })
   await page.route(`**/api/v1/servers/${serverId}/presentation`, route => route.fulfill({ json: { data: {
     serverId, name: 'Managed', summary: null, intake: 'OPEN', links: [], connectionAddress: null, displayFields: [],
   } } }))
@@ -463,7 +533,7 @@ test('unknown or invalid detail selection never fetches arbitrary server private
 test('gateway and reconciliation pages show actual read-only results and outage is never healthy', async ({ page }) => {
   await identity(page, true)
   let reads = 0; let commands = 0
-  page.on('request', request => { if (request.method() === 'POST') commands++ })
+  page.on('request', request => { if (businessWrite(request)) commands++ })
   await page.route('**/api/v1/admin/gateways', route => { reads++; return route.fulfill({ json: { data: [{ gatewayId: serverId, name: '<script>gateway</script>', state: 'ACTIVE', revision: '3', serverIds: [serverId] }] } }) })
   await page.route('**/api/v1/admin/sso-reconciliation/status', route => route.fulfill({ json: { data: {
     active: '7', inactive: '2', dueActive: '1', dueInactive: '0', leased: '0', terminal: '0', stopped: '0',
@@ -490,6 +560,7 @@ test('gateway and reconciliation pages show actual read-only results and outage 
 })
 test('the administration shortcut fits next to five touch targets, with keyboard labels', async ({ page }, testInfo) => {
   await identity(page, true)
+  await page.route(managementApi, route => route.fulfill({ json: platformOverview }))
   await page.setViewportSize({ width: 320, height: 580 })
   await page.goto('/workspace')
   const dock = page.getByRole('navigation', { name: '主要导航' })
@@ -509,6 +580,63 @@ test('the administration shortcut fits next to five touch targets, with keyboard
   await admin.click()
   await expect(page.getByRole('complementary', { name: '管理空间导航' })).toBeVisible()
   await expect(dock).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('management-overview-mobile.png'), fullPage: true })
+})
+
+test('management overview reads once, shows actual evidence and remembers its navigation group', async ({ page }, testInfo) => {
+  await identity(page, true)
+  const reads: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith('/api/v1/overview') || url.pathname === '/api/v1/entry-state') reads.push(url.pathname + url.search)
+  })
+  await page.route(managementApi, route => route.fulfill({ json: platformOverview }))
+  await page.goto('/manage')
+  for (const title of ['平台概况', '待处理事项', '系统运行状态', '文件与存储', '近期治理记录', '常用操作'])
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByText('341', { exact: true })).toBeVisible()
+  await expect(page.getByText('REPORTER_COVERAGE_GAP', { exact: false })).toBeVisible()
+  await expect(page.getByText('样本已过时', { exact: false })).toBeVisible()
+  await expect(page.getByText('PROJECT_ARCHIVED', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '查阅封禁申诉' })).toHaveAttribute('href', '/manage/server-moderation?tab=appeals')
+  expect(reads).toEqual(['/api/v1/overview/management'])
+  const side = page.getByRole('complementary', { name: '管理空间导航' })
+  await side.getByRole('button', { name: '系统管理' }).click()
+  await page.screenshot({ path: testInfo.outputPath('management-overview-desktop.png'), fullPage: true })
+  await page.reload()
+  await expect(side.getByRole('button', { name: '系统管理' })).toHaveAttribute('aria-expanded', 'true')
+  await page.getByRole('link', { name: '管理服务器', exact: true }).click()
+  const breadcrumbs = page.getByRole('navigation', { name: '管理位置' })
+  await expect(breadcrumbs.getByText('游戏服务')).toBeVisible()
+  await expect(side.getByRole('button', { name: '游戏服务' })).toHaveAttribute('aria-expanded', 'true')
+  await breadcrumbs.getByRole('link', { name: '管理概览' }).click()
+  await expect(side.getByRole('button', { name: '游戏服务' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(side.getByRole('button', { name: '系统管理' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('management overview discards a late result once the resumed authority is denied', async ({ page }) => {
+  await identity(page, true)
+  const late = Promise.withResolvers<undefined>()
+  let reads = 0
+  await page.route(managementApi, async (route) => {
+    const read = ++reads
+    if (read === 2) await late.promise
+    if (read > 2) return route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } })
+    return route.fulfill({ json: platformOverview })
+  })
+  await page.goto('/manage')
+  await expect(page.getByText('PROJECT_ARCHIVED')).toBeVisible()
+  await page.getByRole('button', { name: '刷新概览' }).click()
+  await expect.poll(() => reads).toBe(2)
+  await expect(page.getByText('PROJECT_ARCHIVED')).toHaveCount(0)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await expect(page.getByRole('heading', { name: '当前不具备后台访问权限' })).toBeVisible()
+  const old = page.waitForResponse(response => response.url().endsWith('/api/v1/overview/management') && response.ok())
+  late.resolve(undefined)
+  await (await old).finished()
+  await expect(page.getByText('PROJECT_ARCHIVED')).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: '管理空间导航' })).toHaveCount(0)
 })
 
 test('reading scroll hides and restores the dock, short workspace scrolls keep it visible', async ({ page }) => {

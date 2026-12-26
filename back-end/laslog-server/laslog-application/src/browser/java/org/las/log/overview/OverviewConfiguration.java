@@ -32,6 +32,27 @@ public class OverviewConfiguration {
     }
 
     @Bean
+    ManagementOverview managementOverview(
+            org.las.log.server.ServerQueueService servers,
+            PlatformProfileService people,
+            ProjectQueryService projects,
+            org.las.log.platform.governance.OperationsStatusRead operations,
+            org.las.log.work.StorageAdministration storage,
+            org.las.log.platform.retention.AuditTrailRead audit,
+            org.las.log.time.TimeAuthority time,
+            org.las.log.work.WorkProperties work) {
+        return new ManagementOverview(
+                servers,
+                people,
+                projects,
+                operations,
+                storage,
+                audit,
+                time,
+                work.cleanup().interval());
+    }
+
+    @Bean
     HomeOverview homeOverview(
             PlatformEntryService entry,
             PlatformProfileService profiles,

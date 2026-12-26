@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { browserLoginFixture } from '../fixtures/browser-login'
 import { accessFixture, acceptanceFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 import { managedFixture, principalId, serverFixture, serverId } from '../fixtures/servers'
 
@@ -19,7 +20,7 @@ const presentation = {
 const population = { status: 'COMPLETE', count: 4, roleCount: 6, observedAt: at }
 
 async function entrance(page: Page, relationship: 'MEMBER' | 'VISITOR', administrator = false) {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Player' } } }))
+  await browserLoginFixture(page)
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { principalId, relationship, administrator, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
   await page.route('**/api/v1/me/server-access', route => route.fulfill({ json: { data: accessFixture() } }))
 }
@@ -34,20 +35,29 @@ async function readPresentation(page: Page, address: string | null = presentatio
 }
 
 async function scopedContent(page: Page) {
+  for (const [domain, title] of [['announcements', '本服公告详情入口'], ['polls', '本服投票历史入口']] as const) {
+    await page.route(`**/api/v1/${domain}/browse?*`, (route) => {
+      const query = new URL(route.request().url()).searchParams
+      expect(query.get('scopeKind')).toBe('SERVER')
+      expect(query.get('scopeId')).toBe(serverId)
+      const fields = domain === 'polls' ? { state: 'CLOSED', archived: false }
+        : { state: 'PUBLISHED', priority: 'NORMAL', pinPosition: 1, confirmation: null }
+      return route.fulfill({ json: { data: { items: [{ id: contentId, scopeKind: 'SERVER', scopeId: serverId, scopeName: name, title, updatedAt: at, ...fields }], total: 1 } } })
+    })
+  }
   await page.route('**/api/v1/announcements?*', route => {
     const query = new URL(route.request().url()).searchParams
     expect(query.get('scopeKind')).toBe('SERVER')
     expect(query.get('scopeId')).toBe(serverId)
-    const overview = query.get('view') === 'SERVER_OVERVIEW'
-    return route.fulfill({ json: { data: { items: [{ announcementId: contentId, scopeKind: 'SERVER', scopeId: serverId, title: overview ? '工程建设规范更新' : '本服公告详情入口', body: 'Only shown in detail', version: '3', revisionId: contentId, updatedAt: at, withdrawnAt: null, withdrawalExplanation: null, expiresAt: null, state: 'PUBLISHED', pinPosition: 1, priority: 'NORMAL', requiresAck: false, visitorAdmission: false }], nextCursor: null } } })
+    expect(query.get('view')).toBe('SERVER_OVERVIEW')
+    return route.fulfill({ json: { data: { items: [{ announcementId: contentId, scopeKind: 'SERVER', scopeId: serverId, title: '工程建设规范更新', body: 'Preview fixture', version: '3', revisionId: contentId, updatedAt: at, withdrawnAt: null, withdrawalExplanation: null, expiresAt: null, state: 'PUBLISHED', pinPosition: 1, priority: 'NORMAL', requiresAck: false, visitorAdmission: false }], nextCursor: null } } })
   })
   await page.route('**/api/v1/polls?*', route => {
     const query = new URL(route.request().url()).searchParams
     expect(query.get('scopeKind')).toBe('SERVER')
     expect(query.get('scopeId')).toBe(serverId)
-    const overview = query.get('view') === 'SERVER_OVERVIEW'
-    const state = overview ? 'OPEN' : 'CLOSED'
-    return route.fulfill({ json: { data: { items: [{ poll: { pollId: contentId, scopeKind: 'SERVER', serverId, projectId: null, title: overview ? '主城风格征集' : '本服投票历史入口', description: '', state, archived: false, version: 3, privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1, abstention: false, resultVisibility: 'LIVE', outcomeType: 'SURVEY', quorum: null, ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false, cancellationReason: null, cancelledAt: null, cancelledBy: null }, effectiveState: state, options: [{ optionId: otherId, label: '木构风格', position: 1 }] }], nextCursor: null } } })
+    expect(query.get('view')).toBe('SERVER_OVERVIEW')
+    return route.fulfill({ json: { data: { items: [{ poll: { pollId: contentId, scopeKind: 'SERVER', serverId, projectId: null, title: '主城风格征集', description: '', state: 'OPEN', archived: false, version: 3, privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1, abstention: false, resultVisibility: 'LIVE', outcomeType: 'SURVEY', quorum: null, ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false, cancellationReason: null, cancelledAt: null, cancelledBy: null }, effectiveState: 'OPEN', options: [{ optionId: otherId, label: '木构风格', position: 1 }] }], nextCursor: null } } })
   })
 }
 
@@ -103,9 +113,9 @@ test('member opens a generated server space with scoped content, copy and on-dem
   await expect(online).toBeFocused()
   const tabs = page.getByRole('navigation', { name: '服务器空间分区' })
   await tabs.getByRole('link', { name: '公告', exact: true }).click()
-  await expect(page.getByRole('link', { name: '本服公告详情入口' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '本服公告详情入口' })).toHaveAttribute('href', `/servers/${serverId}?tab=announcements&id=${contentId}`)
   await tabs.getByRole('link', { name: '投票', exact: true }).click()
-  await expect(page.getByRole('link', { name: '本服投票历史入口' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '本服投票历史入口' })).toHaveAttribute('href', `/servers/${serverId}?tab=polls&poll=${contentId}`)
   await tabs.getByRole('link', { name: '活动统计' }).click()
   await expect(page.getByText('今日参与').locator('..')).toContainText('2 人')
   await expect(page.getByRole('heading', { name: '在线历史' })).toBeVisible()
@@ -114,6 +124,33 @@ test('member opens a generated server space with scoped content, copy and on-dem
   await tabs.getByRole('link', { name: '服务器规则' }).click()
   await expect(page.getByText('禁止破坏他人建筑。', { exact: false })).toBeVisible()
   expect(deferred).toEqual(expect.arrayContaining(['online', 'history', 'participation', 'leaderboard']))
+})
+
+test('fixed server poll detail ignores a readable poll from another server before loading its child resources', async ({ page }) => {
+  await entrance(page, 'MEMBER')
+  await readPresentation(page)
+  await scopedContent(page)
+  let childReads = 0
+  const poll = `**/api/v1/polls/${contentId}`
+  await page.route(`${poll}/**`, route => {
+    childReads++
+    return route.abort()
+  })
+  await page.route(poll, route => route.fulfill({ headers: { ETag: `"${'a'.repeat(64)}"` }, json: { data: {
+    poll: { pollId: contentId, scopeKind: 'SERVER', serverId: otherId, projectId: null, title: '另一服的投票', description: '', state: 'OPEN', archived: false, version: 3,
+      privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1, abstention: false, resultVisibility: 'LIVE', outcomeType: 'SURVEY', quorum: null,
+      ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false,
+      cancellationReason: null, cancelledAt: null, cancelledBy: null },
+    effectiveState: 'OPEN', options: [{ optionId: otherId, label: '木构风格', position: 1 }],
+  } } }))
+  await page.goto(`${space}?tab=polls`)
+  await page.getByRole('link', { name: '本服投票历史入口' }).click()
+  await expect(page).toHaveURL(`${space}?tab=polls&poll=${contentId}`)
+  await expect(page.getByText('记录不存在或当前账号不可读取。', { exact: true })).toBeVisible()
+  await expect(page.getByText('另一服的投票')).toHaveCount(0)
+  expect(childReads).toBe(0)
+  await page.getByRole('link', { name: '关闭详情' }).click()
+  await expect(page).toHaveURL(`${space}?tab=polls`)
 })
 
 test('a qualified visitor sees only permitted people counts and cannot ask for roster, participation or ranking', async ({ page }) => {

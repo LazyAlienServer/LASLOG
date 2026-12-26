@@ -1,6 +1,7 @@
 import { ApiFailure } from '~/utils/api'
 import { fetchOverview } from '~/utils/overview'
 import type { Overview } from '~/utils/overview'
+import { isManagementOverviewPath } from '~/utils/workspace-navigation'
 
 function sameAuthority(a: Overview['entry'], b: Overview['entry']) {
   return a.principalId === b.principalId && a.relationship === b.relationship
@@ -27,7 +28,13 @@ export function useOverview() {
     if (!background) reset()
     const login = session.state.value
     const path = route.path
-    if (login.status !== 'authenticated' || ['/minecraft-confirm', '/login', '/signed-out', '/', '/setup'].includes(path)) return
+    if (isManagementOverviewPath(path)) {
+      if (background) reset()
+      return
+    }
+    if (login.status !== 'authenticated' || ['/minecraft-confirm', '/login', '/signed-out', '/', '/setup'].includes(path)) {
+      return
+    }
     const ticket = ++sequence.value
     const serversAtStart = serversRevision.value
     busy.value = true
@@ -95,6 +102,7 @@ export function useOverview() {
     }
   }
   function canManage(scope: 'SERVER' | 'PROJECT' | 'PLATFORM') {
+    if (session.state.value.status !== 'authenticated' || session.resuming.value || busy.value) return false
     const view = state.value
     const block = view?.sections.MANAGEMENT
     if (!view || view.entry.relationship !== 'MEMBER' || block?.status !== 'DATA') return false

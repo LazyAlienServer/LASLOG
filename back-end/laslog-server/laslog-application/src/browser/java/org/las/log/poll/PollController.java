@@ -167,6 +167,32 @@ public final class PollController extends WorkHttp {
                         query(r, "cursor")));
     }
 
+    @GetMapping("/api/v1/polls/browse")
+    ResponseEntity<?> browse(HttpServletRequest r, Authentication a) {
+        var query = bulletinQuery(r, false);
+        return response(r, service.center(actor(r, a), query, false));
+    }
+
+    @GetMapping("/api/v1/polls/manageable")
+    ResponseEntity<?> manageable(HttpServletRequest r, Authentication a) {
+        var query = bulletinQuery(r, false);
+        return response(r, service.center(actor(r, a), query, true));
+    }
+
+    @GetMapping("/api/v1/polls/creation-scope")
+    ResponseEntity<?> creationScope(HttpServletRequest r, Authentication a) {
+        queries(r, "scopeKind", "scopeId");
+        String scope = query(r, "scopeId");
+        return response(
+                r,
+                Map.of(
+                        "canManage",
+                        service.creationScope(
+                                actor(r, a),
+                                requiredQuery(r, "scopeKind"),
+                                scope == null ? null : uuid(scope))));
+    }
+
     @GetMapping("/api/v1/polls/{id}/ballots/named")
     ResponseEntity<?> named(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r, "limit", "cursor");

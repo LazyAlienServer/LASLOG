@@ -106,8 +106,40 @@ public final class ServerQueueService {
             ProtectedCursor.Page cursor,
             int limit) {}
 
+    public record Pending(long applications, long appeals) {}
+
+    /** Authorization evidence for the overview's final recheck, never a response DTO. */
+    public static final class ManagementProof {
+        private final EntryActor actor;
+        private final AuthorizationSubjects.Facts caller;
+        private final long platformRevision;
+        private final List<ServerMapper.ManagedServer> managed;
+        private final Instant pendingExpiry;
+
+        private ManagementProof(
+                EntryActor actor,
+                AuthorizationSubjects.Facts caller,
+                long platformRevision,
+                List<ServerMapper.ManagedServer> managed,
+                Instant pendingExpiry) {
+            this.actor = actor;
+            this.caller = caller;
+            this.platformRevision = platformRevision;
+            this.managed = managed;
+            this.pendingExpiry = pendingExpiry;
+        }
+    }
+
+    public record ManagementInspection(
+            boolean platform,
+            Integer serverCount,
+            boolean activeServer,
+            Pending pending,
+            ManagementProof proof) {}
+
     private final ServerMapper servers;
     private final ServerQueueMapper queues;
+    private final AuthorizationSubjects facts;
     private final WhitelistAccess browser;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
@@ -126,10 +158,123 @@ public final class ServerQueueService {
             TimeAuthority time) {
         this.servers = servers;
         this.queues = queues;
+        this.facts = facts;
         this.browser = new WhitelistAccess(entry, facts, sessions, access, issuer, text);
         this.cursors = cursors;
         this.time = time;
         this.issuer = issuer;
+    }
+
+    public ManagementInspection inspectManagement(
+            EntryActor actor, boolean totals, boolean pending, boolean actions) {
+        return WhitelistAccess.safe(
+                () ->
+                        browser.qualified(
+                                actor,
+                                WhitelistAccess.Mode.READY_READ,
+                                null,
+                                current -> {
+                                    var caller = current.caller();
+                                    if (!caller.member())
+                                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                                    var at = now();
+                                    boolean platform = caller.administrator();
+                                    var managed =
+                                            !platform || totals || pending
+                                                    ? servers.managed(caller.id(), platform, at)
+                                                    : null;
+                                    boolean activeServer = false;
+                                    ServerQueueMapper.Pending counts = null;
+                                    if (managed != null) {
+                                        if (managed.size() > 100) throw unavailable();
+                                        if (managed.isEmpty() && !platform)
+                                            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                                        if (!managed.isEmpty()) {
+                                            var roots = managementRoots(managed);
+                                            if (actions)
+                                                activeServer =
+                                                        roots.stream()
+                                                                .anyMatch(
+                                                                        row ->
+                                                                                row.state()
+                                                                                        .equals(
+                                                                                                "ACTIVE"));
+                                            for (var row : managed) recheckAt(row.assignmentEnd());
+                                            if (pending) {
+                                                counts =
+                                                        queues.pending(
+                                                                new ServerQueueMapper.PendingScope(
+                                                                        roots.stream()
+                                                                                .map(
+                                                                                        ServerScopes
+                                                                                                        .Scope
+                                                                                                ::id)
+                                                                                .toList(),
+                                                                        issuer,
+                                                                        at));
+                                                recheckAt(counts.expiresAt());
+                                            }
+                                        }
+                                    }
+                                    return new ManagementInspection(
+                                            platform,
+                                            totals ? managed.size() : null,
+                                            activeServer,
+                                            pending
+                                                    ? counts == null
+                                                            ? new Pending(0, 0)
+                                                            : new Pending(
+                                                                    counts.applications(),
+                                                                    counts.appeals())
+                                                    : null,
+                                            new ManagementProof(
+                                                    actor,
+                                                    caller,
+                                                    facts.platformRevision(),
+                                                    managed,
+                                                    counts == null ? null : counts.expiresAt()));
+                                }));
+    }
+
+    /** Repeat the gate and current scope reads in their own owner transaction. */
+    public void verifyManagement(
+            EntryActor actor, ManagementProof proof, Instant retentionDeadline) {
+        WhitelistAccess.safe(
+                () ->
+                        browser.qualified(
+                                actor,
+                                WhitelistAccess.Mode.READY_READ,
+                                null,
+                                current -> {
+                                    if (!actor.equals(proof.actor)
+                                            || !current.caller().equals(proof.caller)
+                                            || facts.platformRevision() != proof.platformRevision)
+                                        throw conflict();
+                                    recheckAt(proof.pendingExpiry);
+                                    recheckAt(retentionDeadline);
+                                    if (proof.managed != null) {
+                                        if (!proof.managed.isEmpty())
+                                            managementRoots(proof.managed);
+                                        var managed =
+                                                servers.managed(
+                                                        proof.caller.id(),
+                                                        proof.caller.administrator(),
+                                                        now());
+                                        if (!managed.equals(proof.managed)) throw conflict();
+                                        for (var row : managed) recheckAt(row.assignmentEnd());
+                                    }
+                                    return null;
+                                }));
+    }
+
+    private List<ServerScopes.Scope> managementRoots(List<ServerMapper.ManagedServer> managed) {
+        var revisions = new HashMap<UUID, Long>();
+        for (var row : managed) revisions.put(row.id(), row.revision());
+        var locked = servers.shareScopes(List.copyOf(revisions.keySet()));
+        if (locked.size() != revisions.size()) throw conflict();
+        for (var row : locked)
+            if (!Objects.equals(revisions.get(row.id()), row.revision())) throw conflict();
+        return locked;
     }
 
     public Page<Summary> summary(EntryActor actor, Filter filter) {
