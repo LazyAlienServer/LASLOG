@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +26,12 @@ import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMap
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.platform.notification.PlatformNotificationService;
+import org.las.log.platform.notification.PlatformNotificationService.Notice;
+import org.las.log.platform.notification.infrastructure.NotificationMapper;
 import org.las.log.platform.recovery.infrastructure.RecoveryMapper;
+import org.las.log.platform.retention.SharedRetentionService;
+import org.las.log.platform.retention.infrastructure.RetentionMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -51,10 +59,9 @@ class PlatformRecoveryIntegrationTest {
     @Autowired org.las.log.platform.governance.infrastructure.GovernanceMapper governanceMapper;
     org.las.log.platform.governance.PlatformAdministratorService governance;
 
-    @Autowired
-    org.las.log.platform.notification.infrastructure.NotificationMapper notificationMapper;
-
-    org.las.log.platform.notification.PlatformNotificationService notifications;
+    @Autowired NotificationMapper notificationMapper;
+    @Autowired RetentionMapper retentionMapper;
+    PlatformNotificationService notifications;
     @Autowired org.las.log.platform.profile.infrastructure.ProfileMapper profileMapper;
     org.las.log.platform.profile.PlatformProfileService profiles;
     MutableClock clock;
@@ -158,15 +165,7 @@ class PlatformRecoveryIntegrationTest {
                                 java.util.List.of(
                                         new org.las.log.project.ProjectResponsibilityParticipant(
                                                 projectAccounts))));
-        notifications =
-                new org.las.log.platform.notification.PlatformNotificationService(
-                        notificationMapper,
-                        entry,
-                        access,
-                        sessions,
-                        clock,
-                        "https://auth.example",
-                        transactions);
+        notifications = notificationWorker();
         var avatars =
                 new org.las.log.platform.profile.AvatarBudget(
                         16, 4, 2, 8, 2, 1, 150994944, 134217728, 5000);
@@ -1780,7 +1779,23 @@ class PlatformRecoveryIntegrationTest {
         return businessProfile(actor, true);
     }
 
+    private PlatformNotificationService notificationWorker() {
+        return new PlatformNotificationService(
+                notificationMapper,
+                entry,
+                access,
+                sessions,
+                clock,
+                "https://auth.example",
+                transactions);
+    }
+
     private UUID enqueueNotice(EntryActor admin, String kind) {
+        return enqueueNotice(
+                admin, entry.findPrincipal(admin.issuer(), admin.subject()).id(), kind);
+    }
+
+    private UUID enqueueNotice(EntryActor admin, UUID recipient, String kind) {
         var event = UUID.randomUUID();
         entry.audit(
                 new PlatformJournal.Audit(
@@ -1796,11 +1811,7 @@ class PlatformRecoveryIntegrationTest {
                         "fixture",
                         clock.instant(),
                         clock.instant().plusSeconds(3600)));
-        entry.publish(
-                event,
-                entry.findPrincipal(admin.issuer(), admin.subject()).id(),
-                kind,
-                clock.instant());
+        entry.publish(event, recipient, kind, clock.instant());
         return event;
     }
 
@@ -1923,27 +1934,40 @@ class PlatformRecoveryIntegrationTest {
     }
 
     @Test
-    void notificationDeliveryCommitsInboxAndOutboxTogetherWithIdempotentAcknowledgement() {
+    void exactReplayDoesNotReplaceTheInboxEntryOrExtendItsFirstDeliveryRetention() {
         var admin = actor(true);
         bootstrap(admin);
         assertThat(notifications.status(admin).pending()).isEqualTo("1");
         assertThat(notifications.list(admin)).isEmpty();
+        clock.advance(7);
+        Instant deliveredAt = clock.instant();
         assertThat(notifications.deliverBatch(10)).isOne();
         var notice = notifications.list(admin).getFirst();
         assertThat(notice.kind()).isEqualTo("HOST_ADMIN_ESTABLISHED");
         assertThat(notice.readAt()).isNull();
         assertThat(notifications.deliverBatch(10)).isZero();
-        notifications.read(admin, notice.id());
-        Instant read = notifications.list(admin).getFirst().readAt();
         clock.advance(1);
         notifications.read(admin, notice.id());
-        assertThat(notifications.list(admin).getFirst().readAt()).isEqualTo(read);
-        jdbc.sql("UPDATE laslog.platform_notification_outbox SET state='PENDING'")
-                .update(); // Retry repair uses identical existing inbox content.
+        var read = notifications.list(admin).getFirst();
+        assertThat(read.readAt()).isEqualTo(clock.instant());
+
+        clock.advance(1);
+        notifications.read(admin, notice.id());
+        jdbc.sql(
+                        "UPDATE laslog.platform_notification_outbox SET state='PENDING' WHERE event_id=:event")
+                .param("event", notice.eventId())
+                .update(); // Repair of an identical, already visible inbox entry.
         assertThat(notifications.deliverBatch(10)).isOne();
-        assertThat(notifications.list(admin)).hasSize(1);
+        assertThat(notifications.list(admin)).containsExactly(read);
         assertThat(notifications.status(admin).pending()).isEqualTo("0");
         assertThat(notifications.status(admin).delivered()).isEqualTo("1");
+
+        Instant expiresAt = deliveredAt.plus(Duration.ofDays(90));
+        clock.advance(Duration.between(clock.instant(), expiresAt.minusSeconds(1)).toSeconds());
+        var signedInAgain = actor(false, admin.subject());
+        assertThat(notifications.list(signedInAgain)).containsExactly(read);
+        clock.advance(1);
+        assertThat(notifications.list(signedInAgain)).isEmpty();
     }
 
     @Test
@@ -2086,38 +2110,112 @@ class PlatformRecoveryIntegrationTest {
     }
 
     @Test
-    void concurrentFiniteNotificationBatchesDeliverEveryIntentOnce() throws Exception {
+    void concurrentWorkersDeliverBoundedWindowsOncePerRecipientWhileTheOldestIsLocked()
+            throws Exception {
         var admin = actor(true);
         bootstrap(admin);
-        var next = actor(true);
-        UUID target = memberProfile(next);
-        governance.change(
-                admin,
-                target,
-                true,
-                "second",
-                true,
-                governance.overview(admin).revision(),
-                "event");
-        var start = new java.util.concurrent.CountDownLatch(1);
-        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var a =
-                    executor.submit(
+        assertThat(notifications.deliverBatch(1)).isOne();
+        var bootstrapEvent = notifications.list(admin).getFirst().eventId();
+        var member = actor(false);
+        var memberId = memberProfile(member);
+        clock.advance(1);
+        var oldestEvent = enqueueNotice(admin, "PROJECT_CREATED");
+        clock.advance(1);
+        var shared = enqueueNotice(admin, "WORK_ARCHIVED");
+        entry.publish(shared, memberId, "WORK_ARCHIVED", clock.instant());
+        clock.advance(1);
+        var memberEvent = enqueueNotice(admin, memberId, "POLL_OPENED");
+        clock.advance(1);
+        var tail = enqueueNotice(admin, "SERVER_CHANGED");
+
+        jdbc.sql(
+                        """
+                        CREATE FUNCTION laslog.fixture_hold_oldest_notice() RETURNS trigger
+                        LANGUAGE plpgsql AS $$
+                        BEGIN
+                            PERFORM pg_advisory_xact_lock(190089);
+                            RETURN NEW;
+                        END;
+                        $$
+                        """)
+                .update();
+        try (var executor = Executors.newFixedThreadPool(2);
+                var gate = POSTGRES.createConnection("")) {
+            jdbc.sql(
+                            """
+                            CREATE TRIGGER fixture_hold_oldest_notice AFTER INSERT ON laslog.platform_notifications
+                            FOR EACH ROW WHEN (NEW.kind = 'PROJECT_CREATED')
+                            EXECUTE FUNCTION laslog.fixture_hold_oldest_notice()
+                            """)
+                    .update();
+            gate.setAutoCommit(false);
+            int gatePid;
+            try (var statement = gate.createStatement();
+                    var row =
+                            statement.executeQuery(
+                                    "SELECT pg_backend_pid(), pg_advisory_xact_lock(190089)")) {
+                row.next();
+                gatePid = row.getInt(1);
+            }
+
+            var start = new CyclicBarrier(2);
+            var completed = new ExecutorCompletionService<Integer>(executor);
+            try {
+                for (var worker : List.of(notifications, notificationWorker())) {
+                    completed.submit(
                             () -> {
-                                start.await();
-                                return notifications.deliverBatch(2);
+                                start.await(5, TimeUnit.SECONDS);
+                                return worker.deliverBatch(2);
                             });
-            var b =
-                    executor.submit(
-                            () -> {
-                                start.await();
-                                return notifications.deliverBatch(2);
-                            });
-            start.countDown();
-            assertThat(a.get(10, TimeUnit.SECONDS) + b.get(10, TimeUnit.SECONDS)).isEqualTo(3);
+                }
+                org.awaitility.Awaitility.await()
+                        .atMost(Duration.ofSeconds(5))
+                        .until(
+                                () ->
+                                        jdbc.sql(
+                                                        """
+                                                        SELECT EXISTS (
+                                                            SELECT FROM pg_locks
+                                                            WHERE locktype='advisory' AND NOT granted
+                                                              AND :gate = ANY(pg_blocking_pids(pid))
+                                                        )
+                                                        """)
+                                                .param("gate", gatePid)
+                                                .query(Boolean.class)
+                                                .single());
+                var unlocked = completed.poll(10, TimeUnit.SECONDS);
+                assertThat(unlocked)
+                        .as("a worker can finish while the oldest intent is locked")
+                        .isNotNull();
+                assertThat(unlocked.get(10, TimeUnit.SECONDS)).isEqualTo(2);
+                assertThat(notifications.status(admin).delivered()).isEqualTo("3");
+                assertThat(notifications.list(admin))
+                        .extracting(Notice::eventId)
+                        .contains(bootstrapEvent)
+                        .doesNotContain(oldestEvent, tail);
+            } finally {
+                gate.rollback();
+            }
+            var oldest = completed.poll(10, TimeUnit.SECONDS);
+            assertThat(oldest)
+                    .as("the held window finishes after the gate is released")
+                    .isNotNull();
+            assertThat(oldest.get(10, TimeUnit.SECONDS)).isEqualTo(2);
+        } finally {
+            jdbc.sql(
+                            "DROP TRIGGER IF EXISTS fixture_hold_oldest_notice ON laslog.platform_notifications")
+                    .update();
+            jdbc.sql("DROP FUNCTION laslog.fixture_hold_oldest_notice()").update();
         }
-        assertThat(count("platform_notifications")).isEqualTo(3);
-        assertThat(notifications.status(admin).pending()).isEqualTo("0");
+
+        assertThat(notifications.deliverBatch(2)).isOne();
+        assertThat(notifications.deliverBatch(2)).isZero();
+        assertThat(notifications.list(admin))
+                .extracting(Notice::eventId)
+                .containsExactlyInAnyOrder(bootstrapEvent, oldestEvent, shared, tail);
+        assertThat(notifications.list(member))
+                .extracting(Notice::eventId)
+                .containsExactlyInAnyOrder(shared, memberEvent);
     }
 
     @Test
@@ -2157,33 +2255,55 @@ class PlatformRecoveryIntegrationTest {
     }
 
     @Test
-    void deliveryAcknowledgementFailureRollsBackInboxThenRestartedWorkerResumesIntent() {
+    void restartedWorkerRecoversTheRolledBackBacklogAfterAuditCleanup() {
         var admin = actor(true);
         bootstrap(admin);
+        assertThat(notifications.deliverBatch(1)).isOne();
+        var bootstrapEvent = notifications.list(admin).getFirst().eventId();
+        var prior = enqueueNotice(admin, "PROJECT_CREATED");
+        assertThat(notifications.deliverBatch(1)).isOne();
+        var committed = notifications.list(admin);
+        clock.advance(1);
+        var first = enqueueNotice(admin, "WORK_ARCHIVED");
+        clock.advance(1);
+        var rejected = enqueueNotice(admin, "POLL_OPENED");
+        clock.advance(1);
+        var later = enqueueNotice(admin, "SERVER_CHANGED");
+
         jdbc.sql(
-                        "ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT fixture_reject_delivery CHECK(state<>'DELIVERED')")
+                        "ALTER TABLE laslog.platform_notification_outbox ADD CONSTRAINT fixture_reject_delivery CHECK(state<>'DELIVERED' OR kind<>'POLL_OPENED')")
                 .update();
         try {
-            assertThatThrownBy(() -> notifications.deliverBatch(10))
+            assertThatThrownBy(() -> notifications.deliverBatch(2))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
         } finally {
             jdbc.sql(
                             "ALTER TABLE laslog.platform_notification_outbox DROP CONSTRAINT fixture_reject_delivery")
                     .update();
         }
-        assertThat(notifications.list(admin)).isEmpty();
-        assertThat(notifications.status(admin).pending()).isEqualTo("1");
-        var restarted =
-                new org.las.log.platform.notification.PlatformNotificationService(
-                        notificationMapper,
-                        entry,
-                        access,
-                        sessions,
-                        clock,
-                        "https://auth.example",
-                        transactions);
-        assertThat(restarted.deliverBatch(10)).isOne();
-        assertThat(notifications.list(admin)).hasSize(1);
+        assertThat(notifications.list(admin)).isEqualTo(committed);
+        assertThat(notifications.status(admin).pending()).isEqualTo("3");
+
+        // The fixture audit deadlines have all passed. Only the pending intents still pin theirs.
+        clock.advance(3600);
+        new SharedRetentionService(retentionMapper, clock, transactions).runBatch(100);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT event_id FROM laslog.platform_audit_events WHERE action='FIXTURE'")
+                                .query(UUID.class)
+                                .list())
+                .containsExactlyInAnyOrder(first, rejected, later);
+
+        var restarted = notificationWorker();
+        assertThat(restarted.deliverBatch(2)).isEqualTo(2);
+        assertThat(restarted.list(admin))
+                .extracting(Notice::eventId)
+                .containsExactlyInAnyOrder(bootstrapEvent, prior, first, rejected);
+        assertThat(restarted.deliverBatch(2)).isOne();
+        assertThat(restarted.deliverBatch(2)).isZero();
+        assertThat(restarted.list(admin))
+                .extracting(Notice::eventId)
+                .containsExactlyInAnyOrder(bootstrapEvent, prior, first, rejected, later);
     }
 
     @Test
@@ -2730,7 +2850,10 @@ class PlatformRecoveryIntegrationTest {
     }
 
     private EntryActor actor(boolean recent) {
-        UUID subject = UUID.randomUUID();
+        return actor(recent, UUID.randomUUID());
+    }
+
+    private EntryActor actor(boolean recent, UUID subject) {
         var handle =
                 sessions.establishInitial(
                         UUID.randomUUID().toString(),
