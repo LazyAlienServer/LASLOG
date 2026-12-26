@@ -2,6 +2,7 @@ package org.las.log.poll;
 
 import static org.las.log.work.WorkCommands.*;
 
+import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -160,10 +161,52 @@ public final class PollAuthority {
     }
 
     public String state(PollMapper.Row r) {
-        return r.state().equals("OPEN")
-                        && r.deadline() != null
-                        && !time.instant().isBefore(r.deadline())
-                ? "CLOSED"
-                : r.state();
+        return deadlineReached(r, time.instant()) ? "CLOSED" : r.state();
+    }
+
+    static boolean deadlineReached(PollMapper.Row row, Instant at) {
+        return row.state().equals("OPEN")
+                && row.deadline() != null
+                && !at.isBefore(row.deadline());
+    }
+
+    PollMapper.Row effective(PollMapper.Row row) {
+        return effective(row, time.instant());
+    }
+
+    // The same closed representation and validator apply before and after the worker runs.
+    static PollMapper.Row effective(PollMapper.Row row, Instant at) {
+        if (!deadlineReached(row, at)) return row;
+        return new PollMapper.Row(
+                row.pollId(),
+                row.scopeKind(),
+                row.serverId(),
+                row.projectId(),
+                row.title(),
+                row.description(),
+                "CLOSED",
+                row.archived(),
+                row.everOpened(),
+                Math.incrementExact(row.version()),
+                row.privacy(),
+                row.selectionMode(),
+                row.maxSelections(),
+                row.abstention(),
+                row.resultVisibility(),
+                row.outcomeType(),
+                row.quorum(),
+                row.ratioNumerator(),
+                row.ratioDenominator(),
+                row.visitorAdmission(),
+                row.visitorVoting(),
+                row.deadline(),
+                row.openedAt(),
+                row.deadline(),
+                null,
+                null,
+                null,
+                row.createdAt(),
+                row.deadline(),
+                row.notifyEligible());
     }
 }

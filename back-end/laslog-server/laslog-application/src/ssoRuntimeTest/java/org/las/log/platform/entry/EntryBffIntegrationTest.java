@@ -188,6 +188,7 @@ class EntryBffIntegrationTest {
     @Autowired org.las.log.server.WhitelistCooldown cooldowns;
     @Autowired org.las.log.server.BanService bans;
     @Autowired org.las.log.server.WhitelistReminderService reminders;
+    @Autowired org.las.log.poll.PollMaintenance pollMaintenance;
     @Autowired org.las.log.server.ServerDeletionService deletion;
     @Autowired org.las.log.server.ServerDeletionExecutor deletionExecutor;
     @Autowired org.las.log.gateway.GatewayManagementService gateways;
@@ -2220,6 +2221,181 @@ class EntryBffIntegrationTest {
                 .doesNotContain(otherId.toString(), "AFTER_VOTE", "PROTECTED");
         mvc.perform(get(path + "/ballots/named").session(other.session))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void overduePollCommandsKeepDeadlineAndCloseEvidenceBeforeOrAfterMaintenance() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        var reader = login();
+        UUID subject = fixtureMember(reader);
+        String csrf = proof(admin.session());
+        var due = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(60);
+        for (String action : List.of("ARCHIVE", "CANCEL")) {
+            for (String order : List.of("command-first", "worker-first", "concurrent")) {
+                UUID poll = overduePoll(subject, due);
+                String path = "/api/v1/polls/" + poll;
+                var detail =
+                        mvc.perform(get(path).session(admin.session))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.effectiveState").value("CLOSED"))
+                                .andExpect(jsonPath("$.data.poll.closedAt").value(due.toString()))
+                                .andExpect(jsonPath("$.data.poll.version").value(1))
+                                .andReturn()
+                                .getResponse();
+                castOverduePollCommand(admin, csrf, path, detail.getHeader("ETag"), "EXTEND",
+                        due.plusSeconds(600), UUID.randomUUID().toString())
+                        .andExpect(status().isConflict());
+                if (order.equals("worker-first")) {
+                    assertThat(pollMaintenance.reconcileOverdue(20)).isOne();
+                    mvc.perform(get(path).session(admin.session))
+                            .andExpect(header().string("ETag", detail.getHeader("ETag")));
+                }
+
+                String key = UUID.randomUUID().toString();
+                String tag = detail.getHeader("ETag");
+                MockHttpServletResponse receipt;
+                try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+                    var worker =
+                            order.equals("concurrent")
+                                    ? executor.submit(() -> pollMaintenance.reconcileOverdue(20))
+                                    : null;
+                    receipt =
+                            castOverduePollCommand(admin, csrf, path, tag, action, null, key)
+                                    .andExpect(status().isOk())
+                                    .andExpect(jsonPath("$.data.version").value("2"))
+                                    .andReturn()
+                                    .getResponse();
+                    if (worker != null)
+                        assertThat(worker.get(10, java.util.concurrent.TimeUnit.SECONDS))
+                                .isBetween(0, 1);
+                }
+                castOverduePollCommand(admin, csrf, path, tag, action, null, key)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.operationId").value(
+                                json.readTree(receipt.getContentAsString()).path("data")
+                                        .path("operationId").stringValue()));
+                assertThat(pollMaintenance.reconcileOverdue(20)).isZero();
+                mvc.perform(get(path).session(reader.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.poll.closedAt").value(due.toString()))
+                        .andExpect(jsonPath("$.data.poll.archived").value(action.equals("ARCHIVE")))
+                        .andExpect(jsonPath("$.data.effectiveState").value(
+                                action.equals("ARCHIVE") ? "CLOSED" : "CANCELLED"));
+                assertThat(
+                                jdbc.sql(
+                                                """
+                                                SELECT count(*) FROM laslog.poll_changes c
+                                                JOIN laslog.platform_audit_events a USING(event_id)
+                                                JOIN laslog.platform_notification_outbox n USING(event_id)
+                                                WHERE c.poll_id=:poll AND c.action='POLL_DEADLINE_CLOSED'
+                                                  AND a.actor_kind='SYSTEM' AND n.kind='POLL_CLOSE'
+                                                """)
+                                        .param("poll", poll)
+                                        .query(Long.class)
+                                        .single())
+                        .isOne();
+                assertThat(
+                                jdbc.sql(
+                                                "SELECT association_until FROM laslog.poll_ballots WHERE poll_id=:poll")
+                                        .param("poll", poll)
+                                        .query(java.time.OffsetDateTime.class)
+                                        .single()
+                                        .toInstant())
+                        .isEqualTo(due.atOffset(java.time.ZoneOffset.UTC).plusYears(2).toInstant());
+            }
+        }
+    }
+
+    @Test
+    void failedOverdueArchiveRollsBackClosureAuditAndCanBeRetried() throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        UUID subject = fixtureMember(login());
+        String csrf = proof(admin.session());
+        UUID poll = overduePoll(subject, Instant.now().minusSeconds(60));
+        String path = "/api/v1/polls/" + poll;
+        String tag = mvc.perform(get(path).session(admin.session))
+                .andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+        String key = UUID.randomUUID().toString();
+        jdbc.sql(
+                        """
+                        CREATE FUNCTION laslog.fixture_reject_archive_audit() RETURNS trigger
+                        LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        CREATE TRIGGER fixture_reject_archive_audit BEFORE INSERT ON laslog.poll_changes
+                        FOR EACH ROW WHEN (NEW.action='POLL_ARCHIVE')
+                        EXECUTE FUNCTION laslog.fixture_reject_archive_audit()
+                        """)
+                .update();
+        try {
+            castOverduePollCommand(admin, csrf, path, tag, "ARCHIVE", null, key)
+                    .andExpect(status().isServiceUnavailable());
+            assertThat(jdbc.sql("SELECT state FROM laslog.polls WHERE poll_id=:id")
+                    .param("id", poll).query(String.class).single()).isEqualTo("OPEN");
+            assertThat(jdbc.sql("SELECT count(*) FROM laslog.poll_changes WHERE poll_id=:id")
+                    .param("id", poll).query(Long.class).single()).isZero();
+        } finally {
+            jdbc.sql("DROP TRIGGER fixture_reject_archive_audit ON laslog.poll_changes").update();
+            jdbc.sql("DROP FUNCTION laslog.fixture_reject_archive_audit()").update();
+        }
+        castOverduePollCommand(admin, csrf, path, tag, "ARCHIVE", null, key)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value("2"));
+    }
+
+    private UUID overduePoll(UUID voter, Instant due) {
+        UUID poll = UUID.randomUUID();
+        var deadline = due.atOffset(java.time.ZoneOffset.UTC);
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.polls
+                          (poll_id,scope_kind,title,description,state,ever_opened,privacy,selection_mode,
+                           max_selections,abstention,result_visibility,outcome_type,visitor_admission,
+                           visitor_voting,created_at,updated_at,opened_at,deadline)
+                        VALUES (:id,'PLATFORM','Timed poll','Question','OPEN',true,'PROTECTED',
+                                'SINGLE_CHOICE',1,true,'AFTER_CLOSE','SURVEY',false,false,
+                                :opened,:opened,:opened,:deadline)
+                        """)
+                .param("id", poll)
+                .param("opened", deadline.minusHours(1))
+                .param("deadline", deadline)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.poll_ballots
+                          (ballot_id,poll_id,principal_id,state,abstention,accepted_at)
+                        VALUES (uuidv7(),:id,:voter,'CURRENT',true,:accepted)
+                        """)
+                .param("id", poll)
+                .param("voter", voter)
+                .param("accepted", deadline.minusMinutes(1))
+                .update();
+        return poll;
+    }
+
+    private org.springframework.test.web.servlet.ResultActions castOverduePollCommand(
+            Login admin, String csrf, String path, String tag, String action,
+            Instant targetDeadline, String key) throws Exception {
+        var body = json.createObjectNode()
+                .put("version", "1")
+                .put("action", action)
+                .put("reason", "Confirmed schedule change")
+                .put("confirmed", true);
+        if (targetDeadline == null) body.putNull("deadline");
+        else body.put("deadline", targetDeadline.toString());
+        return mvc.perform(
+                post(path + "/commands")
+                        .session(admin.session)
+                        .header("Origin", "https://log.example")
+                        .header("X-CSRF-TOKEN", csrf)
+                        .header("If-Match", tag)
+                        .header("Idempotency-Key", key)
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(body)));
     }
 
     private void castCenterBallot(Login login, String path, String choices, boolean withdraw)

@@ -45,11 +45,12 @@ final class PollPageQuery {
             var list = options.get(row.pollId());
             // A missing version is not a poll with zero choices.
             if (list == null) throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+            var effective = authority.effective(row);
             result.add(
                     PollService.readerDetail(
-                            row,
+                            effective,
                             List.copyOf(list),
-                            authority.state(row),
+                            effective.state(),
                             tracked.contains(row.pollId())));
         }
         return List.copyOf(result);

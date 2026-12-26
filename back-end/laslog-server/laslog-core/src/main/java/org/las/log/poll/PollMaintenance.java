@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.las.log.api.BusinessIds;
 import org.las.log.platform.PlatformGate;
+import org.las.log.platform.PlatformJournal;
 import org.las.log.time.TimeAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,28 +16,23 @@ import org.springframework.transaction.support.TransactionTemplate;
  * activation.
  */
 public final class PollMaintenance {
-    @FunctionalInterface
-    public interface ClosureNotice {
-        void closed(PollMapper.Row row, UUID event, Instant at);
-    }
-
     private final PollMapper polls;
     private final PlatformGate entry;
     private final TimeAuthority time;
     private final TransactionTemplate tx;
-    private final ClosureNotice notices;
+    private final PlatformJournal journal;
 
     public PollMaintenance(
             PollMapper polls,
             PlatformGate entry,
             TimeAuthority time,
             PlatformTransactionManager transactions,
-            ClosureNotice notices) {
+            PlatformJournal journal) {
         this.polls = polls;
         this.entry = entry;
         this.time = time;
         this.tx = new TransactionTemplate(transactions);
-        this.notices = notices;
+        this.journal = journal;
     }
 
     public int reconcileOverdue(int maximum) {
@@ -49,60 +45,27 @@ public final class PollMaintenance {
                     int count = 0;
                     for (UUID id : polls.due(at, maximum)) {
                         var row = polls.lock(id);
-                        if (row == null
-                                || !row.state().equals("OPEN")
-                                || row.deadline() == null
-                                || at.isBefore(row.deadline())) continue;
-                        var closed =
-                                new PollMapper.Row(
-                                        id,
-                                        row.scopeKind(),
-                                        row.serverId(),
-                                        row.projectId(),
-                                        row.title(),
-                                        row.description(),
-                                        "CLOSED",
-                                        row.archived(),
-                                        true,
-                                        row.version(),
-                                        row.privacy(),
-                                        row.selectionMode(),
-                                        row.maxSelections(),
-                                        row.abstention(),
-                                        row.resultVisibility(),
-                                        row.outcomeType(),
-                                        row.quorum(),
-                                        row.ratioNumerator(),
-                                        row.ratioDenominator(),
-                                        row.visitorAdmission(),
-                                        row.visitorVoting(),
-                                        row.deadline(),
-                                        row.openedAt(),
-                                        row.deadline(),
-                                        null,
-                                        null,
-                                        null,
-                                        row.createdAt(),
-                                        at,
-                                        row.notifyEligible());
-                        required(polls.update(closed));
-                        polls.anchor(id);
-                        UUID event = BusinessIds.at(at);
-                        required(
-                                polls.audit(
-                                        event,
-                                        id,
-                                        null,
-                                        "POLL_DEADLINE_CLOSED",
-                                        "DEADLINE_REACHED",
-                                        at,
-                                        retain(at)));
-                        required(polls.systemCloseAudit(event, id, at, retain(at)));
-                        notices.closed(closed, event, at);
+                        if (row == null || !PollAuthority.deadlineReached(row, at)) continue;
+                        materializeDeadline(polls, journal, row, at);
                         count++;
                     }
                     return count;
                 });
+    }
+
+    // Both the worker and lifecycle commands already hold the exact poll row lock.
+    static void materializeDeadline(
+            PollMapper polls, PlatformJournal journal, PollMapper.Row stored, Instant at) {
+        UUID id = stored.pollId();
+        required(polls.materializeDeadline(id, stored.version()));
+        polls.anchor(id);
+        UUID event = BusinessIds.at(at);
+        Instant retention = retain(at);
+        required(
+                polls.audit(event, id, null, "POLL_DEADLINE_CLOSED", "DEADLINE_REACHED", at, retention));
+        required(polls.systemCloseAudit(event, id, at, retention));
+        for (UUID principal : polls.participants(id))
+            required(journal.publish(event, principal, "POLL_CLOSE", at));
     }
 
     public void startup() {

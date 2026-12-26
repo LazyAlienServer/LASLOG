@@ -166,6 +166,8 @@ public interface PollMapper {
 
     int update(Row row);
 
+    int materializeDeadline(@Param("id") UUID id, @Param("version") long version);
+
     List<Option> options(@Param("id") UUID id);
 
     int option(

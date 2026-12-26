@@ -9,6 +9,10 @@
 <select id="find" resultMap="row">SELECT * FROM laslog.polls WHERE poll_id=#{id}</select>
 <select id="lock" resultMap="row">SELECT * FROM laslog.polls WHERE poll_id=#{id} FOR UPDATE</select>
 <update id="update">UPDATE laslog.polls SET state=#{state},archived=#{archived},ever_opened=#{everOpened},version=version+1,deadline=#{deadline},opened_at=#{openedAt},closed_at=#{closedAt},cancelled_at=#{cancelledAt},cancellation_reason=#{cancellationReason},cancelled_by=#{cancelledBy},updated_at=#{updatedAt} WHERE poll_id=#{pollId} AND version=#{version}</update>
+<update id="materializeDeadline">
+    UPDATE laslog.polls SET state='CLOSED',version=version+1,closed_at=deadline,updated_at=deadline
+    WHERE poll_id=#{id} AND version=#{version} AND state='OPEN'
+</update>
 <select id="options" resultMap="option">SELECT option_id,label,position FROM laslog.poll_options WHERE poll_id=#{id} ORDER BY position</select>
 <resultMap id="pageOption" type="org.las.log.poll.PollMapper$PageOption">
  <constructor>

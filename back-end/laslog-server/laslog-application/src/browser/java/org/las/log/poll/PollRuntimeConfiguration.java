@@ -94,8 +94,8 @@ public class PollRuntimeConfiguration {
             PlatformGate entry,
             TimeAuthority time,
             org.springframework.transaction.PlatformTransactionManager transactions,
-            PollService service) {
-        return new PollMaintenance(polls, entry, time, transactions, service::normalClosure);
+            PlatformJournal journal) {
+        return new PollMaintenance(polls, entry, time, transactions, journal);
     }
 
     @Bean

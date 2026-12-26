@@ -135,7 +135,7 @@ public final class PollService {
                 true,
                 c -> {
                     var row = authority.read(c.caller(), id);
-                    return view(row);
+                    return view(authority.effective(row));
                 });
     }
 
@@ -336,7 +336,7 @@ public final class PollService {
                             actor,
                             List.of(),
                             c -> {
-                                var row = authority.manage(c.caller(), id, intervention);
+                                var stored = authority.manage(c.caller(), id, intervention);
                                 String fingerprint =
                                         hash(
                                                 "LIFECYCLE",
@@ -351,12 +351,13 @@ public final class PollService {
                                     fingerprint = hash(fingerprint, notifyMentions);
                                 var prior = replay(c, key, fingerprint);
                                 if (prior != null) return prior;
+                                Instant at = now();
+                                var row = PollAuthority.effective(stored, at);
                                 requireMatch(row, match);
                                 if (row.version() != version)
                                     throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-                                String state = authority.state(row);
-                                Instant at = now(),
-                                        opened = row.openedAt(),
+                                String state = row.state();
+                                Instant opened = row.openedAt(),
                                         closed = row.closedAt(),
                                         cancelled = row.cancelledAt();
                                 boolean archived = row.archived(), ever = row.everOpened();
@@ -375,6 +376,7 @@ public final class PollService {
                                     case "CLOSE" -> {
                                         if (!state.equals("OPEN")) conflict();
                                         text.title(reason);
+                                        if (target != null) time.before(target);
                                         state = "CLOSED";
                                         closed = at;
                                     }
@@ -384,11 +386,14 @@ public final class PollService {
                                                 || target == null
                                                 || !deadline.isAfter(target)) conflict();
                                         text.title(reason);
+                                        time.before(target);
                                         target = deadline;
                                     }
                                     case "CANCEL" -> {
                                         if (!Set.of("OPEN", "CLOSED").contains(state)) conflict();
                                         cancellation = text.title(reason);
+                                        if (state.equals("OPEN") && target != null)
+                                            time.before(target);
                                         state = "CANCELLED";
                                         cancelled = at;
                                         cancelledBy = c.caller().id();
@@ -432,6 +437,8 @@ public final class PollService {
                                                 row.createdAt(),
                                                 at,
                                                 row.notifyEligible());
+                                if (row != stored)
+                                    PollMaintenance.materializeDeadline(polls, journal, stored, at);
                                 required(polls.update(changed));
                                 if (action.equals("OPEN")) {
                                     var source = referenceSource(id);
@@ -446,7 +453,7 @@ public final class PollService {
                                             request,
                                             at);
                                 }
-                                if (state.equals("CLOSED") || state.equals("CANCELLED"))
+                                if (action.equals("CLOSE") || action.equals("CANCEL"))
                                     polls.anchor(id);
                                 authority.manage(
                                         c.caller(),
@@ -720,7 +727,7 @@ public final class PollService {
         return readerDetail(
                 row,
                 List.copyOf(polls.options(row.pollId())),
-                authority.state(row),
+                row.state(),
                 references.tracked(referenceSource(row.pollId()), row.description()));
     }
 
@@ -994,11 +1001,6 @@ public final class PollService {
                                             binding, page, "BALLOT", records.getLast().ballotId())
                                     : null);
                 });
-    }
-
-    public void normalClosure(PollMapper.Row row, UUID event, Instant at) {
-        for (UUID principal : polls.participants(row.pollId()))
-            required(journal.publish(event, principal, "POLL_CLOSE", at));
     }
 
     void interventionNotice(
