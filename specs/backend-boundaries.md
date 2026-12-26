@@ -309,3 +309,17 @@ Both pages still select by the current principal even when the caller supplies a
 |Credits|1|11 → 10|9.962 → 10.047|16.761 → 11.892|
 |Credits|20|30 → 10|17.538 → 9.782|18.821 → 10.940|
 |Credits|100|110 → 10|49.821 → 10.124|58.110 → 11.612|
+
+## Single-server appeal review queue
+
+The GET keeps its existing transaction, both queue reads, per-ban locks in submission order, own-appeal exclusion after the limit and final authorization check. `ServerRulesAcceptanceIntegrationTest.reviewQueueExpiryWinsWaitingReviewAndCommitsExactlyOnce` drives the GET and a review in separate transactions, with the clock crossing expiry while each waits on its existing lock. It checks that the GET does not disclose the stale appeal, the review reports `MOOT` rather than recording a rejection, and the ban and appeal revisions, audit events and required Outbox intents advance exactly once.
+
+An **unadopted** SQL trial (`feb7bf807c`, against `93fa7d4e72`) narrowed the first queue read to ban IDs and moved own-appeal exclusion into a derived query after the limit. A scoped reviewer and synthetic accounts used the same service fixture on isolated PostgreSQL 18.4 Alpine and JDK 21, with three warm-ups and nine serial samples per size. Counts came from a separate invocation; the comparison did not time HTTP or individual SQL statements.
+
+| Submitted candidates | SELECT prepares (ban row locks), unchanged | Median ms baseline → trial |
+|---:|---:|---:|
+| 1 | 17 (1) | 29.420 → 31.250 |
+| 20 | 36 (20) | 48.536 → 46.891 |
+| 100 | 116 (100) | 111.361 → 190.276 |
+
+Each stable sample still needed two non-SELECT prepares. In the 100-candidate case the observed ranges did not overlap (94.257–132.945 vs. 161.625–237.944 ms). The three-candidate mixed fixture (visible, own and exactly due) kept 24 SELECT prepares, including three ban locks, and 14 non-SELECT prepares; the one timing per revision was 50.899 → 62.073 ms. The trial changed projection width and query shape, not lock count. It retained no execution plans or per-stage timings, so the latency difference cannot be attributed to either query or the lock path. Neither experimental query is part of the retained implementation.

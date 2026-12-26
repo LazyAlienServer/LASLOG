@@ -7638,6 +7638,120 @@ class ServerRulesAcceptanceIntegrationTest {
     }
 
     @Test
+    void reviewQueueExpiryWinsWaitingReviewAndCommitsExactlyOnce() throws Exception {
+        UUID server = create(true);
+        management.assign(admin, server, id(other), null, "scope", true, etag(server), "scope");
+        UUID ban =
+                ban(
+                        admin,
+                        server,
+                        member,
+                        clock.instant().plusSeconds(1),
+                        "fixture ban",
+                        "queue-race-ban");
+        UUID appeal =
+                banService
+                        .submitAppeal(
+                                member,
+                                server,
+                                ban,
+                                "queued statement",
+                                true,
+                                "\"v0\"",
+                                "queue-race-appeal")
+                        .id();
+        record Race(
+                Future<List<BanService.AppealDetail>> queue,
+                Future<BanService.AppealDetail> review) {}
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var transaction =
+                    new org.springframework.transaction.support.TransactionTemplate(transactions);
+            var race =
+                    transaction.execute(
+                            status -> {
+                                banMapper.lockBan(ban);
+                                var queue = executor.submit(() -> banService.queue(other, server));
+                                waitFor(
+                                        "SELECT * FROM laslog.server_bans WHERE ban_id=% FOR UPDATE%");
+                                var review =
+                                        executor.submit(
+                                                () ->
+                                                        banService.review(
+                                                                admin,
+                                                                server,
+                                                                appeal,
+                                                                "REJECT",
+                                                                "too late",
+                                                                "0",
+                                                                true,
+                                                                "\"v0\""));
+                                waitFor(
+                                        "SELECT singleton FROM laslog.platform_authority_gate WHERE singleton FOR UPDATE%");
+                                clock.advance(1);
+                                return new Race(queue, review);
+                            });
+            assertThat(race.queue().get(10, TimeUnit.SECONDS)).isEmpty();
+            var terminal = race.review().get(10, TimeUnit.SECONDS);
+            assertThat(terminal.state()).isEqualTo("MOOT");
+            assertThat(terminal.revision()).isEqualTo("1");
+            assertThat(terminal.reviewerId()).isNull();
+            assertThat(terminal.note()).isNull();
+        }
+        var endedBan = banMapper.ban(ban);
+        assertThat(endedBan.state()).isEqualTo("EXPIRED");
+        assertThat(endedBan.revision()).isOne();
+        assertThat(banMapper.appeal(appeal).revision()).isOne();
+
+        record Audit(UUID id, String action, String actor, String reason) {}
+        var audit =
+                jdbc.sql(
+                                """
+                                SELECT event_id, action, actor_kind, reason
+                                FROM laslog.platform_audit_events
+                                WHERE (target_id=:appeal AND action IN ('BAN_APPEAL_MOOT', 'BAN_APPEAL_REVIEWED'))
+                                   OR (target_id=:ban AND action='SERVER_BAN_ENDED')
+                                """)
+                        .param("appeal", appeal)
+                        .param("ban", ban)
+                        .query(
+                                (rs, n) ->
+                                        new Audit(
+                                                rs.getObject("event_id", UUID.class),
+                                                rs.getString("action"),
+                                                rs.getString("actor_kind"),
+                                                rs.getString("reason")))
+                        .list();
+        assertThat(audit)
+                .extracting(Audit::action, Audit::actor, Audit::reason)
+                .containsExactlyInAnyOrder(
+                        tuple("BAN_APPEAL_MOOT", "SYSTEM", "BAN_ENDED"),
+                        tuple("SERVER_BAN_ENDED", "SYSTEM", "EXPIRED"));
+        for (var event : audit) {
+            String kind =
+                    event.action().equals("BAN_APPEAL_MOOT")
+                            ? "SERVER_BAN_APPEAL_CHANGED"
+                            : "SERVER_BAN_CHANGED";
+            assertThat(
+                            jdbc.sql(
+                                            """
+                                            SELECT recipient_id, kind, state FROM laslog.platform_notification_outbox
+                                            WHERE event_id=:event
+                                            """)
+                                    .param("event", event.id())
+                                    .query(
+                                            (rs, n) ->
+                                                    tuple(
+                                                            rs.getObject(
+                                                                    "recipient_id", UUID.class),
+                                                            rs.getString("kind"),
+                                                            rs.getString("state")))
+                                    .list())
+                    .containsExactlyInAnyOrder(
+                            tuple(id(member), kind, "PENDING"), tuple(id(other), kind, "PENDING"));
+        }
+    }
+
+    @Test
     void selfBanLiftAndOwnAppealReviewAreDeniedEvenWithPlatformInheritance() {
         UUID server = create(true);
         assertCode(
