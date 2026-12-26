@@ -46,6 +46,16 @@ Qualified platform administrators can open **Operations and audit → Inbox deli
 
 After correcting the cause, let the bounded worker retry; verify due backlog and its oldest age decline or return to baseline. Do not replay the originating business command or rewrite/delete Outbox rows to force delivery. Durable inbox delivery does not prove the user read it, nor external alert receipt. Use the restricted service log and existing authorized diagnostic views only; these checks do not add Prometheus series or a public route.
 
+### Small isolated capacity rehearsal
+
+These are example fixture sizes and acceptance checks, not production limits or an SLA. Use a disposable database and storage root, not an existing site, and run without external accounts.
+
+- **Inbox:** Run two waves of 12 committed intents (6 events × 2 recipients), with two workers limited to 4 intents per call. Hold one row while the workers drain disjoint windows; release it without restarting. Expect pending counts `12 → 4 → 1 → 0 → 0` per wave and 24 unique `(event, recipient)` receipts overall. Check that retryable rows stay pending until eligible and are then delivered once. At idle, a fresh successful empty run has no oldest-pending time and does not change existing receipt IDs or retention anchors.
+- **Storage:** Verify 257 one-byte originals across the 256-object startup batch boundary and check that a corrupt last object prevents readiness in full verification. Use a test-only free-space reading for a 4 KiB reserve and 1 KiB requests: reject below the exact fit, block a competing reservation, then admit it when the held reservation releases. A pinned read must survive attempted deletion; after release, deletion must succeed and active permits and reserved bytes must return to zero. Never fill a host disk or change a real quota.
+- **Memory:** After 256 warm-up permit cycles, record used JVM heap at idle across four windows of 1,024 upload/download permit cycles each. Investigate a rise over 4 MiB from the warmed sample in this small profile. This is a review threshold, not a pass/fail capacity limit, RSS measurement, sustained I/O benchmark, or proof of no leaks.
+
+In one local rehearsal on Windows with Java 21 and PostgreSQL 18.4, the two waves reached verified idle in about 46 and 51 ms, excluding seed and startup time. A failed acknowledgement left all three intents pending with no inbox writes; a separate retry test kept the delayed intent pending until eligible and preserved the original receipt on repair. The multibatch inventory and capacity checks passed, and none of the four heap samples rose above the warmed baseline. These results do not establish target-environment capacity or alert receipt.
+
 ## 3. Validation and Release Verification
 
 1. **Static validation on the monitoring host** (replace the sample `/etc` paths with the files you deployed; require exit code `0` before start/reload):
