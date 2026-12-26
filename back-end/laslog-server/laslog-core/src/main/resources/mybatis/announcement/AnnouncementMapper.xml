@@ -62,7 +62,6 @@
  <select id="operationGet" resultMap="operation">SELECT * FROM laslog.announcement_operations WHERE operation_id=#{id} AND actor_id=#{actor}</select>
  <insert id="keyInsert">INSERT INTO laslog.announcement_operation_keys VALUES(#{actor},#{key},#{operation},#{fingerprint},#{at},#{at}+interval '86400 seconds')</insert>
  <insert id="audit">INSERT INTO laslog.announcement_changes VALUES(#{event},#{id},#{actor},#{action},#{target},#{reason},#{at},#{until})</insert>
- <select id="recipients" resultType="java.util.UUID">SELECT p.principal_id FROM laslog.platform_principals p JOIN laslog.platform_profiles profile USING(principal_id) WHERE NOT p.terminal AND NOT profile.suspended ORDER BY p.principal_id</select>
 
     <resultMap id="pendingAction" type="org.las.log.announcement.AnnouncementMapper$PendingAction">
         <constructor>

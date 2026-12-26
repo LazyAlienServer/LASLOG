@@ -868,12 +868,22 @@ public final class AnnouncementService {
         if (intervention != null && row.projectId() != null)
             for (UUID owner : projects.owners(row.projectId()))
                 required(journal.publish(event, owner, "PROJECT_ANNOUNCEMENT_INTERVENTION", at));
-        if (notify)
-            for (UUID recipient : mapper.recipients(row.announcementId(), at)) {
-                var candidate = facts.target(recipient);
-                if (candidate != null && authority.audience(candidate, row))
-                    required(journal.publish(event, recipient, action, at));
+        if (notify) {
+            final int batchSize = 100;
+            UUID after = null;
+            var recipients = new ArrayList<UUID>(batchSize);
+            while (true) {
+                var candidates = facts.activeProfilesAfter(after, batchSize);
+                for (var candidate : candidates)
+                    if (authority.audience(candidate, row)) recipients.add(candidate.id());
+                if (!recipients.isEmpty()
+                        && journal.publishToRecipients(event, recipients, action, at)
+                                != recipients.size()) unavailable();
+                if (candidates.size() < batchSize) break;
+                recipients.clear();
+                after = candidates.getLast().id();
             }
+        }
     }
 
     private void match(AnnouncementMapper.Row row, long expected, String supplied) {

@@ -184,8 +184,6 @@ public interface AnnouncementMapper {
             @Param("at") Instant at,
             @Param("until") Instant until);
 
-    List<UUID> recipients(@Param("id") UUID id, @Param("at") Instant at);
-
     interface Audience {
         UUID announcementId();
 
