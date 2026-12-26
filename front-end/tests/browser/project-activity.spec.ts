@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { browserLoginFixture, newLoginRef } from '../fixtures/browser-login'
+import { browserLoginFixture, newLoginRef, newSubject } from '../fixtures/browser-login'
 
 const project = '019a0000-0000-7000-8000-000000000071'
 const post = '019a0000-0000-7000-8000-000000000072'
@@ -186,6 +186,125 @@ test('activity pinning, edits and work likes operate on one browser timeline at 
   await expect(page.getByRole('button', { name: '点赞', exact: true })).toHaveAttribute('aria-pressed', 'false')
   expect(state.workWrites).toBe(2)
 })
+
+test('an unknown post survives activity refresh, tab and project changes and checks only its original key', async ({ page }) => {
+  const { state } = await activityFixture(page)
+  const otherProject = '019a0000-0000-7000-8000-000000000077'
+  const otherApi = `/api/v1/projects/${otherProject}`
+  const original = `/projects/${project}?tab=activity`
+  await page.route('**/api/v1/projects?*', route => route.fulfill({ json: { data: { items: [{
+    projectId: otherProject, name: '另一个项目', summary: null, projectType: 'ENGINEERING', businessStatus: 'IN_PROGRESS',
+    lifecycle: 'ACTIVE', visibility: 'PROJECT_PRIVATE', createdAt: created,
+  }], nextCursor: null } } }))
+  await page.route(`**${otherApi}`, route => route.fulfill({ headers: { ETag: '"v1"' }, json: { data: {
+    projectId: otherProject, name: '另一个项目', revision: '1', summary: null, projectType: 'ENGINEERING', businessStatus: 'IN_PROGRESS',
+  } } }))
+  await page.route(`**${otherApi}/authority`, route => route.fulfill({ json: { data: {
+    projectId: otherProject, managementVersion: '1', ownerSetVersion: '1', relationship: 'OWNER',
+    readable: true, mutable: true, memberManage: true, profileUpdate: true, owner: true, platformReview: false,
+    classificationAvailable: false, businessStatusManage: true,
+  } } }))
+  await page.route(`**${otherApi}/activity?*`, route => route.fulfill({ json: { data: { items: [], pinned: null, canPost: true, readOnly: false, nextCursor: null } } }))
+  const writes: { key: string | undefined, payload: unknown }[] = []
+  const reads: (string | undefined)[] = []
+  const postId = '019a0000-0000-7000-8000-000000000078'
+  const text = '等待核对的私人发布内容'
+  await page.route(`**/api/v1/projects/${project}/posts`, route => {
+    writes.push({ key: route.request().headers()['idempotency-key'], payload: route.request().postDataJSON() })
+    return route.abort('connectionreset')
+  })
+  await page.route('**/api/v1/me/project-operations/by-key', route => {
+    reads.push(route.request().headers()['idempotency-key'])
+    expect(route.request().method()).toBe('GET')
+    expect(new URL(route.request().url()).search).toBe('')
+    if (reads.length === 1) return route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
+    state.published = { id: postId, body: text, imageIds: [] }
+    return route.fulfill({ json: { data: { operationId: event, projectId: project, action: 'PROJECT_POST_CREATED',
+      targetId: postId, outcome: 'SUCCEEDED', acceptedAt: created, repeated: true, notificationStatus: 'NOT_REQUIRED' } } })
+  })
+  await page.goto(original)
+  const composer = page.getByLabel('发布成员动态', { exact: true })
+  const lookup = page.getByRole('button', { name: '核对原发布回执' })
+  await composer.fill(text)
+  await page.getByRole('button', { name: '发布动态', exact: true }).click()
+  await expect(lookup).toBeEnabled()
+  await page.getByRole('button', { name: '重新读取', exact: true }).click()
+  await expect(lookup).toBeEnabled()
+  await page.getByRole('link', { name: '概览', exact: true }).click()
+  await expect(lookup).toHaveCount(0)
+  await page.getByRole('link', { name: '动态', exact: true }).click()
+  await expect(lookup).toBeEnabled()
+  await page.getByRole('link', { name: '返回项目' }).click()
+  await page.getByRole('link', { name: /^另一个项目/ }).click()
+  await page.getByRole('link', { name: '动态', exact: true }).click()
+  await expect(composer).toHaveValue('')
+  await expect(lookup).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL(`/projects/${otherProject}`)
+  await page.goBack()
+  await expect(page).toHaveURL('/projects')
+  await page.goBack()
+  await expect(lookup).toBeEnabled()
+  expect(reads).toEqual([])
+  await lookup.click()
+  await expect(page.getByRole('alert')).toContainText('这不代表未发布')
+  await lookup.click()
+  await expect(page.getByRole('article').filter({ hasText: text })).toBeVisible()
+  expect(writes).toEqual([{ key: expect.stringMatching(/^[0-9a-f-]{36}$/), payload: { body: text, imageIds: [] } }])
+  expect(reads).toEqual([writes[0]!.key, writes[0]!.key])
+  await expect(composer).toHaveValue('')
+})
+
+test('a rejected post-response login check does not discard the original receipt key', async ({ page }) => {
+  const { login } = await activityFixture(page)
+  let sent: string | undefined, checked: string | undefined
+  await page.route(`**/api/v1/projects/${project}/posts`, async route => {
+    sent = route.request().headers()['idempotency-key']
+    await page.route('**/api/v1/me/browser-sessions?*', read => read.fulfill({
+      status: 403, json: { error: { code: 'AUTHORIZATION_STATE_UNAVAILABLE' } },
+    }), { times: 1 })
+    await route.fulfill({ status: 201, json: { data: { postId: post } } })
+  })
+  await page.route('**/api/v1/me/project-operations/by-key', route => {
+    checked = route.request().headers()['idempotency-key']
+    return route.fulfill({ json: { data: { operationId: event, projectId: project, action: 'PROJECT_POST_CREATED',
+      targetId: post, outcome: 'SUCCEEDED', acceptedAt: created, repeated: true, notificationStatus: 'NOT_REQUIRED' } } })
+  })
+  await page.goto(`/projects/${project}?tab=activity`)
+  const composer = page.getByLabel('发布成员动态', { exact: true })
+  await composer.fill('发布已执行，登录复核暂不可用')
+  await page.getByRole('button', { name: '发布动态', exact: true }).click()
+  const lookup = page.getByRole('button', { name: '核对原发布回执' })
+  await expect(lookup).toBeEnabled()
+  await lookup.click()
+  await expect(page.getByText('操作已保存。')).toBeVisible()
+  expect(sent).toMatch(/^[0-9a-f-]{36}$/)
+  expect(checked).toBe(sent)
+  await expect(composer).toHaveValue('')
+  expect(login.expired).toBe(false)
+})
+
+for (const sameAccount of [false, true]) {
+  test(`an account boundary clears pending post recovery (${sameAccount ? 'same actor, different login' : 'different actor'})`, async ({ page }) => {
+    const { login } = await activityFixture(page)
+    const writes: string[] = []
+    await page.route(`**/api/v1/projects/${project}/posts`, route => { writes.push(route.request().method()); return route.abort() })
+    await page.goto(`/projects/${project}?tab=activity`)
+    const composer = page.getByLabel('发布成员动态', { exact: true })
+    const lookup = page.getByRole('button', { name: '核对原发布回执' })
+    const localDraft = '不可跨账号查看的原发布'
+    await composer.fill(localDraft)
+    await page.getByRole('button', { name: '发布动态', exact: true }).click()
+    await expect(lookup).toBeEnabled()
+    login.reference = newLoginRef
+    if (!sameAccount) login.subject = newSubject
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(composer).toBeEditable()
+    await expect(composer).toHaveValue(sameAccount ? localDraft : '')
+    await expect(lookup).toHaveCount(0)
+    expect(writes).toEqual(['POST'])
+  })
+}
 
 test('a new login and a denied refresh do not replay a stale reaction', async ({ page }) => {
   const { state, login } = await activityFixture(page)

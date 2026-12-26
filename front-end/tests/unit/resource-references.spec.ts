@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { remark } from 'remark'
 import { contentReferenceKeys, parseContentMarkdown } from '../../app/utils/content-markdown'
-import { backlinkLocation, decodeBacklinkSource, decodeReferenceBody, resourceFromLocation, resourceMarkdown } from '../../app/utils/resource-references'
+import { backlinkLocation, decodeBacklinkSource, decodeReferenceBody, resourceFromLocation, resourceLocation, resourceMarkdown } from '../../app/utils/resource-references'
 import { installResourceSyntax } from '../../app/utils/markdown-resource.client'
 
 const work = '00000000-0000-4000-8000-000000000001'
@@ -81,6 +81,17 @@ describe('protected navigation contract', () => {
       `/works?work=${work}&work=${user}`, `/projects/${work}?tab=progress&task=${user}`,
       `/projects/${work}?completionId=${user}`, `/api/v1/works/${work}/content`,
     ]) expect(resourceFromLocation(url, origin), url).toBeUndefined()
+  })
+
+  it('round-trips stage and milestone links without identifying them as each other', () => {
+    for (const kind of ['stage', 'milestone'] as const) {
+      const href = `/projects/${work}?tab=progress&${kind}=${user}`
+      expect(resourceLocation({ kind, id: user, projectId: work, title: 'Planning item' })).toBe(href)
+      expect(resourceFromLocation(href, origin)).toEqual({ kind, id: user, projectId: work })
+    }
+    expect(backlinkLocation({ field: 'MILESTONE_DESCRIPTION', id: user, projectId: work, title: 'Milestone' }))
+      .toEqual({ href: `/projects/${work}?tab=progress&milestone=${user}`, label: '里程碑' })
+    expect(resourceFromLocation(`/projects/${work}?tab=progress&milestone=${user}&stage=${user}`, origin)).toBeUndefined()
   })
 
   it('keeps task backlink owner qualification and rejects project activity posts as reference sources', () => {

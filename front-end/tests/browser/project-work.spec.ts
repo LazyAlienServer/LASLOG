@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { holdReply, newLoginRef } from '../fixtures/browser-login'
+import { openMarkdownSource } from '../fixtures/markdown-editor'
 import { projectId, projectWorkFixture, secondTaskId, stages, taskId, taskApi, taskProjectRoute, workStage, workTag, workTaskTitle, otherTaskTitle } from '../fixtures/project-work'
 
 const progressUrl = `${taskProjectRoute}?tab=progress`
@@ -144,6 +145,38 @@ test('daily project managers manage one stage at a time using its current progre
   expect(fixture.writes.map(write => write.path.split('/').at(-1))).toEqual(['stages', 'edit', 'move', 'primary', 'mark', 'reopen', 'delete'])
 })
 
+test('selecting another stage and leaving the progress panel preserve the draft without changing its save target', async ({ page }) => {
+  const fixture = await projectWorkFixture(page)
+  const a = stages[0]!, b = stages[1]!
+  await page.goto(`${progressUrl}&stage=${a.stageId}`)
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  const title = page.getByLabel('阶段名称', { exact: true })
+  const source = await openMarkdownSource(page, '阶段说明（可选）')
+  await title.fill('阶段 A 的本地名称')
+  await source.fill('阶段 A 的本地说明')
+  const selection = page.getByRole('group', { name: '选择阶段' })
+  await selection.getByRole('button', { name: new RegExp(b.title) }).click()
+  await expect(selection.locator('[aria-current="true"]')).toContainText(b.title)
+  await expect(page.getByRole('button', { name: '保存阶段' })).toHaveCount(0)
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(title).toHaveValue(b.title)
+  await title.fill('阶段 B 的保存名称')
+  await page.getByRole('button', { name: '保存阶段' }).click()
+  await expect(page.getByRole('heading', { name: '阶段 B 的保存名称' })).toBeVisible()
+  expect(fixture.writes.map(write => write.path)).toEqual([`${taskApi}/progress/stages/${b.stageId}/edit`])
+  await selection.getByRole('button', { name: new RegExp(a.title) }).click()
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(title).toHaveValue('阶段 A 的本地名称')
+  await (await openMarkdownSource(page, '阶段说明（可选）')).fill('离开面板前的最新说明')
+  await page.getByRole('link', { name: '任务', exact: true }).click()
+  await expect(page).toHaveURL(`${tasksUrl}&stage=${a.stageId}`)
+  await page.goBack()
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(title).toHaveValue('阶段 A 的本地名称')
+  await expect(await openMarkdownSource(page, '阶段说明（可选）')).toHaveText('离开面板前的最新说明')
+  expect(fixture.writes).toHaveLength(1)
+})
+
 test('a horizontal touch scrolls the stage window without selecting a stage, and primary jump restores focus', async ({ browser }, testInfo) => {
   const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } })
   try {
@@ -238,6 +271,12 @@ test('mobile milestone window and fullscreen authorized task link have no horizo
   await expect(tabs.locator('[aria-current="true"]')).toContainText('交付复核')
   await expect(page.getByRole('progressbar', { name: '项目总体进度' })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('progress-mobile.png'), fullPage: true })
+  await page.goto(`${progressUrl}&milestone=${workStage.stageId}`)
+  await expect(tabs.locator('[aria-current="true"]')).toContainText(workStage.title)
+  await page.getByRole('link', { name: '查看该里程碑的任务 →' }).click()
+  await expect(page).toHaveURL(`${tasksUrl}&stage=${workStage.stageId}`)
+  await page.goBack()
+  await expect(tabs.locator('[aria-current="true"]')).toContainText(workStage.title)
   await page.goto(`${direct}&stage=${workStage.stageId}`)
   const drawer = page.getByRole('dialog', { name: workTaskTitle })
   await expect(drawer.getByRole('heading', { name: '夜间施工' })).toBeVisible()
@@ -253,6 +292,31 @@ test('mobile milestone window and fullscreen authorized task link have no horizo
   await expect(page).toHaveURL(`${tasksUrl}&stage=${workStage.stageId}`)
   await expect(page.getByRole('link', { name: workTaskTitle })).toBeFocused()
   await expect(page.getByRole('button', { name: '列表', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('pasting canonical and legacy progress links converts only the authorized milestone', async ({ page }) => {
+  const fixture = await projectWorkFixture(page)
+  fixture.state.type = 'LONG_TERM'
+  const owner = stages[0]!, milestone = stages[1]!
+  await page.route(`**${taskApi}/progress/stages/${owner.stageId}/reference-targets`, route => {
+    const { targets } = route.request().postDataJSON() as { targets: { kind: string, id: string }[] }
+    const visible = targets.some(target => target.id === milestone.stageId && target.kind === 'milestone')
+    return route.fulfill({ json: { data: visible ? [{ kind: 'milestone', id: milestone.stageId, projectId, title: milestone.title }] : [] } })
+  })
+  await page.goto(`${progressUrl}&milestone=${owner.stageId}`)
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  const editor = await openMarkdownSource(page, '里程碑说明（可选）')
+  for (const key of ['milestone', 'stage']) {
+    await editor.fill('')
+    await editor.evaluate((element, url) => {
+      const clipboard = new DataTransfer()
+      clipboard.setData('text/plain', url)
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    }, `${progressUrl}&${key}=${milestone.stageId}`)
+    await page.getByRole('button', { name: '行内引用', exact: true }).click()
+    await expect(editor).toHaveText(`:milestone[]{id="${milestone.stageId}"}`)
+  }
+  expect(fixture.writes).toEqual([])
 })
 
 test('list and board share title filters, keyboard move and drag use fresh task guards, and Back restores list state', async ({ page }, testInfo) => {

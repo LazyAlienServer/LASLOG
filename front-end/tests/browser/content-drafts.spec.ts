@@ -111,6 +111,45 @@ test('local work drafts restore only in authorized editing and mark the server l
   await expect(body(page)).toHaveText('Local rewrite')
 })
 
+test('a newer edit is saved when its debounce fires before the previous storage write completes', async ({ page, context }) => {
+  await serve(context)
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    let hold = true
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === 'drafts' && hold && value.data?.fields?.body === 'Earlier draft version') {
+        hold = false
+        const transaction = this.transaction
+        const complete = transaction.oncomplete
+        transaction.oncomplete = (event) => {
+          document.addEventListener('release-draft-write', () => complete?.call(transaction, event), { once: true })
+          document.documentElement.dataset.draftWriteHeld = 'true'
+        }
+      }
+      return put.call(this, value, key)
+    }
+  })
+  await page.clock.install()
+  await openWork(page)
+  await body(page).fill('Earlier draft version')
+  await page.clock.runFor(350)
+  await expect(page.locator('html')).toHaveAttribute('data-draft-write-held', 'true')
+  await body(page).fill('Latest draft version')
+  await page.clock.runFor(350)
+  await page.evaluate(() => document.dispatchEvent(new Event('release-draft-write')))
+  await expect(page.getByText('正在保存到此设备…')).toHaveCount(0)
+  const reopened = await context.newPage()
+  await openWork(reopened)
+  await expect(body(reopened)).toHaveText('Latest draft version')
+  await reopened.close()
+  await page.getByRole('link', { name: '返回作品列表' }).click()
+  await expect(page).toHaveURL('/works')
+  await page.goBack()
+  await expect(page).toHaveURL(`/works?work=${workId}`)
+  await page.getByRole('button', { name: '编辑当前内容' }).click()
+  await expect(await openMarkdownSource(page)).toHaveText('Latest draft version')
+})
+
 test('two real tabs share one draft and require resolution before a colliding write', async ({ page, context }) => {
   const { calls } = await serve(context)
   const other = await context.newPage()
@@ -289,6 +328,13 @@ test('device write failure does not claim persistence; offline editing can still
   await expect(tab.getByText('本地保存失败', { exact: false })).toBeVisible()
   await expect(tab.getByText('已同步云端', { exact: true })).toHaveCount(0)
   await expect(body(tab)).toHaveText('Unpersisted working text')
+  for (const label of ['关闭编辑', '返回作品列表']) {
+    const dialogSeen = tab.waitForEvent('dialog')
+    tab.once('dialog', dialog => dialog.dismiss())
+    await tab.getByText(label, { exact: true }).click()
+    expect((await dialogSeen).message()).toContain('未保存到本地')
+    await expect(body(tab)).toHaveText('Unpersisted working text')
+  }
   await faulty.close()
 })
 
