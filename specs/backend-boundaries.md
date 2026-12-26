@@ -122,6 +122,8 @@ Announcements, works and polls use private objects and read leases through Conte
 
 ### Storage administration
 
+The physical originals sample groups by storage owner (`WORK`, `ANNOUNCEMENT`, `POLL`, `PROJECT_MEDIA`) and content classification (image or other/unclassified), at most eight buckets. `PROJECT_MEDIA` identifies physical project media, not an authorized resource row; the `PROJECT` resource is a rollup of current visible children, not a physical owner.
+
 M11 uses the platform administrator's qualified current login and existing protected snapshot; no new role or migration. The resource projection only joins owner inventory metadata with current relationships, suppression barriers and the selected announcement revision. A resource page uses one grouped metadata query, plus a bounded exact parent check for a project filter; no per-resource file walk or body query. Project rows roll up visible child inventories. Project announcement drafts still need an exact direct owner/delegated read path with its current deadline. File drill-through uses each domain's existing list and content authorization, not a shared file access endpoint. Roll back the browser page, three read routes, their capability definition and metadata query together; the underlying content storage remains unchanged.
 
 ### Project media and restore (V99)

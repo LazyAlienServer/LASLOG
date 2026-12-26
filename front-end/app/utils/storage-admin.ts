@@ -3,10 +3,15 @@ import { announcementDownload, readAnnouncementFiles } from './announcements'
 import { pollFiles, pollPath } from './polls'
 import { fetchWorkFiles, workFileContent } from './works'
 
-export const storageKinds = ['WORK', 'PROJECT', 'ANNOUNCEMENT', 'POLL'] as const
-export type StorageKind = typeof storageKinds[number]
-export const storageLabels: Record<StorageKind, string> = { WORK: '作品', PROJECT: '项目', ANNOUNCEMENT: '公告', POLL: '投票' }
-export type StorageFilters = { kind: StorageKind | '', projectId: string | null, q: string, order: 'BYTES' | 'FILES' }
+export const storageResourceKinds = ['WORK', 'PROJECT', 'ANNOUNCEMENT', 'POLL'] as const
+type StorageResourceKind = typeof storageResourceKinds[number]
+export const storageResourceLabels: Record<StorageResourceKind, string> = { WORK: '作品', PROJECT: '项目', ANNOUNCEMENT: '公告', POLL: '投票' }
+export const storageOwnerLabels = { WORK: '作品', PROJECT_MEDIA: '项目媒体', ANNOUNCEMENT: '公告', POLL: '投票' } as const
+type StorageOwnerKind = keyof typeof storageOwnerLabels
+const storageContentKinds = ['IMAGE', 'OTHER_OR_UNCLASSIFIED'] as const
+type StorageContentKind = typeof storageContentKinds[number]
+const maxOriginalBuckets = Object.keys(storageOwnerLabels).length * storageContentKinds.length
+export type StorageFilters = { kind: StorageResourceKind | '', projectId: string | null, q: string, order: 'BYTES' | 'FILES' }
 export type ProtectedFileRow = { id: string, name: string, size: string, href: string, preview?: string, usage?: string }
 const base = '/api/v1/admin/storage'
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
@@ -16,14 +21,18 @@ function record(value: unknown) { return isRecord(value) ? value : invalid() }
 function decimal(value: unknown) { return typeof value === 'string' && /^(?:0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n ? value : invalid() }
 function integer(value: unknown) { return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : invalid() }
 function id(value: unknown) { return typeof value === 'string' && uuid.test(value) ? value : invalid() }
-function kind(value: unknown): StorageKind { return storageKinds.includes(value as StorageKind) ? value as StorageKind : invalid() }
+function resourceKind(value: unknown): StorageResourceKind {
+  if (!storageResourceKinds.includes(value as StorageResourceKind)) invalid()
+  return value as StorageResourceKind
+}
 function text(value: unknown) { return typeof value === 'string' && value.trim() && value.length <= 512 ? value : invalid() }
 function cursor(value: unknown) { return value === null ? null : typeof value === 'string' && /^[A-Za-z0-9_-]{1,2048}$/.test(value) ? value : invalid() }
 function when(value: unknown) { return typeof value === 'string' && /Z$/.test(value) && Number.isFinite(Date.parse(value)) ? value : invalid() }
 
-export interface StorageResource { kind: StorageKind, id: string, title: string, projectId: string | null, files: string, bytes: string, imageFiles: string, imageBytes: string }
+export interface StorageResource { kind: StorageResourceKind, id: string, title: string, projectId: string | null, files: string, bytes: string, imageFiles: string, imageBytes: string }
 interface StorageTransfer { active: number, limit: number, principalLimit: number, completed: string, failed: string, bytes: string, globalRejected: string, principalRejected: string }
-interface StorageVolume { observedAt: string, totalBytes: string, usableBytes: string, pendingFiles: string, pendingBytes: string, originals: { owner: Exclude<StorageKind, 'PROJECT'>, image: boolean, files: string, bytes: string }[] }
+interface StorageOriginal { ownerKind: StorageOwnerKind, contentKind: StorageContentKind, files: string, bytes: string }
+interface StorageVolume { observedAt: string, totalBytes: string, usableBytes: string, pendingFiles: string, pendingBytes: string, originals: StorageOriginal[] }
 export interface StorageSummary {
   ready: boolean
   volume: StorageVolume | null
@@ -37,7 +46,7 @@ export interface StorageSummary {
 
 function resource(value: unknown): StorageResource {
   const r = record(value)
-  const data = { kind: kind(r.kind), id: id(r.id), title: text(r.title), projectId: r.projectId === null ? null : id(r.projectId), files: decimal(r.files), bytes: decimal(r.bytes), imageFiles: decimal(r.imageFiles), imageBytes: decimal(r.imageBytes) }
+  const data = { kind: resourceKind(r.kind), id: id(r.id), title: text(r.title), projectId: r.projectId === null ? null : id(r.projectId), files: decimal(r.files), bytes: decimal(r.bytes), imageFiles: decimal(r.imageFiles), imageBytes: decimal(r.imageBytes) }
   if (BigInt(data.imageFiles) > BigInt(data.files) || BigInt(data.imageBytes) > BigInt(data.bytes) || (data.kind === 'PROJECT' && data.projectId !== null)) invalid()
   return data
 }
@@ -47,13 +56,18 @@ function transfer(value: unknown): StorageTransfer {
 }
 function volume(value: unknown): StorageVolume {
   const v = record(value)
-  if (!Array.isArray(v.originals) || v.originals.length > 6) invalid()
+  if (!Array.isArray(v.originals) || v.originals.length > maxOriginalBuckets) invalid()
+  const buckets = new Set<string>()
   return {
     observedAt: when(v.observedAt), totalBytes: decimal(v.totalBytes), usableBytes: decimal(v.usableBytes), pendingFiles: decimal(v.pendingFiles), pendingBytes: decimal(v.pendingBytes),
     originals: v.originals.map((item) => {
-      const r = record(item), owner = kind(r.ownerKind)
-      if (owner === 'PROJECT' || (r.contentKind !== 'IMAGE' && r.contentKind !== 'OTHER_OR_UNCLASSIFIED')) invalid()
-      return { owner, image: r.contentKind === 'IMAGE', files: decimal(r.files), bytes: decimal(r.bytes) }
+      const r = record(item)
+      if (typeof r.ownerKind !== 'string' || !Object.hasOwn(storageOwnerLabels, r.ownerKind) || !storageContentKinds.includes(r.contentKind as StorageContentKind)) invalid()
+      const ownerKind = r.ownerKind as StorageOwnerKind, contentKind = r.contentKind as StorageContentKind
+      const bucket = `${ownerKind}:${contentKind}`
+      if (buckets.has(bucket)) invalid()
+      buckets.add(bucket)
+      return { ownerKind, contentKind, files: decimal(r.files), bytes: decimal(r.bytes) }
     }),
   }
 }
@@ -82,8 +96,8 @@ export function storageResources(filters: StorageFilters, next: string | null) {
     return { items, nextCursor: cursor(page.nextCursor) }
   }))
 }
-export function storageDetail(type: StorageKind, resourceId: string) {
-  return requestJson(`${base}/resources/${kind(type)}/${id(resourceId)}`, decodeEnvelope((value) => {
+export function storageDetail(type: StorageResourceKind, resourceId: string) {
+  return requestJson(`${base}/resources/${resourceKind(type)}/${id(resourceId)}`, decodeEnvelope((value) => {
     const row = resource(value)
     return row.kind === type && row.id === resourceId ? row : invalid()
   }))

@@ -3079,7 +3079,7 @@
         "tags": ["Storage administration"],
         "operationId": "getAdminStorageSummary",
         "summary": "Read the current protected storage and transfer summary",
-        "description": "Requires freshly qualified current platform administration. Volume and physical derivative samples can be unavailable independently of the live process counters. No resource names, user identities, file IDs, paths or historical series.",
+        "description": "Requires freshly qualified current platform administration. The volume sample groups active physical originals, not authorized business resources; it grants no file access. Volume and physical derivative samples can be unavailable independently of the live process counters. No resource names, user identities, file IDs, paths or historical series.",
         "responses": {
           "200": {"description": "Current process snapshot and most recent available storage sample.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/AdminStorageSummary"}}}}}},
           "400": {"$ref": "#/components/responses/BadRequest"},
@@ -3099,8 +3099,8 @@
         "summary": "List current resource storage usage",
         "description": "Requires freshly qualified current platform administration; counts current authorized inventory only. Projects are aggregate rows selected explicitly with kind=PROJECT, not independent storage. A projectId restricts the list to that project's current child resources. Pagination is a moving current view, not a historical snapshot.",
         "parameters": [
-          {"name": "kind", "in": "query", "schema": {"$ref": "#/components/schemas/AdminStorageKind"}},
-          {"name": "projectId", "in": "query", "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "kind", "in": "query", "schema": {"$ref": "#/components/schemas/AdminStorageResourceKind"}},
+          {"name": "projectId", "in": "query", "description": "Restricts the list to child resources; cannot be combined with kind=PROJECT.", "schema": {"$ref": "#/components/schemas/Uuid"}},
           {"name": "q", "in": "query", "description": "Literal case-insensitive name substring.", "schema": {"type": "string", "maxLength": 64}},
           {"name": "order", "in": "query", "schema": {"type": "string", "enum": ["BYTES", "FILES"], "default": "BYTES"}},
           {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}},
@@ -3126,7 +3126,7 @@
         "summary": "Read storage usage for one exact current business resource",
         "description": "Requires freshly qualified current platform administration. This response does not authorize file contents. Use existing business list and download routes; no retained announcement evidence or ballots.",
         "parameters": [
-          {"name": "kind", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/AdminStorageKind"}},
+          {"name": "kind", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/AdminStorageResourceKind"}},
           {"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}}
         ],
         "responses": {
@@ -54003,12 +54003,13 @@
           }
         }
       },
-      "AdminStorageKind": {"type": "string", "enum": ["PROJECT", "WORK", "ANNOUNCEMENT", "POLL"]},
+      "AdminStorageResourceKind": {"type": "string", "enum": ["PROJECT", "WORK", "ANNOUNCEMENT", "POLL"]},
+      "AdminStorageOwnerKind": {"type": "string", "enum": ["PROJECT_MEDIA", "WORK", "ANNOUNCEMENT", "POLL"]},
       "AdminStorageResource": {
         "type": "object",
         "required": ["kind", "id", "title", "projectId", "files", "bytes", "imageFiles", "imageBytes"],
         "properties": {
-          "kind": {"$ref": "#/components/schemas/AdminStorageKind"},
+          "kind": {"$ref": "#/components/schemas/AdminStorageResourceKind"},
           "id": {"$ref": "#/components/schemas/Uuid"},
           "projectId": {"oneOf": [{"$ref": "#/components/schemas/Uuid"}, {"type": "null"}]},
           "title": {"type": "string"},
@@ -54016,7 +54017,9 @@
           "bytes": {"$ref": "#/components/schemas/DecimalVersion"},
           "imageFiles": {"$ref": "#/components/schemas/DecimalVersion"},
           "imageBytes": {"$ref": "#/components/schemas/DecimalVersion"}
-        }
+        },
+        "if": {"properties": {"kind": {"const": "PROJECT"}}},
+        "then": {"properties": {"projectId": {"type": "null"}}}
       },
       "AdminStorageSummary": {
         "type": "object",
@@ -54051,11 +54054,11 @@
           "usableBytes": {"$ref": "#/components/schemas/DecimalVersion"},
           "pendingFiles": {"$ref": "#/components/schemas/DecimalVersion"},
           "pendingBytes": {"$ref": "#/components/schemas/DecimalVersion"},
-          "originals": {"type": "array", "maxItems": 6, "items": {
+          "originals": {"description": "Active physical original inventory; at most one row per ownerKind and contentKind pair. An empty array is a known empty sample.", "type": "array", "maxItems": 8, "items": {
             "type": "object",
             "required": ["ownerKind", "contentKind", "files", "bytes"],
             "properties": {
-              "ownerKind": {"type": "string", "enum": ["WORK", "ANNOUNCEMENT", "POLL"]},
+              "ownerKind": {"$ref": "#/components/schemas/AdminStorageOwnerKind"},
               "contentKind": {"type": "string", "enum": ["IMAGE", "OTHER_OR_UNCLASSIFIED"]},
               "files": {"$ref": "#/components/schemas/DecimalVersion"},
               "bytes": {"$ref": "#/components/schemas/DecimalVersion"}

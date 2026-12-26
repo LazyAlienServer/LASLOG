@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
-import { storageBytes, storageDetail, storageError, storageFiles, storageKinds, storageLabels, storageOwnerPage, storageResources, storageSummary } from '~/utils/storage-admin'
+import { storageBytes, storageDetail, storageError, storageFiles, storageOwnerLabels, storageOwnerPage, storageResourceKinds, storageResourceLabels, storageResources, storageSummary } from '~/utils/storage-admin'
 import type { ProtectedFileRow, StorageFilters, StorageResource, StorageSummary } from '~/utils/storage-admin'
 
 const summary = shallowRef<StorageSummary | null>(null)
@@ -56,6 +56,7 @@ function list(cursor: string | null = null) {
   })
 }
 function applyFilters() {
+  resourcesRequest.reset()
   active.value = { ...filters, q: filters.q.trim() }
   return list()
 }
@@ -100,9 +101,9 @@ onScopeDispose(() => { if (timer) clearInterval(timer) })
           <div><dt>待清理原件</dt><dd>{{ summary.volume ? `${storageBytes(summary.volume.pendingBytes)} · ${summary.volume.pendingFiles} 件` : '未采样' }}</dd></div>
         </dl>
         <details v-if="summary.volume">
-          <summary>按业务查看原件分布</summary>
+          <summary>按存储归属查看原件分布</summary>
           <p v-if="!summary.volume.originals.length">采样时没有活跃原件。</p>
-          <ul v-else><li v-for="row in summary.volume.originals" :key="`${row.owner}-${row.image}`">{{ storageLabels[row.owner] }} · {{ row.image ? '已识别图片' : '其他或未分类' }} · {{ row.files }} 件 · {{ storageBytes(row.bytes) }}</li></ul>
+          <ul v-else><li v-for="row in summary.volume.originals" :key="`${row.ownerKind}-${row.contentKind}`">{{ storageOwnerLabels[row.ownerKind] }} · {{ row.contentKind === 'IMAGE' ? '已识别图片' : '其他或未分类' }} · {{ row.files }} 件 · {{ storageBytes(row.bytes) }}</li></ul>
           <p>活跃原件为平台级库存汇总，不表示每件文件都可读取。</p>
         </details>
       </template>
@@ -110,19 +111,19 @@ onScopeDispose(() => { if (timer) clearInterval(timer) })
 
     <WorkspaceCard title="资源占用" icon="cube">
       <p>仅列当前可查看业务资源。项目是所属资源的汇总，不与资源明细重复计费；历史公告附件不计入资源明细。</p>
-      <p v-if="project" class="actions">范围：{{ project.title }} <button class="button secondary" :disabled="searching" @click="browseProject(null)">清除项目范围</button></p>
+      <p v-if="project" class="actions">范围：{{ project.title }} <button class="button secondary" type="button" @click="browseProject(null)">清除项目范围</button></p>
       <form class="storage-filters" @submit.prevent="applyFilters">
         <label>资源名称<input v-model="filters.q" type="search" maxlength="64" placeholder="按名称查找" /></label>
-        <label>业务类型<select v-model="filters.kind"><option value="">全部业务资源</option><option v-for="kind in storageKinds.filter(k => !project || k !== 'PROJECT')" :key="kind" :value="kind">{{ storageLabels[kind] }}</option></select></label>
+        <label>业务类型<select v-model="filters.kind"><option value="">全部业务资源</option><option v-for="kind in storageResourceKinds.filter(k => !project || k !== 'PROJECT')" :key="kind" :value="kind">{{ storageResourceLabels[kind] }}</option></select></label>
         <label>排序<select v-model="filters.order"><option value="BYTES">占用大小（由高到低）</option><option value="FILES">文件数量（由高到低）</option></select></label>
-        <button class="button primary" :disabled="searching" type="submit">查看资源</button>
+        <button class="button primary" type="submit">查看资源</button>
       </form>
       <p v-if="searching" role="status">正在读取资源占用…</p>
       <p v-else-if="listError" role="alert">{{ listError }}</p>
       <p v-else-if="rows?.length === 0">未找到匹配的资源。可以更改名称、类型或项目范围。</p>
       <ul v-else-if="rows?.length" class="resource-rows">
         <li v-for="row in rows" :key="`${row.kind}-${row.id}`">
-          <div><span class="row-type">{{ storageLabels[row.kind] }}</span><strong>{{ row.title }}</strong></div>
+          <div><span class="row-type">{{ storageResourceLabels[row.kind] }}</span><strong>{{ row.title }}</strong></div>
           <span class="row-size">{{ storageBytes(row.bytes) }} · {{ row.files }} 件</span>
           <button class="button secondary" type="button" :aria-label="`查看 ${row.title} 的存储详情`" @click="inspect(row)">查看详情</button>
         </li>
@@ -132,7 +133,7 @@ onScopeDispose(() => { if (timer) clearInterval(timer) })
       <p v-else-if="detailError" role="alert">{{ detailError }}</p>
       <section v-if="detail" class="storage-detail" aria-labelledby="storage-detail-title">
         <h3 id="storage-detail-title" ref="detailHeading" tabindex="-1">{{ detail.title }} · 存储详情</h3>
-        <p>{{ storageLabels[detail.kind] }} · {{ detail.files }} 件原件（{{ storageBytes(detail.bytes) }}），其中 {{ detail.imageFiles }} 件已识别图片（{{ storageBytes(detail.imageBytes) }}）。</p>
+        <p>{{ storageResourceLabels[detail.kind] }} · {{ detail.files }} 件原件（{{ storageBytes(detail.bytes) }}），其中 {{ detail.imageFiles }} 件已识别图片（{{ storageBytes(detail.imageBytes) }}）。</p>
         <div class="actions">
           <NuxtLink class="text-link" :to="storageOwnerPage(detail)">打开原业务页面<AppIcon name="arrow" :size="18" /></NuxtLink>
           <NuxtLink class="text-link" :to="{ path: '/admin/audit', query: { targetKind: detail.kind, targetId: detail.id } }">查看该资源的普通日志<AppIcon name="arrow" :size="18" /></NuxtLink>
