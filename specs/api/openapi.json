@@ -36673,7 +36673,7 @@
         "tags": [
           "Works"
         ],
-        "summary": "Create a personal or project work draft",
+        "summary": "Create a personal or project draft with the acting creator as its first author",
         "operationId": "createWork",
         "parameters": [
           {
@@ -37140,7 +37140,7 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "Manager list contains no request ETag or revision. Read an exact request before responding or cancelling. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
+        "description": "The manager list includes the total pending count at the read time, not just the returned page. The count does not gate publishing. The list has no request ETag or revision; read an exact request before responding or cancelling. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
         "x-required-properties": [
           "laslog.sso.enabled",
           "laslog.onboarding.enabled"
@@ -37697,7 +37697,17 @@
               "$ref": "#/components/schemas/Uuid"
             }
           },
-          { "$ref": "#/components/parameters/PeopleSearch" },
+          {
+            "$ref": "#/components/parameters/PeopleSearch"
+          },
+          {
+            "name": "principalId",
+            "in": "query",
+            "description": "Requalify one selected principal using the same work scope. Cannot be combined with q or cursor.",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
@@ -37801,7 +37811,7 @@
           "laslog.onboarding.enabled"
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java",
-        "description": "List initialized local principals within the work attribution management scope, without contact or SSO identity. Enabled with BFF and onboarding."
+        "description": "Within the exact current work attribution management scope, lists initialized local principals without a current credit or live invitation of either role. Project members precede outside candidates. Exact principal lookup returns zero or one row without revealing why an absent candidate is ineligible. Does not disclose contacts or SSO identity, and does not authorize a later write. Enabled with BFF and onboarding."
       }
     },
     "/api/v1/works/{w}/attributions": {
@@ -70045,7 +70055,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PeopleCandidate"
+              "$ref": "#/components/schemas/WorkAttributionTarget"
             }
           },
           "nextCursor": {
@@ -70908,7 +70918,8 @@
           "requestId",
           "attributionId",
           "deadline",
-          "effectiveState"
+          "effectiveState",
+          "acceptedAt"
         ],
         "properties": {
           "workId": {
@@ -70942,6 +70953,9 @@
               "CANCELLED",
               "EXPIRED"
             ]
+          },
+          "acceptedAt": {
+            "type": "null"
           }
         }
       },
@@ -70981,7 +70995,8 @@
           "requestId",
           "attributionId",
           "deadline",
-          "effectiveState"
+          "effectiveState",
+          "acceptedAt"
         ],
         "properties": {
           "workId": {
@@ -71009,6 +71024,9 @@
           "effectiveState": {
             "type": "string",
             "const": "CURRENT"
+          },
+          "acceptedAt": {
+            "$ref": "#/components/schemas/Instant"
           }
         }
       },
@@ -71138,7 +71156,8 @@
         "additionalProperties": false,
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "pendingCount"
         ],
         "properties": {
           "items": {
@@ -71156,6 +71175,10 @@
                 "type": "null"
               }
             ]
+          },
+          "pendingCount": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -74438,6 +74461,39 @@
           },
           "available": {
             "type": "boolean"
+          }
+        }
+      },
+      "WorkAttributionTarget": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "principalId",
+          "handle",
+          "displayName",
+          "kind",
+          "hasAvatar",
+          "projectMember"
+        ],
+        "properties": {
+          "principalId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "handle": {
+            "$ref": "#/components/schemas/ProfileHandle"
+          },
+          "displayName": {
+            "$ref": "#/components/schemas/ProfileDisplayName"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PeopleRelationship"
+          },
+          "hasAvatar": {
+            "type": "boolean"
+          },
+          "projectMember": {
+            "type": "boolean",
+            "description": "Current member of this work's project. False for personal works."
           }
         }
       }

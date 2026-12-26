@@ -4,10 +4,10 @@ import { isWorkId } from './works'
 import type { WorkPage } from './works'
 
 export type CreditType = 'AUTHOR' | 'CONTRIBUTOR'
-export interface CreditPerson { principalId: string, displayName: string }
+interface CreditPerson { principalId: string, displayName: string | null, handle: string, projectMember: boolean }
 export interface Credit { attributionId: string, workId: string, principalId: string, type: CreditType, revision: string }
 export interface CreditRequest { requestId: string, workId: string, principalId: string, type: CreditType, state: string, expiresAt: string, authorEditDisclosed: boolean, authorEditFor: string | null }
-export interface OwnCredit { workId: string, ownerType: 'PERSONAL' | 'PROJECT', type: CreditType, requestId: string | null, attributionId: string | null, deadline: string | null }
+export interface OwnCredit { workId: string, ownerType: 'PERSONAL' | 'PROJECT', type: CreditType, requestId: string | null, attributionId: string | null, deadline: string | null, acceptedAt: string | null }
 const invalid = (): never => { throw new Error('Invalid attribution data') }
 const version = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(v) && BigInt(v) <= 9223372036854775807n
 const type = (v: unknown): v is CreditType => v === 'AUTHOR' || v === 'CONTRIBUTOR'
@@ -41,14 +41,41 @@ export function fetchWorkCredits(work: string, cursor: string | null = null) {
     return { ...credit, name: v.principal.kind === 'DELETED_USER' ? '已删除用户' : v.principal.displayName ?? '未设置显示名' }
   })
 }
-export function fetchWorkCreditTargets(work: string, cursor: string | null = null) {
-  return list(`${workPath(work)}/attribution-targets`, cursor, (v): CreditPerson => {
-    if (!isRecord(v) || !isWorkId(v.principalId) || typeof v.displayName !== 'string' || !v.displayName) return invalid()
-    return { principalId: v.principalId, displayName: v.displayName }
-  })
+export function fetchWorkCreditTargets(work: string, filter: { q: string, cursor: string | null } | { principalId: string }, signal: AbortSignal) {
+  const query = new URLSearchParams(protectedPageQuery('cursor' in filter ? filter.cursor : null, 'principalId' in filter ? 1 : 20))
+  if ('principalId' in filter) {
+    if (!isWorkId(filter.principalId)) return invalid()
+    query.set('principalId', filter.principalId)
+  }
+  else if (filter.q) query.set('q', filter.q)
+  return requestJson(`${workPath(work)}/attribution-targets?${query}`, decodeEnvelope((v): WorkPage<CreditPerson> => {
+    if (!isRecord(v) || !Array.isArray(v.items) || v.items.length > ('principalId' in filter ? 1 : 20)) return invalid()
+    const items = v.items.map((row): CreditPerson => {
+      if (!isRecord(row) || !isWorkId(row.principalId)
+        || ('principalId' in filter && row.principalId !== filter.principalId)
+        || (typeof row.displayName !== 'string' && row.displayName !== null)
+        || typeof row.handle !== 'string' || !row.handle || typeof row.projectMember !== 'boolean') return invalid()
+      return { principalId: row.principalId, displayName: row.displayName, handle: row.handle, projectMember: row.projectMember }
+    })
+    const nextCursor = protectedCursor(v.nextCursor)
+    if ('principalId' in filter && nextCursor !== null) return invalid()
+    return { items, nextCursor }
+  }), {}, (input, options) => globalThis.fetch(input, { ...options, signal }))
 }
-export function fetchWorkCreditRequests(work: string, cursor: string | null = null) {
-  return list(`${workPath(work)}/attribution-requests`, cursor, v => invitation(v, work, false))
+export function fetchWorkCreditRequests(work: string, cursor: string | null = null, limit = 20) {
+  return requestJson(`${workPath(work)}/attribution-requests${protectedPageQuery(cursor, limit)}`, decodeEnvelope((v) => {
+    if (!isRecord(v) || !Array.isArray(v.items) || v.items.length > limit
+      || typeof v.pendingCount !== 'number' || !Number.isSafeInteger(v.pendingCount) || v.pendingCount < v.items.length) return invalid()
+    const items = v.items.map((row) => {
+      const request = invitation(row, work, false)
+      if (!isRecord(row) || !isRecord(row.principal) || row.principal.principalId !== request.principalId) return invalid()
+      const { kind, displayName } = row.principal
+      if (kind === 'DELETED_USER' && displayName === null) return { ...request, name: '已删除用户' }
+      if (kind !== 'CURRENT_USER' || (typeof displayName !== 'string' && displayName !== null)) return invalid()
+      return { ...request, name: displayName ?? '未设置显示名' }
+    })
+    return { items, nextCursor: protectedCursor(v.nextCursor), pendingCount: v.pendingCount }
+  }))
 }
 export function fetchWorkCreditRequest(work: string, requestId: string) {
   if (!isWorkId(requestId)) return invalid()
@@ -71,9 +98,9 @@ export function fetchOwnWorkCredits(inbox: boolean, cursor: string | null) {
     if (!isRecord(v) || !isWorkId(v.workId) || !isRecord(v.owner) || !isWorkId(v.owner.id) || (v.owner.type !== 'PERSONAL' && v.owner.type !== 'PROJECT') || !type(v.type)) return invalid()
     if (inbox) {
       if (!isWorkId(v.requestId) || v.attributionId !== null || !pageInstant(v.deadline) || v.effectiveState !== 'PENDING') return invalid()
-      return { workId: v.workId, ownerType: v.owner.type, type: v.type, requestId: v.requestId, attributionId: null, deadline: v.deadline }
+      return { workId: v.workId, ownerType: v.owner.type, type: v.type, requestId: v.requestId, attributionId: null, deadline: v.deadline, acceptedAt: null }
     }
-    if (v.requestId !== null || !isWorkId(v.attributionId) || v.deadline !== null) return invalid()
-    return { workId: v.workId, ownerType: v.owner.type, type: v.type, requestId: null, attributionId: v.attributionId, deadline: null }
+    if (v.requestId !== null || !isWorkId(v.attributionId) || v.deadline !== null || !pageInstant(v.acceptedAt) || v.effectiveState !== 'CURRENT') return invalid()
+    return { workId: v.workId, ownerType: v.owner.type, type: v.type, requestId: null, attributionId: v.attributionId, deadline: null, acceptedAt: v.acceptedAt }
   })
 }

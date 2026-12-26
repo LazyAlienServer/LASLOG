@@ -1638,7 +1638,13 @@ class PrivateContentHttpIntegrationTest {
                         .andExpect(jsonPath("$.data.items[0].workId").value(first.toString()))
                         .andExpect(jsonPath("$.data.items[0].summary").value("平台 建筑"))
                         .andExpect(jsonPath("$.data.items[0].body").doesNotHaveJsonPath())
-                        .andExpect(jsonPath("$.data.items[0].authors").isEmpty())
+                        .andExpect(jsonPath("$.data.items[0].authors.length()").value(1))
+                        .andExpect(
+                                jsonPath("$.data.items[0].authors[0].handle")
+                                        .value(owner.principal().toString().replace("-", "")))
+                        .andExpect(
+                                jsonPath("$.data.items[0].authors[0].principalId")
+                                        .doesNotHaveJsonPath())
                         .andReturn()
                         .getResponse()
                         .getContentAsString();

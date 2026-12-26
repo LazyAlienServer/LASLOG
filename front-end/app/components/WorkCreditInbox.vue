@@ -7,6 +7,7 @@ import { protectedLocalTime } from '~/utils/protected-page'
 
 type CreditRow = Omit<OwnCredit, 'ownerType'> & { ownerType?: OwnCredit['ownerType'] }
 const props = defineProps<{ principal: string, target?: { workId: string, requestId: string } }>()
+const emit = defineEmits<{ changed: [] }>()
 const inbox = ref(true)
 const loading = ref(false)
 const rows = shallowRef<CreditRow[] | null>(null)
@@ -15,7 +16,10 @@ const error = ref('')
 const labels = { AUTHOR: '作者', CONTRIBUTOR: '贡献者' }
 let generation = 0
 onBeforeUnmount(() => { generation++ })
-const { busy, blocked, message, problem, unresolved, run, lookup, dismiss } = useWorkOperation(async () => { await load() })
+const { busy, blocked, message, problem, unresolved, run, lookup, dismiss } = useWorkOperation(async () => {
+  emit('changed')
+  await load()
+})
 async function load(cursor: string | null = null) {
   const stamp = ++generation
   loading.value = true; rows.value = null; next.value = null; error.value = ''
@@ -25,7 +29,7 @@ async function load(cursor: string | null = null) {
       if (stamp !== generation) return
       if (detail.principalId !== props.principal) throw new Error('Wrong invitation recipient')
       rows.value = detail.state === 'PENDING' && Date.parse(detail.expiresAt) > Date.now()
-        ? [{ workId: detail.workId, requestId: detail.requestId, type: detail.type, deadline: detail.expiresAt, attributionId: null }]
+        ? [{ workId: detail.workId, requestId: detail.requestId, type: detail.type, deadline: detail.expiresAt, attributionId: null, acceptedAt: null }]
         : []
       return
     }
@@ -64,7 +68,7 @@ async function act(row: CreditRow, action: 'ACCEPT' | 'REJECT' | 'WITHDRAW') {
   catch (failure) { if (stamp === generation) error.value = describeWorkError(failure) }
   finally { if (stamp === generation) loading.value = false }
 }
-onMounted(() => { if (props.target) void load() })
+onMounted(() => { void load() })
 </script>
 
 <template>
@@ -83,8 +87,9 @@ onMounted(() => { if (props.target) void load() })
     <ul v-if="rows?.length" class="work-credit-list">
       <li v-for="row in rows" :key="row.requestId ?? row.attributionId ?? row.workId">
         <span v-if="row.ownerType">{{ row.ownerType === 'PERSONAL' ? '个人作品' : '项目作品' }} · </span>{{ labels[row.type] }}
-        <NuxtLink class="text-link" :to="{ path: '/works', query: { work: row.workId } }">尝试查看作品</NuxtLink>
+        <NuxtLink class="text-link" :to="`/works/${row.workId}`" :prefetch="false">尝试查看作品</NuxtLink>
         <p v-if="row.deadline">回应截止 {{ protectedLocalTime(row.deadline) }}</p>
+        <p v-if="row.acceptedAt">确认于 {{ protectedLocalTime(row.acceptedAt) }}</p>
         <div class="actions">
           <template v-if="row.requestId"><button class="button secondary" :disabled="loading || blocked" @click="act(row, 'ACCEPT')">同意署名</button><button class="button secondary" :disabled="loading || blocked" @click="act(row, 'REJECT')">拒绝邀请</button></template>
           <button v-else class="button secondary" :disabled="loading || blocked" @click="act(row, 'WITHDRAW')">退出署名</button>

@@ -65,6 +65,16 @@ public final class WorkAttributionService {
 
     public record Current(Attribution attribution, WorkAttributionMapper.Person principal) {}
 
+    public record Requests(List<Pending> items, String nextCursor, long pendingCount) {}
+
+    public record Target(
+            UUID principalId,
+            String displayName,
+            String handle,
+            boolean hasAvatar,
+            String kind,
+            boolean projectMember) {}
+
     public record Own(
             UUID workId,
             WorkService.Owner owner,
@@ -72,7 +82,8 @@ public final class WorkAttributionService {
             UUID requestId,
             UUID attributionId,
             Instant deadline,
-            String effectiveState) {}
+            String effectiveState,
+            Instant acceptedAt) {}
 
     private final WorkAccess access;
     private final WorkAuthority authority;
@@ -251,10 +262,12 @@ public final class WorkAttributionService {
                         missing();
                     org.las.log.authorization.PeopleAdmission.requireTarget(
                             Boolean.TRUE.equals(target.ready()));
-                    var pending = mapper.pending(work, body.principalId(), body.type());
+                    var pending = mapper.pending(work, body.principalId());
                     if (pending != null) {
-                        if (!Objects.equals(authorEditFor, pending.authorEditFor()))
+                        if (!body.type().equals(pending.type())
+                                || !Objects.equals(authorEditFor, pending.authorEditFor()))
                             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                        time.before(pending.expiresAt());
                         return commands.store(
                                 c,
                                 work,
@@ -282,7 +295,7 @@ public final class WorkAttributionService {
                                 || basis.membership().equals(credit.authorEditMembershipId()))
                             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                         creditRevision = credit.revision();
-                    } else if (mapper.hasCredit(work, target.id(), body.type())) {
+                    } else if (mapper.hasCredit(work, target.id())) {
                         throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     }
                     UUID id = BusinessIds.at(at);
@@ -414,6 +427,8 @@ public final class WorkAttributionService {
                                 expire(root, row);
                                 return new ResponseCheck(null, true, null);
                             }
+                            if (row.authorEditFor() != null && row.state().equals("CANCELLED"))
+                                version(row.revision(), body.requestVersion(), match);
                             pending(row);
                             if (body.authorEditConfirmed()
                                     != (body.decision().equals("ACCEPT")
@@ -454,6 +469,10 @@ public final class WorkAttributionService {
                             body.authorEditConfirmed()
                                     ? confirmInviter(c, row, inviterObservation)
                                     : null;
+                    if (accept
+                            && row.authorEditFor() == null
+                            && mapper.hasCredit(work, row.principalId()))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     required(mapper.transition(id, state, commands.now()));
                     if (accept) {
                         if (row.authorEditFor() == null)
@@ -567,6 +586,13 @@ public final class WorkAttributionService {
                         authority.write(
                                 c.caller(), work, "work.attribution.manage", false, intervention);
                     version(row.revision(), body.attributionVersion(), match);
+                    var pending = mapper.pending(work, row.principalId());
+                    if (pending != null && id.equals(pending.authorEditFor())) {
+                        Instant at = commands.now();
+                        if (at.isBefore(pending.expiresAt()))
+                            required(mapper.transition(pending.requestId(), "CANCELLED", at));
+                        else expire(before, pending);
+                    }
                     required(mapper.remove(id));
                     required(works.advance(work, false, commands.now()));
                     return self ? "WORK_ATTRIBUTION_WITHDRAWN" : "WORK_ATTRIBUTION_REMOVED";
@@ -701,8 +727,7 @@ public final class WorkAttributionService {
         return changed;
     }
 
-    public WorkService.Page<Pending> list(
-            EntryActor actor, UUID work, Integer requested, String cursor) {
+    public Requests list(EntryActor actor, UUID work, Integer requested, String cursor) {
         int limit = PageParameters.of(requested, cursor).limit();
         return access.withCaller(
                 actor,
@@ -714,9 +739,9 @@ public final class WorkAttributionService {
                                     c, "WORK_CONSENT", "WORK:" + work, "", "CREATED_ASC", limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows =
-                            mapper.requests(
-                                    work, commands.now(), last(page), page.lastId(), limit + 1);
+                    Instant at = commands.now();
+                    var rows = mapper.requests(work, at, last(page), page.lastId(), limit + 1);
+                    long count = mapper.pendingCount(work, at);
                     for (var row : rows) time.before(row.expiresAt());
                     String next = null;
                     if (rows.size() > limit) {
@@ -736,7 +761,7 @@ public final class WorkAttributionService {
                                             .distinct()
                                             .toList());
                     manageRead(c, work);
-                    return new WorkService.Page<>(
+                    return new Requests(
                             rows.stream()
                                     .map(
                                             row ->
@@ -751,7 +776,8 @@ public final class WorkAttributionService {
                                                             row.initiatorId(),
                                                             people.get(row.principalId())))
                                     .toList(),
-                            next);
+                            next,
+                            count);
                 });
     }
 
@@ -769,11 +795,15 @@ public final class WorkAttributionService {
                                     "WORK_ATTRIBUTIONS",
                                     "WORK:" + work,
                                     "",
-                                    "CREATED_ASC",
+                                    "POSITION_ASC",
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows = mapper.relations(work, last(page), page.lastId(), limit + 1);
+                    var rows =
+                            mapper.relations(
+                                    work,
+                                    page.lastTime() == null ? null : Long.valueOf(page.lastTime()),
+                                    limit + 1);
                     String next = null;
                     if (rows.size() > limit) {
                         rows = rows.subList(0, limit);
@@ -782,7 +812,7 @@ public final class WorkAttributionService {
                                 cursors.next(
                                         binding,
                                         page,
-                                        tail.acceptedAt().toString(),
+                                        Long.toString(tail.position()),
                                         tail.attributionId());
                     }
                     var people =
@@ -896,47 +926,85 @@ public final class WorkAttributionService {
                                                 row.requestId(),
                                                 row.attributionId(),
                                                 row.deadline(),
-                                                row.state()))
+                                                row.state(),
+                                                row.attributionId() == null
+                                                        ? null
+                                                        : row.occurredAt()))
                         .toList(),
                 next);
     }
 
-    public WorkService.Page<WorkAttributionMapper.Target> targets(
-            EntryActor actor, UUID work, Integer requested, String cursor, String q) {
+    public WorkService.Page<Target> targets(
+            EntryActor actor,
+            UUID work,
+            Integer requested,
+            String cursor,
+            String q,
+            UUID principal) {
+        if (principal != null && (q != null || cursor != null)) invalid();
         var search = org.las.log.authorization.CandidateSearch.of(q);
         int limit = PageParameters.of(requested, cursor).limit();
         return access.withCaller(
                 actor,
                 List.of(),
                 c -> {
-                    candidateScope(c, work);
+                    var scope = candidateScope(c, work);
                     var binding =
                             WorkService.binding(
                                     c,
                                     "WORK_ATTRIBUTION_TARGETS",
                                     "WORK:" + work,
                                     search.filter(),
-                                    "PRINCIPAL_ASC",
+                                    "MEMBERS_FIRST",
                                     limit);
                     var page =
                             cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows = mapper.targets(issuer, search, page.lastId(), limit + 1);
+                    var rows =
+                            mapper.targets(
+                                    work,
+                                    scope.work().projectId(),
+                                    issuer,
+                                    search,
+                                    principal,
+                                    commands.now(),
+                                    page.lastTime() == null
+                                            ? null
+                                            : Integer.valueOf(page.lastTime()),
+                                    page.lastId(),
+                                    limit + 1);
                     String next = null;
                     if (rows.size() > limit) {
                         rows = rows.subList(0, limit);
+                        var tail = rows.getLast();
                         next =
                                 cursors.next(
-                                        binding, page, "PRINCIPAL", rows.getLast().principalId());
+                                        binding,
+                                        page,
+                                        Integer.toString(tail.projectRank()),
+                                        tail.principalId());
                     }
                     candidateScope(c, work);
-                    return new WorkService.Page<>(rows, next);
+                    return new WorkService.Page<>(
+                            rows.stream()
+                                    .map(
+                                            row ->
+                                                    new Target(
+                                                            row.principalId(),
+                                                            row.displayName(),
+                                                            row.handle(),
+                                                            row.hasAvatar(),
+                                                            row.kind(),
+                                                            row.projectRank() == 0))
+                                    .toList(),
+                            next);
                 });
     }
 
-    private void candidateScope(WorkAccess.Context c, UUID work) {
+    private WorkMapper.Access candidateScope(WorkAccess.Context c, UUID work) {
         var scope = authority.manager(c.caller(), work);
         if (scope.frozen()) throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
         if (!scope.dailyManager()) missing();
+        return scope;
     }
 
     private static Instant last(ProtectedCursor.Page page) {

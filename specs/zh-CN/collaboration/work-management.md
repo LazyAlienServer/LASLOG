@@ -6,7 +6,7 @@
 
 ## 归属、当前读取和权限
 
-作品恰属一个不可变 PERSONAL 主体或 PROJECT 项目。项目作品保留服务端记录的不可变创建者，客户端不能赋值，普通详情不输出；创建不自动署名，不转移所有权。个人创建/管理及独立访客双门槛不变，项目作品继承父可见性和准入。
+作品恰属一个不可变 PERSONAL 主体或 PROJECT 项目。服务端记录实际创建者，客户端不能赋值，普通详情不输出。V103 起新建个人或项目作品时，在同一事务将创建者列为首位作者，以创建操作作为本人同意，不发邀请、不补历史作品。署名和创建者均不转移所有权。个人创建/管理及独立访客双门槛不变，项目作品继承父可见性和准入。
 
 平台可继承读，不继承普通写。代行只能独立干预路由，当前正式管理员、context=VIOLATION/SECURITY_EVENT/OWNER_UNAVAILABLE/DISPUTE/OWNER_REQUEST及必填单行reason≤512码点，通知个人owner或所有项目owner并审计。不新增MFA或普通编辑密码要求。既有work.read只授权精确已发布个人作品，需owner开启准入和有效平台分配；项目child使用既有project.content.read的WORK→PROJECT绑定。不新增第八访客键；grant不开放个人草稿/归档或管理，owner受限使访客失效但不删grant。
 
@@ -50,9 +50,11 @@ title必填单行≤128 Unicode scalar；summary可空多行≤2000；body可空
 
 version为当前内容/治理；filesVersion为库存/用途，初值0。正文/生命周期/可见性/当前署名推进work version；正文图片差集另推进filesVersion；file-uses推进两者。纯上传/删UNUSED只推进filesVersion/fileBytes，不改正文version/updatedAt/详情强ETag。编辑器上传时保原草稿vN，不借receipt/summary偷升CAS；真实并发编辑仍412。详情不含动态库存字段。
 
-署名需已有LASLOG主体AUTHOR/CONTRIBUTOR同意：每work/principal/type一个有效PENDING，原30天不续；重复返回原请求不增审计/通知，即使正文版本变。精确目标accept/reject，manager cancel pending/remove current，本人withdraw。self只检查当前login/已知profile/精确绑定及非冻结，不要求项目成员/body read，也不授一般访问。本人inbox/关系只给ID/owner scope/type/deadline，不泄私有title/body/其它pending。当前关系保position；移除删当前行，仅留最小consent/action证据。
+他人署名须由准确的、已初始化的 LAS LOG 主体同意；同一作品和主体只能有一种当前署名及一个有效待决邀请。两类邀请都可发送给符合条件的项目外用户；界面按作者或贡献者选择、项目成员优先，每次独立确认和查证回执，不提供批量命令。相同邀请重复请求不再审计或通知、不延长原 30 天期限；角色或用途不同则冲突。变更署名先移除再邀请，拒绝或到期不恢复旧署名。作者与贡献者分别按确认顺序展示，不手动排序。待确认不阻塞发布，管理者可看到当前待确认数量，读者只看到已确认的署名。
 
-既有 AUTHOR 的协作复核须用可选 `authorEditFor` 针对当前署名 ID 及精确版本发起，沿用同一待决 AUTHOR 位置和原 30 天截止。接受时重新核发起人与目标实时资格、原发起关系／任期及双方成员关系、署名和请求版本、时间及父状态，成功不改原署名 ID、接受依据、顺序或时间。失败或拒绝不改变原署名；同键只重读原回执，不能复活旧权限。成员离开后重加入、撤销或替换任期、撤回或替换署名均不能被旧邀请绕过；昵称变化不影响精确主体绑定。
+精确受邀人接受或拒绝，署名管理者取消邀请或移除关系，本人可退出。本人操作不要求项目成员身份或正文读取权，但仍按当前登录、精确身份、版本和冻结状态核验。本人待办与署名管理共用处理入口，只显示 ID、归属范围、类型及截止或确认时间，不泄露私有标题、正文或他人邀请。「参与创作」只列独立可读的已署名作品；个人主页只列独立可读的已发布个人归属或有效署名内容，不公开仅有项目创建者关系的作品。
+
+既有 AUTHOR 的协作复核须用可选 `authorEditFor` 针对当前署名 ID 及精确版本发起，是允许已有署名与待决邀请并存的唯一例外，仍占用同一待决位置和原 30 天期限。接受时重新核发起人与目标实时资格、原发起关系／任期及双方成员关系、署名和请求版本、时间及父状态，成功不改原署名 ID、接受依据、顺序或时间。失败或拒绝不改变原署名；同键只重读原回执，不能复活旧权限。移除原署名时取消仍有效的关联复核，旧回应不能恢复授权。移除或退出署名不影响独立读取或创建者原有权限。成员离开后重加入、撤销或替换任期也不能被旧邀请绕过；昵称变化不影响精确主体绑定。
 
 归档/暂停/删除WAITING/HELD/EXECUTING冻结普通mutation，含本人接受/拒绝/撤回；自动到期继续，worker迟到不延长期限。work自身RESTORE/曾发布7天删除例外不绕父冻结。删除主体在仍存项目作品只投影最小已删除用户/UUID/position，不留昵称/头像/联系方式。可逆限制/DEMOTE不删个人作品，仅可信eligible且非conflicted的ACCOUNT_DELETED永久事实触发。
 
@@ -79,14 +81,14 @@ version为当前内容/治理；filesVersion为库存/用途，初值0。正文/
 | GET /works/{w}/files/summary | manager-only `{filesVersion,fileBytes,usedBytes,unusedBytes,maxTotalBytes}`全decimal字符串；used/unused互斥非用途相加；no-store无ETag |
 | GET /works/{w}/attributions | 当前关系/profile或最小deleted-user，动态无ETag |
 | GET /works/{w}/attributions/{a} | 当前reader/精确本人/manager；`{attributionId,workId,principalId,type,position,revision,acceptedAt}` relation ETag，不嵌profile |
-| GET /works/{w}/attribution-targets | 当前attribution manager已知profile分页 |
-| GET/POST /works/{w}/attribution-requests | manager列表项`{requestId,workId,principalId,type,createdAt,expiresAt,effectiveState,initiatorId}`无ETag/revision/requestVersion，写前GET子详情；POST `{version,principalId,type,confirmed}`＋work If-Match |
+| GET /works/{w}/attribution-targets | 当前署名管理者搜索 `q` 或按 `principalId` 复核所选人（与 `q`、cursor 互斥）；项目成员优先，排除任何类型已有署名或有效待决者 |
+| GET/POST /works/{w}/attribution-requests | 管理列表含 `pendingCount`，列表项无请求版本／ETag；POST 单人 `{version,principalId,type,confirmed,authorEditFor?}`＋work If-Match |
 | GET /works/{w}/attribution-requests/{r} | manager/精确目标；`authorEditDisclosed` 披露协作，`authorEditFor` 标识精确原署名或为空，使用请求版本 ETag |
 | POST /works/{w}/attribution-requests/{r}/response | `{requestVersion,decision,confirmed,authorEditConfirmed?}` ACCEPT/REJECT＋request If-Match；同意披露协作的作者邀请时 `authorEditConfirmed:true` |
 | DELETE /works/{w}/attribution-requests/{r} | manager `{requestVersion,confirmed}`＋request If-Match |
 | DELETE /works/{w}/attributions/{a} | self/manager `{attributionVersion,confirmed}`＋relation If-Match |
 | GET /me/work-attribution-requests | 本人有效pending缺省，可选state |
-| GET /me/work-attributions | 本人当前关系，可选type/workId，无私有title/body |
+| GET /me/work-attributions | 本人当前关系含 `acceptedAt`，可选 `type`／`workId`，无私有标题或正文 |
 | GET /works/{w}/audit | 当前personal owner/project owner/work manager/platform最小元数据，无正文历史；root后仅当前platform |
 | GET /me/work-operations/by-key、/me/work-operations/{op} | 当前actor本人的最小receipt，by-key用原header |
 

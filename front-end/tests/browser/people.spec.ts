@@ -339,6 +339,115 @@ test('private project invitee sees the exact pending brief, not an old terminal 
   expect(briefs).toBe(1)
 })
 
+test('a selected credit can be retried independently and pending invitations do not gate publication', async ({ page }) => {
+  await entered(page, 'MEMBER')
+  const workId = 'aa254809-8807-48df-b3be-8b849d233bd7'
+  const root = `/api/v1/works/${workId}`
+  const storedAt = '2026-10-14T00:00:00Z'
+  const people = [
+    { principalId, displayName: '候选甲', handle: 'author-target', hasAvatar: false, kind: 'MEMBER', projectMember: true },
+    { principalId: 'aa254809-8807-48df-b3be-8b849d233bd8', displayName: '候选乙', handle: 'contributor-target', hasAvatar: false, kind: 'VISITOR', projectMember: false },
+  ]
+  const keys: string[] = []
+  const posted: { principalId: string, type: string }[] = []
+  const qualified: string[] = []
+  const pending: unknown[] = []
+  let referenceContent = false
+  await page.route(`**${root}`, route => route.fulfill({ headers: { ETag: '"v0"' }, json: { data: {
+    workId, owner: { type: 'PROJECT', id: 'aa254809-8807-48df-b3be-8b849d233bd9' }, visibility: null, visitorAdmission: null,
+    title: '可发布的草稿', body: referenceContent ? '' : null, summary: null, state: 'DRAFT', everPublished: false, version: '0',
+    ...(referenceContent ? { referenceContent: true } : {}),
+    coverFileId: null, createdAt: storedAt, updatedAt: storedAt,
+  } } }))
+  await page.route(`**${root}/authority`, route => route.fulfill({ json: { data: {
+    readable: true, mutable: true, edit: true, publish: true, archive: true, visibilityManage: true,
+    visitorAdmissionManage: true, attributionManage: true, draftDelete: true, deletionRequest: false,
+    deletionCancel: false, owner: true, platformReview: false,
+  } } }))
+  await page.route(`**${root}/attributions?*`, route => route.fulfill({ json: { data: { items: [], nextCursor: null } } }))
+  await page.route(`**${root}/attribution-targets?*`, route => {
+    const id = new URL(route.request().url()).searchParams.get('principalId')
+    if (id) qualified.push(id)
+    const items = people.filter(person => (id === null || id === person.principalId)
+      && !posted.slice(1).some(accepted => accepted.principalId === person.principalId))
+    return route.fulfill({ json: { data: { items, nextCursor: null } } })
+  })
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: {
+    headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890',
+  } }))
+  await page.route(`**${root}/attribution-requests?*`, route => {
+    const limit = Number(new URL(route.request().url()).searchParams.get('limit'))
+    return route.fulfill({ json: { data: { items: pending.slice(0, limit), nextCursor: null, pendingCount: pending.length } } })
+  })
+  await page.route(`**${root}/attribution-requests`, route => {
+    const request = route.request()
+    const command = request.postDataJSON() as { principalId: string, type: string }
+    const operationKey = request.headers()['idempotency-key']
+    expect(request.method()).toBe('POST')
+    expect(request.headers()['if-match']).toBe('"v0"')
+    expect(operationKey).toBeTruthy()
+    keys.push(operationKey!)
+    posted.push(command)
+    if (posted.length === 1) return route.fulfill({ status: 409, json: { error: { code: 'STATE_CONFLICT' } } })
+    const requestId = crypto.randomUUID()
+    const person = people.find(row => row.principalId === command.principalId)!
+    pending.push({
+      workId, requestId, principalId: person.principalId, type: command.type,
+      createdAt: storedAt, expiresAt: '2090-03-01T00:00:00Z', initiatorId: viewer, effectiveState: 'PENDING',
+      principal: { principalId: person.principalId, kind: 'CURRENT_USER', displayName: person.displayName },
+    })
+    return route.fulfill({ status: 201, json: { data: {
+      operationId: crypto.randomUUID(), workId, targetId: requestId, action: 'WORK_ATTRIBUTION_REQUESTED',
+      outcome: 'SUCCEEDED', repeated: false, acceptedAt: storedAt, workVersion: '0', filesVersion: '0',
+    } } })
+  })
+  await page.route(`**${root}/publication-mentions?*`, route => route.fulfill({ json: { data: [] } }))
+  await page.goto(`/works/${workId}`)
+  const picker = page.getByRole('dialog', { name: '选择站内资源' })
+  async function choose(button: string, name: string, hint: string) {
+    await page.getByRole('button', { name: button }).click()
+    const candidate = picker.getByRole('button', { name: new RegExp(`^${name} .*${hint}$`) })
+    await candidate.click()
+    const prompt = page.waitForEvent('dialog')
+    const confirm = picker.getByRole('button', { name: '确认选择' }).click()
+    await (await prompt).accept()
+    await confirm
+  }
+
+  await choose('添加作者', '候选甲', '项目成员 · 候选作者')
+  const retry = page.getByRole('button', { name: /重试邀请.*候选甲/ })
+  await expect(retry).toBeVisible()
+  const retryPrompt = page.waitForEvent('dialog')
+  const retryClicked = retry.click()
+  await (await retryPrompt).accept()
+  await retryClicked
+  await expect(page.getByText(/候选甲 · 作者 · 待回应/)).toBeVisible()
+  await choose('添加贡献者', '候选乙', '项目外用户 · 候选贡献者')
+  await expect(page.getByText(/候选乙 · 贡献者 · 待回应/)).toBeVisible()
+
+  const expected = (id: string, type: string) => ({ principalId: id, type, version: '0', confirmed: true })
+  expect(qualified).toEqual([principalId, people[1]!.principalId])
+  expect(posted).toEqual([expected(principalId, 'AUTHOR'), expected(principalId, 'AUTHOR'), expected(people[1]!.principalId, 'CONTRIBUTOR')])
+  expect(new Set(keys).size).toBe(3)
+  await page.getByText('状态、可见性与治理', { exact: true }).click()
+  const publishPrompt = page.waitForEvent('dialog')
+  const publish = page.getByRole('button', { name: '发布', exact: true }).click()
+  const warning = await publishPrompt
+  expect(warning.message()).toContain('2 份待确认署名邀请。作品可以发布')
+  await warning.dismiss()
+  await publish
+
+  referenceContent = true
+  await page.reload()
+  await page.getByText('状态、可见性与治理', { exact: true }).click()
+  await page.getByRole('button', { name: '发布', exact: true }).click()
+  const publication = page.getByRole('dialog', { name: '确认发布作品' })
+  await expect(publication.getByText(/2 份待确认署名邀请。作品可以发布/)).toBeVisible()
+  await publication.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(publication).toHaveCount(0)
+  expect(posted).toHaveLength(3)
+})
+
 test('existing project author approves exact-work coedit only after reading the renewed disclosure', async ({ page }, testInfo) => {
   await entered(page, 'MEMBER')
   const workId = 'aa254809-8807-48df-b3be-8b849d233bd2'
@@ -354,7 +463,7 @@ test('existing project author approves exact-work coedit only after reading the 
     headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890',
   } }))
   await page.route('**/api/v1/me/work-attribution-requests?*', route => route.fulfill({ json: { data: {
-    items: pending ? [{ requestId, attributionId: null, workId, owner: { type: 'PROJECT', id: projectId }, type: 'AUTHOR', deadline, effectiveState: 'PENDING' }] : [], nextCursor: null,
+    items: pending ? [{ requestId, attributionId: null, workId, owner: { type: 'PROJECT', id: projectId }, type: 'AUTHOR', deadline, effectiveState: 'PENDING', acceptedAt: null }] : [], nextCursor: null,
   } } }))
   await page.route(`**${root}`, route => route.fulfill({ headers: { ETag: '"v1"' }, json: { data: {
     requestId, workId, principalId: viewer, type: 'AUTHOR', createdAt: '2090-02-01T00:00:00Z', expiresAt: deadline,
@@ -373,6 +482,7 @@ test('existing project author approves exact-work coedit only after reading the 
     } } })
   })
   await page.goto('/works')
+  await page.getByRole('button', { name: '参与创作', exact: true }).click()
   await page.getByRole('button', { name: '署名管理', exact: true }).click()
   const accept = page.getByRole('button', { name: '同意署名' })
   await page.getByRole('button', { name: '查看待回应邀请' }).click()

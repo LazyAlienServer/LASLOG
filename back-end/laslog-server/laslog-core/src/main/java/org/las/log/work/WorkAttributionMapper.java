@@ -40,14 +40,16 @@ public interface WorkAttributionMapper {
             UUID principalId, String kind, String displayName, String handle, boolean hasAvatar) {}
 
     record Target(
-            UUID principalId, String displayName, String handle, boolean hasAvatar, String kind) {}
+            UUID principalId,
+            String displayName,
+            String handle,
+            boolean hasAvatar,
+            String kind,
+            int projectRank) {}
 
     Request request(@Param("work") UUID work, @Param("id") UUID id);
 
-    Request pending(
-            @Param("work") UUID work,
-            @Param("principal") UUID principal,
-            @Param("type") String type);
+    Request pending(@Param("work") UUID work, @Param("principal") UUID principal);
 
     record PersonalCredit(
             UUID workId,
@@ -83,20 +85,21 @@ public interface WorkAttributionMapper {
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
 
+    long pendingCount(@Param("work") UUID work, @Param("at") Instant at);
+
     List<Request> due(@Param("at") Instant at, @Param("limit") int limit);
 
     List<Request> workDue(@Param("work") UUID work, @Param("at") Instant at);
 
     int insertRequest(Request request);
 
+    int insertCreator(@Param("work") UUID work, @Param("id") UUID id);
+
     int transition(@Param("id") UUID id, @Param("state") String state, @Param("at") Instant at);
 
     Relation relation(@Param("work") UUID work, @Param("id") UUID id);
 
-    boolean hasCredit(
-            @Param("work") UUID work,
-            @Param("principal") UUID principal,
-            @Param("type") String type);
+    boolean hasCredit(@Param("work") UUID work, @Param("principal") UUID principal);
 
     UUID avatarPrincipal(
             @Param("work") UUID work,
@@ -105,8 +108,7 @@ public interface WorkAttributionMapper {
 
     List<Relation> relations(
             @Param("work") UUID work,
-            @Param("lastTime") Instant lastTime,
-            @Param("lastId") UUID lastId,
+            @Param("afterPosition") Long afterPosition,
             @Param("limit") int limit);
 
     record AuthorEditBasis(UUID membership, String proof) {}
@@ -139,8 +141,13 @@ public interface WorkAttributionMapper {
     List<Person> people(@Param("ids") List<UUID> ids);
 
     List<Target> targets(
+            @Param("work") UUID work,
+            @Param("project") UUID project,
             @Param("issuer") String issuer,
             @Param("search") org.las.log.authorization.CandidateSearch search,
+            @Param("principal") UUID principal,
+            @Param("at") Instant at,
+            @Param("afterRank") Integer afterRank,
             @Param("after") UUID after,
             @Param("limit") int limit);
 

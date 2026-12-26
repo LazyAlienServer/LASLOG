@@ -31,6 +31,7 @@ function toggleCreate() {
   showingCreate.value = !showingCreate.value
 }
 const showCredit = ref(false)
+const participating = computed(() => !props.project && !props.person && filters.value.relationship === 'PARTICIPATING')
 const choices = shallowRef<{ projectId: string; name: string }[]>([])
 const projectCursor = ref<string | null>(null)
 const projectLoad = ref(false)
@@ -90,9 +91,14 @@ function apply(change: Partial<WorkFilters>) {
   if (next.state !== 'PUBLISHED' && next.relationship === 'PARTICIPATING') next.relationship = 'READABLE'
   if (JSON.stringify(filters.value) === JSON.stringify(next)) return
   filters.value = next
+  if (next.relationship !== 'PARTICIPATING') showCredit.value = false
   saved = undefined
   location()
   if (root.value && root.value.getBoundingClientRect().top < 0) root.value.scrollIntoView({ block: 'start' })
+}
+function toggleParticipation() {
+  if (participating.value) apply({ relationship: 'READABLE' })
+  else apply({ relationship: 'PARTICIPATING', state: 'PUBLISHED', sort: '' })
 }
 function input() {
   clearTimeout(timer)
@@ -193,7 +199,12 @@ onBeforeUnmount(() => clearTimeout(timer))
       <WorkReader v-else-if="linked" :id="linked" :key="linked" :principal="principal" />
     </template>
     <template v-else>
-      <WorkspaceCard :title="person ? '创作作品' : project ? '项目作品' : '作品列表'" icon="cube">
+      <nav v-if="principal && participating" class="work-controls" aria-label="参与创作">
+        <button class="button secondary" type="button" @click="toggleParticipation">返回全部作品</button>
+        <button class="button secondary" type="button" :aria-pressed="!showCredit" @click="showCredit = false">参与作品</button>
+        <button class="button secondary" type="button" :aria-pressed="showCredit" @click="showCredit = true">署名管理</button>
+      </nav>
+      <WorkspaceCard v-show="!participating || !showCredit" :title="person ? '创作作品' : project ? '项目作品' : '作品列表'" icon="cube">
         <template #action>
           <button v-if="canCreate" class="button secondary" type="button" :aria-expanded="showingCreate" @click="toggleCreate">{{ showingCreate ? '关闭新建表单' : '新建草稿' }}</button>
         </template>
@@ -245,10 +256,8 @@ onBeforeUnmount(() => clearTimeout(timer))
         <ListState v-if="data" :loading="loading" :mode="state.status === 'loading' ? state.mode : undefined" :error="problem" :empty="!data.items.length" :empty-message="filters.q || filters.tags.length || filters.author || filters.project && !project ? '没有匹配作品。可重置筛选后再试。' : '此范围暂无可查看的作品。'" @retry="retry" />
         <p v-if="state.status === 'ready' && data?.items.length && !data.nextCursor" role="status">已显示全部可读结果。</p>
       </WorkspaceCard>
-      <template v-if="principal && !project && !person">
-        <button class="button secondary" type="button" :aria-expanded="showCredit" @click="showCredit = !showCredit">{{ showCredit ? '关闭署名管理' : '署名管理' }}</button>
-        <WorkCreditInbox v-if="showCredit" :principal="principal" />
-      </template>
+      <button v-if="principal && !project && !person && !participating" class="button secondary" type="button" @click="toggleParticipation">参与创作</button>
+      <WorkCreditInbox v-if="participating && showCredit && principal" :principal="principal" @changed="refresh()" />
     </template>
   </div>
 </template>

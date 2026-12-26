@@ -959,6 +959,363 @@ class ProjectProfileHttpIntegrationTest {
     }
 
     @Test
+    void newPersonalAndProjectWorksGiveTheirCreatorOneCreditWithoutAnInvitation() throws Exception {
+        identities.seed();
+        var owner = login("work-owner");
+        var creator = login("delegate");
+        String project = fixedProject(owner);
+        fixedJoin(project, "delegate");
+        String creatorId = identities.principals.get("delegate").toString();
+        for (String scope : List.of("PERSONAL", "PROJECT")) {
+            var payload =
+                    body(
+                            "ownerType",
+                            scope,
+                            "projectId",
+                            scope.equals("PROJECT") ? project : null,
+                            "title",
+                            "New " + scope,
+                            "summary",
+                            null,
+                            "body",
+                            null,
+                            "confirmed",
+                            true);
+            String key = key();
+            var created = send(creator, "POST", "/api/v1/works", payload, key, null);
+            assertThat(created.status()).isEqualTo(201);
+            String id = created.data().path("workId").stringValue();
+            var replay = send(creator, "POST", "/api/v1/works", payload, key, null);
+            assertThat(replay.status()).isEqualTo(201);
+            assertThat(replay.data().path("workId").stringValue()).isEqualTo(id);
+            assertThat(replay.data().path("repeated").booleanValue()).isTrue();
+
+            String work = "/api/v1/works/" + id;
+            var current = ok(get(creator, work + "/attributions")).path("items");
+            assertThat(current.size()).isEqualTo(1);
+            var credit = current.get(0).path("attribution");
+            assertThat(credit.path("principalId").stringValue()).isEqualTo(creatorId);
+            assertThat(credit.path("type").stringValue()).isEqualTo("AUTHOR");
+            assertThat(credit.path("position").stringValue()).isEqualTo("0");
+            var own = ok(get(creator, "/api/v1/me/work-attributions?workId=" + id)).path("items");
+            assertThat(own.size()).isEqualTo(1);
+            assertThat(own.get(0).path("acceptedAt").stringValue())
+                    .isEqualTo(credit.path("acceptedAt").stringValue());
+            assertThat(
+                            ok(get(creator, work + "/attribution-requests"))
+                                    .path("pendingCount")
+                                    .longValue())
+                    .isZero();
+
+            String relation = work + "/attributions/" + credit.path("attributionId").stringValue();
+            var guard = get(creator, relation);
+            assertThat(
+                            send(
+                                            creator,
+                                            "DELETE",
+                                            relation,
+                                            body(
+                                                    "attributionVersion",
+                                                    credit.path("revision").stringValue(),
+                                                    "confirmed",
+                                                    true),
+                                            key(),
+                                            guard.etag())
+                                    .status())
+                    .isEqualTo(200);
+            assertThat(ok(get(creator, work + "/attributions")).path("items").size()).isZero();
+            assertThat(ok(get(creator, work + "/authority")).path("publish").booleanValue())
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void oneInvitationWinsAcrossRolesAndOutsideCreditDoesNotOpenAProject() throws Exception {
+        identities.seed();
+        var owner = login("work-owner");
+        var creator = login("delegate");
+        var outside = login("visitor");
+        String project = fixedProject(owner);
+        fixedJoin(project, "delegate");
+        String work = fixedWork(creator, project);
+        String person = identities.principals.get("visitor").toString();
+        var firstCandidate =
+                ok(get(creator, work + "/attribution-targets?limit=1")).path("items").get(0);
+        assertThat(firstCandidate.path("principalId").stringValue())
+                .isEqualTo(identities.principals.get("work-owner").toString());
+        assertThat(firstCandidate.path("projectMember").booleanValue()).isTrue();
+        String exactCandidate = work + "/attribution-targets?principalId=" + person;
+        assertThat(ok(get(creator, exactCandidate)).path("items").size()).isEqualTo(1);
+        assertThat(get(outside, exactCandidate).status()).isEqualTo(404);
+
+        var guard = get(creator, work);
+        String version = ok(guard).path("version").stringValue();
+        String endpoint = work + "/attribution-requests";
+        var author =
+                body(
+                        "version",
+                        version,
+                        "principalId",
+                        person,
+                        "type",
+                        "AUTHOR",
+                        "confirmed",
+                        true);
+        var contributor =
+                body(
+                        "version",
+                        version,
+                        "principalId",
+                        person,
+                        "type",
+                        "CONTRIBUTOR",
+                        "confirmed",
+                        true);
+        Reply left, right;
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            var a =
+                    executor.submit(
+                            () -> {
+                                start.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                                return send(creator, "POST", endpoint, author, key(), guard.etag());
+                            });
+            var b =
+                    executor.submit(
+                            () -> {
+                                start.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                                return send(
+                                        owner, "POST", endpoint, contributor, key(), guard.etag());
+                            });
+            left = a.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            right = b.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        assertThat(List.of(left.status(), right.status())).containsExactlyInAnyOrder(201, 409);
+        boolean authorWon = left.status() == 201;
+        var created = authorWon ? left : right;
+        var again =
+                send(
+                        creator,
+                        "POST",
+                        endpoint,
+                        authorWon ? author : contributor,
+                        key(),
+                        guard.etag());
+        assertThat(again.status()).isEqualTo(201);
+        assertThat(again.data().path("targetId").stringValue())
+                .isEqualTo(created.data().path("targetId").stringValue());
+        assertThat(ok(get(creator, endpoint + "?limit=1")).path("pendingCount").longValue())
+                .isEqualTo(1);
+        assertThat(ok(get(creator, exactCandidate)).path("items").size()).isZero();
+        assertThat(
+                        send(
+                                        creator,
+                                        "PUT",
+                                        work + "/lifecycle",
+                                        body(
+                                                "version",
+                                                version,
+                                                "action",
+                                                "PUBLISH",
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        guard.etag())
+                                .status())
+                .isEqualTo(200);
+        assertThat(get(outside, work).status()).isEqualTo(404);
+
+        String invitation = endpoint + "/" + created.data().path("targetId").stringValue();
+        var request = get(outside, invitation);
+        assertThat(ok(request).path("authorEditDisclosed").booleanValue()).isFalse();
+        assertThat(
+                        send(
+                                        outside,
+                                        "POST",
+                                        invitation + "/response",
+                                        body(
+                                                "requestVersion",
+                                                ok(request).path("revision").stringValue(),
+                                                "decision",
+                                                "ACCEPT",
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        request.etag())
+                                .status())
+                .isEqualTo(200);
+        assertThat(get(outside, work).status()).isEqualTo(404);
+        var credit = ok(get(outside, "/api/v1/me/work-attributions")).path("items").get(0);
+        assertThat(credit.path("type").stringValue())
+                .isEqualTo(authorWon ? "AUTHOR" : "CONTRIBUTOR");
+        assertThat(credit.has("title")).isFalse();
+        assertThat(credit.has("body")).isFalse();
+        assertThat(ok(get(creator, endpoint)).path("pendingCount").longValue()).isZero();
+        String opposite = authorWon ? "CONTRIBUTOR" : "AUTHOR";
+        var published = get(creator, work);
+        var oppositeInvite =
+                body(
+                        "version",
+                        ok(published).path("version").stringValue(),
+                        "principalId",
+                        person,
+                        "type",
+                        opposite,
+                        "confirmed",
+                        true);
+        assertThat(
+                        send(creator, "POST", endpoint, oppositeInvite, key(), published.etag())
+                                .status())
+                .isEqualTo(409);
+        String relation = work + "/attributions/" + credit.path("attributionId").stringValue();
+        var creditGuard = get(outside, relation);
+        assertThat(
+                        send(
+                                        outside,
+                                        "DELETE",
+                                        relation,
+                                        body(
+                                                "attributionVersion",
+                                                ok(creditGuard).path("revision").stringValue(),
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        creditGuard.etag())
+                                .status())
+                .isEqualTo(200);
+        assertThat(get(outside, work).status()).isEqualTo(404);
+        assertThat(ok(get(creator, exactCandidate)).path("items").size()).isEqualTo(1);
+        String replacement = fixedInvite(creator, work, "visitor", opposite, null);
+        jdbc.sql(
+                        """
+                UPDATE laslog.work_attribution_requests
+                SET created_at=now()-interval '31 days',
+                    expires_at=now()-interval '31 days'+interval '2592000 seconds'
+                WHERE request_id=:id
+                """)
+                .param(
+                        "id",
+                        UUID.fromString(replacement.substring(replacement.lastIndexOf('/') + 1)))
+                .update();
+        assertThat(ok(get(creator, exactCandidate)).path("items").size()).isEqualTo(1);
+        assertThat(
+                        fixedInvite(
+                                creator,
+                                work,
+                                "visitor",
+                                authorWon ? "AUTHOR" : "CONTRIBUTOR",
+                                null))
+                .isNotEqualTo(replacement);
+        assertThat(ok(get(outside, replacement)).path("state").stringValue()).isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void withdrawingCoeditCreditKeepsIndependentPublishedReadWithoutRestoringWriteOnReplay()
+            throws Exception {
+        identities.seed();
+        var owner = login("work-owner");
+        var author = login("wire");
+        String project = fixedProject(owner);
+        fixedJoin(project, "wire");
+        String work = fixedWork(owner, project);
+        String request = fixedInvite(owner, work, "wire", "AUTHOR", null);
+        var invitation = get(author, request);
+        var consent =
+                body(
+                        "requestVersion",
+                        ok(invitation).path("revision").stringValue(),
+                        "decision",
+                        "ACCEPT",
+                        "authorEditConfirmed",
+                        true,
+                        "confirmed",
+                        true);
+        String originalKey = key();
+        assertThat(
+                        send(
+                                        author,
+                                        "POST",
+                                        request + "/response",
+                                        consent,
+                                        originalKey,
+                                        invitation.etag())
+                                .status())
+                .isEqualTo(200);
+        var draft = get(owner, work);
+        assertThat(
+                        send(
+                                        owner,
+                                        "PUT",
+                                        work + "/lifecycle",
+                                        body(
+                                                "version",
+                                                ok(draft).path("version").stringValue(),
+                                                "action",
+                                                "PUBLISH",
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        draft.etag())
+                                .status())
+                .isEqualTo(200);
+        assertThat(ok(get(author, work + "/authority")).path("edit").booleanValue()).isTrue();
+
+        String id = work.substring(work.lastIndexOf('/') + 1);
+        var own = ok(get(author, "/api/v1/me/work-attributions?workId=" + id)).path("items").get(0);
+        String relation = work + "/attributions/" + own.path("attributionId").stringValue();
+        var credit = get(author, relation);
+        assertThat(
+                        send(
+                                        author,
+                                        "DELETE",
+                                        relation,
+                                        body(
+                                                "attributionVersion",
+                                                ok(credit).path("revision").stringValue(),
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        credit.etag())
+                                .status())
+                .isEqualTo(200);
+
+        assertThat(
+                        ok(send(
+                                        author,
+                                        "POST",
+                                        request + "/response",
+                                        consent,
+                                        originalKey,
+                                        invitation.etag()))
+                                .path("repeated")
+                                .booleanValue())
+                .isTrue();
+        var readable = get(author, work);
+        assertThat(ok(readable).path("state").stringValue()).isEqualTo("PUBLISHED");
+        assertThat(ok(get(author, work + "/authority")).path("edit").booleanValue()).isFalse();
+        assertThat(
+                        send(
+                                        author,
+                                        "PUT",
+                                        work + "/content",
+                                        body(
+                                                "version",
+                                                readable.data().path("version").stringValue(),
+                                                "title",
+                                                "Disallowed update",
+                                                "summary",
+                                                null,
+                                                "body",
+                                                null,
+                                                "confirmed",
+                                                true),
+                                        key(),
+                                        readable.etag())
+                                .status())
+                .isEqualTo(404);
+    }
+
+    @Test
     void exactExistingAuthorReconsentDoesNotReplaceCreditOrGrantPublishing() throws Exception {
         identities.seed();
         var owner = login("work-owner");
@@ -983,7 +1340,7 @@ class ProjectProfileHttpIntegrationTest {
                 .param("i", identities.principals.get("delegate"))
                 .update();
         jdbc.sql(
-                        "INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,accepted_at,accepted_request_id) VALUES(:c,:w,:u,'AUTHOR',0,now(),:r)")
+                        "INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,accepted_at,accepted_request_id) VALUES(:c,:w,:u,'AUTHOR',1,now(),:r)")
                 .param("c", credit)
                 .param("w", UUID.fromString(workId))
                 .param("u", subject)
@@ -1055,13 +1412,14 @@ class ProjectProfileHttpIntegrationTest {
                 .isEqualTo(409);
         assertThat(
                         jdbc.sql(
-                                        "SELECT attribution_id,accepted_request_id,position,revision FROM laslog.work_attributions WHERE work_id=:w")
+                                        "SELECT attribution_id,accepted_request_id,position,revision FROM laslog.work_attributions WHERE work_id=:w AND principal_id=:u")
                                 .param("w", UUID.fromString(workId))
+                                .param("u", subject)
                                 .query()
                                 .singleRow())
                 .containsEntry("attribution_id", credit)
                 .containsEntry("accepted_request_id", original)
-                .containsEntry("position", 0L)
+                .containsEntry("position", 1L)
                 .containsEntry("revision", 1L);
         var access = ok(get(author, work + "/authority"));
         assertThat(access.path("edit").booleanValue()).isTrue();
@@ -1284,7 +1642,7 @@ class ProjectProfileHttpIntegrationTest {
                                 .status())
                 .isEqualTo(412);
         assertThat(get(author, work).status()).isEqualTo(404);
-        assertThat(ok(get(owner, work + "/attributions")).path("items").size()).isZero();
+        assertThat(ok(get(owner, work + "/attributions")).path("items").size()).isEqualTo(1);
     }
 
     @Test
@@ -1316,10 +1674,12 @@ class ProjectProfileHttpIntegrationTest {
                 .isEqualTo(200);
         fixedJoin(project, "wire");
         String credit =
-                ok(get(owner, work + "/attributions"))
+                ok(get(
+                                author,
+                                "/api/v1/me/work-attributions?workId="
+                                        + work.substring(work.lastIndexOf('/') + 1)))
                         .path("items")
                         .get(0)
-                        .path("attribution")
                         .path("attributionId")
                         .stringValue();
         String consent = fixedInvite(owner, work, "wire", "AUTHOR", UUID.fromString(credit));
@@ -1357,8 +1717,15 @@ class ProjectProfileHttpIntegrationTest {
                                         consentGuard.etag())
                                 .status())
                 .isEqualTo(412);
-        assertThat(ok(get(owner, work + "/attributions")).path("items").size()).isZero();
         assertThat(get(author, work).status()).isEqualTo(404);
+        String workId = work.substring(work.lastIndexOf('/') + 1);
+        assertThat(
+                        ok(get(author, "/api/v1/me/work-attributions?workId=" + workId))
+                                .path("items")
+                                .size())
+                .isZero();
+        assertThat(ok(get(author, consent)).path("state").stringValue()).isEqualTo("CANCELLED");
+        fixedInvite(owner, work, "wire", "CONTRIBUTOR", null);
     }
 
     private String fixedProject(Login owner) throws Exception {

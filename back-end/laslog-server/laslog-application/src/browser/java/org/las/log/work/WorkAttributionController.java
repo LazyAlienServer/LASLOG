@@ -44,7 +44,8 @@ public final class WorkAttributionController extends WorkHttp {
     @GetMapping("/api/v1/works/{w}/attribution-targets")
     ResponseEntity<?> targets(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
-        queries(request, "limit", "cursor", "q");
+        queries(request, "limit", "cursor", "q", "principalId");
+        String principal = query(request, "principalId");
         return response(
                 request,
                 service.targets(
@@ -52,7 +53,8 @@ public final class WorkAttributionController extends WorkHttp {
                         uuid(w),
                         limit(request),
                         query(request, "cursor"),
-                        query(request, "q")));
+                        query(request, "q"),
+                        principal == null ? null : uuid(principal)));
     }
 
     @GetMapping("/api/v1/works/{w}/attribution-requests")

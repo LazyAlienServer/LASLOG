@@ -104,6 +104,7 @@ async function create() {
         </template>
       </fieldset>
       <div v-else-if="!checked" class="actions"><button class="button secondary" type="button" :disabled="loading || blocked" @click="checkProject">重新检查此项目权限</button></div>
+      <p>创建后，你会自动列为首位作者。代为发布时可在署名管理中退出署名，不改变作品归属。</p>
       <label>标题（必填） <input v-model="title" required :disabled="blocked"/></label>
       <label>简介 <textarea v-model="summary" rows="3" :disabled="blocked" /></label>
       <WorkTagInput v-model="tags" :project="project || undefined" :disabled="blocked" />

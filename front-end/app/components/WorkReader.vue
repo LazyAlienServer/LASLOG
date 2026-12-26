@@ -11,6 +11,7 @@ import { contentReferenceKeys } from '~/utils/content-markdown'
 import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 import type { Work, WorkAuthority, WorkDeletion, WorkOperation, WorkText, WorkVisibility } from '~/utils/works'
 import { useWorkOperation } from '~/utils/works-operation'
+import { fetchWorkCreditRequests } from '~/utils/works-attribution'
 import { protectedLocalTime } from '~/utils/protected-page'
 
 const props = defineProps<{ id: string, principal: string | null, platformConsole?: boolean }>()
@@ -23,7 +24,7 @@ onBeforeUnmount(stopLogout)
 const item = shallowRef<Work | null>(null)
 const referenceAuthoring = computed(() => item.value ? scopedReferenceAuthoring({ kind: 'work', id: item.value.workId }) : undefined)
 const referenceBody = shallowRef<Awaited<ReturnType<typeof fetchWorkBody>>>()
-const publication = shallowRef<{ work: Work, edit?: { source: string, users: string[] } }>()
+const publication = shallowRef<{ work: Work, notice?: string, edit?: { source: string, users: string[] } }>()
 const publicationDialog = useTemplateRef('publicationDialog')
 const publicationTitle = useId()
 const notifyMentions = ref<string[]>([])
@@ -102,6 +103,7 @@ const localDraft = useContentDraft({
 })
 const fileBusy = ref(false)
 const creditBusy = ref(false)
+const checkingPublishCredits = ref(false)
 const inventoryGeneration = ref(0)
 const labels = { DRAFT: '草稿', PUBLISHED: '已发布', ARCHIVED: '已归档' }
 const lifecycleLabels = { PUBLISH: '发布', UNPUBLISH: '撤回为草稿', ARCHIVE: '归档', RESTORE: '恢复发布' }
@@ -180,7 +182,7 @@ async function load(expected: string | null = null, retain = false) {
   finally { if (stamp === generation) loading.value = false }
 }
 onMounted(() => { void load() })
-const unavailable = computed(() => blocked.value || loading.value || fileBusy.value || creditBusy.value || draftSaving.value)
+const unavailable = computed(() => blocked.value || loading.value || fileBusy.value || creditBusy.value || draftSaving.value || checkingPublishCredits.value)
 const inventory = computed(() => !!authority.value && (authority.value.owner || authority.value.platformReview || authority.value.edit || authority.value.publish || authority.value.archive || authority.value.attributionManage || authority.value.draftDelete))
 const pendingDeletion = computed(() => deletion.value?.state === 'CANCELLED' ? null : deletion.value)
 const lifeActions = computed(() => {
@@ -311,11 +313,24 @@ function dismissOperation() {
   if (!unresolved.value) localDraft.finishSubmission()
 }
 async function lifecycle(action: keyof typeof lifecycleLabels) {
-  if (!item.value || unavailable.value || !lifeActions.value.includes(action)) return
-  if (action === 'PUBLISH' && item.value.referenceContent) return openPublication({ work: item.value })
-  if (!window.confirm(`确认${lifecycleLabels[action]}此作品？`)) return
+  const current = item.value
+  if (!current || unavailable.value || !lifeActions.value.includes(action)) return
+  const stamp = generation
+  let notice = ''
+  if (action === 'PUBLISH' && authority.value?.attributionManage) {
+    checkingPublishCredits.value = true
+    try {
+      const { pendingCount } = await fetchWorkCreditRequests(current.workId, null, 1)
+      if (pendingCount > 0) notice = `\n有 ${pendingCount} 份待确认署名邀请。作品可以发布，目前仅显示已确认署名。`
+    }
+    catch { notice = '\n暂未能读取待确认署名数量，仍可发布。' }
+    finally { checkingPublishCredits.value = false }
+  }
+  if (stamp !== generation || item.value !== current || unavailable.value || !lifeActions.value.includes(action)) return
+  if (action === 'PUBLISH' && current.referenceContent) return openPublication({ work: current, notice })
+  if (!window.confirm(`确认${lifecycleLabels[action]}此作品？${notice}`)) return
   const receipt = { PUBLISH: 'WORK_PUBLISHED', UNPUBLISH: 'WORK_UNPUBLISHED', ARCHIVE: 'WORK_ARCHIVED', RESTORE: 'WORK_RESTORED' }
-  return change(item.value, receipt[action], '/lifecycle', 'PUT', { action })
+  return change(current, receipt[action], '/lifecycle', 'PUT', { action })
 }
 async function openPublication(target: NonNullable<typeof publication.value>) {
   notifyMentions.value = []
@@ -395,6 +410,7 @@ function holdDeletion() {
   <WorkspaceCard :title="item?.title ?? '作品详情'" icon="cube">
     <template #action><button v-if="!removed" class="button secondary" :disabled="busy || loading || fileBusy || creditBusy" @click="load()">重新读取</button></template>
     <p v-if="loading" role="status">正在读取当前作品与权限…</p>
+    <p v-if="checkingPublishCredits" role="status">正在读取待确认署名…</p>
     <p v-if="busy" role="status">正在处理操作…</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="problem" role="alert">{{ problem }}</p>
@@ -446,6 +462,7 @@ function holdDeletion() {
           <form @submit.prevent="publishSelected">
             <h3 :id="publicationTitle">{{ publication.edit ? '确认保存已发布作品' : '确认发布作品' }}</h3>
             <p>{{ publication.work.title }}</p>
+            <p v-if="publication.notice" role="status">{{ publication.notice }}</p>
             <LazyPublicationMentions v-model="notifyMentions" :candidates="publicationCandidates" :disabled="unavailable" />
             <div class="actions">
               <button type="button" class="button secondary" @click="closePublication">取消</button>

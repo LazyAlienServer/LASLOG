@@ -619,6 +619,7 @@ public final class WorkService {
                                     at,
                                     at);
                     required(works.create(row));
+                    required(attributions.insertCreator(id, BusinessIds.at(at)));
                     if (generated != null) required(works.generatedSummary(id, generated));
                     if (tags != null && !tags.isEmpty()) replaceTags(id, tags);
                     referenceDocuments.replace(c.caller(), source(id), graph, false);

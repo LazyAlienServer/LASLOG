@@ -4,7 +4,7 @@
  <resultMap id="request" type="org.las.log.work.WorkAttributionMapper$Request"><constructor><idArg column="request_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="created_at" javaType="java.time.Instant"/><arg column="expires_at" javaType="java.time.Instant"/><arg column="state" javaType="java.lang.String"/><arg column="revision" javaType="_long"/><arg column="initiator_id" javaType="java.util.UUID"/><arg column="ended_at" javaType="java.time.Instant"/><arg column="author_edit_basis" javaType="java.lang.String"/><arg column="author_edit_for" javaType="java.util.UUID"/><arg column="author_edit_for_revision" javaType="java.lang.Long"/></constructor></resultMap>
  <resultMap id="relation" type="org.las.log.work.WorkAttributionMapper$Relation"><constructor><idArg column="attribution_id" javaType="java.util.UUID"/><arg column="work_id" javaType="java.util.UUID"/><arg column="principal_id" javaType="java.util.UUID"/><arg column="type" javaType="java.lang.String"/><arg column="position" javaType="_long"/><arg column="revision" javaType="_long"/><arg column="accepted_at" javaType="java.time.Instant"/><arg column="accepted_request_id" javaType="java.util.UUID"/><arg column="author_edit_membership_id" javaType="java.util.UUID"/></constructor></resultMap>
  <select id="request" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND request_id=#{id} FOR UPDATE</select>
- <select id="pending" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND principal_id=#{principal} AND type=#{type} AND state='PENDING' FOR UPDATE</select>
+ <select id="pending" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND principal_id=#{principal} AND state='PENDING' FOR UPDATE</select>
  <resultMap id="personalCredit" type="org.las.log.work.WorkAttributionMapper$PersonalCredit">
   <constructor>
    <arg column="work_id" javaType="java.util.UUID"/>
@@ -45,12 +45,19 @@
   <if test="lastTime != null">AND (created_at,request_id)&gt;(#{lastTime},#{lastId})</if>
   ORDER BY created_at,request_id LIMIT #{limit}
  </select>
+ <select id="pendingCount" resultType="_long" useCache="false">
+  SELECT count(*) FROM laslog.work_attribution_requests WHERE work_id=#{work} AND state='PENDING' AND expires_at&gt;#{at}
+ </select>
  <select id="due" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE state='PENDING' AND expires_at&lt;=#{at} ORDER BY work_id,request_id LIMIT #{limit}</select>
  <select id="workDue" resultMap="request" useCache="false">SELECT * FROM laslog.work_attribution_requests WHERE work_id=#{work} AND state='PENDING' AND expires_at&lt;=#{at} ORDER BY request_id FOR UPDATE</select>
  <insert id="insertRequest">INSERT INTO laslog.work_attribution_requests(request_id,work_id,principal_id,type,created_at,expires_at,state,revision,initiator_id,ended_at,author_edit_basis,author_edit_for,author_edit_for_revision) VALUES(#{requestId},#{workId},#{principalId},#{type},#{createdAt},#{expiresAt},#{state},#{revision},#{initiatorId},#{endedAt},#{authorEditBasis},#{authorEditFor},#{authorEditForRevision})</insert>
+ <insert id="insertCreator">
+  INSERT INTO laslog.work_attributions(attribution_id,work_id,principal_id,type,position,accepted_at,creator_at_creation)
+  SELECT #{id},work_id,created_by_principal_id,'AUTHOR',0,created_at,true FROM laslog.works WHERE work_id=#{work}
+ </insert>
  <update id="transition">UPDATE laslog.work_attribution_requests SET state=#{state},revision=revision+1,ended_at=#{at} WHERE request_id=#{id} AND state='PENDING' AND revision&lt;9223372036854775807</update>
  <select id="relation" resultMap="relation" useCache="false">SELECT * FROM laslog.work_attributions WHERE work_id=#{work} AND attribution_id=#{id} FOR UPDATE</select>
- <select id="hasCredit" resultType="boolean" useCache="false">SELECT EXISTS(SELECT FROM laslog.work_attributions WHERE work_id=#{work} AND principal_id=#{principal} AND type=#{type})</select>
+ <select id="hasCredit" resultType="boolean" useCache="false">SELECT EXISTS(SELECT FROM laslog.work_attributions WHERE work_id=#{work} AND principal_id=#{principal})</select>
  <select id="avatarPrincipal" resultType="java.util.UUID" useCache="false">
   SELECT i.principal_id FROM laslog.works w JOIN laslog.platform_principals i ON i.principal_id=#{principal}
   JOIN laslog.platform_profiles p ON p.principal_id=i.principal_id
@@ -59,8 +66,8 @@
  </select>
  <select id="relations" resultMap="relation" useCache="false">
   SELECT * FROM laslog.work_attributions WHERE work_id=#{work}
-  <if test="lastTime != null">AND (accepted_at,attribution_id)&gt;(#{lastTime},#{lastId})</if>
-  ORDER BY accepted_at,attribution_id LIMIT #{limit}
+  <if test="afterPosition != null">AND position&gt;#{afterPosition}</if>
+  ORDER BY position LIMIT #{limit}
  </select>
  <resultMap id="authorEditBasis" type="org.las.log.work.WorkAttributionMapper$AuthorEditBasis"><constructor>
   <arg column="membership" javaType="java.util.UUID"/><arg column="proof" javaType="java.lang.String"/>
@@ -95,8 +102,42 @@
  <select id="selfDeadline" resultType="java.time.Instant" useCache="false">SELECT max(expires_at) FROM laslog.work_attribution_requests WHERE work_id=#{work} AND principal_id=#{principal} AND state='PENDING' AND expires_at&gt;#{at}</select>
  <resultMap id="person" type="org.las.log.work.WorkAttributionMapper$Person"><constructor><idArg column="principal_id" javaType="java.util.UUID"/><arg column="kind" javaType="java.lang.String"/><arg column="display_name" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/></constructor></resultMap>
  <select id="people" resultMap="person" useCache="false">SELECT i.principal_id,CASE WHEN laslog.profile_is_suppressed(i.principal_id) THEN 'DELETED_USER' ELSE 'CURRENT_USER' END AS kind,CASE WHEN laslog.profile_is_suppressed(i.principal_id) THEN NULL ELSE p.display_name END AS display_name,CASE WHEN laslog.profile_is_suppressed(i.principal_id) THEN NULL ELSE h.canonical_handle END AS handle,NOT laslog.profile_is_suppressed(i.principal_id) AND EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=i.principal_id) has_avatar FROM laslog.platform_principals i LEFT JOIN laslog.platform_profiles p USING(principal_id) LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=i.principal_id AND h.issuer=i.issuer AND h.is_current WHERE i.principal_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></select>
- <resultMap id="target" type="org.las.log.work.WorkAttributionMapper$Target"><constructor><arg column="principal_id" javaType="java.util.UUID"/><arg column="display_name" javaType="java.lang.String"/><arg column="handle" javaType="java.lang.String"/><arg column="has_avatar" javaType="_boolean"/><arg column="kind" javaType="java.lang.String"/></constructor></resultMap>
- <select id="targets" resultMap="target" useCache="false">SELECT p.principal_id,f.display_name,h.canonical_handle AS handle,EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) AS has_avatar,CASE WHEN f.member THEN 'MEMBER' ELSE 'VISITOR' END AS kind FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING(principal_id) JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current WHERE p.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(p.principal_id) AND NOT f.suspended AND laslog.people_ready(p.principal_id)<if test="search.prefix != null"> AND (h.canonical_handle LIKE #{search.prefix} ESCAPE '!' <if test="!search.handleOnly">OR lower(f.display_name) LIKE #{search.prefix} ESCAPE '!'</if>)</if><if test="after != null"> AND p.principal_id&gt;#{after}</if> ORDER BY p.principal_id LIMIT #{limit}</select>
+ <resultMap id="target" type="org.las.log.work.WorkAttributionMapper$Target">
+  <constructor>
+   <arg column="principal_id" javaType="java.util.UUID"/>
+   <arg column="display_name" javaType="java.lang.String"/>
+   <arg column="handle" javaType="java.lang.String"/>
+   <arg column="has_avatar" javaType="_boolean"/>
+   <arg column="kind" javaType="java.lang.String"/>
+   <arg column="project_rank" javaType="_int"/>
+  </constructor>
+ </resultMap>
+ <select id="targets" resultMap="target" useCache="false">
+  SELECT p.principal_id, f.display_name, h.canonical_handle AS handle,
+    EXISTS(SELECT 1 FROM laslog.profile_avatars a WHERE a.principal_id=p.principal_id) AS has_avatar,
+    CASE WHEN f.member THEN 'MEMBER' ELSE 'VISITOR' END AS kind, rank.project_rank
+  FROM laslog.platform_principals p JOIN laslog.platform_profiles f USING (principal_id)
+  JOIN laslog.profile_handle_claims h ON h.principal_id=p.principal_id AND h.issuer=p.issuer AND h.is_current
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN f.member AND EXISTS (
+      SELECT 1 FROM laslog.project_memberships m
+      WHERE m.project_id=#{project} AND m.principal_id=p.principal_id AND m.ended_at IS NULL
+    ) THEN 0 ELSE 1 END AS project_rank
+  ) rank
+  WHERE p.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(p.principal_id)
+    AND NOT f.suspended AND laslog.people_ready(p.principal_id)
+    AND NOT EXISTS (SELECT 1 FROM laslog.work_attributions c WHERE c.work_id=#{work} AND c.principal_id=p.principal_id)
+    AND NOT EXISTS (
+      SELECT 1 FROM laslog.work_attribution_requests r
+      WHERE r.work_id=#{work} AND r.principal_id=p.principal_id AND r.state='PENDING' AND r.expires_at&gt;#{at}
+    )
+  <if test="principal != null">AND p.principal_id=#{principal}</if>
+  <if test="search.prefix != null">
+    AND (h.canonical_handle LIKE #{search.prefix} ESCAPE '!' <if test="!search.handleOnly">OR lower(f.display_name) LIKE #{search.prefix} ESCAPE '!'</if>)
+  </if>
+  <if test="after != null">AND (rank.project_rank,p.principal_id)&gt;(#{afterRank},#{after})</if>
+  ORDER BY rank.project_rank,p.principal_id LIMIT #{limit}
+ </select>
  <insert id="expiredAudit">INSERT INTO laslog.platform_audit_events(event_id,actor_kind,actor_issuer,actor_subject,action,target_id,outcome,reason,request_id,occurred_at,retain_until) VALUES(#{event},'SYSTEM',#{issuer},NULL,'WORK_ATTRIBUTION_EXPIRED',#{work},'SUCCEEDED','EXPIRATION',CAST(#{event} AS text),#{at},#{until})</insert>
     <resultMap id="pendingAction" type="org.las.log.platform.action.ActionItem">
         <constructor>

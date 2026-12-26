@@ -186,7 +186,7 @@ onBeforeUnmount(clear)
       </template>
       <CommunityDialog v-if="selected" :title="actionTypes[selected.kind].label" @close="close">
         <ProjectInvitationPanel v-if="selected.kind === 'PROJECT_INVITATION'" :target-invitation="selected.item.resourceId" />
-        <WorkCreditInbox v-else-if="selected.kind === 'WORK_CREDIT' && selected.item.contextId && principal" :principal="principal" :target="{ workId: selected.item.contextId, requestId: selected.item.resourceId }" />
+        <WorkCreditInbox v-else-if="selected.kind === 'WORK_CREDIT' && selected.item.contextId && principal" :principal="principal" :target="{ workId: selected.item.contextId, requestId: selected.item.resourceId }" @changed="refresh()" />
         <InvitationReceiptPanel v-else-if="selected.kind === 'BUNDLE_CONSENT'" :latest-reference="selected.item.resourceId" inspect-on-open />
       </CommunityDialog>
     </template>
