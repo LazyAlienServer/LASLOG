@@ -1,6 +1,7 @@
 package org.las.log.platform;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.las.log.platform.notification.NotificationPublisher;
 
@@ -21,4 +22,7 @@ public interface PlatformJournal extends NotificationPublisher {
             Instant retainUntil) {}
 
     int audit(Audit audit);
+
+    /** One event for a nonempty, bounded set of recipients; returns the number of new intents. */
+    int publishToRecipients(UUID event, List<UUID> recipients, String kind, Instant time);
 }

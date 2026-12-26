@@ -10,6 +10,8 @@ import org.las.log.platform.entry.EntryActor;
 
 /** Public business milestones and their separate, mandatory security evidence and intents. */
 public final class ProjectActivityEvents {
+    private static final int RECIPIENT_BATCH = 256;
+
     private final ProjectActivityMapper mapper;
     private final PlatformJournal journal;
 
@@ -82,13 +84,18 @@ public final class ProjectActivityEvents {
 
     boolean notify(EntryActor actor, UUID project, UUID event, String kind, Instant at) {
         var recipients = mapper.recipients(project, actor.issuer());
-        for (UUID recipient : recipients)
-            ProjectTaskAccess.require(journal.publish(event, recipient, kind, at));
-        if (!recipients.isEmpty()
-                && !recipients.equals(mapper.recipients(project, actor.issuer()))) {
+        if (recipients.isEmpty()) return false;
+        int size = recipients.size();
+        for (int start = 0; start < size; ) {
+            int end = start + Math.min(RECIPIENT_BATCH, size - start);
+            if (journal.publishToRecipients(event, recipients.subList(start, end), kind, at)
+                    != end - start) ProjectTaskAccess.unavailable();
+            start = end;
+        }
+        if (!recipients.equals(mapper.recipients(project, actor.issuer()))) {
             ProjectTaskAccess.conflict();
         }
-        return !recipients.isEmpty();
+        return true;
     }
 
     static Instant retain(Instant at) {

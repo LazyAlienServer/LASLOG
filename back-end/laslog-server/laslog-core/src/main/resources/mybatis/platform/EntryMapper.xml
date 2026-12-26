@@ -163,6 +163,14 @@
         INSERT INTO laslog.platform_notification_outbox(event_id,recipient_id,kind,created_at)
         VALUES(#{event},#{recipient},#{kind},#{time}) ON CONFLICT DO NOTHING
     </insert>
+    <insert id="publishToRecipients">
+        INSERT INTO laslog.platform_notification_outbox(event_id,recipient_id,kind,created_at)
+        SELECT #{event}, r.recipient, #{kind}, #{time}
+        FROM (VALUES
+            <foreach collection="recipients" item="recipient" separator=",">(#{recipient})</foreach>
+        ) r(recipient)
+        ORDER BY r.recipient ON CONFLICT DO NOTHING
+    </insert>
     <select id="lockDeferred" resultMap="deferred" useCache="false" flushCache="true">
         SELECT * FROM laslog.invitation_deferred_bundles WHERE invitation_id=#{invitation} AND principal_id=#{principal} FOR UPDATE
     </select>

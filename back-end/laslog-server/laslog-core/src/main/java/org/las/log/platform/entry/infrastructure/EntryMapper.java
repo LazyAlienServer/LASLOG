@@ -136,6 +136,13 @@ public interface EntryMapper
             @Param("kind") String kind,
             @Param("time") Instant time);
 
+    @Override
+    int publishToRecipients(
+            @Param("event") UUID event,
+            @Param("recipients") List<UUID> recipients,
+            @Param("kind") String kind,
+            @Param("time") Instant time);
+
     boolean peopleReady(@Param("id") UUID id);
 
     record Deferred(
