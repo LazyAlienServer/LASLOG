@@ -3,6 +3,7 @@ import type { CsrfProof } from './api'
 import { contentId, decodeLikeState } from './content-likes'
 import type { LikeState } from './content-likes'
 import { pageInstant, protectedCursor, protectedPageQuery } from './protected-page'
+import { normalizeServerText } from './servers'
 
 export const activityFilters = { ALL: '全部', POST: '成员动态', WORK: '作品发布', EVENT: '项目事件' } as const
 export type ActivityFilter = keyof typeof activityFilters
@@ -27,7 +28,7 @@ export function decodeActivityItem(value: unknown): ActivityItem {
   if (!isRecord(value) || !contentId(value.id) || !pageInstant(value.occurredAt)) return fail()
   const base = { id: value.id, occurredAt: value.occurredAt }
   if (value.type === 'POST') {
-    if (typeof value.body !== 'string' || !value.body.trim() || [...value.body].length > 2000
+    if (typeof value.body !== 'string' || normalizeServerText(value.body, 2000, true, true) !== value.body
       || !Array.isArray(value.imageIds) || value.imageIds.length > 9 || !value.imageIds.every(contentId)
       || new Set(value.imageIds).size !== value.imageIds.length || !projectPostTag(value.etag, value.id)
       || (value.editedAt != null && !pageInstant(value.editedAt)) || typeof value.canEdit !== 'boolean'
@@ -63,9 +64,9 @@ export function fetchProjectActivity(project: string, filter: ActivityFilter, cu
 }
 
 export function fetchProjectPost(project: string, post: string) {
-  return requestJson(postPath(project, post), decodeEnvelope((value, response) => {
+  return requestJson(postPath(project, post) + '?representation=versioned', decodeEnvelope((value, response) => {
     const row = decodeActivityItem(value)
-    if (row.type !== 'POST' || row.id !== post || response?.headers.get('ETag') !== row.etag) return fail()
+    if (row.type !== 'POST' || row.id !== post || !/^"[0-9a-f]{64}"$/.test(response?.headers.get('ETag') ?? '')) return fail()
     return row
   }))
 }

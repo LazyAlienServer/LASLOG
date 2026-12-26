@@ -3149,7 +3149,12 @@
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
-      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+      "methodConditions": {
+        "produces": [
+          "application/json"
+        ]
+      }
     },
     {
       "method": "PUT",

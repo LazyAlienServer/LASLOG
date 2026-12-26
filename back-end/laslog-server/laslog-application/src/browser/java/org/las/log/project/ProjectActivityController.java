@@ -6,7 +6,10 @@ import static org.las.log.project.ProjectRoleRequestParser.uuid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,10 +25,13 @@ import org.las.log.identity.session.SecurityStateException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @ConditionalOnProperty(prefix = "laslog.onboarding", name = "enabled", havingValue = "true")
@@ -34,12 +40,17 @@ public final class ProjectActivityController {
     private final ProjectActivityService activity;
     private final BrowserSessionAccess browser;
     private final ApiErrorWriter errors;
+    private final JsonMapper json;
 
     public ProjectActivityController(
-            ProjectActivityService activity, BrowserSessionAccess browser, ApiErrorWriter errors) {
+            ProjectActivityService activity,
+            BrowserSessionAccess browser,
+            ApiErrorWriter errors,
+            JsonMapper json) {
         this.activity = activity;
         this.browser = browser;
         this.errors = errors;
+        this.json = json;
     }
 
     @GetMapping("/projects/{project}/activity")
@@ -56,18 +67,39 @@ public final class ProjectActivityController {
                         r.getParameter("cursor")));
     }
 
-    @GetMapping("/projects/{project}/posts/{post}")
-    ResponseEntity<?> detail(
+    @GetMapping(value = "/projects/{project}/posts/{post}", produces = "application/json")
+    Object detail(
             @PathVariable String project,
             @PathVariable String post,
             HttpServletRequest r,
+            HttpServletResponse response,
             Authentication auth) {
-        queries(r);
+        queries(r, "representation");
+        String representation = r.getParameter("representation");
+        if (representation != null && !representation.equals("versioned")) invalid();
         var row = activity.post(browser.actor(r, auth), uuid(project), uuid(post));
+        if (representation == null) {
+            // The legacy header is only an edit token. Do not pass it to MVC's conditional GET.
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+            response.setHeader(HttpHeaders.ETAG, row.etag());
+            return ApiResponse.of(r, row);
+        }
+        byte[] body = json.writeValueAsBytes(ApiResponse.versioned(row));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .eTag(row.etag())
-                .body(ApiResponse.of(r, row));
+                .contentType(MediaType.APPLICATION_JSON)
+                .eTag(etag(body))
+                .body(body);
+    }
+
+    private static String etag(byte[] body) {
+        try {
+            return '"'
+                    + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body))
+                    + '"';
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @PostMapping("/projects/{project}/posts")

@@ -18,12 +18,16 @@ The Activity tab is scoped to one currently readable project. `GET /api/v1/proje
 | Open an attached image | Current exact post read and still-active exact image reference; no reads of staged bytes. |
 | Stage or replace post images | Qualified current author and exact version, or the caller's server-reserved new-post scope. First intended upload reserves the ID, not form entry. The post command adopts the scoped references in the same transaction; removal first releases them. The per-post inventory cap includes pending and not-yet-retired originals. |
 | Create a post | Ready current full member with a current project membership and mutable parent. `POST /projects/{project}/posts` requires an `Idempotency-Key`. |
-| Edit / remove own post | The same qualified current author; `PUT` / `DELETE /projects/{project}/posts/{post}` require the exact post `ETag` as `If-Match`. Removal also requires explicit confirmation. |
+| Edit / remove own post | The same qualified current author; `PUT` / `DELETE /projects/{project}/posts/{post}` require the exact post edit token as `If-Match`. Removal also requires explicit confirmation. |
 | Pin / unpin or moderate another post | Current project owner or current eligible administrator of a classified project. No ordinary rewrite of another author's text or inherited platform moderation. Use `PUT .../pin` with the post's inspected tag. |
 | Like / unlike | Ready full member plus the target's read and mutation conditions. Project membership is not needed to like a readable target. `PUT .../like {"liked":true|false}` is desired-state and idempotent; it creates no permissions or progress. |
 | Read people | Current full member with target read. `GET .../likes` returns a bounded keyset page of disclosable community identities, not private profile fields. Visitors can see counts but not the people list. |
 
 Paths in the table are relative to `/api/v1`. Work likes use `/works/{work}/like` and `/works/{work}/likes`. The sole targets are `WORK` and `PROJECT_POST`; drafts, security records and system events are not targets. Archived or platform-suspended projects are read-only for this feature; a project marking itself completed or paused is not an archive. Current session, platform scope and owner authority are checked independently from the page or a notification. Stale post edits cannot overwrite newer content.
+
+`GET /projects/{project}/posts/{post}?representation=versioned` returns `{data}` and a strong `ETag` for the exact selected JSON bytes, with tracing in `X-Request-Id`. It is `no-store`; conditional reads recheck current read authority, and changes in likes, disclosed author or available actions can change the validator. Send the exact `data.etag` from detail or the timeline as `If-Match` for edits, removals, pin changes and existing-post image uploads. This edit token tracks the post revision, not likes or disclosure, and is not authorization. A versioned representation validator is not accepted as a write token.
+
+The unqualified detail read still returns `{requestId, data}` with the edit token in `ETag` for existing clients. That header does not support conditional reads; an authorized legacy read returns the current body. Upgrade the server before switching a client to the versioned representation, and switch any code that copies the legacy header into a write to use `data.etag` before opting in.
 
 ## Notifications and retention
 

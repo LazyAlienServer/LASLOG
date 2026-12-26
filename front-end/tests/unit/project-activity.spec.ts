@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { decodeActivityItem, decodeProjectActivity } from '../../app/utils/project-activity'
+import { describe, expect, it, vi } from 'vitest'
+import { decodeActivityItem, decodeProjectActivity, fetchProjectPost } from '../../app/utils/project-activity'
 
 const id = '019a0000-0000-7000-8000-000000000041'
 const occurredAt = '2026-11-14T12:00:00Z'
@@ -12,6 +12,36 @@ describe('authoritative project activity projection', () => {
     expect(decodeProjectActivity(page, 'POST').pinned?.etag).toBe(post.etag)
     expect(() => decodeProjectActivity({ ...page, items: [post] }, 'ALL')).toThrow()
     expect(() => decodeProjectActivity(page, 'WORK')).toThrow()
+  })
+
+  it('preserves canonical post text under the server Unicode contract', () => {
+    for (const body of ['\u00a0', '\u2007\u202f', '\ufeff', '🙂\n内容', '🙂'.repeat(2000)]) {
+      expect(decodeActivityItem({ ...post, body })).toMatchObject({ body })
+    }
+    for (const body of ['', '\u2003\n\u3000', '\u2003content', 'a\rb', 'a\u0085b', '\ud800', '🙂'.repeat(2001)]) {
+      expect(() => decodeActivityItem({ ...post, body })).toThrow()
+    }
+  })
+
+  it('requests versioned detail and retains only the canonical edit token for commands', async () => {
+    const project = '019a0000-0000-7000-8000-000000000040'
+    const validator = `"${'a'.repeat(64)}"`
+    const response = (etag: string) => new Response(JSON.stringify({ data: post }), {
+      headers: { 'Content-Type': 'application/json', ETag: etag },
+    })
+    const fetch = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(response(validator))
+      .mockResolvedValueOnce(response(post.etag))
+      .mockResolvedValueOnce(response(`W/${validator}`))
+    try {
+      await expect(fetchProjectPost(project, id)).resolves.toMatchObject({ etag: post.etag })
+      expect(fetch).toHaveBeenCalledWith(`/api/v1/projects/${project}/posts/${id}?representation=versioned`, expect.anything())
+      await expect(fetchProjectPost(project, id)).rejects.toMatchObject({ kind: 'invalid-response' })
+      await expect(fetchProjectPost(project, id)).rejects.toMatchObject({ kind: 'invalid-response' })
+    }
+    finally {
+      fetch.mockRestore()
+    }
   })
 
   it('rejects borrowed edit tags and event reaction controls', () => {

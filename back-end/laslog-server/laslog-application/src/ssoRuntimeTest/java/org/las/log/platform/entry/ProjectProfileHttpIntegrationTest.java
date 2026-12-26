@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.*;
 import jakarta.servlet.http.*;
 import java.net.*;
 import java.net.http.*;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.las.log.LasLogApplication;
 import org.las.log.gateway.GatewayCredentials;
@@ -453,6 +457,147 @@ class ProjectProfileHttpIntegrationTest {
                         get(owner, postPath).etag());
         assertThat(edit.status()).isEqualTo(200);
         assertThat(get(reader, content).status()).isEqualTo(404);
+    }
+
+    @Test
+    void versionedPostDetailValidatesBytesWithoutChangingWritePreconditions() throws Exception {
+        identities.seed();
+        Login owner = login("owner"), author = login("delegate"), visitor = login("visitor");
+        String project =
+                ok(send(
+                                owner,
+                                "POST",
+                                "/api/v1/projects",
+                                body(
+                                        "name",
+                                        "Post validators",
+                                        "summary",
+                                        null,
+                                        "projectType",
+                                        "ENGINEERING",
+                                        "businessStatus",
+                                        "IN_PROGRESS",
+                                        "confirmed",
+                                        true),
+                                key(),
+                                null))
+                        .path("projectId")
+                        .stringValue();
+        fixedJoin(project, "delegate");
+        String base = "/api/v1/projects/" + project;
+        String posts = base + "/posts";
+        var created = send(author, "POST", posts, body("body", "\u00a0"), key(), null);
+        assertThat(created.status()).isEqualTo(201);
+        String post = posts + "/" + created.data().path("postId").stringValue();
+        String versioned = post + "?representation=versioned";
+
+        var first = conditionalPost(author, versioned, null);
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(first.headers().firstValue("Cache-Control")).contains("no-store");
+        var root = json.readTree(first.body());
+        assertThat(root.has("requestId")).isFalse();
+        assertThat(root.path("data").path("body").stringValue()).isEqualTo("\u00a0");
+        assertThat(root.path("data").path("canEdit").booleanValue()).isTrue();
+        String token = root.path("data").path("etag").stringValue();
+        String validator = first.headers().firstValue("ETag").orElseThrow();
+        assertThat(validator)
+                .isEqualTo(
+                        "\""
+                                + HexFormat.of()
+                                        .formatHex(
+                                                MessageDigest.getInstance("SHA-256")
+                                                        .digest(first.body()))
+                                + "\"");
+
+        var same = conditionalPost(author, versioned, null);
+        assertThat(same.body()).isEqualTo(first.body());
+        assertThat(same.headers().firstValue("ETag")).contains(validator);
+        assertThat(same.headers().firstValue("X-Request-Id").orElseThrow())
+                .isNotEqualTo(first.headers().firstValue("X-Request-Id").orElseThrow());
+        var notModified = conditionalPost(author, versioned, validator);
+        assertThat(notModified.statusCode()).isEqualTo(304);
+        assertThat(notModified.body()).isEmpty();
+        assertThat(conditionalPost(visitor, versioned, validator).statusCode()).isEqualTo(404);
+
+        var legacy = conditionalPost(author, post, token);
+        assertThat(legacy.statusCode()).isEqualTo(200);
+        assertThat(legacy.headers().firstValue("ETag")).contains(token);
+        assertThat(json.readTree(legacy.body()).path("requestId").stringValue())
+                .isEqualTo(legacy.headers().firstValue("X-Request-Id").orElseThrow());
+        assertThat(get(author, post + "?representation=unknown").status()).isEqualTo(400);
+        assertThat(get(author, versioned + "&representation=versioned").status()).isEqualTo(400);
+
+        assertThat(send(owner, "PUT", post + "/like", body("liked", true), null, null).status())
+                .isEqualTo(200);
+        var liked = conditionalPost(author, versioned, validator);
+        assertThat(liked.statusCode()).isEqualTo(200);
+        String likedValidator = liked.headers().firstValue("ETag").orElseThrow();
+        assertThat(likedValidator).isNotEqualTo(validator);
+        JsonNode likedData = json.readTree(liked.body()).path("data");
+        assertThat(likedData.path("likes").path("count").stringValue()).isEqualTo("1");
+        assertThat(likedData.path("etag").stringValue()).isEqualTo(token);
+        assertThat(
+                        send(author, "PUT", post, body("body", "Must not write"), null, validator)
+                                .status())
+                .isEqualTo(412);
+        assertThat(
+                        send(
+                                        author,
+                                        "PUT",
+                                        post,
+                                        body("body", "Must not write"),
+                                        null,
+                                        likedValidator)
+                                .status())
+                .isEqualTo(412);
+        var list = ok(get(author, base + "/activity?filter=POST"));
+        String listed = list.path("items").get(0).path("etag").stringValue();
+        assertThat(listed).isEqualTo(token);
+
+        Reply left;
+        Reply right;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            var a =
+                    executor.submit(
+                            () -> {
+                                start.await(10, TimeUnit.SECONDS);
+                                return send(author, "PUT", post, body("body", "Left"), null, token);
+                            });
+            var b =
+                    executor.submit(
+                            () -> {
+                                start.await(10, TimeUnit.SECONDS);
+                                return send(
+                                        author, "PUT", post, body("body", "Right"), null, listed);
+                            });
+            left = a.get(30, TimeUnit.SECONDS);
+            right = b.get(30, TimeUnit.SECONDS);
+        }
+        assertThat(List.of(left.status(), right.status())).containsExactlyInAnyOrder(200, 412);
+        var beforeRevocation = get(author, versioned);
+        assertThat(ok(beforeRevocation).path("body").stringValue())
+                .isEqualTo(left.status() == 200 ? "Left" : "Right");
+        String latest = beforeRevocation.data().path("etag").stringValue();
+        fixedEndMembership(project, "delegate");
+        var afterRevocation = conditionalPost(author, versioned, beforeRevocation.etag());
+        assertThat(afterRevocation.statusCode()).isEqualTo(200);
+        assertThat(afterRevocation.headers().firstValue("ETag").orElseThrow())
+                .isNotEqualTo(beforeRevocation.etag());
+        var readOnly = json.readTree(afterRevocation.body()).path("data");
+        assertThat(readOnly.path("canEdit").booleanValue()).isFalse();
+        assertThat(readOnly.path("etag").stringValue()).isEqualTo(latest);
+        assertThat(
+                        send(author, "PUT", post, body("body", "No longer allowed"), null, latest)
+                                .status())
+                .isEqualTo(404);
+    }
+
+    private HttpResponse<byte[]> conditionalPost(Login login, String path, String validator)
+            throws Exception {
+        var get = request(path).header("Cookie", login.cookie());
+        if (validator != null) get.header("If-None-Match", validator);
+        return login.client().send(get.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
     @Test
