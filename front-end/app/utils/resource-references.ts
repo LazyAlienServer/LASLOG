@@ -109,9 +109,9 @@ export function resourceFromLocation(raw: string, origin: string): (ResourceKey 
   let url: URL
   try { url = new URL(raw, origin) } catch { return }
   if (url.origin !== origin || url.username || url.password || url.hash) return
-  const normal = url.pathname.match(/^\/(profiles|projects|works|servers|announcements|polls)\/([^/]+)$/)
+  const normal = url.pathname.match(/^\/(profiles|projects|works|servers)\/([^/]+)$/)
   if (normal && uuid.test(normal[2]!)) {
-    const types = { profiles: 'user', projects: 'project', works: 'work', servers: 'server', announcements: 'announcement', polls: 'poll' } as const
+    const types = { profiles: 'user', projects: 'project', works: 'work', servers: 'server' } as const
     const kind = types[normal[1] as keyof typeof types]
     const id = normal[2]!.toLowerCase()
     if (!url.search) return { kind, id }

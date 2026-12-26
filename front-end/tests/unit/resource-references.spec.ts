@@ -74,12 +74,17 @@ describe('visual site-reference Markdown', () => {
 describe('protected navigation contract', () => {
   it('recognizes exact same-origin details and binds selected task links to their owning project', () => {
     expect(resourceFromLocation(`${origin}/works/${work}`, origin)).toEqual({ kind: 'work', id: work })
+    expect(resourceFromLocation(`/works?work=${work}`, origin)).toEqual({ kind: 'work', id: work })
+    expect(resourceFromLocation(`/servers/${work}`, origin)).toEqual({ kind: 'server', id: work })
+    expect(resourceFromLocation(`/announcements?id=${work}`, origin)).toEqual({ kind: 'announcement', id: work })
+    expect(resourceFromLocation(`/polls?poll=${work}`, origin)).toEqual({ kind: 'poll', id: work })
     expect(resourceFromLocation(`/projects/${work}?tab=tasks&task=${user}`, origin)).toEqual({ kind: 'task', id: user, projectId: work })
     for (const url of [
       `https://other.example.invalid/works/${work}`, `//laslog.example.invalid/works/${work}`,
       `https://name@laslog.example.invalid/works/${work}`, `/works/${work}#chapter`,
       `/works?work=${work}&work=${user}`, `/projects/${work}?tab=progress&task=${user}`,
       `/projects/${work}?completionId=${user}`, `/api/v1/works/${work}/content`,
+      `/announcements/${work}`, `/polls/${work}`,
     ]) expect(resourceFromLocation(url, origin), url).toBeUndefined()
   })
 
