@@ -2,7 +2,7 @@
 
 [中文](zh-CN/community-workspace.md) · [Browser API](../specs/zh-CN/api/README.md)
 
-This guide describes the development source through database migration V96, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
+This guide describes the development source through database migration V98, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
 
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. A missing game name is shown as not recorded. Pinned announcements precede newer updates.
 
@@ -28,6 +28,10 @@ Sign in and open /workspace. Complete entry and profile initialization first. Th
 - Select an authorized body image to zoom, pan or browse other displayed images. **Show original** (显示原图) and **Play animation** ask for the original only when selected; a missing preview never loads it automatically. The viewer offers download only for a file currently designated as a reader attachment.
 - The reader shows a table of contents for at least three level-one through level-three headings. Use **Section ID** (章节标识) to keep links stable after renaming, for example `## Materials {#materials}`. The editor flags invalid or duplicate fixed IDs.
 - On eligible works, opt in to remember your place in this browser. Explicit section links take priority. Drafts, private works, and editor previews do not save progress. No article or heading text is stored; confirmed logout clears the account’s reading positions from this browser.
+
+## Project activity and likes
+
+Open **Activity** within a readable project to filter member posts, published works and project or milestone changes. Editing a post retains its original place; current project managers can pin one post. The timeline and the full work share the same likes. Only qualified members can see the permitted names of current likers. Open a like notice to check the current total, still-active likes from its original time window, and any permitted recent names. Lost access or an unavailable target does not disclose its identity. See the [activity contract](../specs/project-activity.md).
 
 ## Project progress and tasks
 
@@ -65,6 +69,10 @@ Edits autosave on this device, not to the server. Returning to an open editor ch
 
 In a work editor, choose, drag, or paste images and compare dimensions and sizes. A smaller WebP keeps the original dimensions; keep the original or remove any image without changing the order of the others. Confirm only when all selected results fit the remaining inventory; the sum of unoptimized sources is not a quota. Animations are preserved. Staged images upload only on manual save (up to 50 MB of new local images per draft). Eligible inventory files can also be inserted. Project summaries remain plain text; polls and announcements use separate download attachments. If storage is unavailable, copy or sync your edits before leaving: browser drafts are not a backup.
 
+## Inbox and current action links
+
+Filter your inbox by topic and read state. A permitted link opens the exact item: reviewers see a specific server's whitelist application and applicants see their own history. The owner checks access again. Opening or reading a notice never submits a business action.
+
 ## Platform delivery
 
 Platform administrators can open /admin/delivery from Operations or the notification card. This reads the delivery queue, not anyone's inbox. The existing Operations count shows retained deliveries separately. Pending means the business action committed but inbox delivery is not yet confirmed. Delivery does not imply that the user has read the notice.
@@ -80,9 +88,13 @@ Search current resources by name, filter by category, and order by bytes or file
 
 ## Read contract
 
-GET /api/v1/overview/home accepts one optional comma-separated sections parameter: PROFILE, IDENTITIES, SERVERS, PROJECTS, WORKS, ANNOUNCEMENTS, MANAGEMENT. Default: all. Empty, duplicate and unknown parameters are rejected; there is no lookup by another user. Returned sections contain items and status DATA, EMPTY, RESTRICTED or UNAVAILABLE. Cards carry only an ID, title, detail and time. They exclude private contact details, credentials, applications, ballots and full text. Navigation requests only MANAGEMENT. Login, SSO or global authorization uncertainty fails the whole request. An entry change during assembly causes a conflict; section reads are not a cross-domain snapshot. Use the owner API for details and commands.
+GET /api/v1/overview/home accepts one optional comma-separated sections parameter: PROFILE, IDENTITIES, SERVERS, PROJECTS, WORKS, ANNOUNCEMENTS, MANAGEMENT, ACTIONS. By default it reads the standard cards; ACTIONS must be requested explicitly and returns a separate actions property. Empty, duplicate and unknown parameters are rejected; there is no lookup by another user. Returned sections contain items and status DATA, EMPTY, RESTRICTED or UNAVAILABLE. Cards carry only an ID, title, detail and time. They exclude private contact details, credentials, applications, ballots and full text. Navigation requests only MANAGEMENT. Login, SSO or global authorization uncertainty fails the whole request. An entry change during assembly causes a conflict; section reads are not a cross-domain snapshot. Use the owner API for details and commands.
 
 Workspace and notifications share the same action list. Open the precise invitation, credit request or rules receipt in a dialog. A project proposal, poll or announcement opens its original detail. Opening a target does not submit a response. The workspace shows up to three items per tab. In notifications, use the matching group’s continuation or refresh if it has expired. A plus sign means a lower bound, a dash means no count can be confirmed.
+
+The workspace lists currently assigned incomplete project tasks separately from the six business action groups. Only visible projects that are preparing or in progress and not suspended contribute. Due soon means within 72 hours; overdue and due-soon counts are both included in the total. Follow a link or open **My Tasks** for the current state. The preview refreshes every 60 seconds while visible, after rechecking the session on return.
+
+Deadline notices go to current assignees at three days and one day before the deadline, then to assignees and the current eligible creator at the deadline without duplication. Paused, completed, archived and platform-suspended projects do not send them. On resumption, only the current phase applies. A historical notice neither proves current access nor confirms a task's present deadline or assignee. Whitelist reminder preferences are unchanged.
 
 The Reminders tab is not a third counter. It leads to profile setup if it is incomplete; otherwise it checks current expiring whitelist access on demand, including pending renewals whose original deadline is near. An unavailable result is not an empty list. Opening a server rechecks its rules and personal application; it never submits an automatic renewal.
 

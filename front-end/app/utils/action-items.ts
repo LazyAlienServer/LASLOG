@@ -46,23 +46,25 @@ export function actionLocation(kind: ActionKind, item: ActionItem) {
   }
 }
 
+export function decodeActionGroups(data: unknown, principal: string, continuation?: { kind: ActionKind, cursor: string }): ActionGroup[] {
+  if (!isRecord(data) || !uuid(principal) || data.principalId !== principal || !Array.isArray(data.groups)) return invalid()
+  const expected = new Set(continuation ? [continuation.kind] : Object.keys(actionTypes))
+  if (data.groups.length !== expected.size) return invalid()
+  return data.groups.map((group): ActionGroup => {
+    if (!isRecord(group) || typeof group.kind !== 'string' || !expected.delete(group.kind)) return invalid()
+    const kind = group.kind as ActionKind
+    const status = group.status
+    if (status !== 'DATA' && status !== 'EMPTY' && status !== 'RESTRICTED' && status !== 'UNAVAILABLE') return invalid()
+    if (!Array.isArray(group.items) || group.items.length > limit) return invalid()
+    const items = group.items.map(row => actionItem(kind, row))
+    const nextCursor = protectedCursor(group.nextCursor ?? null)
+    if ((status === 'DATA') !== (items.length > 0 || !!nextCursor) || (continuation && nextCursor === continuation.cursor)) return invalid()
+    if (items.some((row, index) => index > 0 && items[index - 1]!.resourceId >= row.resourceId)) return invalid()
+    return { kind, status, items, nextCursor }
+  })
+}
+
 export function fetchActions(principal: string, continuation?: { kind: ActionKind, cursor: string }) {
   const query = protectedPageQuery(continuation?.cursor ?? null, limit) + (continuation ? '&kind=' + continuation.kind : '')
-  return requestJson('/api/v1/me/action-items' + query, decodeEnvelope((data): ActionGroup[] => {
-    if (!isRecord(data) || !uuid(principal) || data.principalId !== principal || !Array.isArray(data.groups)) return invalid()
-    const expected = new Set(continuation ? [continuation.kind] : Object.keys(actionTypes))
-    if (data.groups.length !== expected.size) return invalid()
-    return data.groups.map((group): ActionGroup => {
-      if (!isRecord(group) || typeof group.kind !== 'string' || !expected.delete(group.kind)) return invalid()
-      const kind = group.kind as ActionKind
-      const status = group.status
-      if (status !== 'DATA' && status !== 'EMPTY' && status !== 'RESTRICTED' && status !== 'UNAVAILABLE') return invalid()
-      if (!Array.isArray(group.items) || group.items.length > limit) return invalid()
-      const items = group.items.map(row => actionItem(kind, row))
-      const nextCursor = protectedCursor(group.nextCursor ?? null)
-      if ((status === 'DATA') !== (items.length > 0 || !!nextCursor) || (continuation && nextCursor === continuation.cursor)) return invalid()
-      if (items.some((row, index) => index > 0 && items[index - 1]!.resourceId >= row.resourceId)) return invalid()
-      return { kind, status, items, nextCursor }
-    })
-  }))
+  return requestJson('/api/v1/me/action-items' + query, decodeEnvelope(data => decodeActionGroups(data, principal, continuation)))
 }

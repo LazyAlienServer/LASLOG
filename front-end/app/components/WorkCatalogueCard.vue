@@ -27,6 +27,7 @@ const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' })
       <div v-if="work.tags.length" class="card-tags">
         <button v-for="tag in work.tags" :key="tag.key" type="button" class="button secondary" @click="$emit('tag', tag)">{{ tag.label }}</button>
       </div>
+      <slot />
     </div>
   </article>
 </template>

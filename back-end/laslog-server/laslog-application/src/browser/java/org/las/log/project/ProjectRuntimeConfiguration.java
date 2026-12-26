@@ -4,13 +4,17 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.BrowserGate;
+import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.notification.ImmediateInbox;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.WorkMapper;
 import org.las.log.work.WorkRosterCredits;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "laslog.onboarding", name = "enabled", havingValue = "true")
@@ -20,7 +24,8 @@ import org.springframework.context.annotation.*;
     ProjectMemberInterventionController.class,
     ProjectRosterController.class,
     ProjectTaskController.class,
-    ProjectTaskGraphController.class
+    ProjectTaskGraphController.class,
+    ProjectActivityController.class
 })
 public class ProjectRuntimeConfiguration {
     @Bean
@@ -72,6 +77,23 @@ public class ProjectRuntimeConfiguration {
     }
 
     @Bean
+    ProjectTaskAlerts projectTaskAlerts(ProjectTaskAccess access, ProjectTaskAlertMapper mapper) {
+        return new ProjectTaskAlerts(access, mapper);
+    }
+
+    @Bean
+    ProjectTaskDeadlineReminders projectTaskDeadlineReminders(
+            ProjectTaskAlertMapper mapper,
+            PlatformGate gate,
+            ImmediateInbox inbox,
+            TimeAuthority time,
+            SsoAccessProperties query,
+            PlatformTransactionManager transactions) {
+        return new ProjectTaskDeadlineReminders(
+                mapper, gate, inbox, time, query.issuer(), transactions);
+    }
+
+    @Bean
     ProjectTaskCommands projectTaskCommands(
             ProjectTaskMapper mapper, ProjectTaskAccess access, ProjectTaskWrite commands) {
         return new ProjectTaskCommands(mapper, access, commands);
@@ -79,8 +101,28 @@ public class ProjectRuntimeConfiguration {
 
     @Bean
     ProjectProgressCommands projectProgressCommands(
-            ProjectTaskMapper mapper, ProjectTaskWrite commands) {
-        return new ProjectProgressCommands(mapper, commands);
+            ProjectTaskMapper mapper, ProjectTaskWrite commands, ProjectActivityEvents events) {
+        return new ProjectProgressCommands(mapper, commands, events);
+    }
+
+    @Bean
+    ProjectActivityEvents projectActivityEvents(
+            ProjectActivityMapper mapper, PlatformMutation journal) {
+        return new ProjectActivityEvents(mapper, journal);
+    }
+
+    @Bean
+    ProjectActivityService projectActivityService(
+            ProjectTaskAccess access,
+            ProjectAuthority authority,
+            ProjectMembershipMapper memberships,
+            ProjectActivityMapper mapper,
+            ContentLikes likes,
+            ProtectedCursor cursors,
+            PlatformMutation journal,
+            ProjectActivityEvents events) {
+        return new ProjectActivityService(
+                access, authority, memberships, mapper, likes, cursors, journal, events);
     }
 
     @Bean

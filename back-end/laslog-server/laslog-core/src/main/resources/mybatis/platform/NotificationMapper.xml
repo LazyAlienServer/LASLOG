@@ -1,6 +1,62 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.platform.notification.infrastructure.NotificationMapper">
+    <resultMap id="contextMatch" type="org.las.log.platform.notification.NoticeContext$Match">
+        <constructor>
+            <idArg column="event_id" javaType="java.util.UUID"/>
+            <arg column="status" javaType="org.las.log.platform.notification.NoticeContext$State"/>
+            <arg column="target_kind" javaType="org.las.log.platform.notification.NoticeContext$Target"/>
+            <arg column="target_id" javaType="java.util.UUID"/>
+            <arg column="parent_id" javaType="java.util.UUID"/>
+            <arg column="label" javaType="String"/>
+            <arg column="deadline" javaType="java.time.Instant"/>
+            <arg column="authority_until" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <sql id="contextEvents">
+        requested(event_id,notice_kind) AS (VALUES
+        <foreach collection="references" item="r" separator=",">
+            (CAST(#{r.event} AS uuid), CAST(#{r.kind} AS text))
+        </foreach>)
+    </sql>
+    <sql id="contentAudience">
+        project_scope AS MATERIALIZED (
+          SELECT p.project_id,p.lifecycle,p.visibility,p.visitor_admission,
+              p.suspension_imposed AND (p.suspension_until IS NULL OR p.suspension_until&gt;#{now}) AS suspended,
+              EXISTS(SELECT 1 FROM laslog.project_memberships m WHERE m.project_id=p.project_id
+                AND m.principal_id=#{viewer.principal} AND m.ended_at IS NULL) AS participant,
+              EXISTS(SELECT 1 FROM laslog.project_owners o WHERE o.project_id=p.project_id AND o.principal_id=#{viewer.principal}) AS owner
+          FROM laslog.projects p JOIN (SELECT DISTINCT project_id FROM candidates WHERE project_id IS NOT NULL) i USING(project_id)
+          WHERE NOT p.deletion_executing AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots r WHERE r.project_id=p.project_id)
+          ORDER BY p.project_id FOR SHARE OF p
+        ), server_scope AS MATERIALIZED (
+          SELECT s.server_id,s.state
+          FROM laslog.managed_servers s JOIN (SELECT DISTINCT server_id FROM candidates WHERE server_id IS NOT NULL) i USING(server_id)
+          WHERE s.state IN ('ACTIVE','ARCHIVED') AND NOT EXISTS(SELECT 1 FROM laslog.server_suppression_roots r WHERE r.server_id=s.server_id)
+            AND NOT EXISTS(SELECT 1 FROM laslog.server_deletion_requests d WHERE d.server_id=s.server_id AND d.state IN ('EXECUTING','DELETED'))
+          ORDER BY s.server_id FOR SHARE OF s
+        ), audience AS (
+          SELECT c.*,p.participant,p.lifecycle,p.suspended,s.state AS server_state, grants.read_until,grants.own_read
+          FROM candidates c
+          LEFT JOIN project_scope p ON p.project_id=c.project_id
+          LEFT JOIN server_scope s ON s.server_id=c.server_id
+          LEFT JOIN LATERAL (
+            SELECT count(*)&gt;0 AS readable,
+              bool_or(v.capability='${resourceRead}') AS own_read,
+              CASE WHEN bool_or(v.expires_at IS NULL) THEN NULL ELSE max(v.expires_at) END AS read_until
+            FROM laslog.visitor_access_assignments v
+            WHERE c.visitor_admission AND v.principal_id=#{viewer.principal} AND v.state='ACTIVE'
+              AND v.created_at&lt;=#{now} AND (v.expires_at IS NULL OR v.expires_at&gt;#{now})
+              AND ((p.visitor_admission AND v.scope_type='PROJECT' AND v.scope_id=c.project_id AND v.capability='project.content.read')
+                OR (c.project_id IS NULL AND v.scope_type='${resourceKind}' AND v.scope_id=c.${objectId} AND v.capability='${resourceRead}')
+                OR (s.server_id IS NOT NULL AND v.scope_type='SERVER' AND v.scope_id=c.server_id AND v.capability='server.content.read'))
+          ) grants ON true
+          WHERE (c.project_id IS NULL OR p.project_id IS NOT NULL) AND (c.server_id IS NULL OR s.server_id IS NOT NULL)
+            AND (NOT coalesce(p.suspended,false) OR #{viewer.member} AND (p.owner OR #{viewer.administrator}))
+            AND ((#{viewer.member} AND (c.project_id IS NULL OR p.visibility='MEMBER_VISIBLE'
+                 OR p.participant OR p.owner OR #{viewer.administrator})) OR grants.readable)
+        )
+    </sql>
     <resultMap id="preference" type="org.las.log.platform.notification.infrastructure.NotificationMapper$Preference"><constructor>
         <arg column="whitelist_reminders_enabled" javaType="_boolean"/><arg column="revision" javaType="_long"/><arg column="updated_at" javaType="java.time.Instant"/>
     </constructor></resultMap>
@@ -39,6 +95,12 @@
         WHERE state='PENDING' AND (retry_at IS NULL OR retry_at &lt;= #{time})
         ORDER BY created_at,event_id,recipient_id LIMIT #{limit} FOR UPDATE SKIP LOCKED
     </select>
+    <insert id="publishBatch">
+        INSERT INTO laslog.platform_notification_outbox(event_id,recipient_id,kind,created_at) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{row.eventId},#{row.recipientId},#{row.kind},#{row.createdAt})
+        </foreach>
+    </insert>
     <insert id="putInbox">
         INSERT INTO laslog.platform_notifications AS n
             (notification_id,event_id,recipient_id,kind,created_at,retention_anchor_at) VALUES
@@ -99,6 +161,22 @@
         recipient_id=#{recipient}
         AND (retention_anchor_at IS NULL OR retention_anchor_at &gt; #{time}-interval '2160 hours')
     </sql>
+    <sql id="inboxTopic">
+        CASE WHEN kind ~ '^WORK_' OR kind ~ '^PLATFORM_WORK_' OR kind='PROJECT_WORK_FIRST_PUBLISHED' THEN 'WORK'
+             WHEN kind ~ '^(ANNOUNCEMENT|POLL)_' THEN 'COMMUNITY'
+             WHEN <include refid="source"/>='SERVER' THEN 'SERVER'
+             WHEN <include refid="source"/>='PROJECT' THEN 'PROJECT'
+             ELSE 'SYSTEM' END
+    </sql>
+    <select id="inboxNotice" resultMap="inboxRow" useCache="false">
+        SELECT n.notification_id,n.event_id,n.kind,n.created_at,n.read_at,n.retention_anchor_at,
+               r.server_id,r.effective_until,r.stage_days
+        FROM laslog.platform_notifications n
+        LEFT JOIN laslog.whitelist_reminder_deliveries r
+            ON r.event_id=n.event_id AND r.principal_id=n.recipient_id
+        WHERE n.notification_id=#{id} AND n.recipient_id=#{recipient}
+          AND (n.retention_anchor_at IS NULL OR n.retention_anchor_at &gt; #{time}-interval '2160 hours')
+    </select>
     <select id="inbox" resultMap="inboxRow" useCache="false">
         SELECT n.notification_id, n.event_id, n.kind, n.created_at, n.read_at, n.retention_anchor_at,
                r.server_id, r.effective_until, r.stage_days
@@ -107,6 +185,8 @@
             FROM laslog.platform_notifications
             WHERE <include refid="visible"/>
             <if test="unread">AND read_at IS NULL</if>
+            <if test="readOnly">AND read_at IS NOT NULL</if>
+            <if test="topic != null">AND <include refid="inboxTopic"/> = #{topic}</if>
             <if test="category != null">
                 <choose>
                     <when test="category == 'CONTENT'">AND <include refid="source"/> IN ('WORK','POLL','ANNOUNCEMENT')</when>

@@ -2,17 +2,21 @@ package org.las.log.overview;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import org.las.log.announcement.AnnouncementService;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
+import org.las.log.api.PageParameters;
 import org.las.log.identity.session.OwnSecurityService;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.PlatformEntryService;
 import org.las.log.platform.profile.PlatformProfileService;
 import org.las.log.project.ProjectQueryService;
+import org.las.log.project.ProjectTaskAlerts;
 import org.las.log.server.ServerManagementService;
 import org.las.log.server.ServerRulesAcceptanceService;
+import org.las.log.time.TimeAuthority;
 import org.las.log.work.WorkService;
 
 /** Each section runs the owner's authorized read. No shared write transaction or HTTP fan-out. */
@@ -24,7 +28,8 @@ public final class HomeOverview {
         PROJECTS,
         WORKS,
         ANNOUNCEMENTS,
-        MANAGEMENT
+        MANAGEMENT,
+        ACTIONS
     }
 
     public enum Status {
@@ -57,7 +62,19 @@ public final class HomeOverview {
         }
     }
 
-    public record View(PlatformEntryService.EntryState entry, Map<Section, Block> sections) {}
+    public record ActionPreview(
+            PersonalActions.View business,
+            Status taskStatus,
+            ProjectTaskAlerts.Summary tasks,
+            Instant checkedAt,
+            Instant validUntil) {}
+
+    public record View(
+            PlatformEntryService.EntryState entry,
+            Map<Section, Block> sections,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    ActionPreview actions) {}
 
     private final PlatformEntryService entry;
     private final PlatformProfileService profiles;
@@ -67,6 +84,9 @@ public final class HomeOverview {
     private final ProjectQueryService projects;
     private final WorkService works;
     private final AnnouncementService announcements;
+    private final PersonalActions actions;
+    private final ProjectTaskAlerts tasks;
+    private final TimeAuthority time;
 
     public HomeOverview(
             PlatformEntryService entry,
@@ -76,7 +96,10 @@ public final class HomeOverview {
             ServerManagementService management,
             ProjectQueryService projects,
             WorkService works,
-            AnnouncementService announcements) {
+            AnnouncementService announcements,
+            PersonalActions actions,
+            ProjectTaskAlerts tasks,
+            TimeAuthority time) {
         this.entry = entry;
         this.profiles = profiles;
         this.security = security;
@@ -85,13 +108,19 @@ public final class HomeOverview {
         this.projects = projects;
         this.works = works;
         this.announcements = announcements;
+        this.actions = actions;
+        this.tasks = tasks;
+        this.time = time;
     }
 
     public View read(EntryActor actor, String requestId, Set<Section> requested) {
         var before = entry.entry(actor, requestId);
         var blocks = new EnumMap<Section, Block>(Section.class);
         boolean ready = before.initialization().state().equals("READY");
+        boolean includeActions =
+                requested.contains(Section.ACTIONS) && before.principalId() != null;
         for (var section : requested) {
+            if (section == Section.ACTIONS) continue;
             if (!ready) {
                 blocks.put(section, Block.missing(Status.RESTRICTED));
                 continue;
@@ -114,14 +143,57 @@ public final class HomeOverview {
                         });
             }
         }
-        if (ready && !before.equals(entry.entry(actor, requestId)))
+        var business =
+                includeActions
+                        ? actions.read(actor, requestId, null, new PageParameters(5, null))
+                        : null;
+        var taskStatus = Status.RESTRICTED;
+        ProjectTaskAlerts.Snapshot snapshot = null;
+        if (includeActions && ready && before.relationship().equals("MEMBER")) {
+            try {
+                snapshot = tasks.mine(actor);
+                taskStatus = snapshot.summary().total() == 0 ? Status.EMPTY : Status.DATA;
+            } catch (ApiException failure) {
+                taskStatus =
+                        switch (failure.code()) {
+                            case ACCESS_DENIED, RESOURCE_NOT_FOUND -> Status.RESTRICTED;
+                            case STATE_CONFLICT -> Status.UNAVAILABLE;
+                            default -> throw failure;
+                        };
+            }
+        }
+        if ((ready || includeActions) && !before.equals(entry.entry(actor, requestId))
+                || business != null && !before.principalId().equals(business.principalId()))
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-        return new View(before, Collections.unmodifiableMap(blocks));
+        ActionPreview preview = null;
+        if (business != null) {
+            Instant checked = time.instant();
+            Instant validUntil = snapshot == null ? null : snapshot.validUntil();
+            if (snapshot != null) snapshot.requireCurrent(checked);
+            for (var group : business.groups()) {
+                for (var item : group.items()) {
+                    var expiry = item.expiresAt();
+                    if (expiry != null && (validUntil == null || expiry.isBefore(validUntil)))
+                        validUntil = expiry;
+                }
+            }
+            if (validUntil != null && !checked.isBefore(validUntil))
+                throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+            preview =
+                    new ActionPreview(
+                            business,
+                            taskStatus,
+                            snapshot == null ? null : snapshot.summary(),
+                            checked.truncatedTo(ChronoUnit.MICROS),
+                            validUntil);
+        }
+        return new View(before, Collections.unmodifiableMap(blocks), preview);
     }
 
     private Block query(
             EntryActor actor, PlatformEntryService.EntryState current, Section section) {
         return switch (section) {
+            case ACTIONS -> throw new IllegalArgumentException("Actions use a separate projection");
             case PROFILE -> {
                 var view = profiles.read(actor);
                 if (!view.principalId().equals(current.principalId()))

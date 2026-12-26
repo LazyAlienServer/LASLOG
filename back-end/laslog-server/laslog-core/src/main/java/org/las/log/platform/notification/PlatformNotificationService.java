@@ -27,6 +27,28 @@ public final class PlatformNotificationService {
 
     public record Inbox(List<Notice> items, boolean hasMore) {}
 
+    public enum Topic {
+        PROJECT,
+        WORK,
+        SERVER,
+        COMMUNITY,
+        SYSTEM
+    }
+
+    public enum ReadState {
+        ALL,
+        UNREAD,
+        READ
+    }
+
+    public record Filters(
+            int page, int limit, boolean unread, Category category, Topic topic, ReadState read) {}
+
+    @FunctionalInterface
+    interface InboxProjection<T> {
+        T apply(NoticeContext.Viewer viewer, Inbox inbox, Instant now);
+    }
+
     public enum Category {
         PLATFORM,
         SERVER,
@@ -97,44 +119,89 @@ public final class PlatformNotificationService {
     }
 
     public Inbox inbox(EntryActor actor, int page, int limit, boolean unread, Category category) {
-        if (page < 1 || limit < 1 || limit > 100)
+        return projectInbox(
+                actor,
+                new Filters(page, limit, unread, category, null, null),
+                (viewer, inbox, observed) -> inbox);
+    }
+
+    <T> T projectInbox(EntryActor actor, Filters filter, InboxProjection<T> project) {
+        if (filter.page() < 1
+                || filter.limit() < 1
+                || filter.limit() > 100
+                || filter.unread() && filter.read() == ReadState.READ)
             throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
         return protectedOp(
                 actor,
                 () -> {
+                    var recipient = principal(actor).id();
+                    var observed = now();
                     var rows =
                             mapper.inbox(
-                                    principal(actor).id(),
-                                    now(),
-                                    (page - 1L) * limit,
-                                    limit + 1,
-                                    unread,
-                                    category == null ? null : category.name());
+                                    recipient,
+                                    observed,
+                                    (filter.page() - 1L) * filter.limit(),
+                                    filter.limit() + 1,
+                                    filter.unread() || filter.read() == ReadState.UNREAD,
+                                    filter.category() == null ? null : filter.category().name(),
+                                    filter.read() == ReadState.READ,
+                                    filter.topic() == null ? null : filter.topic().name());
+                    var items =
+                            new java.util.ArrayList<Notice>(Math.min(filter.limit(), rows.size()));
                     Instant completed = now();
-                    var items = new java.util.ArrayList<Notice>(Math.min(limit, rows.size()));
+                    boolean more = false;
                     for (var row : rows) {
                         if (row.retentionAnchorAt() != null
                                 && !completed.isBefore(
                                         row.retentionAnchorAt().plusSeconds(90 * 86400L))) continue;
-                        if (items.size() == limit) return new Inbox(items, true);
-                        var reminder =
-                                row.serverId() == null
-                                        ? null
-                                        : new Reminder(
-                                                row.serverId(),
-                                                row.effectiveUntil(),
-                                                row.stageDays());
-                        items.add(
-                                new Notice(
-                                        row.id(),
-                                        row.eventId(),
-                                        safeKind(row.kind()),
-                                        row.createdAt(),
-                                        row.readAt(),
-                                        reminder));
+                        if (items.size() == filter.limit()) {
+                            more = true;
+                            break;
+                        }
+                        items.add(notice(row));
                     }
-                    return new Inbox(items, false);
+                    return project.apply(viewer(recipient), new Inbox(items, more), completed);
                 });
+    }
+
+    <T> T projectNotice(EntryActor actor, UUID id, InboxProjection<T> project) {
+        return protectedOp(
+                actor,
+                () -> {
+                    var recipient = principal(actor).id();
+                    Instant observed = now();
+                    var row = mapper.inboxNotice(id, recipient, observed);
+                    if (row == null) throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+                    return project.apply(
+                            viewer(recipient), new Inbox(List.of(notice(row)), false), observed);
+                });
+    }
+
+    private NoticeContext.Viewer viewer(UUID recipient) {
+        if (!entry.shareProfile(recipient) || entry.profileSuppressed(recipient))
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        var profile = entry.profileWithReadiness(recipient);
+        if (profile == null || profile.suspended())
+            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        return new NoticeContext.Viewer(
+                recipient,
+                profile.member(),
+                profile.member() && entry.activeAdministrator(recipient),
+                profile.ready());
+    }
+
+    private static Notice notice(NotificationMapper.InboxRow row) {
+        var reminder =
+                row.serverId() == null
+                        ? null
+                        : new Reminder(row.serverId(), row.effectiveUntil(), row.stageDays());
+        return new Notice(
+                row.id(),
+                row.eventId(),
+                safeKind(row.kind()),
+                row.createdAt(),
+                row.readAt(),
+                reminder);
     }
 
     public long unreadCount(EntryActor actor) {

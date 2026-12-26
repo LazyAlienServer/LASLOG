@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { OwnApplications } from '../../app/utils/whitelist-applications'
+import { loginRef, newLoginRef } from '../fixtures/browser-login'
 import { appealId, banFixture, banId, ownAppealsFixture } from '../fixtures/bans'
 import { renewalOverview } from '../fixtures/renewal'
 import { accessFixture, availableFixture } from '../fixtures/server-rules'
@@ -10,12 +11,19 @@ import { entitlementId } from '../fixtures/whitelist-review'
 
 const base = `/api/v1/servers/${serverId}`
 const empty = { status: 'EMPTY', items: [] }
+const emptyGroups = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE']
+  .map(kind => ({ kind, ...empty, nextCursor: null }))
+const workspaceActions = (principal: string) => ({
+  business: { principalId: principal, groups: emptyGroups }, taskStatus: 'EMPTY',
+  tasks: { total: 0, dueSoon: 0, overdue: 0, nearest: [], overdueItems: [] },
+  checkedAt: '2026-12-23T03:00:00Z', validUntil: null,
+})
 const otherPrincipal = 'c4308734-41d5-43a6-aab0-1833736c547f'
 const server = (detail: string, title = '建造服', at: string | null = null) => ({ status: 'DATA', items: [{ id: serverId, title, detail, at }] })
 const data = (route: Route, value: unknown) => route.fulfill({ json: { data: value } })
 
 async function setup(page: Page, opening = server('OPEN'), relationship: 'MEMBER' | 'VISITOR' = 'MEMBER') {
-  const scopeReads: (string | null)[] = []
+  const scopeReads: string[] = []
   let principal = principalId
   let scoped = (route: Route) => data(route, { entry: entry(), sections: { SERVERS: server('PENDING') } })
   let ownApplications: () => OwnApplications = applicationsFixture
@@ -25,21 +33,24 @@ async function setup(page: Page, opening = server('OPEN'), relationship: 'MEMBER
   await page.route('**/api/v1/entry-state', route => data(route, entry()))
   await page.route('**/api/v1/overview/home*', (route) => {
     const selection = new URL(route.request().url()).searchParams.get('sections')
-    scopeReads.push(selection)
+    const home = selection?.split(',').includes('PROFILE') === true
+    scopeReads.push(home ? 'HOME' : selection ?? 'UNSELECTED')
     if (selection === 'SERVERS') return scoped(route)
     if (selection === 'MANAGEMENT') return data(route, { entry: entry(), sections: { MANAGEMENT: empty } })
-    return data(route, { entry: entry(), sections: {
+    const actions = workspaceActions(principal)
+    if (selection === 'ACTIONS') return data(route, { entry: entry(), sections: {}, actions })
+    return data(route, { entry: entry(), actions, sections: {
       PROFILE: { status: 'DATA', items: [{ id: principal, title: principal === principalId ? '建造者' : '另一位成员', detail: 'builder' }] },
       PROJECTS: { status: 'DATA', items: [{ id: serverId, title: '保留的项目', detail: 'ACTIVE' }] },
       SERVERS: principal === principalId ? opening : server('PAUSED', '新账号的服务器'),
       IDENTITIES: empty, MANAGEMENT: empty, WORKS: empty, ANNOUNCEMENTS: empty,
     } })
   })
-  await page.route('**/api/v1/me/action-items?*', route => data(route, { principalId: principal, groups: [
-    'PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE',
-  ].map(kind => ({ kind, status: 'EMPTY', items: [], nextCursor: null })) }))
+  await page.route('**/api/v1/me/action-items?*', route => data(route, { principalId: principal, groups: emptyGroups }))
   await page.route('**/api/v1/me/server-access', route => data(route, accessFixture()))
-  await page.route('**/api/v1/me/notifications/unread-count', route => data(route, '3'))
+  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({
+    headers: { 'X-Inbox-Login': principal === principalId ? loginRef : newLoginRef }, json: { data: '3' },
+  }))
   await page.route('**/api/v1/minecraft/activity/overview?*', route => data(route, { overall: { status: 'NOT_CONFIGURED', count: null, roleCount: null, observedAt: null }, servers: [] }))
   await page.route('**/api/v1/servers/available', route => data(route, availableFixture()))
   const { preview, acceptance } = checkedApplicationRules()
@@ -91,7 +102,7 @@ for (const renewal of [false, true]) {
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(badge(page)).toBeFocused()
-      expect(fixture.scopeReads).toEqual([null])
+      expect(fixture.scopeReads).toEqual(['HOME'])
     }
     await badge(page).click()
     await confirmApplication(dialog, renewal)
@@ -104,7 +115,7 @@ for (const renewal of [false, true]) {
       await expect(badge(page)).toHaveText(renewal ? '剩余 7 天' : '申请白名单')
     } finally { release.resolve(undefined) }
     await expect(badge(page)).toHaveText(renewal ? '续期中' : '审核中')
-    expect(fixture.scopeReads).toEqual([null, 'SERVERS'])
+    expect(fixture.scopeReads).toEqual(['HOME', 'SERVERS'])
     expect(writes).toBe(1)
     await page.screenshot({ path: testInfo.outputPath(renewal ? 'workspace-renewal-confirmed.png' : 'workspace-application-confirmed.png') })
   })
@@ -133,7 +144,7 @@ test('lost application response keeps the statement and allows a read, not an au
   await dialog.getByRole('button', { name: '关闭弹窗' }).click()
   await expect(badge(page)).toHaveText('申请白名单')
   expect(writes).toBe(1)
-  expect(fixture.scopeReads).toEqual([null])
+  expect(fixture.scopeReads).toEqual(['HOME'])
 })
 
 test('confirmed appeal refreshes the summary and keeps its dialog open until manual close', async ({ page }) => {
@@ -154,7 +165,7 @@ test('confirmed appeal refreshes the summary and keeps its dialog open until man
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(badge(page)).toHaveText('封禁中')
-  expect(fixture.scopeReads).toEqual([null, 'SERVERS'])
+  expect(fixture.scopeReads).toEqual(['HOME', 'SERVERS'])
 })
 
 test('denial discards the previous server summary without invalidating other cards or retrying', async ({ page }) => {
@@ -169,7 +180,7 @@ test('denial discards the previous server summary without invalidating other car
   await expect(page.getByText(/白名单申请已提交/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: '重读服务器资格' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '保留的项目' })).toBeVisible()
-  expect(fixture.scopeReads).toEqual([null, 'SERVERS'])
+  expect(fixture.scopeReads).toEqual(['HOME', 'SERVERS'])
 })
 
 test('a previous account’s late server summary cannot overwrite the new account', async ({ page }) => {
@@ -207,7 +218,7 @@ for (const relationship of ['MEMBER', 'VISITOR'] as const) {
     const newest = 'ac8a598b-e6aa-4e1d-b29e-ed3d960bfe05'
     const unnamed = 'dbbc56ff-ca8f-4802-8b45-263ec2e345b7'
     const card = (id: string, title: string, at: string) => ({ id, title, at })
-    await page.route('**/api/v1/overview/home', route => data(route, { entry: fixture.entry(), sections: {
+    await page.route(url => url.pathname === '/api/v1/overview/home' && url.searchParams.get('sections')?.split(',').includes('PROFILE') === true, route => data(route, { entry: fixture.entry(), actions: workspaceActions(principalId), sections: {
       PROFILE: { status: 'DATA', items: [{ id: principalId, title: '工坊成员', hasAvatar: true }] },
       IDENTITIES: { status: 'DATA', items: [
         { ...card(saved, 'PREMIUM', '2026-01-02T00:00:00Z'), gameName: 'SavedOld', defaultDisplay: true },

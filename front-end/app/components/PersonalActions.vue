@@ -2,16 +2,44 @@
 import { actionLocation, actionTypes, fetchActions } from '~/utils/action-items'
 import type { ActionGroup, ActionItem, ActionKind } from '~/utils/action-items'
 import type { EntryState } from '~/utils/entry'
+import { fetchActionPreview } from '~/utils/overview'
+import { taskLocation } from '~/utils/workspace-actions'
+import type { WorkspaceActions } from '~/utils/workspace-actions'
 
 const props = defineProps<{ entry: EntryState, compact?: boolean }>()
 const principal = computed(() => props.entry.principalId)
 const dates = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
-const groups = shallowRef<ActionGroup[]>([])
+const detailGroups = shallowRef<ActionGroup[]>([])
 const selected = shallowRef<{ kind: ActionKind, item: ActionItem } | null>(null)
-const busy = ref(false)
-const failed = ref(false)
+const detailBusy = ref(false)
+const detailFailed = ref(false)
 const tab = ref<'pending' | 'participate' | 'reminders'>('pending')
 const session = useSession()
+const { state: overview, busy: overviewBusy } = useOverview()
+const account = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
+const scope = computed(() => props.compact && account.value && principal.value
+  ? `${account.value}:${principal.value}:${props.entry.relationship}:${props.entry.revision}`
+  : null)
+let consumed: WorkspaceActions | null = null
+const poll = useVisibleRefresh({
+  key: () => scope.value,
+  paused: () => session.resuming.value || overviewBusy.value,
+  policy: 'regular',
+  async read(signal) {
+    const id = principal.value!
+    const seed = overview.value?.actions
+    if (overview.value?.entry.principalId === id && seed && seed !== consumed) {
+      consumed = seed
+      if (seed.expiresOn === null || seed.expiresOn > Date.now()) return seed
+    }
+    return fetchActionPreview(id, signal)
+  },
+})
+const preview = computed(() => poll.active.value ? poll.data.value : null)
+const groups = computed(() => props.compact ? preview.value?.groups ?? [] : detailGroups.value)
+const busy = computed(() => props.compact ? poll.pending.value : detailBusy.value)
+const failed = computed(() => props.compact ? poll.active.value && poll.failure.value !== null : detailFailed.value)
+const showRetry = computed(() => props.compact && poll.stale.value && poll.active.value)
 let generation = 0
 const view = computed(() => groups.value.filter(g => (g.kind === 'POLL_VOTE') === (tab.value === 'participate')))
 const displayed = computed(() => view.value.flatMap(g => g.items.map(item => ({ kind: g.kind, item, to: actionLocation(g.kind, item) }))))
@@ -27,38 +55,62 @@ function count(vote: boolean) {
 function clear() {
   generation++
   selected.value = null
-  groups.value = []
-  failed.value = busy.value = false
+  detailGroups.value = []
+  detailFailed.value = detailBusy.value = false
 }
 async function refresh(group?: ActionGroup) {
-  if (busy.value || !principal.value) return
+  if (props.compact) {
+    await poll.refresh()
+    return
+  }
+  if (detailBusy.value || !principal.value || !account.value) return
   const ticket = ++generation
-  busy.value = true
-  failed.value = false
-  if (!group) groups.value = []
+  detailBusy.value = true
+  detailFailed.value = false
+  if (!group) detailGroups.value = []
   try {
     const response = await fetchActions(principal.value, group?.nextCursor ? { kind: group.kind, cursor: group.nextCursor } : undefined)
     if (ticket !== generation) return
-    if (!group) groups.value = response
+    if (!group) detailGroups.value = response
     else {
       const page = response[0]!
       const previous = group.items.at(-1)
       if (previous && page.items[0] && previous.resourceId >= page.items[0].resourceId) throw new Error('Invalid action order')
       const combined = page.status === 'RESTRICTED' || page.status === 'UNAVAILABLE' ? page : { ...page, items: [...group.items, ...page.items] }
-      groups.value = groups.value.map(row => row.kind === group.kind ? combined : row)
+      detailGroups.value = detailGroups.value.map(row => row.kind === group.kind ? combined : row)
     }
   } catch {
-    if (ticket === generation) { groups.value = []; failed.value = true }
-  } finally { if (ticket === generation) busy.value = false }
+    if (ticket === generation) { detailGroups.value = []; detailFailed.value = true }
+  } finally { if (ticket === generation) detailBusy.value = false }
 }
 function close() {
   selected.value = null
-  void refresh()
+  if (props.compact) poll.invalidate()
+  else void refresh()
 }
-watch([principal, () => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null], ([, sub]) => {
+watch([principal, account], ([, sub]) => {
   clear()
-  if (sub) void refresh()
+  if (sub && !props.compact) void refresh()
 }, { immediate: true, flush: 'sync' })
+watch(session.resuming, paused => {
+  if (paused && props.compact) {
+    selected.value = null
+    poll.invalidate()
+  }
+}, { flush: 'sync' })
+watch(poll.failure, error => { if (error) selected.value = null })
+watch(preview, (value, _, cleanup) => {
+  const deadline = value?.expiresOn
+  if (deadline === null || deadline === undefined) return
+  let timer: number
+  const scheduleExpiry = () => {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) poll.invalidate()
+    else timer = window.setTimeout(scheduleExpiry, Math.min(remaining, 2_147_483_647))
+  }
+  scheduleExpiry()
+  cleanup(() => window.clearTimeout(timer))
+})
 onBeforeUnmount(clear)
 </script>
 
@@ -68,6 +120,40 @@ onBeforeUnmount(clear)
       <NuxtLink v-if="compact" class="action-link" to="/notifications">消息中心 <AppIcon name="arrow" :size="16" /></NuxtLink>
       <button v-else-if="tab !== 'reminders'" class="action-link" type="button" :disabled="busy" @click="refresh()">刷新待办</button>
     </template>
+    <section v-if="compact && preview && preview.taskStatus !== 'RESTRICTED'" class="task-preview" aria-labelledby="task-preview-heading">
+      <div class="task-preview-heading">
+        <h3 id="task-preview-heading">项目任务</h3>
+        <NuxtLink class="action-link" to="/me/tasks">我的任务 <AppIcon name="arrow" :size="16" /></NuxtLink>
+      </div>
+      <template v-if="preview.tasks">
+        <p class="task-counts">
+          <span>待完成 <strong>{{ preview.tasks.total }}</strong></span>
+          <span>即将到期 <strong>{{ preview.tasks.dueSoon }}</strong></span>
+          <span>已逾期 <strong>{{ preview.tasks.overdue }}</strong></span>
+        </p>
+        <ul v-if="preview.tasks.overdueItems.length || preview.tasks.nearest.length" class="action-list task-list">
+          <li v-for="item in preview.tasks.overdueItems.slice(0, 1)" :key="item.projectId + item.taskId">
+            <div>
+              <NuxtLink class="action-link" :to="taskLocation(item)">{{ item.title }}</NuxtLink>
+              <small v-if="item.deadline">已逾期 · <time :datetime="item.deadline">{{ dates.format(new Date(item.deadline)) }}</time></small>
+            </div>
+            <NuxtLink v-if="preview.tasks.overdue > 1" class="action-link" to="/me/tasks">另有 {{ preview.tasks.overdue - 1 }} 项逾期</NuxtLink>
+          </li>
+          <li v-for="item in preview.tasks.nearest.slice(0, 2)" :key="item.projectId + item.taskId">
+            <div>
+              <NuxtLink class="action-link" :to="taskLocation(item)">{{ item.title }}</NuxtLink>
+              <small v-if="item.deadline">截止 <time :datetime="item.deadline">{{ dates.format(new Date(item.deadline)) }}</time></small>
+              <small v-else>无截止时间</small>
+            </div>
+          </li>
+        </ul>
+      </template>
+      <p v-else role="status">
+        项目任务暂不可用。<button class="action-link" type="button" :disabled="busy" @click="refresh()">重新读取任务</button>
+      </p>
+    </section>
+    <RefreshStaleNote v-if="showRetry && poll.lastSuccess.value !== null" :at="poll.lastSuccess.value" />
+    <button v-if="showRetry" type="button" class="action-link" :disabled="busy" @click="refresh()">重新读取待办</button>
     <div class="action-tabs" role="group" aria-label="待办分类">
       <button type="button" :aria-pressed="tab === 'pending'" @click="tab = 'pending'">待处理 <strong>{{ count(false) }}</strong></button>
       <button type="button" :aria-pressed="tab === 'participate'" @click="tab = 'participate'">待参与 <strong>{{ count(true) }}</strong></button>
@@ -76,8 +162,8 @@ onBeforeUnmount(clear)
     <PersonalReminders v-if="tab === 'reminders'" :entry="entry" />
     <template v-else>
       <p v-if="failed" role="alert">暂时无法确认待办。<button type="button" class="action-link" @click="refresh()">重新读取</button></p>
-      <p v-else-if="busy" role="status">正在核对待办…</p>
-      <p v-else-if="!displayed.length && !more.length && !unavailable.length">{{ tab === 'participate' ? '暂无可参与的投票。' : '暂无需要处理的事项。' }}</p>
+      <p v-else-if="busy && !groups.length" role="status">正在核对待办…</p>
+      <p v-else-if="groups.length && !displayed.length && !more.length && !unavailable.length">{{ tab === 'participate' ? '暂无可参与的投票。' : '暂无需要处理的事项。' }}</p>
       <ul v-if="displayed.length" class="action-list">
         <li v-for="{ kind, item, to } in compact ? displayed.slice(0, 3) : displayed" :key="kind + item.resourceId">
           <div>
@@ -89,7 +175,9 @@ onBeforeUnmount(clear)
         </li>
       </ul>
       <p v-for="group in unavailable" :key="group.kind" role="status">{{ actionTypes[group.kind].label }}{{ group.status === 'RESTRICTED' ? '当前受限' : '暂不可用' }}</p>
-      <NuxtLink v-if="compact && (displayed.length > 3 || more.length)" class="action-link" to="/notifications">查看更多待办</NuxtLink>
+      <NuxtLink v-if="compact && (displayed.length > 3 || more.length)" class="action-link" to="/notifications">
+        查看更多待办<span v-if="displayed.length > 3">（{{ displayed.length - 3 }}{{ more.length ? '+' : '' }}）</span>
+      </NuxtLink>
       <template v-if="!compact">
         <button v-for="group in more" :key="group.kind" class="action-link" type="button" :disabled="busy" @click="refresh(group)">继续读取{{ actionTypes[group.kind].label }}</button>
       </template>
@@ -156,6 +244,35 @@ onBeforeUnmount(clear)
   margin-top: 3px;
   color: var(--color-muted);
 }
+
+.task-preview {
+  padding-block: 4px 12px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 8px;
+}
+
+.task-preview-heading, .task-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.task-preview-heading { justify-content: space-between; }
+
+.task-preview-heading h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.task-counts {
+  font-size: .875rem;
+  color: var(--color-muted);
+}
+.task-counts strong { font-variant-numeric: tabular-nums; }
+.task-list li > div { min-width: 0; }
+.task-list .action-link { white-space: normal; }
 
 .personal-actions > p {
   margin: 12px 0 0;

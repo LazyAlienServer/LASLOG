@@ -2,22 +2,22 @@ package org.las.log.platform.notification;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntUnaryOperator;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /** Local DB-only delivery on an independent bounded thread; never delays revocation work. */
 public final class NotificationWorkScheduler implements SmartLifecycle, DisposableBean {
-    private final PlatformNotificationService service;
+    private final IntUnaryOperator work;
     private final Duration interval;
     private final int batch;
     private final AtomicBoolean tick = new AtomicBoolean();
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile boolean running;
 
-    public NotificationWorkScheduler(
-            PlatformNotificationService service, Duration interval, int batch) {
-        this.service = service;
+    public NotificationWorkScheduler(IntUnaryOperator work, Duration interval, int batch) {
+        this.work = work;
         this.interval = interval;
         this.batch = batch;
     }
@@ -25,7 +25,7 @@ public final class NotificationWorkScheduler implements SmartLifecycle, Disposab
     public int runBatch() {
         if (!tick.compareAndSet(false, true)) return 0;
         try {
-            return service.deliverBatch(batch);
+            return work.applyAsInt(batch);
         } finally {
             tick.set(false);
         }

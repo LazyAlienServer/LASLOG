@@ -92,6 +92,20 @@ public final class OwnSecurityService {
         this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);
     }
 
+    /** An opaque management reference is only a precondition, never a login credential. */
+    public void requireBrowserReference(EntryActor actor, UUID expected) {
+        if (expected == null) return;
+        if (!expected.equals(browserReference(actor)))
+            throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+    }
+
+    public UUID browserReference(EntryActor actor) {
+        var row = mapper.browser(actor.login().loginId());
+        if (row == null || !row.state().equals("ACTIVE"))
+            throw new ApiException(ApiErrorCode.SESSION_EXPIRED);
+        return row.sessionRef();
+    }
+
     public Browsers browsers(EntryActor actor, Integer requested, String cursor) {
         int limit = limit(requested);
         return withOwnAuthority(

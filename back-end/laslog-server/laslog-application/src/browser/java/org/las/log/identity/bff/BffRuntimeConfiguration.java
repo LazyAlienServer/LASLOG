@@ -551,6 +551,8 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/works/*",
                                         "/api/v1/works/*/tags",
                                         "/api/v1/works/*/authority",
+                                        "/api/v1/works/*/likes",
+                                        "/api/v1/me/work-like-notices/*",
                                         "/api/v1/works/*/files",
                                         "/api/v1/works/*/files/summary",
                                         "/api/v1/works/*/files/*",
@@ -588,6 +590,7 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.PUT,
                                         "/api/v1/works/*/content",
+                                        "/api/v1/works/*/like",
                                         "/api/v1/works/*/lifecycle",
                                         "/api/v1/works/*/visibility",
                                         "/api/v1/works/*/visitor-admission",
@@ -649,6 +652,10 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/projects/*/members",
                                         "/api/v1/projects/*/collaboration-roster",
                                         "/api/v1/projects/*/classification",
+                                        "/api/v1/projects/*/activity",
+                                        "/api/v1/projects/*/posts/*",
+                                        "/api/v1/projects/*/posts/*/likes",
+                                        "/api/v1/me/post-like-notices/*",
                                         "/api/v1/projects/*/progress",
                                         "/api/v1/projects/*/progress/authority",
                                         "/api/v1/projects/*/tasks",
@@ -661,6 +668,7 @@ public class BffRuntimeConfiguration {
                         authorize
                                 .requestMatchers(
                                         HttpMethod.POST,
+                                        "/api/v1/projects/*/posts",
                                         "/api/v1/projects/*/progress/mode",
                                         "/api/v1/projects/*/progress/stages",
                                         "/api/v1/projects/*/progress/stages/*/edit",
@@ -699,7 +707,12 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.PUT,
                                         "/api/v1/projects/*/profile",
+                                        "/api/v1/projects/*/posts/*",
+                                        "/api/v1/projects/*/posts/*/pin",
+                                        "/api/v1/projects/*/posts/*/like",
                                         "/api/v1/platform/projects/*/interventions/profile")
+                                .authenticated()
+                                .requestMatchers(HttpMethod.DELETE, "/api/v1/projects/*/posts/*")
                                 .authenticated();
                         authorize
                                 .requestMatchers(
@@ -1039,6 +1052,12 @@ public class BffRuntimeConfiguration {
                         authorize
                                 .requestMatchers(
                                         HttpMethod.GET,
+                                        "/api/v1/manage/servers",
+                                        "/api/v1/manage/servers/applications",
+                                        "/api/v1/manage/servers/appeals",
+                                        "/api/v1/manage/servers/bans",
+                                        "/api/v1/manage/servers/administrators",
+                                        "/api/v1/manage/servers/entitlements",
                                         "/api/v1/servers",
                                         "/api/v1/servers/*",
                                         "/api/v1/servers/*/administrators",
@@ -1106,7 +1125,8 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/me/notifications",
-                                        "/api/v1/me/notifications/unread-count")
+                                        "/api/v1/me/notifications/unread-count",
+                                        "/api/v1/me/notifications/*/context")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.GET, "/api/v1/me/notification-preferences")

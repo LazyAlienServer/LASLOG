@@ -81,7 +81,9 @@ public interface WorkMapper {
             Instant updatedAt,
             Instant sortTime,
             int rank,
-            Instant supportUntil) {}
+            Instant supportUntil,
+            boolean frozen,
+            boolean deleting) {}
 
     List<CatalogueRow> catalogue(
             @Param("principal") UUID principal,

@@ -250,7 +250,7 @@ class EntryBffIntegrationTest {
         }
         jdbc.sql("TRUNCATE laslog.server_lifecycle_changes").update();
         jdbc.sql(
-                        "TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.work_tag_links,laslog.work_tags,laslog.project_task_assignments,laslog.project_task_checklist,laslog.project_task_dependencies,laslog.project_tasks,laslog.project_progress_stages,laslog.project_progress,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
+                        "TRUNCATE laslog.announcements,laslog.announcement_acknowledgements,laslog.announcement_draft_files,laslog.announcement_drafts,laslog.announcement_files,laslog.announcement_revision_files,laslog.announcement_revisions,laslog.polls,laslog.poll_ballot_choices,laslog.poll_ballots,laslog.poll_deidentified_audit_ballots,laslog.poll_deidentified_audit_choices,laslog.poll_deidentified_ballots,laslog.poll_deidentified_choices,laslog.poll_files,laslog.poll_options,laslog.project_task_deadline_notices,laslog.content_like_windows,laslog.content_likes,laslog.project_posts,laslog.project_activity_events,laslog.work_tag_links,laslog.work_tags,laslog.project_task_assignments,laslog.project_task_checklist,laslog.project_task_dependencies,laslog.project_tasks,laslog.project_progress_stages,laslog.project_progress,laslog.work_file_uses,laslog.work_attributions,laslog.work_attribution_requests,laslog.work_files,laslog.works,laslog.minecraft_challenge_confirmations,laslog.minecraft_binding_challenges,laslog.gateway_game_connections,laslog.minecraft_identity_links,laslog.gateway_server_scopes,laslog.notification_preferences,laslog.whitelist_reminder_deliveries,laslog.whitelist_reminder_scopes,laslog.member_invitation_entitlements,laslog.member_invitation_servers,laslog.member_invitation_seals,laslog.server_appeal_receipts,laslog.server_ban_receipts,laslog.server_ban_appeals,laslog.server_bans,laslog.whitelist_renewal_outcomes,laslog.whitelist_entitlement_extensions,laslog.whitelist_cooldown_override_sources,laslog.whitelist_cooldown_overrides,"
                                 + "laslog.whitelist_direct_grant_receipts,laslog.whitelist_direct_grants,laslog.whitelist_entitlement_endings,laslog.whitelist_entitlement_changes,laslog.whitelist_application_reviews,laslog.whitelist_entitlements,laslog.whitelist_submission_receipts,laslog.whitelist_applications,laslog.server_rule_acceptances,laslog.server_administrator_changes,laslog.server_administrator_assignments,laslog.server_resource_links,laslog.server_creation_receipts,laslog.server_rule_revisions,laslog.managed_servers,laslog.invitation_assignment_sources,laslog.invitation_grant_snapshots,laslog.visitor_assignment_changes,laslog.visitor_access_assignments,laslog.platform_access_changes,laslog.platform_notifications,laslog.platform_administrator_change_reasons,laslog.platform_administrator_changes,laslog.platform_host_security_audit,laslog.platform_recovery_operations,laslog.platform_host_claims,laslog.platform_notification_outbox,laslog.platform_audit_events,laslog.invitation_issue_receipts,laslog.invitation_redemptions,"
                                 + "laslog.project_creation_restrictions,laslog.project_creation_restriction_events,laslog.project_visibility_events,laslog.project_deletion_requests,laslog.project_deletion_tombstones,laslog.project_suppression_roots,laslog.project_purge_context,laslog.project_retention_context,laslog.project_owner_consent_evidence,"
                                 + "laslog.profile_avatars,laslog.profile_contacts,laslog.profile_handle_claims,laslog.invitation_deferred_server_consents,laslog.invitation_deferred_bundles,"
@@ -2438,6 +2438,77 @@ class EntryBffIntegrationTest {
                     .andExpect(jsonPath(items + "[1].defaultDisplay").value(false))
                     .andExpect(jsonPath(items + "[2].defaultDisplay").value(false));
         }
+    }
+
+    @Test
+    void homeActionsOptInCombinesCurrentOwnTaskSummaryAndSixIndependentBusinessWindows()
+            throws Exception {
+        var caller = login();
+        var other = login();
+        UUID person = fixtureMember(caller), stranger = fixtureMember(other);
+        UUID project = UUID.randomUUID(), membership = UUID.randomUUID(), task = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.projects(project_id,name,project_type,business_status,created_at,updated_at)
+                VALUES (:p,'Scope','ENGINEERING','PREPARING',now(),now())
+                """)
+                .param("p", project)
+                .update();
+        jdbc.sql("INSERT INTO laslog.project_memberships VALUES(:m,:p,:person,now(),NULL)")
+                .param("m", membership)
+                .param("p", project)
+                .param("person", person)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.project_tasks(project_id,task_id,creator_id,title,description,priority,state,deadline,created_at,updated_at)
+                VALUES(:p,:task,:stranger,'Current own item','Never in preview',1,'BLOCKED',now()+interval '1 hour',now(),now())
+                """)
+                .param("p", project)
+                .param("task", task)
+                .param("stranger", stranger)
+                .update();
+        jdbc.sql("INSERT INTO laslog.project_task_assignments VALUES(:p,:task,:m)")
+                .param("p", project)
+                .param("task", task)
+                .param("m", membership)
+                .update();
+        String home = "/api/v1/overview/home";
+        mvc.perform(get(home).session(caller.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections.PROFILE.status").value("DATA"))
+                .andExpect(jsonPath("$.data.actions").doesNotExist());
+        mvc.perform(get(home).session(caller.session).param("sections", "PROFILE,ACTIONS"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.sections.PROFILE.status").value("DATA"))
+                .andExpect(jsonPath("$.data.sections.MANAGEMENT").doesNotExist())
+                .andExpect(jsonPath("$.data.actions.business.groups.length()").value(6))
+                .andExpect(jsonPath("$.data.actions.taskStatus").value("DATA"))
+                .andExpect(jsonPath("$.data.actions.tasks.total").value(1))
+                .andExpect(jsonPath("$.data.actions.tasks.dueSoon").value(1))
+                .andExpect(jsonPath("$.data.actions.tasks.overdue").value(0))
+                .andExpect(
+                        jsonPath("$.data.actions.tasks.nearest[0].projectId")
+                                .value(project.toString()))
+                .andExpect(
+                        jsonPath("$.data.actions.tasks.nearest[0].taskId").value(task.toString()))
+                .andExpect(jsonPath("$.data.actions.tasks.nearest[0].description").doesNotExist());
+        mvc.perform(get(home).session(caller.session).param("sections", "PROFILE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.actions").doesNotExist());
+        mvc.perform(get(home).session(other.session).param("sections", "ACTIONS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections").isEmpty())
+                .andExpect(jsonPath("$.data.actions.taskStatus").value("EMPTY"))
+                .andExpect(jsonPath("$.data.actions.tasks.total").value(0));
+        jdbc.sql("UPDATE laslog.project_memberships SET ended_at=now() WHERE membership_id=:m")
+                .param("m", membership)
+                .update();
+        mvc.perform(get(home).session(caller.session).param("sections", "ACTIONS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.actions.tasks.total").value(0))
+                .andExpect(jsonPath("$.data.actions.tasks.nearest").isEmpty());
     }
 
     @Test

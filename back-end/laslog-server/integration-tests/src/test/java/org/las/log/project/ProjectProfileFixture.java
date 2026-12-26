@@ -43,6 +43,7 @@ abstract class ProjectProfileFixture {
     @Autowired ProjectMembershipMapper members;
     @Autowired ProjectMapper projects;
     @Autowired ProjectProfileMapper profiles;
+    @Autowired ProjectActivityMapper activityMapper;
     ProjectProfileService service;
     ProjectQueryService queries;
     ProjectMembershipService membership;
@@ -91,7 +92,16 @@ abstract class ProjectProfileFixture {
                         null);
         service =
                 new ProjectProfileService(
-                        profiles, members, projects, entry, facts, sessions, access, time, ISSUER);
+                        profiles,
+                        members,
+                        projects,
+                        entry,
+                        facts,
+                        sessions,
+                        access,
+                        time,
+                        ISSUER,
+                        new ProjectActivityEvents(activityMapper, entry));
         queries =
                 new ProjectQueryService(
                         projects, entry, facts, sessions, access, time, cursor, ISSUER);
@@ -101,9 +111,13 @@ abstract class ProjectProfileFixture {
     }
 
     EntryActor actor() {
+        return actor(true);
+    }
+
+    EntryActor actor(boolean member) {
         UUID principal = UUID.randomUUID(), subject = UUID.randomUUID();
         entry.ensurePrincipal(new EntryMapper.Principal(principal, ISSUER, subject, false));
-        entry.insertProfile(principal, at, true);
+        entry.insertProfile(principal, at, member);
         org.las.log.test.PeopleFixtures.ready(jdbc, principal);
         var login =
                 sessions.establishInitial(

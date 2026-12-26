@@ -8,7 +8,7 @@ import type { InterventionContext } from './project-owners'
 import { decodeProjectState } from './project-state'
 import type { ProjectBusinessStatus, ProjectInitialStatus, ProjectState, ProjectType } from './project-state'
 export interface ProjectProfile extends ProjectState { projectId: string, name: string, summary: string | null, revision: string }
-export interface ProjectProfileReceipt { operationId: string, projectId: string, action: 'PROJECT_CREATED' | 'PROJECT_PROFILE_CHANGED' | 'PROJECT_CLASSIFIED' | 'PROJECT_BUSINESS_STATUS_CHANGED', targetId: string, outcome: 'SUCCEEDED', acceptedAt: string, repeated: boolean, notificationStatus: 'INTENT_RECORDED' }
+export interface ProjectProfileReceipt { operationId: string, projectId: string, action: 'PROJECT_CREATED' | 'PROJECT_PROFILE_CHANGED' | 'PROJECT_CLASSIFIED' | 'PROJECT_BUSINESS_STATUS_CHANGED', targetId: string, outcome: 'SUCCEEDED', acceptedAt: string, repeated: boolean, notificationStatus: 'INTENT_RECORDED' | 'NOT_REQUIRED' }
 export interface ProjectCreateCommand { name: string, summary: string | null, key: string, projectType: ProjectType, businessStatus: ProjectInitialStatus }
 export interface ClassificationPreview {
   projectId: string
@@ -44,8 +44,8 @@ export function fetchProjectProfile(projectId: string, signal?: AbortSignal) {
   }), { signal })
 }
 function receipt(value: unknown, action: ProjectProfileReceipt['action'], projectId?: string): ProjectProfileReceipt {
-  if (!isRecord(value) || typeof value.operationId !== 'string' || !uuid.test(value.operationId) || typeof value.projectId !== 'string' || !uuid.test(value.projectId) || (projectId !== undefined && value.projectId !== ref(projectId)) || value.action !== action || value.targetId !== value.projectId || value.outcome !== 'SUCCEEDED' || !pageInstant(value.acceptedAt) || typeof value.repeated !== 'boolean' || value.notificationStatus !== 'INTENT_RECORDED') throw new Error('Invalid original project profile receipt')
-  return { operationId: ref(value.operationId), projectId: ref(value.projectId), action, targetId: ref(value.projectId), outcome: 'SUCCEEDED', acceptedAt: value.acceptedAt, repeated: value.repeated, notificationStatus: 'INTENT_RECORDED' }
+  if (!isRecord(value) || typeof value.operationId !== 'string' || !uuid.test(value.operationId) || typeof value.projectId !== 'string' || !uuid.test(value.projectId) || (projectId !== undefined && value.projectId !== ref(projectId)) || value.action !== action || value.targetId !== value.projectId || value.outcome !== 'SUCCEEDED' || !pageInstant(value.acceptedAt) || typeof value.repeated !== 'boolean' || (value.notificationStatus !== 'INTENT_RECORDED' && (action !== 'PROJECT_BUSINESS_STATUS_CHANGED' || value.notificationStatus !== 'NOT_REQUIRED'))) throw new Error('Invalid original project profile receipt')
+  return { operationId: ref(value.operationId), projectId: ref(value.projectId), action, targetId: ref(value.projectId), outcome: 'SUCCEEDED', acceptedAt: value.acceptedAt, repeated: value.repeated, notificationStatus: value.notificationStatus }
 }
 export function createProject({ name, summary, key, projectType, businessStatus }: ProjectCreateCommand, csrf: CsrfProof) {
   const body = { ...projectProfileText(name, summary), projectType, businessStatus, confirmed: true }

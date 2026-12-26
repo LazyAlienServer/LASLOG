@@ -22,7 +22,8 @@ public class ProjectProfileRuntimeConfiguration {
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
-            SsoAccessProperties properties) {
+            SsoAccessProperties properties,
+            ProjectActivityEvents activity) {
         return new ProjectProfileService(
                 profiles,
                 members,
@@ -32,6 +33,7 @@ public class ProjectProfileRuntimeConfiguration {
                 sessions,
                 access,
                 time,
-                properties.issuer());
+                properties.issuer(),
+                activity);
     }
 }

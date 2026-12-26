@@ -1,4 +1,6 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
+import { decodeLikeState } from './content-likes'
+import type { LikeState } from './content-likes'
 import { fetchProof } from './csrf'
 import { pageInstant, protectedCursor, protectedPageQuery } from './protected-page'
 
@@ -6,7 +8,7 @@ export type WorkState = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'
 export type WorkVisibility = 'MEMBER_VISIBLE' | 'PRIVATE'
 export type WorkRelationship = 'READABLE' | 'MANAGEABLE' | 'MINE' | 'PARTICIPATING'
 export type WorkText = { title: string, summary: string | null, body: string | null }
-export type Work = WorkText & { workId: string, owner: { type: 'PERSONAL' | 'PROJECT', id: string }, state: WorkState, everPublished: boolean, visibility: WorkVisibility | null, visitorAdmission: boolean | null, coverFileId: string | null, version: string, createdAt: string, updatedAt: string }
+export type Work = WorkText & { workId: string, owner: { type: 'PERSONAL' | 'PROJECT', id: string }, state: WorkState, everPublished: boolean, visibility: WorkVisibility | null, visitorAdmission: boolean | null, coverFileId: string | null, version: string, createdAt: string, updatedAt: string, likes: LikeState | null }
 const flags = ['readable', 'mutable', 'edit', 'publish', 'archive', 'visibilityManage', 'visitorAdmissionManage', 'attributionManage', 'draftDelete', 'deletionRequest', 'deletionCancel', 'owner', 'platformReview'] as const
 export type WorkAuthority = Record<typeof flags[number], boolean>
 const uses = ['INLINE_IMAGE', 'COVER', 'DOWNLOAD_ATTACHMENT'] as const
@@ -40,7 +42,9 @@ function work(value: unknown): Work {
     || !decimal(value.version) || !pageInstant(value.createdAt) || !pageInstant(value.updatedAt)) return fail()
   const { owner, visibility, visitorAdmission } = value
   if (owner.type === 'PERSONAL' ? ((visibility !== 'MEMBER_VISIBLE' && visibility !== 'PRIVATE') || typeof visitorAdmission !== 'boolean') : (visibility !== null || visitorAdmission !== null)) return fail()
-  return { workId: value.workId, owner: { type: owner.type as Work['owner']['type'], id: owner.id as string }, title: value.title, summary: value.summary, body: value.body, state: value.state, everPublished: value.everPublished, visibility: visibility as Work['visibility'], visitorAdmission: visitorAdmission as Work['visitorAdmission'], coverFileId: value.coverFileId, version: value.version, createdAt: value.createdAt, updatedAt: value.updatedAt }
+  const likes = value.likes == null ? null : decodeLikeState(value.likes)
+  if ((value.state === 'DRAFT' && likes !== null) || (value.state === 'ARCHIVED' && likes?.canLike)) return fail()
+  return { workId: value.workId, owner: { type: owner.type as Work['owner']['type'], id: owner.id as string }, title: value.title, summary: value.summary, body: value.body, state: value.state, everPublished: value.everPublished, visibility: visibility as Work['visibility'], visitorAdmission: visitorAdmission as Work['visitorAdmission'], coverFileId: value.coverFileId, version: value.version, createdAt: value.createdAt, updatedAt: value.updatedAt, likes }
 }
 function page<T>(v: unknown, decode: (v: unknown) => T, id: (v: T) => string): WorkPage<T> {
   if (!isRecord(v) || !Array.isArray(v.items) || v.items.length > 20) return fail()

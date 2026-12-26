@@ -28,8 +28,12 @@
         VALUES(#{operationId},#{actorId},#{projectId},#{targetId},#{action},#{outcome},#{managementVersion},#{ownerSetVersion},#{acceptedAt},#{retainUntil})
     </insert>
     <select id="operationNotificationRecorded" resultType="boolean">
-        SELECT COALESCE(task_notification_recorded,true) FROM laslog.project_operations WHERE operation_id=#{id}
+        SELECT COALESCE(notification_recorded,true) FROM laslog.project_operations WHERE operation_id=#{id}
     </select>
+    <update id="recordOperationNotification">
+        UPDATE laslog.project_operations SET notification_recorded=#{recorded}
+        WHERE operation_id=#{id} AND notification_recorded IS NULL
+    </update>
     <insert id="keyInsert">INSERT INTO laslog.project_operation_keys VALUES(#{actor},#{key},#{operation},#{fingerprint},#{at},#{at}+interval '1 day')</insert>
     <select id="invitation" resultMap="invitation" useCache="false">SELECT * FROM laslog.project_member_invitations WHERE invitation_id=#{id}</select>
     <select id="invitations" resultMap="invitation" useCache="false">SELECT * FROM laslog.project_member_invitations WHERE <choose><when test="project != null">project_id=#{project}</when><otherwise>target_id=#{principal}</otherwise></choose><if test="lastTime != null"> AND (issued_at,invitation_id)&lt;(#{lastTime},#{lastId})</if> ORDER BY issued_at DESC,invitation_id DESC LIMIT #{limit}</select>

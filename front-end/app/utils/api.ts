@@ -37,6 +37,13 @@ const progressActions = `progress/(?:mode|stages(?:/${workId}/(?:edit|move|prima
 const taskActions = `(?:edit|delete|state|complete|reopen|claim|exit|checklist(?:/${workId}/(?:edit|move|toggle|delete))?|assignments/${workId}/(?:assign|remove)|dependencies/${workId}/(?:add|delete))`
 const workPath = new RegExp(`^/api/v1/projects/(${workId})/(?:${progressActions}|tasks(?:/(${workId})/${taskActions})?)$`)
 const workVersion = new RegExp(`^"(progress|task)-(${workId})-(0|[1-9][0-9]{0,18})(-[0-9a-f]{64})?"$`)
+const postPath = new RegExp(`^/api/v1/projects/${workId}/posts/(${workId})(?:/pin)?$`)
+export function projectPostTag(value: unknown, post: string): value is string {
+  const prefix = `"post-${post}-`
+  if (typeof value !== 'string' || !value.startsWith(prefix)) return false
+  const revision = /^(0|[1-9][0-9]{0,18})"$/.exec(value.slice(prefix.length))
+  return revision !== null && BigInt(revision[1]!) <= 9223372036854775807n
+}
 function validProjectWorkMatch(path: string, expected: string) {
   const scope = workPath.exec(path)
   const tag = workVersion.exec(expected)
@@ -48,13 +55,19 @@ function validProjectWorkMatch(path: string, expected: string) {
 export async function requestJson<T>(
   path: string,
   decode: Decoder<T>,
-  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string }, signal?: AbortSignal } = {},
+  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string, 'X-Inbox-Login'?: string }, signal?: AbortSignal } = {},
   fetcher: Fetcher = globalThis.fetch,
 ): Promise<T> {
   localApiPath(path)
   const method = options.method ?? 'GET'
   const headers = new Headers({ Accept: 'application/json, application/problem+json' })
   if (options.headers) {
+    const login = options.headers['X-Inbox-Login']
+    if (login !== undefined) {
+      if (!/^\/api\/v1\/me\/notifications(?:\?|$|\/)/.test(path) || !new RegExp(`^${workId}$`).test(login))
+        throw new Error('Invalid notification login reference')
+      headers.set('X-Inbox-Login', login)
+    }
     const key = options.headers['Idempotency-Key']
     if (key !== undefined) {
       if (!/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Invalid request key')
@@ -64,9 +77,11 @@ export async function requestJson<T>(
     if (expected !== undefined) {
       const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
       const contentTag = /^\/api\/v1\/(?:platform\/)?(?:announcements|polls)\//.test(path) && /^"[0-9a-f]{64}"$/.test(expected)
+      const post = (method === 'PUT' || method === 'DELETE') ? postPath.exec(path)?.[1] : undefined
       const valid = method === 'POST' && workPath.test(path)
         ? validProjectWorkMatch(path, expected)
-        : (match ? BigInt(match[1]!) <= 9223372036854775807n : contentTag)
+        : post ? projectPostTag(expected, post)
+          : match ? BigInt(match[1]!) <= 9223372036854775807n : contentTag
       if (!valid) throw new Error('Invalid expected version')
       headers.set('If-Match', expected)
     }

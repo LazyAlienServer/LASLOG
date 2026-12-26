@@ -19,10 +19,13 @@ import org.las.log.server.ServerText;
 public final class ProjectProgressCommands {
     private final ProjectTaskMapper mapper;
     private final ProjectTaskWrite commands;
+    private final ProjectActivityEvents events;
 
-    ProjectProgressCommands(ProjectTaskMapper mapper, ProjectTaskWrite commands) {
+    ProjectProgressCommands(
+            ProjectTaskMapper mapper, ProjectTaskWrite commands, ProjectActivityEvents events) {
         this.mapper = mapper;
         this.commands = commands;
+        this.events = events;
     }
 
     public Receipt mode(
@@ -162,7 +165,11 @@ public final class ProjectProgressCommands {
                                             stage.position(),
                                             stage.primary(),
                                             complete ? c.at() : null)));
-                    return Change.changed(id);
+                    if (!complete) return Change.changed(id);
+                    return Change.changed(
+                            id,
+                            "PROJECT_PROGRESS_STAGE_MARKED",
+                            events.progressCompleted(actor, project, id, engineering(c), c.at()));
                 });
     }
 

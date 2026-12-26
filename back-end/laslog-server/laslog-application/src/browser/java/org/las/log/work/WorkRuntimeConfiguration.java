@@ -7,6 +7,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.SessionTokenCustody;
+import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.BrowserGate;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.project.*;
@@ -22,6 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager;
         havingValue = "true")
 @Import({
     WorkController.class,
+    WorkLikeController.class,
     WorkFileController.class,
     WorkAttributionController.class,
     WorkFileRangeResponseAdvice.class
@@ -115,8 +117,12 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkCatalogue workCatalogue(
-            WorkAccess access, WorkMapper mapper, ProtectedCursor cursors, TimeAuthority time) {
-        return new WorkCatalogue(access, mapper, cursors, time);
+            WorkAccess access,
+            WorkMapper mapper,
+            ProtectedCursor cursors,
+            TimeAuthority time,
+            ContentLikes likes) {
+        return new WorkCatalogue(access, mapper, cursors, time, likes);
     }
 
     @Bean
@@ -132,7 +138,9 @@ public class WorkRuntimeConfiguration {
             WorkImageReferences refs,
             WorkImages images,
             ProtectedCursor cursors,
-            WorkCatalogue catalogue) {
+            WorkCatalogue catalogue,
+            ContentLikes likes,
+            ProjectActivityEvents activity) {
         return new WorkService(
                 access,
                 authority,
@@ -145,7 +153,20 @@ public class WorkRuntimeConfiguration {
                 refs,
                 images,
                 cursors,
-                catalogue);
+                catalogue,
+                likes,
+                activity);
+    }
+
+    @Bean
+    WorkInteractions workInteractions(
+            WorkAccess access,
+            WorkAuthority authority,
+            WorkLikeAccessMapper creators,
+            ContentLikes likes,
+            WorkCommands commands,
+            ProtectedCursor cursors) {
+        return new WorkInteractions(access, authority, creators, likes, commands, cursors);
     }
 
     @Bean

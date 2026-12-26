@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page, Request } from '@playwright/test'
+import type { ActionGroup } from '../../app/utils/action-items'
 import { browserLoginFixture } from '../fixtures/browser-login'
 import { applicationFixture, applicationId, applicationsFixture, checkedApplicationRules } from '../fixtures/whitelist-applications'
 import { renewalOverview } from '../fixtures/renewal'
@@ -7,8 +8,8 @@ import { banFixture, banId, ownAppealsFixture } from '../fixtures/bans'
 import { principalId, serverId } from '../fixtures/servers'
 import { acceptanceFixture, accessFixture, availableFixture, previewFixture } from '../fixtures/server-rules'
 
-const actionKinds = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE']
-const noActions = actionKinds.map(kind => ({ kind, status: 'EMPTY', items: [], nextCursor: null }))
+const actionKinds = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE'] as const
+const noActions: ActionGroup[] = actionKinds.map(kind => ({ kind, status: 'EMPTY', items: [], nextCursor: null }))
 const at = '2026-10-01T00:00:00Z'
 const data = <T>(value: T) => ({ status: 'DATA', data: value })
 const restricted = { status: 'RESTRICTED', data: null }
@@ -40,8 +41,8 @@ const scopedOverview = { data: {
   },
 } }
 
-async function identity(page: Page, administrator = false, scopes: ('SERVER' | 'PROJECT')[] = []) {
-  await browserLoginFixture(page)
+async function identity(page: Page, administrator = false, scopes: ('SERVER' | 'PROJECT')[] = [], readGroups = () => noActions) {
+  const login = await browserLoginFixture(page)
   await page.route(`**${foregroundVisit}`, route => {
     expect(route.request().method()).toBe('POST')
     return route.fulfill({ status: 204 })
@@ -55,23 +56,30 @@ async function identity(page: Page, administrator = false, scopes: ('SERVER' | '
     MANAGEMENT: grants.length ? { status: 'DATA', items: grants.map(title => ({ id: principalId, title })) } : empty,
     PROJECTS: empty, WORKS: empty, IDENTITIES: empty, ANNOUNCEMENTS: empty,
   }
-  await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: { entry, sections } } }))
+  await page.route('**/api/v1/overview/home*', (route) => {
+    const requested = new URL(route.request().url()).searchParams.get('sections')
+    const actions = requested?.split(',').includes('ACTIONS') ? {
+      business: { principalId, groups: readGroups() }, taskStatus: 'EMPTY',
+      tasks: { total: 0, dueSoon: 0, overdue: 0, nearest: [], overdueItems: [] },
+      checkedAt: at, validUntil: null,
+    } : undefined
+    return route.fulfill({ json: { data: { entry, sections: requested === 'ACTIONS' ? {} : sections, actions } } })
+  })
   await page.route('**/api/v1/me/action-items?*', route => route.fulfill({ json: { data: { principalId, groups: noActions } } }))
-  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ json: { data: '102' } }))
+  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ headers: { 'X-Inbox-Login': login.reference }, json: { data: '102' } }))
   await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: { sub: principalId, username: 'Fixture', businessPermissions: { admin: true } } } }))
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } } } }))
 }
 test('a targeted invitation opens without answering and only the checked command changes the workbench', async ({ page }, testInfo) => {
-  await identity(page)
   let commands = 0
   const createdAt = '2027-10-01T00:00:00Z', expiresAt = '2027-10-08T00:00:00Z'
   const id = '13254809-8807-48df-b3be-8b849d233bc2'
-  await page.route('**/api/v1/me/action-items?*', route => route.fulfill({ json: { data: { principalId, groups: noActions.map(group => {
-    if (group.kind === 'PROJECT_INVITATION' && !commands) return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, createdAt, expiresAt }] }
-    if (group.kind === 'OWNER_PROPOSAL') return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, title: '主城扩建', createdAt }] }
-    if (group.kind === 'POLL_VOTE') return { ...group, status: 'DATA', items: [{ resourceId: id, title: '下次活动', createdAt }] }
+  await identity(page, false, [], () => noActions.map(group => {
+    if (group.kind === 'PROJECT_INVITATION' && !commands) return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, title: null, createdAt, expiresAt }] }
+    if (group.kind === 'OWNER_PROPOSAL') return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: serverId, title: '主城扩建', createdAt, expiresAt: null }] }
+    if (group.kind === 'POLL_VOTE') return { ...group, status: 'DATA', items: [{ resourceId: id, contextId: null, title: '下次活动', createdAt, expiresAt: null }] }
     return group
-  }) } } }))
+  }))
   await page.route('**/api/v1/me/project-invitations/' + id, route => route.fulfill({ json: { data: {
     invitationId: id, projectId: serverId, principalId, issuerId: serverId, issuedAt: createdAt, expiresAt, revision: '3', state: 'PENDING', endedAt: null,
   } } }))
@@ -148,11 +156,16 @@ test('workspace exposes people and activity without adding an activity tab or bu
   await expect(page).toHaveURL(/\/me\/profile$/)
   await expect(page.getByRole('navigation', { name: '个人空间导航' })).toBeVisible()
 })
-test('workspace refreshes only its server card while visible or stale after resuming, but never retries denied reads', async ({ page }, testInfo) => {
+test('workspace polls server status and actions independently, and never retries denied server reads', async ({ page }, testInfo) => {
   await identity(page)
   await page.clock.install()
-  let homeReads = 0, statusReads = 0, rosterReads = 0
-  page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/v1/overview/home') homeReads++ })
+  let homeReads = 0, actionReads = 0, statusReads = 0, rosterReads = 0
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname !== '/api/v1/overview/home') return
+    if (url.searchParams.get('sections') === 'ACTIONS') actionReads++
+    else homeReads++
+  })
   await page.route('**/api/v1/minecraft/activity/overview?limit=6', route => {
     const reading = ++statusReads
     if (reading === 5) return route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } })
@@ -185,11 +198,14 @@ test('workspace refreshes only its server card while visible or stale after resu
   expect(rosterReads).toBe(1)
 
   const before = homeReads
+  const actionsBefore = actionReads
   await card.getByRole('button', { name: '刷新状态' }).click()
   await expect(card.getByText('2 人 · 3 个角色')).toBeVisible()
   expect(homeReads).toBe(before)
+  expect(actionReads).toBe(actionsBefore)
   await page.clock.fastForward(60_001)
   await expect(card.getByText('3 人 · 4 个角色')).toBeVisible()
+  await expect.poll(() => actionReads).toBe(actionsBefore + 1)
   expect(homeReads).toBe(before)
 
   await toggleVisibility(false)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
+import { fetchCurrentBrowserSessionRef } from '~/utils/browser-sessions'
 import { onDraftEvent } from '~/utils/content-draft-store'
 import { cloudDraftImageMarkdown, draftImageLimit, referencedDraftImages } from '~/utils/draft-images'
 import type { DraftImageBudget } from '~/utils/draft-images'
@@ -18,6 +19,7 @@ const stopLogout = onDraftEvent((event) => {
 })
 onBeforeUnmount(stopLogout)
 const item = shallowRef<Work | null>(null)
+const likeSession = ref<string | null>(null)
 const authority = shallowRef<WorkAuthority | null>(null)
 const deletion = shallowRef<WorkDeletion | null>(null)
 const deletionReady = ref(false)
@@ -98,12 +100,19 @@ const { busy, blocked, message, problem, unresolved, run, lookup, dismiss } = us
 async function load(expected: string | null = null, retain = false) {
   const stamp = ++generation
   loading.value = true; readError.value = ''; governanceError.value = ''; deletionReady.value = false; deletion.value = null; restore.value = false
+  likeSession.value = null
   if (!retain) { item.value = null; authority.value = null }
   try {
     const current = await fetchWork(props.id)
     if (stamp !== generation) return
     if (expected !== null && BigInt(current.version) < BigInt(expected)) throw new Error('Stale work projection')
-    if (!props.platformConsole) item.value = current
+    if (!props.platformConsole) {
+      const reference = current.likes && (current.likes.canLike || current.likes.canSeePeople)
+        ? await fetchCurrentBrowserSessionRef().catch(() => null) : null
+      if (stamp !== generation) return
+      likeSession.value = reference
+      item.value = current
+    }
     authority.value = null
     try {
       const access = await fetchWorkAuthority(props.id)
@@ -322,6 +331,7 @@ function holdDeletion() {
       <p>更新于 <time :datetime="item.updatedAt">{{ protectedLocalTime(item.updatedAt) }}</time></p>
       <p v-if="item.summary" class="work-plain">{{ item.summary }}</p>
       <p v-if="item.coverFileId"><a class="text-link" :href="workFileContent(item.workId, item.coverFileId)" download>下载封面文件</a></p>
+      <ContentLikeControl v-if="!platformConsole && item.likes" :target="{ kind: 'WORK', id: item.workId }" :state="item.likes" :session-ref="likeSession" @invalidated="load()" />
       <h3>正文原文</h3>
       <ContentMarkdown
         v-if="item.body !== null" :source="item.body" :work-id="item.workId"

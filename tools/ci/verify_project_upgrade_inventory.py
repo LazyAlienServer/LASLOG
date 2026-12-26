@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check V96 migrations in built artifacts and isolated distribution archive probes."""
+"""Check the V98 migration inventory and artifact consistency in isolated archive probes."""
 
 import argparse
 import hashlib
@@ -20,6 +20,9 @@ PREFIX = 'db/migration/'
 V94 = PREFIX + 'V94__fixed_project_policy.sql'
 V95 = PREFIX + 'V95__project_progress_and_tasks.sql'
 V96 = PREFIX + 'V96__work_catalogue_tags.sql'
+V97 = PREFIX + 'V97__project_activity_and_likes.sql'
+V98 = PREFIX + 'V98__project_task_deadline_notices.sql'
+SCHEMA_VERSION = 98
 RUNTIME_JAR = 'opt/laslog/application.jar'
 
 
@@ -30,8 +33,8 @@ def verify(core):
     spec.loader.exec_module(db)
     with patch.object(db, 'CORE', core):
         accepted = list(db.approved_files())
-    if accepted != [v for v in range(1, 97) if v != 72]:
-        raise AssertionError('The actual built core was not accepted at precisely V96')
+    if accepted != [v for v in range(1, SCHEMA_VERSION + 1) if v != 72]:
+        raise AssertionError(f'The actual built core was not accepted at precisely V{SCHEMA_VERSION}')
 
     with ZipFile(core) as jar:
         scripts = {item.filename: jar.read(item) for item in jar.infolist()
@@ -43,7 +46,7 @@ def verify(core):
             scripts[name].replace(b'\r\n', b'\n') != content.replace(b'\r\n', b'\n')
             for name, content in reviewed.items()):
         raise AssertionError('The built core inventory differs from the reviewed source files')
-    with TemporaryDirectory(prefix='laslog-v96-inventory-') as directory:
+    with TemporaryDirectory(prefix='laslog-upgrade-inventory-') as directory:
         candidate = Path(directory) / 'mutation.jar'
 
         def rejected(label, omit=None, extra=None, expected='Wrong core JAR migration inventory'):
@@ -54,7 +57,7 @@ def verify(core):
                 if extra is not None:
                     with warnings.catch_warnings():
                         warnings.simplefilter('ignore', UserWarning)
-                        altered.writestr(extra, scripts[omit or V96])
+                        altered.writestr(extra, scripts[omit or V98])
             try:
                 with patch.object(db, 'CORE', candidate):
                     db.approved_files()
@@ -64,16 +67,16 @@ def verify(core):
             else:
                 raise AssertionError(f'{label}: mutated inventory was accepted')
 
-        rejected('missing V95', omit=V95)
-        rejected('missing V96', omit=V96)
-        rejected('duplicate V96 version', extra=PREFIX + 'V96__duplicate.sql',
-                 expected='Duplicate migration version')
-        rejected('duplicate V96 name', extra=V96, expected='Duplicate migration version')
+        for version, script in ((94, V94), (95, V95), (96, V96), (97, V97), (98, V98)):
+            rejected(f'missing V{version}', omit=script)
+            rejected(f'duplicate V{version} version', extra=PREFIX + f'V{version}__duplicate.sql',
+                     expected='Duplicate migration version')
+            rejected(f'duplicate V{version} name', extra=script,
+                     expected='Duplicate migration version')
+            rejected(f'misnamed V{version}', omit=script,
+                     extra=PREFIX + f'V{version}__wrong_name.sql')
         rejected('unexpected V72', extra=PREFIX + 'V72__unexpected.sql')
-        rejected('unexpected V97', extra=PREFIX + 'V97__unexpected.sql')
-        rejected('misnamed V94', omit=V94, extra=PREFIX + 'V94__wrong_name.sql')
-        rejected('misnamed V95', omit=V95, extra=PREFIX + 'V95__wrong_name.sql')
-        rejected('misnamed V96', omit=V96, extra=PREFIX + 'V96__wrong_name.sql')
+        rejected('unexpected V99', extra=PREFIX + 'V99__unexpected.sql')
         rejected('unexpected entry', extra=PREFIX + 'README.txt',
                  expected='Unexpected file in packaged Flyway migration directory.')
 
@@ -140,8 +143,8 @@ def check_zip(path, core, application, core_digest, app_digest):
                 raise AssertionError('Distribution application differs from the verified application')
         with zip_entry(bundle, 'provenance/release.json') as metadata:
             receipt = json.load(metadata)
-        if type(receipt.get('schemaVersion')) is not int or receipt['schemaVersion'] != 96:
-            raise AssertionError('Distribution does not pin schema version 96')
+        if type(receipt.get('schemaVersion')) is not int or receipt['schemaVersion'] != SCHEMA_VERSION:
+            raise AssertionError(f'Distribution does not pin schema version {SCHEMA_VERSION}')
 
 
 def check_tar(path, app_digest):
@@ -155,7 +158,7 @@ def archive_probes(core, application, core_digest, app_digest, validate_zip, val
         entry.size = len(content)
         archive.addfile(entry, io.BytesIO(content))
 
-    with TemporaryDirectory(prefix='laslog-v96-archive-probes-') as directory:
+    with TemporaryDirectory(prefix='laslog-upgrade-archive-probes-') as directory:
         folder = Path(directory)
 
         def zip_probe(schema, replace_core=False):
@@ -184,8 +187,8 @@ def archive_probes(core, application, core_digest, app_digest, validate_zip, val
             return probe
 
         if validate_zip:
-            check_zip(zip_probe(96), core, application, core_digest, app_digest)
-            for schema, replace_core in ((95, False), (96, True)):
+            check_zip(zip_probe(SCHEMA_VERSION), core, application, core_digest, app_digest)
+            for schema, replace_core in ((96, False), (97, False), (SCHEMA_VERSION, True)):
                 try:
                     check_zip(zip_probe(schema, replace_core), core, application, core_digest,
                               app_digest)
@@ -212,7 +215,7 @@ def main():
         parser.error('The distribution ZIP and runtime TAR checks require --application')
     core = args.core_jar.resolve(strict=True)
     verify(core)
-    print('V96 actual core inventory accepted: 95 migrations, V72 absent; ten mutations rejected.')
+    print(f'V{SCHEMA_VERSION} actual core inventory accepted: {SCHEMA_VERSION - 1} migrations, V72 absent; 23 mutations rejected.')
     if args.application:
         application = args.application.resolve(strict=True)
         with core.open('rb') as jar:
@@ -224,7 +227,7 @@ def main():
         print('Actual executable embeds the verified core bytes.')
         if args.distribution_zip:
             check_zip(args.distribution_zip, core, application, core_digest, app_digest)
-            print('Actual distribution ZIP contains verified bytes and schema pin 96.')
+            print(f'Actual distribution ZIP contains verified bytes and schema pin {SCHEMA_VERSION}.')
         if args.runtime_tar:
             check_tar(args.runtime_tar, app_digest)
             print('Actual runtime TAR contains the verified executable and embedded core bytes.')

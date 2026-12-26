@@ -5,7 +5,7 @@ import type { ReviewPreview } from '~/utils/whitelist-review'
 import { normalizeServerText } from '~/utils/servers'
 import { laterExpiry } from '~/utils/extension-cooldown'
 
-const props = defineProps<{ serverRef: string, focus: { id: string, principal: string, self: boolean, pending: boolean } }>()
+const props = defineProps<{ serverRef: string, viewerPrincipal?: string | null, focus: { id: string, principal?: string, self?: boolean, pending?: boolean } }>()
 const emit = defineEmits<{ settled: [changed: boolean], stopped: [], inspected: [], busy: [value: boolean] }>()
 const session = useSession()
 const checked = shallowRef<ReviewPreview | null>(null)
@@ -17,8 +17,9 @@ const busy = ref(false)
 const error = ref('')
 const message = ref('')
 let live = true
-const selfReview = computed(() => props.focus.self)
+const selfReview = computed(() => props.focus.self ?? (!!props.viewerPrincipal && checked.value?.applicantPrincipalId === props.viewerPrincipal))
 const valid = computed(() => {
+  if (props.focus.self === undefined && !props.viewerPrincipal) return false
   try {
     const normalized = normalizeServerText(note.value, 512, false, false)
     if (
@@ -77,7 +78,7 @@ async function inspect() {
   error.value = ''
   try {
     const result = await fetchReviewPreview(props.serverRef, props.focus.id)
-    if (result.applicantPrincipalId !== props.focus.principal) throw new Error('Wrong applicant')
+    if (props.focus.principal && result.applicantPrincipalId !== props.focus.principal) throw new Error('Wrong applicant')
     if (!live) return
     checked.value = result
     if (props.focus.pending && result.application.state !== 'SUBMITTED') {

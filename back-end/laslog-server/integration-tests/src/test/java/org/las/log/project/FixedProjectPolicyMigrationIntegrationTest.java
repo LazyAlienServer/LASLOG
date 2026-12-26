@@ -331,6 +331,197 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
         }
     }
 
+    @Test
+    void v96PublicationAndReceiptSurviveOrderedV97AndV98UpgradeAndPurge() throws Exception {
+        String name = "events_" + UUID.randomUUID().toString().replace("-", "");
+        String user = PG.getUsername(), pass = PG.getPassword();
+        try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
+                var statement = connection.createStatement()) {
+            statement.execute("CREATE DATABASE " + name);
+        }
+        String url =
+                "jdbc:postgresql://" + PG.getHost() + ":" + PG.getMappedPort(5432) + "/" + name;
+        try {
+            migrate(url, user, pass, "93");
+            migrate(reviewedFixtureUrl(url, user, pass), user, pass, "96");
+            var db = JdbcClient.create(new DriverManagerDataSource(url, user, pass));
+            UUID person = UUID.randomUUID(),
+                    project = UUID.randomUUID(),
+                    work = UUID.randomUUID(),
+                    task = UUID.randomUUID(),
+                    operation = UUID.randomUUID(),
+                    post = UUID.randomUUID();
+            db.sql(
+                            """
+                            INSERT INTO laslog.platform_principals(principal_id,issuer,subject)
+                            VALUES(:person,:issuer,uuidv7())
+                            """)
+                    .param("person", person)
+                    .param("issuer", ISSUER)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.platform_profiles(principal_id,entered_at,member)
+                            VALUES(:person,now(),true)
+                            """)
+                    .param("person", person)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.projects
+                                (project_id,name,visibility,project_type,business_status,created_at,updated_at)
+                            VALUES(:project,'Archive','PROJECT_PRIVATE','ENGINEERING','IN_PROGRESS',now(),now())
+                            """)
+                    .param("project", project)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.works
+                                (work_id,owner_type,project_id,created_by_principal_id,title,state,
+                                 ever_published,created_at,updated_at,first_published_at)
+                            VALUES(:work,'PROJECT',:project,:person,'Existing','PUBLISHED',true,now(),now(),
+                                   TIMESTAMPTZ '2026-01-01T00:00:00Z')
+                            """)
+                    .param("work", work)
+                    .param("project", project)
+                    .param("person", person)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_tasks
+                                (project_id,task_id,creator_id,title,priority,state,deadline,created_at,updated_at)
+                            VALUES(:project,:task,:person,'Existing',0,'TODO',now()+interval '1 day',now(),now())
+                            """)
+                    .param("project", project)
+                    .param("task", task)
+                    .param("person", person)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_operations
+                                (operation_id,actor_id,project_id,target_id,action,outcome,
+                                 management_version,owner_set_version,accepted_at,retain_until,task_notification_recorded)
+                            VALUES(:operation,:person,:project,:task,'PROJECT_TASK_ASSIGNED','SUCCEEDED',
+                                   0,0,now(),now()+interval '2 years',true)
+                            """)
+                    .param("operation", operation)
+                    .param("person", person)
+                    .param("project", project)
+                    .param("task", task)
+                    .update();
+
+            migrate(url, user, pass, "97");
+            assertThat(
+                            db.sql(
+                                            """
+                                            SELECT first_published_at=TIMESTAMPTZ '2026-01-01T00:00:00Z'
+                                            FROM laslog.work_project_activity_source WHERE work_id=:work
+                                            """)
+                                    .param("work", work)
+                                    .query(Boolean.class)
+                                    .single())
+                    .isTrue();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_posts(post_id,project_id,author_id,body,published_at)
+                            VALUES(:post,:project,:person,'V97 activity',now())
+                            """)
+                    .param("post", post)
+                    .param("project", project)
+                    .param("person", person)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_activity_events(event_id,project_id,kind,occurred_at)
+                            VALUES(uuidv7(),:project,'PROJECT_STARTED',now())
+                            """)
+                    .param("project", project)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.content_likes(liked_post,liker_id,liked_at)
+                            VALUES(:post,:person,now())
+                            """)
+                    .param("post", post)
+                    .param("person", person)
+                    .update();
+
+            migrate(url, user, pass, "98");
+            assertThat(
+                            db.sql(
+                                            """
+                                            SELECT version FROM public.flyway_schema_history
+                                            WHERE version IN ('72','96','97','98') ORDER BY installed_rank
+                                            """)
+                                    .query(String.class)
+                                    .list())
+                    .containsExactly("96", "97", "98");
+            assertThat(
+                            db.sql(
+                                            """
+                                            SELECT notification_recorded FROM laslog.project_operations
+                                            WHERE operation_id=:operation
+                                            """)
+                                    .param("operation", operation)
+                                    .query(Boolean.class)
+                                    .single())
+                    .isTrue();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_task_deadline_notices
+                                (project_id,task_id,principal_id,deadline,phase,event_id)
+                            SELECT project_id,task_id,creator_id,deadline,1,uuidv7()
+                            FROM laslog.project_tasks WHERE project_id=:project AND task_id=:task
+                            """)
+                    .param("project", project)
+                    .param("task", task)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_suppression_roots
+                            VALUES(:project,uuidv7(),1,now(),1,uuidv7(),uuidv7())
+                            """)
+                    .param("project", project)
+                    .update();
+            db.sql("SELECT laslog.purge_suppressed_project(:project)")
+                    .param("project", project)
+                    .query(Integer.class)
+                    .single();
+            for (String table :
+                    List.of(
+                            "projects",
+                            "works",
+                            "project_posts",
+                            "project_activity_events",
+                            "project_task_deadline_notices",
+                            "project_tasks",
+                            "project_operations")) {
+                assertThat(
+                                db.sql(
+                                                "SELECT count(*) FROM laslog."
+                                                        + table
+                                                        + " WHERE project_id=:project")
+                                        .param("project", project)
+                                        .query(Long.class)
+                                        .single())
+                        .as(table)
+                        .isZero();
+            }
+            assertThat(
+                            db.sql(
+                                            "SELECT EXISTS(SELECT FROM laslog.content_likes WHERE liked_post=:post)")
+                                    .param("post", post)
+                                    .query(Boolean.class)
+                                    .single())
+                    .isFalse();
+        } finally {
+            try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
+                    var statement = connection.createStatement()) {
+                statement.execute("DROP DATABASE " + name + " WITH (FORCE)");
+            }
+        }
+    }
+
     private static <T> Boot<T> boot(
             String url,
             String user,

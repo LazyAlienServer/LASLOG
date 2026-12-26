@@ -15,7 +15,7 @@ This inventory describes the **pre-V92 source model**. Run it on a restored pre-
 
 ## V94 cutover review
 
-The local `0.1.0-rc.4` project-upgrade candidate contains Flyway V1–V96 (no V72). V93 Minecraft profile activity remains independent; V94 is the fixed-policy gate, V95 adds project progress and tasks, and V96 adds the work catalogue and tags. This records the candidate inventory, not a published release or a deployment instruction.
+The local `0.1.0-rc.4` project-upgrade candidate contains Flyway V1–V98 (no V72). V93 Minecraft profile activity remains independent; V94 is the fixed-policy gate, V95 adds project progress and tasks, V96 adds the work catalogue and tags, V97 adds project activity and likes, and V98 adds task deadline notices. The V94 review still governs the earlier policy change; V97 and V98 preserve existing project access and require no new activation choice. This records the candidate inventory, not a published release or a deployment instruction.
 
 Use the same isolated restore rules, on the actual pre-V94 release (V92 is a supported review baseline). Stop application writes and read with the offline service entry:
 

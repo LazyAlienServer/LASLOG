@@ -701,9 +701,6 @@ public final class ProjectMembershipService {
     }
 
     private Receipt receipt(ProjectMembershipMapper.Operation row, boolean repeated) {
-        boolean taskOperation =
-                row.action().startsWith("PROJECT_TASK_")
-                        || row.action().startsWith("PROJECT_PROGRESS_");
         return new Receipt(
                 row.operationId(),
                 row.projectId(),
@@ -712,7 +709,7 @@ public final class ProjectMembershipService {
                 row.outcome(),
                 row.acceptedAt(),
                 repeated,
-                !taskOperation || mapper.operationNotificationRecorded(row.operationId())
+                mapper.operationNotificationRecorded(row.operationId())
                         ? "INTENT_RECORDED"
                         : "NOT_REQUIRED");
     }

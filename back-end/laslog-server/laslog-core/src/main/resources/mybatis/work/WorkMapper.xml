@@ -116,6 +116,7 @@
       <arg column="state" javaType="java.lang.String"/><arg column="first_published_at" javaType="java.time.Instant"/>
       <arg column="updated_at" javaType="java.time.Instant"/><arg column="sort_time" javaType="java.time.Instant"/>
       <arg column="match_rank" javaType="_int"/><arg column="support_until" javaType="java.time.Instant"/>
+      <arg column="frozen" javaType="_boolean"/><arg column="deleting" javaType="_boolean"/>
     </constructor>
   </resultMap>
   <select id="catalogue" resultMap="catalogueRow" useCache="false" flushCache="true">
@@ -132,7 +133,7 @@
               WHEN ranking.in_title THEN 2 WHEN ranking.in_summary THEN 4 ELSE 3 END
           </when>
           <otherwise>0</otherwise>
-        </choose> AS match_rank,proof.support_until
+        </choose> AS match_rank,proof.support_until,proof.frozen,relation.deleting
       FROM laslog.works w <include refid="proofJoins"/> <include refid="catalogueProse"/>
       <include refid="catalogueScope"/>
       <if test="!query.tokens.isEmpty()">AND ranking.matches</if>

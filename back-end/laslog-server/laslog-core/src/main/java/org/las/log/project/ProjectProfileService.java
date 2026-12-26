@@ -67,6 +67,7 @@ public final class ProjectProfileService {
     private final BrowserLoginAuthority loginAuthority;
     private final TimeAuthority time;
     private final String issuer;
+    private final ProjectActivityEvents activity;
 
     public ProjectProfileService(
             ProjectProfileMapper profiles,
@@ -77,7 +78,8 @@ public final class ProjectProfileService {
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
-            String issuer) {
+            String issuer,
+            ProjectActivityEvents activity) {
         this.profiles = profiles;
         this.members = members;
         this.projects = projects;
@@ -86,6 +88,7 @@ public final class ProjectProfileService {
         this.loginAuthority = new BrowserLoginAuthority(entry, sessions, access, issuer);
         this.time = time;
         this.issuer = issuer;
+        this.activity = activity;
     }
 
     public Profile profile(EntryActor actor, UUID project) {
@@ -337,19 +340,20 @@ public final class ProjectProfileService {
                                     status,
                                     locked.managementVersion(),
                                     at));
-                    recordState(
-                            c,
-                            project,
-                            action,
-                            note,
-                            type,
-                            row.businessStatus(),
-                            status,
-                            checkedImpact,
-                            classification ? acknowledged : null,
-                            decision,
-                            request,
-                            at);
+                    boolean notified =
+                            recordState(
+                                    c,
+                                    project,
+                                    action,
+                                    note,
+                                    type,
+                                    row.businessStatus(),
+                                    status,
+                                    checkedImpact,
+                                    classification ? acknowledged : null,
+                                    decision,
+                                    request,
+                                    at);
                     stateScope(c, project, classification);
                     if (impact != null
                             && !impact.terms().equals(profiles.affectedTerms(project, now())))
@@ -362,7 +366,8 @@ public final class ProjectProfileService {
                             locked.ownerSetVersion(),
                             key,
                             fingerprint,
-                            at);
+                            at,
+                            notified);
                 });
     }
 
@@ -560,7 +565,7 @@ public final class ProjectProfileService {
                 until);
     }
 
-    private void recordState(
+    private boolean recordState(
             Context c,
             UUID project,
             String action,
@@ -590,10 +595,29 @@ public final class ProjectProfileService {
                                 acknowledged,
                                 at,
                                 until)));
-        publish(c, project, action, decision, event, request, at, until);
+        if (type != null) {
+            publish(c, project, action, decision, event, request, at, until);
+            return true;
+        }
+        audit(c, project, action, decision, event, request, at, until);
+        return activity.projectState(c.actor(), project, previous, status, event, at);
     }
 
     private void publish(
+            Context c,
+            UUID project,
+            String action,
+            String decision,
+            UUID event,
+            String request,
+            Instant at,
+            Instant until) {
+        audit(c, project, action, decision, event, request, at, until);
+        for (UUID recipient : new TreeSet<>(members.owners(project)))
+            require(entry.publish(event, recipient, action, at));
+    }
+
+    private void audit(
             Context c,
             UUID project,
             String action,
@@ -617,8 +641,6 @@ public final class ProjectProfileService {
                                 request,
                                 at,
                                 until)));
-        for (UUID recipient : new TreeSet<>(members.owners(project)))
-            require(entry.publish(event, recipient, action, at));
     }
 
     private ProjectMembershipService.Receipt store(
@@ -630,6 +652,19 @@ public final class ProjectProfileService {
             String key,
             String fingerprint,
             Instant at) {
+        return store(c, project, action, version, owners, key, fingerprint, at, true);
+    }
+
+    private ProjectMembershipService.Receipt store(
+            Context c,
+            UUID project,
+            String action,
+            long version,
+            long owners,
+            String key,
+            String fingerprint,
+            Instant at,
+            boolean notified) {
         var row =
                 new ProjectMembershipMapper.Operation(
                         BusinessIds.at(at),
@@ -643,8 +678,9 @@ public final class ProjectProfileService {
                         at,
                         retain(at));
         require(members.operationInsert(row));
+        if (!notified) require(members.recordOperationNotification(row.operationId(), false));
         require(members.keyInsert(c.caller().id(), key, row.operationId(), fingerprint, at));
-        return receipt(row, false);
+        return receipt(row, false, notified);
     }
 
     private ProjectMembershipService.Receipt replay(Context c, String key, String fingerprint) {
@@ -659,11 +695,11 @@ public final class ProjectProfileService {
         var row = members.operation(saved.operationId(), c.caller().id());
         if (row == null || !now().isBefore(row.retainUntil())) missing();
         time.before(row.retainUntil());
-        return receipt(row, true);
+        return receipt(row, true, members.operationNotificationRecorded(row.operationId()));
     }
 
     private static ProjectMembershipService.Receipt receipt(
-            ProjectMembershipMapper.Operation row, boolean repeated) {
+            ProjectMembershipMapper.Operation row, boolean repeated, boolean notified) {
         return new ProjectMembershipService.Receipt(
                 row.operationId(),
                 row.projectId(),
@@ -672,7 +708,7 @@ public final class ProjectProfileService {
                 row.outcome(),
                 row.acceptedAt(),
                 repeated,
-                "INTENT_RECORDED");
+                notified ? "INTENT_RECORDED" : "NOT_REQUIRED");
     }
 
     private <T> T browser(EntryActor actor, boolean governance, Function<Context, T> work) {

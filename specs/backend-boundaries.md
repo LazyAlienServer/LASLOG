@@ -318,6 +318,18 @@ Both pages still select by the current principal even when the caller supplies a
 |Credits|20|30 → 10|17.538 → 9.782|18.821 → 10.940|
 |Credits|100|110 → 10|49.821 → 10.124|58.110 → 11.612|
 
+## Project task deadline reminder batches
+
+On isolated PostgreSQL 18.4 at V98, `ProjectTaskAlertsIntegrationTest` counted MyBatis `StatementHandler.prepare` calls inside `runBatch` for 1, 20 and 100 eligible notices. The path includes the platform gate, candidate query, batched receipts, SYSTEM audit, Outbox insert, inbox insert with retention anchors, and Outbox acknowledgement.
+
+| Notices | Initial per-notice design (derived `2 + 6 × n`) | Batched prepares (measured) |
+| ---: | ---: | ---: |
+| 1 | 8 | 7 |
+| 20 | 122 | 7 |
+| 100 | 602 | 7 |
+
+The initial design was not benchmarked and V95 had no deadline scheduler. These counts do not measure row scans, triggers, locks, latency or production throughput. The query bounds task deadlines before joining assignments; overdue creators are checked separately and deduplicated. A missing write or phase boundary crossing rolls back the source transaction. Whitelist reminders are unchanged.
+
 ## Single-server appeal review queue
 
 The GET keeps its existing transaction, both queue reads, per-ban locks in submission order, own-appeal exclusion after the limit and final authorization check. `ServerRulesAcceptanceIntegrationTest.reviewQueueExpiryWinsWaitingReviewAndCommitsExactlyOnce` drives the GET and a review in separate transactions, with the clock crossing expiry while each waits on its existing lock. It checks that the GET does not disclose the stale appeal, the review reports `MOOT` rather than recording a rejection, and the ban and appeal revisions, audit events and required Outbox intents advance exactly once.

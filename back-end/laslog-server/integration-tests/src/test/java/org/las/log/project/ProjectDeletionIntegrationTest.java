@@ -738,6 +738,12 @@ class ProjectDeletionIntegrationTest {
                 .param("task", task)
                 .param("prerequisite", prerequisite)
                 .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_task_deadline_notices VALUES(:p,:task,:principal,now(),0,uuidv7())")
+                .param("p", project)
+                .param("task", task)
+                .param("principal", id(second))
+                .update();
         recent(first);
         request(first);
         String name = "project_purge_fault_" + UUID.randomUUID().toString().replace("-", "");
@@ -780,7 +786,8 @@ class ProjectDeletionIntegrationTest {
                         "project_tasks",
                         "project_task_assignments",
                         "project_task_checklist",
-                        "project_task_dependencies"))
+                        "project_task_dependencies",
+                        "project_task_deadline_notices"))
             assertThat(
                             jdbc.sql(
                                             "SELECT count(*) FROM laslog."

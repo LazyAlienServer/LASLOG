@@ -19,7 +19,7 @@
 ## English references
 
 - **Current source:** [Community workspace and content](community-workspace.md) · [工作台与社区内容入口](zh-CN/community-workspace.md). These pages describe the development source, not the contents of a published package or the settings of a deployed site.
-- **Inbox:** [Notification filters and reads](zh-CN/account/profile-and-notifications.md). Confirming **Mark all as read** marks the whole current inbox, not just the filtered page. Later deliveries stay unread; no business action is submitted.
+- **Inbox:** [Notification filters and reads](zh-CN/account/profile-and-notifications.md). Opening a notice marks only that notice without blocking navigation. Confirming **Mark all as read** covers the whole current inbox, not just the filtered page. Later deliveries stay unread; neither action accepts invitations, acknowledges announcements, or votes.
 
 - The [published RC1](https://github.com/LazyAlienServer/LASLOG/releases/tag/v0.1.0-rc.1) has [version-specific installation instructions](releases/0.1.0-rc.1.md#installation-boundaries). Use the application JAR and static site from the same verified ZIP; the Starter is embedded.
 - [RC4](releases/0.1.0-rc.4.md) automatically maintains avatar thumbnails. Use LAS SSO `0.1.0-rc.3` and, for Minecraft, LASVCPlugin `1.1.0-rc.2`. See the [site setup and migration guide](operations/independent-browser-sessions.md). RC3 managed sites can stage an upgrade; RC2 and RC1 use their original installers.

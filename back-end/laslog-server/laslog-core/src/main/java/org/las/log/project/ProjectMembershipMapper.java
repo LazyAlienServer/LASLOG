@@ -55,6 +55,8 @@ public interface ProjectMembershipMapper {
 
     boolean operationNotificationRecorded(UUID id);
 
+    int recordOperationNotification(@Param("id") UUID id, @Param("recorded") boolean recorded);
+
     int operationInsert(Operation row);
 
     int keyInsert(

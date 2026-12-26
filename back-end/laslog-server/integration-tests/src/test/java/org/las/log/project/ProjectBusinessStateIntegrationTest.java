@@ -294,7 +294,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
                         "CREATE FUNCTION laslog."
                                 + trigger
                                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ "
-                                + "BEGIN IF NEW.kind='PROJECT_BUSINESS_STATUS_CHANGED' THEN RAISE EXCEPTION 'project state notice unavailable'; END IF; RETURN NEW; END $$")
+                                + "BEGIN IF NEW.kind='PROJECT_COMPLETED' THEN RAISE EXCEPTION 'project state notice unavailable'; END IF; RETURN NEW; END $$")
                 .update();
         jdbc.sql(
                         "CREATE TRIGGER "

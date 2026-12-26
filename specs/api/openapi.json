@@ -5607,7 +5607,7 @@
         ],
         "operationId": "getHomeOverview",
         "summary": "Read authorized workspace sections",
-        "description": "Comma-separated distinct section names. Omitting sections requests all. PROFILE describes the actor's own profile. IDENTITIES gives at most three of the actor's active bindings: the valid saved default first, then the newest remaining bindings. Does not grant access or acknowledge anything. Entire response fails on session or authority uncertainty.",
+        "description": "Comma-separated distinct section names. Omitting sections requests the standard cards; ACTIONS is opt-in and returns a separate actions property for an entered caller. PROFILE describes the actor's own profile. IDENTITIES returns up to three active bindings, with the valid saved default before the newest remaining bindings. These reads grant no access and acknowledge nothing. Session or authority uncertainty fails the entire response.",
         "responses": {
           "200": {
             "description": "Success",
@@ -5653,6 +5653,9 @@
                               "$ref": "#/components/schemas/HomeSection"
                             }
                           }
+                        },
+                        "actions": {
+                          "$ref": "#/components/schemas/WorkspaceActions"
                         }
                       },
                       "required": [
@@ -5712,7 +5715,7 @@
             "schema": {
               "type": "string",
               "maxLength": 128,
-              "pattern": "^(PROFILE|IDENTITIES|SERVERS|PROJECTS|WORKS|ANNOUNCEMENTS|MANAGEMENT)(,(PROFILE|IDENTITIES|SERVERS|PROJECTS|WORKS|ANNOUNCEMENTS|MANAGEMENT))*$"
+              "pattern": "^(PROFILE|IDENTITIES|SERVERS|PROJECTS|WORKS|ANNOUNCEMENTS|MANAGEMENT|ACTIONS)(,(PROFILE|IDENTITIES|SERVERS|PROJECTS|WORKS|ANNOUNCEMENTS|MANAGEMENT|ACTIONS))*$"
             }
           }
         ]
@@ -8624,7 +8627,7 @@
         ],
         "operationId": "listPlatformNotifications",
         "summary": "List my notifications",
-        "description": "At most 100 visible in-app notifications, newest first, after the retention cutoff. Enabled when laslog.sso.enabled=true, laslog.onboarding.enabled=true.",
+        "description": "At most 100 retained notices for the current recipient, newest first. The historical read receipt is independent of the optional current context of an actionable type. Filters apply to the retained rows before paging. This GET will not mark a notice read.",
         "responses": {
           "200": {
             "description": "Success",
@@ -8683,6 +8686,9 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
@@ -8732,6 +8738,37 @@
                 "CONTENT"
               ]
             }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PROJECT",
+                "WORK",
+                "SERVER",
+                "COMMUNITY",
+                "SYSTEM"
+              ]
+            }
+          },
+          {
+            "name": "read",
+            "in": "query",
+            "description": "Historical read state. READ conflicts with legacy unread=true.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "UNREAD",
+                "READ"
+              ],
+              "default": "ALL"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/InboxLogin"
           }
         ]
       }
@@ -8769,6 +8806,12 @@
               }
             },
             "headers": {
+              "X-Inbox-Login": {
+                "description": "Opaque current browser management reference used to scope unread badge reconciliation. Not a credential.",
+                "schema": {
+                  "$ref": "#/components/schemas/Uuid"
+                }
+              },
               "X-Request-Id": {
                 "description": "Request correlation ID returned by the LAS LOG request-id filter.",
                 "schema": {
@@ -8812,6 +8855,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/InboxLogin"
           }
         ],
         "requestBody": {
@@ -8851,6 +8897,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -8892,6 +8941,9 @@
           },
           {
             "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/InboxLogin"
           }
         ],
         "requestBody": {
@@ -8934,6 +8986,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -45311,6 +45366,1475 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkController.java"
       }
+    },
+    "/api/v1/projects/{project}/activity": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "listProjectActivity",
+        "description": "Current project audience. The pinned post is separate on the first page; three indexed sources share one chronological continuation.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "POST",
+                "WORK",
+                "EVENT"
+              ],
+              "default": "ALL"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "description": "Opaque continuation bound to the current login and query."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectActivityPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/posts": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "createProjectPost",
+        "description": "Current eligible project member. Returns the exact original post ID on an authorized replay with the same key and body.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "postId"
+                      ],
+                      "properties": {
+                        "postId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ContentTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/posts/{post}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "getProjectPost",
+        "description": "Read a manual post and its strong edit tag.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "post",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectPostTag"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectActivityRow"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "editProjectPost",
+        "description": "Only the author who is still a current project member. Published timestamp, pin and likes remain unchanged.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "post",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectPostTag"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "maxProperties": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/ContentTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "removeProjectPost",
+        "description": "Current project author or project manager. Removes the post, its pin and likes.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "post",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectPostTag"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "confirmed"
+                ],
+                "properties": {
+                  "confirmed": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "maxProperties": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/ContentTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/posts/{post}/pin": {
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "setProjectPostPin",
+        "description": "Current project manager only. Setting one pin replaces the previous one; repeating an already-checked desired state adds no intent.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "post",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectPostTag"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pinned"
+                ],
+                "properties": {
+                  "pinned": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "maxProperties": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/ContentTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/posts/{post}/like": {
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "setProjectPostLike",
+        "description": "A current full member with current read access can set or clear their one like. Archived or suspended projects are read-only.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "post",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "liked"
+                ],
+                "properties": {
+                  "liked": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContentLikeState"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ContentTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/posts/{post}/likes": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "listProjectPostLikers",
+        "description": "A currently authorized full member may view the protected, paged public identity projection.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "post",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "description": "Opaque continuation bound to the current login and query."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContentLikerPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/works/{work}/like": {
+      "put": {
+        "tags": [
+          "Works"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkLikeController.java",
+        "operationId": "setWorkLike",
+        "description": "One WORK like target, shared with the project activity card. Requires current full membership, current work read and mutable published target.",
+        "parameters": [
+          {
+            "name": "work",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "liked"
+                ],
+                "properties": {
+                  "liked": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContentLikeState"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ContentTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/works/{work}/likes": {
+      "get": {
+        "tags": [
+          "Works"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkLikeController.java",
+        "operationId": "listWorkLikers",
+        "description": "Current readable published or archived work and current full member; draft and missing data are not disclosed.",
+        "parameters": [
+          {
+            "name": "work",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "description": "Opaque continuation bound to the current login and query."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ContentLikerPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/me/post-like-notices/{event}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
+        "operationId": "readProjectPostLikeNotice",
+        "description": "Explicitly recheck the like window, actual current author and post visibility. Return live counts and up to three identities under the current liker-list rules; does not modify the notice or its read state.",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "projectId",
+                        "postId",
+                        "summary"
+                      ],
+                      "properties": {
+                        "projectId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        },
+                        "postId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        },
+                        "summary": {
+                          "$ref": "#/components/schemas/ContentLikeNoticeSummary"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/me/work-like-notices/{event}": {
+      "get": {
+        "tags": [
+          "Works"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkLikeController.java",
+        "operationId": "readWorkLikeNotice",
+        "description": "Explicitly recheck the like window, actual current creator and work visibility. Return live counts and up to three identities under the current liker-list rules; does not modify the notice or its read state.",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              },
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "workId",
+                        "summary"
+                      ],
+                      "properties": {
+                        "workId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        },
+                        "summary": {
+                          "$ref": "#/components/schemas/ContentLikeNoticeSummary"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/{id}/context": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "operationId": "resolveMyNotificationContext",
+        "summary": "Resolve the current destination of my retained notice",
+        "description": "Read-only. Ordinary notices are resolved on request, not in the inbox page. Owner scope is checked again. A typed target is a navigation hint, not a business credential. NOT_ACCESSIBLE is neutral across revoked, suppressed and missing owner evidence; UNKNOWN does not claim a resource is gone.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/InboxLogin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authorized context or a neutral state.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestId"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PlatformNotificationContext"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
+      }
     }
   },
   "components": {
@@ -45407,7 +46931,16 @@
       "ServerQueueFrom": {"name": "from", "in": "query", "description": "UTC Z lower time bound, inclusive (up to six fractional digits).", "schema": {"$ref": "#/components/schemas/Instant"}},
       "ServerQueueTo": {"name": "to", "in": "query", "description": "UTC Z upper time bound, exclusive (up to six fractional digits).", "schema": {"$ref": "#/components/schemas/Instant"}},
       "ServerQueueLimit": {"$ref": "#/components/parameters/PeopleLimit"},
-      "ServerQueueCursor": {"$ref": "#/components/parameters/PeopleCursor"}
+      "ServerQueueCursor": {"$ref": "#/components/parameters/PeopleCursor"},
+      "InboxLogin": {
+        "name": "X-Inbox-Login",
+        "in": "header",
+        "required": false,
+        "description": "When supplied, the request must still use this current opaque browser management reference. A mismatch returns 412 without acting on the newer login; omission preserves the existing session-bound behavior. This reference is not authenticated by itself and does not replace CSRF.",
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      }
     },
     "responses": {
       "AnnouncementCenterPage":{
@@ -53779,6 +55312,16 @@
               }
             ]
           },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlatformNotificationContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reminder": {
             "anyOf": [
               {
@@ -58090,16 +59633,47 @@
       "ProjectStateOperationReceipt": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["operationId", "projectId", "action", "targetId", "outcome", "acceptedAt", "repeated", "notificationStatus"],
+        "required": [
+          "operationId",
+          "projectId",
+          "action",
+          "targetId",
+          "outcome",
+          "acceptedAt",
+          "repeated",
+          "notificationStatus"
+        ],
         "properties": {
-          "operationId": { "$ref": "#/components/schemas/Uuid" },
-          "projectId": { "$ref": "#/components/schemas/Uuid" },
-          "action": { "enum": ["PROJECT_CLASSIFIED", "PROJECT_BUSINESS_STATUS_CHANGED"] },
-          "targetId": { "$ref": "#/components/schemas/Uuid" },
-          "outcome": { "const": "SUCCEEDED" },
-          "acceptedAt": { "$ref": "#/components/schemas/Instant" },
-          "repeated": { "type": "boolean" },
-          "notificationStatus": { "const": "INTENT_RECORDED" }
+          "operationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "action": {
+            "enum": [
+              "PROJECT_CLASSIFIED",
+              "PROJECT_BUSINESS_STATUS_CHANGED"
+            ]
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "outcome": {
+            "const": "SUCCEEDED"
+          },
+          "acceptedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "repeated": {
+            "type": "boolean"
+          },
+          "notificationStatus": {
+            "enum": [
+              "INTENT_RECORDED",
+              "NOT_REQUIRED"
+            ]
+          }
         }
       },
       "ProjectAuthority": {
@@ -58585,6 +60159,9 @@
           },
           {
             "$ref": "#/components/schemas/ProjectStateOperationReceipt"
+          },
+          {
+            "$ref": "#/components/schemas/ProjectPostOperationReceipt"
           },
           {
             "type": "object",
@@ -64357,7 +65934,7 @@
         }
       },
       "WorkDetail": {
-        "description": "Current Markdown and governance only. Project-owned works return null personal visibility and visitor admission.",
+        "description": "Current Markdown, governance and authorized WORK like state. Project-owned works return null personal visibility and visitor admission; drafts or deletion-pending works return null likes.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -64373,7 +65950,8 @@
           "coverFileId",
           "version",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "likes"
         ],
         "properties": {
           "workId": {
@@ -64458,6 +66036,16 @@
           },
           "updatedAt": {
             "$ref": "#/components/schemas/Instant"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentLikeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -65914,7 +67502,8 @@
                 "coverFileId",
                 "authors",
                 "authorCount",
-                "tags"
+                "tags",
+                "likes"
               ],
               "properties": {
                 "workId": {
@@ -66018,6 +67607,16 @@
                       }
                     }
                   }
+                },
+                "likes": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ContentLikeState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               }
             }
@@ -66434,6 +68033,611 @@
           "creditedWorks": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "ProjectPostTag": {
+        "type": "string",
+        "pattern": "^\"post-[a-f0-9-]{36}-(0|[1-9][0-9]{0,18})\"$"
+      },
+      "ProjectActivityPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "pinned",
+          "canPost",
+          "readOnly",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ProjectActivityRow"
+            }
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectActivityRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canPost": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProjectActivityRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "occurredAt",
+          "author",
+          "body",
+          "editedAt",
+          "etag",
+          "title",
+          "summary",
+          "coverId",
+          "event",
+          "progressId",
+          "likes",
+          "canEdit",
+          "canRemove",
+          "canPin"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "POST",
+              "WORK",
+              "EVENT"
+            ]
+          },
+          "occurredAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "editedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectPostTag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PROJECT_STARTED",
+                  "PROJECT_COMPLETED",
+                  "STAGE_COMPLETED",
+                  "MILESTONE_COMPLETED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progressId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentLikeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canRemove": {
+            "type": "boolean"
+          },
+          "canPin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProjectPostOperationReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operationId",
+          "projectId",
+          "action",
+          "targetId",
+          "outcome",
+          "acceptedAt",
+          "repeated",
+          "notificationStatus"
+        ],
+        "properties": {
+          "operationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "action": {
+            "const": "PROJECT_POST_CREATED"
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "outcome": {
+            "const": "SUCCEEDED"
+          },
+          "acceptedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "repeated": {
+            "const": true
+          },
+          "notificationStatus": {
+            "const": "NOT_REQUIRED"
+          }
+        }
+      },
+      "ContentLikeState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "count",
+          "likedByMe",
+          "canLike",
+          "canSeePeople"
+        ],
+        "properties": {
+          "count": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "likedByMe": {
+            "type": "boolean"
+          },
+          "canLike": {
+            "type": "boolean"
+          },
+          "canSeePeople": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ContentLikerPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "principalId",
+                "displayName",
+                "handle",
+                "likedAt"
+              ],
+              "properties": {
+                "principalId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "displayName": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "handle": {
+                  "type": "string"
+                },
+                "likedAt": {
+                  "$ref": "#/components/schemas/Instant"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ContentLikeNoticeSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currentCount",
+          "windowCount",
+          "recentLikers"
+        ],
+        "properties": {
+          "currentCount": {
+            "description": "Currently displayed total for the target.",
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "windowCount": {
+            "description": "Still-active likes added in this notification's period, excluding the recipient.",
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "recentLikers": {
+            "description": "Recent currently disclosable likers on the target, not a historical snapshot; only present as names/handles and excludes the recipient.",
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "displayName",
+                "handle"
+              ],
+              "properties": {
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "handle": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PlatformNotificationContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "destination",
+          "label",
+          "deadline"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "PENDING",
+              "RESPONDED",
+              "ACCEPTED",
+              "DECLINED",
+              "APPROVED",
+              "REJECTED",
+              "REVOKED",
+              "EXPIRED",
+              "SUPERSEDED",
+              "ACKNOWLEDGED",
+              "PARTICIPATED",
+              "CLOSED",
+              "COMPLETED",
+              "NO_LONGER_ASSIGNED",
+              "NOT_ACCESSIBLE",
+              "UNKNOWN"
+            ]
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "id",
+                  "parentId"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "PROJECT_INVITATION",
+                      "OWNER_PROPOSAL",
+                      "WORK_CREDIT",
+                      "BUNDLE_CONSENT",
+                      "WHITELIST_REVIEW",
+                      "WHITELIST_OWN",
+                      "ANNOUNCEMENT",
+                      "POLL",
+                      "PROJECT_TASK",
+                      "PROJECT",
+                      "WORK"
+                    ]
+                  },
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "parentId": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "WorkspaceActions": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "business",
+          "taskStatus",
+          "tasks",
+          "checkedAt",
+          "validUntil"
+        ],
+        "properties": {
+          "business": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "principalId",
+              "groups"
+            ],
+            "properties": {
+              "principalId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "groups": {
+                "type": "array",
+                "minItems": 6,
+                "maxItems": 6,
+                "items": {
+                  "$ref": "#/components/schemas/OwnActionGroup"
+                },
+                "description": "First windows only; possible continuations are not exact counts. Original group and cursor rules apply at /api/v1/me/action-items."
+              }
+            }
+          },
+          "taskStatus": {
+            "type": "string",
+            "enum": [
+              "DATA",
+              "EMPTY",
+              "RESTRICTED",
+              "UNAVAILABLE"
+            ]
+          },
+          "tasks": {
+            "description": "Null for RESTRICTED or UNAVAILABLE. Current own assignments to incomplete tasks in visible, non-suspended preparing or active projects only.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "total",
+                  "dueSoon",
+                  "overdue",
+                  "nearest",
+                  "overdueItems"
+                ],
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "dueSoon": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "description": "Subset with deadline after evaluation time and at most 72 hours away."
+                  },
+                  "overdue": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "description": "Subset whose deadline is at or before evaluation time."
+                  },
+                  "nearest": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                      "$ref": "#/components/schemas/WorkspaceTaskPreview"
+                    },
+                    "description": "Earliest upcoming deadlines, followed by undated items. Stable project and task ID tie-breakers."
+                  },
+                  "overdueItems": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                      "$ref": "#/components/schemas/WorkspaceTaskPreview"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive time boundary, if one was used. Current authorization still applies on each read."
+          }
+        }
+      },
+      "WorkspaceTaskPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "taskId",
+          "title",
+          "deadline"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       }

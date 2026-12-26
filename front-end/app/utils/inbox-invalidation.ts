@@ -1,17 +1,24 @@
 const channelName = 'laslog-inbox'
 const unreadChanged = 'unread-changed'
 let channel: BroadcastChannel | undefined
+const listeners = new Set<() => void>()
 
 export function listenForInboxInvalidation(invalidate: () => void) {
   if (typeof BroadcastChannel !== 'function') return
-  const subscription = new BroadcastChannel(channelName)
-  channel = subscription
-  subscription.onmessage = (event: MessageEvent<unknown>) => {
-    if (event.data === unreadChanged) invalidate()
+  listeners.add(invalidate)
+  if (!channel) {
+    channel = new BroadcastChannel(channelName)
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      if (event.data === unreadChanged)
+        for (const listener of listeners) listener()
+    }
   }
   return () => {
-    subscription.close()
-    if (channel === subscription) channel = undefined
+    listeners.delete(invalidate)
+    if (!listeners.size) {
+      channel?.close()
+      channel = undefined
+    }
   }
 }
 

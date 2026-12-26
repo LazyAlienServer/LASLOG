@@ -11,7 +11,7 @@ import {
 import type { ApplicationDetail, OwnApplications } from '~/utils/whitelist-applications'
 import type { CheckedServerRules } from '~/utils/server-rules'
 
-const props = defineProps<{ checkedRules: CheckedServerRules | null; serverRef: string; focused?: boolean }>()
+const props = defineProps<{ checkedRules: CheckedServerRules | null; serverRef: string; focused?: boolean; targetApplication?: string }>()
 const emit = defineEmits<{
   reloadRules: [], submitted: [kind: 'INITIAL' | 'RENEWAL', repeated: boolean], accessChanged: []
 }>()
@@ -36,8 +36,8 @@ let key: string | null = null
 let keyContext = ''
 const showSubmission = computed(() => {
   const value = overview.value
-  return !props.focused || (!!value && value.intake === 'OPEN' && !value.pendingApplicationId &&
-    !value.cooldownUntil && (!value.activeEntitlementIds.length || value.renewalCandidates.length > 0))
+  return !props.targetApplication && (!props.focused || (!!value && value.intake === 'OPEN' && !value.pendingApplicationId &&
+    !value.cooldownUntil && (!value.activeEntitlementIds.length || value.renewalCandidates.length > 0)))
 })
 const validStatement = computed(() => {
   try {
@@ -123,13 +123,14 @@ async function load() {
     overview.value = result
     if (props.focused) kind.value = result.activeEntitlementIds.length ? 'RENEWAL' : 'INITIAL'
     if (result.renewalCandidates.length === 1) renewalSource.value = result.renewalCandidates[0]!.entitlementId
-    if (props.focused && result.pendingApplicationId) application.value = result.pendingApplicationId
+    if (props.targetApplication) application.value = props.targetApplication
+    else if (props.focused && result.pendingApplicationId) application.value = result.pendingApplicationId
   } catch (value) {
     failure(value)
   } finally {
     busy.value = false
   }
-  if (live && props.focused && overview.value?.pendingApplicationId) await inspect()
+  if (live && application.value && (props.targetApplication || props.focused)) await inspect()
 }
 
 async function inspect() {

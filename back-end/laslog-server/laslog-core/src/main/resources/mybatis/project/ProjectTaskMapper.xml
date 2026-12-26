@@ -344,7 +344,7 @@
     </select>
     <insert id="writeReceipt">
         INSERT INTO laslog.project_operations(operation_id,actor_id,project_id,target_id,action,outcome,management_version,
-            owner_set_version,accepted_at,retain_until,task_delete_by_creator,task_notification_recorded)
+            owner_set_version,accepted_at,retain_until,task_delete_by_creator,notification_recorded)
         VALUES(#{row.operationId},#{row.actorId},#{row.projectId},#{row.targetId},#{row.action},#{row.outcome},#{row.managementVersion},
             #{row.ownerSetVersion},#{row.acceptedAt},#{row.retainUntil},#{creator},#{notification})
     </insert>

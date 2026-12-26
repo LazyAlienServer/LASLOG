@@ -24,7 +24,7 @@ const proposalBusy = ref(false)
 const proposalError = ref('')
 const confirmingExit = ref(false)
 let generation = 0, proposalGeneration = 0
-const tabs = { overview: '概览', progress: '进度', tasks: '任务', members: '成员', works: '作品', announcements: '公告', polls: '投票', settings: '设置', proposal: '负责人提案' } as const
+const tabs = { overview: '概览', activity: '动态', progress: '进度', tasks: '任务', members: '成员', works: '作品', announcements: '公告', polls: '投票', settings: '设置', proposal: '负责人提案' } as const
 type Tab = keyof typeof tabs
 const content = ['works', 'announcements', 'polls'] as const
 const proposal = computed(() => typeof route.query.proposal === 'string' && isWorkId(route.query.proposal.toLowerCase()) ? route.query.proposal.toLowerCase() : null)
@@ -39,7 +39,7 @@ const creditedPerson = computed(() => {
   return formalMember.value && typeof value === 'string' && isWorkId(value.toLowerCase()) ? value.toLowerCase() : undefined
 })
 const available = computed<Tab[]>(() => [
-  'overview', ...(canBrowseProgress.value ? ['progress' as const] : []),
+  'overview', 'activity', ...(canBrowseProgress.value ? ['progress' as const] : []),
   ...(canBrowseProgress.value && projectMember.value ? ['tasks' as const] : []),
   ...(canReadRoster.value ? ['members' as const] : []),
   ...content, ...(canManage.value ? ['settings' as const] : []), ...(proposal.value ? ['proposal' as const] : []),
@@ -65,6 +65,7 @@ function tabLink(selected: Tab) {
     delete query.completedBy
   }
   if (selected !== 'works') delete query.person
+  if (selected !== 'activity') delete query.post
   if (selected !== 'tasks' && selected !== 'progress') delete query.stage
   if (selected === 'overview' && !proposal.value) delete query.tab
   else query.tab = selected
@@ -210,6 +211,7 @@ onBeforeUnmount(() => { generation++; proposalGeneration++ })
         <h2>请先完成本人资料初始化</h2>
         <NuxtLink class="detail-link" to="/me/profile">前往本人资料 <AppIcon name="arrow" :size="16" /></NuxtLink>
       </section>
+      <LazyProjectActivityPanel v-else-if="tab === 'activity'" :key="profile.projectId" :project-id="profile.projectId" />
       <LazyProjectWorkProgress v-else-if="tab === 'progress' && canBrowseProgress" :project-id="profile.projectId" />
       <LazyProjectWorkTasks v-else-if="tab === 'tasks' && canBrowseProgress && projectMember" :project-id="profile.projectId" />
       <LazyProjectMembersPanel v-else-if="tab === 'members' && canReadRoster" :project-id="profile.projectId" />

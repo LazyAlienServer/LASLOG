@@ -50,20 +50,29 @@ final class ProjectTaskAccess {
     }
 
     <T> T run(EntryActor actor, boolean write, Function<Caller, T> work) {
+        return run(actor, write, true, work);
+    }
+
+    <T> T runAudience(EntryActor actor, boolean write, Function<Caller, T> work) {
+        return run(actor, write, false, work);
+    }
+
+    private <T> T run(
+            EntryActor actor, boolean write, boolean fullMember, Function<Caller, T> work) {
         return login.qualified(
                 actor,
                 (login, deadline) -> {
                     if (!(write ? platform.exclusiveGate() : platform.shareGate())) unavailable();
                     var current = subjects.own(actor.issuer(), actor.subject());
-                    usable(current);
+                    usable(current, fullMember);
                     if (!subjects.shareProfiles(List.of(current.id()))
                             .equals(List.of(current.id()))) missing();
                     var caller = subjects.ownWithReadiness(actor.issuer(), actor.subject());
-                    usable(caller);
+                    usable(caller, fullMember);
                     PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
                     T result = work.apply(new Caller(actor, caller, login.processGeneration()));
                     var finalFacts = subjects.own(actor.issuer(), actor.subject());
-                    usable(finalFacts);
+                    usable(finalFacts, fullMember);
                     if (!caller.sameAuthorization(finalFacts))
                         throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     time.before(deadline);
@@ -117,11 +126,11 @@ final class ProjectTaskAccess {
                 || tasks.suppressed(project)) missing();
     }
 
-    private static void usable(Facts facts) {
+    private static void usable(Facts facts, boolean fullMember) {
         if (facts == null || !facts.entered()) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
         if (facts.terminal()) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
         if (facts.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-        if (!facts.member()) missing();
+        if (fullMember && !facts.member()) missing();
     }
 
     static void require(int count) {

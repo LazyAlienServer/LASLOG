@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.PlatformNoticeMapper">
+    <select id="read" resultMap="org.las.log.platform.notification.infrastructure.NotificationMapper.contextMatch" useCache="false">
+        WITH <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contextEvents"/>
+        SELECT e.event_id,
+            CASE WHEN b.state='APPLIED' THEN 'COMPLETED'
+                 WHEN b.state='PENDING' AND b.activate_before&lt;=#{now} THEN 'EXPIRED'
+                 WHEN b.state='PENDING' AND b.reason='CONSENT_STALE' THEN 'PENDING'
+                 WHEN b.state='CLOSED' THEN 'CLOSED' ELSE 'AVAILABLE' END AS status,
+            'BUNDLE_CONSENT' AS target_kind,r.invitation_id AS target_id,NULL::uuid AS parent_id,
+            NULL::text AS label,CASE WHEN b.state='PENDING' AND b.activate_before&gt;#{now} THEN b.activate_before END AS deadline,
+            NULL::timestamptz AS authority_until
+        FROM requested n JOIN laslog.platform_audit_events e ON e.event_id=n.event_id AND e.action=n.notice_kind
+        JOIN laslog.invitation_redemptions r ON r.invitation_id=e.target_id AND r.principal_id=#{viewer.principal}
+        LEFT JOIN laslog.invitation_deferred_bundles b ON b.invitation_id=r.invitation_id AND b.principal_id=r.principal_id
+        WHERE e.retain_until&gt;#{now} AND n.notice_kind IN ('INVITATION_BUNDLE_CONSENT_STALE','INVITATION_BUNDLE_APPLIED','INVITATION_REDEEMED')
+        ORDER BY r.invitation_id FOR SHARE OF r
+    </select>
+</mapper>

@@ -3,17 +3,24 @@ import type { BrowserContext, Page, Route } from '@playwright/test'
 
 const alice = 'd3254809-8807-48df-b3be-8b849d233bc1'
 const bob = 'f3411327-4a62-41ff-8277-c160586ea560'
+const ref = '019a0000-0000-7000-8000-000000000010'
+const nextRef = '019a0000-0000-7000-8000-000000000012'
 const serverId = '41a91329-600b-4add-aeff-256b62dcc160'
 const at = '2026-12-23T03:00:00Z'
 const unread = '**/api/v1/me/notifications/unread-count'
 const online = /\/api\/v1\/minecraft\/activity\/overview(?:\?|$)/
 const history = '**/api/v1/minecraft/activity/history?*'
 const sessionGet = '**/api/auth/session'
+const homeRead = /\/api\/v1\/overview\/home\?sections=(?:[A-Z]+,)*PROFILE(?:,|$)/
 const staleCopy = /暂未更新，仍显示上次读到的数据/
 const retryUnread = /重试读取未读数/
 
 function data(route: Route, value: unknown) {
   return route.fulfill({ json: { data: value } })
+}
+
+function inboxCount(route: Route, count: string, login = ref) {
+  return route.fulfill({ headers: { 'X-Inbox-Login': login }, json: { data: count } })
 }
 
 function unavailable(route: Route, code = 'SERVICE_UNAVAILABLE', status = 503) {
@@ -39,10 +46,15 @@ async function fixtures(context: BrowserContext) {
   const sections = { PROFILE: empty, IDENTITIES: empty, SERVERS: empty, PROJECTS: empty, WORKS: empty, ANNOUNCEMENTS: empty, MANAGEMENT: empty }
   await context.route(sessionGet, route => route.fulfill({ json: account() }))
   await context.route('**/api/v1/entry-state', route => data(route, entry()))
+  await context.route('**/api/v1/me/browser-sessions?*', route => data(route, {
+    observedAt: at, items: [], nextCursor: null,
+    currentSession: { sessionRef: subject === alice ? ref : nextRef, current: true, persistent: false, revision: '0',
+      createdAt: '2026-12-23T02:00:00Z', idleExpiresAt: '2026-12-23T04:00:00Z', absoluteExpiresAt: '2026-12-23T08:00:00Z' },
+  }))
   await context.route('**/api/v1/overview/home*', route => data(route, { entry: entry(), sections }))
   await context.route('**/api/auth/csrf', route => route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'isolated-fixture-proof-token-1234' } }))
   await context.route('**/api/v1/me/notifications?*', route => data(route, []))
-  await context.route(unread, route => data(route, '0'))
+  await context.route(unread, route => inboxCount(route, '0', subject === alice ? ref : nextRef))
   await context.route('**/api/v1/me/playtime?*', route => data(route, { totalSeconds: 0, servers: [], accounts: [] }))
   await context.route('**/api/v1/minecraft/playtime/leaderboard?*', route => data(route, { items: [], nextCursor: null }))
   await context.route(/\/api\/v1\/minecraft\/activity\/participation(?:\?|$)/, route => data(route, { today: 0, week: 0, month: 0, participants: 0, seconds: 0 }))
@@ -81,9 +93,10 @@ test('read-all invalidates visible and hidden tabs without publishing unread dat
   await fixtures(context)
   let count = '126'
   let commands = 0
-  await context.route(unread, route => data(route, count))
+  await context.route(unread, route => inboxCount(route, count))
   await context.route('**/api/v1/me/notifications/read-all', (route) => {
     expect(route.request().method()).toBe('POST')
+    expect(route.request().headers()['x-inbox-login']).toBe(ref)
     expect(route.request().postDataJSON()).toEqual({ confirmed: true })
     commands++
     count = '0'
@@ -93,7 +106,7 @@ test('read-all invalidates visible and hidden tabs without publishing unread dat
   const sleeping = await context.newPage()
   await receiver.clock.install()
   let sleepingReads = 0
-  await sleeping.route(unread, (route) => { sleepingReads++; return data(route, count) })
+  await sleeping.route(unread, (route) => { sleepingReads++; return inboxCount(route, count) })
   await Promise.all([page.goto('/notifications'), receiver.goto('/activity'), sleeping.goto('/activity')])
   for (const tab of [page, receiver, sleeping]) await expect(inbox(tab)).toContainText('99+')
   await visibility(sleeping, false)
@@ -101,9 +114,9 @@ test('read-all invalidates visible and hidden tabs without publishing unread dat
   const oldReply = Promise.withResolvers<undefined>()
   let visibleReads = 0
   await receiver.route(unread, async (route) => {
-    if (++visibleReads !== 1) return data(route, count)
+    if (++visibleReads !== 1) return inboxCount(route, count)
     await oldReply.promise
-    return data(route, '126')
+    return inboxCount(route, '126')
   })
   const started = receiver.waitForRequest(unread)
   await tick(receiver, 60_100)
@@ -145,7 +158,7 @@ test('unread count retries the first failure and warns only after two transient 
   await page.route(unread, (route) => {
     reads++
     if (mode === 'doubt') return unavailable(route, 'AUTHORIZATION_STATE_UNAVAILABLE')
-    return mode === 'fail' ? unavailable(route) : data(route, count)
+    return mode === 'fail' ? unavailable(route) : inboxCount(route, count)
   })
   await page.goto('/notifications')
   const retry = page.getByRole('button', { name: retryUnread })
@@ -230,7 +243,7 @@ test('workspace status polls every minute, stops when hidden, and resumes only a
   await page.clock.install()
   let reads = 0
   let unreadReads = 0
-  await page.route(unread, (route) => { unreadReads++; return data(route, '7') })
+  await page.route(unread, (route) => { unreadReads++; return inboxCount(route, '7') })
   await page.route(online, (route) => {
     expect(new URL(route.request().url()).searchParams.get('limit')).toBe('6')
     return data(route, observation(++reads))
@@ -252,12 +265,12 @@ test('workspace status polls every minute, stops when hidden, and resumes only a
     await resume.promise
     return route.fulfill({ json: fixture.account() })
   })
-  await page.route('**/api/v1/overview/home', async (route) => {
+  await page.route(homeRead, async (route) => {
     await scope.promise
     await route.fallback()
   })
   const check = page.waitForRequest(sessionGet)
-  const checkScope = page.waitForRequest('**/api/v1/overview/home')
+  const checkScope = page.waitForRequest(homeRead)
   await visibility(page, true)
   await check
   try {
@@ -275,7 +288,7 @@ test('workspace status polls every minute, stops when hidden, and resumes only a
   await expect(onlineCount(page, 3)).toBeVisible()
   await visibility(page, false)
   await tick(page, 10_000)
-  const confirmed = page.waitForResponse('**/api/v1/overview/home')
+  const confirmed = page.waitForResponse(homeRead)
   await visibility(page, true)
   await confirmed
   await expect(onlineCount(page, 3)).toBeVisible()
@@ -295,7 +308,7 @@ test('scope and login switches clear stale rosters, counts and late replies', as
   let mode: 'member' | 'visitor' | 'other' = 'member'
   let rosterReads = 0
   const held = Promise.withResolvers<undefined>()
-  await page.route(unread, route => data(route, mode === 'other' ? '3' : '74'))
+  await page.route(unread, route => mode === 'other' ? inboxCount(route, '3', nextRef) : inboxCount(route, '74'))
   await page.route(online, route => data(route, mode === 'member' ? observation(74) : { overall: null, servers: [] }))
   await page.route(/\/api\/v1\/minecraft\/activity\/online(?:\?|$)/, async (route) => {
     if (++rosterReads > 1) await held.promise

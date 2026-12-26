@@ -5,6 +5,7 @@ import { fetchUnreadCount } from '~/utils/notifications'
 const { state: session, resuming } = useSession()
 const account = computed(() => session.value.status === 'authenticated' ? session.value.user.sub : null)
 const revision = useState('inbox-refresh', () => 0)
+const { pending: opened } = useInboxRead()
 const { state: overview, busy } = useOverview()
 const key = computed(() => {
   if (session.value.status === 'checking' || (account.value && busy.value)) return undefined
@@ -20,7 +21,11 @@ const { active, data, failure, stale, pending, lastSuccess, refresh, invalidate 
   refreshOnResume: true,
   read: fetchUnreadCount,
 })
-const badge = computed(() => !data.value || data.value === '0' ? '' : data.value.length > 2 ? '99+' : data.value)
+const badge = computed(() => {
+  if (!data.value || resuming.value) return ''
+  const count = BigInt(data.value.count) - BigInt(opened.value && opened.value.login === data.value.login ? opened.value.ids.length : 0)
+  return count <= 0 ? '' : count > 99 ? '99+' : count.toString()
+})
 const retryLabel = computed(() => {
   if (stale.value && lastSuccess.value !== null) {
     const last = new Date(lastSuccess.value).toLocaleTimeString('zh-CN')

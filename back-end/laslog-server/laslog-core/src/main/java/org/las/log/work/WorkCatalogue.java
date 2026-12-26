@@ -7,6 +7,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.time.TimeAuthority;
 
@@ -61,7 +62,8 @@ public final class WorkCatalogue {
             UUID coverFileId,
             List<Author> authors,
             long authorCount,
-            List<Tag> tags) {}
+            List<Tag> tags,
+            ContentLikes.State likes) {}
 
     public record GovernanceQuery(
             String q,
@@ -112,13 +114,19 @@ public final class WorkCatalogue {
     private final WorkMapper mapper;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
+    private final ContentLikes likes;
 
     public WorkCatalogue(
-            WorkAccess access, WorkMapper mapper, ProtectedCursor cursors, TimeAuthority time) {
+            WorkAccess access,
+            WorkMapper mapper,
+            ProtectedCursor cursors,
+            TimeAuthority time,
+            ContentLikes likes) {
         this.access = access;
         this.mapper = mapper;
         this.cursors = cursors;
         this.time = time;
+        this.likes = likes;
     }
 
     WorkService.Page<Card> list(EntryActor actor, Query query) {
@@ -172,7 +180,7 @@ public final class WorkCatalogue {
                     if (anchor != null && (initial.isEmpty() || !initial.getFirst().equals(anchor)))
                         conflict();
                     var visible = initial.size() > limit ? initial.subList(0, limit) : initial;
-                    var cards = project(visible, true);
+                    var cards = project(visible, c);
                     if (!rows(c, selection, point, limit + 1).equals(initial)) conflict();
                     deadlines(initial);
                     String next = null;
@@ -320,7 +328,7 @@ public final class WorkCatalogue {
                 true,
                 c -> {
                     var rows = lockedRows(c, selection, null, limit);
-                    var cards = project(rows, false);
+                    var cards = project(rows, null);
                     var result = new ArrayList<SearchHit>(cards.size());
                     for (int i = 0; i < cards.size(); i++) {
                         var card = cards.get(i);
@@ -411,7 +419,8 @@ public final class WorkCatalogue {
         for (var row : rows) if (row.supportUntil() != null) time.before(row.supportUntil());
     }
 
-    private List<Card> project(List<WorkMapper.CatalogueRow> rows, boolean includeTags) {
+    private List<Card> project(
+            List<WorkMapper.CatalogueRow> rows, WorkAccess.Context catalogueViewer) {
         if (rows.isEmpty()) return List.of();
         var ids = rows.stream().map(WorkMapper.CatalogueRow::id).toList();
         var authors =
@@ -423,10 +432,23 @@ public final class WorkCatalogue {
                                 Collectors.toMap(
                                         WorkMapper.Cover::workId, WorkMapper.Cover::fileId));
         var tags =
-                includeTags
+                catalogueViewer != null
                         ? mapper.catalogueTags(ids).stream()
                                 .collect(Collectors.groupingBy(WorkMapper.CatalogueTag::workId))
                         : Map.<UUID, List<WorkMapper.CatalogueTag>>of();
+        boolean member = catalogueViewer != null && catalogueViewer.caller().member();
+        var liked =
+                catalogueViewer == null
+                        ? Map.<UUID, ContentLikes.State>of()
+                        : likes.batch(
+                                ContentLikes.Kind.WORK,
+                                rows.stream()
+                                        .filter(WorkCatalogue::showsLikes)
+                                        .map(WorkMapper.CatalogueRow::id)
+                                        .toList(),
+                                catalogueViewer.caller().id(),
+                                false,
+                                member);
         return rows.stream()
                 .map(
                         row -> {
@@ -451,9 +473,20 @@ public final class WorkCatalogue {
                                     credited.isEmpty() ? 0 : credited.getFirst().count(),
                                     tags.getOrDefault(row.id(), List.of()).stream()
                                             .map(tag -> new Tag(tag.key(), tag.label()))
-                                            .toList());
+                                            .toList(),
+                                    catalogueViewer != null && showsLikes(row)
+                                            ? ContentLikes.forTarget(
+                                                    liked,
+                                                    row.id(),
+                                                    member && !row.frozen(),
+                                                    member)
+                                            : null);
                         })
                 .toList();
+    }
+
+    private static boolean showsLikes(WorkMapper.CatalogueRow row) {
+        return !row.deleting() && !row.state().equals("DRAFT");
     }
 
     private static Selection select(Query query) {

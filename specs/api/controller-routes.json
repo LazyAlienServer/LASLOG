@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 453,
+    "annotated": 466,
     "protocol": 10,
-    "total": 463,
+    "total": 476,
     "byChannel": {
-      "browser": 438,
+      "browser": 451,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 410
+    "typedEligible": 423
   },
   "routes": [
     {
@@ -1184,6 +1184,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/me/notifications/{id}/context",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/me/notifications/{id}/read",
       "channel": "browser",
@@ -1222,6 +1230,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/PollController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/post-like-notices/{event}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
     },
     {
       "method": "GET",
@@ -1423,6 +1439,14 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkAttributionController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/work-like-notices/{event}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkLikeController.java"
     },
     {
       "method": "GET",
@@ -2391,6 +2415,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/projects/{project}/activity",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/projects/{project}/administrator-assignment-targets",
       "channel": "browser",
       "transport": "json",
@@ -2684,6 +2716,62 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectOwnerController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/posts",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/projects/{project}/posts/{post}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/posts/{post}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/posts/{post}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/posts/{post}/like",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/posts/{post}/likes",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/projects/{project}/posts/{post}/pin",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java"
     },
     {
       "method": "PUT",
@@ -3649,6 +3737,22 @@
       "transport": "binary-download",
       "typedEligible": false,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/profile/ScopedAvatarController.java"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/works/{work}/like",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkLikeController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/works/{work}/likes",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/WorkLikeController.java"
     },
     {
       "method": "DELETE",

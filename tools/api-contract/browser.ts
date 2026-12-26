@@ -2,10 +2,13 @@
 import type { paths } from 'laslog-openapi';
 import type { BulletinItem, fetchBulletins, readAnnouncementConfirmation } from '../../front-end/app/utils/bulletins';
 import type { fetchAdminAssignments, fetchAdminInvitations, fetchAdminRedemptions } from '../../front-end/app/utils/admin-history';
+import type { fetchLikers, setLike } from '../../front-end/app/utils/content-likes';
 import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
 import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
 import type { fetchGovernancePeople, fetchManagedPerson, fetchPeoplePage, fetchProfilePresentation } from '../../front-end/app/utils/people';
 import type { fetchMemberConnections, fetchMemberGames, fetchMemberProjects, fetchMemberWorks } from '../../front-end/app/utils/managed-members';
+import type { fetchNotificationContext } from '../../front-end/app/utils/notifications';
+import type { fetchProjectActivity } from '../../front-end/app/utils/project-activity';
 import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
 import type { fetchProjects, fetchProjectAuthority } from '../../front-end/app/utils/projects';
 import type { fetchProjectTaskGraph } from '../../front-end/app/utils/project-task-graph';
@@ -27,6 +30,9 @@ type Command = Redeem['requestBody']['content']['application/json'];
 type CommunityPeople = Data<paths['/api/v1/people']['get']>;
 type ServerPresentation = paths['/api/v1/servers/{id}/presentation'];
 type SavePresentation = ServerPresentation['put']['requestBody']['content']['application/json'];
+type Timeline = Data<paths['/api/v1/projects/{project}/activity']['get']>;
+type Activity = Client<typeof fetchProjectActivity>;
+type ActivityKey = Pick<Activity['items'][number], 'id' | 'type' | 'occurredAt'>;
 type BulletinProjection<Fields extends keyof BulletinItem> =
   Omit<Client<typeof fetchBulletins>, 'items'> & { items: Pick<BulletinItem, Fields>[] };
 type CommonBulletinFields = 'id' | 'scopeKind' | 'scopeId' | 'scopeName' | 'title' | 'state' | 'updatedAt';
@@ -66,4 +72,11 @@ export type BrowserContract = [
   Fits<PollPage, Data<paths['/api/v1/polls/browse']['get']>>,
   Fits<PollPage, Data<paths['/api/v1/polls/manageable']['get']>>,
   Fits<Client<typeof readAnnouncementConfirmation>, Data<paths['/api/v1/announcements/{id}/acknowledgements/summary']['get']>>,
+  // The activity decoder also checks each row type and that the pinned entry is a post.
+  Fits<Omit<Activity, 'items' | 'pinned'> & { items: ActivityKey[]; pinned: ActivityKey | null }, Timeline>,
+  Fits<Client<typeof fetchNotificationContext>, Data<paths['/api/v1/me/notifications/{id}/context']['get']>>,
+  Fits<Client<typeof setLike>, Data<paths['/api/v1/projects/{project}/posts/{post}/like']['put']>>,
+  Fits<Client<typeof setLike>, Data<paths['/api/v1/works/{work}/like']['put']>>,
+  Fits<Client<typeof fetchLikers>, Data<paths['/api/v1/projects/{project}/posts/{post}/likes']['get']>>,
+  Fits<Client<typeof fetchLikers>, Data<paths['/api/v1/works/{work}/likes']['get']>>,
 ];

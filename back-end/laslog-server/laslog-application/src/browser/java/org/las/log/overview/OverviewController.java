@@ -73,6 +73,8 @@ public final class OverviewController {
     public ResponseEntity<ApiResponse<HomeOverview.View>> home(
             HttpServletRequest request, Authentication auth) {
         var selection = sections(request, HomeOverview.Section.class);
+        if (request.getQueryString() == null && request.getParameterMap().isEmpty())
+            selection.remove(HomeOverview.Section.ACTIONS);
         try {
             var value =
                     overview.read(

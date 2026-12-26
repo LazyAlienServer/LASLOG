@@ -169,7 +169,7 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
       <button class="button secondary" :disabled="!retryConfirmed" @click="submit(true)">重试原业务状态命令</button>
       <button class="button secondary" @click="clearCommand">放弃内存中的原命令</button>
     </div>
-    <p v-if="receipt" role="status">{{ receipt.action === 'PROJECT_CLASSIFIED' ? '分类已记录' : '业务状态变更已记录' }}。通知意图已记录，不代表已送达。</p>
+    <p v-if="receipt" role="status">{{ receipt.action === 'PROJECT_CLASSIFIED' ? '分类已记录' : '业务状态变更已记录' }}。{{ receipt.notificationStatus === 'INTENT_RECORDED' ? '通知意图已记录，不代表已送达。' : '此操作无需发送通知。' }}</p>
     <p v-if="busy" role="status">正在检查项目状态操作或提交已确认的命令。</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>

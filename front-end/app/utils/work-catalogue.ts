@@ -1,4 +1,6 @@
 import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
+import { decodeLikeState } from './content-likes'
+import type { LikeState } from './content-likes'
 import { pageInstant, protectedCursor } from './protected-page'
 import { isWorkId } from './works'
 import type { WorkRelationship, WorkState } from './works'
@@ -9,7 +11,7 @@ export type WorkFilters = { q: string; state: WorkState; relationship: WorkRelat
 export type WorkCard = {
   workId: string; ownerType: 'PERSONAL' | 'PROJECT'; projectName: string | null; title: string; summary: string | null
   state: WorkState; firstPublishedAt: string | null; updatedAt: string; coverFileId: string | null
-  authors: { handle: string | null; displayName: string | null }[]; authorCount: number; tags: Tag[]
+  authors: { handle: string | null; displayName: string | null }[]; authorCount: number; tags: Tag[]; likes: LikeState | null
 }
 export type CataloguePage = { items: WorkCard[]; nextCursor: string | null }
 const catalogue = '/api/v1/works/catalogue'
@@ -43,7 +45,9 @@ function card(value: unknown, scope: WorkFilters): WorkCard {
     if (!isRecord(author) || (author.handle !== null && !handle(author.handle)) || !text(author.displayName) || (!author.handle && !author.displayName)) throw new Error('Invalid author')
     return { handle: author.handle, displayName: author.displayName }
   })
-  return { workId: value.workId, ownerType: value.ownerType, projectName: value.projectName, title: value.title, summary: value.summary, state: scope.state, firstPublishedAt: value.firstPublishedAt, updatedAt: value.updatedAt, coverFileId: value.coverFileId, authors, authorCount: value.authorCount, tags: value.tags.map(tag) }
+  const likes = value.likes == null ? null : decodeLikeState(value.likes)
+  if ((scope.state === 'DRAFT' && likes !== null) || (scope.state === 'ARCHIVED' && likes?.canLike)) throw new Error('Invalid catalogue likes')
+  return { workId: value.workId, ownerType: value.ownerType, projectName: value.projectName, title: value.title, summary: value.summary, state: scope.state, firstPublishedAt: value.firstPublishedAt, updatedAt: value.updatedAt, coverFileId: value.coverFileId, authors, authorCount: value.authorCount, tags: value.tags.map(tag), likes }
 }
 
 export function fetchWorkCatalogue(scope: WorkFilters, cursor: string | null, signal: AbortSignal, anchor?: string): Promise<CataloguePage> {

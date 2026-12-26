@@ -5,6 +5,7 @@ import org.las.log.identity.session.OwnSecurityService;
 import org.las.log.platform.entry.PlatformEntryService;
 import org.las.log.platform.profile.PlatformProfileService;
 import org.las.log.project.ProjectQueryService;
+import org.las.log.project.ProjectTaskAlerts;
 import org.las.log.server.ServerManagementService;
 import org.las.log.server.ServerRulesAcceptanceService;
 import org.las.log.work.WorkService;
@@ -61,8 +62,21 @@ public class OverviewConfiguration {
             ServerManagementService management,
             ProjectQueryService projects,
             WorkService works,
-            AnnouncementService announcements) {
+            AnnouncementService announcements,
+            PersonalActions actions,
+            ProjectTaskAlerts tasks,
+            org.las.log.time.TimeAuthority time) {
         return new HomeOverview(
-                entry, profiles, security, servers, management, projects, works, announcements);
+                entry,
+                profiles,
+                security,
+                servers,
+                management,
+                projects,
+                works,
+                announcements,
+                actions,
+                tasks,
+                time);
     }
 }

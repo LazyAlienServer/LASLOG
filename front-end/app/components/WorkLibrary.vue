@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ApiFailure } from '~/utils/api'
+import { fetchCurrentBrowserSessionRef } from '~/utils/browser-sessions'
 import { fetchProjects } from '~/utils/projects'
 import { describeWorkError } from '~/utils/works'
 import type { WorkRelationship, WorkState } from '~/utils/works'
@@ -57,6 +58,16 @@ const { state, refresh, append } = useListQuery((signal) => {
   })
 }, owner)
 const data = computed(() => state.value.status === 'idle' ? undefined : state.value.data)
+const likeSession = ref<string | null>(null)
+const likeLogin = computed(() => data.value?.items.some(item => item.likes?.canSeePeople) ? owner() : null)
+watch(likeLogin, async (subject, _, onCleanup) => {
+  likeSession.value = null
+  if (!subject) return
+  let current = true
+  onCleanup(() => { current = false })
+  const reference = await fetchCurrentBrowserSessionRef().catch(() => null)
+  if (current && owner() === subject) likeSession.value = reference
+}, { flush: 'sync' })
 const loading = computed(() => pending.value || state.value.status === 'loading')
 const problem = computed(() => state.value.status === 'error' ? describeWorkError(state.value.error) : '')
 const canContinue = computed(() => state.value.status !== 'error' && !!data.value?.nextCursor)
@@ -224,7 +235,11 @@ onBeforeUnmount(() => clearTimeout(timer))
         <div v-if="loading && !data" class="catalogue-skeleton" :class="{ grid }" aria-hidden="true"><span v-for="n in 3" :key="n" /></div>
         <ListState v-if="!data" :loading="loading" :mode="state.status === 'loading' ? state.mode : undefined" :error="problem" :empty="false" empty-message="" @retry="retry" />
         <VirtualList v-if="data?.items.length" :items="data.items" :grid="grid" :more="canContinue" :busy="loading" label="作品结果" @more="more">
-          <template #default="{ item }"><WorkCatalogueCard :work="item" :grid="grid" :member="member" :draft="localMarks.has(item.workId)" @visit="visit" @tag="addTag" /></template>
+          <template #default="{ item }">
+            <WorkCatalogueCard :work="item" :grid="grid" :member="member" :draft="localMarks.has(item.workId)" @visit="visit" @tag="addTag">
+              <ContentLikeControl v-if="item.likes" :target="{ kind: 'WORK', id: item.workId }" :state="item.likes" :session-ref="likeSession" @invalidated="refresh" />
+            </WorkCatalogueCard>
+          </template>
         </VirtualList>
         <ListState v-if="data" :loading="loading" :mode="state.status === 'loading' ? state.mode : undefined" :error="problem" :empty="!data.items.length" :empty-message="filters.q || filters.tags.length || filters.author || filters.project && !project ? '没有匹配作品。可重置筛选后再试。' : '此范围暂无可查看的作品。'" @retry="retry" />
         <p v-if="state.status === 'ready' && data?.items.length && !data.nextCursor" role="status">已显示全部可读结果。</p>

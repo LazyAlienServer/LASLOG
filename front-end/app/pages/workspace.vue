@@ -8,6 +8,7 @@ const state = session.state
 const { state: overview, busy, refresh, serversBusy, refreshServers } = useOverview()
 const entry = computed(() => overview.value?.entry)
 const profile = computed(() => overview.value?.sections.PROFILE?.items[0])
+const announcements = computed(() => overview.value?.sections.ANNOUNCEMENTS)
 const accountName = computed(() => profile.value?.title || (state.value.status === 'authenticated' ? state.value.user.username : ''))
 const ready = computed(() => entry.value?.initialization.state === 'READY')
 const server = ref<SummaryCard | null>(null)
@@ -18,7 +19,6 @@ const titles: Record<string, string> = { ACTIVE: '进行中', DRAFT: '草稿', A
 const lists = {
   primary: [
     { section: 'SERVERS', title: '服务器', icon: 'server', path: '/servers', empty: '当前没有可以预览的服务器。' },
-    { section: 'ANNOUNCEMENTS', title: '社区公告', icon: 'bell', path: '/announcements', empty: '暂无已发布的平台公告。' },
   ],
   secondary: [
     { section: 'IDENTITIES', title: 'Minecraft 账号', icon: 'cube', path: '/me/security', empty: '还没有绑定游戏账号。' },
@@ -92,9 +92,21 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
                 <NuxtLink to="/me/security">会话与安全</NuxtLink>
               </div>
             </WorkspaceCard>
-            <PersonalActions v-if="entry?.principalId" :key="entry.principalId" :entry="entry" compact />
+            <PersonalActions v-if="entry?.principalId" :key="`${state.user.sub}:${entry.principalId}`" :entry="entry" compact />
           </template>
           <template v-else>
+            <WorkspaceCard v-if="ready && overview" title="社区公告" icon="bell">
+              <template #action><NuxtLink class="more" to="/announcements">查看全部 <AppIcon name="arrow" :size="16" /></NuxtLink></template>
+              <p v-if="announcements?.status === 'EMPTY'">暂无已发布的平台公告。</p>
+              <p v-else-if="announcements?.status === 'RESTRICTED'">当前账号无权查看。</p>
+              <p v-else-if="announcements?.status !== 'DATA'">暂时无法读取，请稍后刷新。</p>
+              <ul v-else class="home-list">
+                <li v-for="row in announcements.items" :key="row.id">
+                  <button class="notice-link" @click="announcement = row"><span :class="['status-tag', { warning: row.detail !== 'NORMAL' }]">{{ titles[row.detail ?? ''] }}</span>{{ row.title }}</button>
+                  <time v-if="row.at" :datetime="row.at">{{ date.format(new Date(row.at)) }}</time>
+                </li>
+              </ul>
+            </WorkspaceCard>
             <ActivityOnlineOverview
               v-if="ready && entry?.principalId && entry.relationship !== 'UNENTERED'"
               :key="`${state.user.sub}:${entry.principalId}:${entry.relationship}`"
@@ -131,10 +143,6 @@ watch(() => overview.value?.sections.SERVERS?.status, (status) => {
                     <button type="button" class="access-action" :aria-label="row.title + ' · 查看规则与申请'" @click="server = row">
                       <ServerAccessBadge :status="row.detail" :deadline="row.at" />
                     </button>
-                  </template>
-                  <template v-else-if="group.section === 'ANNOUNCEMENTS'">
-                    <button class="notice-link" @click="announcement = row"><span :class="['status-tag', { warning: row.detail !== 'NORMAL' }]">{{ titles[row.detail ?? ''] }}</span>{{ row.title }}</button>
-                    <time v-if="row.at" :datetime="row.at">{{ date.format(new Date(row.at)) }}</time>
                   </template>
                   <template v-else-if="group.section === 'IDENTITIES'">
                     <NuxtLink class="identity-link" to="/me/security">

@@ -41,7 +41,9 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
         taskReads = new ProjectTaskQueries(access, taskMapper, cursor);
         graph = new ProjectTaskGraph(access, graphMapper);
         taskWrites = new ProjectTaskCommands(taskMapper, access, commands);
-        progressWrites = new ProjectProgressCommands(taskMapper, commands);
+        progressWrites =
+                new ProjectProgressCommands(
+                        taskMapper, commands, new ProjectActivityEvents(activityMapper, entry));
     }
 
     @Test

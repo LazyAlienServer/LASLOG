@@ -1,8 +1,15 @@
 <script setup lang="ts">
+import { serverQueueId } from '~/utils/server-queues'
 definePageMeta({ middleware: ['session'] })
 useHead({ title: '服务器规则 · LAS LOG' })
 const session = useSession()
 const state = session.state
+const route = useRoute()
+const target = computed(() => {
+  const { serverId, applicationId } = route.query
+  return typeof serverId === 'string' && serverQueueId(serverId) && typeof applicationId === 'string' && serverQueueId(applicationId)
+    ? { serverId, applicationId } : null
+})
 </script>
 
 <template>
@@ -13,6 +20,11 @@ const state = session.state
       </template>
     </PageHeading>
     <SessionPanel v-if="state.status !== 'authenticated'" return-to="/server-rules" />
+    <WorkspaceCard v-else-if="target" title="本人原申请" icon="shield">
+      <WhitelistApplicationPanel :key="target.serverId + target.applicationId" :checked-rules="null" :server-ref="target.serverId" :target-application="target.applicationId" focused />
+      <NuxtLink class="button secondary" to="/server-rules">返回服务器规则</NuxtLink>
+    </WorkspaceCard>
+    <p v-else-if="Object.hasOwn(route.query, 'applicationId')" role="alert">白名单申请链接无效。</p>
     <section v-else class="workspace-card" aria-labelledby="rules-page-title">
       <h2 id="rules-page-title">当前规则与本人确认</h2>
       <p>每次提交由服务端重查身份、参与者范围和规则版本。</p>

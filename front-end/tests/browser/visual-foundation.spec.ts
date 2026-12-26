@@ -10,7 +10,7 @@ const root = (page: Page) => page.locator('html')
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
 async function identity(page: Page, administrator = false) {
-  await browserLoginFixture(page)
+  const login = await browserLoginFixture(page)
   const entry = { relationship: 'MEMBER', principalId, administrator, revision: '0', initialization: { state: 'READY', missing: [] } }
   await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: entry } }))
   const empty = { status: 'EMPTY', items: [] }
@@ -21,9 +21,23 @@ async function identity(page: Page, administrator = false) {
     SERVERS: row('琉璃生存服', 'OPEN'), PROJECTS: row('主城扩建', 'ACTIVE'), WORKS: row('港口工程记录', 'PUBLISHED'),
     ANNOUNCEMENTS: row('本周建设计划', 'NORMAL'), MANAGEMENT: administrator ? row('PLATFORM', null, principalId) : empty,
   }
-  await page.route('**/api/v1/overview/home*', route => route.fulfill({ json: { data: { entry, sections } } }))
-  await page.route('**/api/v1/me/action-items?*', route => route.fulfill({ json: { data: { principalId, groups: ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE'].map(kind => ({ kind, ...empty, nextCursor: null })) } } }))
-  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ json: { data: '3' } }))
+  const groups = ['PROJECT_INVITATION', 'OWNER_PROPOSAL', 'WORK_CREDIT', 'BUNDLE_CONSENT', 'ANNOUNCEMENT_ACK', 'POLL_VOTE']
+    .map(kind => ({ kind, ...empty, nextCursor: null }))
+  await page.route('**/api/v1/overview/home*', (route) => {
+    const requested = new URL(route.request().url()).searchParams.get('sections')
+    const actions = requested?.split(',').includes('ACTIONS') ? {
+      business: { principalId, groups },
+      taskStatus: 'DATA',
+      tasks: {
+        total: 1, dueSoon: 0, overdue: 0, overdueItems: [],
+        nearest: [{ projectId: serverId, taskId: '019a0000-0000-7000-8000-000000000014', title: '核对工坊材料', deadline: null }],
+      },
+      checkedAt: after, validUntil: null,
+    } : undefined
+    return route.fulfill({ json: { data: { entry, sections: requested === 'ACTIONS' ? {} : sections, actions } } })
+  })
+  await page.route('**/api/v1/me/action-items?*', route => route.fulfill({ json: { data: { principalId, groups } } }))
+  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ headers: { 'X-Inbox-Login': login.reference }, json: { data: '3' } }))
   await page.route('**/api/v1/minecraft/activity/overview?*', route => route.fulfill({ json: { data: {
     overall: { status: 'COMPLETE', count: 12, roleCount: 15, observedAt: after },
     servers: [{ serverId, name: '琉璃生存服', population: { status: 'COMPLETE', count: 4, observedAt: after } }],
@@ -102,6 +116,7 @@ test('workspace stays compact across desktop and mobile; the dock never covers k
     await expect(page.getByRole('heading', { name: '欢迎，林间工坊' })).toBeVisible()
     await expect(page.getByText('12 人 · 15 个角色')).toBeVisible()
     await expect(page.getByRole('link', { name: '港口工程记录' })).toBeVisible()
+    await expect(page.getByRole('region', { name: '项目任务' }).getByRole('link', { name: '核对工坊材料' })).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     expect(await fits(page)).toBe(true)
     if (width > 1000) {

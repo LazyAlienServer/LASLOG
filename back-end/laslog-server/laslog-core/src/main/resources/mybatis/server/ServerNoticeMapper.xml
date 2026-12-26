@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.server.ServerNoticeMapper">
+    <select id="read" resultMap="org.las.log.platform.notification.infrastructure.NotificationMapper.contextMatch" useCache="false">
+        WITH <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contextEvents"/>,
+        applications AS MATERIALIZED (
+            SELECT e.event_id,s.name,s.state AS server_state,s.server_id,a.application_id,a.state,a.principal_id,
+                   a.principal_id=#{viewer.principal} AS own, role.expires_at
+            FROM requested n JOIN laslog.platform_audit_events e ON e.event_id=n.event_id
+            JOIN laslog.whitelist_applications a ON a.application_id=e.target_id
+            JOIN laslog.managed_servers s ON s.server_id=a.server_id
+            LEFT JOIN laslog.server_administrator_assignments role ON role.server_id=s.server_id AND role.principal_id=#{viewer.principal}
+                AND role.state='ACTIVE' AND role.created_at&lt;=#{now} AND (role.expires_at IS NULL OR role.expires_at&gt;#{now})
+            WHERE e.retain_until&gt;#{now} AND e.outcome='SUCCEEDED' AND
+              ((n.notice_kind=e.action AND e.action IN ('WHITELIST_APPLICATION_SUBMITTED','WHITELIST_APPLICATION_REVIEWED')) OR
+               (n.notice_kind='WHITELIST_APPLICATION_ENDED' AND e.action IN ('WHITELIST_APPLICATION_WITHDRAWN','WHITELIST_APPLICATION_CLOSED')))
+              AND s.state IN ('ACTIVE','ARCHIVED')
+              AND NOT EXISTS (SELECT 1 FROM laslog.server_deletion_requests r WHERE r.server_id=s.server_id AND r.state IN ('EXECUTING','DELETED'))
+              AND NOT EXISTS (SELECT 1 FROM laslog.server_suppression_roots r WHERE r.server_id=s.server_id)
+              AND NOT laslog.profile_is_suppressed(a.principal_id)
+              AND (a.principal_id=#{viewer.principal} OR
+                   (#{viewer.member} AND #{viewer.ready} AND s.state='ACTIVE' AND (#{viewer.administrator} OR role.principal_id IS NOT NULL)
+                    AND EXISTS(SELECT 1 FROM laslog.platform_profiles p WHERE p.principal_id=a.principal_id AND NOT p.suspended)))
+            ORDER BY s.server_id,a.application_id FOR SHARE OF s,a
+        )
+        SELECT event_id,CASE WHEN state='SUBMITTED' THEN 'PENDING' WHEN state='WITHDRAWN' THEN 'REVOKED' ELSE state END AS status,
+               CASE WHEN own THEN 'WHITELIST_OWN' ELSE 'WHITELIST_REVIEW' END AS target_kind,
+               application_id AS target_id,server_id AS parent_id,name AS label,NULL::timestamptz AS deadline,
+               CASE WHEN NOT own AND NOT #{viewer.administrator} THEN expires_at END AS authority_until
+        FROM applications
+    </select>
+</mapper>

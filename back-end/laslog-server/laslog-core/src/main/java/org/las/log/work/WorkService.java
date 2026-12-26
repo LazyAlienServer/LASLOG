@@ -8,7 +8,9 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.text.MarkdownSummary;
+import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.project.ProjectActivityEvents;
 import org.las.log.project.ProjectAuthority;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 
@@ -80,7 +82,8 @@ public final class WorkService {
             UUID coverFileId,
             String version,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            ContentLikes.State likes) {}
 
     public record Authority(
             boolean readable,
@@ -111,6 +114,8 @@ public final class WorkService {
     private final WorkImages images;
     private final ProtectedCursor cursors;
     private final WorkCatalogue catalogue;
+    private final ContentLikes likes;
+    private final ProjectActivityEvents activity;
 
     public WorkService(
             WorkAccess access,
@@ -124,7 +129,9 @@ public final class WorkService {
             WorkImageReferences references,
             WorkImages images,
             ProtectedCursor cursors,
-            WorkCatalogue catalogue) {
+            WorkCatalogue catalogue,
+            ContentLikes likes,
+            ProjectActivityEvents activity) {
         this.access = access;
         this.authority = authority;
         this.projects = projects;
@@ -137,6 +144,8 @@ public final class WorkService {
         this.images = images;
         this.cursors = cursors;
         this.catalogue = catalogue;
+        this.likes = likes;
+        this.activity = activity;
     }
 
     public Receipt create(
@@ -243,7 +252,16 @@ public final class WorkService {
                 true,
                 c -> {
                     var scope = authority.read(c.caller(), id);
-                    var result = view(scope.work());
+                    var state =
+                            WorkInteractions.visible(scope)
+                                    ? likes.state(
+                                            ContentLikes.Kind.WORK,
+                                            id,
+                                            c.caller().id(),
+                                            c.caller().member() && !scope.frozen(),
+                                            c.caller().member())
+                                    : null;
+                    var result = view(scope.work(), null, works.cover(id), state);
                     authority.read(c.caller(), id);
                     return result;
                 });
@@ -319,6 +337,16 @@ public final class WorkService {
                         for (var cover : works.covers(rows))
                             covers.put(cover.workId(), cover.fileId());
                     }
+                    var liked =
+                            likes.batch(
+                                    ContentLikes.Kind.WORK,
+                                    rows.stream()
+                                            .filter(WorkInteractions::visible)
+                                            .map(WorkMapper.Access::workId)
+                                            .toList(),
+                                    c.caller().id(),
+                                    false,
+                                    c.caller().member());
                     var result =
                             new Page<>(
                                     rows.stream()
@@ -332,7 +360,16 @@ public final class WorkService {
                                                         return view(
                                                                 work,
                                                                 person,
-                                                                covers.get(work.workId()));
+                                                                covers.get(work.workId()),
+                                                                WorkInteractions.visible(row)
+                                                                        ? ContentLikes.forTarget(
+                                                                                liked,
+                                                                                work.workId(),
+                                                                                c.caller().member()
+                                                                                        && !row
+                                                                                                .frozen(),
+                                                                                c.caller().member())
+                                                                        : null);
                                                     })
                                             .toList(),
                                     next);
@@ -728,8 +765,24 @@ public final class WorkService {
                     version(before.version(), expected, match);
                     String action = action(mutation.apply(c), intervention);
                     var after = works.find(id);
+                    boolean projectPublication =
+                            before.projectId() != null
+                                    && ("WORK_PUBLISHED".equals(action)
+                                            || "PLATFORM_WORK_PUBLISHED".equals(action));
                     commands.record(
-                            c, before, after, action, id, intervention, request, true, List.of());
+                            c,
+                            before,
+                            after,
+                            action,
+                            id,
+                            intervention,
+                            request,
+                            !projectPublication,
+                            List.of());
+                    if (projectPublication && !before.everPublished()) {
+                        activity.workFirstPublished(
+                                actor, before.projectId(), id, request, after.updatedAt());
+                    }
                     return commands.store(
                             c,
                             id,
@@ -763,12 +816,11 @@ public final class WorkService {
         return row;
     }
 
-    private Detail view(WorkMapper.Row row) {
-        return view(row, null, works.cover(row.workId()));
-    }
-
     private static Detail view(
-            WorkMapper.Row row, WorkAttributionMapper.Person person, UUID cover) {
+            WorkMapper.Row row,
+            WorkAttributionMapper.Person person,
+            UUID cover,
+            ContentLikes.State likes) {
         return new Detail(
                 row.workId(),
                 new Owner(row.ownerType(), row.ownerId(), person),
@@ -782,7 +834,8 @@ public final class WorkService {
                 cover,
                 Long.toString(row.version()),
                 row.createdAt(),
-                row.updatedAt());
+                row.updatedAt(),
+                likes);
     }
 
     public static ProtectedCursor.Context binding(

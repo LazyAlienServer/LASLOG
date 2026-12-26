@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.work.WorkLikeAccessMapper">
+  <select id="suppressed" resultType="boolean" useCache="false">
+    SELECT EXISTS (SELECT 1 FROM laslog.works w WHERE w.work_id=#{id} AND
+      (EXISTS(SELECT 1 FROM laslog.work_suppression_roots s WHERE s.work_id=w.work_id)
+       OR EXISTS(SELECT 1 FROM laslog.personal_work_suppression_roots s WHERE s.principal_id=w.owner_principal_id)
+       OR EXISTS(SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=w.project_id)))
+  </select>
+  <select id="creators" resultType="java.util.UUID" useCache="false" flushCache="true">
+    SELECT principal_id FROM laslog.work_like_creators(#{id},#{at}) WHERE issuer=#{issuer} ORDER BY principal_id
+  </select>
+</mapper>

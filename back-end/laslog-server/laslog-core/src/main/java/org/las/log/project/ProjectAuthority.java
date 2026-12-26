@@ -296,15 +296,15 @@ public final class ProjectAuthority implements DomainAuthority {
     private static void readable(
             Facts subject, ProjectMapper.Access current, boolean childVisitorAdmitted) {
         if (!current.readable()) missing();
-        boolean base =
-                platform(subject)
-                        || current.owner()
-                        || (subject.member()
-                                && (current.member()
-                                        || current.project()
-                                                .visibility()
-                                                .equals("MEMBER_VISIBLE")));
-        if (!base && !childVisitorAdmitted) missing();
+        if (!baseRead(subject, current) && !childVisitorAdmitted) missing();
+    }
+
+    static boolean baseRead(Facts subject, ProjectMapper.Access current) {
+        return platform(subject)
+                || current.owner()
+                || (subject.member()
+                        && (current.member()
+                                || current.project().visibility().equals("MEMBER_VISIBLE")));
     }
 
     private void mutable(ProjectMapper.Access current) {

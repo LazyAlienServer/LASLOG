@@ -38,6 +38,14 @@ Omit selectors for the full project, choose `stageId` (UUID or `ungrouped`), or 
 
 For the authorized Members tab, `assignee` and `completedBy` narrow the same member-only project task list without creating a new audience. `assignee` uses the selected participant's exact outstanding assignments; `completedBy` uses extant completed tasks last marked complete by the selected participant. The target must be a current eligible member. The selectors are mutually exclusive and are not accepted by `/me/tasks`.
 
+## Workspace and deadline notices (V98)
+
+`GET /api/v1/overview/home?sections=ACTIONS` is opt-in. The task projection includes currently assigned incomplete tasks in current, visible, preparing or in-progress projects; archived, platform-suspended and suppressed projects are excluded. Due soon means `(now, now + 72h]`, overdue means `deadline <= now`. The two subsets do not overlap. The preview returns up to three upcoming or undated tasks (undated last) and three overdue tasks, never Markdown. Business action groups and their protected continuations are independent of task counts.
+
+The deadline scheduler considers only the phase current at execution: 3-day, 1-day, or overdue. Current eligible assigned project members receive reminders; only the overdue phase may additionally include the creator, if still an eligible project member. The task, recipient, exact deadline and phase are deduplicated. Project pause/completion, archive, platform suspension, task completion/deletion and lost membership stop delivery. The bounded source transaction checks the current phase and atomically records deduplication, audit, mandatory Outbox and acknowledged inbox delivery. The notices contain no task text and are not an authorization proof. Task/project purge removes its deduplication records; retained generic notices follow inbox retention.
+
+The task command can notify current owners when all tasks in a nonempty engineering project or long-term milestone are complete, including after removing the last outstanding task. Readiness is not completion: it does not mark the milestone, alter business status, or create a timeline completion event. The command records this transition and any required notice atomically; it does not send on a same-state retry.
+
 ## Compatibility
 
 V95 adds project-owned tables and uses the existing project suppression root to permanently purge them. It does not backfill unclassified project type, create historical tasks or change grants. Current membership and manager writes share the normal project lock after browser and platform pinning. Losing a required journal or Outbox write rolls back the command, version and idempotency outcome. On an incompatible rollback, quiesce project writes and use a coherent backup/forward repair; an older application must not run V95 project deletion with an owner manifest that doesn't recognize these tables.

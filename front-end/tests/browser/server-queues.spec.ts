@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { loginRef } from '../fixtures/browser-login'
 import { applicationId } from '../fixtures/whitelist-applications'
 import { banId, appealId, appealFixture, banFixture } from '../fixtures/bans'
 import { principalId, serverId } from '../fixtures/servers'
@@ -17,7 +18,7 @@ const player = (id: string) => queueRecord(id, 'SUBMITTED', {
 
 test('scoped worklists keep exact targets and skip without a write; conflicts stop continuous processing', async ({ page }, info) => {
   await queueEntrance(page)
-  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ json: { data: '2' } }))
+  await page.route('**/api/v1/me/notifications/unread-count', route => route.fulfill({ headers: { 'X-Inbox-Login': loginRef }, json: { data: '2' } }))
   let filtered = false
   let continuation = 0
   let mutations = 0

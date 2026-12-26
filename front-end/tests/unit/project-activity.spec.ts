@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { decodeActivityItem, decodeProjectActivity } from '../../app/utils/project-activity'
+
+const id = '019a0000-0000-7000-8000-000000000041'
+const occurredAt = '2026-11-14T12:00:00Z'
+const state = { count: '9', likedByMe: true, canLike: true, canSeePeople: true }
+const post = { id, occurredAt, type: 'POST', body: '现在的工作', etag: `"post-${id}-12"`, likes: state, canEdit: true, canRemove: true, canPin: false }
+const page = { pinned: post, items: [], canPost: true, readOnly: false, nextCursor: null }
+
+describe('authoritative project activity projection', () => {
+  it('keeps the pinned item out of the time-ordered page and filters the correct source', () => {
+    expect(decodeProjectActivity(page, 'POST').pinned?.etag).toBe(post.etag)
+    expect(() => decodeProjectActivity({ ...page, items: [post] }, 'ALL')).toThrow()
+    expect(() => decodeProjectActivity(page, 'WORK')).toThrow()
+  })
+
+  it('rejects borrowed edit tags and event reaction controls', () => {
+    expect(() => decodeActivityItem({ ...post, etag: '"post-019a0000-0000-7000-8000-000000000042-12"' })).toThrow()
+    const event = { id, occurredAt, type: 'EVENT', event: 'PROJECT_COMPLETED' }
+    expect(decodeActivityItem(event)).not.toHaveProperty('likes')
+    expect(() => decodeActivityItem({ ...event, likes: state })).toThrow()
+  })
+
+  it('does not display a positive personal reaction with zero current likes', () => {
+    expect(() => decodeActivityItem({ ...post, likes: { ...state, count: '0' } })).toThrow()
+    expect(decodeActivityItem({ id, occurredAt, type: 'WORK', title: 'Piece', likes: { ...state, canLike: false } }))
+      .toMatchObject({ id, likes: { likedByMe: true, canLike: false, count: '9' } })
+  })
+})

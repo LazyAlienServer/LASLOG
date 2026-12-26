@@ -346,7 +346,9 @@ class ProjectProfileHttpIntegrationTest {
     }
 
     JsonNode ok(Reply reply) {
-        assertThat(reply.status()).isEqualTo(200);
+        assertThat(reply.status())
+                .as("error: %s", reply.root().path("error").path("code"))
+                .isEqualTo(200);
         return reply.data();
     }
 
@@ -354,6 +356,145 @@ class ProjectProfileHttpIntegrationTest {
         var actual = new HashSet<String>();
         node.propertyNames().forEach(actual::add);
         assertThat(actual).containsExactlyInAnyOrder(fields);
+    }
+
+    @Test
+    void projectActivityAndWorkLikesUseCurrentBrowserProofAndTheSamePublishedTarget()
+            throws Exception {
+        identities.seed();
+        Login owner = login("owner"), reader = login("delegate"), visitor = login("visitor");
+        var created =
+                ok(
+                        send(
+                                owner,
+                                "POST",
+                                "/api/v1/projects",
+                                body(
+                                        "name",
+                                        "Shared timeline",
+                                        "summary",
+                                        null,
+                                        "projectType",
+                                        "ENGINEERING",
+                                        "businessStatus",
+                                        "IN_PROGRESS",
+                                        "confirmed",
+                                        true),
+                                key(),
+                                null));
+        String project = created.path("projectId").stringValue();
+        String base = "/api/v1/projects/" + project;
+        assertThat(get(visitor, base + "/activity").status()).isEqualTo(404);
+        assertThat(
+                        send(
+                                        reader,
+                                        "POST",
+                                        base + "/posts",
+                                        body("body", "Not a project member"),
+                                        key(),
+                                        null)
+                                .status())
+                .isEqualTo(404);
+        String postKey = key();
+        var submitted =
+                send(owner, "POST", base + "/posts", body("body", "First update"), postKey, null);
+        assertThat(submitted.status()).isEqualTo(201);
+        String post = base + "/posts/" + submitted.data().path("postId").stringValue();
+        assertThat(
+                        send(
+                                        owner,
+                                        "POST",
+                                        base + "/posts",
+                                        body("body", "First update"),
+                                        postKey,
+                                        null)
+                                .data())
+                .isEqualTo(submitted.data());
+        assertThat(ok(get(reader, post)).path("body").stringValue()).isEqualTo("First update");
+        assertThat(send(reader, "PUT", post + "/like", body("liked", true), null, null).status())
+                .isEqualTo(200);
+        var old = get(owner, post);
+        assertThat(send(owner, "PUT", post, body("body", "Edited"), null, old.etag()).status())
+                .isEqualTo(200);
+        assertThat(send(owner, "PUT", post, body("body", "Stale"), null, old.etag()).status())
+                .isEqualTo(412);
+        var edited = get(owner, post);
+        assertThat(ok(edited).path("occurredAt")).isEqualTo(old.data().path("occurredAt"));
+        assertThat(edited.data().path("editedAt").isString()).isTrue();
+        assertThat(edited.data().path("likes").path("count").stringValue()).isEqualTo("1");
+        assertThat(
+                        send(owner, "PUT", post + "/pin", body("pinned", true), null, edited.etag())
+                                .status())
+                .isEqualTo(200);
+        var pinned = ok(get(reader, base + "/activity?filter=POST"));
+        assertThat(pinned.path("pinned").path("body").stringValue()).isEqualTo("Edited");
+        assertThat(pinned.path("items").size()).isZero();
+
+        var draft =
+                send(
+                        owner,
+                        "POST",
+                        "/api/v1/works",
+                        body(
+                                "ownerType",
+                                "PROJECT",
+                                "projectId",
+                                project,
+                                "title",
+                                "Shared result",
+                                "summary",
+                                "Public card",
+                                "body",
+                                "Full work",
+                                "confirmed",
+                                true),
+                        key(),
+                        null);
+        assertThat(draft.status()).isEqualTo(201);
+        String workId = draft.data().path("workId").stringValue();
+        String work = "/api/v1/works/" + workId;
+        assertThat(send(reader, "PUT", work + "/like", body("liked", true), null, null).status())
+                .isEqualTo(404);
+        assertThat(ok(get(reader, base + "/activity?filter=WORK")).path("items").size()).isZero();
+        var currentWork = get(owner, work);
+        ok(
+                send(
+                        owner,
+                        "PUT",
+                        work + "/lifecycle",
+                        body(
+                                "version",
+                                currentWork.data().path("version").stringValue(),
+                                "action",
+                                "PUBLISH",
+                                "confirmed",
+                                true),
+                        key(),
+                        currentWork.etag()));
+        var noOrigin =
+                raw(
+                        reader,
+                        "PUT",
+                        work + "/like",
+                        "{\"liked\":true}",
+                        get(reader, "/api/auth/csrf").root().path("token").stringValue(),
+                        "https://foreign.invalid",
+                        null);
+        assertThat(noOrigin.status()).isEqualTo(403);
+        ok(send(reader, "PUT", work + "/like", body("liked", true), null, null));
+        ok(send(reader, "PUT", work + "/like", body("liked", true), null, null));
+        var card = ok(get(reader, base + "/activity?filter=WORK")).path("items").get(0);
+        var detail = ok(get(reader, work));
+        assertThat(card.path("id").stringValue()).isEqualTo(workId);
+        assertThat(card.path("body").isNull()).isTrue();
+        assertThat(card.path("likes")).isEqualTo(detail.path("likes"));
+        assertThat(detail.path("likes").path("count").stringValue()).isEqualTo("1");
+        assertThat(ok(get(owner, work + "/likes")).path("items").size()).isEqualTo(1);
+        var workCard =
+                ok(get(reader, "/api/v1/works?ownerType=PROJECT&ownerId=" + project))
+                        .path("items")
+                        .get(0);
+        assertThat(workCard.path("likes")).isEqualTo(detail.path("likes"));
     }
 
     void receipt(JsonNode node, String action, String project) {

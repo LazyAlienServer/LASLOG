@@ -59,6 +59,8 @@ public interface NotificationMapper {
 
     List<Pending> pending(@Param("limit") int limit, @Param("time") Instant time);
 
+    int publishBatch(@Param("rows") List<Pending> rows);
+
     int putInbox(@Param("writes") List<Outgoing> writes, @Param("time") Instant time);
 
     int acknowledge(@Param("rows") List<Pending> rows);
@@ -79,7 +81,12 @@ public interface NotificationMapper {
             @Param("offset") long offset,
             @Param("limit") int limit,
             @Param("unread") boolean unread,
-            @Param("category") String category);
+            @Param("category") String category,
+            @Param("readOnly") boolean readOnly,
+            @Param("topic") String topic);
+
+    InboxRow inboxNotice(
+            @Param("id") UUID id, @Param("recipient") UUID recipient, @Param("time") Instant time);
 
     long unreadCount(@Param("recipient") UUID recipient, @Param("time") Instant time);
 

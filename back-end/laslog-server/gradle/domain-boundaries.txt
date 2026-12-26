@@ -16,6 +16,7 @@ gateway -> platform
 gateway -> server
 identity -> authorization
 identity -> platform
+interaction -> platform
 overview -> announcement
 overview -> identity
 overview -> platform
@@ -38,6 +39,7 @@ poll -> server
 poll -> work
 project -> authorization
 project -> identity
+project -> interaction
 project -> platform
 project -> server
 server -> authorization
@@ -47,6 +49,7 @@ server -> platform
 work -> announcement
 work -> authorization
 work -> identity
+work -> interaction
 work -> platform
 work -> poll
 work -> project
