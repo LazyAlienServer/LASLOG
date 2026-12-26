@@ -41,6 +41,8 @@
         AND NOT EXISTS (SELECT FROM laslog.work_deletion_requests s WHERE s.work_id=w.work_id AND s.state='EXECUTING')
         AND (w.owner_principal_id IS NULL OR (NOT laslog.profile_is_suppressed(w.owner_principal_id)
           AND NOT EXISTS (SELECT FROM laslog.work_principal_purge_requests s WHERE s.principal_id=w.owner_principal_id AND NOT s.completed)))
+        <if test="projectId != null">AND w.project_id=#{projectId}</if>
+        <if test="exact != null and kind == 'PROJECT'">AND w.project_id=#{exact}</if>
         <if test="exact != null and kind == 'WORK'">AND w.work_id=#{exact}</if>
       UNION ALL
       SELECT 'ANNOUNCEMENT',a.announcement_id,
@@ -64,11 +66,15 @@
         AND (a.server_id IS NULL OR s.server_id IS NOT NULL)
         AND (a.state&lt;&gt;'DRAFT' OR a.project_id IS NULL OR manager.present)
         AND (CASE WHEN a.current_revision IS NULL THEN a.state='DRAFT' AND d.title IS NOT NULL ELSE r.title IS NOT NULL END)
+        <if test="projectId != null">AND a.project_id=#{projectId}</if>
+        <if test="exact != null and kind == 'PROJECT'">AND a.project_id=#{exact}</if>
         <if test="exact != null and kind == 'ANNOUNCEMENT'">AND a.announcement_id=#{exact}</if>
       UNION ALL
       SELECT 'POLL',p.poll_id,p.title,p.project_id,NULL::uuid,NULL::timestamptz
       FROM laslog.polls p LEFT JOIN projects j USING(project_id) LEFT JOIN servers s USING(server_id)
       WHERE (p.project_id IS NULL OR j.project_id IS NOT NULL) AND (p.server_id IS NULL OR s.server_id IS NOT NULL)
+        <if test="projectId != null">AND p.project_id=#{projectId}</if>
+        <if test="exact != null and kind == 'PROJECT'">AND p.project_id=#{exact}</if>
         <if test="exact != null and kind == 'POLL'">AND p.poll_id=#{exact}</if>
     ), business AS (
       SELECT kind,id,title,project_id, count(file_id) AS files,COALESCE(sum(size),0)::bigint AS bytes,
@@ -88,7 +94,6 @@
         LEFT JOIN laslog.poll_files p ON e.kind='POLL' AND p.poll_id=e.id AND p.file_id=c.file_id
         WHERE (c.file_id IS NULL OR COALESCE(w.file_id,a.file_id,p.file_id) IS NOT NULL)
           <if test="kind != null and kind != 'PROJECT'">AND e.kind=#{kind}</if>
-          <if test="projectId != null or (exact != null and kind == 'PROJECT')">AND e.project_id IS NOT NULL</if>
           <if test="search != null and kind != 'PROJECT'">AND strpos(lower(e.title), lower(#{search})) &gt; 0</if>
       ) f GROUP BY kind,id,title,project_id
     ), combined AS (
