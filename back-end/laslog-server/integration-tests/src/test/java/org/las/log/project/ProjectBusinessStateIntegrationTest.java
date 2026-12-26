@@ -122,14 +122,18 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
     void ownerAcknowledgesCurrentImpactBeforeFixedAdministratorAuthorityCanApply() {
         UUID project = service.create(owner, "Legacy", null, true, key(), "legacy").projectId();
         appoint(project, other, at.plusSeconds(40));
-        assertThat(service.profile(other, project).projectType()).isNull();
+        assertThat(profileQueries.profile(other, project).projectType()).isNull();
         assertThat(queries.authority(other, project).businessStatusManage()).isFalse();
-        code(() -> service.classificationPreview(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
-        code(() -> service.classificationPreview(admin, project), ApiErrorCode.RESOURCE_NOT_FOUND);
-        var preview = service.classificationPreview(owner, project);
+        code(
+                () -> profileQueries.classificationPreview(other, project),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () -> profileQueries.classificationPreview(admin, project),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        var preview = profileQueries.classificationPreview(owner, project);
         assertThat(preview.affectedTerms())
                 .containsExactly(
-                        new ProjectProfileService.AffectedTerm(at, at.plusSeconds(40), true));
+                        new ProjectProfileQueries.AffectedTerm(at, at.plusSeconds(40), true));
         var checked = guard(project);
         code(
                 () -> classify(project, preview.impact(), false, checked, key()),
@@ -138,13 +142,13 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
         code(
                 () -> classify(project, preview.impact(), true, checked, key()),
                 ApiErrorCode.PRECONDITION_FAILED);
-        assertThat(service.profile(owner, project).businessStatus()).isNull();
-        var current = service.classificationPreview(owner, project);
+        assertThat(profileQueries.profile(owner, project).businessStatus()).isNull();
+        var current = profileQueries.classificationPreview(owner, project);
         String original = key();
         var saved = classify(project, current.impact(), true, checked, original);
         assertThat(classify(project, current.impact(), true, checked, original).operationId())
                 .isEqualTo(saved.operationId());
-        assertThat(service.profile(other, project).projectType()).isEqualTo("LONG_TERM");
+        assertThat(profileQueries.profile(other, project).projectType()).isEqualTo("LONG_TERM");
         assertThat(queries.authority(other, project).businessStatusManage()).isTrue();
         assertThat(queries.authority(other, project).profileUpdate()).isTrue();
         assertThat(change(other, project, "PAUSED", null, guard(project), key()).action())
@@ -153,8 +157,10 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
         code(
                 () -> change(other, project, "PREPARING", null, guard(project), key()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.profile(owner, project).businessStatus()).isEqualTo("PAUSED");
-        code(() -> service.classificationPreview(owner, project), ApiErrorCode.STATE_CONFLICT);
+        assertThat(profileQueries.profile(owner, project).businessStatus()).isEqualTo("PAUSED");
+        code(
+                () -> profileQueries.classificationPreview(owner, project),
+                ApiErrorCode.STATE_CONFLICT);
         assertThat(
                         jdbc.sql(
                                         """
@@ -181,14 +187,14 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
         UUID project =
                 service.create(owner, "Review required", null, true, key(), "legacy").projectId();
         appoint(project, other, at.plusSeconds(5));
-        var preview = service.classificationPreview(owner, project);
+        var preview = profileQueries.classificationPreview(owner, project);
         var previous = guard(project);
         wall.current = at.plusSeconds(5);
         code(
                 () -> classify(project, preview.impact(), true, previous, key()),
                 ApiErrorCode.PRECONDITION_FAILED);
-        assertThat(service.classificationPreview(owner, project).affectedTerms()).isEmpty();
-        var afterExpiry = service.classificationPreview(owner, project);
+        assertThat(profileQueries.classificationPreview(owner, project).affectedTerms()).isEmpty();
+        var afterExpiry = profileQueries.classificationPreview(owner, project);
         jdbc.sql(
                         "UPDATE laslog.projects SET owner_set_version=owner_set_version+1 WHERE project_id=:p")
                 .param("p", project)
@@ -196,8 +202,8 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
         code(
                 () -> classify(project, afterExpiry.impact(), false, previous, key()),
                 ApiErrorCode.PRECONDITION_FAILED);
-        assertThat(service.profile(owner, project).projectType()).isNull();
-        var fresh = service.classificationPreview(owner, project);
+        assertThat(profileQueries.profile(owner, project).projectType()).isNull();
+        var fresh = profileQueries.classificationPreview(owner, project);
         classify(project, fresh.impact(), false, guard(project), key());
         assertThat(queries.authority(other, project).businessStatusManage()).isFalse();
     }
@@ -231,7 +237,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
             code(
                     () -> change(owner, project, "COMPLETED", null, checked, loser),
                     ApiErrorCode.PRECONDITION_FAILED);
-            assertThat(service.profile(owner, project).revision()).isEqualTo("1");
+            assertThat(profileQueries.profile(owner, project).revision()).isEqualTo("1");
         }
     }
 
@@ -259,7 +265,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
                 ApiErrorCode.INVALID_REQUEST);
         change(owner, open, "COMPLETED", "Released deliverable", guard(open), key());
         assertThat(queries.governance(owner, open).lifecycle()).isEqualTo("ACTIVE");
-        assertThat(service.profile(other, open).businessStatus()).isEqualTo("COMPLETED");
+        assertThat(profileQueries.profile(other, open).businessStatus()).isEqualTo("COMPLETED");
         code(
                 () -> change(owner, open, "PAUSED", null, guard(open), key()),
                 ApiErrorCode.STATE_CONFLICT);
@@ -281,7 +287,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
         code(
                 () -> change(owner, open, "PAUSED", null, guard(open), key()),
                 ApiErrorCode.PROJECT_READ_ONLY);
-        assertThat(service.profile(owner, open).businessStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(profileQueries.profile(owner, open).businessStatus()).isEqualTo("IN_PROGRESS");
     }
 
     @Test
@@ -315,7 +321,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
                                             checked,
                                             operation))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
-            var profile = service.profile(owner, project);
+            var profile = profileQueries.profile(owner, project);
             assertThat(profile.businessStatus()).isEqualTo("IN_PROGRESS");
             assertThat(profile.revision()).isEqualTo("0");
             code(() -> membership.status(owner, null, operation), ApiErrorCode.RESOURCE_NOT_FOUND);
@@ -344,7 +350,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
                                         operation)
                                 .repeated())
                 .isFalse();
-        assertThat(service.profile(owner, project).businessStatus()).isEqualTo("COMPLETED");
+        assertThat(profileQueries.profile(owner, project).businessStatus()).isEqualTo("COMPLETED");
     }
 
     private Object compete(

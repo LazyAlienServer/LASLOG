@@ -53,8 +53,12 @@ final class ProjectProfileAccess {
                 actor, (login, deadline) -> authorized(actor, false, deadline, work));
     }
 
+    ProjectMapper.Access scope(Context c, UUID project, boolean inherited) {
+        return projects.access(project, c.caller().id(), c.caller().member(), inherited, now());
+    }
+
     ProjectMapper.Access stateScope(Context c, UUID project, boolean classification) {
-        var scope = projects.access(project, c.caller().id(), c.caller().member(), false, now());
+        var scope = scope(c, project, false);
         if (scope == null
                 || !scope.member()
                 || (classification ? !scope.owner() : !scope.businessStatusManager())) missing();
@@ -68,8 +72,7 @@ final class ProjectProfileAccess {
     }
 
     ProjectMapper.Access readable(Context c, UUID project, boolean inherited) {
-        var scope =
-                projects.access(project, c.caller().id(), c.caller().member(), inherited, now());
+        var scope = scope(c, project, inherited);
         if (scope == null || !scope.readable()) missing();
         deadline(scope);
         return scope;

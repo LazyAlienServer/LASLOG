@@ -23,7 +23,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
         assertThat(created.action()).isEqualTo("PROJECT_CREATED");
         assertThat(created.targetId()).isEqualTo(created.projectId());
         assertThat(created.notificationStatus()).isEqualTo("INTENT_RECORDED");
-        var profile = service.profile(owner, created.projectId());
+        var profile = profileQueries.profile(owner, created.projectId());
         assertThat(profile.name()).isEqualTo("星海 <script>\"项目\"");
         assertThat(profile.summary()).isEqualTo("第一行\n第二行");
         assertThat(profile.revision()).isEqualTo("0");
@@ -37,7 +37,8 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                 .containsExactly(id(owner));
         assertThat(membership.impact(owner, created.projectId(), id(owner)).administrator())
                 .isFalse();
-        assertThat(service.profile(other, created.projectId()).name()).isEqualTo(profile.name());
+        assertThat(profileQueries.profile(other, created.projectId()).name())
+                .isEqualTo(profile.name());
     }
 
     UUID create() {
@@ -60,14 +61,14 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
     void unicodeLimitsCountCodepointsAndKeepPlaintextPunctuation() {
         String astral = "😀".repeat(64), summary = "🌠".repeat(500);
         var first = service.create(owner, astral, summary, true, key(), "unicode");
-        assertThat(service.profile(owner, first.projectId()).name()).isEqualTo(astral);
-        assertThat(service.profile(owner, first.projectId()).summary()).isEqualTo(summary);
+        assertThat(profileQueries.profile(owner, first.projectId()).name()).isEqualTo(astral);
+        assertThat(profileQueries.profile(owner, first.projectId()).summary()).isEqualTo(summary);
         var second =
                 service.create(
                         owner, "👩‍💻 <script>'\"中文", "\u2003\r\n\u2003", true, key(), "unicode");
-        assertThat(service.profile(owner, second.projectId()).name())
+        assertThat(profileQueries.profile(owner, second.projectId()).name())
                 .isEqualTo("👩‍💻 <script>'\"中文");
-        assertThat(service.profile(owner, second.projectId()).summary()).isNull();
+        assertThat(profileQueries.profile(owner, second.projectId()).summary()).isNull();
         code(
                 () -> service.create(owner, astral + "a", null, true, key(), "long"),
                 ApiErrorCode.INVALID_REQUEST);
@@ -182,7 +183,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                         "first");
         assertThat(changed.action()).isEqualTo("PROJECT_PROFILE_CHANGED");
         assertThat(changed.targetId()).isEqualTo(project);
-        assertThat(service.profile(owner, project).revision()).isEqualTo("1");
+        assertThat(profileQueries.profile(owner, project).revision()).isEqualTo("1");
         code(
                 () ->
                         service.update(
@@ -261,7 +262,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
         jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:u")
                 .param("u", id(other))
                 .update();
-        code(() -> service.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
         jdbc.sql(
                         "INSERT INTO laslog.visitor_access_assignments(assignment_id,principal_id,capability,scope_type,scope_id,created_at,expires_at,state) VALUES(:a,:u,'project.content.read','PROJECT',:p,:at,:until,'ACTIVE')")
                 .param("a", UUID.randomUUID())
@@ -270,22 +271,22 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .param("until", at.plusSeconds(10).atOffset(ZoneOffset.UTC))
                 .update();
-        code(() -> service.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
         jdbc.sql("UPDATE laslog.projects SET visitor_admission=true WHERE project_id=:p")
                 .param("p", project)
                 .update();
-        assertThat(service.profile(other, project).name()).isEqualTo("真实项目");
+        assertThat(profileQueries.profile(other, project).name()).isEqualTo("真实项目");
         jdbc.sql("UPDATE laslog.projects SET suspension_imposed=true WHERE project_id=:p")
                 .param("p", project)
                 .update();
-        code(() -> service.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.profile(owner, project).name()).isEqualTo("真实项目");
+        code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(profileQueries.profile(owner, project).name()).isEqualTo("真实项目");
         jdbc.sql("UPDATE laslog.projects SET suspension_imposed=false WHERE project_id=:p")
                 .param("p", project)
                 .update();
         wall.current = at.plusSeconds(10);
-        code(() -> service.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
-        code(() -> service.profile(other, UUID.randomUUID()), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(() -> profileQueries.profile(other, UUID.randomUUID()), ApiErrorCode.RESOURCE_NOT_FOUND);
     }
 
     void delegate(UUID project, Instant until) {
@@ -319,7 +320,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
         assertThat(queries.authority(other, project).profileUpdate()).isTrue();
         var changed =
                 service.update(other, project, "delegated", null, g, match(g), key(), "delegated");
-        assertThat(service.profile(owner, project).name()).isEqualTo("delegated");
+        assertThat(profileQueries.profile(owner, project).name()).isEqualTo("delegated");
         var foreign = guard(another);
         code(
                 () ->
@@ -393,7 +394,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
     void platformReviewCannotImpersonateOwnerButExplicitReasonedInterventionWorks() {
         UUID project = create();
         var g = guard(project);
-        assertThat(service.profile(admin, project).name()).isEqualTo("真实项目");
+        assertThat(profileQueries.profile(admin, project).name()).isEqualTo("真实项目");
         code(
                 () ->
                         service.update(
@@ -453,7 +454,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                         key(),
                         "intervention");
         assertThat(receipt.targetId()).isEqualTo(project);
-        assertThat(service.profile(owner, project).name()).isEqualTo("changed");
+        assertThat(profileQueries.profile(owner, project).name()).isEqualTo("changed");
         jdbc.sql("UPDATE laslog.projects SET deletion_executing=true WHERE project_id=:p")
                 .param("p", project)
                 .update();
@@ -549,8 +550,8 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                                             key,
                                             "fault"))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
-            assertThat(service.profile(owner, project).name()).isEqualTo("真实项目");
-            assertThat(service.profile(owner, project).revision()).isEqualTo("0");
+            assertThat(profileQueries.profile(owner, project).name()).isEqualTo("真实项目");
+            assertThat(profileQueries.profile(owner, project).revision()).isEqualTo("0");
             code(() -> membership.status(admin, null, key), ApiErrorCode.RESOURCE_NOT_FOUND);
         } finally {
             jdbc.sql("DROP TRIGGER " + failure + " ON laslog.platform_notification_outbox")
@@ -605,8 +606,8 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                                     key,
                                     "late-reduction"),
                     ApiErrorCode.RESOURCE_NOT_FOUND);
-            assertThat(service.profile(owner, project).name()).isEqualTo("真实项目");
-            assertThat(service.profile(owner, project).revision()).isEqualTo("0");
+            assertThat(profileQueries.profile(owner, project).name()).isEqualTo("真实项目");
+            assertThat(profileQueries.profile(owner, project).revision()).isEqualTo("0");
         } finally {
             jdbc.sql("DROP TRIGGER " + failure + " ON laslog.projects").update();
             jdbc.sql("DROP FUNCTION laslog." + failure + "()").update();
@@ -622,7 +623,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
         UUID project = create();
         delegate(project, at.plusSeconds(10));
         var g = guard(project);
-        service.profile(other, project);
+        profileQueries.profile(other, project);
         String key = key();
         wall.advanceAtNextCommit = at.plusSeconds(10);
         code(
@@ -631,8 +632,8 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                                 other, project, "late", null, g, match(g), key, "commit-expiry"),
                 ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
         assertThat(wall.commitAdvanced).isTrue();
-        assertThat(service.profile(owner, project).name()).isEqualTo("真实项目");
-        assertThat(service.profile(owner, project).revision()).isEqualTo("0");
+        assertThat(profileQueries.profile(owner, project).name()).isEqualTo("真实项目");
+        assertThat(profileQueries.profile(owner, project).revision()).isEqualTo("0");
         code(() -> membership.status(other, null, key), ApiErrorCode.RESOURCE_NOT_FOUND);
     }
 
@@ -641,7 +642,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
         String key = key();
         var first = service.create(owner, "项目", null, true, key, "first");
         wall.current = at.plusSeconds(86399);
-        service.profile(owner, first.projectId());
+        profileQueries.profile(owner, first.projectId());
         wall.advanceAtNextCommit = at.plusSeconds(86400);
         code(
                 () -> service.create(owner, "项目", null, true, key, "deadline-replay"),
@@ -766,7 +767,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                         match(g),
                         key,
                         "edit");
-        var profile = service.profile(other, project);
+        var profile = profileQueries.profile(other, project);
         assertThat(profile.name()).isEqualTo("👩‍💻 <script>'\"");
         assertThat(profile.summary()).isEqualTo("第一\n第二\n第三");
         assertThat(
@@ -789,8 +790,8 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
         jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=:p")
                 .param("p", project)
                 .update();
-        code(() -> service.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.profile(admin, project).projectId()).isEqualTo(project);
+        code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(profileQueries.profile(admin, project).projectId()).isEqualTo(project);
         jdbc.sql(
                         "INSERT INTO laslog.project_memberships(membership_id,project_id,principal_id,joined_at) VALUES(:m,:p,:u,:at)")
                 .param("m", UUID.randomUUID())
@@ -798,18 +799,18 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
                 .param("u", id(other))
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .update();
-        assertThat(service.profile(other, project).name()).isEqualTo("真实项目");
+        assertThat(profileQueries.profile(other, project).name()).isEqualTo("真实项目");
         jdbc.sql(
                         "UPDATE laslog.project_memberships SET ended_at=:at WHERE project_id=:p AND principal_id=:u")
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .param("p", project)
                 .param("u", id(other))
                 .update();
-        code(() -> service.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(() -> profileQueries.profile(other, project), ApiErrorCode.RESOURCE_NOT_FOUND);
         jdbc.sql("UPDATE laslog.platform_administrators SET active=false WHERE principal_id=:u")
                 .param("u", id(admin))
                 .update();
-        code(() -> service.profile(admin, project), ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(() -> profileQueries.profile(admin, project), ApiErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @Test
@@ -936,7 +937,7 @@ class ProjectProfileIntegrationTest extends ProjectProfileFixture {
             boolean firstWon = first.get(20, java.util.concurrent.TimeUnit.SECONDS),
                     secondWon = second.get(20, java.util.concurrent.TimeUnit.SECONDS);
             assertThat(List.of(firstWon, secondWon)).containsExactlyInAnyOrder(true, false);
-            var actual = service.profile(other, project);
+            var actual = profileQueries.profile(other, project);
             assertThat(actual.revision()).isEqualTo("1");
             assertThat(actual.name()).isEqualTo(firstWon ? "第一 <script>" : "第二 \"项目\"");
             assertThat(actual.summary()).isEqualTo(firstWon ? "第一摘要" : "第二摘要");

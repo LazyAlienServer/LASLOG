@@ -400,7 +400,7 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
         assertThat(after.engineeringTasks()).isEqualTo(new Counts(2, 1, 50));
         assertThat(after.stages().getFirst().tasks()).isEqualTo(new Counts(1, 0, 0));
         assertThat(after.stages().getFirst().completedAt()).isNull();
-        assertThat(service.profile(owner, p).businessStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(profileQueries.profile(owner, p).businessStatus()).isEqualTo("IN_PROGRESS");
         code(
                 () -> progressWrites.delete(owner, p, stage, progressGuard(owner, p)),
                 ApiErrorCode.STATE_CONFLICT);
@@ -457,7 +457,7 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                 ApiErrorCode.STATE_CONFLICT);
         UUID legacy = service.create(owner, "Legacy", null, true, key(), "fixture").projectId();
         code(() -> taskReads.progress(owner, legacy), ApiErrorCode.RESOURCE_NOT_FOUND);
-        var preview = service.classificationPreview(owner, legacy);
+        var preview = profileQueries.classificationPreview(owner, legacy);
         service.classify(
                 owner,
                 legacy,
@@ -796,7 +796,7 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
         assertThat(completed.notificationStatus()).isEqualTo("INTENT_RECORDED");
         assertThat(taskReads.detail(owner, p, task).body().checklist().getFirst().checked())
                 .isFalse();
-        assertThat(service.profile(owner, p).businessStatus()).isEqualTo("PREPARING");
+        assertThat(profileQueries.profile(owner, p).businessStatus()).isEqualTo("PREPARING");
     }
 
     @Test
@@ -1226,7 +1226,7 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                 taskGuard(other, p, grouped),
                 new TaskSpec("Renamed", null, Priority.NORMAL, stage, null, null));
         assertThat(readinessNotices(p)).containsExactly(p + ":" + id(owner));
-        assertThat(service.profile(owner, p).businessStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(profileQueries.profile(owner, p).businessStatus()).isEqualTo("IN_PROGRESS");
         assertThat(progress(p).stages().getFirst().completedAt()).isNull();
         var inbox = inbox();
         inbox.deliverBatch(100);

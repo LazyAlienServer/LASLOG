@@ -123,7 +123,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                         other, project, DESCRIPTION, image, ProjectMediaService.Read::image);
         assertThat(observed.mediaType()).isEqualTo("image/png");
         assertThat(media.read(other, project).description()).isEqualTo(markdown(project, image));
-        assertThat(service.profile(other, project).summary()).isEqualTo("Manual *plaintext*");
+        assertThat(profileQueries.profile(other, project).summary()).isEqualTo("Manual *plaintext*");
         missing(other, wrong, DESCRIPTION, image);
         missing(other, project, COVER, image);
         jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=:p")
@@ -175,7 +175,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
         UUID image = upload(project, DESCRIPTION, attempt);
         stamp(image, at.minus(Duration.ofDays(7)).plusNanos(1000));
         describe(project, markdown(project, image));
-        assertThat(service.profile(owner, project).summary()).isNull();
+        assertThat(profileQueries.profile(owner, project).summary()).isNull();
         assertThat(queries.list(owner, "MINE", 100, null).items())
                 .filteredOn(row -> row.projectId().equals(project))
                 .extracting(ProjectQueryService.Summary::summary)
@@ -309,7 +309,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .param("end", at.plusSeconds(60).atOffset(ZoneOffset.UTC))
                 .update();
-        assertThat(service.profile(owner, project).projectType()).isNull();
+        assertThat(profileQueries.profile(owner, project).projectType()).isNull();
         assertThat(media.editAuthority(admin, project).canEditCover()).isFalse();
         assertThat(media.editAuthority(other, project).canEditCover()).isTrue();
         assertThat(media.editAuthority(other, project).canEditDescription()).isTrue();

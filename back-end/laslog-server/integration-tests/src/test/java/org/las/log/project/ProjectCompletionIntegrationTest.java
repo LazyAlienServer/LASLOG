@@ -92,7 +92,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                 new NoticeContext(
                         NoticeContext.State.AVAILABLE,
                         new NoticeContext.Destination(NoticeContext.Target.PROJECT, project, null),
-                        service.profile(other, project).name(),
+                        profileQueries.profile(other, project).name(),
                         null);
         assertThat(completionOperations.completion(other, project, first.completionId())
                         .summaryMarkdown())
@@ -229,7 +229,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                                 otherScope,
                                 key()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.profile(owner, foreign).businessStatus()).isEqualTo("PREPARING");
+        assertThat(profileQueries.profile(owner, foreign).businessStatus()).isEqualTo("PREPARING");
 
         String markdown =
                 "![Result](/api/v1/projects/"
@@ -322,7 +322,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                                 guard(project),
                                 key()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(service.profile(owner, project).businessStatus()).isEqualTo("PREPARING");
+        assertThat(profileQueries.profile(owner, project).businessStatus()).isEqualTo("PREPARING");
         assertThat(completionOperations.completionHistory(owner, project, FIRST).total()).isZero();
         assertThat(completionOperations.completionHistory(reader, hidden, FIRST).total()).isZero();
         change(project, "COMPLETED", null, null, guard(project), key());
@@ -424,7 +424,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
             assertThatThrownBy(
                             () -> change(project, "COMPLETED", null, structured, checked, original))
                     .isInstanceOf(DataAccessException.class);
-            assertThat(service.profile(owner, project).businessStatus()).isEqualTo("PREPARING");
+            assertThat(profileQueries.profile(owner, project).businessStatus()).isEqualTo("PREPARING");
             assertThat(completionOperations.completionHistory(owner, project, FIRST).total()).isZero();
         } finally {
             jdbc.sql(

@@ -45,12 +45,24 @@ public class ProjectProfileRuntimeConfiguration {
     }
 
     @Bean
+    ProjectClassificationImpact projectClassificationImpact(
+            ProjectProfileMapper profiles, TimeAuthority time) {
+        return new ProjectClassificationImpact(profiles, time);
+    }
+
+    @Bean
+    ProjectProfileQueries projectProfileQueries(
+            ProjectProfileAccess access, ProjectClassificationImpact classificationImpact) {
+        return new ProjectProfileQueries(access, classificationImpact);
+    }
+
+    @Bean
     ProjectProfileService projectProfile(
             ProjectProfileMapper profiles,
             ProjectMembershipMapper members,
-            ProjectMapper projects,
             PlatformMutation entry,
             ProjectProfileAccess access,
+            ProjectClassificationImpact classificationImpact,
             TimeAuthority time,
             SsoAccessProperties properties,
             ProjectActivityEvents activity,
@@ -58,9 +70,9 @@ public class ProjectProfileRuntimeConfiguration {
         return new ProjectProfileService(
                 profiles,
                 members,
-                projects,
                 entry,
                 access,
+                classificationImpact,
                 time,
                 properties.issuer(),
                 activity,

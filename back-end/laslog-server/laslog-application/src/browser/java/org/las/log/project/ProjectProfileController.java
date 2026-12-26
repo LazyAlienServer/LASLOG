@@ -17,16 +17,19 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class ProjectProfileController {
     private final ProjectProfileService service;
+    private final ProjectProfileQueries profiles;
     private final ProjectCompletionOperations completions;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public ProjectProfileController(
             ProjectProfileService service,
+            ProjectProfileQueries profiles,
             ProjectCompletionOperations completions,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
         this.service = service;
+        this.profiles = profiles;
         this.completions = completions;
         this.browserSession = browserSession;
         this.errors = errors;
@@ -56,7 +59,7 @@ public final class ProjectProfileController {
     ResponseEntity<?> profile(
             @PathVariable String project, HttpServletRequest request, Authentication auth) {
         noQuery(request);
-        var value = service.profile(browserSession.actor(request, auth), uuid(project));
+        var value = profiles.profile(browserSession.actor(request, auth), uuid(project));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .eTag(new ResourceVersion(Long.parseLong(value.revision())).etag())
@@ -69,7 +72,7 @@ public final class ProjectProfileController {
         noQuery(request);
         return response(
                 request,
-                service.classificationPreview(browserSession.actor(request, auth), uuid(project)));
+                profiles.classificationPreview(browserSession.actor(request, auth), uuid(project)));
     }
 
     @PostMapping("/api/v1/projects/{project}/classification")

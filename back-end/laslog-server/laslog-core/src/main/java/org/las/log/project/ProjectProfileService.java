@@ -10,43 +10,12 @@ import org.las.log.api.*;
 import org.las.log.api.text.InputText;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
-import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectProfileAccess.Context;
 import org.las.log.time.TimeAuthority;
 
-/** Current-audience plain-text profiles and atomic first-owner creation. */
+/** Atomic first-owner creation and commands for project profile and business state. */
 public final class ProjectProfileService {
-    public record Profile(
-            UUID projectId,
-            String name,
-            @com.fasterxml.jackson.annotation.JsonInclude(
-                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
-                    String summary,
-            String revision,
-            @com.fasterxml.jackson.annotation.JsonInclude(
-                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
-                    String projectType,
-            @com.fasterxml.jackson.annotation.JsonInclude(
-                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
-                    String businessStatus) {}
-
-    public record AffectedTerm(
-            Instant startsAt,
-            @com.fasterxml.jackson.annotation.JsonInclude(
-                            com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
-                    Instant expiresAt,
-            boolean locallyEligible) {}
-
-    public record ClassificationPreview(
-            UUID projectId,
-            String managementVersion,
-            String ownerSetVersion,
-            String impact,
-            List<AffectedTerm> affectedTerms) {}
-
-    private record Impact(String digest, List<ProjectProfileMapper.Term> terms) {}
-
     static final Set<String> TYPES = Set.of("LONG_TERM", "ENGINEERING");
     static final Set<String> STATUSES = Set.of("PREPARING", "IN_PROGRESS", "PAUSED", "COMPLETED");
 
@@ -54,9 +23,9 @@ public final class ProjectProfileService {
 
     private final ProjectProfileMapper profiles;
     private final ProjectMembershipMapper members;
-    private final ProjectMapper projects;
     private final PlatformMutation entry;
     private final ProjectProfileAccess callerAccess;
+    private final ProjectClassificationImpact classificationImpact;
     private final TimeAuthority time;
     private final String issuer;
     private final ProjectActivityEvents activity;
@@ -65,45 +34,22 @@ public final class ProjectProfileService {
     public ProjectProfileService(
             ProjectProfileMapper profiles,
             ProjectMembershipMapper members,
-            ProjectMapper projects,
             PlatformMutation entry,
             ProjectProfileAccess callerAccess,
+            ProjectClassificationImpact classificationImpact,
             TimeAuthority time,
             String issuer,
             ProjectActivityEvents activity,
             ProjectCompletions completions) {
         this.profiles = profiles;
         this.members = members;
-        this.projects = projects;
         this.entry = entry;
         this.callerAccess = callerAccess;
+        this.classificationImpact = classificationImpact;
         this.time = time;
         this.issuer = issuer;
         this.activity = activity;
         this.completions = completions;
-    }
-
-    public Profile profile(EntryActor actor, UUID project) {
-        return callerAccess.review(
-                actor,
-                (c, qualified) -> {
-                    var scope =
-                            projects.access(
-                                    project, c.caller().id(), c.caller().member(), false, now());
-                    if ((scope == null || !scope.readable()) && platform(c))
-                        BrowserLoginAuthority.requireQualification(qualified);
-                    var row = callerAccess.readable(c, project, qualified && platform(c)).project();
-                    var value =
-                            new Profile(
-                                    row.projectId(),
-                                    row.name(),
-                                    row.summary(),
-                                    Long.toString(row.managementVersion()),
-                                    row.projectType(),
-                                    row.businessStatus());
-                    callerAccess.readable(c, project, qualified && platform(c));
-                    return value;
-                });
     }
 
     public ProjectMembershipService.Receipt create(
@@ -175,29 +121,6 @@ public final class ProjectProfileService {
                                 at);
                     creation(c);
                     return store(c, project, "PROJECT_CREATED", 0, 0, key, fingerprint, at);
-                });
-    }
-
-    public ClassificationPreview classificationPreview(EntryActor actor, UUID project) {
-        return callerAccess.qualifiedRead(
-                actor,
-                c -> {
-                    var row = callerAccess.stateScope(c, project, true).project();
-                    if (row.projectType() != null) conflict();
-                    var impact = impact(row);
-                    return new ClassificationPreview(
-                            project,
-                            Long.toString(row.managementVersion()),
-                            Long.toString(row.ownerSetVersion()),
-                            impact.digest(),
-                            impact.terms().stream()
-                                    .map(
-                                            term ->
-                                                    new AffectedTerm(
-                                                            term.startsAt(),
-                                                            term.expiresAt(),
-                                                            term.locallyEligible()))
-                                    .toList());
                 });
     }
 
@@ -305,11 +228,11 @@ public final class ProjectProfileService {
                     var row = callerAccess.stateScope(c, project, classification).project();
                     if (prior != null) return prior;
                     versions(locked, guard, match);
-                    Impact impact = null;
+                    ProjectClassificationImpact.Snapshot impact = null;
                     String decision = "CHANGE_CONFIRMED";
                     if (classification) {
                         if (row.projectType() != null) conflict();
-                        impact = impact(row);
+                        impact = classificationImpact.capture(row);
                         if (!impact.digest().equals(checkedImpact))
                             throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                         if (!impact.terms().isEmpty() && !acknowledged) invalid();
@@ -348,9 +271,7 @@ public final class ProjectProfileService {
                                     request,
                                     at);
                     callerAccess.stateScope(c, project, classification);
-                    if (impact != null
-                            && !impact.terms().equals(profiles.affectedTerms(project, now())))
-                        throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
+                    if (impact != null) classificationImpact.requireUnchanged(project, impact);
                     return store(
                             c,
                             project,
@@ -362,24 +283,6 @@ public final class ProjectProfileService {
                             at,
                             notified);
                 });
-    }
-
-    private Impact impact(ProjectMapper.Row row) {
-        var terms = profiles.affectedTerms(row.projectId(), now());
-        Instant earliest = null;
-        for (var term : terms)
-            if (term.expiresAt() != null
-                    && (earliest == null || term.expiresAt().isBefore(earliest)))
-                earliest = term.expiresAt();
-        if (earliest != null) time.before(earliest);
-        return new Impact(
-                hash(
-                        "PROJECT_CLASSIFICATION_IMPACT",
-                        row.projectId(),
-                        row.managementVersion(),
-                        row.ownerSetVersion(),
-                        terms),
-                terms);
     }
 
     private static void validateState(String type, String status) {
