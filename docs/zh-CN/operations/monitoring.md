@@ -13,15 +13,17 @@
 | [`deploy/monitoring/prometheus.yml.example`](../../../deploy/monitoring/prometheus.yml.example) | Prometheus 采集模板：LASLOG 私有健康探针、宿主机 exporter、LAS SSO 私有指标及异机外部 HTTPS 探针 |
 | [`deploy/monitoring/blackbox.yml.example`](../../../deploy/monitoring/blackbox.yml.example) | Blackbox Exporter 模板：内网 200 健康探针（不跟随重定向）与公网 HTTPS/TLS 探针 |
 | [`deploy/monitoring/alertmanager.yml.example`](../../../deploy/monitoring/alertmanager.yml.example) | Alertmanager 路由与收件渠道占位模板（保留 `send_resolved: true`） |
-| [`deploy/monitoring/laslog-alerts.yml`](../../../deploy/monitoring/laslog-alerts.yml) | 正式告警规则：LASLOG `readiness`/`liveness` 与样本缺失、宿主机 NTP 与磁盘、公网 HTTPS/证书、LAS SSO 目标消失与快照指标缺失（与 SSO 仓库既有 7 条规则互补，不重复） |
+| [`deploy/monitoring/laslog-alerts.yml`](../../../deploy/monitoring/laslog-alerts.yml) | LASLOG 就绪/存活、宿主机 UTC 与磁盘容量、异机 HTTPS 与证书有效期、LAS SSO 采集完整性告警，与 SSO 自有规则互补 |
 | [`deploy/monitoring/laslog-alerts.test.yml`](../../../deploy/monitoring/laslog-alerts.test.yml) | `promtool test rules` 规则单元测试 |
 
 ## 2. 必须覆盖的四项监控
 
 1. **LASLOG 独立健康探针：** 通过内网 Blackbox Exporter 分别监测 `readiness`（聚合 `readinessState`、`db`、`workStorage`）与 `liveness` 返回 HTTP `200`，并配置 `absent_over_time` 防止探针消失。**不得将 `readiness` 503 自动接入重启脚本**（真实重启会按 [ADR-0024](../../../specs/zh-CN/adr/0024-reauthenticate-local-browser-sessions-after-initial-backend-restarts.md) 终止旧本地登录）。
-2. **宿主机 UTC 与磁盘（单实例 V1 前提）：** 在运行 LASLOG、LAS SSO、PostgreSQL 和 Velocity 的宿主机安装 `node_exporter`（Linux，启用 `timex` 和 `filesystem`）或 `windows_exporter`（Windows，启用 `time` 和 `logical_disk`）。如果四项服务共用一台主机，仅安装一个 exporter 即可。重点告警 NTP 失步、偏差超过 `0.5s` / `2s` 及数据库/私有文件存储卷剩余空间不足。
-3. **异机公网 HTTPS 与证书探测：** 在独立于业务宿主机的网络部署 Blackbox Exporter 或独立拨测服务（如 Uptime Kuma），检查公网 `/login` 的 HTTP `200`、预期页面内容和证书剩余有效期（`< 14 天` warning、`< 7 天` critical），并配置独立通知或心跳防业务机断电失联。不要只认任意重定向后的 `200`。
-4. **LAS SSO 采集完整性：** 除加载 SSO 仓库自有 `las-sso-alerts.yml` 外，保留 `LasSsoTargetMissing`（`absent_over_time`）与 `LasSsoSnapshotMetricMissing`（`up == 1 unless ...`），避免目标被误删或指标缺失时静默无告警。若扩展为多实例，应按稳定 `instance` 标签逐一校验。
+2. **宿主机 UTC 与磁盘：** 在运行 LASLOG、LAS SSO、PostgreSQL 或 Velocity 的每台主机使用 `node_exporter`（`timex`、`filesystem`）或 `windows_exporter`（`time`、`logical_disk`）；共用主机只需一个 exporter。规则区分抓取失败和抓取成功但缺少 Linux 同步状态或偏差、Windows 偏差、或任何有效磁盘容量对（同一挂载/卷的可用或剩余字节与正数总容量），也告警 Linux NTP 失步、Linux 文件系统统计失败、偏差超过 `0.5s`/`2s`、剩余空间低于 `15%`/`8%`。另核对 W32Time 同步状态；偏差为零不能单独证明同步。
+3. **异机公网 HTTPS 与证书探测：** 使用异机 Blackbox Exporter 或独立拨测，检查公网 `/login` 的 HTTP `200`、预期内容和证书剩余有效期（`< 14 天` warning、`< 7 天` critical），保留独立通知路径。Blackbox 规则区分探测失败、已配置目标的样本缺失、以及探测成功但缺少证书有效期指标。不要只认任意重定向后的 `200`。
+4. **LAS SSO 采集完整性：** 同时加载 SSO 仓库自有 `las-sso-alerts.yml`，保留 `LasSsoTargetMissing`（`absent_over_time`）和 `LasSsoSnapshotMetricMissing`（`up == 1 unless ...`）。多实例部署须逐个核对预期的 SSO 实例。
+
+保留采集模板的 `job` 和稳定 `instance` 标签。按 Linux 的 `mountpoint` 或 Windows 的 `volume` 核对实际数据库数据/WAL 目录、备份和 LASLOG 私有文件卷，不能只看根盘。对照实际导出名称检查过滤项（Linux 虚拟文件系统和 `/boot` 子挂载；Windows `HarddiskVolume*`）。未部署的操作系统没有采集任务是正常的。如果某个目标被从配置移除而同组仍有目标，或某个必需的挂载完全停止上报而其他卷仍提供容量数据，规则无法推断缺失。上线前及配置变更后在内网比对预期目标、卷与实际标签；需要无人值守检测时，针对每个预期标签补充站点级缺失规则。
 
 ## 主机时间错误时
 
@@ -33,6 +35,15 @@
 
 快照还包括卷总容量与可用容量、按所属域及已识别图片/其他或未分类分组的原件元数据、待删除原件数量和字节，以及上次完整轮转观察到的派生件数量和物理字节（首次轮转前未知）。轮转结果不是事务级实时清单、配额或主机磁盘监控替代品。快照不含主体或文件标识；当前有资格的平台管理员可在[文件与存储](../community-workspace.md#文件与存储)查看当前读数，运维采集和告警仍独立。没有公开遥测接口或时序库。
 
+- **存储不可用或样本缺失：** 核对 `readiness`、最近 `private_content_storage_snapshot` 的时间，以及受限服务日志中的 `Work maintenance pending; required state unavailable`。判断新鲜度时计入实际维护间隔、任务耗时和采集延迟；缺失不等于用量为零。遇到 `ready=false` 或无用量读数，核对 PostgreSQL、预期挂载、可用容量、LASLOG 服务账号权限及配置的存储标识。标识或完整性不确定时保持受影响写入隔离，不新建替代存储、不手工删除文件、不绕过就绪检查。
+- **存储无进展：** 对比同一进程代次的多次新样本。检查持续传输饱和是否伴随全局拒绝或失败增长，以及派生任务长期排队却未完成或跳过。待删除数量/字节持续不降或增长时，对照多轮清理检查挂载、权限和数据库写入。队列持平不一定停滞（新增可能抵消完成）；旧轮转总数不是清理计数。恢复后确认新样本和积压消退，不能把重启归零视为恢复。
+
+## 站内消息投递
+
+当前有资格的平台管理员可打开「运行与审计 → 消息投递」（`/admin/delivery`），这里只核对投递分组，不查看收件人的信箱。对比同一实例的新读数：最近批次时间和结果、成功/失败数、最早待投递时间，以及按来源和故障码分组的延迟与下次重试。无待处理消息且最近空批次正常完成属于健康空闲；仅有延迟项可能仍在退避。已到重试时间的消息跨多个实际工作周期仍待处理，且最早积压持续变旧或无成功投递时，核对 `Notification delivery tick unavailable`、数据库和最近批次结果。部分失败不代表其他组无进展；批次时间新鲜也不代表投递成功。`Project task reminder tick unavailable` 属于提醒生成故障，投递积压为空不能排除它。
+
+排除原因后让有界工作线程自行重试，核对到期积压和最老条目的年龄下降或恢复基线。不要重放原业务命令或改写/删除 Outbox 行来强行投递。写入站内信箱不证明用户已读，也不证明外部告警已送达。只使用受限服务日志和现有授权页面核查；不增设 Prometheus 序列或公开路由。
+
 ## 3. 配置校验与上线验收
 
 1. **在监控主机静态校验**（将示例中的 `/etc` 路径替换为实际部署文件；全部退出码 `0` 后再启动或重载）：
@@ -42,6 +53,6 @@
    promtool test rules /etc/prometheus/laslog-alerts.test.yml
    amtool check-config /etc/alertmanager/alertmanager.yml
    ```
-2. **采集核对：** 在仅限内网访问的 Prometheus 确认 `probe_success{job="laslog-readiness"} == 1`、`probe_success{job="laslog-liveness"} == 1`、宿主机 `node_timex_sync_status == 1` 且偏差在毫秒级，以及 `las-sso` 抓取与快照新鲜度正常。
-3. **真实告警与目标消失演练：** 不缩短规则 `for` 延迟，在隔离目标上实测 `pending -> firing -> 值班人实际收到通知 -> resolved`；移除测试目标实测 `absent_over_time` 触发；模拟 LASLOG `readiness` 503 确认独立告警且未触发自动重启。
+2. **采集核对：** 在内网 Prometheus 确认两个 LASLOG `probe_success` 均为 `1`，Linux 上报 `node_timex_sync_status == 1`、各主机 UTC 偏差小，且预期卷有有效容量对。确认 HTTPS 同时有 `probe_success == 1` 和证书有效期，LAS SSO 抓取和快照新鲜。单独核对受限文件存储和消息投递读数。
+3. **上线前告警演练：** 不缩短规则 `for`，在隔离目标验证健康抓取但缺少采集器指标、单个 HTTPS 探测失败或缺失而其他目标健康、以及就绪 `503` 不触发自动重启。通过真实收件渠道验证 `pending → firing → 值班人实际收到通知 → resolved`。`promtool` 测试只验证规则求值，不证明收到通知或目标环境已覆盖。
 4. **备份与恢复：** 数据库健康指标不等于可用备份。按[备份和恢复手册](recovery.md)在隔离环境演练实际恢复并记录结果。

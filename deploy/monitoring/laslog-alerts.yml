@@ -55,6 +55,47 @@ groups:
           summary: Host exporter scrape unavailable
           description: Host UTC and disk metrics cannot be collected. Check node_exporter or windows_exporter and host reachability.
 
+      - alert: HostTimeMetricsMissing
+        expr: |
+          ((up{job="las-hosts-linux"} == 1) unless on(job, instance)
+            (node_timex_sync_status{job="las-hosts-linux"} and on(job, instance) node_timex_offset_seconds{job="las-hosts-linux"}))
+          or
+          ((up{job="las-hosts-windows"} == 1) unless on(job, instance)
+            windows_time_computed_time_offset_seconds{job="las-hosts-windows"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Host exporter is missing required clock metrics
+          description: Check the Linux timex or Windows time collector and scrape filters on this host. Missing samples do not establish UTC accuracy.
+
+      - alert: HostDiskMetricsMissing
+        expr: |
+          ((up{job="las-hosts-linux"} == 1) unless on(job, instance) (
+            node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot(/.*)?"}
+            and (node_filesystem_size_bytes{job="las-hosts-linux"} > 0)
+          ))
+          or
+          ((up{job="las-hosts-windows"} == 1) unless on(job, instance) (
+            windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"}
+            and (windows_logical_disk_size_bytes{job="las-hosts-windows"} > 0)
+          ))
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Host exporter has no usable disk capacity metrics
+          description: Check the filesystem or logical_disk collector and scrape filters. Free and positive size samples must identify the same included filesystem or volume.
+
+      - alert: LinuxHostFilesystemStatFailed
+        expr: max without(device_error) (node_filesystem_device_error{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot(/.*)?"}) == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Linux exporter cannot read filesystem statistics
+          description: Check the indicated mount from the exporter host and verify the actual database and private storage mounts. Other healthy volumes do not cover this one.
+
       - alert: HostClockUnsynced
         expr: node_timex_sync_status{job="las-hosts-linux"} == 0
         for: 5m
@@ -101,7 +142,7 @@ groups:
           description: Material UTC skew detected on a Windows host. Verify W32Time and trusted UTC per the runbook.
 
       - alert: HostDiskSpaceLowWarning
-        expr: (node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"} / node_filesystem_size_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"}) < 0.15
+        expr: (node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot(/.*)?"} / (node_filesystem_size_bytes{job="las-hosts-linux"} > 0)) < 0.15
         for: 10m
         labels:
           severity: warning
@@ -110,7 +151,7 @@ groups:
           description: Inspect PostgreSQL data/WAL directories, backup storage, and LASLOG private work storage root.
 
       - alert: HostDiskSpaceLowCritical
-        expr: (node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"} / node_filesystem_size_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot($|/)"}) < 0.08
+        expr: (node_filesystem_avail_bytes{job="las-hosts-linux",fstype!~"tmpfs|overlay|squashfs|proc|sysfs|devtmpfs|cgroup2?",mountpoint!~"/boot(/.*)?"} / (node_filesystem_size_bytes{job="las-hosts-linux"} > 0)) < 0.08
         for: 5m
         labels:
           severity: critical
@@ -119,7 +160,7 @@ groups:
           description: Free space is critically low and may halt PostgreSQL writes or LASLOG private work uploads.
 
       - alert: WindowsHostDiskSpaceLowWarning
-        expr: (windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"} / windows_logical_disk_size_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"}) < 0.15
+        expr: (windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"} / (windows_logical_disk_size_bytes{job="las-hosts-windows"} > 0)) < 0.15
         for: 10m
         labels:
           severity: warning
@@ -128,7 +169,7 @@ groups:
           description: Inspect database, backup, and LASLOG storage volumes.
 
       - alert: WindowsHostDiskSpaceLowCritical
-        expr: (windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"} / windows_logical_disk_size_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"}) < 0.08
+        expr: (windows_logical_disk_free_bytes{job="las-hosts-windows",volume!~"HarddiskVolume.*"} / (windows_logical_disk_size_bytes{job="las-hosts-windows"} > 0)) < 0.08
         for: 5m
         labels:
           severity: critical
@@ -148,13 +189,27 @@ groups:
           description: Check public DNS, TLS, reverse proxy, and upstream availability from outside the host.
 
       - alert: LasExternalHttpsProbeMissing
-        expr: absent_over_time(probe_success{job="las-external-https"}[3m]) == 1
+        expr: |
+          (up{job="las-external-https"} unless on(job, instance)
+            present_over_time(probe_success{job="las-external-https"}[3m]))
+          or
+          (absent_over_time(probe_success{job="las-external-https"}[3m]) unless on(job)
+            up{job="las-external-https"})
         for: 1m
         labels:
           severity: critical
         annotations:
           summary: External HTTPS probe samples are missing
           description: Check the off-host Blackbox Exporter and Prometheus scrape configuration.
+
+      - alert: LasTlsCertMetricMissing
+        expr: (probe_success{job="las-external-https"} == 1) unless on(job, instance) probe_ssl_earliest_cert_expiry{job="las-external-https"}
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Successful HTTPS probe has no TLS expiry metric
+          description: Check the HTTPS target, Blackbox module and scrape filters. A working probe alone does not verify certificate monitoring.
 
       - alert: LasTlsCertExpiringWarning
         expr: (probe_ssl_earliest_cert_expiry{job="las-external-https"} - time()) < 14 * 86400 and on(job, instance) probe_success{job="las-external-https"} == 1
