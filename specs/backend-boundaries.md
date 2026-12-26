@@ -53,6 +53,20 @@ The V104 inventory is 103 Flyway migrations (V1–V104, excluding V72). The loca
 |R11 · automation|Gradle module check and compiled domain gate; a gateway reference to the entry mapper is rejected even though gateway → platform is allowed|Neither check proves authorization, SQL efficiency, or absence of business cycles.|
 |R12 · compatibility|The login cleanup, role split and cooldown batch do not change database shape or wire fields. Roll back each operation with its wiring and callers.|Before project or content migration, enumerate unclassified projects, effective permission gains/losses, creator/credit differences and file references. Do not guess assignments, reverse Flyway or use archived data as defaults.|
 
+## V104 bounded query comparison
+
+Reference: `99e6776f14`. Same JDK 21, reviewed SDK, PostgreSQL 18.4 Alpine fixture on both runs: 12 projects, 1,200 tasks (near, far and no deadline), 128 bound task documents with one image each, 1,200 works and 1,800 work files. Five warmups, 21 serial samples; elapsed through the measured service or mapper call, including rollback for the activity transaction. Counts are MyBatis statement preparations, not all JDBC operations. These are local samples, not HTTP or capacity measurements.
+
+| Measured path | MyBatis before → after | Median ms before → after | p95 ms before → after |
+| --- | ---: | ---: | ---: |
+| Restore proof, 128 documents | 408 → 24 | 277.876 → 60.039 | 336.953 → 83.506 |
+| Activity audit and intents, 32 eligible recipients | 35 → 4 | 24.479 → 8.593 | 28.067 → 9.186 |
+| Storage by bytes, 21 rows, one project | 1 → 1 | 3.572 → 2.472 | 6.302 → 5.930 |
+
+Restore pages still check exact live owners, referenced image IDs and all retained usage. Post and completion owners retain their separate proof hooks. Activity keeps audit and all intents in the original transaction, writes recipients in order, rejects a short write and rechecks the exact recipient list. Scoped storage used `work_project` to read 100 instead of 1,200 work rows; its inventory join, authorization, keyset and tie order are unchanged. No migration or new dependency.
+
+No changes to the deadline candidate, catalogue, global storage sort or exact work lookup. With 108 already-recorded overdue notices, the deadline query's ordered index/lateral trial still took one SQL statement but regressed from 3.056/5.399 to 12.458/13.467 ms median/p95, so it was discarded. The catalogue used 20 statements for both one and 20 cards (baseline medians 24.553/24.844 ms), including locks and final authorization checks. The global 21-row storage sort still aggregates eligible inventory to rank by files (one statement, baseline 6.482 ms median); exact-work lookup already identifies one owner (one statement, 1.984 ms median).
+
 ## Inbox service benchmark
 
 Reference: 941e0e6. Use the recovery integration fixture with PostgreSQL 18.4 Alpine and successful bootstrap. Start with its delivered message, then deliver additional fresh audit-backed notification intents for that same recipient to reach 20 and 100. No reminder matches. For each size warm up five calls to PlatformNotificationService.list, then measure 21 serial calls through transaction completion. Count MyBatis StatementHandler.prepare calls per invocation (including authorization); the projection subset is reads against the inbox or reminders. Report sorted samples 11 and 20. Same SDK and JDK 21, isolated containers. This is not an HTTP, saturation or production measurement; JDBC outside MyBatis is not counted.
