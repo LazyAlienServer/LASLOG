@@ -55,6 +55,24 @@
     <select id="observation" resultMap="observation" useCache="false">SELECT <include refid="observationColumns"/> FROM laslog.gateway_native_observations WHERE gateway_id=#{gateway} AND native_handle=#{handle} AND sequence=#{sequence}</select>
     <insert id="insertObservation">INSERT INTO laslog.gateway_native_observations(<include refid="observationColumns"/>) VALUES(#{id},#{gateway},#{handle},#{sequence},#{kind},#{outcome},#{mode,jdbcType=VARCHAR},#{uuid,jdbcType=OTHER},#{name,jdbcType=VARCHAR},#{cause,jdbcType=VARCHAR},#{time})</insert>
     <select id="connection" resultMap="connection" useCache="false">SELECT <include refid="connectionColumns"/> FROM laslog.gateway_game_connections WHERE connection_id=#{id}</select>
+    <select id="scopedEndTargetCurrent" resultType="boolean" useCache="false">
+        SELECT EXISTS (
+            SELECT 1
+            FROM laslog.gateway_game_connections c
+            JOIN laslog.minecraft_identity_links l ON l.link_id=c.link_id AND l.mode=c.mode
+                AND l.identity_uuid=c.effective_uuid AND l.principal_id=c.principal_id AND l.state='ACTIVE'
+            JOIN laslog.platform_principals p ON p.principal_id=c.principal_id AND NOT p.terminal
+            JOIN laslog.platform_profiles f ON f.principal_id=p.principal_id AND NOT f.suspended
+            JOIN laslog.observed_sso_access o ON o.issuer=p.issuer AND o.subject=p.subject
+                AND o.state_epoch=c.confirmed_sso_epoch
+            JOIN laslog.sso_access_epoch_barrier b ON b.issuer=o.issuer
+                AND b.current_epoch=o.state_epoch AND NOT b.blocked
+            JOIN laslog.gateway_execution_heads h ON h.connection_id=c.connection_id
+            WHERE c.connection_id=#{connection} AND c.state='IDENTITY_CONFIRMED'
+                AND NOT o.conflicted AND o.decision='ALLOWED' AND o.security_effects_eligible
+                AND o.query_started_at &lt;= #{at} AND o.valid_until > #{at} AND h.revision=#{version}
+        )
+    </select>
     <select id="connectionByNative" resultMap="connection" useCache="false">SELECT <include refid="connectionColumns"/> FROM laslog.gateway_game_connections WHERE gateway_id=#{gateway} AND native_handle=#{handle}</select>
     <select id="connectionByOperation" resultMap="connection" useCache="false">SELECT <include refid="connectionColumns"/> FROM laslog.gateway_game_connections WHERE gateway_id=#{gateway} AND operation_id=#{operation}</select>
     <insert id="insertConnection">INSERT INTO laslog.gateway_game_connections(<include refid="connectionColumns"/>) VALUES(#{id},#{gateway},#{handle},#{attempt},#{operation},#{fingerprint},#{mode},#{uuid},#{name},#{requirement},#{state},#{version},#{createdAt},#{expiresAt},#{endedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})</insert>

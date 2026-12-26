@@ -1,4 +1,4 @@
-package org.las.log.gateway.human;
+package org.las.log.gateway.human.scoped;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -10,7 +10,7 @@ import org.las.log.api.*;
 import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.gateway.*;
-import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
+import org.las.log.gateway.login.ScopedEndTargets;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
@@ -66,7 +66,7 @@ public final class ScopedEndService {
             Instant deadline) {}
 
     private final ScopedEndMapper mapper;
-    private final GatewayLoginMapper login;
+    private final ScopedEndTargets targets;
     private final PlatformMutation entry;
     private final AuthorizationSubjects facts;
     private final ServerAuthority authority;
@@ -82,7 +82,7 @@ public final class ScopedEndService {
 
     public ScopedEndService(
             ScopedEndMapper mapper,
-            GatewayLoginMapper login,
+            ScopedEndTargets targets,
             PlatformMutation entry,
             AuthorizationSubjects facts,
             ServerAuthority authority,
@@ -95,7 +95,7 @@ public final class ScopedEndService {
             org.las.log.api.pagination.ProtectedCursor inspections,
             String issuer) {
         this.mapper = mapper;
-        this.login = login;
+        this.targets = targets;
         this.entry = entry;
         this.facts = facts;
         this.authority = authority;
@@ -116,7 +116,7 @@ public final class ScopedEndService {
                 server,
                 false,
                 c -> {
-                    var target = target(connection);
+                    var target = targets.readConfirmed(connection);
                     var arrival = mapper.arrival(connection, server);
                     if (arrival == null) missing();
                     var binding = inspectionContext(c, server, connection, target.version());
@@ -169,10 +169,7 @@ public final class ScopedEndService {
                     var token =
                             inspections.read(
                                     inspectionContext(c, server, connection, expected), inspection);
-                    var initial = target(connection);
-                    if (login.lockNative(initial.gateway(), initial.handle()) == null)
-                        unavailable();
-                    var target = target(connection);
+                    var target = targets.lockConfirmed(connection);
                     if (target.version() != expected)
                         throw new ApiException(ApiErrorCode.MANAGEMENT_VERSION_CONFLICT);
                     var a = mapper.arrival(connection, server);
@@ -377,18 +374,10 @@ public final class ScopedEndService {
                                                                             null));
                                                             return new Claim(id, false, null);
                                                         }
-                                                        var target =
-                                                                login.connection(row.connection());
-                                                        if (target == null
-                                                                || target.version()
-                                                                        != row.connectionVersion()
-                                                                || !target.state()
-                                                                        .equals(
-                                                                                "IDENTITY_CONFIRMED")
-                                                                || !mapper.currentTarget(
-                                                                        row.connection(),
-                                                                        row.executionVersion(),
-                                                                        now())) {
+                                                        if (!targets.currentForClaim(
+                                                                row.connection(),
+                                                                row.connectionVersion(),
+                                                                row.executionVersion())) {
                                                             require(
                                                                     mapper.transition(
                                                                             id,
@@ -555,12 +544,6 @@ public final class ScopedEndService {
         var r = mapper.row(id);
         if (r == null || !r.actor().equals(actor) || !Objects.equals(r.server(), server)) missing();
         return r;
-    }
-
-    private GatewayLoginMapper.Connection target(UUID id) {
-        var c = login.connection(id);
-        if (c == null || !c.state().equals("IDENTITY_CONFIRMED")) missing();
-        return c;
     }
 
     private <T> T browser(

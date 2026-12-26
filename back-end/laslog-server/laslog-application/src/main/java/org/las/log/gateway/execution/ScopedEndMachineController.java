@@ -5,7 +5,7 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.gateway.*;
 import org.las.log.gateway.GatewayJson;
-import org.las.log.gateway.human.ScopedEndService;
+import org.las.log.gateway.human.scoped.ScopedEndService;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;

@@ -210,6 +210,7 @@ val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
         val controllerTypes = dependencies.filter { it.second == "org.springframework.web.bind.annotation.RestController" ||
             it.second == "org.springframework.stereotype.Controller" }.map { it.first }.toSet()
         fun controllerType(name: String) = name.endsWith("Controller") || name in controllerTypes
+        fun scopedEndOwner(name: String) = name.startsWith("gateway.human.scoped.")
         val actual = sortedSetOf<String>()
         val forbidden = listOf("org.springframework.transaction.", "java.sql.", "javax.sql.",
             "org.apache.ibatis.", "org.mybatis.", "org.springframework.jdbc.")
@@ -228,6 +229,9 @@ val verifyDomainBoundaries = tasks.register<Exec>("verifyDomainBoundaries") {
             if (target.endsWith("Mapper") || ".infrastructure." in target) {
                 check(!controller) { "Use a query or command, not a persistence type: $source -> $target" }
                 check(from == to) { "Cross-domain persistence access: $source -> $target. Use the owner's contract." }
+                check(scopedEndOwner(source) == scopedEndOwner(target)) {
+                    "Scoped END persistence crosses its owning package: $source -> $target. Use the owner's contract."
+                }
             } else if (from != to && to != "api" && to != "time") {
                 actual += "$from -> $to"
             }

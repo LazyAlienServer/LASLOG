@@ -30,7 +30,11 @@
 
 在后端目录按[构建指南](../../../back-end/laslog-server/README.md)传入固定 SDK，运行 `verifyModuleBoundaries verifyDomainBoundaries`；两者均接入 `check`。前者检查 Gradle 类路径，后者用 JDK 21 jdeps 分析应用 main、adapters、browser、core 和 host 编译结果。非装配类依赖按[领域方向](../../../back-end/laslog-server/gradle/domain-boundaries.txt)检查（通用 api、time 目标除外）。跨域直接依赖 Mapper 或 infrastructure 及其内部类型一律失败，不能通过修改方向表放行。控制器也不得直接依赖本域持久化、Spring 事务、JDBC 或 MyBatis。SQL、反射、批准方向内的调用、锁顺序和鉴权仍需专项审查与行为验证。
 
-包级方向不区分同域子包。Mapper XML、事务与并发仍需专项审查与 PostgreSQL 行为验证。
+领域方向表不区分同域子包。服管条件 END 在网关域内另有明确的持久化边界：同一字节码门禁拒绝跨该包的 Mapper 或 infrastructure 类型引用，不新增领域方向，也不解析 SQL。服管 END 从连接所属方取得确切的已确认连接证据，创建操作仍先锁原生连接行再重读。领取保留原授权和到达证据核验，再复核连接版本，并沿用同一条目标查询检查绑定、账号、资格观察及执行版本。证据不等于授权；领取仍只能成功一次且不得越过原期限，执行回执仍需确切物理关闭证据。
+
+仍须启用原有入站、网关、网关登录和服管条件 END 开关；不新增迁移、能力或提供方变更。
+
+Mapper XML、事务与并发仍需专项审查与 PostgreSQL 行为验证。
 
 ## 存量基线：941e0e6
 

@@ -855,6 +855,35 @@ class GatewayAdmissionIntegrationTest {
     }
 
     @Test
+    void scopedEndTargetEvidenceRejectsAnOldExecutionFloorAndAnExpiredObservation()
+            throws Exception {
+        UUID connection = connection(true, "UUID_HINT");
+        UUID support = grant(target, null, "MEMBER");
+        var admission = post(connection, request(1, target));
+        assertThat(admission.statusCode()).as(admission.body()).isEqualTo(200);
+        var decision = data(admission);
+        assertThat(decision.get("decision").stringValue()).isEqualTo("ALLOW");
+
+        var targets = new org.las.log.gateway.login.ScopedEndTargets(login, clock);
+        var confirmed = targets.readConfirmed(connection);
+        long before = Long.parseLong(decision.get("executionVersion").stringValue());
+        assertThat(targets.currentForClaim(connection, confirmed.version(), before)).isTrue();
+
+        endSource(support);
+        var command = data(poll(0)).get("commands").get(0);
+        assertThat(command.get("connectionId").stringValue()).isEqualTo(connection.toString());
+        long after = Long.parseLong(command.get("executionVersion").stringValue());
+        assertThat(after).isGreaterThan(before);
+        assertThat(targets.readConfirmed(connection)).isEqualTo(confirmed);
+        assertThat(targets.currentForClaim(connection, confirmed.version(), before)).isFalse();
+        assertThat(targets.currentForClaim(connection, confirmed.version(), after)).isTrue();
+
+        Instant expiry = access.current(subject).validUntil();
+        clock.advance(Duration.between(clock.instant(), expiry));
+        assertThat(targets.currentForClaim(connection, confirmed.version(), after)).isFalse();
+    }
+
+    @Test
     void executionReductionAndCommandCommitTogetherWithNonrenewingReplayAndFreshVersion()
             throws Exception {
         UUID c = connection(true, "UUID_HINT"), source = grant(target, null, "MEMBER");
