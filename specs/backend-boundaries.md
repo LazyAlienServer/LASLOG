@@ -156,7 +156,35 @@ T10/T09 comparison: `35de619a1e` → `b2fca07a72` / `2ed6addedc`. Same isolated 
 | ↳ Read-only visitor / 只读访客 | 475 → 309 | 245.688/294.189 → 119.702/142.152 |
 | ↳ Member / 正式成员 | 31 → 25 | 30.457/46.985 → 16.215/20.450 |
 
-T09 removes a duplicate audience lookup only. The 1,001-candidate bound, cursor, current caller and role checks, visitor grants and expiry, bans and final current-ballot recheck remain; no ballot prefilter or index change. Selected mixed-visitor mapper invocations before→after: `VisitorMapper.domains` 216→152 and `scope` 92→60, `PollMapper.find` 108→76 and `currentPollIds` 2→2, `ProjectMapper.access` 10→6, `ServerMapper.shareScope` 13→8. Eligibility and owner rechecks still cost more in the visitor cases. Timing variation on the unchanged aggregate paths is not evidence of optimization. The storage rows predate the separate `storageadmin` query change; none of these samples establishes production latency or throughput.
+In that comparison, T09 removed a duplicate audience lookup only. The 1,001-candidate bound, cursor, current caller and role checks, visitor grants and expiry, bans and final current-ballot recheck remained; no ballot prefilter or index change. Selected mixed-visitor mapper invocations before→after: `VisitorMapper.domains` 216→152 and `scope` 92→60, `PollMapper.find` 108→76 and `currentPollIds` 2→2, `ProjectMapper.access` 10→6, `ServerMapper.shareScope` 13→8. Eligibility and owner rechecks still cost more in the visitor cases. Timing variation on the unchanged aggregate paths is not evidence of optimization. The storage rows predate the separate `storageadmin` query change; none of these samples establishes production latency or throughput.
+
+### Current owner projections
+
+- **Pending decisions and visitor servers.** The pending scan still uses the same 1,001-candidate window, ID cursor, open-decision predicate and final current-ballot recheck. Only the caller's current ballot excludes a decision; withdrawn or other callers' ballots do not. The initial pass batches raw grants and validates the owner registry once; final proof reads validate it independently and re-read current scope and grants. Neither pass caches authorization decisions. Reading and voting remain separate, and missing owner evidence is not an empty result. Server qualification batches keep the owner's lock order and recheck the eligible servers after projection.
+- **Home and actions.** Work and announcement owners return only card fields, and management owners check whether an authorized link exists. The entry owner projects the same facts in one statement under the existing gate. Full Home with `ACTIONS` still observes entry four times, including the action read; standalone actions still observe it twice. Skip only the redundant local lookup of the already-qualified exact caller, not the independent authorization or deadline checks.
+- **Search and recent audit.** The work owner hydrates the ordered candidate window with only the disclosable lead author and cover. In the four-candidate case, hydration went from two statements and three returned metadata rows to one statement and one row; candidate order and authorization stayed the same. The recent audit preview keeps the scope of the earlier T10 management read, not that of audit history or export. The driver still buffers up to the first 513 time-filtered metadata rows in one execute (`fetchSize=0`); mapping stops at five visible rows or the original scan and lookahead bound. No reduction in wire traffic was established. A fetch size of 64 would require nine executes for 513 restricted rows, so that alternative was not adopted.
+
+Revert a query or fanout slice with its caller, owner mapper, SQL and wiring together. Keep cursor semantics and authorization checks; do not reverse migrations, replay business commands, or rewrite committed audit, Outbox or receipt records.
+
+### Matched query measurements
+
+`18d7881249` → `f086d204`, on isolated PostgreSQL 18.4 Alpine, Java 21 and the reviewed SDK. The primary MockMvc fixture has 12 projects, 6 servers, 96 works and 24 open decisions, with separate member, visitor and platform-admin requests. Times cover dispatch through JSON decoding, not network. Each case has five warmups and 21 serial timings; three separate traced requests count MyBatis prepares, not all JDBC work. Both primary runs include the same decoded `data` lookup. The supplemental envelope-only timings are not in this table.
+
+| Request / 请求 | Prepares / 预备语句 before → after | p50/p95 ms before → after |
+| --- | ---: | ---: |
+| Home, all sections, no caller-created works / 完整首页，无本人创建作品 | 204 → 192 | 227.352/330.562 → 192.937/253.411 |
+| Home, all sections, four caller-created works / 完整首页，本人创建四件作品 | 208 → 193 | 158.298/177.008 → 123.724/145.889 |
+| Home `SERVERS`, mixed visitor / 首页服务器，混合资格访客 | 78 → 28 | 42.033/44.703 → 18.466/43.064 |
+| Personal actions, six groups / 本人待办，六类 | 73 → 67 | 49.755/55.238 → 52.412/57.626 |
+| Management, all sections / 管理概览，全部区块 | 71 → 68 | 57.779/67.611 → 59.743/63.492 |
+| Global search, all six sections / 全站搜索，全部六类 | 81 → 74 | 67.481/78.798 → 62.233/71.186 |
+| Pending decisions, mixed visitor / 待决投票，混合资格访客 | 333 → 150 | 154.707/188.558 → 67.577/87.122 |
+| Pending decisions, read-only visitor / 待决投票，只读访客 | 309 → 136 | 135.842/147.396 → 57.564/75.197 |
+| Pending decisions, member / 待决投票，正式成员 | 25 → 25 | 18.189/35.894 → 17.931/32.136 |
+
+In the primary trace, mixed-visitor pending `VisitorMapper.domains` prepares fell 152 → 2 and `scope` fell 60 → 26, with one batched `scopes` prepare. Visitor Home `SERVERS` used 27 → 3 registry prepares. Full Home entry prepares fell 54 → 42; authorization, session and entry still account for 143 of its 192 prepares. Three work-list prepares were replaced by three `workspacePreview` prepares, not eliminated. These are prepared statements, not a count of removed authority checks. Exact `Poll.find` owner reads intentionally still scale with candidates visited in order. A missing broad-scope owner remains `503`, not a successful empty page.
+
+The five focused BFF fixtures pair request-local prepare-count checks with response assertions for Home, personal actions, management, search and pending decisions. They check the expected items, visibility, scope, ordering and pagination where applicable, including mixed and read-only visitors. The larger trace is not a CI timing gate. Remeasure mixed-visitor pending first, then full actions and management: fewer statements did not lower all-actions latency or the management median. These samples do not establish production latency, capacity or release readiness.
 
 ## Storage boundary and recovery
 
@@ -268,6 +296,12 @@ The same real PostgreSQL publication test counted mention Outbox insert statemen
 | 1 | 1 → 1 | 38 → 38 |
 | 8 | 8 → 1 | 45 → 38 |
 | 32 | 32 → 1 | 69 → 38 |
+
+### Bounded lifecycle fanout
+
+Poll close, extension and automatic closure page current, identified voters in UUID order (up to 256 per batch); withdrawn ballots do not enter that audience. Poll open/cancel and announcement publication page active candidates (up to 100) and keep the current owner audience checks and separate intervention rules. Opening a poll still checks eligibility. A short or duplicate write rolls back the originating change, required audit and all its intents; retry does not duplicate recipient intents. A later inbox delivery failure does not roll back a committed command.
+
+In isolated PostgreSQL, automatic closure for 0/1/20/100/257 exact recipients used **8/9/28/108/265 → 8/9/9/9/11** MyBatis prepares; Outbox prepares were **0/1/20/100/257 → 0/1/1/1/2**. Announcement publication to 106 authorized recipients used **247 → 37** total and **106 → 2** Outbox prepares. The checks cover mixed and denied audiences, current versus withdrawn ballots, scoped or expired authority, and retry after whole-transaction rollback. These counts are not inbox delivery or throughput measurements.
 
 ## Login facts inside a business transaction
 
