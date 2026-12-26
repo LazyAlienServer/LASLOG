@@ -108,12 +108,13 @@
         <arg column="revision" javaType="_long"/><arg column="assignment_start" javaType="java.time.Instant"/>
         <arg column="assignment_end" javaType="java.time.Instant"/>
     </constructor></resultMap>
-    <select id="managed" resultMap="managedServer" useCache="false">
-        SELECT managed_servers.server_id, managed_servers.name, managed_servers.revision,
+    <sql id="managedAssignmentWindow">
         <choose>
             <when test="platform">NULL::timestamptz AS assignment_start, NULL::timestamptz AS assignment_end</when>
             <otherwise>a.created_at AS assignment_start, a.expires_at AS assignment_end</otherwise>
         </choose>
+    </sql>
+    <sql id="managedScope">
         FROM laslog.managed_servers
         <if test="!platform">
             JOIN laslog.server_administrator_assignments a ON a.server_id=managed_servers.server_id
@@ -122,6 +123,19 @@
         </if>
         WHERE <include refid="notSuppressed"/>
         ORDER BY managed_servers.server_id LIMIT 101
+    </sql>
+    <select id="managed" resultMap="managedServer" useCache="false">
+        SELECT managed_servers.server_id, managed_servers.name, managed_servers.revision,
+        <include refid="managedAssignmentWindow"/>
+        <include refid="managedScope"/>
+    </select>
+    <resultMap id="managedPresence" type="org.las.log.server.infrastructure.ServerMapper$ManagedPresence"><constructor>
+        <arg column="row_count" javaType="_long"/><arg column="latest_start" javaType="java.time.Instant"/>
+        <arg column="earliest_end" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="managedPresence" resultMap="managedPresence" useCache="false">
+        SELECT count(*) AS row_count,max(assignment_start) AS latest_start,min(assignment_end) AS earliest_end
+        FROM (SELECT <include refid="managedAssignmentWindow"/> <include refid="managedScope"/>) managed
     </select>
     <select id="atServerLimit" resultType="boolean" useCache="false">
         SELECT EXISTS(SELECT 1 FROM laslog.managed_servers WHERE <include refid="notSuppressed"/> OFFSET (#{limit} - 1))

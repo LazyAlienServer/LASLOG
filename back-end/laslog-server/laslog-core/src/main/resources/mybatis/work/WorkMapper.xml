@@ -58,7 +58,8 @@
       w.state='ARCHIVED' OR relation.deleting OR (w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing)) AS frozen,
       CASE WHEN relation.is_owner OR collaborator.creator THEN NULL WHEN COALESCE(administrator.present,false) THEN administrator.expires_at WHEN NOT base.audience_base THEN visitor.until ELSE NULL END AS support_until) proof
   </sql>
-  <sql id="proofFields">w.*,proof.readable,base.manager,relation.is_owner,base.daily_manager,collaborator.coeditor,proof.frozen,proof.support_until,relation.deleting,COALESCE(w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing),false) AS parent_frozen,NOT base.manager AND NOT collaborator.coeditor AND NOT base.audience_base AS visitor_read</sql>
+  <sql id="accessProofFields">proof.readable,base.manager,relation.is_owner,base.daily_manager,collaborator.coeditor,proof.frozen,proof.support_until,relation.deleting,COALESCE(w.owner_type='PROJECT' AND (p.lifecycle&lt;&gt;'ACTIVE' OR relation.suspended OR p.deletion_executing),false) AS parent_frozen,NOT base.manager AND NOT collaborator.coeditor AND NOT base.audience_base AS visitor_read</sql>
+  <sql id="proofFields">w.*,<include refid="accessProofFields"/></sql>
   <sql id="referenceContent">EXISTS (SELECT 1 FROM laslog.reference_documents r WHERE r.work_id=w.work_id)</sql>
   <sql id="singleReaderProof"><include refid="proofReader"/><include refid="proofJoins"><property name="stateForReader" value="w.state"/></include></sql>
   <select id="access" resultMap="access" useCache="false">SELECT <include refid="proofFields"/>, <include refid="referenceContent"/> AS reference_content FROM laslog.works w <include refid="singleReaderProof"/> WHERE w.work_id=#{id}</select>
@@ -103,18 +104,39 @@
     <include refid="referenceRead"><property name="stateForReader" value="'PUBLISHED'"/></include>
     ORDER BY reader.principal_id
   </select>
+  <sql id="mine">AND ((w.owner_type='PERSONAL' AND w.owner_principal_id=#{principal}) OR (w.owner_type='PROJECT' AND w.created_by_principal_id=#{principal}))</sql>
   <sql id="listRelationship">
     <if test="${prefix}relationship == 'MANAGEABLE'">AND base.manager</if>
-    <if test="${prefix}relationship == 'MINE'">AND ((w.owner_type='PERSONAL' AND w.owner_principal_id=#{principal}) OR (w.owner_type='PROJECT' AND w.created_by_principal_id=#{principal}))</if>
+    <if test="${prefix}relationship == 'MINE'"><include refid="mine"/></if>
   </sql>
+  <sql id="notArchived">AND w.state&lt;&gt;'ARCHIVED'</sql>
+  <sql id="listOrder">ORDER BY w.created_at DESC,w.work_id DESC LIMIT #{limit}</sql>
   <select id="list" resultMap="access" useCache="false">
     SELECT <include refid="proofFields"/>, <include refid="referenceContent"/> AS reference_content FROM laslog.works w <include refid="singleReaderProof"/>
     WHERE proof.readable
     <include refid="listRelationship"><property name="prefix" value=""/></include>
     <if test="ownerType != null">AND w.owner_type=#{ownerType}</if><if test="ownerId != null">AND COALESCE(w.owner_principal_id,w.project_id)=#{ownerId}</if>
-    <choose><when test="state != null">AND w.state=#{state}</when><otherwise>AND w.state&lt;&gt;'ARCHIVED'</otherwise></choose>
+    <choose><when test="state != null">AND w.state=#{state}</when><otherwise><include refid="notArchived"/></otherwise></choose>
     <if test="lastTime != null">AND (w.created_at,w.work_id)&lt;(#{lastTime},#{lastId})</if>
-    ORDER BY w.created_at DESC,w.work_id DESC LIMIT #{limit}
+    <include refid="listOrder"/>
+  </select>
+  <resultMap id="workspaceRow" type="org.las.log.work.WorkMapper$WorkspaceRow"><constructor>
+    <idArg column="work_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/>
+    <arg column="title" javaType="java.lang.String"/><arg column="state" javaType="java.lang.String"/>
+    <arg column="created_at" javaType="java.time.Instant"/><arg column="updated_at" javaType="java.time.Instant"/>
+    <arg column="version" javaType="_long"/><arg column="files_version" javaType="_long"/>
+    <arg column="readable" javaType="_boolean"/><arg column="manager" javaType="_boolean"/>
+    <arg column="is_owner" javaType="_boolean"/><arg column="daily_manager" javaType="_boolean"/>
+    <arg column="coeditor" javaType="_boolean"/><arg column="frozen" javaType="_boolean"/>
+    <arg column="support_until" javaType="java.time.Instant"/><arg column="deleting" javaType="_boolean"/>
+    <arg column="parent_frozen" javaType="_boolean"/><arg column="visitor_read" javaType="_boolean"/>
+  </constructor></resultMap>
+  <select id="workspacePreview" resultMap="workspaceRow" useCache="false">
+    SELECT w.work_id,w.project_id,w.title,w.state,w.created_at,w.updated_at,w.version,w.files_version,
+      <include refid="accessProofFields"/>
+    FROM laslog.works w <include refid="singleReaderProof"/>
+    WHERE proof.readable <include refid="mine"/> <include refid="notArchived"/>
+    <include refid="listOrder"/>
   </select>
   <!-- Every catalogue/search/suggestion read starts with the identical work-owning proof. -->
   <sql id="catalogueScope">

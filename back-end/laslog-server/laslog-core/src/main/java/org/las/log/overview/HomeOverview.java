@@ -299,13 +299,7 @@ public final class HomeOverview {
                                     .toList());
             case WORKS ->
                     Block.of(
-                            works
-                                    .list(
-                                            actor,
-                                            new WorkQueries.ListQuery(
-                                                    "MINE", null, null, null, 3, null))
-                                    .items()
-                                    .stream()
+                            works.workspacePreview(actor).stream()
                                     .map(
                                             w ->
                                                     new Card(
@@ -316,8 +310,7 @@ public final class HomeOverview {
                                     .toList());
             case ANNOUNCEMENTS ->
                     Block.of(
-                            announcements.publishedPreview(actor).stream()
-                                    .filter(a -> a.state().equals("PUBLISHED"))
+                            announcements.publishedCards(actor).stream()
                                     .map(
                                             a ->
                                                     new Card(
@@ -331,9 +324,9 @@ public final class HomeOverview {
                 if (current.administrator())
                     links.add(new Card(current.principalId(), "PLATFORM", null, null));
                 else if (current.relationship().equals("MEMBER")) {
-                    if (!management.managed(actor).items().isEmpty())
+                    if (management.hasManagedServer(actor))
                         links.add(new Card(current.principalId(), "SERVER", null, null));
-                    if (!projects.list(actor, "MANAGEABLE", 1, null).items().isEmpty())
+                    if (projects.hasManageableProject(actor))
                         links.add(new Card(current.principalId(), "PROJECT", null, null));
                 }
                 yield Block.of(List.copyOf(links));

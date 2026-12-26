@@ -2,6 +2,7 @@ package org.las.log.announcement;
 
 import static org.las.log.api.ContentCommandChecks.*;
 
+import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
@@ -164,11 +165,13 @@ public final class AnnouncementAuthority {
     }
 
     public String effectiveState(AnnouncementMapper.Row row) {
-        return row.state().equals("PUBLISHED")
-                        && row.expiresAt() != null
-                        && !time.instant().isBefore(row.expiresAt())
+        return row.state().equals("PUBLISHED") && !unexpired(row.expiresAt())
                 ? "ARCHIVED"
                 : row.state();
+    }
+
+    boolean unexpired(Instant expiresAt) {
+        return expiresAt == null || time.instant().isBefore(expiresAt);
     }
 
     public static UUID scopeId(AnnouncementMapper.Row row) {

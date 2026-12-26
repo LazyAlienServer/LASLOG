@@ -31,6 +31,8 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
     record ManagedServer(
             UUID id, String name, long revision, Instant assignmentStart, Instant assignmentEnd) {}
 
+    record ManagedPresence(long rowCount, Instant latestStart, Instant earliestEnd) {}
+
     record Presentation(String connectionAddressOverride, String displayFields) {}
 
     record Rules(
@@ -100,6 +102,11 @@ public interface ServerMapper extends org.las.log.server.ServerScopes {
             @Param("limit") int limit);
 
     List<ManagedServer> managed(
+            @Param("principal") UUID principal,
+            @Param("platform") boolean platform,
+            @Param("time") Instant time);
+
+    ManagedPresence managedPresence(
             @Param("principal") UUID principal,
             @Param("platform") boolean platform,
             @Param("time") Instant time);

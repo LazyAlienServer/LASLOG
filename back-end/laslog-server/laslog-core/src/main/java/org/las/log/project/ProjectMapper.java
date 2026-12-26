@@ -90,6 +90,15 @@ public interface ProjectMapper {
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
 
+    record ManageableProject(UUID projectId, Instant authorityUntil) {}
+
+    List<ManageableProject> manageableProjects(
+            @Param("principal") UUID principal,
+            @Param("platformMember") boolean platformMember,
+            @Param("platformAdmin") boolean platformAdmin,
+            @Param("at") Instant at,
+            @Param("limit") int limit);
+
     List<ProjectQueryService.GovernanceRow> platformList(
             @Param("principal") UUID principal,
             @Param("issuer") String issuer,

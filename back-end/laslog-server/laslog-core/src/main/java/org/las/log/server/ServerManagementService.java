@@ -104,7 +104,7 @@ public final class ServerManagementService {
                 context -> {
                     if (!context.caller().member()) return new Managed(false, List.of());
                     var rows = mapper.managed(context.caller().id(), context.platform(), now());
-                    if (rows.size() > 100) unavailable();
+                    requireManagedLimit(rows.size());
                     var items =
                             rows.stream()
                                     .map(
@@ -121,15 +121,43 @@ public final class ServerManagementService {
                     if (!context.platform()) {
                         // A role that expires during this read invalidates the whole snapshot.
                         Instant at = now();
-                        for (var row : rows) {
-                            if (at.isBefore(row.assignmentStart())
-                                    || (row.assignmentEnd() != null
-                                            && !at.isBefore(row.assignmentEnd())))
-                                throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                        }
+                        for (var row : rows)
+                            requireManagedWindow(at, row.assignmentStart(), row.assignmentEnd());
                     }
                     return new Managed(context.platform(), items);
                 });
+    }
+
+    public boolean hasManagedServer(EntryActor actor) {
+        return browser(
+                actor,
+                List.of(),
+                false,
+                false,
+                context -> {
+                    if (!context.caller().member()) return false;
+                    var presence =
+                            mapper.managedPresence(
+                                    context.caller().id(), context.platform(), now());
+                    requireManagedLimit(presence.rowCount());
+                    if (!context.platform()) {
+                        // Every assignment in the capped snapshot must still be current.
+                        Instant at = now();
+                        if (presence.rowCount() != 0)
+                            requireManagedWindow(
+                                    at, presence.latestStart(), presence.earliestEnd());
+                    }
+                    return presence.rowCount() != 0;
+                });
+    }
+
+    private static void requireManagedLimit(long count) {
+        if (count > 100) unavailable();
+    }
+
+    private static void requireManagedWindow(Instant at, Instant start, Instant end) {
+        if (at.isBefore(start) || end != null && !at.isBefore(end))
+            throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
     public Detail detail(EntryActor actor, UUID id) {

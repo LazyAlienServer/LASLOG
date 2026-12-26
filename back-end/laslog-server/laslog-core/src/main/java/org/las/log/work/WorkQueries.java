@@ -53,6 +53,8 @@ public final class WorkQueries {
             ContentLikes.State likes,
             @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
 
+    public record WorkspaceCard(UUID workId, String title, String state, Instant updatedAt) {}
+
     public record Body(String version, String markdown, List<ReferenceProjection> resources) {}
 
     public record Authority(
@@ -80,9 +82,14 @@ public final class WorkQueries {
     private final TimeAuthority time;
 
     public WorkQueries(
-            ContentAccess access, WorkAuthority authority, WorkMapper works,
-            WorkAttributionMapper attributions, ProtectedCursor cursors, ContentLikes likes,
-            ReferenceDocuments referenceDocuments, TimeAuthority time) {
+            ContentAccess access,
+            WorkAuthority authority,
+            WorkMapper works,
+            WorkAttributionMapper attributions,
+            ProtectedCursor cursors,
+            ContentLikes likes,
+            ReferenceDocuments referenceDocuments,
+            TimeAuthority time) {
         this.access = access;
         this.authority = authority;
         this.works = works;
@@ -158,6 +165,56 @@ public final class WorkQueries {
                 });
     }
 
+    /** The first three MINE results, without detail hydration or a continuation token. */
+    public List<WorkspaceCard> workspacePreview(EntryActor actor) {
+        int limit = 3;
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    // Keep the same lookahead in the proof window even though Home has no cursor.
+                    var initial = workspaceRows(c, limit + 1);
+                    lockList(
+                            initial.stream()
+                                    .map(WorkMapper.WorkspaceRow::projectId)
+                                    .filter(Objects::nonNull)
+                                    .distinct()
+                                    .sorted()
+                                    .toList(),
+                            initial.stream()
+                                    .map(WorkMapper.WorkspaceRow::workId)
+                                    .sorted()
+                                    .toList());
+                    var rows = workspaceRows(c, limit + 1);
+                    if (!initial.equals(rows)) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    for (var row : rows)
+                        if (row.supportUntil() != null) time.before(row.supportUntil());
+                    var cards =
+                            rows.stream()
+                                    .limit(limit)
+                                    .map(
+                                            row ->
+                                                    new WorkspaceCard(
+                                                            row.workId(),
+                                                            row.title(),
+                                                            row.state(),
+                                                            row.updatedAt()))
+                                    .toList();
+                    if (!initial.equals(workspaceRows(c, limit + 1)))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return cards;
+                });
+    }
+
+    private List<WorkMapper.WorkspaceRow> workspaceRows(ContentAccess.Context c, int limit) {
+        return works.workspacePreview(
+                c.caller().id(),
+                c.caller().member(),
+                ContentAccess.platform(c),
+                limit,
+                time.instant().truncatedTo(ChronoUnit.MICROS));
+    }
+
     public Page<Detail> list(EntryActor actor, ListQuery query) {
         if (query == null) invalid();
         String relationship = query.relationship() == null ? "READABLE" : query.relationship();
@@ -197,10 +254,9 @@ public final class WorkQueries {
                                     .distinct()
                                     .sorted()
                                     .toList();
-                    if (!parents.isEmpty()
-                            && works.lockReadParents(parents).size() != parents.size()) missing();
-                    var ids = initial.stream().map(WorkMapper.Access::workId).sorted().toList();
-                    if (!ids.isEmpty() && works.lockReadWorks(ids).size() != ids.size()) missing();
+                    lockList(
+                            parents,
+                            initial.stream().map(WorkMapper.Access::workId).sorted().toList());
                     var rows = listRows(c, query, relationship, last, page.lastId(), limit + 1);
                     if (!initial.equals(rows)) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     for (var row : rows) authority.deadline(row);
@@ -270,6 +326,12 @@ public final class WorkQueries {
                         throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                     return result;
                 });
+    }
+
+    private void lockList(List<UUID> parents, List<UUID> ids) {
+        if (!parents.isEmpty() && works.lockReadParents(parents).size() != parents.size())
+            missing();
+        if (!ids.isEmpty() && works.lockReadWorks(ids).size() != ids.size()) missing();
     }
 
     private List<WorkMapper.Access> listRows(

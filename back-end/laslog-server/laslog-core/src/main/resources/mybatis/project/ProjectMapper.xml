@@ -103,8 +103,10 @@
           ORDER BY p.project_id FOR SHARE OF p
         )
         SELECT
-          (SELECT count(*) FROM candidates c JOIN laslog.project_memberships m USING(project_id)
-             WHERE m.principal_id=#{person} AND m.ended_at IS NULL) AS projects,
+          <choose><when test="includePosts">
+            (SELECT count(*) FROM candidates c JOIN laslog.project_memberships m USING(project_id)
+             WHERE m.principal_id=#{person} AND m.ended_at IS NULL)
+          </when><otherwise>(SELECT count(*) FROM candidates)</otherwise></choose> AS projects,
           <choose><when test="includePosts">
             (SELECT count(*) FROM candidates c JOIN laslog.project_posts post USING(project_id)
               JOIN laslog.content_likes l ON l.liked_post=post.post_id
@@ -147,10 +149,12 @@
         WHERE NOT p.deletion_executing AND NOT EXISTS (
             SELECT 1 FROM laslog.project_suppression_roots r WHERE r.project_id=p.project_id)
     </select>
+    <sql id="manageable">AND (#{platformAdmin} OR relation.is_owner OR COALESCE(administrator.present,false))</sql>
+    <sql id="listOrder">ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p</sql>
     <select id="list" resultMap="access" useCache="false">
         SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
         WHERE proof.readable
-          <if test="relationship == 'MANAGEABLE'">AND (#{platformAdmin} OR relation.is_owner OR COALESCE(administrator.present,false))</if>
+          <if test="relationship == 'MANAGEABLE'"><include refid="manageable"/></if>
           <if test="relationship == 'MINE'">AND (relation.is_member OR relation.is_owner)</if>
           <choose>
               <when test="type == 'UNCLASSIFIED'">AND p.project_type IS NULL</when>
@@ -165,7 +169,16 @@
               AND (strpos(lower(p.name), lower(#{search}))&gt;0 OR strpos(lower(p.summary), lower(#{search}))&gt;0)
           </if>
           <if test="lastTime != null">AND (p.created_at,p.project_id)&lt;(#{lastTime},#{lastId})</if>
-        ORDER BY p.created_at DESC,p.project_id DESC LIMIT #{limit} FOR SHARE OF p
+        <include refid="listOrder"/>
+    </select>
+    <resultMap id="manageableProject" type="org.las.log.project.ProjectMapper$ManageableProject"><constructor>
+        <idArg column="project_id" javaType="java.util.UUID"/><arg column="authority_until" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <select id="manageableProjects" resultMap="manageableProject" useCache="false">
+        SELECT p.project_id,proof.authority_until
+        FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        WHERE proof.readable <include refid="manageable"/>
+        <include refid="listOrder"/>
     </select>
     <select id="referenceTargets" resultMap="access" useCache="false" flushCache="true">
         SELECT <include refid="proofFields"/> FROM laslog.projects p <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>

@@ -317,6 +317,25 @@ public final class ProjectQueryService {
                 });
     }
 
+    public boolean hasManageableProject(EntryActor actor) {
+        return browse(
+                actor,
+                c -> {
+                    // The old first-page request pinned its lookahead as well as its first row.
+                    var rows =
+                            mapper.manageableProjects(
+                                    c.caller().id(), c.caller().member(), platform(c), now(), 2);
+                    Instant until = null;
+                    for (var row : rows) {
+                        if (row.authorityUntil() != null
+                                && (until == null || row.authorityUntil().isBefore(until)))
+                            until = row.authorityUntil();
+                    }
+                    if (until != null) time.before(until);
+                    return !rows.isEmpty();
+                });
+    }
+
     public List<WorkspaceCard> workspace(EntryActor actor, ProjectTaskQueries tasks) {
         return loginAuthority.reviewable(
                 actor,
@@ -414,7 +433,8 @@ public final class ProjectQueryService {
                                     if (!context.caller().member()) return 0L;
                                     var principal = context.caller().id();
                                     return ProjectPersonQueries.stablePersonTotals(
-                                                    mapper, time, principal, principal, false, false)
+                                                    mapper, time, principal, principal, false,
+                                                    false)
                                             .projects();
                                 }));
     }

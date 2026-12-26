@@ -12,10 +12,27 @@
  <select id="lock" resultMap="row" useCache="false">SELECT * FROM laslog.announcements WHERE announcement_id=#{id} FOR UPDATE</select>
  <insert id="insert">INSERT INTO laslog.announcements VALUES(#{announcementId},#{scopeKind},#{serverId},#{projectId},#{state},#{everPublished},#{currentRevision},#{priority},#{requiresAck},#{visitorAdmission},#{expiresAt},#{pinPosition},#{version},#{createdAt},#{updatedAt},#{withdrawnAt},#{withdrawalExplanation},#{withdrawalAuditId})</insert>
  <update id="update">UPDATE laslog.announcements SET state=#{state},ever_published=#{everPublished},current_revision=#{currentRevision},priority=#{priority},requires_ack=#{requiresAck},visitor_admission=#{visitorAdmission},expires_at=#{expiresAt},pin_position=#{pinPosition},version=version+1,updated_at=#{updatedAt},withdrawn_at=#{withdrawnAt},withdrawal_explanation=#{withdrawalExplanation},withdrawal_audit_id=#{withdrawalAuditId} WHERE announcement_id=#{announcementId} AND version=#{version}</update>
- <select id="publishedPreview" resultMap="row" useCache="false">
-  SELECT * FROM laslog.announcements WHERE <include refid="scope"/> AND state='PUBLISHED'
+ <sql id="publishedPreviewWindow">
+  FROM laslog.announcements WHERE <include refid="scope"/> AND state='PUBLISHED'
   AND (expires_at IS NULL OR expires_at&gt;#{at}) <if test="!member">AND visitor_admission</if>
   ORDER BY pin_position ASC NULLS LAST,updated_at DESC,announcement_id DESC LIMIT #{limit}
+ </sql>
+ <select id="publishedPreview" resultMap="row" useCache="false">
+  SELECT * <include refid="publishedPreviewWindow"/>
+ </select>
+ <resultMap id="publishedCandidate" type="org.las.log.announcement.AnnouncementMapper$PublishedCandidate">
+  <constructor>
+   <idArg column="announcement_id" javaType="java.util.UUID"/>
+   <arg column="scope_kind" javaType="java.lang.String"/>
+   <arg column="server_id" javaType="java.util.UUID"/><arg column="project_id" javaType="java.util.UUID"/>
+   <arg column="visitor_admission" javaType="_boolean"/><arg column="expires_at" javaType="java.time.Instant"/>
+   <arg column="priority" javaType="java.lang.String"/><arg column="updated_at" javaType="java.time.Instant"/>
+   <arg column="version" javaType="_long"/>
+  </constructor>
+ </resultMap>
+ <select id="publishedCardCandidates" resultMap="publishedCandidate" useCache="false">
+  SELECT announcement_id,scope_kind,server_id,project_id,visitor_admission,expires_at,priority,updated_at,version
+  <include refid="publishedPreviewWindow"/>
  </select>
  <select id="draft" resultMap="text" useCache="false">SELECT * FROM laslog.announcement_drafts WHERE announcement_id=#{id}</select>
  <resultMap id="pageText" type="org.las.log.announcement.AnnouncementMapper$PageText">
@@ -26,17 +43,34 @@
    <arg column="reference_content" javaType="_boolean"/>
   </constructor>
  </resultMap>
- <select id="pageTexts" resultMap="pageText" useCache="false">
-  SELECT a.announcement_id,
-         CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END AS title,
-         CASE WHEN doc.document_id IS NOT NULL THEN '' WHEN a.current_revision IS NULL THEN d.body ELSE r.body END AS body,
-         doc.document_id IS NOT NULL AS reference_content
+ <sql id="currentTitle">CASE WHEN a.current_revision IS NULL THEN d.title ELSE r.title END AS title</sql>
+ <sql id="pageTextSource">
   FROM laslog.announcements a
   LEFT JOIN laslog.announcement_revisions r ON r.announcement_id=a.announcement_id AND r.revision_id=a.current_revision
   LEFT JOIN laslog.announcement_drafts d ON d.announcement_id=a.announcement_id AND a.current_revision IS NULL
-  LEFT JOIN laslog.reference_documents doc ON doc.source_id=a.announcement_id AND doc.announcement_revision=a.current_revision
+ </sql>
+ <sql id="pageTextRows">
   WHERE a.state &lt;&gt; 'WITHDRAWN' AND (a.announcement_id,a.version) IN
   <foreach collection="rows" item="row" open="(" close=")" separator=",">(#{row.announcementId},#{row.version})</foreach>
+ </sql>
+ <select id="pageTexts" resultMap="pageText" useCache="false">
+  SELECT a.announcement_id, <include refid="currentTitle"/>,
+         CASE WHEN doc.document_id IS NOT NULL THEN '' WHEN a.current_revision IS NULL THEN d.body ELSE r.body END AS body,
+         doc.document_id IS NOT NULL AS reference_content
+  <include refid="pageTextSource"/>
+  LEFT JOIN laslog.reference_documents doc ON doc.source_id=a.announcement_id AND doc.announcement_revision=a.current_revision
+  <include refid="pageTextRows"/>
+ </select>
+ <resultMap id="publishedTitle" type="org.las.log.announcement.AnnouncementMapper$PublishedTitle">
+  <constructor>
+   <idArg column="announcement_id" javaType="java.util.UUID"/>
+   <arg column="title" javaType="java.lang.String"/>
+  </constructor>
+ </resultMap>
+ <select id="publishedCardTitles" resultMap="publishedTitle" useCache="false">
+  SELECT a.announcement_id, <include refid="currentTitle"/>
+  <include refid="pageTextSource"/>
+  <include refid="pageTextRows"/>
  </select>
  <insert id="draftPut">INSERT INTO laslog.announcement_drafts VALUES(#{announcementId},#{title},#{body},#{baseRevision},#{updatedAt}) ON CONFLICT(announcement_id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,updated_at=EXCLUDED.updated_at WHERE laslog.announcement_drafts.base_revision IS NOT DISTINCT FROM EXCLUDED.base_revision</insert>
  <delete id="draftDelete">DELETE FROM laslog.announcement_drafts WHERE announcement_id=#{id}</delete>

@@ -230,6 +230,33 @@ public interface WorkMapper {
             @Param("limit") int limit,
             @Param("at") Instant at);
 
+    record WorkspaceRow(
+            UUID workId,
+            UUID projectId,
+            String title,
+            String state,
+            Instant createdAt,
+            Instant updatedAt,
+            long version,
+            long filesVersion,
+            boolean readable,
+            boolean manager,
+            boolean owner,
+            boolean dailyManager,
+            boolean coeditor,
+            boolean frozen,
+            Instant supportUntil,
+            boolean deleting,
+            boolean parentFrozen,
+            boolean visitorRead) {}
+
+    List<WorkspaceRow> workspacePreview(
+            @Param("principal") UUID principal,
+            @Param("member") boolean member,
+            @Param("platform") boolean platform,
+            @Param("limit") int limit,
+            @Param("at") Instant at);
+
     UUID cover(@Param("id") UUID id);
 
     record Cover(UUID workId, UUID fileId) {}

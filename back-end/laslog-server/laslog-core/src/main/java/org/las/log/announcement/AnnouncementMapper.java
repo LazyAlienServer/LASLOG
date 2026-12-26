@@ -16,6 +16,29 @@ public interface AnnouncementMapper {
             @Param("at") Instant at,
             @Param("limit") int limit);
 
+    record PublishedCandidate(
+            UUID announcementId,
+            String scopeKind,
+            UUID serverId,
+            UUID projectId,
+            boolean visitorAdmission,
+            Instant expiresAt,
+            String priority,
+            Instant updatedAt,
+            long version)
+            implements Audience {}
+
+    List<PublishedCandidate> publishedCardCandidates(
+            @Param("scope") String scope,
+            @Param("scopeId") UUID scopeId,
+            @Param("member") boolean member,
+            @Param("at") Instant at,
+            @Param("limit") int limit);
+
+    record PublishedTitle(UUID announcementId, String title) {}
+
+    List<PublishedTitle> publishedCardTitles(@Param("rows") List<PublishedCandidate> rows);
+
     record Row(
             UUID announcementId,
             String scopeKind,

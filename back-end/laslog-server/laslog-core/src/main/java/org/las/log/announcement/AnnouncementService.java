@@ -87,6 +87,9 @@ public final class AnnouncementService {
             String withdrawalExplanation,
             @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
 
+    public record PublishedCard(
+            UUID announcementId, String title, String priority, Instant updatedAt) {}
+
     public record Body(
             String version,
             UUID revisionId,
@@ -147,36 +150,81 @@ public final class AnnouncementService {
     }
 
     /** Publish-only reader. A manager's private drafts must not fill a preview window. */
-    public List<Detail> publishedPreview(EntryActor actor) {
-        return publishedPreview(actor, "PLATFORM", null, 5);
+    public List<PublishedCard> publishedCards(EntryActor actor) {
+        return access.withContentReader(
+                actor,
+                true,
+                c -> {
+                    var candidates =
+                            mapper.publishedCardCandidates(
+                                    "PLATFORM",
+                                    null,
+                                    c.caller().member(),
+                                    now(),
+                                    VisibleWindow.SCAN_LIMIT);
+                    var rows =
+                            readablePublished(
+                                    c.caller(),
+                                    candidates,
+                                    AnnouncementMapper.PublishedCandidate::expiresAt,
+                                    5);
+                    if (rows.isEmpty()) return List.of();
+
+                    // The same version-bound title as the detail. Both title sources require
+                    // non-null title and body; no document body or reference is needed here.
+                    var titles = new HashMap<UUID, String>();
+                    for (var title : mapper.publishedCardTitles(rows))
+                        titles.put(title.announcementId(), title.title());
+                    var cards = new ArrayList<PublishedCard>(rows.size());
+                    for (var row : rows) {
+                        boolean unexpired = authority.unexpired(row.expiresAt());
+                        var title = titles.get(row.announcementId());
+                        if (title == null) unavailable();
+                        if (unexpired)
+                            cards.add(
+                                    new PublishedCard(
+                                            row.announcementId(),
+                                            title,
+                                            row.priority(),
+                                            row.updatedAt()));
+                    }
+                    return List.copyOf(cards);
+                });
     }
 
     public Page<Detail> serverOverview(EntryActor actor, UUID server) {
-        return new Page<>(publishedPreview(actor, "SERVER", server, 3), null);
-    }
-
-    private List<Detail> publishedPreview(EntryActor actor, String kind, UUID scope, int limit) {
         return access.withContentReader(
                 actor,
                 true,
                 c -> {
                     var candidates =
                             mapper.publishedPreview(
-                                    kind,
-                                    scope,
+                                    "SERVER",
+                                    server,
                                     c.caller().member(),
                                     now(),
                                     VisibleWindow.SCAN_LIMIT);
-                    var rows = new ArrayList<AnnouncementMapper.Row>(limit);
-                    for (var row : candidates) {
-                        if (!authority.audience(c.caller(), row)
-                                || !authority.effectiveState(row).equals("PUBLISHED")) continue;
-                        if (row.expiresAt() != null) time.before(row.expiresAt());
-                        rows.add(row);
-                        if (rows.size() == limit) break;
-                    }
-                    return details.page(rows);
+                    var rows =
+                            readablePublished(
+                                    c.caller(), candidates, AnnouncementMapper.Row::expiresAt, 3);
+                    return new Page<>(details.page(rows), null);
                 });
+    }
+
+    private <T extends AnnouncementMapper.Audience> List<T> readablePublished(
+            AuthorizationSubjects.Facts caller,
+            List<T> candidates,
+            Function<T, Instant> expiry,
+            int limit) {
+        var rows = new ArrayList<T>(limit);
+        for (var row : candidates) {
+            var expiresAt = expiry.apply(row);
+            if (!authority.audience(caller, row) || !authority.unexpired(expiresAt)) continue;
+            if (expiresAt != null) time.before(expiresAt);
+            rows.add(row);
+            if (rows.size() == limit) break;
+        }
+        return rows;
     }
 
     public Detail detail(EntryActor actor, UUID id) {
