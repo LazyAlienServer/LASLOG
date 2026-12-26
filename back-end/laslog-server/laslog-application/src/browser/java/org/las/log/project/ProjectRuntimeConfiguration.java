@@ -95,14 +95,30 @@ public class ProjectRuntimeConfiguration {
 
     @Bean
     ProjectTaskCommands projectTaskCommands(
-            ProjectTaskMapper mapper, ProjectTaskAccess access, ProjectTaskWrite commands) {
-        return new ProjectTaskCommands(mapper, access, commands);
+            ProjectTaskMapper mapper,
+            ProjectTaskAccess access,
+            ProjectTaskWrite commands,
+            ProjectMediaDocuments documents) {
+        return new ProjectTaskCommands(mapper, access, commands, documents);
     }
 
     @Bean
     ProjectProgressCommands projectProgressCommands(
-            ProjectTaskMapper mapper, ProjectTaskWrite commands, ProjectActivityEvents events) {
-        return new ProjectProgressCommands(mapper, commands, events);
+            ProjectTaskMapper mapper,
+            ProjectTaskWrite commands,
+            ProjectMediaDocuments documents,
+            ProjectActivityEvents events) {
+        return new ProjectProgressCommands(mapper, commands, documents, events);
+    }
+
+    @Bean
+    ProjectTaskMedia projectTaskMedia(
+            ProjectTaskAccess access,
+            ProjectTaskMapper tasks,
+            ProjectMembershipMapper projects,
+            ProjectMediaDocuments documents,
+            TimeAuthority time) {
+        return new ProjectTaskMedia(access, tasks, projects, documents, time);
     }
 
     @Bean
@@ -153,9 +169,11 @@ public class ProjectRuntimeConfiguration {
             ProjectTaskMapper tasks,
             ProjectRosterMapper rows,
             ProjectRosterCredits credits,
-            ProtectedCursor cursors) {
+            ProtectedCursor cursors,
+            ProjectMediaDocuments media,
+            TimeAuthority time) {
         return new ProjectRosterService(
-                access, authority, membership, tasks, rows, credits, cursors);
+                access, authority, membership, tasks, rows, credits, cursors, media, time);
     }
 
     @Bean

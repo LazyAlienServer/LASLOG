@@ -157,6 +157,8 @@ class PrivateContentHttpIntegrationTest {
     @Test
     void privateContentRoutesPreserveOwnershipAndDeliverExactRepresentations() throws Exception {
         browser.initializeEmptyStream();
+        long generated = store.derivatives().generated();
+        long previews = coordinator.snapshot().preview().completed();
         var admin = login(true);
         var outsider = login(false);
         var work = UUID.randomUUID();
@@ -209,7 +211,7 @@ class PrivateContentHttpIntegrationTest {
                             "ordinary text".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }
         var small = upload(admin, new Target("works", work), "small.png", "image/png", additional);
-        awaitDerivatives(6);
+        awaitDerivatives(generated + 6);
 
         for (var file : photoPaths) {
             var original =
@@ -306,7 +308,7 @@ class PrivateContentHttpIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(photo));
         assertThat(coordinator.snapshot().downloads()).isZero();
-        assertThat(coordinator.snapshot().preview().completed()).isEqualTo(9);
+        assertThat(coordinator.snapshot().preview().completed() - previews).isEqualTo(9);
 
         jdbc.sql(
                         "UPDATE laslog.works SET state='PUBLISHED', ever_published=true, visibility='MEMBER_VISIBLE' WHERE work_id=:work")
@@ -438,7 +440,7 @@ class PrivateContentHttpIntegrationTest {
                                 .list())
                 .containsExactlyInAnyOrder(first.id(), poster.id());
 
-        awaitDerivatives(14);
+        awaitDerivatives(generated + 14);
         assertAnimationPreview(first, outsider, defaultFrame, 0xffff0000);
         assertAnimationPreview(poster, outsider, separatePoster, 0xff0000ff);
         assertAnimationPreview(announcementPoster, admin, separatePoster, 0xff0000ff);
@@ -527,6 +529,113 @@ class PrivateContentHttpIntegrationTest {
                         .query(UUID.class)
                         .single();
         return new Uploaded(id, collection + "/" + id + "/content");
+    }
+
+    @Test
+    void projectCoverThumbnailNeverHandsOffTheOriginalAndRequiresTheCurrentAttachment()
+            throws Exception {
+        browser.initializeEmptyStream();
+        var owner = login(true);
+        var outsider = login(false);
+        var created =
+                mvc.perform(
+                                post("/api/v1/projects")
+                                        .session(owner.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", proof(owner))
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/json")
+                                        .content(
+                                                "{\"name\":\"Private project cover\",\"summary\":null,\"confirmed\":true}"))
+                        .andExpect(status().is2xxSuccessful())
+                        .andReturn();
+        String project =
+                json.readTree(created.getResponse().getContentAsString())
+                        .path("data")
+                        .path("projectId")
+                        .stringValue();
+        jdbc.sql(
+                        "UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=CAST(:p AS uuid)")
+                .param("p", project)
+                .update();
+        String media = "/api/v1/projects/" + project + "/media";
+        byte[] small = image(32, 18);
+        String first = stageCover(owner, media, small);
+        attachCover(owner, media, first, "0");
+        mvc.perform(get(media + "/cover/" + first + "/thumbnail").session(owner.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(media + "/cover/" + first + "/content").session(owner.session()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(small));
+
+        long generated = store.derivatives().generated();
+        byte[] source = image(1700, 490);
+        String second = stageCover(owner, media, source);
+        attachCover(owner, media, second, "1");
+        awaitDerivatives(generated + 2);
+        var request = media + "/cover/" + second + "/thumbnail";
+        var thumb =
+                mvc.perform(get(request).session(owner.session()))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray();
+        assertThat(thumb).isNotEqualTo(source);
+        assertThat(ImageIO.read(new ByteArrayInputStream(thumb)).getWidth()).isEqualTo(480);
+        mvc.perform(get(request).session(outsider.session())).andExpect(status().isNotFound());
+        mvc.perform(get(media + "/cover/" + first + "/thumbnail").session(owner.session()))
+                .andExpect(status().isNotFound());
+    }
+
+    private String stageCover(Login owner, String media, byte[] bytes) throws Exception {
+        var result =
+                mvc.perform(
+                                post(media + "/cover/uploads")
+                                        .session(owner.session())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", proof(owner))
+                                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                                        .contentType("application/octet-stream")
+                                        .param("confirmed", "true")
+                                        .param("size", Integer.toString(bytes.length))
+                                        .content(bytes))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return json.readTree(result.getResponse().getContentAsString())
+                .path("data")
+                .path("imageId")
+                .stringValue();
+    }
+
+    private void attachCover(Login owner, String media, String cover, String version)
+            throws Exception {
+        var current =
+                mvc.perform(get(media).session(owner.session()))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String owners =
+                json.readTree(current.getResponse().getContentAsString())
+                        .path("data")
+                        .path("ownerSetVersion")
+                        .stringValue();
+        mvc.perform(
+                        put(media + "/cover")
+                                .session(owner.session())
+                                .header("Origin", ORIGIN)
+                                .header("X-CSRF-TOKEN", proof(owner))
+                                .header("If-Match", "\"v" + version + "\"")
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType("application/json")
+                                .content(
+                                        "{\"imageId\":\""
+                                                + cover
+                                                + "\",\"managementVersion\":\""
+                                                + version
+                                                + "\",\"ownerSetVersion\":\""
+                                                + owners
+                                                + "\",\"confirmed\":true}"))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -1002,14 +1111,14 @@ class PrivateContentHttpIntegrationTest {
                 Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }
 
-    private void awaitDerivatives(int expected) throws Exception {
+    private void awaitDerivatives(long expected) throws Exception {
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline) {
             if (store.derivatives().generated() == expected) return;
             assertThat(store.derivatives().failed()).isZero();
             Thread.sleep(10);
         }
-        fail("Expected image variants from the three uploads: " + store.derivatives());
+        fail("Expected " + expected + " generated variants: " + store.derivatives());
     }
 
     private static byte[] image(int width, int height) throws IOException {

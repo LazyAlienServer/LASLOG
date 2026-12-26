@@ -52,7 +52,8 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
                 new ProjectTaskCommands(
                         taskMapper,
                         browser,
-                        new ProjectTaskWrite(browser, taskMapper, members, entry));
+                        new ProjectTaskWrite(browser, taskMapper, members, entry),
+                        documents());
         reminders = worker();
     }
 

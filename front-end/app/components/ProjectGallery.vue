@@ -9,6 +9,7 @@ import type { BrowserCommandRecovery } from '~/composables/useBrowserCommandReco
 
 const props = defineProps<{ principal: string | null, member: boolean, joinAllowed: boolean, recovery: BrowserCommandRecovery<ProjectCreateCommand> }>()
 const localMarks = useContentDraftMarks(() => props.principal, 'project')
+const introductionMarks = useContentDraftMarks(() => props.principal, 'project-description')
 const route = useRoute()
 const { canManage } = useOverview()
 const views = { mine: '我的项目', discover: '项目广场', archived: '已归档', invitations: '邀请' } as const
@@ -223,6 +224,7 @@ onBeforeUnmount(() => { generation++ })
               <h3>{{ project.name }}</h3>
               <ProjectBadges :state="project" :archived="project.lifecycle === 'ARCHIVED'" />
               <span v-if="localMarks.has(project.projectId)" class="status-tag">未同步云端</span>
+              <span v-if="introductionMarks.has(project.projectId)" class="status-tag">长说明未同步云端</span>
               <p v-if="project.summary" class="tile-summary">{{ project.summary }}</p>
               <p v-if="project.progress?.primary" class="tile-summary">
                 {{ project.projectType === 'ENGINEERING' ? '主要阶段' : '主要里程碑' }}：{{ project.progress.primary.title }}

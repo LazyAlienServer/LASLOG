@@ -46,6 +46,10 @@ The deadline scheduler considers only the phase current at execution: 3-day, 1-d
 
 The task command can notify current owners when all tasks in a nonempty engineering project or long-term milestone are complete, including after removing the last outstanding task. Readiness is not completion: it does not mark the milestone, alter business status, or create a timeline completion event. The command records this transition and any required notice atomically; it does not send on a same-state retry.
 
+## Existing task and progress media (V99)
+
+Upload a raster image to the precise task description, task completion note, stage or milestone and supply that owner's current strong version. A successful stage returns an upload reference, not a read grant. The confirmed owner command attaches only references belonging to its exact document in the same transaction. Reopening a task removes the current completion note and its image references. Deleting a task or stage releases its media before deleting the bound owner row; detached bytes remain private pending cleanup. Progress access does not grant task access. No attachment or graph write is implied.
+
 ## Compatibility
 
 V95 adds project-owned tables and uses the existing project suppression root to permanently purge them. It does not backfill unclassified project type, create historical tasks or change grants. Current membership and manager writes share the normal project lock after browser and platform pinning. Losing a required journal or Outbox write rolls back the command, version and idempotency outcome. On an incompatible rollback, quiesce project writes and use a coherent backup/forward repair; an older application must not run V95 project deletion with an owner manifest that doesn't recognize these tables.

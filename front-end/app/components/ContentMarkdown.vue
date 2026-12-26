@@ -5,23 +5,27 @@ import MarkdownCode from './MarkdownCode.vue'
 import WorkMarkdownFigure from './WorkMarkdownFigure.vue'
 import WorkMarkdownImage from './WorkMarkdownImage.vue'
 import { markdownImage, markdownLink, parseContentMarkdown, readMarkdownAnchor } from '~/utils/content-markdown'
-import type { MarkdownPart, MarkdownToken } from '~/utils/content-markdown'
+import type { MarkdownPart, MarkdownToken, ProjectMediaDocument } from '~/utils/content-markdown'
 import { displayedImages } from '~/utils/work-markdown-media'
 import type { ImageViewerEntry, WorkMediaScope } from '~/utils/work-markdown-media'
 import { readWorkPosition, readingChapterKey, workReadingKey, writeWorkPosition } from '~/utils/work-reading-position'
 import type { WorkReadingPosition } from '~/utils/work-reading-position'
 
-const props = defineProps<{ source: string, workId?: string, preview?: boolean, draftImages?: ReadonlyMap<string, string>, readingProgress?: { principal: string, revision: string } }>()
+const props = defineProps<{ source: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, preview?: boolean, draftImages?: ReadonlyMap<string, string>, readingProgress?: { principal: string, revision: string } }>()
 const session = useSession()
 const route = useRoute()
 const router = useRouter()
 const pendingHeadingFocus = useState<string | null>('markdown-heading-focus', () => null)
 const documentId = useId()
 const article = useTemplateRef('article')
-const parsed = computed(() => parseContentMarkdown(props.source, props.workId, props.preview))
-const principal = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
-const scope = computed<WorkMediaScope | null>(() => principal.value && props.workId
-  ? { principal: principal.value, workId: props.workId } : null)
+const parsed = computed(() => parseContentMarkdown(props.source, props.workId, props.preview, props.mediaDocument ?? props.projectId))
+const principal = computed(() => session.state.value.status === 'authenticated' && !session.resuming.value ? session.state.value.user.sub : null)
+const scope = computed<WorkMediaScope | null>(() => {
+  if (!principal.value) return null
+  if (props.mediaDocument) return { principal: principal.value, ...props.mediaDocument }
+  if (props.projectId) return { principal: principal.value, projectId: props.projectId, purpose: 'description' }
+  return props.workId ? { principal: principal.value, workId: props.workId } : null
+})
 const registered = shallowReactive(new Map<HTMLElement, ImageViewerEntry>())
 provide(displayedImages, registered)
 const viewer = shallowRef<{ initial: ImageViewerEntry, trigger: HTMLElement, candidates: HTMLElement[] }>()
@@ -316,7 +320,7 @@ function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
     } else if (token.type === 'hr') output.push(h('hr'))
     else if (token.type === 'softbreak' || token.type === 'hardbreak') output.push(h('br'))
     else if (token.type === 'image') {
-      const image = markdownImage(token, props.workId, props.preview)
+      const image = markdownImage(token, props.workId, props.preview, props.mediaDocument ?? props.projectId)
       const localSrc = props.preview && image.draftId ? props.draftImages?.get(image.draftId) : undefined
       output.push(h(WorkMarkdownImage, { key: nodeKey, image, scope: scope.value, localSrc, onOpen: openViewer }))
     } else output.push(token.content)

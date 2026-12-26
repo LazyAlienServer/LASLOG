@@ -38,6 +38,7 @@ const taskActions = `(?:edit|delete|state|complete|reopen|claim|exit|checklist(?
 const workPath = new RegExp(`^/api/v1/projects/(${workId})/(?:${progressActions}|tasks(?:/(${workId})/${taskActions})?)$`)
 const workVersion = new RegExp(`^"(progress|task)-(${workId})-(0|[1-9][0-9]{0,18})(-[0-9a-f]{64})?"$`)
 const postPath = new RegExp(`^/api/v1/projects/${workId}/posts/(${workId})(?:/pin)?$`)
+const workMediaUpload = new RegExp(`^/api/v1/projects/(${workId})/media/(task|task-completion|stage|milestone)/(${workId})/uploads(?:\\?.*)?$`)
 export function projectPostTag(value: unknown, post: string): value is string {
   const prefix = `"post-${post}-`
   if (typeof value !== 'string' || !value.startsWith(prefix)) return false
@@ -78,8 +79,10 @@ export async function requestJson<T>(
       const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
       const contentTag = /^\/api\/v1\/(?:platform\/)?(?:announcements|polls)\//.test(path) && /^"[0-9a-f]{64}"$/.test(expected)
       const post = (method === 'PUT' || method === 'DELETE') ? postPath.exec(path)?.[1] : undefined
-      const valid = method === 'POST' && workPath.test(path)
-        ? validProjectWorkMatch(path, expected)
+      const media = method === 'POST' ? workMediaUpload.exec(path) : null
+      const ownerPath = media ? `/api/v1/projects/${media[1]}/${media[2]!.startsWith('task') ? `tasks/${media[3]}/edit` : 'progress/mode'}` : path
+      const valid = method === 'POST' && workPath.test(ownerPath)
+        ? validProjectWorkMatch(ownerPath, expected)
         : post ? projectPostTag(expected, post)
           : match ? BigInt(match[1]!) <= 9223372036854775807n : contentTag
       if (!valid) throw new Error('Invalid expected version')

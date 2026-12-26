@@ -53,8 +53,7 @@ public final class ProjectTaskCommands {
 
     private record Snapshot(Task task, TaskRepresentation representation) {
         boolean assigned(UUID actor) {
-            return representation.assignments().stream()
-                    .anyMatch(a -> a.current() && a.principalId().equals(actor));
+            return ProjectTaskAccess.assigned(representation, actor);
         }
 
         long currentAssignments() {
@@ -65,12 +64,17 @@ public final class ProjectTaskCommands {
     private final ProjectTaskMapper mapper;
     private final ProjectTaskAccess access;
     private final ProjectTaskWrite commands;
+    private final ProjectMediaDocuments documents;
 
     ProjectTaskCommands(
-            ProjectTaskMapper mapper, ProjectTaskAccess access, ProjectTaskWrite commands) {
+            ProjectTaskMapper mapper,
+            ProjectTaskAccess access,
+            ProjectTaskWrite commands,
+            ProjectMediaDocuments documents) {
         this.mapper = mapper;
         this.access = access;
         this.commands = commands;
+        this.documents = documents;
     }
 
     public Receipt create(EntryActor actor, UUID project, Request request, TaskSpec input) {
@@ -106,6 +110,11 @@ public final class ProjectTaskCommands {
                                             c.at(),
                                             c.at(),
                                             0)));
+                    documents.adopt(
+                            descriptionKey(project, task),
+                            input.description(),
+                            ProjectMediaDocuments.Budget.DOCUMENT,
+                            c.at());
                     require(mapper.advanceProgress(project, c.at()));
                     return Change.changed(task);
                 });
@@ -133,6 +142,11 @@ public final class ProjectTaskCommands {
                             && !deadlineChanged
                             && Objects.equals(row.participantCap(), input.participantCap()))
                         return Change.unchanged(id);
+                    documents.adopt(
+                            descriptionKey(project, id),
+                            input.description(),
+                            ProjectMediaDocuments.Budget.DOCUMENT,
+                            c.at());
                     require(
                             mapper.updateTask(
                                     project,
@@ -177,6 +191,8 @@ public final class ProjectTaskCommands {
                 (c, s) -> {
                     var recipients =
                             mapper.noticeAudience(project, id, s.task().creatorId(), c.actor());
+                    documents.release(descriptionKey(project, id), c.at());
+                    documents.release(completionKey(project, id), c.at());
                     mapper.reviseDependers(project, id);
                     require(mapper.deleteTask(project, id));
                     require(mapper.advanceProgress(project, c.at()));
@@ -228,6 +244,11 @@ public final class ProjectTaskCommands {
                 Permission.EXECUTE,
                 (c, s) -> {
                     if (completed(s.task())) conflict();
+                    documents.adopt(
+                            completionKey(project, id),
+                            note,
+                            ProjectMediaDocuments.Budget.DOCUMENT,
+                            c.at());
                     transition(c, s.task(), State.COMPLETED, note);
                     return readiness(
                             c,
@@ -248,6 +269,11 @@ public final class ProjectTaskCommands {
                 Permission.EXECUTE,
                 (c, s) -> {
                     if (!completed(s.task())) conflict();
+                    documents.adopt(
+                            completionKey(project, id),
+                            null,
+                            ProjectMediaDocuments.Budget.DOCUMENT,
+                            c.at());
                     mapper.clearEndedAssignments(project, id);
                     transition(c, s.task(), State.IN_PROGRESS, null);
                     return notice(c, id, "REOPENED", id, s.task().creatorId());
@@ -548,11 +574,11 @@ public final class ProjectTaskCommands {
                         missing();
                     }
                     var snapshot = new Snapshot(task, representation(mapper, project, task));
-                    if (!c.manager()
-                            && ((permission == Permission.EDIT
-                                            && !task.creatorId().equals(c.actor()))
-                                    || (permission == Permission.EXECUTE
-                                            && !snapshot.assigned(c.actor())))) missing();
+                    if (permission == Permission.EDIT
+                                    && !mayEdit(c.manager(), task.creatorId(), c.actor())
+                            || permission == Permission.EXECUTE
+                                    && !mayExecute(c.manager(), snapshot.assigned(c.actor())))
+                        missing();
                     return snapshot;
                 },
                 (c, s) -> {
@@ -560,6 +586,15 @@ public final class ProjectTaskCommands {
                             request.match(), s.representation().tag(s.task()));
                     return mutate.apply(c, s);
                 });
+    }
+
+    private static ProjectMediaDocuments.Key descriptionKey(UUID project, UUID task) {
+        return new ProjectMediaDocuments.Key(project, ProjectMediaDocuments.Kind.TASK, task);
+    }
+
+    private static ProjectMediaDocuments.Key completionKey(UUID project, UUID task) {
+        return new ProjectMediaDocuments.Key(
+                project, ProjectMediaDocuments.Kind.TASK_COMPLETION, task);
     }
 
     private void transition(Command c, Task row, State state, String note) {

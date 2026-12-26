@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { taskPriorities, workMarkdown, workTitle } from '~/utils/project-work'
 import type { WorkStage, WorkTaskInput } from '~/utils/project-work'
-const props = defineProps<{ initial: WorkTaskInput, latest?: WorkTaskInput, stages: WorkStage[], stageLabel: string, disabled: boolean, stale?: boolean, update?: boolean }>()
-const emit = defineEmits<{ save: [WorkTaskInput], cancel: [], dirty: [boolean], rebase: [] }>()
+import type { DraftImage } from '~/utils/content-draft-store'
+import type { ProjectMediaDocument } from '~/utils/content-markdown'
+const props = defineProps<{ initial: WorkTaskInput, latest?: WorkTaskInput, stages: WorkStage[], stageLabel: string, disabled: boolean, stale?: boolean, update?: boolean,
+  mediaDocument?: ProjectMediaDocument, localImages?: DraftImage[], imageBudget?: { perImageBytes: number, remainingBytes: number }, mediaConflict?: boolean }>()
+const emit = defineEmits<{ save: [WorkTaskInput], cancel: [], dirty: [boolean], rebase: [], images: [DraftImage[]] }>()
+const mediaBody = defineModel<string>('mediaBody')
 
 function asLocalDate(instant: string | null) {
   if (instant === null) return ''
@@ -11,7 +15,11 @@ function asLocalDate(instant: string | null) {
 }
 const original = shallowRef(props.initial)
 const title = ref(original.value.title)
-const description = ref(original.value.description ?? '')
+const localDescription = ref(original.value.description ?? '')
+const description = computed({
+  get: () => props.mediaDocument ? mediaBody.value ?? '' : localDescription.value,
+  set: (value: string) => { if (props.mediaDocument) mediaBody.value = value; else localDescription.value = value },
+})
 const priority = ref(original.value.priority)
 const stageId = ref(original.value.stageId ?? '')
 const initialDeadline = computed(() => asLocalDate(original.value.deadline))
@@ -26,7 +34,7 @@ function rebase() {
   if (!latest) return
   const before = original.value
   if (title.value === before.title) title.value = latest.title
-  if (description.value === (before.description ?? '')) description.value = latest.description ?? ''
+  if (!props.mediaDocument && description.value === (before.description ?? '')) description.value = latest.description ?? ''
   if (priority.value === before.priority) priority.value = latest.priority
   if (stageId.value === (before.stageId ?? '')) stageId.value = latest.stageId ?? ''
   if (deadline.value === initialDeadline.value) deadline.value = asLocalDate(latest.deadline)
@@ -65,9 +73,10 @@ function save() {
       <label>截止时间（本地时间，可选） <input v-model="deadline" type="datetime-local" :disabled="disabled" /></label>
       <label>执行人数上限（可选） <input v-model.number="capacity" type="number" min="1" max="100" step="1" :disabled="disabled" /></label>
     </div>
-    <ContentEditor v-model="description" label="任务说明（可选）" :disabled="disabled" />
+    <ContentEditor v-model="description" label="任务说明（可选）" :disabled="disabled || !!mediaConflict" :media-document="mediaDocument" :local-images="localImages" :image-budget="imageBudget" @images="emit('images', $event)" />
+    <slot name="draft" />
     <p v-if="error" role="alert">{{ error }}</p>
-    <div class="work-form-actions"><button class="button primary" :disabled="disabled || !!stale || (update && !dirty)">{{ update ? '保存任务资料' : '创建任务' }}</button><button type="button" class="button secondary" :disabled="disabled" @click="emit('cancel')">取消</button></div>
+    <div class="work-form-actions"><button class="button primary" :disabled="disabled || !!stale || !!mediaConflict || (update && !dirty)">{{ update ? '保存任务资料' : '创建任务' }}</button><button type="button" class="button secondary" :disabled="disabled" @click="emit('cancel')">取消</button></div>
   </form>
 </template>
 

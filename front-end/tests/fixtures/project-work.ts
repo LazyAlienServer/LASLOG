@@ -117,6 +117,14 @@ export async function projectWorkFixture(page: Page) {
     const denied = () => route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } })
     const data = (value: object, tag?: string) => route.fulfill({ json: { data: value }, headers: tag ? { ETag: tag } : undefined })
     if (request.method() === 'GET') {
+      if (area === 'media' && rest[0] === 'uploads' && !rest[1]) {
+        const task = tasks.find(row => row.taskId === action)
+        const stage = stageRows.find(row => row.stageId === action)
+        const allowed = !state.archived && (taskRef === 'task' && task && flags(task).canEdit
+          || taskRef === 'task-completion' && task && flags(task).canComplete
+          || stage && state.manager && taskRef === (state.type === 'ENGINEERING' ? 'stage' : 'milestone'))
+        return allowed ? data({ maxImages: null, usedImages: 0, perImageBytes: 10_000_000, totalBytes: 50_000_000, usedBytes: 0 }) : denied()
+      }
       if (area === 'authority') return data({
         projectId, managementVersion: '1', ownerSetVersion: '1', relationship: state.manager ? 'OWNER' : state.reader ? 'MEMBER' : 'READER',
         readable: true, mutable: !state.archived, owner: state.manager, memberManage: state.manager, profileUpdate: state.manager,

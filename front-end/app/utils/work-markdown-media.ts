@@ -1,9 +1,10 @@
 import type { InjectionKey } from 'vue'
-import { protectedImageUrl } from './content-markdown'
+import { protectedImageUrl, protectedProjectImageUrl } from './content-markdown'
+import type { ProjectImageOwner } from './content-markdown'
 import { ApiFailure, isRecord } from './api'
 import { fetchWorkAuthority, fetchWorkFile } from './works'
 
-export type WorkMediaScope = { principal: string, workId: string }
+export type WorkMediaScope = { principal: string } & ({ workId: string } | (ProjectImageOwner & { thumbnail?: boolean }))
 export type WorkMediaResult =
   | { state: 'ready', src: string, animated?: boolean }
   | { state: 'unavailable' }
@@ -24,7 +25,7 @@ export const displayedImages: InjectionKey<Map<HTMLElement, ImageViewerEntry>> =
 type Flight = {
   key: string
   scope: string
-  workId: string
+  workId?: string
   url: string
   request: string
   mode: 'preview' | 'inline' | 'download'
@@ -84,7 +85,7 @@ async function load(flight: Flight, controller: AbortController) {
       // A hidden 404 may concern the whole work or only this file/purpose.
       if (flight.mode !== 'download') revoke(flight.scope, flight.url)
       else finish(flight, unavailable)
-      recheckWork(flight.scope, flight.workId)
+      if (flight.workId) recheckWork(flight.scope, flight.workId)
       await response.body?.cancel()
       return
     }
@@ -126,6 +127,7 @@ function pump() {
 }
 
 export async function workImageDownloadName(scope: WorkMediaScope, fileId: string) {
+  if (!('workId' in scope)) return
   try {
     const file = await fetchWorkFile(scope.workId, fileId)
     return file.uses.includes('DOWNLOAD_ATTACHMENT') ? file.name : undefined
@@ -140,15 +142,27 @@ export async function workImageDownloadName(scope: WorkMediaScope, fileId: strin
 }
 
 export function subscribeWorkMedia(scope: WorkMediaScope, destination: string, mode: Flight['mode'], notify: Observer) {
-  const url = protectedImageUrl(destination, scope.workId)
-  if (!url || !scope.principal) throw new Error('Expected an authorized work image reference')
-  const request = mode === 'preview' ? `${url}&variant=preview`
+  const project = 'projectId' in scope
+  const url = project ? protectedProjectImageUrl(destination, scope.projectId, scope.purpose, scope.documentId) : protectedImageUrl(destination, scope.workId)
+  if (!url || !scope.principal || (project && mode === 'download')) throw new Error('Expected an authorized document image reference')
+  const strict = project && scope.purpose === 'cover' && scope.thumbnail
+  const request = strict ? url.replace(/\/content\?disposition=inline$/, '/thumbnail') : mode === 'preview' ? `${url}&variant=preview`
     : mode === 'download' ? url.replace('?disposition=inline', '?disposition=attachment&purpose=DOWNLOAD_ATTACHMENT') : url
-  const identity = `${scope.principal}:${scope.workId}`
+  const identity = project ? `${scope.principal}:project:${scope.projectId}:${scope.purpose}:${scope.documentId ?? ''}` : `${scope.principal}:${scope.workId}`
+  return subscribe(identity, url, request, mode, notify, project ? undefined : scope.workId)
+}
+
+export function subscribeInviteeThumbnail(principal: string, url: string, notify: Observer) {
+  const match = /^\/api\/v1\/me\/project-invitations\/([0-9a-f-]{36})\/brief\/cover\/(0|[1-9][0-9]{0,18})\/[0-9a-f-]{36}\/thumbnail$/.exec(url)
+  if (!principal || !match) throw new Error('Expected an exact pending invitation cover')
+  return subscribe(`${principal}:invitation:${match[1]}:${match[2]}`, url, url, 'preview', notify)
+}
+
+function subscribe(identity: string, url: string, request: string, mode: Flight['mode'], notify: Observer, workId?: string) {
   const key = `${identity}:${request}`
   let entry = flights.get(key)
   if (!entry) {
-    entry = { key, scope: identity, workId: scope.workId, url, request, mode, observers: new Set() }
+    entry = { key, scope: identity, workId, url, request, mode, observers: new Set() }
     flights.set(key, entry)
     pending.add(entry)
   } else if (entry.result?.state === 'retryable') {

@@ -1,6 +1,7 @@
 package org.las.log.work;
 
 import jakarta.servlet.DispatcherType;
+import java.util.List;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.AuthorizationSubjects;
@@ -10,6 +11,8 @@ import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.BrowserGate;
 import org.las.log.platform.PlatformJournal;
+import org.las.log.platform.PlatformMutation;
+import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.project.*;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,6 +27,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 @Import({
     WorkController.class,
     WorkLikeController.class,
+    ProjectMediaController.class,
+    ProjectInviteeThumbnailController.class,
     WorkFileController.class,
     WorkAttributionController.class,
     WorkFileRangeResponseAdvice.class
@@ -103,6 +108,59 @@ public class WorkRuntimeConfiguration {
     @Bean
     WorkImageInspector workImageInspector(WorkProperties properties) {
         return new WorkImageInspector(properties);
+    }
+
+    @Bean
+    ProjectMediaDocuments projectMediaDocuments(
+            ProjectMediaMapper mapper,
+            ProjectMembershipMapper membership,
+            PlatformMutation platform,
+            ContentFileStore store,
+            ContentStorageCoordinator coordinator,
+            WorkImageInspector inspector,
+            ContentFileMaintenance files,
+            TimeAuthority time,
+            PlatformTransactionManager transactions) {
+        return new ProjectMediaDocuments(
+                mapper,
+                new PrivateProjectMediaStorage(store, coordinator, inspector, files),
+                membership,
+                platform,
+                time,
+                transactions);
+    }
+
+    @Bean
+    ProjectMediaService projectMedia(
+            ProjectMediaMapper mapper,
+            ProjectMapper projects,
+            ProjectMembershipMapper membership,
+            ProjectAuthority authority,
+            PlatformMutation platform,
+            AuthorizationSubjects subjects,
+            SessionTokenCustody sessions,
+            SsoAccessObservationService access,
+            SsoAccessProperties query,
+            TimeAuthority time,
+            ProjectMediaDocuments documents) {
+        return new ProjectMediaService(
+                mapper,
+                projects,
+                membership,
+                authority,
+                platform,
+                subjects,
+                new BrowserLoginAuthority(platform, sessions, access, query.issuer()),
+                time,
+                documents);
+    }
+
+    @Bean
+    ProjectMediaIntegrity projectMediaIntegrity(
+            ProjectMediaMapper mapper,
+            PlatformTransactionManager transactions,
+            List<ProjectMediaDocuments.OwnerProbe> owners) {
+        return new ProjectMediaIntegrity(mapper, transactions, owners);
     }
 
     @Bean
@@ -234,8 +292,10 @@ public class WorkRuntimeConfiguration {
             ContentFileMapper catalog,
             WorkImageReferences refs,
             WorkProperties properties,
+            ProjectMediaIntegrity projectMedia,
             PlatformTransactionManager transactions) {
-        return new WorkStorageRecovery(store, works, catalog, refs, properties, transactions);
+        return new WorkStorageRecovery(
+                store, works, catalog, refs, properties, projectMedia, transactions);
     }
 
     @Bean
@@ -258,7 +318,8 @@ public class WorkRuntimeConfiguration {
             BffProperties bff,
             WorkProperties properties,
             org.las.log.announcement.AnnouncementMaintenance announcements,
-            org.las.log.poll.PollMaintenance polls) {
+            org.las.log.poll.PollMaintenance polls,
+            ProjectMediaService media) {
         return new WorkMaintenanceScheduler(
                 attributions,
                 files,
@@ -266,7 +327,8 @@ public class WorkRuntimeConfiguration {
                 bff.workerInterval(),
                 properties,
                 announcements,
-                polls);
+                polls,
+                media);
     }
 
     // REQUEST-only content filters are synchronous, but must not disable async for unrelated

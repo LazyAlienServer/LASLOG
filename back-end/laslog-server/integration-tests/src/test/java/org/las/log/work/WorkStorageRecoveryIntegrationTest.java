@@ -14,6 +14,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.las.log.LasLogApplication;
 import org.las.log.api.*;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
+import org.las.log.project.ProjectMediaIntegrity;
+import org.las.log.project.ProjectMediaMapper;
 import org.las.log.time.TimeAuthority;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +36,7 @@ class WorkStorageRecoveryIntegrationTest {
     @Autowired EntryMapper entry;
     @Autowired WorkFileMapper files;
     @Autowired ContentFileMapper catalog;
+    @Autowired ProjectMediaMapper media;
     @Autowired PlatformTransactionManager tx;
     @TempDir Path root;
     private final UUID volume = UUID.randomUUID();
@@ -56,7 +59,15 @@ class WorkStorageRecoveryIntegrationTest {
     }
 
     private void recover(RecoverableContentFileStore store, WorkProperties p) {
-        new WorkStorageRecovery(store, works, catalog, images, p, tx).reconcile();
+        new WorkStorageRecovery(
+                        store,
+                        works,
+                        catalog,
+                        images,
+                        p,
+                        new ProjectMediaIntegrity(media, tx, java.util.List.of()),
+                        tx)
+                .reconcile();
     }
 
     private Path object(UUID id) {

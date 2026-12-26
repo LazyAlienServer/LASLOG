@@ -30,6 +30,15 @@ describe('retained Markdown', () => {
     for (const href of ['https://user:pass@example.invalid/', 'mailto:member@example.invalid', 'tel:123', 'javascript:alert(1)', '//example.invalid', '/works#bad%00id']) expect(markdownLink(href)).toBeNull()
   })
 
+  it('allows only an exact project description image in retained Markdown and editing tools', () => {
+    const path = `/api/v1/projects/${work}/media/description/${other}/content?disposition=inline`
+    const markdown = (url: string) => `![title](${url})`
+    expect(parseLayoutSelection(markdown(path), undefined, work)?.images[0]?.url).toBe(path)
+    for (const url of [path.replace(work, other), path.replace('/description/', '/cover/'), `${path}&variant=thumbnail`, file(1), `https://example.invalid${path}`])
+      expect(parseLayoutSelection(markdown(url), undefined, work)).toBeNull()
+    expect(parseLayoutSelection(markdown(path), work)).toBeNull()
+  })
+
   it('reserves explicit anchors first, reports invalid and duplicate IDs, and counts H1–3 only', () => {
     const { headings, warnings } = parseContentMarkdown('# Materials\n\n## Renamed {#materials}\n\n## Materials {#materials}\n\n### 材料清单 {#invalid:id}\n\n#### Excluded\n\n### `literal {#code}`')
     expect(headings.map(item => [item.id, item.text])).toEqual([
@@ -69,6 +78,36 @@ it('deduplicates per identity, keeps four running and cancels queued and ready w
     expect(pending.slice(2).every(flight => flight.signal.aborted)).toBe(true)
     expect(pending).toHaveLength(5)
   } finally { release.forEach(stop => stop()) }
+})
+
+it('does not interpret the same image ID as a reference to another document or kind', () => {
+  const url = `/api/v1/projects/${work}/media/task/${other}/${work}/content?disposition=inline`
+  const source = `![diagram](${url})`
+  const owner = { projectId: work, purpose: 'task', documentId: other } as const
+  expect(parseContentMarkdown(source, undefined, false, owner).parts[0]).toMatchObject({ media: { images: [{ url }] } })
+  expect(parseContentMarkdown(source, undefined, false, { ...owner, documentId: work }).parts[0]).toMatchObject({ media: { images: [{ url: null }] } })
+  expect(parseContentMarkdown(source, undefined, false, { ...owner, purpose: 'task-completion' }).parts[0]).toMatchObject({ media: { images: [{ url: null }] } })
+})
+
+it('offers explicit animated original access without making the original request itself', async () => {
+  const url = `/api/v1/projects/${work}/media/description/${other}/content?disposition=inline`
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { code: 'ANIMATED_PREVIEW_UNAVAILABLE' } }, { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 422 }))
+  vi.stubGlobal('fetch', request)
+  const observer = vi.fn()
+  const project = { principal: other, projectId: work, purpose: 'description' } as const
+  const release = subscribeWorkMedia(project, url, 'preview', observer)
+  try {
+    await vi.waitFor(() => expect(observer).toHaveBeenCalledWith({ state: 'retryable', animated: true }))
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0]).toEqual([`${url}&variant=preview`, expect.objectContaining({ cache: 'no-store' })])
+  } finally { release() }
+  const unsupported = vi.fn()
+  const stop = subscribeWorkMedia(project, url, 'preview', unsupported)
+  try {
+    await vi.waitFor(() => expect(unsupported).toHaveBeenCalledWith({ state: 'unavailable' }))
+  } finally { stop() }
 })
 
 it('does not reuse an in-progress request after its last consumer leaves or across identities', async () => {

@@ -498,7 +498,9 @@ class ProjectGovernanceBffIntegrationTest {
                 "memberCount",
                 "owners",
                 "moreOwners",
-                "inviter");
+                "inviter",
+                "coverId");
+        assertThat(data.path("coverId").isNull()).isTrue();
         fields(data.path("owners").get(0), "displayName", "handle");
         fields(data.path("inviter"), "displayName", "handle");
         mvc.perform(get(brief).session(stranger.session)).andExpect(status().isNotFound());

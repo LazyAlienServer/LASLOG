@@ -696,17 +696,37 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/projects/*/tasks/*/dependencies/*/delete")
                                 .authenticated();
                         authorize
-                                .requestMatchers(HttpMethod.GET, "/api/v1/projects/*")
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/projects/*",
+                                        "/api/v1/projects/*/media",
+                                        "/api/v1/projects/*/media/authority",
+                                        "/api/v1/projects/*/media/*/uploads",
+                                        "/api/v1/projects/*/media/*/*/uploads",
+                                        "/api/v1/projects/*/media/*/uploads/*",
+                                        "/api/v1/projects/*/media/*/*/uploads/*",
+                                        "/api/v1/projects/*/media/*/*/content",
+                                        "/api/v1/projects/*/media/*/*/*/content",
+                                        "/api/v1/projects/*/media/cover/*/thumbnail")
+                                .authenticated()
+                                .requestMatchers(
+                                        HttpMethod.HEAD,
+                                        "/api/v1/projects/*/media/*/*/content",
+                                        "/api/v1/projects/*/media/*/*/*/content")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/v1/projects",
                                         "/api/v1/projects/*/classification",
-                                        "/api/v1/projects/*/business-status")
+                                        "/api/v1/projects/*/business-status",
+                                        "/api/v1/projects/*/media/*/uploads",
+                                        "/api/v1/projects/*/media/*/*/uploads")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.PUT,
                                         "/api/v1/projects/*/profile",
+                                        "/api/v1/projects/*/media/description",
+                                        "/api/v1/projects/*/media/cover",
                                         "/api/v1/projects/*/posts/*",
                                         "/api/v1/projects/*/posts/*/pin",
                                         "/api/v1/projects/*/posts/*/like",
@@ -720,6 +740,7 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/me/project-invitations",
                                         "/api/v1/me/project-invitations/*",
                                         "/api/v1/me/project-invitations/*/brief",
+                                        "/api/v1/me/project-invitations/*/brief/cover/*/*/thumbnail",
                                         "/api/v1/me/project-operations/by-key",
                                         "/api/v1/me/project-operations/*",
                                         "/api/v1/projects/*/member-invitations",

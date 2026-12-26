@@ -86,7 +86,7 @@ public final class ProjectMembershipService {
                 });
     }
 
-    private record Context(EntryActor actor, Facts caller, UUID generation) {}
+    private record Context(EntryActor actor, Facts caller, UUID generation, Instant deadline) {}
 
     private final ProjectMembershipMapper mapper;
     private final ProjectMapper projects;
@@ -203,11 +203,12 @@ public final class ProjectMembershipService {
                 });
     }
 
-    <T> T readPendingInvitee(
-            EntryActor actor,
-            UUID invitation,
-            java.util.function.BiFunction<ProjectMembershipMapper.Invitation, ProjectMapper.Row, T>
-                    read) {
+    record PendingInvitee(
+            ProjectMembershipMapper.Invitation invitation,
+            ProjectMapper.Row project,
+            Instant deadline) {}
+
+    <T> T readPendingInvitee(EntryActor actor, UUID invitation, Function<PendingInvitee, T> read) {
         return browser(
                 actor,
                 false,
@@ -230,7 +231,13 @@ public final class ProjectMembershipService {
                                             || at.isBefore(project.suspensionUntil())))
                         invitationMissing();
                     time.before(row.expiresAt());
-                    return read.apply(row, project);
+                    return read.apply(
+                            new PendingInvitee(
+                                    row,
+                                    project,
+                                    c.deadline().isBefore(row.expiresAt())
+                                            ? c.deadline()
+                                            : row.expiresAt()));
                 });
     }
 
@@ -775,7 +782,10 @@ public final class ProjectMembershipService {
                     if (!selfReduction)
                         org.las.log.authorization.PeopleAdmission.requireCaller(
                                 Boolean.TRUE.equals(caller.ready()));
-                    T result = work.apply(new Context(actor, caller, login.processGeneration()));
+                    T result =
+                            work.apply(
+                                    new Context(
+                                            actor, caller, login.processGeneration(), deadline));
                     var current = facts.own(issuer, actor.subject());
                     usable(current);
                     time.before(deadline);

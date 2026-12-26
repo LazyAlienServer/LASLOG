@@ -46835,6 +46835,1225 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/notification/NotificationController.java"
       }
+    },
+    "/api/v1/projects/{project}/media": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectMedia",
+        "description": "Read committed project Markdown and the current cover within the exact existing project audience. Summary prefers manual plain text, then derived display text; invitations never use this projection.",
+        "responses": {
+          "200": {
+            "description": "Current project media projection.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^\"v[0-9]+\"$"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProjectMediaProjection"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/authority": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectMediaAuthority",
+        "description": "Current description and cover editing authority. Does not return a write permit or recover browser drafts.",
+        "responses": {
+          "200": {
+            "description": "Current authority indicators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "projectId",
+                        "canEditDescription",
+                        "canEditCover"
+                      ],
+                      "properties": {
+                        "projectId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        },
+                        "canEditDescription": {
+                          "type": "boolean"
+                        },
+                        "canEditCover": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/description": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "updateProjectDescription",
+        "description": "Save or clear the Markdown with the current qualified project profile editor. It may reference only existing eligible description media from the same project. Both versions and the strong If-Match are required.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDescriptionCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaChanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/cover": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "updateProjectCover",
+        "description": "Set or remove the only project cover. The login must belong to a qualified current project owner or administrator. A selected image must be staged for this project’s cover purpose.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCoverCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaChanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/{purpose}/uploads": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "$ref": "#/components/parameters/ProjectMediaPurpose"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "stageProjectImage",
+        "description": "Stage a verified private raster original (JPEG, PNG, WebP, GIF; covers must be static). Only an eligible current editor can stage. A staged ID is not a read grant. An unreferenced image expires seven days after upload or last unlink. Look up the same attempt UUID after a lost response.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmed",
+            "required": true,
+            "schema": {
+              "const": "true"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": true,
+            "description": "Exact declared byte size; Content-Length, if present, must agree.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/ProjectMediaStaging"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "description": "The per-file or document byte budget is exceeded."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectMediaBudget",
+        "description": "Current exact editor capacity. Used totals include staged and grace-period images.",
+        "responses": {
+          "200": {
+            "description": "Current protected media capacity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "maxImages",
+                        "usedImages",
+                        "perImageBytes",
+                        "totalBytes",
+                        "usedBytes"
+                      ],
+                      "properties": {
+                        "maxImages": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1
+                        },
+                        "usedImages": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "perImageBytes": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "totalBytes": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "usedBytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/{purpose}/uploads/{upload}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "$ref": "#/components/parameters/ProjectMediaPurpose"
+        },
+        {
+          "in": "path",
+          "name": "upload",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectImageUpload",
+        "description": "Look up a staging attempt only for the current editor, exact owner and purpose. An expired or absent attempt has no image ID.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaStaging"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/{purpose}/{image}/content": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "$ref": "#/components/parameters/ProjectMediaPurpose"
+        },
+        {
+          "in": "path",
+          "name": "image",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "in": "query",
+          "name": "disposition",
+          "schema": {
+            "enum": [
+              "inline",
+              "attachment"
+            ],
+            "default": "inline"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectImageBytes",
+        "description": "Read a currently referenced exact project image. A verified static poster advertises X-Image-Animated for a known moving source. Motion without a verified static poster returns typed 503 ANIMATED_PREVIEW_UNAVAILABLE, not the original bytes. HEAD and explicit original have independent current authorization.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "variant",
+            "schema": {
+              "enum": [
+                "thumbnail",
+                "preview"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Range",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "206": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "416": {
+            "description": "Range not satisfiable."
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      },
+      "head": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "headProjectImage",
+        "description": "Authorize the same exact original and return headers only. Variants are not supported for HEAD.",
+        "responses": {
+          "200": {
+            "description": "Authorized original headers, no body.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/{kind}/{document}/uploads": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "enum": [
+              "task",
+              "task-completion",
+              "stage",
+              "milestone"
+            ]
+          }
+        },
+        {
+          "in": "path",
+          "name": "document",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "stageProjectDocumentImage",
+        "description": "Stage one private raster for the exact task, completion note, stage or milestone at the current version. The owner command separately and atomically attaches it.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmed",
+            "required": true,
+            "schema": {
+              "const": "true"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": true,
+            "description": "Exact declared byte size; Content-Length, if present, must agree.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "description": "Exact current task representation or progress version from its owning GET.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/ProjectMediaStaging"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "description": "The owner version no longer matches."
+          },
+          "413": {
+            "description": "The per-file or document byte budget is exceeded."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "428": {
+            "description": "The owner version is required."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectDocumentMediaBudget",
+        "description": "Current exact editor capacity. Used totals include staged and grace-period images.",
+        "responses": {
+          "200": {
+            "description": "Current protected media capacity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "maxImages",
+                        "usedImages",
+                        "perImageBytes",
+                        "totalBytes",
+                        "usedBytes"
+                      ],
+                      "properties": {
+                        "maxImages": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1
+                        },
+                        "usedImages": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "perImageBytes": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "totalBytes": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "usedBytes": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/{kind}/{document}/uploads/{upload}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "enum": [
+              "task",
+              "task-completion",
+              "stage",
+              "milestone"
+            ]
+          }
+        },
+        {
+          "in": "path",
+          "name": "document",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "in": "path",
+          "name": "upload",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectDocumentImageUpload",
+        "description": "Look up a staging attempt only for the current editor, exact owner and purpose. An expired or absent attempt has no image ID.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaStaging"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/{kind}/{document}/{image}/content": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "in": "path",
+          "name": "kind",
+          "required": true,
+          "schema": {
+            "enum": [
+              "task",
+              "task-completion",
+              "stage",
+              "milestone"
+            ]
+          }
+        },
+        {
+          "in": "path",
+          "name": "document",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "in": "path",
+          "name": "image",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "in": "query",
+          "name": "disposition",
+          "schema": {
+            "enum": [
+              "inline",
+              "attachment"
+            ],
+            "default": "inline"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectDocumentImageBytes",
+        "description": "Read a currently referenced exact project image. A verified static poster advertises X-Image-Animated for a known moving source. Motion without a verified static poster returns typed 503 ANIMATED_PREVIEW_UNAVAILABLE, not the original bytes. HEAD and explicit original have independent current authorization.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "variant",
+            "schema": {
+              "enum": [
+                "thumbnail",
+                "preview"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "Range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Range",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "206": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "416": {
+            "description": "Range not satisfiable."
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      },
+      "head": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "headProjectDocumentImage",
+        "description": "Authorize the same exact original and return headers only. Variants are not supported for HEAD.",
+        "responses": {
+          "200": {
+            "description": "Authorized original headers, no body.",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/media/cover/{image}/thumbnail": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "in": "path",
+          "name": "image",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectCoverThumbnail",
+        "description": "Current authorized attached cover, verified thumbnail only; absent, revoked or cold returns 404 without original fallback.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "206": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "416": {
+            "description": "Range not satisfiable."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/project-invitations/{invitation}/brief/cover/{revision}/{image}/thumbnail": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "invitation",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "in": "path",
+          "name": "revision",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          }
+        },
+        {
+          "in": "path",
+          "name": "image",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectInviteeCoverThumbnail",
+        "description": "Verified thumbnail only for the exact current pending invitee, invitation revision and attached cover. Grants no project read. No original fallback.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "206": {
+            "$ref": "#/components/responses/ProjectMediaBytes"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "416": {
+            "description": "Range not satisfiable."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectInviteeThumbnailController.java",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -46939,6 +48158,17 @@
         "description": "When supplied, the request must still use this current opaque browser management reference. A mismatch returns 412 without acting on the newer login; omission preserves the existing session-bound behavior. This reference is not authenticated by itself and does not replace CSRF.",
         "schema": {
           "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "ProjectMediaPurpose": {
+        "in": "path",
+        "name": "purpose",
+        "required": true,
+        "schema": {
+          "enum": [
+            "description",
+            "cover"
+          ]
         }
       }
     },
@@ -48542,6 +49772,118 @@
             "schema": {
               "type": "string",
               "const": "no-store"
+            }
+          }
+        }
+      },
+      "ProjectMediaChanged": {
+        "description": "Confirmed original project media operation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "data"
+              ],
+              "properties": {
+                "data": {
+                  "$ref": "#/components/schemas/ProjectMediaReceipt"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProjectMediaStaging": {
+        "description": "The exact attempt’s image ID if currently eligible to attach. This is not read authorization.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "data"
+              ],
+              "properties": {
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "imageId",
+                    "available"
+                  ],
+                  "properties": {
+                    "imageId": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/Uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "available": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProjectMediaBytes": {
+        "description": "Authorized private raster bytes.",
+        "headers": {
+          "ETag": {
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          },
+          "X-Content-Type-Options": {
+            "schema": {
+              "const": "nosniff"
+            }
+          },
+          "Content-Disposition": {
+            "schema": {
+              "type": "string"
+            }
+          },
+          "X-Image-Animated": {
+            "description": "Present for animated source images.",
+            "schema": {
+              "const": "true"
+            }
+          }
+        },
+        "content": {
+          "image/jpeg": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "image/png": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "image/webp": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "image/gif": {
+            "schema": {
+              "type": "string",
+              "format": "binary"
             }
           }
         }
@@ -67835,9 +69177,20 @@
           "memberCount",
           "owners",
           "moreOwners",
-          "inviter"
+          "inviter",
+          "coverId"
         ],
         "properties": {
+          "coverId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "invitationId": {
             "$ref": "#/components/schemas/Uuid"
           },
@@ -68638,6 +69991,160 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ProjectMediaProjection": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "version",
+          "ownerSetVersion",
+          "description",
+          "summary",
+          "coverId"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "ownerSetVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "coverId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProjectDescriptionCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "markdown",
+          "managementVersion",
+          "ownerSetVersion",
+          "confirmed"
+        ],
+        "properties": {
+          "markdown": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "managementVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "ownerSetVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "confirmed": {
+            "const": true
+          }
+        }
+      },
+      "ProjectCoverCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "imageId",
+          "managementVersion",
+          "ownerSetVersion",
+          "confirmed"
+        ],
+        "properties": {
+          "imageId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "managementVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "ownerSetVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$"
+          },
+          "confirmed": {
+            "const": true
+          }
+        }
+      },
+      "ProjectMediaReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operationId",
+          "projectId",
+          "targetId",
+          "action",
+          "outcome",
+          "acceptedAt",
+          "repeated",
+          "notificationStatus"
+        ],
+        "properties": {
+          "operationId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "action": {
+            "enum": [
+              "PROJECT_DESCRIPTION_CHANGED",
+              "PROJECT_COVER_CHANGED"
+            ]
+          },
+          "outcome": {
+            "const": "SUCCEEDED"
+          },
+          "acceptedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "repeated": {
+            "type": "boolean"
+          },
+          "notificationStatus": {
+            "const": "NOT_REQUIRED"
           }
         }
       }

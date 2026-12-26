@@ -2,6 +2,7 @@
 import { exactActivityTime } from '~/utils/activity-display'
 import { fetchTaskAuthority, fetchWorkTask, taskPriorities, taskStates, workReadError } from '~/utils/project-work'
 import type { TaskPriority, TaskState, WorkAction, WorkStage, WorkTaskInput } from '~/utils/project-work'
+import type { ProjectWorkDocument } from '~/utils/content-markdown'
 
 const props = defineProps<{ projectId: string, taskId: string, stages: WorkStage[], stageLabel: string, moveTo?: TaskState }>()
 const emit = defineEmits<{ close: [], open: [string], changed: [progressChanged: boolean], deleted: [] }>()
@@ -16,6 +17,16 @@ const editDirty = ref(false)
 const checklistDirty = ref(false)
 const completing = ref(false)
 const note = ref('')
+const taskText = ref('')
+function document(purpose: 'task' | 'task-completion'): ProjectWorkDocument {
+  return { projectId: props.projectId, purpose, documentId: props.taskId }
+}
+async function readText(owner: ProjectWorkDocument) {
+  const latest = await fetchWorkTask(owner.projectId, owner.documentId)
+  return { version: latest.tag, body: (owner.purpose === 'task-completion' ? latest.completionNote : latest.description) ?? '' }
+}
+const taskDraft = useProjectDocumentDraft(taskText, readText)
+const noteDraft = useProjectDocumentDraft(note, readText)
 const copied = ref('')
 const notice = ref('')
 const { data, loading, failure, login, refresh } = useProjectWorkRead(() => props.taskId, async (taskId, signal) => {
@@ -36,15 +47,26 @@ const { run, busy, error, command, receipt, retryConfirmed, retry, lookup, forge
     emit('deleted')
     return
   }
-  if (action.kind === 'taskEdit' && editing.value) { editing.value = null; editDirty.value = false }
-  if (action.kind === 'taskComplete') { completing.value = false; note.value = '' }
+  if (action.kind === 'taskEdit' && editing.value) {
+    void taskDraft.accepted(action.input.description ?? '')
+    editing.value = null; editDirty.value = false
+  }
+  if (action.kind === 'taskComplete') {
+    void noteDraft.accepted(action.note ?? '')
+    completing.value = false
+  }
   if (action.kind === 'checkEdit' || action.kind === 'checkCreate') checklist.value?.reset()
   if (action.kind === 'assign' || action.kind === 'unassign') assignments.value?.reset()
   if (action.kind === 'addEdge' || action.kind === 'removeEdge') dependencies.value?.updated()
   emit('changed', !['claim', 'exit', 'assign', 'unassign'].includes(action.kind))
   void refresh()
-}, () => { emit('changed', true); void refresh() })
-const disabled = computed(() => busy.value || loading.value || !login.value || !!command.value)
+}, () => {
+  taskDraft.finishSubmission(); noteDraft.finishSubmission()
+  if (editing.value) void taskDraft.refreshRemote()
+  if (completing.value) void noteDraft.refreshRemote()
+  emit('changed', true); void refresh()
+})
+const disabled = computed(() => busy.value || loading.value || !login.value || !!command.value || taskDraft.staging.value || noteDraft.staging.value)
 const dirty = computed(() => editDirty.value || checklistDirty.value || note.value !== '' || busy.value || !!command.value)
 useProjectWorkDraftGuard(() => dirty.value)
 
@@ -55,7 +77,7 @@ function transition(next: TaskState) {
   const permitted = authority.value
   if (!row || !permitted || next === row.state || disabled.value) return
   notice.value = ''
-  if (next === 'COMPLETED' && permitted.canComplete) { completing.value = true; return }
+  if (next === 'COMPLETED' && permitted.canComplete) { void beginCompletion(); return }
   if (row.state === 'COMPLETED') {
     if (next === 'IN_PROGRESS' && permitted.canReopen) submit({ kind: 'taskReopen', taskId: row.taskId })
   } else if (next !== 'COMPLETED' && permitted.canChangeState) submit({ kind: 'taskState', state: next, taskId: row.taskId })
@@ -76,26 +98,38 @@ watch(login, (login) => {
 function submit(action: WorkAction) {
   if (task.value && !disabled.value) run(task.value, login.value, action)
 }
-function beginEdit() {
+async function beginEdit() {
   if (!task.value || !authority.value?.canEdit || disabled.value) return
+  if (!await taskDraft.start(document('task')) || !task.value || !authority.value?.canEdit) return
   editing.value = { initial: task.value, tag: task.value.tag }
 }
-function cancelEdit() {
-  if (editDirty.value && !window.confirm('放弃未保存的任务资料？')) return
+async function beginCompletion() {
+  if (!authority.value?.canComplete || !await noteDraft.start(document('task-completion'))) return
+  if (authority.value?.canComplete) completing.value = true
+}
+async function cancelEdit() {
+  if (!await taskDraft.close()) return
   editing.value = null
   editDirty.value = false
 }
-function saveEdit(input: WorkTaskInput) {
-  if (!task.value || stale.value || !authority.value?.canEdit) return
-  submit({ kind: 'taskEdit', taskId: task.value.taskId, input })
+async function saveEdit(input: WorkTaskInput) {
+  const source = task.value
+  if (!source || stale.value || !authority.value?.canEdit || disabled.value) return
+  const markdown = await taskDraft.prepare(source.tag)
+  if (markdown === undefined) return
+  if (task.value?.tag !== source.tag || !authority.value?.canEdit || disabled.value) { taskDraft.finishSubmission(); return }
+  if (!run(source, login.value, { kind: 'taskEdit', taskId: source.taskId, input: { ...input, description: markdown || null } })) taskDraft.finishSubmission()
 }
-function finish() {
-  if (task.value && authority.value?.canComplete) submit({ kind: 'taskComplete', taskId: task.value.taskId, note: note.value })
+async function finish() {
+  const source = task.value
+  if (!source || !authority.value?.canComplete || disabled.value) return
+  const markdown = await noteDraft.prepare(source.tag)
+  if (markdown === undefined) return
+  if (task.value?.tag !== source.tag || !authority.value?.canComplete || disabled.value) { noteDraft.finishSubmission(); return }
+  if (!run(source, login.value, { kind: 'taskComplete', taskId: source.taskId, note: markdown })) noteDraft.finishSubmission()
 }
-function discardCompletion() {
-  if (note.value && !window.confirm('放弃未提交的完成备注？')) return
-  note.value = ''
-  completing.value = false
+async function discardCompletion() {
+  if (await noteDraft.close()) completing.value = false
 }
 function removeTask() {
   if (task.value && authority.value?.canDelete && window.confirm(`永久删除「${task.value.title}」？执行者分配、检查清单以及此任务的前置和后续关联会一并移除；其他任务不会被删除。此操作不可撤销。`)) {
@@ -139,6 +173,8 @@ function changeStatus(event: Event) {
       <p v-if="copied" role="status">{{ copied }}</p>
       <ProjectWorkFeedback v-model:retry-confirmed="retryConfirmed" :busy="busy" :error="error" :pending="!!command" :saved="!!receipt" @lookup="lookup" @retry="retry" @forget="forget" />
       <p v-if="notice" role="alert">{{ notice }}</p>
+      <p v-if="(!editing || !taskDraft.ready.value) && (taskDraft.mediaError.value || taskDraft.error.value)" role="alert">{{ taskDraft.mediaError.value || taskDraft.error.value }}</p>
+      <p v-if="(!completing || !noteDraft.ready.value) && (noteDraft.mediaError.value || noteDraft.error.value)" role="alert">{{ noteDraft.mediaError.value || noteDraft.error.value }}</p>
       <div v-if="failure" class="entry-confirm">
         <p role="alert">{{ workReadError(failure) }}</p>
         <button type="button" class="button secondary" @click="refresh(false)">重新读取任务</button>
@@ -164,22 +200,31 @@ function changeStatus(event: Event) {
           <label v-if="authority?.canEdit && !editing">快速调整优先级
             <select aria-label="快速调整优先级" :value="task.priority" :disabled="disabled" @change="changePriority"><option v-for="(label, key) in taskPriorities" :key="key" :value="key">{{ label }}</option></select>
           </label>
-          <button v-if="authority?.canEdit && !editing" type="button" class="button secondary" :disabled="disabled" @click="beginEdit">编辑任务资料</button>
+          <button v-if="authority?.canEdit && (!editing || !taskDraft.ready.value)" type="button" class="button secondary" :disabled="disabled" @click="beginEdit">编辑任务资料</button>
         </div>
-        <form v-if="completing && authority?.canComplete" class="entry-confirm" @submit.prevent="finish">
-          <ContentEditor v-model="note" label="完成备注（可选）" :disabled="disabled" />
-          <div class="drawer-actions"><button class="button primary" :disabled="disabled">确认完成任务</button><button type="button" class="button secondary" :disabled="disabled" @click="discardCompletion">取消完成</button></div>
+        <form v-if="completing && authority?.canComplete && noteDraft.ready.value" class="entry-confirm" @submit.prevent="finish">
+          <ProjectMediaCapacity :capacity="noteDraft.capacity.value" />
+          <p>完成备注仅自动保存在此设备。确认完成后才同步到云端。</p>
+          <ContentEditor v-model="note" label="完成备注（可选）" :disabled="disabled || !!noteDraft.conflict.value" :media-document="document('task-completion')" :local-images="noteDraft.images.value" :image-budget="noteDraft.budget.value ?? undefined" @images="noteDraft.images.value = $event" />
+          <ContentDraftStatus :unsynced="noteDraft.unsynced.value" :writing="noteDraft.writing.value" :error="noteDraft.mediaError.value || noteDraft.error.value" :conflict="noteDraft.conflict.value" :labels="{ body: '完成备注' }" :disabled="disabled" @discard="noteDraft.discard" @review="noteDraft.refreshRemote" @resolve="noteDraft.resolve" />
+          <div class="drawer-actions"><button class="button primary" :disabled="disabled || !!noteDraft.conflict.value">确认完成任务</button><button type="button" class="button secondary" :disabled="disabled" @click="discardCompletion">取消完成</button></div>
         </form>
         <section class="drawer-section">
           <h3>任务说明</h3>
-          <ContentMarkdown v-if="task.description" :source="task.description" />
+          <ContentMarkdown v-if="task.description" :source="task.description" :media-document="document('task')" />
           <p v-else>暂无说明。</p>
-          <ProjectWorkTaskForm v-if="editing && authority?.canEdit" :initial="editing.initial" :latest="task" :stages="stages" :stage-label="stageLabel" :disabled="disabled" :stale="stale" update @dirty="editDirty = $event" @save="saveEdit" @cancel="cancelEdit" @rebase="editing = { ...editing, tag: task.tag }" />
+          <ProjectWorkTaskForm v-if="editing && authority?.canEdit && taskDraft.ready.value" v-model:media-body="taskText" :initial="editing.initial" :latest="task" :stages="stages" :stage-label="stageLabel" :disabled="disabled" :stale="stale" :media-document="document('task')" :local-images="taskDraft.images.value" :image-budget="taskDraft.budget.value ?? undefined" :media-conflict="!!taskDraft.conflict.value" update @images="taskDraft.images.value = $event" @dirty="editDirty = $event" @save="saveEdit" @cancel="cancelEdit" @rebase="editing = { ...editing, tag: task.tag }">
+            <template #draft>
+              <ProjectMediaCapacity :capacity="taskDraft.capacity.value" />
+              <p>任务说明仅自动保存在此设备。保存任务资料时才同步到云端。</p>
+              <ContentDraftStatus :unsynced="taskDraft.unsynced.value" :writing="taskDraft.writing.value" :error="taskDraft.mediaError.value || taskDraft.error.value" :conflict="taskDraft.conflict.value" :labels="{ body: '任务说明' }" :disabled="disabled" @discard="taskDraft.discard" @review="taskDraft.refreshRemote" @resolve="taskDraft.resolve" />
+            </template>
+          </ProjectWorkTaskForm>
         </section>
         <section v-if="task.completedAt" class="drawer-section">
           <h3>完成记录</h3>
           <ActivityTimeDisclosure :at="task.completedAt" label="完成于" />
-          <ContentMarkdown v-if="task.completionNote" :source="task.completionNote" />
+          <ContentMarkdown v-if="task.completionNote" :source="task.completionNote" :media-document="document('task-completion')" />
         </section>
         <ProjectWorkAssignments ref="assignments" class="drawer-section" :task="task" :login="login" :authority="authority" :disabled="disabled" @action="submit" />
         <ProjectWorkChecklist ref="checklist" class="drawer-section" :task="task" :authority="authority" :disabled="disabled" @action="submit" @dirty="checklistDirty = $event" />

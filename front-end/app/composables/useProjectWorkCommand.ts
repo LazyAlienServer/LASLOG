@@ -62,6 +62,7 @@ export function useProjectWorkCommand(accepted: (receipt: ProjectTaskReceipt, ac
       } else if (!sent && mode === 'submit') {
         command.value = null
         error.value = '未能检查当前登录或防伪凭据；未发送提交。'
+        refresh()
       } else {
         error.value = workCommandError(null)
       }
@@ -74,17 +75,18 @@ export function useProjectWorkCommand(accepted: (receipt: ProjectTaskReceipt, ac
     accepted(result, original.action)
   }
   function run(source: { projectId: string, tag: string }, sessionRef: string | null, action: WorkAction) {
-    if (!sessionRef || busy.value || command.value) return
+    if (!sessionRef || busy.value || command.value) return false
     let original: Original
     try {
       original = { sessionRef, prepared: prepareWorkCommand(source.projectId, source.tag, action), action }
     } catch {
       error.value = '请检查必填项、长度和格式；没有发送请求。'
-      return
+      return false
     }
     receipt.value = null
     command.value = original
     void perform(original, 'submit')
+    return true
   }
   function retry() {
     if (!retryConfirmed.value || !command.value || busy.value) return

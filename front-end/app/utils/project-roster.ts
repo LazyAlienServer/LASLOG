@@ -24,6 +24,7 @@ export interface ProjectRoster {
   nextCursor: string | null
 }
 export interface ProjectInviteeBrief extends ProjectState {
+  coverThumbnail: string | null
   name: string
   summary: string | null
   memberCount: number
@@ -80,6 +81,8 @@ export function fetchInviteeBrief(checked: ProjectInvitation) {
   if (checked.state !== 'PENDING') throw new Error('The invitee brief is only for a checked pending invitation')
   return requestJson(`/api/v1/me/project-invitations/${invitation}/brief`, decodeEnvelope((value): ProjectInviteeBrief => {
     if (!isRecord(value) || value.invitationId !== invitation || value.projectId !== checked.projectId || value.invitationRevision !== checked.revision || value.issuedAt !== checked.issuedAt || value.expiresAt !== checked.expiresAt || typeof value.name !== 'string' || !Array.isArray(value.owners) || value.owners.length > 5 || typeof value.moreOwners !== 'boolean') throw new Error('Invalid pending invitee brief')
-    return { ...decodeProjectState(value), name: value.name, summary: nullableText(value.summary), memberCount: count(value.memberCount), owners: value.owners.map(label), moreOwners: value.moreOwners, inviter: value.inviter === null ? null : label(value.inviter) }
+    const coverThumbnail = value.coverId == null ? null
+      : `/api/v1/me/project-invitations/${invitation}/brief/cover/${checked.revision}/${reference(value.coverId)}/thumbnail`
+    return { ...decodeProjectState(value), name: value.name, summary: nullableText(value.summary), memberCount: count(value.memberCount), owners: value.owners.map(label), moreOwners: value.moreOwners, inviter: value.inviter === null ? null : label(value.inviter), coverThumbnail }
   }))
 }

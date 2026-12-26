@@ -59,7 +59,10 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                         events);
         progress =
                 new ProjectProgressCommands(
-                        tasks, new ProjectTaskWrite(projectAccess, tasks, members, entry), events);
+                        tasks,
+                        new ProjectTaskWrite(projectAccess, tasks, members, entry),
+                        documents(),
+                        events);
         progressRead = new ProjectTaskQueries(projectAccess, tasks, cursor);
         var workAccess = new WorkAccess(entry, facts, sessions, access, time, ISSUER);
         var workAuthority = new WorkAuthority(works, attribution, authority, time, () -> null);

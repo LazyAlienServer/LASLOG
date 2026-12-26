@@ -25,6 +25,14 @@ const binaryTransfers = new Map([
   ['GET /api/v1/announcements/{id}/files/{f}/content', 'binary-download'],
   ['GET /api/v1/polls/{id}/files/{file}/content', 'binary-download'],
   ['GET /api/v1/works/{w}/files/{f}/content', 'binary-download'],
+  ['POST /api/v1/projects/{project}/media/{purpose}/uploads', 'binary-upload'],
+  ['GET /api/v1/projects/{project}/media/{purpose}/{image}/content', 'binary-download'],
+  ['HEAD /api/v1/projects/{project}/media/{purpose}/{image}/content', 'binary-headers'],
+  ['POST /api/v1/projects/{project}/media/{kind}/{document}/uploads', 'binary-upload'],
+  ['GET /api/v1/projects/{project}/media/{kind}/{document}/{image}/content', 'binary-download'],
+  ['HEAD /api/v1/projects/{project}/media/{kind}/{document}/{image}/content', 'binary-headers'],
+  ['GET /api/v1/projects/{project}/media/cover/{image}/thumbnail', 'binary-download'],
+  ['GET /api/v1/me/project-invitations/{invitation}/brief/cover/{revision}/{image}/thumbnail', 'binary-download'],
 ]);
 
 function concretePaths(path) {

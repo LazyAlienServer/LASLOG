@@ -6,6 +6,7 @@ import { referencedDraftImages } from '~/utils/draft-images'
 export type DraftBase = DraftData['base']
 export interface DraftConflict {
   source: 'cloud' | 'tab'
+  base: DraftFields
   mine: DraftFields
   latest: DraftFields
   proposal: DraftFields
@@ -24,7 +25,7 @@ export function compareDraftFields(base: DraftFields, mine: DraftFields, latest:
     proposal[key] = mine[key]!
     if (latest[key] !== base[key] && latest[key] !== mine[key]) overlaps.push(key)
   }
-  return { source, mine, latest, proposal, overlaps }
+  return { source, base, mine, latest, proposal, overlaps }
 }
 
 export function useContentDraft(options: {
@@ -241,7 +242,7 @@ export function useContentDraft(options: {
       void refreshForeground()
     } else if (refreshPending) { refreshPending = false; void refreshShared() }
   }
-  async function markSynced(fields: DraftFields, version: string, discard = false) {
+  async function markSynced(fields: DraftFields, version: string | null, discard = false) {
     if (!authorized() || !base.value) return
     if (flight) await flight
     const scope = key, expected = discard ? saved : submission?.expected, stamp = generation
@@ -254,6 +255,7 @@ export function useContentDraft(options: {
         saved = result.state
       }
       if (stamp !== generation) return
+      if (version === null) { hide(); error.value = ''; return }
       const latest = { fields, version }
       base.value = latest; cloud = latest; original = fields; conflict.value = null
       fill(fields, []); error.value = ''

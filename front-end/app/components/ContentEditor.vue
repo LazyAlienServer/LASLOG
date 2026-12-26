@@ -6,7 +6,9 @@ import { markdownLink } from '~/utils/content-markdown'
 import { needsLiteralSource, sourceEdit } from '~/utils/markdown-authoring'
 import type { EditorCommand, EditorMode, EditorRange, MarkdownSurface } from '~/utils/markdown-authoring'
 
-const props = defineProps<{ label: string, workId?: string, disabled?: boolean, readonly?: boolean, localImages?: DraftImage[], imageBudget?: DraftImageBudget | null, saving?: boolean, savedVersion?: string }>()
+import type { ProjectMediaDocument } from '~/utils/content-markdown'
+
+const props = defineProps<{ label: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, disabled?: boolean, readonly?: boolean, localImages?: DraftImage[], imageBudget?: DraftImageBudget | null, saving?: boolean, savedVersion?: string }>()
 const text = defineModel<string>({ required: true })
 const emit = defineEmits<{ images: [images: DraftImage[]] }>()
 const mode = ref<EditorMode>(needsLiteralSource(text.value) ? 'source' : 'visual')
@@ -280,9 +282,9 @@ async function replaceRange(start: number, end: number, value: string, selection
     <p v-if="literal && !preview" class="editor-mode-note">此文档包含仅在源码中编辑的扩展语法；切换预览可查看，源码不会被转换。</p>
     <p v-else-if="visualError && mode === 'source'" class="editor-mode-note" role="status">可视化编辑器无法载入，已切换到源码，正文未改变。</p>
     <p v-if="preview && !saving && previewImages?.size" class="editor-image-status">本地图片 · 未同步云端</p>
-    <ContentMarkdown v-if="preview && !saving" :source="text" :work-id="locked ? undefined : workId" :draft-images="previewImages" preview />
+    <ContentMarkdown v-if="preview && !saving" :source="text" :work-id="locked ? undefined : workId" :project-id="locked ? undefined : projectId" :media-document="locked ? undefined : mediaDocument" :draft-images="previewImages" preview />
     <template v-else-if="!preview">
-      <ContentMarkdownTools v-if="mode === 'source' && !locked" :source="text" :work-id="workId" :selection="selectedRange" @replace="replaceRange" />
+      <ContentMarkdownTools v-if="mode === 'source' && !locked" :source="text" :work-id="workId" :project-id="projectId" :media-document="mediaDocument" :selection="selectedRange" @replace="replaceRange" />
       <p v-if="modeError" class="editor-mode-note" role="status">源码编辑器无法载入，已保留纯文本编辑。</p>
       <textarea v-if="modeError" ref="input" v-model="text" :aria-label="label" rows="8" :disabled="disabled" :readonly="readonly" @paste="transferImages" @drop="transferImages" @dragover="mayInsert && $event.dataTransfer?.types.includes('Files') && $event.preventDefault()" />
       <div

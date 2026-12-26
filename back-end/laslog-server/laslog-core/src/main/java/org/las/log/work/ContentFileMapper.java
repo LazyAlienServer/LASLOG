@@ -23,6 +23,19 @@ public interface ContentFileMapper {
     boolean consistent();
 
     @Select(
+            """
+        SELECT NOT EXISTS (
+          SELECT 1 FROM laslog.project_media_images i JOIN laslog.content_files c ON c.file_id=i.image_id
+          WHERE c.owner_kind<>'PROJECT_MEDIA' OR c.owner_id<>i.project_id OR c.state<>'ACTIVE'
+             OR c.size<=0
+        ) AND NOT EXISTS (
+          SELECT 1 FROM laslog.content_files c WHERE c.owner_kind='PROJECT_MEDIA'
+          AND NOT EXISTS (SELECT 1 FROM laslog.project_media_images i WHERE i.image_id=c.file_id)
+        )
+        """)
+    boolean projectMediaConsistent();
+
+    @Select(
             "SELECT EXISTS(SELECT 1 FROM laslog.content_files WHERE file_id=#{id} AND state='ACTIVE')")
     boolean known(@Param("id") UUID id);
 
@@ -42,7 +55,7 @@ public interface ContentFileMapper {
 
     @Select(
             """
-            SELECT c.owner_kind, CASE WHEN COALESCE(w.image_media_type, a.media_type, p.media_type)
+            SELECT c.owner_kind, CASE WHEN COALESCE(w.image_media_type, a.media_type, p.media_type, i.media_type)
                 IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif') THEN 'IMAGE'
                 ELSE 'OTHER_OR_UNCLASSIFIED' END AS content_kind,
                 count(*) AS files, sum(c.size)::bigint AS bytes
@@ -50,6 +63,7 @@ public interface ContentFileMapper {
             LEFT JOIN laslog.work_files w ON c.owner_kind='WORK' AND w.file_id=c.file_id
             LEFT JOIN laslog.announcement_files a ON c.owner_kind='ANNOUNCEMENT' AND a.file_id=c.file_id
             LEFT JOIN laslog.poll_files p ON c.owner_kind='POLL' AND p.file_id=c.file_id
+            LEFT JOIN laslog.project_media_images i ON c.owner_kind='PROJECT_MEDIA' AND i.image_id=c.file_id
             WHERE c.state='ACTIVE'
             GROUP BY 1, 2 ORDER BY 1, 2
             """)

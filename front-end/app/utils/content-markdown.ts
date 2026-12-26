@@ -29,6 +29,19 @@ export function protectedImageUrl(destination: string, workId?: string) {
   return `/api/v1/works/${match[1]!.toLowerCase()}/files/${match[2]!.toLowerCase()}/content?disposition=inline`
 }
 
+export type ProjectWorkDocumentKind = 'task' | 'task-completion' | 'stage' | 'milestone'
+export type ProjectDocumentKind = ProjectWorkDocumentKind | 'post' | 'completion'
+export type ProjectMediaDocument = { projectId: string, purpose: ProjectDocumentKind, documentId: string }
+export type ProjectWorkDocument = ProjectMediaDocument & { purpose: ProjectWorkDocumentKind }
+export type ProjectImageOwner = ProjectMediaDocument | { projectId: string, purpose: 'description' | 'cover', documentId?: undefined }
+
+const projectMediaPath = /^\/api\/v1\/projects\/([a-f0-9-]{36})\/media\/(description|cover|task|task-completion|stage|milestone|post|completion)\/(?:([a-f0-9-]{36})\/)?([a-f0-9-]{36})\/content\?disposition=inline$/
+
+export function protectedProjectImageUrl(destination: string, projectId: string, purpose: ProjectImageOwner['purpose'], documentId?: string) {
+  const match = projectMediaPath.exec(destination)
+  return match?.[1] === projectId && match[2] === purpose && match[3] === documentId ? destination : null
+}
+
 export function readMarkdownAnchor(hash: string) {
   if (!hash.startsWith('#')) return null
   try {
@@ -57,10 +70,14 @@ export function imageAlt(token: Token) {
   return token.children ? plainText(token.children) : token.content
 }
 
-export function markdownImage(token: Token, workId?: string, authorPreview = false): MarkdownImage {
+export function markdownImage(token: Token, workId?: string, authorPreview = false, project?: string | ProjectMediaDocument): MarkdownImage {
   const destination = String(token.attrGet('src') ?? '')
+  const url = typeof project === 'string' ? protectedProjectImageUrl(destination, project, 'description')
+    : project ? protectedProjectImageUrl(destination, project.projectId, project.purpose, project.documentId)
+      : protectedImageUrl(destination, workId)
   return {
-    url: protectedImageUrl(destination, workId), alt: imageAlt(token),
+    url,
+    alt: imageAlt(token),
     ...(authorPreview ? { draftId: draftImagePath.exec(destination)?.[1] } : {}),
   }
 }
@@ -98,13 +115,13 @@ function closingCaption(token: Token | undefined) {
   } catch { return null }
 }
 
-function layoutAt(tokens: Token[], index: number, workId?: string, authorPreview = false) {
+function layoutAt(tokens: Token[], index: number, workId?: string, authorPreview = false, projectId?: string | ProjectMediaDocument) {
   const settings = startLayout(paragraph(tokens, index)?.content ?? '')
   if (!settings) return
   const images: MarkdownImage[] = []
   let next = index + 3
   for (let token = onlyImage(paragraph(tokens, next)); token; token = onlyImage(paragraph(tokens, next))) {
-    images.push(markdownImage(token, workId, authorPreview))
+    images.push(markdownImage(token, workId, authorPreview, projectId))
     next += 3
   }
   if (settings.columns === 1 ? images.length !== 1 : images.length < 2) return
@@ -121,7 +138,7 @@ function requestedAnchor(token: Token) {
   return match[1]!
 }
 
-export function parseContentMarkdown(source: string, workId?: string, authorPreview = false) {
+export function parseContentMarkdown(source: string, workId?: string, authorPreview = false, projectId?: string | ProjectMediaDocument) {
   const tokens = parser.parse(source, {})
   const parts: MarkdownPart[] = []
   const headings: MarkdownHeading[] = []
@@ -165,13 +182,13 @@ export function parseContentMarkdown(source: string, workId?: string, authorPrev
   for (let index = 0; index < tokens.length;) {
     const token = tokens[index]!
     const inline = paragraph(tokens, index)
-    const layout = layoutAt(tokens, index, workId, authorPreview)
+    const layout = layoutAt(tokens, index, workId, authorPreview, projectId)
     const standalone = onlyImage(inline)
     if (layout) {
       parts.push({ media: layout.media })
       index = layout.next
     } else if (standalone) {
-      parts.push({ media: { ...normalLayout, images: [markdownImage(standalone, workId, authorPreview)] } })
+      parts.push({ media: { ...normalLayout, images: [markdownImage(standalone, workId, authorPreview, projectId)] } })
       index += 3
     } else {
       const heading = headingTokens.get(token)
@@ -197,11 +214,11 @@ export function parseContentMarkdown(source: string, workId?: string, authorPrev
   return { parts, headings, warnings, footnotes }
 }
 
-export function parseLayoutSelection(source: string, workId?: string) {
+export function parseLayoutSelection(source: string, workId?: string, projectId?: string | ProjectMediaDocument) {
   // Selection may be a set of consecutive images (one per line) or one complete figure.
   const normalized = source.trim().replace(/\r\n?/g, '\n')
   if (!normalized) return null
-  const parsed = parseContentMarkdown(normalized.startsWith(markupStart) ? normalized : normalized.replace(/\n+/g, '\n\n'), workId, true)
+  const parsed = parseContentMarkdown(normalized.startsWith(markupStart) ? normalized : normalized.replace(/\n+/g, '\n\n'), workId, true, projectId)
   if (parsed.parts.some(part => !('media' in part))) return null
   const figures = parsed.parts.flatMap(part => 'media' in part ? [part.media] : [])
   const images = figures.flatMap(figure => figure.images)

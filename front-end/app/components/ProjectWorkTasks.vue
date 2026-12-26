@@ -3,7 +3,13 @@ import { exactActivityTime } from '~/utils/activity-display'
 import { fetchProgressAuthority, fetchProjectWorkList, fetchWorkProgress, taskPriorities, taskStates, workReadError, workReference } from '~/utils/project-work'
 import type { ProjectWorkRow, TaskState, WorkTaskInput } from '~/utils/project-work'
 
-const props = defineProps<{ projectId: string }>()
+const props = defineProps<{ projectId: string, principal: string | null }>()
+const taskMarks = useContentDraftMarks(() => props.principal, 'task')
+const noteMarks = useContentDraftMarks(() => props.principal, 'task-completion')
+function hasDraft(task: string) {
+  const key = `${props.projectId}:${task}`
+  return taskMarks.value.has(key) || noteMarks.value.has(key)
+}
 const route = useRoute()
 const router = useRouter()
 const ungrouped = computed(() => route.query.grouping === 'UNGROUPED')
@@ -287,6 +293,7 @@ function cancelCreate() {
         <ul v-if="view === 'list'" class="task-list">
           <li v-for="row in data.items" :key="row.taskId" class="task-row">
             <a class="task-name" :data-task-link="row.taskId" :href="router.resolve(taskLocation(row.taskId)).href" @click="linkClick($event, row.taskId)">{{ row.title }}</a>
+            <span v-if="hasDraft(row.taskId)" class="status-tag">未同步云端</span>
             <span>{{ stageById.get(row.stageId ?? '')?.title ?? '未分组' }}</span>
             <span>{{ taskStates[row.state] }} · {{ taskPriorities[row.priority] }}优先级</span>
             <time v-if="row.deadline" :datetime="row.deadline">{{ exactActivityTime(row.deadline) }}</time><span v-else>无截止时间</span>
@@ -299,6 +306,7 @@ function cancelCreate() {
             <ul v-else>
               <li v-for="row in columns[status]" :key="row.taskId" class="task-card" :draggable="moves(row).length > 0" @dragstart="startDrag($event, row)" @dragend="finishDrag">
                 <a class="task-name" :data-task-link="row.taskId" :href="router.resolve(taskLocation(row.taskId)).href" draggable="false" @click="linkClick($event, row.taskId)">{{ row.title }}</a>
+                <span v-if="hasDraft(row.taskId)" class="status-tag">未同步云端</span>
                 <span>{{ taskPriorities[row.priority] }}优先级 · {{ stageById.get(row.stageId ?? '')?.title ?? '未分组' }}</span>
                 <time v-if="row.deadline" :datetime="row.deadline">{{ exactActivityTime(row.deadline) }}</time>
                 <label v-if="moves(row).length">移动到 <select :aria-label="`移动任务：${row.title}`" @change="selectMove($event, row)"><option value="">选择状态</option><option v-for="[destination, name] in moves(row)" :key="destination" :value="destination">{{ name }}</option></select></label>

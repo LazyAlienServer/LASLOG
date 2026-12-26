@@ -2,7 +2,7 @@
 
 [中文](zh-CN/community-workspace.md) · [Browser API](../specs/zh-CN/api/README.md)
 
-This guide describes the development source through database migration V98, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
+This guide describes the development source through database migration V99, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
 
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. A missing game name is shown as not recorded. Pinned announcements precede newer updates.
 
@@ -32,6 +32,12 @@ Sign in and open /workspace. Complete entry and profile initialization first. Th
 ## Project activity and likes
 
 Open **Activity** within a readable project to filter member posts, published works and project or milestone changes. Editing a post retains its original place; current project managers can pin one post. The timeline and the full work share the same likes. Only qualified members can see the permitted names of current likers. Open a like notice to check the current total, still-active likes from its original time window, and any permitted recent names. Lost access or an unavailable target does not disclose its identity. See the [activity contract](../specs/project-activity.md).
+
+## Project descriptions and private media
+
+In a readable project, use **Read description and cover** to load the current Markdown and cover. Editing uses the checked project version and a local draft on this device; staging an image does not publish it. Only the owning document can attach that staged image. Existing task descriptions, completion notes, stages and milestones use their own versions and draft scopes. Unreferenced images can be reclaimed after seven days.
+
+A project invitee may see the current cover thumbnail in their own pending invitation. This does not grant project access or access to the original. When the invitation is answered, replaced or expires, or when the cover changes, the previous link no longer opens the image. A missing thumbnail does not load the original.
 
 ## Project progress and tasks
 

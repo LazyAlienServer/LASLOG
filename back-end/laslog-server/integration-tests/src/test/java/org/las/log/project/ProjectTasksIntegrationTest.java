@@ -3,9 +3,12 @@ package org.las.log.project;
 import static org.assertj.core.api.Assertions.*;
 import static org.las.log.project.ProjectTaskQueries.*;
 
+import java.io.ByteArrayInputStream;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -31,6 +34,8 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
     ProjectTaskQueries taskReads;
     ProjectTaskCommands taskWrites;
     ProjectProgressCommands progressWrites;
+    ProjectMediaDocuments documents;
+    ProjectTaskMedia taskMedia;
 
     @BeforeEach
     void taskServices() {
@@ -40,10 +45,238 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
         var commands = new ProjectTaskWrite(access, taskMapper, members, entry);
         taskReads = new ProjectTaskQueries(access, taskMapper, cursor);
         graph = new ProjectTaskGraph(access, graphMapper);
-        taskWrites = new ProjectTaskCommands(taskMapper, access, commands);
+        documents = documents();
+        taskWrites = new ProjectTaskCommands(taskMapper, access, commands, documents);
+        taskMedia = new ProjectTaskMedia(access, taskMapper, members, documents, time);
         progressWrites =
                 new ProjectProgressCommands(
-                        taskMapper, commands, new ProjectActivityEvents(activityMapper, entry));
+                        taskMapper,
+                        commands,
+                        documents,
+                        new ProjectActivityEvents(activityMapper, entry));
+    }
+
+    @Test
+    void mediaFollowsExactOwnerAndCurrentVersionsThroughEditDeleteAndExpiry() {
+        UUID project = create("ENGINEERING", "IN_PROGRESS");
+        join(project, other);
+        UUID task = add(owner, project, "Owner document", null, null);
+        UUID different = add(owner, project, "Different document", null, null);
+        UUID stage = progress(project).primaryStageId();
+        var taskDoc = new ProjectMediaDocuments.Key(project, ProjectMediaDocuments.Kind.TASK, task);
+        var differentDoc =
+                new ProjectMediaDocuments.Key(project, ProjectMediaDocuments.Kind.TASK, different);
+        var stageDoc =
+                new ProjectMediaDocuments.Key(project, ProjectMediaDocuments.Kind.STAGE, stage);
+        var wrongType =
+                new ProjectMediaDocuments.Key(project, ProjectMediaDocuments.Kind.MILESTONE, stage);
+        var stale = taskReads.detail(owner, project, task).etag();
+        taskWrites.edit(
+                owner,
+                project,
+                task,
+                request(stale),
+                new TaskSpec("Renamed", "trusted", Priority.NORMAL, null, null, null));
+        code(() -> stageMedia(owner, taskDoc, stale), ApiErrorCode.PRECONDITION_FAILED);
+        code(
+                () -> stageMedia(other, taskDoc, taskReads.detail(other, project, task).etag()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () -> stageMedia(owner, wrongType, taskReads.progress(owner, project).etag()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+
+        UUID inline = stageMedia(owner, taskDoc, taskReads.detail(owner, project, task).etag());
+        UUID stageImage = stageMedia(owner, stageDoc, taskReads.progress(owner, project).etag());
+        code(
+                () -> taskMedia.readImage(owner, taskDoc, inline, ProjectMediaService.Read::image),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () ->
+                        taskWrites.edit(
+                                owner,
+                                project,
+                                different,
+                                taskGuard(owner, project, different),
+                                new TaskSpec(
+                                        "Different document",
+                                        "![](" + taskDoc.imagePath(inline) + ")",
+                                        Priority.NORMAL,
+                                        null,
+                                        null,
+                                        null)),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(taskReads.detail(owner, project, different).body().description()).isNull();
+
+        taskWrites.edit(
+                owner,
+                project,
+                task,
+                taskGuard(owner, project, task),
+                new TaskSpec(
+                        "Renamed",
+                        "![](" + taskDoc.imagePath(inline) + ")",
+                        Priority.NORMAL,
+                        null,
+                        null,
+                        null));
+        progressWrites.edit(
+                owner,
+                project,
+                stage,
+                progressGuard(owner, project),
+                "Stage",
+                "![](" + stageDoc.imagePath(stageImage) + ")");
+        assertThat(
+                        taskMedia
+                                .readImage(other, taskDoc, inline, ProjectMediaService.Read::image)
+                                .imageId())
+                .isEqualTo(inline);
+        code(
+                () ->
+                        taskMedia.readImage(
+                                other, differentDoc, inline, ProjectMediaService.Read::image),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(
+                        taskMedia
+                                .readImage(
+                                        other,
+                                        stageDoc,
+                                        stageImage,
+                                        ProjectMediaService.Read::image)
+                                .imageId())
+                .isEqualTo(stageImage);
+
+        taskWrites.delete(owner, project, task, taskGuard(owner, project, task));
+        code(
+                () -> taskMedia.readImage(owner, taskDoc, inline, ProjectMediaService.Read::image),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(mediaCatalog.known(inline))
+                .isTrue(); // The owner can disappear while the retained bytes cannot be read.
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT state FROM laslog.project_media_documents WHERE document_id=:d AND document_kind='TASK'")
+                                .param("d", task)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("RELEASED");
+        jdbc.sql("UPDATE laslog.project_media_images SET unreferenced_at=:old WHERE image_id=:i")
+                .param("old", at.minus(7, ChronoUnit.DAYS).atOffset(ZoneOffset.UTC))
+                .param("i", inline)
+                .update();
+        assertThat(documents.expireBatch(100)).isPositive();
+        assertThat(mediaCatalog.known(inline)).isFalse();
+        assertThat(
+                        taskMedia
+                                .readImage(
+                                        other,
+                                        stageDoc,
+                                        stageImage,
+                                        ProjectMediaService.Read::image)
+                                .imageId())
+                .isEqualTo(stageImage);
+        jdbc.sql(
+                        "INSERT INTO laslog.project_task_deadline_notices VALUES(:p,:t,:u,now(),1,gen_random_uuid())")
+                .param("p", project)
+                .param("t", different)
+                .param("u", id(owner))
+                .update();
+        jdbc.sql(
+                        "INSERT INTO laslog.project_suppression_roots VALUES(:p,gen_random_uuid(),1,now(),1,gen_random_uuid(),gen_random_uuid())")
+                .param("p", project)
+                .update();
+        assertThat(
+                        jdbc.sql("SELECT laslog.purge_suppressed_project(:p)")
+                                .param("p", project)
+                                .query(Integer.class)
+                                .single())
+                .isPositive();
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT count(*) FROM laslog.project_task_deadline_notices WHERE project_id=:p")
+                                .param("p", project)
+                                .query(Long.class)
+                                .single())
+                .isZero();
+        assertThat(mediaCatalog.known(stageImage)).isFalse();
+    }
+
+    @Test
+    void restoreRejectsTaskOrProgressSourceWhenItsWholeBindingIsMissing() {
+        for (var kind :
+                List.of(
+                        ProjectMediaDocuments.Kind.TASK,
+                        ProjectMediaDocuments.Kind.TASK_COMPLETION,
+                        ProjectMediaDocuments.Kind.STAGE,
+                        ProjectMediaDocuments.Kind.MILESTONE)) assertMissingBindingDetected(kind);
+    }
+
+    private void assertMissingBindingDetected(ProjectMediaDocuments.Kind kind) {
+        UUID project =
+                create(
+                        kind == ProjectMediaDocuments.Kind.MILESTONE ? "LONG_TERM" : "ENGINEERING",
+                        "IN_PROGRESS");
+        var integrity = new ProjectMediaIntegrity(documentMedia, transactions, List.of());
+        ProjectMediaDocuments.Key document;
+        UUID image;
+        if (kind == ProjectMediaDocuments.Kind.TASK
+                || kind == ProjectMediaDocuments.Kind.TASK_COMPLETION) {
+            UUID task = add(owner, project, "Task with media", null, null);
+            document = new ProjectMediaDocuments.Key(project, kind, task);
+            image = stageMedia(owner, document, taskReads.detail(owner, project, task).etag());
+            String text = "![](" + document.imagePath(image) + ")";
+            if (kind == ProjectMediaDocuments.Kind.TASK)
+                taskWrites.edit(
+                        owner,
+                        project,
+                        task,
+                        taskGuard(owner, project, task),
+                        new TaskSpec("Task with media", text, Priority.NORMAL, null, null, null));
+            else taskWrites.complete(owner, project, task, taskGuard(owner, project, task), text);
+        } else {
+            UUID stage =
+                    progressWrites
+                            .create(
+                                    owner,
+                                    project,
+                                    progressGuard(owner, project),
+                                    "Progress with media",
+                                    null)
+                            .targetId();
+            document = new ProjectMediaDocuments.Key(project, kind, stage);
+            image = stageMedia(owner, document, taskReads.progress(owner, project).etag());
+            progressWrites.edit(
+                    owner,
+                    project,
+                    stage,
+                    progressGuard(owner, project),
+                    "Progress with media",
+                    "![](" + document.imagePath(image) + ")");
+        }
+        integrity.verifyDocuments();
+        // Roll back each simulated loss so the next kind starts with a consistent inventory.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> {
+                            loseMediaInventory(document, image);
+                            code(integrity::verifyDocuments, ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
+                            status.setRollbackOnly();
+                        });
+    }
+
+    private UUID stageMedia(EntryActor actor, ProjectMediaDocuments.Key owner, String tag) {
+        byte[] png =
+                Base64.getDecoder()
+                        .decode(
+                                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=");
+        return taskMedia
+                .upload(
+                        actor,
+                        owner,
+                        tag,
+                        UUID.randomUUID(),
+                        png.length,
+                        new ByteArrayInputStream(png))
+                .imageId();
     }
 
     @Test

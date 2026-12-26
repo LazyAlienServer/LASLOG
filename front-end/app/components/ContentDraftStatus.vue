@@ -22,7 +22,7 @@ watch(() => props.conflict, (conflict) => {
   expanded.value = true; clipboard.value = ''
 }, { immediate: true })
 const comparisons = computed(() => changed.value.map(key => ({
-  key, mine: props.conflict?.mine[key] ?? '', latest: props.conflict?.latest[key] ?? '',
+  key, base: props.conflict?.base[key] ?? '', mine: props.conflict?.mine[key] ?? '', latest: props.conflict?.latest[key] ?? '',
 })))
 const latestLabel = computed(() => props.conflict?.source === 'tab' ? '其他标签页' : '服务器最新内容')
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
@@ -60,6 +60,11 @@ async function copy() {
         </div>
         <section v-for="field in comparisons" :key="field.key" :aria-label="`${labels[field.key] ?? field.key}差异`">
           <h4>{{ labels[field.key] ?? field.key }}</h4>
+          <details class="draft-base">
+            <summary>查看编辑前的版本</summary>
+            <pre v-if="field.base">{{ field.base }}</pre>
+            <p v-else>编辑前没有内容。</p>
+          </details>
           <LazyMarkdownConflict :mine="field.mine" :latest="field.latest" :latest-label="latestLabel" />
           <div class="draft-versions">
             <button class="button secondary" type="button" :disabled="disabled" @click="choose(field.key, field.mine)">采用我的修改</button>
@@ -79,6 +84,11 @@ async function copy() {
 </template>
 
 <style scoped>
+.draft-base pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .draft-feedback, .draft-comparison, .draft-versions {
   display: grid;
   gap: .75rem;

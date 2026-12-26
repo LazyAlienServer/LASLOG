@@ -75,6 +75,17 @@ public interface ProjectMapper {
             @Param("lastId") UUID lastId,
             @Param("limit") int limit);
 
+    record Display(UUID projectId, String derivedSummary) {}
+
+    @Select(
+            """
+        <script>SELECT p.project_id,d.derived_summary FROM laslog.projects p
+        LEFT JOIN laslog.project_presentations d USING(project_id)
+        WHERE p.project_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </script>
+        """)
+    List<Display> display(@Param("ids") List<UUID> projects);
+
     List<ProjectMember> members(
             @Param("id") UUID id, @Param("after") UUID after, @Param("limit") int limit);
 }

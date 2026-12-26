@@ -8,12 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.PageParameters;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.authorization.CandidateSearch;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.time.TimeAuthority;
 
 /** Collaboration projections only. Management and invitation decisions stay in their owners. */
 public final class ProjectRosterService {
@@ -60,7 +62,8 @@ public final class ProjectRosterService {
             long memberCount,
             List<Label> owners,
             boolean moreOwners,
-            Label inviter) {}
+            Label inviter,
+            UUID coverId) {}
 
     private final ProjectTaskAccess access;
     private final ProjectAuthority authority;
@@ -69,6 +72,8 @@ public final class ProjectRosterService {
     private final ProjectRosterMapper rows;
     private final ProjectRosterCredits credits;
     private final ProtectedCursor cursors;
+    private final ProjectMediaDocuments media;
+    private final TimeAuthority time;
 
     ProjectRosterService(
             ProjectTaskAccess access,
@@ -77,7 +82,9 @@ public final class ProjectRosterService {
             ProjectTaskMapper tasks,
             ProjectRosterMapper rows,
             ProjectRosterCredits credits,
-            ProtectedCursor cursors) {
+            ProtectedCursor cursors,
+            ProjectMediaDocuments media,
+            TimeAuthority time) {
         this.access = access;
         this.authority = authority;
         this.membership = membership;
@@ -85,6 +92,8 @@ public final class ProjectRosterService {
         this.rows = rows;
         this.credits = credits;
         this.cursors = cursors;
+        this.media = media;
+        this.time = time;
     }
 
     public Roster roster(
@@ -181,12 +190,12 @@ public final class ProjectRosterService {
     }
 
     public InviteeBrief inviteeBrief(EntryActor actor, UUID invitation) {
-        return membership.readPendingInvitee(
+        return pending(
                 actor,
                 invitation,
-                (row, project) -> {
-                    if (tasks.suppressed(project.projectId()))
-                        throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
+                scope -> {
+                    var row = scope.invitation();
+                    var project = scope.project();
                     var owners = new ArrayList<Label>(5);
                     Label inviter = null;
                     boolean moreOwners = false;
@@ -209,7 +218,42 @@ public final class ProjectRosterService {
                             rows.activeCount(project.projectId()),
                             List.copyOf(owners),
                             moreOwners,
-                            inviter);
+                            inviter,
+                            media.coverReference(project.projectId()));
+                });
+    }
+
+    public <T> T inviteeCover(
+            EntryActor actor,
+            UUID invitation,
+            String revision,
+            UUID cover,
+            Function<ProjectMediaService.Read, T> read) {
+        return pending(
+                actor,
+                invitation,
+                scope -> {
+                    var row = scope.invitation();
+                    if (!Long.toString(row.revision()).equals(revision))
+                        throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
+                    var current = media.currentCover(scope.project().projectId(), cover);
+                    return read.apply(
+                            new ProjectMediaService.Read(
+                                    row.principalId(), current, scope.deadline(), time.proof()));
+                });
+    }
+
+    private <T> T pending(
+            EntryActor actor,
+            UUID invitation,
+            Function<ProjectMembershipService.PendingInvitee, T> read) {
+        return membership.readPendingInvitee(
+                actor,
+                invitation,
+                scope -> {
+                    if (tasks.suppressed(scope.project().projectId()))
+                        throw new ApiException(ApiErrorCode.INVITATION_UNAVAILABLE);
+                    return read.apply(scope);
                 });
     }
 

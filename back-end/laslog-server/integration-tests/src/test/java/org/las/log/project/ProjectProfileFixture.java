@@ -2,9 +2,11 @@ package org.las.log.project;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 import org.las.log.LasLogApplication;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
@@ -15,6 +17,9 @@ import org.las.log.identity.session.infrastructure.persistence.SessionCustodyMap
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
 import org.las.log.time.TimeAuthority;
+import org.las.log.work.ContentFileMapper;
+import org.las.log.work.ProjectMediaStoreFixture;
+import org.las.log.work.WorkFileMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -44,6 +49,11 @@ abstract class ProjectProfileFixture {
     @Autowired ProjectMapper projects;
     @Autowired ProjectProfileMapper profiles;
     @Autowired ProjectActivityMapper activityMapper;
+    @Autowired ProjectMediaMapper documentMedia;
+    @Autowired ContentFileMapper mediaCatalog;
+    @Autowired WorkFileMapper mediaFiles;
+    @TempDir static Path mediaFixtureRoot;
+    private ProjectMediaStoreFixture mediaFixture;
     ProjectProfileService service;
     ProjectQueryService queries;
     ProjectMembershipService membership;
@@ -110,6 +120,20 @@ abstract class ProjectProfileFixture {
                         members, projects, entry, facts, sessions, access, time, cursor, ISSUER);
     }
 
+    ProjectMediaDocuments documents() {
+        if (mediaFixture == null)
+            mediaFixture =
+                    ProjectMediaStoreFixture.open(
+                            mediaFixtureRoot, mediaCatalog, mediaFiles, time, transactions);
+        return new ProjectMediaDocuments(
+                documentMedia, mediaFixture.media(), members, entry, time, transactions);
+    }
+
+    @AfterEach
+    void closeDocumentStore() throws Exception {
+        if (mediaFixture != null) mediaFixture.store().close();
+    }
+
     EntryActor actor() {
         return actor(true);
     }
@@ -142,6 +166,29 @@ abstract class ProjectProfileFixture {
 
     static String key() {
         return UUID.randomUUID().toString();
+    }
+
+    void loseMediaInventory(ProjectMediaDocuments.Key key, UUID image) {
+        new org.springframework.transaction.support.TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> {
+                            jdbc.sql(
+                                            "DELETE FROM laslog.project_media_images WHERE image_id=:image")
+                                    .param("image", image)
+                                    .update();
+                            jdbc.sql(
+                                            """
+                    DELETE FROM laslog.project_media_documents
+                    WHERE project_id=:p AND document_kind=:kind AND document_id=:doc
+                    """)
+                                    .param("p", key.project())
+                                    .param("kind", key.kind().name())
+                                    .param("doc", key.document())
+                                    .update();
+                            jdbc.sql("DELETE FROM laslog.content_files WHERE file_id=:image")
+                                    .param("image", image)
+                                    .update();
+                        });
     }
 
     static void code(

@@ -15,6 +15,7 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
     private volatile boolean running;
     private final org.las.log.announcement.AnnouncementMaintenance announcements;
     private final org.las.log.poll.PollMaintenance polls;
+    private final org.las.log.project.ProjectMediaService projectMedia;
 
     public WorkMaintenanceScheduler(
             WorkAttributionService attributions,
@@ -23,7 +24,8 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
             Duration worker,
             WorkProperties properties,
             org.las.log.announcement.AnnouncementMaintenance announcements,
-            org.las.log.poll.PollMaintenance polls) {
+            org.las.log.poll.PollMaintenance polls,
+            org.las.log.project.ProjectMediaService projectMedia) {
         this.attributions = attributions;
         this.files = files;
         this.operations = operations;
@@ -31,6 +33,7 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
         this.properties = properties;
         this.announcements = announcements;
         this.polls = polls;
+        this.projectMedia = projectMedia;
     }
 
     public void start() {
@@ -54,7 +57,13 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
                 Instant.now().plus(worker),
                 worker);
         scheduler.scheduleWithFixedDelay(
-                () -> run(files::cleanup),
+                () -> {
+                    run(
+                            () ->
+                                    projectMedia.expireBatch(
+                                            Math.min(100, properties.cleanup().batch())));
+                    run(files::cleanup);
+                },
                 Instant.now().plus(properties.cleanup().interval()),
                 properties.cleanup().interval());
         scheduler.scheduleWithFixedDelay(

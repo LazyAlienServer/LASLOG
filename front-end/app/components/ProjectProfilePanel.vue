@@ -158,6 +158,7 @@ onBeforeUnmount(() => { generation++; proposalGeneration++ })
           <h2>项目介绍</h2>
           <p v-if="profile.summary" class="project-summary">{{ profile.summary }}</p>
           <p v-else>项目暂未填写简介。</p>
+          <ProjectMediaPanel v-if="entry.principalId" :key="`${profile.projectId}:${entry.principalId}`" :project-id="profile.projectId" :principal="entry.principalId" />
         </section>
         <aside class="detail-secondary" aria-label="项目信息和快捷入口">
           <section v-if="authority || settingsError" class="detail-block">
@@ -212,8 +213,8 @@ onBeforeUnmount(() => { generation++; proposalGeneration++ })
         <NuxtLink class="detail-link" to="/me/profile">前往本人资料 <AppIcon name="arrow" :size="16" /></NuxtLink>
       </section>
       <LazyProjectActivityPanel v-else-if="tab === 'activity'" :key="profile.projectId" :project-id="profile.projectId" />
-      <LazyProjectWorkProgress v-else-if="tab === 'progress' && canBrowseProgress" :project-id="profile.projectId" />
-      <LazyProjectWorkTasks v-else-if="tab === 'tasks' && canBrowseProgress && projectMember" :project-id="profile.projectId" />
+      <LazyProjectWorkProgress v-else-if="tab === 'progress' && canBrowseProgress" :project-id="profile.projectId" :principal="entry.principalId" />
+      <LazyProjectWorkTasks v-else-if="tab === 'tasks' && canBrowseProgress && projectMember" :project-id="profile.projectId" :principal="entry.principalId" />
       <LazyProjectMembersPanel v-else-if="tab === 'members' && canReadRoster" :project-id="profile.projectId" />
       <section v-else-if="tab === 'members'" class="detail-block"><p role="status">当前无法读取项目成员。</p></section>
       <section v-else-if="tab === 'progress' || tab === 'tasks'" class="detail-block">

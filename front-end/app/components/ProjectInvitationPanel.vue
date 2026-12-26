@@ -293,6 +293,7 @@ onBeforeUnmount(invalidate)
       <p v-else>已检查邀请 {{ checked.invitationId }} · 版本 {{ checked.revision }} · {{ checked.state }}。项目引用 {{ checked.projectId }}，原到期 {{ checked.expiresAt }}。</p>
       <section v-if="brief" aria-labelledby="invitee-brief-heading">
         <h4 id="invitee-brief-heading">{{ brief.name }}</h4>
+        <ProjectInviteeThumbnail v-if="brief.coverThumbnail" :key="brief.coverThumbnail" :url="brief.coverThumbnail" />
         <p>{{ brief.projectType ? projectTypes[brief.projectType] : '项目尚未分类' }} · {{ brief.businessStatus ? projectStatuses[brief.businessStatus] : '无业务状态' }} · {{ brief.memberCount }} 位成员</p>
         <p v-if="brief.summary">{{ brief.summary }}</p>
         <p v-if="brief.owners.length">负责人：{{ brief.owners.map(person => person.displayName || `@${person.handle}`).join('、') }}{{ brief.moreOwners ? ' 等' : '' }}</p>

@@ -16,6 +16,12 @@ public final class WorkImageInspector {
         maximum = properties.images().headerMaxBytes();
     }
 
+    boolean mayAnimate(ContentFileStore.FileReadLease lease) throws java.io.IOException {
+        try (var stream = lease.open()) {
+            return ImageMotion.read(stream, lease.length(), maximum) != ImageMotion.STILL;
+        }
+    }
+
     public ImageInfo inspect(ContentFileStore.FileReadLease lease) {
         return inspect(lease, maximum);
     }

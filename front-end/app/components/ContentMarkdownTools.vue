@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { imageAlignments, imageSizes, markdownImageLayout, parseContentMarkdown, parseLayoutSelection, validMediaCaption } from '~/utils/content-markdown'
-import type { ImageAlignment, ImageSize, MarkdownImage } from '~/utils/content-markdown'
+import type { ImageAlignment, ImageSize, MarkdownImage, ProjectMediaDocument } from '~/utils/content-markdown'
 
-const props = defineProps<{ source: string, workId?: string, selection: () => { start: number, end: number } | undefined }>()
+const props = defineProps<{ source: string, workId?: string, projectId?: string, mediaDocument?: ProjectMediaDocument, selection: () => { start: number, end: number } | undefined }>()
 const emit = defineEmits<{ replace: [start: number, end: number, value: string] }>()
 const mode = ref<'images' | 'anchor'>()
 const error = ref('')
@@ -28,7 +28,7 @@ async function open(target: 'images' | 'anchor') {
   anchor.value = ''
   if (range) {
     if (target === 'images') {
-      const layout = parseLayoutSelection(snapshot.slice(range.start, range.end), props.workId)
+      const layout = parseLayoutSelection(snapshot.slice(range.start, range.end), props.workId, props.mediaDocument ?? props.projectId)
       if (layout) {
         rows.value = layout.images.map((image, key) => ({ ...image, key }))
         columns.value = layout.columns

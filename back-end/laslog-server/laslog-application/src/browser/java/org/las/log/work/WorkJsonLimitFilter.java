@@ -47,6 +47,8 @@ public final class WorkJsonLimitFilter extends OncePerRequestFilter {
                             + "/(?:commands|acknowledgements|pin|draft(?:/files)?))?|platform/(?:announcement-interventions|announcements/"
                             + ID
                             + "/interventions/(?:commands|pin|draft(?:/files)?)))");
+    private static final Pattern PROJECT_MEDIA =
+            Pattern.compile("/api/v1/projects/" + ID + "/media/(?:description|cover)");
     private static final Pattern POLL =
             Pattern.compile("/api/v1/polls(?:/" + ID + "/(?:commands|ballots))?");
     private static final Pattern INVESTIGATION =
@@ -74,6 +76,7 @@ public final class WorkJsonLimitFilter extends OncePerRequestFilter {
                         || PLATFORM.matcher(request.getRequestURI()).matches()
                         || ANNOUNCEMENT.matcher(request.getRequestURI()).matches()
                         || POLL.matcher(request.getRequestURI()).matches()
+                        || PROJECT_MEDIA.matcher(request.getRequestURI()).matches()
                         || INVESTIGATION.matcher(request.getRequestURI()).matches());
     }
 

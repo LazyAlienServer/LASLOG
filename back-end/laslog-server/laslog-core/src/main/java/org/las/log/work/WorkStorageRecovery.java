@@ -3,6 +3,7 @@ package org.las.log.work;
 import java.io.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.project.ProjectMediaIntegrity;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -18,6 +19,7 @@ public final class WorkStorageRecovery {
     private final ContentFileMapper catalog;
     private final WorkImageReferences references;
     private final WorkProperties properties;
+    private final ProjectMediaIntegrity projectMedia;
     private final TransactionTemplate tx;
 
     WorkStorageRecovery(
@@ -26,18 +28,21 @@ public final class WorkStorageRecovery {
             ContentFileMapper catalog,
             WorkImageReferences references,
             WorkProperties properties,
+            ProjectMediaIntegrity projectMedia,
             PlatformTransactionManager transactions) {
         this.store = store;
         this.works = works;
         this.catalog = catalog;
         this.references = references;
         this.properties = properties;
+        this.projectMedia = projectMedia;
         tx = new TransactionTemplate(transactions);
     }
 
     public void reconcile() {
         try {
-            if (!tx.execute(s -> catalog.consistent())) invalid();
+            if (!tx.execute(s -> catalog.consistent() && catalog.projectMediaConsistent()))
+                invalid();
             var blobs = tx.execute(s -> catalog.active(null, OBJECT_BATCH));
             UUID registered = tx.execute(s -> catalog.storeId());
             store.initialize(registered, blobs.isEmpty());
@@ -55,6 +60,7 @@ public final class WorkStorageRecovery {
                 blobs = tx.execute(s -> catalog.active(last, OBJECT_BATCH));
             }
             verifyWorks();
+            projectMedia.verifyDocuments();
             store.markReady();
         } catch (IOException | RuntimeException failure) {
             store.fail();

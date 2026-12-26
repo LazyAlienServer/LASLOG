@@ -165,12 +165,22 @@ def transport(method, path):
         '/api/v1/profiles/{principalId}/thumbnail',
         '/api/v1/polls/{pollId}/ballots/named/people/{principalId}/avatar',
         '/api/v1/works/{workId}/people/{principalId}/avatar',
+        '/api/v1/projects/{project}/media/cover/{image}/thumbnail',
+        '/api/v1/me/project-invitations/{invitation}/brief/cover/{revision}/{image}/thumbnail',
     ):
         return 'binary-download'
     if method == 'PUT' and path == '/api/v1/me/profile/avatar':
         return 'binary-upload'
-    if re.fullmatch(r'/api/v1/(?:announcements|polls|works)/\{\w+\}/files/\{\w+\}/content', path):
+    if re.fullmatch(r'/api/v1/(?:announcements|polls|works)/\{\w+\}/files/\{\w+\}/content', path) or path in (
+        '/api/v1/projects/{project}/media/{purpose}/{image}/content',
+        '/api/v1/projects/{project}/media/{kind}/{document}/{image}/content',
+    ):
         return 'binary-headers' if method == 'HEAD' else 'binary-download'
+    if method == 'POST' and path in (
+        '/api/v1/projects/{project}/media/{purpose}/uploads',
+        '/api/v1/projects/{project}/media/{kind}/{document}/uploads',
+    ):
+        return 'binary-upload'
     if method == 'POST' and re.fullmatch(
         r'/api/v1/(?:platform/)?(?:announcements|polls|works)/\{\w+\}/(?:interventions/)?files', path
     ):

@@ -19,7 +19,7 @@ import org.las.log.time.TimeAuthority;
 
 /** Browser pinning and project scope for the progress and task use cases. */
 final class ProjectTaskAccess {
-    record Caller(EntryActor actor, Facts facts, UUID generation) {
+    record Caller(EntryActor actor, Facts facts, UUID generation, Instant deadline) {
         UUID id() {
             return facts.id();
         }
@@ -70,7 +70,9 @@ final class ProjectTaskAccess {
                     var caller = subjects.ownWithReadiness(actor.issuer(), actor.subject());
                     usable(caller, fullMember);
                     PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
-                    T result = work.apply(new Caller(actor, caller, login.processGeneration()));
+                    T result =
+                            work.apply(
+                                    new Caller(actor, caller, login.processGeneration(), deadline));
                     var finalFacts = subjects.own(actor.issuer(), actor.subject());
                     usable(finalFacts, fullMember);
                     if (!caller.sameAuthorization(finalFacts))
@@ -78,6 +80,19 @@ final class ProjectTaskAccess {
                     time.before(deadline);
                     return result;
                 });
+    }
+
+    static boolean mayEdit(boolean manager, UUID creator, UUID caller) {
+        return manager || creator.equals(caller);
+    }
+
+    static boolean mayExecute(boolean manager, boolean assigned) {
+        return manager || assigned;
+    }
+
+    static boolean assigned(ProjectTaskQueries.TaskRepresentation representation, UUID actor) {
+        return representation.assignments().stream()
+                .anyMatch(a -> a.current() && a.principalId().equals(actor));
     }
 
     ProjectAuthority.ScopeProof read(Caller caller, UUID project, boolean member) {

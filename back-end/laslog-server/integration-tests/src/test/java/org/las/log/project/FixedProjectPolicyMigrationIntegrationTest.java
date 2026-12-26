@@ -332,7 +332,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void v96PublicationAndReceiptSurviveOrderedV97AndV98UpgradeAndPurge() throws Exception {
+    void orderedUpgradePreservesV98OwnersAndPurgesBoundV99Media() throws Exception {
         String name = "events_" + UUID.randomUUID().toString().replace("-", "");
         String user = PG.getUsername(), pass = PG.getPassword();
         try (var connection = DriverManager.getConnection(PG.getJdbcUrl(), user, pass);
@@ -350,7 +350,9 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                     work = UUID.randomUUID(),
                     task = UUID.randomUUID(),
                     operation = UUID.randomUUID(),
-                    post = UUID.randomUUID();
+                    post = UUID.randomUUID(),
+                    image = UUID.randomUUID(),
+                    store = UUID.randomUUID();
             db.sql(
                             """
                             INSERT INTO laslog.platform_principals(principal_id,issuer,subject)
@@ -437,6 +439,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                             """)
                     .param("project", project)
                     .update();
+
             db.sql(
                             """
                             INSERT INTO laslog.content_likes(liked_post,liker_id,liked_at)
@@ -476,6 +479,84 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                     .param("project", project)
                     .param("task", task)
                     .update();
+            var before =
+                    db.sql(
+                                    """
+                            SELECT version, script, checksum FROM public.flyway_schema_history
+                            WHERE version IS NOT NULL ORDER BY installed_rank
+                            """)
+                            .query()
+                            .listOfRows();
+            migrate(url, user, pass, "99");
+            var after =
+                    db.sql(
+                                    """
+                            SELECT version, script, checksum FROM public.flyway_schema_history
+                            WHERE version IS NOT NULL ORDER BY installed_rank
+                            """)
+                            .query()
+                            .listOfRows();
+            assertThat(after).hasSize(before.size() + 1);
+            assertThat(after.subList(0, before.size())).isEqualTo(before);
+            assertThat(after.getLast())
+                    .containsEntry("version", "99")
+                    .containsEntry("script", "V99__project_private_media.sql");
+            assertThat(
+                            db.sql(
+                                            "SELECT EXISTS(SELECT FROM laslog.project_task_deadline_notices WHERE task_id=:task)")
+                                    .param("task", task)
+                                    .query(Boolean.class)
+                                    .single())
+                    .isTrue();
+            assertThatThrownBy(
+                            () ->
+                                    db.sql(
+                                                    """
+                                            INSERT INTO laslog.project_media_documents(project_id,document_kind,document_id,state)
+                                            VALUES(:project,'PROJECT_POST',uuidv7(),'BOUND')
+                                            """)
+                                            .param("project", project)
+                                            .update())
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_media_documents(project_id,document_kind,document_id,state)
+                            VALUES(:project,'PROJECT_POST',:post,'BOUND')
+                            """)
+                    .param("project", project)
+                    .param("post", post)
+                    .update();
+            db.sql("INSERT INTO laslog.content_file_store(singleton,store_id) VALUES(true,:store)")
+                    .param("store", store)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.content_files(file_id,owner_kind,owner_id,store_id,size,sha256,state,created_at)
+                            VALUES(:image,'PROJECT_MEDIA',:project,:store,68,repeat('a',64),'ACTIVE',now())
+                            """)
+                    .param("image", image)
+                    .param("project", project)
+                    .param("store", store)
+                    .update();
+            db.sql(
+                            """
+                            INSERT INTO laslog.project_media_images
+                                (image_id,project_id,document_kind,document_id,uploader_id,upload_key,media_type,width,height,animated)
+                            VALUES(:image,:project,'PROJECT_POST',:post,:person,uuidv7(),'image/png',1,1,false)
+                            """)
+                    .param("image", image)
+                    .param("project", project)
+                    .param("post", post)
+                    .param("person", person)
+                    .update();
+            assertThatThrownBy(
+                            () ->
+                                    db.sql("SELECT laslog.purge_project_media(:project)")
+                                            .param("project", project)
+                                            .query(Integer.class)
+                                            .single())
+                    .hasMessageContaining("Verified project purge context required");
+
             db.sql(
                             """
                             INSERT INTO laslog.project_suppression_roots
@@ -493,6 +574,9 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                             "works",
                             "project_posts",
                             "project_activity_events",
+                            "project_media_documents",
+                            "project_media_images",
+                            "project_presentations",
                             "project_task_deadline_notices",
                             "project_tasks",
                             "project_operations")) {
@@ -507,6 +591,25 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                         .as(table)
                         .isZero();
             }
+            assertThat(
+                            db.sql(
+                                            """
+                            SELECT expected_size, expected_sha256 FROM laslog.content_file_deletions
+                            WHERE store_id=:store AND file_id=:image
+                            """)
+                                    .param("store", store)
+                                    .param("image", image)
+                                    .query()
+                                    .singleRow())
+                    .containsEntry("expected_size", 68L)
+                    .containsEntry("expected_sha256", "a".repeat(64));
+            assertThat(
+                            db.sql(
+                                            "SELECT EXISTS(SELECT FROM laslog.content_files WHERE file_id=:image)")
+                                    .param("image", image)
+                                    .query(Boolean.class)
+                                    .single())
+                    .isFalse();
             assertThat(
                             db.sql(
                                             "SELECT EXISTS(SELECT FROM laslog.content_likes WHERE liked_post=:post)")

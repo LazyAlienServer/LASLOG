@@ -1,4 +1,4 @@
-export type DraftKind = 'work' | 'project' | 'announcement' | 'poll'
+export type DraftKind = 'work' | 'project' | 'project-description' | 'project-post' | 'project-completion' | 'task' | 'task-completion' | 'stage' | 'milestone' | 'announcement' | 'poll'
 export type DraftFields = Record<string, string>
 export type DraftKey = [principalId: string, kind: DraftKind, resourceId: string]
 export interface DraftImage {

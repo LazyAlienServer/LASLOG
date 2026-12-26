@@ -9,6 +9,7 @@ import type { fetchGovernancePeople, fetchManagedPerson, fetchPeoplePage, fetchP
 import type { fetchMemberConnections, fetchMemberGames, fetchMemberProjects, fetchMemberWorks } from '../../front-end/app/utils/managed-members';
 import type { fetchNotificationContext } from '../../front-end/app/utils/notifications';
 import type { fetchProjectActivity } from '../../front-end/app/utils/project-activity';
+import type { fetchDocumentBudget, fetchProjectMedia } from '../../front-end/app/utils/project-media';
 import type { changeProjectState, fetchProjectClassification, fetchProjectProfile } from '../../front-end/app/utils/project-profile';
 import type { fetchProjects, fetchProjectAuthority } from '../../front-end/app/utils/projects';
 import type { fetchProjectTaskGraph } from '../../front-end/app/utils/project-task-graph';
@@ -75,6 +76,8 @@ export type BrowserContract = [
   // The activity decoder also checks each row type and that the pinned entry is a post.
   Fits<Omit<Activity, 'items' | 'pinned'> & { items: ActivityKey[]; pinned: ActivityKey | null }, Timeline>,
   Fits<Client<typeof fetchNotificationContext>, Data<paths['/api/v1/me/notifications/{id}/context']['get']>>,
+  Fits<Client<typeof fetchProjectMedia>, Data<paths['/api/v1/projects/{project}/media']['get']>>,
+  Fits<Client<typeof fetchDocumentBudget>, Data<paths['/api/v1/projects/{project}/media/{kind}/{document}/uploads']['get']>>,
   Fits<Client<typeof setLike>, Data<paths['/api/v1/projects/{project}/posts/{post}/like']['put']>>,
   Fits<Client<typeof setLike>, Data<paths['/api/v1/works/{work}/like']['put']>>,
   Fits<Client<typeof fetchLikers>, Data<paths['/api/v1/projects/{project}/posts/{post}/likes']['get']>>,

@@ -14,6 +14,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @ControllerAdvice(
         assignableTypes = {
             WorkFileController.class,
+            ProjectMediaController.class,
             org.las.log.announcement.AnnouncementController.class,
             org.las.log.poll.PollFileController.class
         })

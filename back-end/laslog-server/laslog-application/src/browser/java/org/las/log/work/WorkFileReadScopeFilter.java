@@ -11,7 +11,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class WorkFileReadScopeFilter extends OncePerRequestFilter {
     private static final Pattern CONTENT =
             Pattern.compile(
-                    "/api/v1/(?:works|announcements|polls)/[0-9a-fA-F-]{36}/files/[0-9a-fA-F-]{36}/content");
+                    "/api/v1/(?:(?:works|announcements|polls)/[0-9a-fA-F-]{36}/files/[0-9a-fA-F-]{36}/content"
+                            + "|projects/[0-9a-fA-F-]{36}/media/(?:(?:description|cover)/[0-9a-fA-F-]{36}/content"
+                            + "|(?:task|task-completion|stage|milestone|post|completion)/[0-9a-fA-F-]{36}/[0-9a-fA-F-]{36}/content"
+                            + "|cover/[0-9a-fA-F-]{36}/thumbnail)"
+                            + "|me/project-invitations/[0-9a-fA-F-]{36}/brief/cover/[0-9]{1,19}/[0-9a-fA-F-]{36}/thumbnail)");
     private static final Pattern INVESTIGATION =
             Pattern.compile(
                     "/api/v1/platform/announcements/[0-9a-fA-F-]{36}/investigations/files/[0-9a-fA-F-]{36}/content");

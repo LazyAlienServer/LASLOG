@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the V98 migration inventory and artifact consistency in isolated archive probes."""
+"""Check the project upgrade migration inventory and artifact consistency in isolated archive probes."""
 
 import argparse
 import hashlib
@@ -22,7 +22,8 @@ V95 = PREFIX + 'V95__project_progress_and_tasks.sql'
 V96 = PREFIX + 'V96__work_catalogue_tags.sql'
 V97 = PREFIX + 'V97__project_activity_and_likes.sql'
 V98 = PREFIX + 'V98__project_task_deadline_notices.sql'
-SCHEMA_VERSION = 98
+V99 = PREFIX + 'V99__project_private_media.sql'
+SCHEMA_VERSION = 99
 RUNTIME_JAR = 'opt/laslog/application.jar'
 
 
@@ -57,7 +58,7 @@ def verify(core):
                 if extra is not None:
                     with warnings.catch_warnings():
                         warnings.simplefilter('ignore', UserWarning)
-                        altered.writestr(extra, scripts[omit or V98])
+                        altered.writestr(extra, scripts[omit or V99])
             try:
                 with patch.object(db, 'CORE', candidate):
                     db.approved_files()
@@ -67,7 +68,8 @@ def verify(core):
             else:
                 raise AssertionError(f'{label}: mutated inventory was accepted')
 
-        for version, script in ((94, V94), (95, V95), (96, V96), (97, V97), (98, V98)):
+        protected = {94: V94, 95: V95, 96: V96, 97: V97, 98: V98, 99: V99}
+        for version, script in protected.items():
             rejected(f'missing V{version}', omit=script)
             rejected(f'duplicate V{version} version', extra=PREFIX + f'V{version}__duplicate.sql',
                      expected='Duplicate migration version')
@@ -76,7 +78,7 @@ def verify(core):
             rejected(f'misnamed V{version}', omit=script,
                      extra=PREFIX + f'V{version}__wrong_name.sql')
         rejected('unexpected V72', extra=PREFIX + 'V72__unexpected.sql')
-        rejected('unexpected V99', extra=PREFIX + 'V99__unexpected.sql')
+        rejected('unexpected V100', extra=PREFIX + 'V100__unexpected.sql')
         rejected('unexpected entry', extra=PREFIX + 'README.txt',
                  expected='Unexpected file in packaged Flyway migration directory.')
 
@@ -188,7 +190,7 @@ def archive_probes(core, application, core_digest, app_digest, validate_zip, val
 
         if validate_zip:
             check_zip(zip_probe(SCHEMA_VERSION), core, application, core_digest, app_digest)
-            for schema, replace_core in ((96, False), (97, False), (SCHEMA_VERSION, True)):
+            for schema, replace_core in ((97, False), (98, False), (100, False), (SCHEMA_VERSION, True)):
                 try:
                     check_zip(zip_probe(schema, replace_core), core, application, core_digest,
                               app_digest)
@@ -215,7 +217,7 @@ def main():
         parser.error('The distribution ZIP and runtime TAR checks require --application')
     core = args.core_jar.resolve(strict=True)
     verify(core)
-    print(f'V{SCHEMA_VERSION} actual core inventory accepted: {SCHEMA_VERSION - 1} migrations, V72 absent; 23 mutations rejected.')
+    print(f'V{SCHEMA_VERSION} actual core inventory accepted: {SCHEMA_VERSION - 1} migrations, V72 absent; 27 mutations rejected.')
     if args.application:
         application = args.application.resolve(strict=True)
         with core.open('rb') as jar:

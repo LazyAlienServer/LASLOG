@@ -19,12 +19,17 @@ import org.las.log.server.ServerText;
 public final class ProjectProgressCommands {
     private final ProjectTaskMapper mapper;
     private final ProjectTaskWrite commands;
+    private final ProjectMediaDocuments documents;
     private final ProjectActivityEvents events;
 
     ProjectProgressCommands(
-            ProjectTaskMapper mapper, ProjectTaskWrite commands, ProjectActivityEvents events) {
+            ProjectTaskMapper mapper,
+            ProjectTaskWrite commands,
+            ProjectMediaDocuments documents,
+            ProjectActivityEvents events) {
         this.mapper = mapper;
         this.commands = commands;
+        this.documents = documents;
         this.events = events;
     }
 
@@ -76,6 +81,8 @@ public final class ProjectProgressCommands {
                                             stages.size(),
                                             engineering(c) && stages.isEmpty(),
                                             null)));
+                    documents.adopt(
+                            key(c, id), description, ProjectMediaDocuments.Budget.DOCUMENT, c.at());
                     return Change.changed(id);
                 });
     }
@@ -95,6 +102,8 @@ public final class ProjectProgressCommands {
                     if (stage.title().equals(name)
                             && Objects.equals(stage.description(), description))
                         return Change.unchanged(id);
+                    documents.adopt(
+                            key(c, id), description, ProjectMediaDocuments.Budget.DOCUMENT, c.at());
                     require(
                             mapper.updateStage(
                                     project,
@@ -183,6 +192,7 @@ public final class ProjectProgressCommands {
                 List.of(),
                 (c, stage, stages) -> {
                     if (mapper.stageOccupied(project, id)) conflict();
+                    documents.release(key(c, id), c.at());
                     require(mapper.deleteStage(project, id));
                     if (mapper.closeStageGap(project, stage.position())
                             != stages.size() - stage.position() - 1) unavailable();
@@ -243,6 +253,14 @@ public final class ProjectProgressCommands {
 
     private static void manager(Command c) {
         if (!c.manager()) missing();
+    }
+
+    private static ProjectMediaDocuments.Key key(Command c, UUID stage) {
+        var kind =
+                engineering(c)
+                        ? ProjectMediaDocuments.Kind.STAGE
+                        : ProjectMediaDocuments.Kind.MILESTONE;
+        return new ProjectMediaDocuments.Key(c.project(), kind, stage);
     }
 
     private static boolean engineering(Command c) {

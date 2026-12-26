@@ -260,14 +260,27 @@ public final class ProjectQueryService {
                             progress = primaryProgress.apply(projectIds);
                         }
                     }
+                    var needsSummary =
+                            rows.stream()
+                                    .filter(row -> row.project().summary() == null)
+                                    .map(ProjectMapper.Access::projectId)
+                                    .toList();
+                    var display = new HashMap<UUID, ProjectMapper.Display>();
+                    if (!needsSummary.isEmpty())
+                        for (var item : mapper.display(needsSummary))
+                            display.put(item.projectId(), item);
                     var output = new ArrayList<Summary>(rows.size());
                     for (var snapshot : rows) {
                         var row = snapshot.project();
+                        var item = display.get(row.projectId());
+                        if (row.summary() == null && item == null) unavailable();
                         output.add(
                                 new Summary(
                                         row.projectId(),
                                         row.name(),
-                                        row.summary(),
+                                        row.summary() == null
+                                                ? item.derivedSummary()
+                                                : row.summary(),
                                         row.lifecycle(),
                                         row.visibility(),
                                         row.createdAt(),

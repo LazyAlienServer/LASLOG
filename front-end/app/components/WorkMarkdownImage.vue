@@ -52,8 +52,10 @@ watchPostEffect((cleanup) => {
     alt: props.image.alt, caption: props.caption ?? '', animated: animated.value,
     ...(scope && url && fileId ? {
       loadOriginal: notify => subscribeWorkMedia(scope, url, 'inline', notify),
-      authorizeDownload: () => workImageDownloadName(scope, fileId),
-      download: notify => subscribeWorkMedia(scope, url, 'download', notify),
+      ...('workId' in scope ? {
+        authorizeDownload: () => workImageDownloadName(scope, fileId),
+        download: (notify: Parameters<typeof subscribeWorkMedia>[3]) => subscribeWorkMedia(scope, url, 'download', notify),
+      } : {}),
     } : local && animated.value ? {
       loadOriginal: (notify) => { notify({ state: 'ready', src: local }); return () => {} },
     } : {}),

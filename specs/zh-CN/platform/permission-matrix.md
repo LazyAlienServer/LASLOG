@@ -216,6 +216,10 @@ V94 使用[固定项目策略](../collaboration/project-management.md#固定治�
 
 归档或平台强制暂停时不写入；项目自行标记完工或暂停不等于归档。此切片不新增可委派权限键、访客键、管理干预、订阅或偏好。详见[动态合同](../collaboration/project-activity.md)。
 
+### 项目私有媒体（V99）
+
+不新增权限键。长说明使用当前 `project.profile.update`，封面由当前项目负责人或合资格固定项目管理员管理。已有任务、完成备注及阶段图片沿用各自所属命令的编辑资格、强版本、同源和 CSRF；上传不绑定正文，不授读取权。正文与原图按所属文档重新核权。本人待回应邀请只有精确当前版本的封面缩略图，不授原图、长说明或项目读取权；撤回、到期、回应及封面替换即时失效。见[项目文档与私有图片](../collaboration/project-management.md#项目文档与私有图片v99)。
+
 ## 作品能力
 
 已批准T10/T11 catalog `t10-t11-a1`干净切换，实现/证据另见[作品合同](../collaboration/work-management.md)。六个Source保持不变，精确闭合定义不按prefix推权。
