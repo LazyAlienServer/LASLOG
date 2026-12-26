@@ -28,8 +28,14 @@
 | `GET me/invitation-redemptions/{id}` | 以邀请引用查本人的回执、状态、原因、修订号、激活截止、完成时间及适用的权益和变化项。只读，不发放或延期。 |
 | `POST me/invitation-redemptions/{id}/server-consents` | `{revision, changes, confirmed: true}`。仅提交当前要求更新的全部逐服确认。保存成功后尝试激活，再读本人回执确认最终结果。 |
 | `POST admin/invitations` | 必填 `kind` 与 `Idempotency-Key` 请求头。可按类型传 `targetPrincipalId`、`maxRedemptions`、`lifetimeDays`、`grants` 或 `serverEntitlements`、`confirmed`、`reason`。只有首次成功响应交付秘密。 |
+| `GET admin/invitations` | 按类型、签发主体、状态、创建起止筛选并以受保护游标翻页。返回签发、用量、期限、撤销及是否有附带权益，不返回凭据。 |
 | `GET admin/invitations/{id}` | 重新核权后返回管理元数据和适用范围，不返回原始凭据。 |
+| `GET admin/invitations/{id}/redemptions` | 查询此邀请的人员兑换与独立激活结果。终态抑制的人员不披露主体引用或站内标识。仅有旧记录、无法确认已授来源时返回 `UNKNOWN`，不是未激活。 |
 | `POST admin/invitations/{id}/revoke` | 成功为 204。已撤销时可重复确认；保留已建立的关系、历史和已授来源。 |
+
+邀请管理先选正式成员或访客，再决定是否附加服务器权益或资源授权。首次签发的结果默认遮住邀请码，可主动显示或复制；复制文案中的入站地址只有 `/onboarding`，凭据在正文另列。关闭结果即丢弃，不写入浏览器持久存储。历史、快速查看与详情都没有再次获取凭据的操作。页面使用当前签发和撤销命令，不代替近期密码、理由、已检查版本或明确确认。
+
+管理历史按当前登录重新核权；续页绑定登录、过滤条件和资源，改变条件后从第一页读取。已撤销的邀请可能仍保留原有到期或耗尽状态，撤销时间单独显示。`APPLIED` 只表示曾成功发放，不代表另一个业务域的授权现在有效。
 
 ## 兑换与激活
 

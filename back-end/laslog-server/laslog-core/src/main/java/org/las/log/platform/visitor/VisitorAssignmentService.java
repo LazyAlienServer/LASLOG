@@ -118,6 +118,21 @@ public final class VisitorAssignmentService {
                 });
     }
 
+    <T> T readAssignmentHistory(
+            EntryActor actor, java.util.function.BiFunction<UUID, Instant, T> work) {
+        return browser(
+                actor,
+                List.of(),
+                true,
+                false,
+                () -> {
+                    UUID caller = principal(actor).id();
+                    if (entry.profileSuppressed(caller))
+                        throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
+                    return work.apply(caller, now());
+                });
+    }
+
     public List<VisitorAssignment> own(EntryActor actor) {
         return browser(actor, List.of(), false, false, () -> views(bounded(principal(actor).id())));
     }

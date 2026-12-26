@@ -1,5 +1,6 @@
 // The contract job supplies this module in a temporary directory. No Nuxt build required.
 import type { paths } from 'laslog-openapi';
+import type { fetchAdminAssignments, fetchAdminInvitations, fetchAdminRedemptions } from '../../front-end/app/utils/admin-history';
 import type { fetchEntry, redeemInvitation } from '../../front-end/app/utils/entry';
 import type { fetchOwnProfile, initializeOwnProfile } from '../../front-end/app/utils/profile';
 import type { fetchGovernancePeople, fetchPeople, fetchProfilePresentation } from '../../front-end/app/utils/people';
@@ -33,6 +34,9 @@ export type BrowserContract = [
   Fits<Client<typeof fetchPeople>, Data<paths['/api/v1/people']['get']>>,
   Fits<Client<typeof fetchGovernancePeople>, Data<paths['/api/v1/admin/people']['get']>>,
   Fits<Client<typeof fetchProfilePresentation>, Data<paths['/api/v1/profiles/{selector}']['get']>>,
+  Fits<Client<typeof fetchAdminInvitations>, Data<paths['/api/v1/admin/invitations']['get']>>,
+  Fits<Client<typeof fetchAdminRedemptions>, Data<paths['/api/v1/admin/invitations/{id}/redemptions']['get']>>,
+  Fits<Client<typeof fetchAdminAssignments>, Data<paths['/api/v1/admin/visitor-assignments']['get']>>,
   Fits<Client<typeof fetchProjects>, Data<paths['/api/v1/projects']['get']>>,
   Fits<Client<typeof fetchProjectProfile>, Data<paths['/api/v1/projects/{project}']['get']>>,
   Fits<Client<typeof fetchProjectAuthority>, Data<paths['/api/v1/projects/{project}/authority']['get']>>,

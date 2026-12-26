@@ -11,8 +11,10 @@ import {
 } from '~/utils/visitor-assignments'
 import type { VisitorAssignment, VisitorCapability, VisitorTarget } from '~/utils/visitor-assignments'
 import type { ExecutionReference } from '~/utils/game-execution'
+import type { AdminAssignment } from '~/utils/admin-history'
 
-const props = defineProps<{ administrator: boolean }>()
+const props = defineProps<{ administrator: boolean; historySelection?: AdminAssignment | null }>()
+const emit = defineEmits<{ changed: [] }>()
 const own = shallowRef<VisitorAssignment[] | null>(null)
 const catalog = shallowRef<VisitorCapability[] | null>(null)
 const target = shallowRef<VisitorTarget | null>(null)
@@ -32,6 +34,11 @@ const session = useSession()
 let live = true
 const available = computed(() => catalog.value?.find(c => c.key === capability.value)?.ownerAvailable === true)
 const selected = computed(() => target.value?.assignments.find(row => row.id === assignmentId.value))
+const overlap = computed(() => {
+  const checked = selected.value
+  return checked && target.value ? target.value.assignments.filter(row => row.id !== checked.id && row.state === 'ACTIVE'
+    && row.capability === checked.capability && row.scopeType === checked.scopeType && row.scopeId === checked.scopeId).length : 0
+})
 
 async function run(work: () => Promise<void>) {
   if (busy.value) return
@@ -109,8 +116,18 @@ async function submit() {
     own.value = null
     reason.value = ''
     message.value = '访客授权变更已提交。请重新检查记录；资源访问仍需当前所属资源检查。'
+    emit('changed')
   })
 }
+
+watch(() => props.historySelection, (row) => {
+  if (!row || !props.administrator) return
+  target.value = null
+  confirmed.value = false
+  targetId.value = row.principalId
+  assignmentId.value = row.assignmentId
+  mode.value = 'REVOKE'
+}, { immediate: true })
 
 watch(targetId, () => {
   target.value = null
@@ -165,12 +182,13 @@ onBeforeUnmount(() => {
     </ul>
     <template v-if="administrator">
       <form class="entry-form" @submit.prevent="inspect">
+        <GovernancePersonPicker label="选择访客授权对象" :selected-id="targetId" :disabled="busy" @selected="targetId = $event.principalId" />
         <label for="visitor-target">访客授权目标的 LAS LOG 主体引用</label>
         <input id="visitor-target" v-model="targetId" autocomplete="off" :disabled="busy" />
         <button class="button secondary" :disabled="busy || !targetId.trim()">检查访客授权目标</button>
       </form>
       <div v-if="target && catalog" class="entry-confirm">
-        <p>已验证目标：{{ target.issuer }} · {{ target.subject }} · 平台版本 {{ target.revision }}</p>
+        <p>已验证目标：{{ target.principalId }} · 平台版本 {{ target.revision }}</p>
         <p v-if="catalog.every(c => !c.ownerAvailable)">当前资源领域尚未接入，不能对任意 UUID 建立授权。可检查记录与能力目录。</p>
         <details>
           <summary>固定访客能力目录与领域状态</summary>
@@ -219,6 +237,10 @@ onBeforeUnmount(() => {
           <input id="visitor-expiry" v-model="expiresAt" placeholder="2026-12-31T00:00:00Z" :disabled="busy" />
         </template>
         <p>每条授权独立。结束最后一份服务器资格支持会结束依赖权益，后来新建授权不会恢复旧权益。</p>
+        <p v-if="selected && mode === 'REVOKE'" class="notice">
+          <template v-if="overlap">当前另有 {{ overlap }} 条同能力与范围的有效授权；此次只撤销所选记录。</template>
+          <template v-else>本次检查未发现同能力与范围的其他有效访客授权；仍可能存在独立业务权限。</template>
+        </p>
         <label for="visitor-reason">访客授权原因</label>
         <textarea id="visitor-reason" v-model="reason" maxlength="512" rows="3" :disabled="busy" />
         <label class="checkbox-label">

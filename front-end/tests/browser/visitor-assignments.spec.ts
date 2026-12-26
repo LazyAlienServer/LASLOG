@@ -26,7 +26,10 @@ test('checked scoped grant sends one explicit current-revision command and no me
     return route.fulfill({ json: { data: { id, capability: 'server.content.read', scopeType: 'SERVER', scopeId: scope, state: 'ACTIVE', expiresAt: null, revision: '0', ownerAvailable: true } } })
   })
   await page.goto('/admin/visitor-access'); await inspect(page)
-  await page.getByLabel('访客能力', { exact: true }).selectOption('server.content.read'); await page.getByLabel('所属资源引用', { exact: true }).fill(scope); await page.getByLabel('访客授权原因').fill('范围授权')
+  const grant = page.getByRole('region', { name: '资源范围访客授权' })
+  await grant.getByLabel('访客能力', { exact: true }).selectOption('server.content.read')
+  await grant.getByLabel('所属资源引用', { exact: true }).fill(scope)
+  await grant.getByLabel('访客授权原因').fill('范围授权')
   expect(commands).toBe(0); await expect(page.getByRole('button', { name: '明确提交访客授权' })).toBeDisabled()
   await page.getByRole('checkbox', { name: /确认对上述主体、资源与动作/ }).check(); await page.getByRole('button', { name: '明确提交访客授权' }).click()
   await expect(page.getByText('访客授权变更已提交', { exact: false })).toBeVisible(); expect(commands).toBe(1)
@@ -34,7 +37,13 @@ test('checked scoped grant sends one explicit current-revision command and no me
 test('scoped grant conflict clears checked facts and never automatically retries', async ({ page }) => {
   await identity(page, true); let commands = 0
   await page.route('**/api/v1/admin/visitor-assignments', route => { commands++; return route.fulfill({ status: 412, json: { error: { code: 'VERSION_CONFLICT' } } }) })
-  await page.goto('/admin/visitor-access'); await inspect(page); await page.getByLabel('访客能力', { exact: true }).selectOption('server.content.read'); await page.getByLabel('所属资源引用', { exact: true }).fill(scope); await page.getByLabel('访客授权原因').fill('范围'); await page.getByRole('checkbox', { name: /确认对上述主体、资源与动作/ }).check(); await page.getByRole('button', { name: '明确提交访客授权' }).click()
+  await page.goto('/admin/visitor-access'); await inspect(page)
+  const grant = page.getByRole('region', { name: '资源范围访客授权' })
+  await grant.getByLabel('访客能力', { exact: true }).selectOption('server.content.read')
+  await grant.getByLabel('所属资源引用', { exact: true }).fill(scope)
+  await grant.getByLabel('访客授权原因').fill('范围')
+  await grant.getByRole('checkbox', { name: /确认对上述主体、资源与动作/ }).check()
+  await grant.getByRole('button', { name: '明确提交访客授权' }).click()
   await expect(page.getByText('目标、平台版本、有效期或授权状态已变化', { exact: false })).toBeVisible(); await expect(page.getByRole('button', { name: '明确提交访客授权' })).toHaveCount(0); expect(commands).toBe(1)
 })
 test('own grant metadata shows exact scopes without granting resources and wraps mobile large text', async ({ page }) => {

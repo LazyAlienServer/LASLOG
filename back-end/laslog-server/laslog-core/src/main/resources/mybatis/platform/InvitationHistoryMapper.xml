@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.platform.entry.infrastructure.InvitationHistoryMapper">
+    <resultMap id="invitation" type="org.las.log.platform.entry.InvitationHistory$Invitation"><constructor>
+        <arg column="invitation_id" javaType="java.util.UUID"/><arg column="kind" javaType="string"/>
+        <arg column="issuer_id" javaType="java.util.UUID"/><arg column="issuer_handle" javaType="string"/>
+        <arg column="target_id" javaType="java.util.UUID"/><arg column="max_redemptions" javaType="_int"/>
+        <arg column="redeemed_count" javaType="_int"/><arg column="created_at" javaType="java.time.Instant"/>
+        <arg column="expires_at" javaType="java.time.Instant"/><arg column="effective_state" javaType="string"/>
+        <arg column="revoked_at" javaType="java.time.Instant"/><arg column="revoked_by" javaType="java.util.UUID"/>
+        <arg column="attached" javaType="_boolean"/><arg column="revocable" javaType="_boolean"/>
+    </constructor></resultMap>
+    <resultMap id="redemption" type="org.las.log.platform.entry.infrastructure.InvitationHistoryMapper$RedemptionRow"><constructor>
+        <arg column="principal_id" javaType="java.util.UUID"/><arg column="visible_principal_id" javaType="java.util.UUID"/>
+        <arg column="handle" javaType="string"/><arg column="redeemed_at" javaType="java.time.Instant"/>
+        <arg column="relationship" javaType="string"/><arg column="activation_state" javaType="string"/>
+        <arg column="activation_reason" javaType="string"/><arg column="activate_before" javaType="java.time.Instant"/>
+        <arg column="completed_at" javaType="java.time.Instant"/>
+    </constructor></resultMap>
+    <sql id="state">CASE WHEN i.state='ACTIVE' AND i.expires_at&lt;=#{now} THEN 'EXPIRED' ELSE i.state END</sql>
+    <sql id="attachment">(i.kind='SCOPED_VISITOR' OR EXISTS(SELECT 1 FROM laslog.member_invitation_seals s WHERE s.invitation_id=i.invitation_id))</sql>
+    <sql id="projection">
+        SELECT i.invitation_id,i.kind,
+          CASE WHEN NOT laslog.profile_is_suppressed(i.issuer_principal_id) THEN i.issuer_principal_id END AS issuer_id,
+          h.canonical_handle AS issuer_handle,
+          CASE WHEN p.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(p.principal_id) THEN p.principal_id END AS target_id,
+          i.max_redemptions,i.redeemed_count,i.created_at,i.expires_at,i.effective_state,
+          coalesce(i.revoked_at,i.attachments_revoked_at) AS revoked_at,r.revoked_by,
+          <include refid="attachment"/> AS attached,
+          (i.attachments_revoked_at IS NULL AND (i.effective_state='ACTIVE' OR
+            (i.effective_state&lt;&gt;'REVOKED' AND EXISTS(SELECT 1 FROM laslog.invitation_deferred_bundles b
+             WHERE b.invitation_id=i.invitation_id AND b.state='PENDING')))) AS revocable
+        FROM page i
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=i.issuer_principal_id AND h.is_current
+          AND NOT laslog.profile_is_suppressed(h.principal_id)
+        LEFT JOIN laslog.platform_principals p ON p.principal_id=i.target_principal_id
+        LEFT JOIN LATERAL (
+          SELECT a.principal_id AS revoked_by FROM laslog.platform_audit_events e
+          JOIN laslog.platform_principals a ON a.issuer=e.actor_issuer AND a.subject=e.actor_subject
+          WHERE e.target_id=i.invitation_id AND e.action='INVITATION_REVOKE' AND e.outcome='SUCCEEDED'
+            AND e.occurred_at=coalesce(i.revoked_at,i.attachments_revoked_at)
+            AND e.retain_until&gt;#{now} AND a.issuer=#{issuer} AND NOT laslog.profile_is_suppressed(a.principal_id)
+          ORDER BY e.occurred_at DESC,e.event_id DESC LIMIT 1
+        ) r ON i.revoked_at IS NOT NULL OR i.attachments_revoked_at IS NOT NULL
+    </sql>
+    <sql id="base">
+        SELECT i.invitation_id,i.kind,i.issuer_principal_id,i.target_principal_id,i.max_redemptions,i.redeemed_count,
+          i.created_at,i.expires_at,i.revoked_at,i.attachments_revoked_at,<include refid="state"/> AS effective_state
+        FROM laslog.onboarding_invitations i JOIN laslog.platform_principals o ON o.principal_id=i.issuer_principal_id
+        WHERE o.issuer=#{issuer}
+    </sql>
+    <select id="list" resultMap="invitation" useCache="false">
+        WITH page AS (<include refid="base"/>
+          <if test="filter.kind != null">AND i.kind=#{filter.kind}</if>
+          <if test="filter.issuerPrincipalId != null">AND i.issuer_principal_id=#{filter.issuerPrincipalId} AND NOT laslog.profile_is_suppressed(o.principal_id)</if>
+          <if test="filter.state != null">AND (<include refid="state"/>)=#{filter.state}</if>
+          <if test="filter.createdFrom != null">AND i.created_at&gt;=#{filter.createdFrom}</if>
+          <if test="filter.createdBefore != null">AND i.created_at&lt;#{filter.createdBefore}</if>
+          <if test="position.time != null">AND (i.created_at,i.invitation_id)&lt;(#{position.time},#{position.id})</if>
+          ORDER BY i.created_at DESC,i.invitation_id DESC LIMIT #{limit})
+        <include refid="projection"/> ORDER BY i.created_at DESC,i.invitation_id DESC
+    </select>
+    <select id="detail" resultMap="invitation" useCache="false">
+        WITH page AS (<include refid="base"/> AND i.invitation_id=#{id}) <include refid="projection"/>
+    </select>
+    <select id="redemptions" resultMap="redemption" useCache="false">
+        WITH page AS (SELECT r.principal_id,r.redeemed_at,r.relationship FROM laslog.invitation_redemptions r
+          JOIN laslog.platform_principals p ON p.principal_id=r.principal_id WHERE r.invitation_id=#{id} AND p.issuer=#{issuer}
+          <if test="position.time != null">AND (r.redeemed_at,r.principal_id)&lt;(#{position.time},#{position.id})</if>
+          ORDER BY r.redeemed_at DESC,r.principal_id DESC LIMIT #{limit})
+        SELECT r.principal_id,CASE WHEN NOT laslog.profile_is_suppressed(r.principal_id) THEN r.principal_id END AS visible_principal_id,
+          h.canonical_handle AS handle,r.redeemed_at,r.relationship,
+          CASE WHEN b.state IS NOT NULL THEN b.state
+               WHEN EXISTS(SELECT 1 FROM laslog.invitation_assignment_sources s WHERE s.invitation_id=#{id} AND s.principal_id=r.principal_id)
+                 OR EXISTS(SELECT 1 FROM laslog.member_invitation_entitlements s WHERE s.invitation_id=#{id} AND s.principal_id=r.principal_id) THEN 'APPLIED'
+               WHEN <include refid="attachment"/> THEN 'UNKNOWN' ELSE 'NONE' END AS activation_state,
+          b.reason AS activation_reason,b.activate_before,b.completed_at
+        FROM page r JOIN laslog.onboarding_invitations i ON i.invitation_id=#{id}
+        LEFT JOIN laslog.invitation_deferred_bundles b ON b.invitation_id=i.invitation_id AND b.principal_id=r.principal_id
+        LEFT JOIN laslog.profile_handle_claims h ON h.principal_id=r.principal_id AND h.is_current
+          AND NOT laslog.profile_is_suppressed(r.principal_id)
+        ORDER BY r.redeemed_at DESC,r.principal_id DESC
+    </select>
+</mapper>

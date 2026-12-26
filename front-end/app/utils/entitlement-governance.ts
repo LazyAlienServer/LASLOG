@@ -1,5 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
+import { executionRead } from './game-execution'
 import { profileEtag } from './profile'
 import { normalizeServerText } from './servers'
 import { decodeOwnEntitlements } from './whitelist-review'
@@ -22,7 +23,7 @@ export function decodeGameExecutionStatus(value: unknown): GameExecutionStatus {
   if (value.state !== (pending > 0n ? 'ENFORCEMENT_PENDING' : applied > 0n ? 'APPLIED' : 'NOT_REQUIRED')) throw new Error('Contradictory execution status')
   return { state: value.state as GameExecutionState, pendingCommands: value.pendingCommands, appliedCommands: value.appliedCommands }
 }
-export function fetchEntitlementExecution(server: string, id: string, own: boolean) { if (!uuid.test(id)) throw new Error('Invalid entitlement'); return requestJson(`${base(server)}/${id}/execution${own ? '/me' : ''}`, decodeEnvelope(decodeGameExecutionStatus)) }
+export function fetchEntitlementExecution(server: string, id: string, own: boolean, signal?: AbortSignal) { if (!uuid.test(id)) throw new Error('Invalid entitlement'); return executionRead(`${base(server)}/${id}/execution${own ? '/me' : ''}`, decodeGameExecutionStatus, signal) }
 export function governanceReason(value: string): string { if (value.length > 512) throw new Error('Reason too long'); return normalizeServerText(value, 512, true, false)! }
 export function decodeGovernanceTarget(value: unknown): GovernanceTarget {
   if (!isRecord(value) || typeof value.principalId !== 'string' || !uuid.test(value.principalId) || typeof value.member !== 'boolean' || typeof value.suspended !== 'boolean' || typeof value.terminal !== 'boolean' || !version(value.serverRevision) || (value.pendingApplicationId !== null && (typeof value.pendingApplicationId !== 'string' || !uuid.test(value.pendingApplicationId))) || !Array.isArray(value.entitlements) || value.entitlements.length > 100) throw new Error('Invalid target')

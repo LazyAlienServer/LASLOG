@@ -219,6 +219,11 @@ watch(
       :disabled="busy || !checked || checked.state !== 'ACTIVE' || !confirmed || !validDraft"
     >{{ risky ? '明确提交服务器管理员变更' : '明确保存服务器配置' }}</button>
   </form>
+  <section v-if="visible && checked && platform" class="entry-confirm">
+    <h3>网关绑定</h3>
+    <p>服务器设置不提供端点清单或绑定操作。请在获准的网关清单中选择网关，再检查端点名称、上报状态和绑定。</p>
+    <NuxtLink :to="{ path: '/admin/gateways', query: { server: checked.serverId } }" class="button secondary">前往此服务器的网关清单</NuxtLink>
+  </section>
 </template>
 
 <style scoped>

@@ -65,6 +65,7 @@ async function recheckCurrent(message: string) {
             @recheck-current="recheckCurrent"
             @invalidate-sibling="invalidateBrowser"
           />
+          <MinecraftConnectionPanel :key="`connections:${identitySnapshot}`" />
         </WorkspaceCard>
       </div>
     </PersonalArea>

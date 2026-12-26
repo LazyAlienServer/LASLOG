@@ -1,6 +1,7 @@
 package org.las.log.platform.entry;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
@@ -8,6 +9,8 @@ import org.las.log.api.ApiException;
 import org.las.log.api.ApiResponse;
 import org.las.log.api.RequestIdFilter;
 import org.las.log.identity.bff.BrowserSessionAccess;
+import org.las.log.platform.AdminHistoryPage;
+import org.las.log.platform.AdminHistoryRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -21,14 +24,17 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class EntryController {
     private final PlatformEntryService service;
+    private final InvitationHistory history;
     private final BrowserSessionAccess browserSession;
     private final org.las.log.api.ApiErrorWriter errors;
 
     public EntryController(
             PlatformEntryService service,
+            InvitationHistory history,
             BrowserSessionAccess browserSession,
             org.las.log.api.ApiErrorWriter errors) {
         this.service = service;
+        this.history = history;
         this.browserSession = browserSession;
         this.errors = errors;
     }
@@ -98,6 +104,55 @@ public final class EntryController {
                 request,
                 service.issue(
                         actor(request, auth), command, key, RequestIdFilter.requestId(request)));
+    }
+
+    @GetMapping("/api/v1/admin/invitations")
+    public ResponseEntity<ApiResponse<AdminHistoryPage<InvitationHistory.Invitation>>> history(
+            @RequestParam(required = false) String kind,
+            @RequestParam(required = false) UUID issuerPrincipalId,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) Instant createdFrom,
+            @RequestParam(required = false) Instant createdBefore,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor,
+            HttpServletRequest request,
+            Authentication auth) {
+        AdminHistoryRequest.only(
+                request,
+                "kind",
+                "issuerPrincipalId",
+                "state",
+                "createdFrom",
+                "createdBefore",
+                "limit",
+                "cursor");
+        return response(
+                request,
+                history.list(
+                        actor(request, auth),
+                        new InvitationHistory.Filter(
+                                kind, issuerPrincipalId, state, createdFrom, createdBefore),
+                        limit,
+                        cursor,
+                        RequestIdFilter.requestId(request)));
+    }
+
+    @GetMapping("/api/v1/admin/invitations/{id}/redemptions")
+    public ResponseEntity<ApiResponse<InvitationHistory.Redemptions>> redemptions(
+            @PathVariable UUID id,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor,
+            HttpServletRequest request,
+            Authentication auth) {
+        AdminHistoryRequest.only(request, "limit", "cursor");
+        return response(
+                request,
+                history.redemptions(
+                        actor(request, auth),
+                        id,
+                        limit,
+                        cursor,
+                        RequestIdFilter.requestId(request)));
     }
 
     @GetMapping("/api/v1/admin/invitations/{id}")

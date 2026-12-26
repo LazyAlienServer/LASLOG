@@ -16,6 +16,30 @@ export function decodeMinecraftConnectionPage(value: unknown, server?: string): 
   if (new Set(items.map(row => row.connectionId)).size !== items.length || items.some((row, index) => index > 0 && (pageTimeKey(row.createdAt) > pageTimeKey(items[index - 1]!.createdAt) || (pageTimeKey(row.createdAt) === pageTimeKey(items[index - 1]!.createdAt) && row.connectionId >= items[index - 1]!.connectionId)))) throw new Error('Invalid connection page order')
   return { items, nextCursor: protectedCursor(value.nextCursor) }
 }
-function connectionPath(server?: string) { if (server === undefined) return '/api/v1/me/minecraft/connections'; if (!uuid.test(server)) throw new Error('Invalid server'); return `/api/v1/servers/${server}/connections` }
-export function fetchMinecraftConnections(server?: string, cursor: string | null = null) { return requestJson(`${connectionPath(server)}${protectedPageQuery(cursor, 20)}`, decodeEnvelope(value => decodeMinecraftConnectionPage(value, server))) }
-export function fetchMinecraftConnection(id: string, server?: string) { if (!uuid.test(id)) throw new Error('Invalid connection'); return requestJson(`${connectionPath(server)}/${id}`, decodeEnvelope(value => { const row = decodeMinecraftConnection(value, server); if (row.connectionId !== id) throw new Error('Wrong connection detail'); return row })) }
+export type ConnectionScope =
+  | { kind: 'own' }
+  | { kind: 'server' | 'gateway', id: string }
+
+export function connectionPath(scope: ConnectionScope) {
+  if (scope.kind === 'own') return '/api/v1/me/minecraft/connections'
+  if (!uuid.test(scope.id)) throw new Error('Invalid connection scope')
+  return scope.kind === 'server' ? `/api/v1/servers/${scope.id}/connections` : `/api/v1/platform/gateways/${scope.id}/minecraft/connections`
+}
+
+export function fetchMinecraftConnections(scope: ConnectionScope, cursor: string | null = null) {
+  return requestJson(`${connectionPath(scope)}${protectedPageQuery(cursor, 20)}`, decodeEnvelope((value) => {
+    if (scope.kind === 'gateway' && (!isRecord(value) || !Array.isArray(value.items)
+      || value.items.some(row => !isRecord(row) || row.gatewayId !== scope.id))) throw new Error('Wrong gateway connection page')
+    return decodeMinecraftConnectionPage(value, scope.kind === 'server' ? scope.id : undefined)
+  }))
+}
+
+export function fetchMinecraftConnection(id: string, scope: ConnectionScope) {
+  if (!uuid.test(id)) throw new Error('Invalid connection')
+  return requestJson(`${connectionPath(scope)}/${id}`, decodeEnvelope((value) => {
+    if (scope.kind === 'gateway' && (!isRecord(value) || value.gatewayId !== scope.id)) throw new Error('Wrong gateway connection')
+    const row = decodeMinecraftConnection(value, scope.kind === 'server' ? scope.id : undefined)
+    if (row.connectionId !== id) throw new Error('Wrong connection detail')
+    return row
+  }))
+}

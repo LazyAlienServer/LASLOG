@@ -108,6 +108,7 @@ public final class CapabilityCatalog {
                         "platform.access_suspension.manage",
                         "platform.administrator.manage",
                         "platform.authorization.explain",
+                        "platform.storage.read",
                         "platform.audit.export",
                         "platform.gateway.manage",
                         "minecraft.authentication_route.change"))
@@ -123,6 +124,7 @@ public final class CapabilityCatalog {
                             true,
                             List.of(),
                             key.equals("platform.authorization.explain")
+                                            || key.equals("platform.storage.read")
                                     ? List.of("CURRENT_STATE_ON_EXECUTION", "OPERATION_VALIDATION")
                                     : List.of(
                                             "CURRENT_STATE_ON_EXECUTION",

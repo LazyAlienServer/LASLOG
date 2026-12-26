@@ -15,6 +15,9 @@ useHead({ title: '执行与运行状态 · LAS LOG' })
       <WorkspaceCard title="通知投递" icon="bell">
         <DeliverySummary />
       </WorkspaceCard>
+      <WorkspaceCard title="文件存储与传输" icon="cube">
+        <NuxtLink to="/admin/storage" class="text-link">查看存储概览和当前传输<AppIcon name="arrow" :size="18" /></NuxtLink>
+      </WorkspaceCard>
       <WorkspaceCard title="权限诊断" icon="shield">
         <AuthorizationPanel v-if="entry?.principalId" administrator :own-principal-id="entry.principalId" />
       </WorkspaceCard>

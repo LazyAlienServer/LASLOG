@@ -5,11 +5,11 @@ import { fetchGovernancePeople, fetchPeople } from '~/utils/people'
 import type { DirectoryPerson, GovernancePeopleState, GovernancePerson, PeopleRelationship } from '~/utils/people'
 import { gameDuration, profileActivityTime } from '~/utils/profile-activity'
 
-const props = defineProps<{ governance?: boolean }>()
+const props = defineProps<{ governance?: boolean; initialReference?: string }>()
 const query = ref('')
 const relationship = ref<PeopleRelationship | ''>('')
 const state = ref<GovernancePeopleState | ''>('')
-const reference = ref('')
+const reference = ref(props.initialReference ?? '')
 const busy = ref(false)
 const error = ref('')
 const page = shallowRef<{ items: (DirectoryPerson | GovernancePerson)[]; nextCursor: string | null } | null>(null)
@@ -51,6 +51,9 @@ async function search(next = false) {
 watch([query, relationship, state, reference], reset, { flush: 'sync' })
 watch(() => (session.state.value.status === 'authenticated' ? session.state.value.user.sub : null), reset, {
   flush: 'sync',
+})
+onMounted(() => {
+  if (props.governance && props.initialReference) void search()
 })
 onBeforeUnmount(reset)
 </script>
@@ -97,6 +100,11 @@ onBeforeUnmount(reset)
             v-if="!governance"
             class="text-link"
             :to="`/profiles/${person.principalId}`"
+          >{{ personName(person) }}</NuxtLink>
+          <NuxtLink
+            v-else-if="!initialReference"
+            class="text-link"
+            :to="{ path: '/admin/members', query: { principalId: person.principalId } }"
           >{{ personName(person) }}</NuxtLink>
           <template v-else>{{ personName(person) }}</template>
         </h3>

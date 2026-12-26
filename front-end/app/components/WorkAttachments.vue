@@ -109,12 +109,13 @@ function insertImage() {
     <div v-if="unresolved" class="actions"><button class="button secondary" :disabled="busy" @click="lookup">查询原操作</button><button class="button secondary" :disabled="busy" @click="dismiss">结束查证</button></div>
     <p v-if="inventory">库存占用 {{ bytes(inventory.fileBytes) }}，容量 {{ bytes(inventory.maxTotalBytes) }}。</p>
     <p v-if="!loading && rows?.length === 0">{{ inventoryView ? '当前没有库存文件。' : '当前没有向读者提供的附件。' }}</p>
-    <ul v-if="rows?.length" class="work-files">
-      <li v-for="file in rows" :key="file.fileId">
-        <a class="text-link" :href="workFileContent(work.workId, file.fileId)" download>{{ file.name }}</a>
-        <span class="file-meta">{{ bytes(file.size) }}<template v-if="inventoryView"> · {{ file.uses.length ? file.uses.map(use => purposeLabels[use]).join('、') : '未引用' }}</template></span>
-      </li>
-    </ul>
+    <ProtectedFileList
+      v-if="rows?.length"
+      :files="rows.map(file => ({
+        id: file.fileId, name: file.name, size: file.size, href: workFileContent(work.workId, file.fileId),
+        usage: inventoryView ? (file.uses.length ? file.uses.map(use => purposeLabels[use]).join('、') : '未引用') : undefined,
+      }))"
+    />
     <button v-if="next" class="button secondary" :disabled="unavailable" @click="load(next)">下一页附件</button>
     <template v-if="props.management && inventoryView && editable">
       <form class="file-form" @submit.prevent="upload">
@@ -143,13 +144,6 @@ function insertImage() {
 </template>
 
 <style scoped>
-.work-files {
-  display: grid;
-  gap: .75rem;
-  padding-inline-start: 1.4rem;
-  overflow-wrap: anywhere;
-}
-
 .file-meta {
   display: block;
   overflow-wrap: anywhere;

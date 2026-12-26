@@ -30,6 +30,12 @@ Platform administrators can open /admin/delivery from Operations or the notifica
 - Failed and delayed intents are subsets of pending, not additional rows. Groups cover platform, servers, projects, works, announcements and polls. Attempts count failures on still-pending intents, not a daily error total. The first attributable failure is eligible next tick; repeated failures wait 30 seconds, doubling to a one-hour cap. This is an earliest retry, not a delivery deadline.
 - The last run describes this process only and is absent before its first attempt after restart. An empty queue alone says nothing about worker availability. A failed refresh clears previous results. Investigate persistent errors in the service and database; this screen cannot resend messages, change recipients or read bodies.
 
+## Files and storage
+
+A current qualified platform administrator can open **Files and storage** (`/admin/storage`) from Operations or the management navigation. The summary distinguishes known zero from a missing sample. Capacity samples and the last completed derivative scan are not live quotas; transfer counters are current-process totals. The visible-tab summary refreshes every 30 seconds. No historical charts, file IDs in aggregate results, monitoring endpoints, or delete actions are provided.
+
+Search current resources by name, filter by category, and order by bytes or file count. Project rows roll up visible child inventory and must not be added again to child totals. Opening a resource rechecks authorization. File inventory, preview and original downloads run through the business owner's existing routes. A private project announcement draft still requires its exact current management authority; retained announcement evidence and private ballots are not included. A known resource with no files shows zero rather than disappearing.
+
 ## Read contract
 
 GET /api/v1/overview/home accepts one optional comma-separated sections parameter: PROFILE, IDENTITIES, SERVERS, PROJECTS, WORKS, ANNOUNCEMENTS, MANAGEMENT. Default: all. Empty, duplicate and unknown parameters are rejected; there is no lookup by another user. Returned sections contain items and status DATA, EMPTY, RESTRICTED or UNAVAILABLE. Cards carry only an ID, title, detail and time. They exclude private contact details, credentials, applications, ballots and full text. Navigation requests only MANAGEMENT. Login, SSO or global authorization uncertainty fails the whole request. An entry change during assembly causes a conflict; section reads are not a cross-domain snapshot. Use the owner API for details and commands.
@@ -62,6 +68,14 @@ An operator can set `laslog.server.default-connection-address` in the backend co
 
 For API consumers, `GET /api/v1/servers/{id}/presentation` uses the same participant scope as the rule preview and has no ETag. The settings command is a complete `PUT` replacement on that path, using the management ETag from `GET /api/v1/servers/{id}` and the existing `server.profile.update` permission. A `null` override means inherit; a blank or invalid address is rejected. Changing the order of the fields is a change; saving identical normalized settings leaves the version unchanged.
 
+## Gateway setup and game connections
+
+Platform administrators can open a gateway and move between Overview, Endpoints, Game connections, and Credentials and security. The setup guide reports registration and explicitly read inventory or bindings; saving the one-time credential and configuring the plugin are steps only the operator can verify. Server Settings links authorized platform administrators to the permitted gateway inventory, filtered by the selected server’s registered scope. There is no server-scoped reverse binding list. Binding, unbinding, credential rotation and permanent revocation stay in Gateway Management.
+
+On the Game connections tab, platform administrators read retained records for the selected gateway. Server administrators read retained records for their own server, and players can end an exact connection from their Minecraft identity card in Session and Security. The record-state filter applies to the current page. Confirmed identity and a server’s last admission are not live location or online status; a LAS LOG logical end is separate from physical closure evidence. Server-scoped disconnect requires matching deployment support and exact server arrival at execution, and never falls back to gateway-level disconnection. Administrative disconnects require a reason, explicit confirmation and recent password verification; owner disconnects do not require extra password verification.
+
+When a receipt is pending, the page checks status after three seconds and then every three seconds for up to 30 seconds, without overlapping requests or resubmitting the command. Checks stop when no longer pending, on hiding or leaving the view, or if access changes. Use the status button for a manual check. Server administrators can explicitly request masked network evidence for a selected connection. Full source investigation is separate: platform investigation permission, recent password, explicit reason and confirmation, and an audit before disclosure, with a 30-day evidence limit. There is no global search, export or browser persistence for source evidence.
+
 ## My server access
 
 The workspace shows up to six servers in priority order. Select a status to open the existing rules, application, renewal, entitlement and appeal forms. The server centre loads the full visible directory on entry. A review never extends access; expiration during review is still possible. A permanent source keeps the overall term permanent. A warning begins at 30 days, becomes urgent at seven days and shows “expiring” in the final day. Refresh to get a new observation; nothing on this screen grants entry to a game.
@@ -73,6 +87,14 @@ GET /api/v1/me/server-access accepts no target identity. It applies the same bro
 The public home page leads to /login or, for a confirmed login, /workspace. The login card sends you to LAS SSO. LAS LOG does not collect a password or register a second account. On a shared device, clear the stay-signed-in option. A failed callback, unavailable session and anonymous browser have different recovery actions. Returning to /signed-out checks the server session; the URL itself is not evidence of logout.
 
 Use /onboarding to inspect the supplied invitation with the correct SSO account. Check each attached server's current rules before confirming. An invitation is not a URL parameter, and inspection is not redemption. Only after a confirmed redemption and a fresh relationship read does the page show success. Finish missing profile fields separately. To check deferred rights, open the receipt section with the non-secret invitation reference. If a response is lost, read that receipt instead of submitting again. No automatic activation or game access is implied by the success screen.
+
+## Platform invitation and visitor governance
+
+In **Invitation management**, choose Member or Visitor first, then decide whether to attach independent server entitlements or scoped visitor access. Fresh issuance masks the code by default. Copy either the code or a message with the sign-in instructions; the `/onboarding` address never contains the code. Closing the result clears it. The code cannot be retrieved from history.
+
+Filter invitation history by issuer, kind, state or creation time. Open a record for redemptions and separate attachment activation states. Issuer and recipient links use non-secret LAS LOG references. Activation describes past issuance, not a current entitlement. Revocation stops future redemption and closes pending attachments; it does not undo established membership or independent access already granted.
+
+In **Visitor access**, filter by person, resource, capability, state and term. Check the exact source and any overlapping records before changing an expiry or removing a record. A remaining source is not a server entry decision, and no other matching source does not mean all access will end. These actions keep the existing checks for permission, recent password, reason, version and confirmation. The platform administrator page lists appointment and usability separately and uses the existing protected appointment and revoke operations.
 
 ## My access to one server
 

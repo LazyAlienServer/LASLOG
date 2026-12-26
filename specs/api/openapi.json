@@ -1611,6 +1611,36 @@
       }
     },
     "/api/v1/admin/invitations": {
+      "get": {
+        "tags": ["Platform"],
+        "operationId": "listPlatformInvitationHistory",
+        "description": "Requires a currently qualified initialized platform administrator with invitation management authority. Lists issuer-local history; never returns credentials or receipt digests.",
+        "parameters": [
+          { "name": "kind", "in": "query", "schema": { "$ref": "#/components/schemas/AdminInvitationKind" } },
+          { "name": "issuerPrincipalId", "in": "query", "schema": { "$ref": "#/components/schemas/Uuid" } },
+          { "name": "state", "in": "query", "schema": { "$ref": "#/components/schemas/AdminInvitationState" } },
+          { "name": "createdFrom", "in": "query", "description": "Inclusive UTC time.", "schema": { "$ref": "#/components/schemas/Instant" } },
+          { "name": "createdBefore", "in": "query", "description": "Exclusive UTC time.", "schema": { "$ref": "#/components/schemas/Instant" } },
+          { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }
+        ],
+        "responses": {
+          "200": { "description": "Protected page ordered by creation time and invitation reference descending.", "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" } },
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": { "requestId": { "$ref": "#/components/schemas/RequestId" }, "data": {
+                "type": "object", "additionalProperties": false, "required": ["items", "nextCursor"], "properties": {
+                  "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/AdminInvitationHistoryItem" } },
+                  "nextCursor": { "$ref": "#/components/schemas/AdminHistoryCursor" }
+                }
+              } }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
+      },
       "post": {
         "tags": [
           "Platform"
@@ -1793,6 +1823,35 @@
           "laslog.sso.enabled",
           "laslog.onboarding.enabled"
         ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
+      }
+    },
+    "/api/v1/admin/invitations/{id}/redemptions": {
+      "get": {
+        "tags": ["Platform"],
+        "operationId": "listPlatformInvitationRedemptions",
+        "description": "Requires current invitation management authority. Returns issuer-local redemption references and separately recorded attachment activation outcomes, not current access. Suppression masks the recipient reference and handle.",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Uuid" } },
+          { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }
+        ],
+        "responses": {
+          "200": { "description": "Current invitation summary and protected historical redemption page.", "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" } },
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": { "requestId": { "$ref": "#/components/schemas/RequestId" }, "data": {
+                "type": "object", "additionalProperties": false, "required": ["invitation", "items", "nextCursor"], "properties": {
+                  "invitation": { "$ref": "#/components/schemas/AdminInvitationHistoryItem" },
+                  "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/AdminInvitationRedemption" } },
+                  "nextCursor": { "$ref": "#/components/schemas/AdminHistoryCursor" }
+                }
+              } }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
       }
     },
@@ -2709,6 +2768,74 @@
         ]
       }
     },
+    "/api/v1/admin/storage/summary": {
+      "get": {
+        "tags": ["Storage administration"],
+        "operationId": "getAdminStorageSummary",
+        "summary": "Read the current protected storage and transfer summary",
+        "description": "Requires freshly qualified current platform administration. Volume and physical derivative samples can be unavailable independently of the live process counters. No resource names, user identities, file IDs, paths or historical series.",
+        "responses": {
+          "200": {"description": "Current process snapshot and most recent available storage sample.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/AdminStorageSummary"}}}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java",
+        "security": [{"SessionCookie": []}]
+      }
+    },
+    "/api/v1/admin/storage/resources": {
+      "get": {
+        "tags": ["Storage administration"],
+        "operationId": "listAdminStorageResources",
+        "summary": "List current resource storage usage",
+        "description": "Requires freshly qualified current platform administration; counts current authorized inventory only. Projects are aggregate rows selected explicitly with kind=PROJECT, not independent storage. A projectId restricts the list to that project's current child resources. Pagination is a moving current view, not a historical snapshot.",
+        "parameters": [
+          {"name": "kind", "in": "query", "schema": {"$ref": "#/components/schemas/AdminStorageKind"}},
+          {"name": "projectId", "in": "query", "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "q", "in": "query", "description": "Literal case-insensitive name substring.", "schema": {"type": "string", "maxLength": 64}},
+          {"name": "order", "in": "query", "schema": {"type": "string", "enum": ["BYTES", "FILES"], "default": "BYTES"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}},
+          {"name": "cursor", "in": "query", "description": "Protected continuation bound to the current login, selection and sort.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,2048}$"}}
+        ],
+        "responses": {
+          "200": {"description": "One current page. Null nextCursor means the end.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"type": "object", "required": ["items", "nextCursor"], "properties": {"items": {"type": "array", "maxItems": 50, "items": {"$ref": "#/components/schemas/AdminStorageResource"}}, "nextCursor": {"type": ["string", "null"]}}}}}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java",
+        "security": [{"SessionCookie": []}]
+      }
+    },
+    "/api/v1/admin/storage/resources/{kind}/{id}": {
+      "get": {
+        "tags": ["Storage administration"],
+        "operationId": "getAdminStorageResource",
+        "summary": "Read storage usage for one exact current business resource",
+        "description": "Requires freshly qualified current platform administration. This response does not authorize file contents. Use existing business list and download routes; no retained announcement evidence or ballots.",
+        "parameters": [
+          {"name": "kind", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/AdminStorageKind"}},
+          {"name": "id", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {"description": "Exact current scoped usage, including known zero.", "headers": {"Cache-Control": {"schema": {"const": "no-store"}}}, "content": {"application/json": {"schema": {"type": "object", "required": ["requestId", "data"], "properties": {"requestId": {"$ref": "#/components/schemas/RequestId"}, "data": {"$ref": "#/components/schemas/AdminStorageResource"}}}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java",
+        "security": [{"SessionCookie": []}]
+      }
+    },
     "/api/v1/admin/sso-reconciliation/status": {
       "get": {
         "tags": [
@@ -2775,6 +2902,38 @@
       }
     },
     "/api/v1/admin/visitor-assignments": {
+      "get": {
+        "tags": ["Platform"],
+        "operationId": "listPlatformVisitorAssignmentHistory",
+        "description": "Requires a currently qualified initialized platform administrator with visitor access management authority. A matching source is not effective resource or game admission.",
+        "parameters": [
+          { "name": "principalId", "in": "query", "schema": { "$ref": "#/components/schemas/Uuid" } },
+          { "name": "capability", "in": "query", "schema": { "type": "string" } },
+          { "name": "scopeType", "in": "query", "schema": { "$ref": "#/components/schemas/AdminVisitorScope" } },
+          { "name": "scopeId", "in": "query", "description": "Requires exact scopeType.", "schema": { "$ref": "#/components/schemas/Uuid" } },
+          { "name": "state", "in": "query", "schema": { "enum": ["ACTIVE", "EXPIRED", "REVOKED"] } },
+          { "name": "term", "in": "query", "schema": { "enum": ["FINITE", "PERMANENT"] } },
+          { "name": "expiresBefore", "in": "query", "description": "Exclusive UTC cutoff; requires finite assignments.", "schema": { "$ref": "#/components/schemas/Instant" } },
+          { "$ref": "#/components/parameters/PeopleLimit" }, { "$ref": "#/components/parameters/PeopleCursor" }
+        ],
+        "responses": {
+          "200": { "description": "Protected assignment page ordered by creation time and assignment reference descending.", "headers": { "Cache-Control": { "$ref": "#/components/headers/ActivityNoStore" } },
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["requestId", "data"],
+              "properties": { "requestId": { "$ref": "#/components/schemas/RequestId" }, "data": {
+                "type": "object", "additionalProperties": false, "required": ["items", "nextCursor"], "properties": {
+                  "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/AdminVisitorAssignmentHistory" } },
+                  "nextCursor": { "$ref": "#/components/schemas/AdminHistoryCursor" }
+                }
+              } }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }, "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        },
+        "x-required-properties": ["laslog.sso.enabled", "laslog.onboarding.enabled"],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java"
+      },
       "post": {
         "tags": [
           "Platform"
@@ -43490,6 +43649,80 @@
       }
     },
     "schemas": {
+      "AdminStorageKind": {"type": "string", "enum": ["PROJECT", "WORK", "ANNOUNCEMENT", "POLL"]},
+      "AdminStorageResource": {
+        "type": "object",
+        "required": ["kind", "id", "title", "projectId", "files", "bytes", "imageFiles", "imageBytes"],
+        "properties": {
+          "kind": {"$ref": "#/components/schemas/AdminStorageKind"},
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "projectId": {"oneOf": [{"$ref": "#/components/schemas/Uuid"}, {"type": "null"}]},
+          "title": {"type": "string"},
+          "files": {"$ref": "#/components/schemas/DecimalVersion"},
+          "bytes": {"$ref": "#/components/schemas/DecimalVersion"},
+          "imageFiles": {"$ref": "#/components/schemas/DecimalVersion"},
+          "imageBytes": {"$ref": "#/components/schemas/DecimalVersion"}
+        }
+      },
+      "AdminStorageSummary": {
+        "type": "object",
+        "required": ["ready", "volume", "downloads", "downloadLimit", "upload", "ordinary", "preview", "derivatives"],
+        "properties": {
+          "ready": {"type": "boolean"},
+          "volume": {"oneOf": [{"$ref": "#/components/schemas/AdminStorageVolume"}, {"type": "null"}]},
+          "downloads": {"type": "integer", "minimum": 0},
+          "downloadLimit": {"type": "integer", "minimum": 1},
+          "upload": {"$ref": "#/components/schemas/AdminStorageTransfer"},
+          "ordinary": {"$ref": "#/components/schemas/AdminStorageTransfer"},
+          "preview": {"$ref": "#/components/schemas/AdminStorageTransfer"},
+          "derivatives": {
+            "type": "object",
+            "required": ["queued", "processing", "failed", "files", "bytes"],
+            "properties": {
+              "queued": {"type": "integer", "minimum": 0},
+              "processing": {"type": "integer", "minimum": 0},
+              "failed": {"$ref": "#/components/schemas/DecimalVersion"},
+              "files": {"oneOf": [{"$ref": "#/components/schemas/DecimalVersion"}, {"type": "null"}]},
+              "bytes": {"oneOf": [{"$ref": "#/components/schemas/DecimalVersion"}, {"type": "null"}]}
+            }
+          }
+        }
+      },
+      "AdminStorageVolume": {
+        "type": "object",
+        "required": ["observedAt", "totalBytes", "usableBytes", "originals", "pendingFiles", "pendingBytes"],
+        "properties": {
+          "observedAt": {"type": "string", "format": "date-time"},
+          "totalBytes": {"$ref": "#/components/schemas/DecimalVersion"},
+          "usableBytes": {"$ref": "#/components/schemas/DecimalVersion"},
+          "pendingFiles": {"$ref": "#/components/schemas/DecimalVersion"},
+          "pendingBytes": {"$ref": "#/components/schemas/DecimalVersion"},
+          "originals": {"type": "array", "maxItems": 6, "items": {
+            "type": "object",
+            "required": ["ownerKind", "contentKind", "files", "bytes"],
+            "properties": {
+              "ownerKind": {"type": "string", "enum": ["WORK", "ANNOUNCEMENT", "POLL"]},
+              "contentKind": {"type": "string", "enum": ["IMAGE", "OTHER_OR_UNCLASSIFIED"]},
+              "files": {"$ref": "#/components/schemas/DecimalVersion"},
+              "bytes": {"$ref": "#/components/schemas/DecimalVersion"}
+            }
+          }}
+        }
+      },
+      "AdminStorageTransfer": {
+        "type": "object",
+        "required": ["active", "limit", "principalLimit", "completed", "failed", "bytes", "globalRejected", "principalRejected"],
+        "properties": {
+          "active": {"type": "integer", "minimum": 0},
+          "limit": {"type": "integer", "minimum": 1},
+          "principalLimit": {"type": "integer", "minimum": 1},
+          "completed": {"$ref": "#/components/schemas/DecimalVersion"},
+          "failed": {"$ref": "#/components/schemas/DecimalVersion"},
+          "bytes": {"$ref": "#/components/schemas/DecimalVersion"},
+          "globalRejected": {"$ref": "#/components/schemas/DecimalVersion"},
+          "principalRejected": {"$ref": "#/components/schemas/DecimalVersion"}
+        }
+      },
       "ActivityObservationStatus": {
         "type": "string", "enum": ["COMPLETE", "PARTIAL", "UNAVAILABLE", "NOT_CONFIGURED"],
         "description": "A complete observation may be zero. Partial is incomplete coverage; unavailable is missing; not configured means no collection was configured. Do not treat those states as zero."
@@ -47792,6 +48025,7 @@
           "platform.access_suspension.manage",
           "platform.administrator.manage",
           "platform.authorization.explain",
+          "platform.storage.read",
           "platform.audit.export",
           "platform.gateway.manage",
           "minecraft.authentication_route.change",
@@ -49327,6 +49561,49 @@
           "entitlementIds",
           "deferredState"
         ]
+      },
+      "AdminHistoryCursor": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,2048}$" },
+      "AdminNullableReference": { "anyOf": [{ "$ref": "#/components/schemas/Uuid" }, { "type": "null" }] },
+      "AdminNullableInstant": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] },
+      "AdminInvitationKind": { "type": "string", "enum": ["MEMBER_INVITATION", "BASIC_VISITOR", "SCOPED_VISITOR"] },
+      "AdminInvitationState": { "type": "string", "enum": ["ACTIVE", "EXPIRED", "EXHAUSTED", "REVOKED"] },
+      "AdminVisitorScope": { "type": "string", "enum": ["SERVER", "PROJECT", "WORK", "ANNOUNCEMENT", "POLL"] },
+      "AdminInvitationHistoryItem": {
+        "type": "object", "additionalProperties": false,
+        "required": ["invitationId", "kind", "issuerPrincipalId", "issuerHandle", "targetPrincipalId", "maxRedemptions", "redeemedCount", "createdAt", "expiresAt", "state", "revokedAt", "revokedByPrincipalId", "hasAttachments", "canRevoke"],
+        "properties": {
+          "invitationId": { "$ref": "#/components/schemas/Uuid" }, "kind": { "$ref": "#/components/schemas/AdminInvitationKind" },
+          "issuerPrincipalId": { "$ref": "#/components/schemas/AdminNullableReference" }, "issuerHandle": { "$ref": "#/components/schemas/NullableProfileHandle" },
+          "targetPrincipalId": { "$ref": "#/components/schemas/AdminNullableReference" },
+          "maxRedemptions": { "type": "integer", "minimum": 1, "maximum": 1000 }, "redeemedCount": { "type": "integer", "minimum": 0, "maximum": 1000 },
+          "createdAt": { "$ref": "#/components/schemas/Instant" }, "expiresAt": { "$ref": "#/components/schemas/Instant" },
+          "state": { "$ref": "#/components/schemas/AdminInvitationState" }, "revokedAt": { "$ref": "#/components/schemas/AdminNullableInstant" },
+          "revokedByPrincipalId": { "$ref": "#/components/schemas/AdminNullableReference" }, "hasAttachments": { "type": "boolean" }, "canRevoke": { "type": "boolean" }
+        }
+      },
+      "AdminInvitationRedemption": {
+        "type": "object", "additionalProperties": false,
+        "required": ["recipientPrincipalId", "recipientHandle", "redeemedAt", "relationship", "activationState", "activationReason", "activateBefore", "completedAt"],
+        "properties": {
+          "recipientPrincipalId": { "$ref": "#/components/schemas/AdminNullableReference" }, "recipientHandle": { "$ref": "#/components/schemas/NullableProfileHandle" },
+          "redeemedAt": { "$ref": "#/components/schemas/Instant" }, "relationship": { "$ref": "#/components/schemas/PeopleRelationship" },
+          "activationState": { "enum": ["NONE", "PENDING", "APPLIED", "CLOSED", "UNKNOWN"] },
+          "activationReason": { "type": ["string", "null"] },
+          "activateBefore": { "$ref": "#/components/schemas/AdminNullableInstant" }, "completedAt": { "$ref": "#/components/schemas/AdminNullableInstant" }
+        }
+      },
+      "AdminVisitorAssignmentHistory": {
+        "type": "object", "additionalProperties": false,
+        "required": ["assignmentId", "principalId", "handle", "capability", "scopeType", "scopeId", "state", "expiresAt", "createdAt", "endedAt", "invitationId", "otherActiveSources"],
+        "properties": {
+          "assignmentId": { "$ref": "#/components/schemas/Uuid" }, "principalId": { "$ref": "#/components/schemas/Uuid" },
+          "handle": { "$ref": "#/components/schemas/NullableProfileHandle" }, "capability": { "type": "string" },
+          "scopeType": { "$ref": "#/components/schemas/AdminVisitorScope" }, "scopeId": { "$ref": "#/components/schemas/Uuid" },
+          "state": { "enum": ["ACTIVE", "EXPIRED", "REVOKED"] }, "expiresAt": { "$ref": "#/components/schemas/AdminNullableInstant" },
+          "createdAt": { "$ref": "#/components/schemas/Instant" }, "endedAt": { "$ref": "#/components/schemas/AdminNullableInstant" },
+          "invitationId": { "$ref": "#/components/schemas/AdminNullableReference" },
+          "otherActiveSources": { "type": "integer", "minimum": 0, "description": "Other currently unexpired records for this subject, scope and capability. Not authorization." }
+        }
       },
       "InvitationServerConsentChanges": {
         "type": "object", "additionalProperties": false, "required": ["revision", "changes", "confirmed"],

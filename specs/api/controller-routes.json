@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 385,
+    "annotated": 391,
     "protocol": 10,
-    "total": 395,
+    "total": 401,
     "byChannel": {
-      "browser": 370,
+      "browser": 376,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 342
+    "typedEligible": 348
   },
   "routes": [
     {
@@ -150,6 +150,14 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/gateway/GatewayManagementController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/invitations",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/invitations",
       "channel": "browser",
@@ -160,6 +168,14 @@
     {
       "method": "GET",
       "path": "/api/v1/admin/invitations/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/entry/EntryController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/invitations/{id}/redemptions",
       "channel": "browser",
       "transport": "json",
       "typedEligible": true,
@@ -265,6 +281,38 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/identity/bff/SsoReconciliationStatusController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/resources",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/resources/{kind}/{id}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/summary",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/StorageAdministrationController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/visitor-assignments",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/platform/visitor/VisitorController.java"
     },
     {
       "method": "POST",

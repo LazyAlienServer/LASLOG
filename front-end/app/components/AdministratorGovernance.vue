@@ -89,6 +89,7 @@ watch(
     }
   },
 )
+onMounted(() => { void refresh() })
 onBeforeUnmount(() => {
   live = false
 })
@@ -102,13 +103,15 @@ onBeforeUnmount(() => {
     <div v-if="overview" class="entry-confirm">
       <p>已检查平台版本：{{ overview.revision }}</p>
       <ul>
-        <li
-          v-for="admin in overview.administrators"
-          :key="admin.principalId"
-        >主体 {{ admin.subject }} · 引用 {{ admin.principalId }} · {{ admin.active ? '分配有效' : '分配已撤销' }} · {{ admin.usable ? '可用' : '不可用' }}</li>
+        <li v-for="admin in overview.administrators" :key="admin.principalId">
+          <NuxtLink class="text-link" :to="{ path: '/admin/members', query: { principalId: admin.principalId } }">{{ admin.principalId }}</NuxtLink>
+          · {{ admin.active ? '分配有效' : '分配已撤销' }} · {{ admin.usable ? '可用' : '不可用' }}
+          <button v-if="admin.active" class="button secondary" :disabled="busy" @click="target = admin.principalId; active = false">选择撤销目标</button>
+        </li>
       </ul>
     </div>
     <form class="entry-form" @submit.prevent="inspect">
+      <GovernancePersonPicker label="选择任免目标" :selected-id="target" :disabled="busy" @selected="target = $event.principalId" />
       <label for="administrator-target">已知成员的 LAS LOG 主体引用</label>
       <input id="administrator-target" v-model="target" autocomplete="off" spellcheck="false" :disabled="busy" />
       <label for="administrator-action">管理员动作</label>
@@ -119,7 +122,7 @@ onBeforeUnmount(() => {
       <button class="button secondary" :disabled="busy || !target.trim()">检查任免目标</button>
     </form>
     <div v-if="preview" class="entry-confirm">
-      <p>已验证 issuer：{{ preview.target.issuer }} · SSO 主体：{{ preview.target.subject }}</p>
+      <p>已验证目标：{{ preview.target.principalId }}</p>
       <p>成员：{{ preview.target.member ? '是' : '否' }} · 平台暂停：{{ preview.target.suspended ? '是' : '否' }} · 管理员分配：{{ preview.target.active ? '有效' : '未生效' }} · 平台版本 {{ preview.revision }}</p>
       <p>{{ active ? '将为该已入站成员授予全平台管理员权限，不创建新成员。' : '将立即结束此管理员分配，其现有成员关系保持；服务端会重查剩余可用管理员。' }}</p>
       <label for="administrator-reason">任免原因</label>

@@ -87,13 +87,17 @@ test('support loss returned during removal is not presented as an administrative
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/remove`, route => route.fulfill({ json: { data: directEntitlementFixture('VISITOR_ACCESS_ENDED') } }))
   await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click(); await expect(page.getByText('未执行行政移除、不新增冷却', { exact: false })).toBeVisible(); await expect(page.getByText('行政移除已确认，同服务器重新申请冷却7天', { exact: false })).toHaveCount(0)
 })
-test('pending ending displays separate execution state and only an explicit read confirms the receipt', async ({ page }) => {
+test('pending ending displays separate execution state and checks the receipt without resubmitting', async ({ page }) => {
+  await page.clock.install()
   await identity(page, true); let endings = 0; let reads = 0
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/remove`, route => { endings++; return route.fulfill({ status: 202, headers: { 'X-Game-Execution': 'ENFORCEMENT_PENDING' }, json: { data: directEntitlementFixture('ADMINISTRATIVE_REMOVAL') } }) })
   await page.route(`**/api/v1/servers/${serverId}/entitlements/${entitlementId}/execution`, route => { reads++; return route.fulfill({ json: { data: { state: 'APPLIED', pendingCommands: '0', appliedCommands: '1' } } }) })
   await page.setViewportSize({ width: 375, height: 812 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await inspectRemoval(page); await page.getByLabel('行政移除理由（必填，最多512字符）').fill('reason'); await page.getByRole('checkbox', { name: confirmation }).check(); await page.getByRole('button', { name: '明确行政移除指定权益' }).click()
   await expect(page.getByText('游戏执行待确认', { exact: false })).toBeVisible(); expect(reads).toBe(0); expect(endings).toBe(1)
-  const inspect = page.getByRole('button', { name: '读取本次权益结束的游戏执行状态' }); await inspect.focus(); await page.keyboard.press('Enter'); await expect(page.getByText('本次权益结束的游戏执行回执已确认', { exact: false })).toBeVisible(); expect(reads).toBe(1); expect(endings).toBe(1)
+  await page.clock.fastForward(3_100)
+  await expect(page.getByText('本次权益结束的游戏执行回执已确认', { exact: false })).toBeVisible()
+  await page.clock.fastForward(30_000)
+  expect(reads).toBe(1); expect(endings).toBe(1)
   await page.addStyleTag({ content: ':root { font-size: 24px; }' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.setViewportSize({ width: 812, height: 375 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 test('own pending execution read failure stays unknown and does not repeat surrender', async ({ page }) => {

@@ -1041,7 +1041,9 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/entry-state",
                                         "/api/v1/overview/home",
                                         "/api/v1/me/action-items",
-                                        "/api/v1/admin/invitations/*")
+                                        "/api/v1/admin/invitations",
+                                        "/api/v1/admin/invitations/*",
+                                        "/api/v1/admin/invitations/*/redemptions")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.GET,
@@ -1090,6 +1092,7 @@ public class BffRuntimeConfiguration {
                                         HttpMethod.GET,
                                         "/api/v1/visitor-capabilities",
                                         "/api/v1/me/visitor-assignments",
+                                        "/api/v1/admin/visitor-assignments",
                                         "/api/v1/admin/visitor-assignments/targets/*")
                                 .authenticated()
                                 .requestMatchers(
@@ -1113,7 +1116,10 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/admin/notifications/status",
-                                        "/api/v1/admin/notifications/diagnostics")
+                                        "/api/v1/admin/notifications/diagnostics",
+                                        "/api/v1/admin/storage/summary",
+                                        "/api/v1/admin/storage/resources",
+                                        "/api/v1/admin/storage/resources/*/*")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.POST,

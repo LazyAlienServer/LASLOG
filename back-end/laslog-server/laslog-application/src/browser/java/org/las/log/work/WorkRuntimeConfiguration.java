@@ -78,6 +78,16 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean
+    StorageAdministration storageAdministration(
+            WorkAccess access,
+            StorageResourceMapper resources,
+            ContentStorageOperations operations,
+            ProtectedCursor cursors,
+            TimeAuthority time) {
+        return new StorageAdministration(access, resources, operations, cursors, time);
+    }
+
+    @Bean
     ContentFileMaintenance contentFileMaintenance(
             WorkFileMapper files,
             ContentFileMapper catalog,

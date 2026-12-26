@@ -299,6 +299,7 @@ onBeforeUnmount(() => {
       v-if="executionReference && (execution || section === 'lifecycle')"
       :key="`${executionReference.kind}:${executionReference.reference}`"
       :checked="executionReference"
+      :section="section"
     />
     <ServerDeletionPanel v-if="platform && section === 'lifecycle'" />
     <p v-if="checked?.state === 'ARCHIVED'">服务器已归档，普通配置与新增／延长白名单不可用；封禁与申诉治理继续。恢复后须另行检查规则与运行状态并明确开放申请入口。</p>

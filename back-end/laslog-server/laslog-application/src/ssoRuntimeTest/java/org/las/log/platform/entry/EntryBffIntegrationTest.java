@@ -2216,6 +2216,203 @@ class EntryBffIntegrationTest {
     }
 
     @Test
+    void invitationHistoryProtectsCredentialsAndKeepsEstablishedRelationshipOnRevoke()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        var member = login();
+        fixtureMember(member);
+        var guest = login();
+        String base = "/api/v1/admin/invitations";
+        mvc.perform(get(base)).andExpect(status().isUnauthorized());
+        mvc.perform(get(base).session(member.session)).andExpect(status().isForbidden());
+        mvc.perform(get(base).param("token", "not-a-query-field").session(admin.session))
+                .andExpect(status().isBadRequest());
+        var scoped = issueHistoryFixture(admin, "history-first", "BASIC_VISITOR", 2);
+        var recent = issueHistoryFixture(admin, "history-second", "MEMBER_INVITATION", 1);
+        String id = scoped.get("invitationId").stringValue();
+        String token = scoped.get("token").stringValue();
+        String other = recent.get("invitationId").stringValue();
+        String creator =
+                mapper.findPrincipal("https://auth.example", UUID.fromString(admin.auth.getName()))
+                        .id()
+                        .toString();
+        var first =
+                mvc.perform(
+                                get(base)
+                                        .param("limit", "1")
+                                        .param("issuerPrincipalId", creator)
+                                        .session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items[0].invitationId").value(other))
+                        .andExpect(jsonPath("$.data.items[0].token").doesNotExist())
+                        .andReturn()
+                        .getResponse();
+        assertThat(first.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(first.getContentAsString())
+                .doesNotContain(token, "tokenDigest", "keyId", "idempotencyKey");
+        String cursor =
+                json.readTree(first.getContentAsString())
+                        .get("data")
+                        .get("nextCursor")
+                        .stringValue();
+        mvc.perform(
+                        get(base)
+                                .param("limit", "1")
+                                .param("issuerPrincipalId", creator)
+                                .param("cursor", cursor)
+                                .session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].invitationId").value(id));
+        mvc.perform(
+                        get(base)
+                                .param("limit", "1")
+                                .param("kind", "BASIC_VISITOR")
+                                .param("cursor", cursor)
+                                .session(admin.session))
+                .andExpect(status().isBadRequest());
+        mvc.perform(
+                        get(base)
+                                .param("kind", "BASIC_VISITOR")
+                                .param("createdFrom", "2000-01-01T00:00:00Z")
+                                .param("createdBefore", "2099-01-01T00:00:00Z")
+                                .session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+        String redemption = base + "/" + id + "/redemptions";
+        mvc.perform(get(redemption).session(member.session)).andExpect(status().isForbidden());
+        mvc.perform(
+                        post("/api/v1/invitations/redeem")
+                                .session(guest.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(guest.session))
+                                .contentType("application/json")
+                                .content("{\"token\":\"" + token + "\",\"confirmed\":true}"))
+                .andExpect(status().isOk());
+        String guestId =
+                mapper.findPrincipal("https://auth.example", UUID.fromString(guest.auth.getName()))
+                        .id()
+                        .toString();
+        mvc.perform(get(redemption).session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].recipientPrincipalId").value(guestId))
+                .andExpect(jsonPath("$.data.items[0].activationState").value("NONE"));
+        mvc.perform(
+                        post(base + "/" + id + "/revoke")
+                                .session(admin.session)
+                                .header("Origin", "https://log.example")
+                                .header("X-CSRF-TOKEN", proof(admin.session)))
+                .andExpect(status().isNoContent());
+        var revoked =
+                mvc.perform(get(redemption).session(admin.session))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.invitation.state").value("REVOKED"))
+                        .andExpect(
+                                jsonPath("$.data.invitation.revokedByPrincipalId").value(creator))
+                        .andExpect(jsonPath("$.data.items[0].relationship").value("VISITOR"))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(revoked)
+                .doesNotContain(token, "tokenDigest", guest.auth.getName(), "qq", "packageDigest");
+        mvc.perform(get("/api/v1/entry-state").session(guest.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.relationship").value("VISITOR"));
+        mvc.perform(get(base).param("state", "REVOKED").session(admin.session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].invitationId").value(id));
+    }
+
+    private tools.jackson.databind.JsonNode issueHistoryFixture(
+            Login admin, String key, String kind, int maximum) throws Exception {
+        var response =
+                mvc.perform(
+                                post("/api/v1/admin/invitations")
+                                        .session(admin.session)
+                                        .header("Origin", "https://log.example")
+                                        .header("X-CSRF-TOKEN", proof(admin.session))
+                                        .header("Idempotency-Key", key)
+                                        .contentType("application/json")
+                                        .content(
+                                                "{\"kind\":\""
+                                                        + kind
+                                                        + "\",\"lifetimeDays\":7,\"maxRedemptions\":"
+                                                        + maximum
+                                                        + "}"))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse();
+        return json.readTree(response.getContentAsString()).get("data");
+    }
+
+    @Test
+    void visitorHistoryFiltersScopeStateAndDeadlineWithoutMistakingOverlapForAdmission()
+            throws Exception {
+        var admin = login();
+        fixtureAdmin(admin);
+        var member = login();
+        UUID owner = fixtureMember(member),
+                scope = UUID.randomUUID(),
+                otherScope = UUID.randomUUID();
+        var duplicate = UUID.randomUUID();
+        var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        for (var values :
+                List.of(
+                        new Object[] {duplicate, scope, now.plusDays(1)},
+                        new Object[] {UUID.randomUUID(), scope, now.plusDays(3)},
+                        new Object[] {UUID.randomUUID(), scope, now.minusDays(1)},
+                        new Object[] {UUID.randomUUID(), otherScope, now.plusDays(1)})) {
+            jdbc.sql(
+                            """
+                    INSERT INTO laslog.visitor_access_assignments(assignment_id,principal_id,capability,scope_type,scope_id,created_at,expires_at,state)
+                    VALUES (:id,:p,'poll.read','POLL',:scope,:created,:expires,'ACTIVE')
+                    """)
+                    .param("id", values[0])
+                    .param("p", owner)
+                    .param("scope", values[1])
+                    .param("created", now.minusDays(2))
+                    .param("expires", values[2])
+                    .update();
+        }
+        String path = "/api/v1/admin/visitor-assignments";
+        mvc.perform(get(path).session(member.session)).andExpect(status().isForbidden());
+        mvc.perform(get(path).session(admin.session).param("scopeId", scope.toString()))
+                .andExpect(status().isBadRequest());
+        var body =
+                mvc.perform(
+                                get(path)
+                                        .session(admin.session)
+                                        .param("principalId", owner.toString())
+                                        .param("scopeType", "POLL")
+                                        .param("scopeId", scope.toString())
+                                        .param("capability", "poll.read")
+                                        .param("state", "ACTIVE")
+                                        .param("term", "FINITE")
+                                        .param(
+                                                "expiresBefore",
+                                                Instant.now().plusSeconds(172800).toString()))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items.length()").value(1))
+                        .andExpect(
+                                jsonPath("$.data.items[0].assignmentId")
+                                        .value(duplicate.toString()))
+                        .andExpect(jsonPath("$.data.items[0].otherActiveSources").value(1))
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        assertThat(body)
+                .doesNotContain(member.auth.getName(), "issuer", "subject", "reason", "ALLOW");
+        mvc.perform(
+                        get(path)
+                                .session(admin.session)
+                                .param("scopeType", "POLL")
+                                .param("scopeId", scope.toString())
+                                .param("state", "EXPIRED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1));
+    }
+
+    @Test
     void profileMutationRequiresCurrentEtagOriginCsrfAndStrictOwnFields() throws Exception {
         var user = login();
         fixtureMember(user);

@@ -443,6 +443,20 @@ public final class PlatformEntryService {
         return new Issued(id, invitation.expiresAt(), secret.token(), false);
     }
 
+    <T> T readInvitationHistory(
+            EntryActor actor,
+            UUID id,
+            String requestId,
+            java.util.function.BiFunction<UUID, Instant, T> work) {
+        return tx.run(
+                actor,
+                "INVITATION_HISTORY_READ",
+                id,
+                requestId,
+                Policy.QUALIFIED_SHARED,
+                () -> work.apply(administrator(actor).id(), tx.now()));
+    }
+
     public Inspect administratorDetail(EntryActor actor, UUID id, String requestId) {
         return tx.run(
                 actor,

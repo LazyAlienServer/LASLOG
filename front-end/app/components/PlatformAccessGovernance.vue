@@ -4,8 +4,9 @@ import { changePlatformAccess, fetchAccessImpact, impactLabel } from '~/utils/pl
 import type { AccessAction, AccessImpact } from '~/utils/platform-access'
 import type { ExecutionReference } from '~/utils/game-execution'
 
+const props = defineProps<{ initialTarget?: string }>()
 const emit = defineEmits<{ changed: []; execution: [checked: ExecutionReference] }>()
-const target = ref('')
+const target = ref(props.initialTarget ?? '')
 const action = ref<AccessAction>('SUSPEND')
 const preview = shallowRef<AccessImpact | null>(null)
 const reason = ref('')

@@ -11,7 +11,7 @@ const wireName = /^[A-Z][A-Z0-9_]*$/
 export const visitorResourceTypes = ['SERVER', 'PROJECT', 'WORK', 'ANNOUNCEMENT', 'POLL']
 const selfKeys = ['profile.self.read', 'profile.self.update', 'notification.self.read', 'notification.self.preferences.update', 'authorization.self.explain', 'session.self.manage', 'minecraft.identity_link.self.manage']
 const adminKeys = ['platform.invitation.manage', 'platform.visitor_access.manage', 'platform.membership.manage', 'platform.access_suspension.manage', 'platform.administrator.manage', 'platform.authorization.explain', 'platform.audit.export', 'platform.gateway.manage', 'platform.announcement.manage', 'platform.poll.manage', 'minecraft.authentication_route.change']
-const optionalAdminKeys = ['minecraft.authentication_route.change', 'platform.minecraft_connection.manage', 'platform.minecraft_source.investigate']
+const optionalAdminKeys = ['minecraft.authentication_route.change', 'platform.minecraft_connection.manage', 'platform.minecraft_source.investigate', 'platform.storage.read']
 const serverEditKeys = ['server.profile.update', 'server.rules.manage', 'server.resources.manage', 'server.application_intake.manage', 'server.whitelist_application.review', 'server.whitelist_entitlement.grant', 'server.whitelist_entitlement.remove', 'server.whitelist_entitlement.extend', 'server.ban.manage', 'server.ban_appeal.review', 'server.announcement.manage', 'server.poll.manage']
 const serverRiskKeys = ['server.create', 'server.administrator.manage', 'server.whitelist_cooldown.end', 'server.lifecycle.archive', 'server.lifecycle.restore', 'server.deletion.request', 'server.deletion.cancel', 'server.deletion.hold']
 type SupportedPath = 'SELF' | 'PLATFORM_ADMIN' | 'VISITOR' | 'MEMBERSHIP_PENDING' | 'SERVER_CREATE' | 'SERVER_PLATFORM_ADMIN' | 'SERVER_ADMIN' | 'SERVER_PARTICIPANT' | 'SERVER_APPLICATION' | 'SERVER_SELF' | 'PROJECT_CREATE' | 'PROJECT_ADMIN' | 'WORK_CREATE'
@@ -123,6 +123,7 @@ export function capabilityLabel(key: string) {
   if (key === 'platform.gateway.manage') return '管理网关范围与服务密钥（平台管理员／近期密码）'
   if (key === 'notification.self.preferences.update') return '修改本人普通通知偏好'
   if (key === 'platform.audit.export') return '导出普通操作日志（近期密码）'
+  if (key === 'platform.storage.read') return '查看文件与存储（只读）'
   if (key === 'server.deletion.request') return '申请服务器永久删除（近期密码／等待30天）'
   if (key === 'server.deletion.cancel') return '取消待执行服务器删除'
   if (key === 'server.deletion.hold') return '暂缓／解除暂缓服务器删除（解除需近期密码）'

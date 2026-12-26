@@ -122,6 +122,12 @@ GET /api/v1/servers/{server}/connections?limit=1 HTTP/1.1
 
 目录和资料可附带 `activity`；详情才可附带 `minecraftAccounts`，不接受任意人时长请求，也不返回游戏 UUID 或分服活动。本人通过 `GET /api/v1/me/minecraft-identities` 获取当前绑定及 `linkRef`，明确操作时 `PUT /api/v1/me/minecraft-identities/default` 写入该引用。前台路由提交空请求 `POST /api/v1/me/foreground-visit`：不发网址、页面内容、Referrer 或时间，两种写入均取得当前 CSRF，不自动重试，成功返回 `204`。详见 [Minecraft 活动契约](../../../specs/zh-CN/minecraft-gateway/activity-contract.md#本人展示偏好与社区资料)。
 
+## 平台邀请与访客授权历史
+
+`GET /api/v1/admin/invitations` 按签发人、类型、状态、签发时间筛选。`GET /api/v1/admin/invitations/{id}/redemptions` 分开返回人员兑换和附带权益的激活结果。两者都不返回原始邀请码、摘要或 SSO 主体。已发放是历史结果，不是当前权限。撤销邀请仍走原接口，不撤回已生效资格。
+
+`GET /api/v1/admin/visitor-assignments` 支持精确人员和资源、能力、状态及期限筛选。`otherActiveSources` 仅指同一主体、能力及资源的其他有效访客记录；真实资源资格须由所属域判断。三个列表均沿用当前管理员核验、受保护游标与 `no-store`。续页不更改过滤或页大小；发生冲突或读失败时重新明确查询，不重发业务命令。
+
 ## 处理非 JSON 操作
 
 - 登录、回调、近期密码和退出按 [BFF 协议](../../../specs/zh-CN/web-security/bff-runtime-contract.md#3-routes-and-csrf)使用导航或表单。代理先交给后端，不能由 SPA 兜底。

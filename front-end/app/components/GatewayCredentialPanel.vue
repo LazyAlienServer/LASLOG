@@ -5,7 +5,7 @@ import type { GatewayDetail, GatewayIssued } from '~/utils/gateways'
 import type { ExecutionReference } from '~/utils/game-execution'
 import { normalizeServerText } from '~/utils/servers'
 
-const props = defineProps<{ gatewayId: string }>()
+const props = defineProps<{ gatewayId: string, shown: boolean }>()
 const emit = defineEmits<{
   inspected: [value: GatewayDetail]
   invalidated: []
@@ -91,7 +91,7 @@ async function submit(retry = false) {
     )
     if (current !== generation) return
     receipt.value = { revision: result.revision, credentialGeneration: result.credentialGeneration }
-    secret.value = result.credential
+    secret.value = props.shown ? result.credential : null
     command.value = null
     reason.value = ''
     message.value = result.repeated
@@ -150,6 +150,7 @@ function discard() {
   message.value = '已放弃内存中的原命令；这不会撤回可能已提交的操作。请重新读取当前详情。'
 }
 
+watch(() => props.shown, shown => { if (!shown) secret.value = null })
 watch([action, reason], () => {
   confirmed.value = false
 })

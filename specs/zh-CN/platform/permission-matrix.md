@@ -47,8 +47,8 @@
 | `authorization.self.explain` | BASELINE | 是 | 是 | 是 | 解释自己的有效判定，不泄露受限证据 |
 | `platform.content.read` | MEMBERSHIP | 否 | 是 | 是 | 普通已发布平台/服务器成员受众内容；永不授予访客 |
 | `project.create` | MEMBERSHIP | 否 | 是 | 是 | 需有效成员且未被禁止创建项目 |
-| `platform.invitation.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 创建、查看、撤销访客链接和成员邀请 |
-| `platform.visitor_access.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 建立、延长、缩短、移除访客分配 |
+| `platform.invitation.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 创建、查阅邀请与兑换历史、撤销未来兑换和待激活附件；历史不披露凭据，撤销不回收已授资格 |
+| `platform.visitor_access.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 按人员和资源查看独立授权记录；在原版本、近期密码、理由与确认门槛下建立、延长、缩短或撤销 |
 | `platform.membership.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 成员准入与移除；升级仍由本人兑换。特殊查阅已登记成员 QQ 须发起登录内近期密码、理由、确认及审计。不是普通成员详情的读取条件。 |
 | `platform.access_suspension.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 带理由、通知、审计地暂停/恢复平台访问 |
 | `platform.administrator.manage` | SYSTEM_ROLE | 否 | 否 | 是 | 管理平台管理员且至少保留一名可用管理员 |
@@ -213,6 +213,10 @@ WORK解释绑定精确WORK resourceId；project.work.*绑定PROJECT resourceId=p
 manager-read仅edit/publish/archive/attribution.manage/draft.delete五键当前支持并集，不含create。PROJECT DRAFT精确creator仍有同项目create支持仅授read（含unpublish），不增mutable/edit/publish或UNUSED/summary/MANAGEMENT/audit/无关pending；失成员/角色/expiry及父read/暂停/删除屏障照常。署名不授read/manage。
 
 READABLE当前可读；MANAGEABLE当前manager/owner/platform管理授权含冻结摘要，不代表每项可写；MINE为当前可读且personal owner=caller或project immutable creator=caller，加入/拥有/管理项目或署名不纳入他人作品。退出后本人创建的published仅在仍有正常受众read时留MINE；筛选只收窄，cursor绑定relationship。有用途文件随当前work read，UNUSED/summary需manager-read。读取不授权写。
+
+### 文件与存储管理读取
+
+`platform.storage.read`：`SYSTEM_ROLE / PLATFORM / PLATFORM_ADMIN`，不可委派、不可授访客、不是新增角色。每次使用需当前在任平台管理员、资料就绪、当前登录和新鲜资格；权限解释仅给候选，精确资源仍逐请求核验。隐藏、正在抑制和已删除的范围不返回，项目公告草稿仍由精确所有者或当前受委派项目管理员读取。此能力不授获文件内容、历史调查、选票、修改或删除权限。
 
 ### 私有文件的图片预览
 

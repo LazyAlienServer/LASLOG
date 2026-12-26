@@ -17,7 +17,12 @@ export function decodeExecutionStatus(value: unknown): ExecutionStatus {
   if (!isRecord(value) || !decimal(value.pendingCommands) || !decimal(value.appliedCommands) || value.state !== (BigInt(value.pendingCommands) > 0n ? 'ENFORCEMENT_PENDING' : BigInt(value.appliedCommands) > 0n ? 'APPLIED' : 'NOT_REQUIRED')) throw new Error('Invalid execution status')
   return { state: value.state as ExecutionState, pendingCommands: value.pendingCommands, appliedCommands: value.appliedCommands }
 }
-export function fetchGameExecution(checked: ExecutionReference) {
+export function executionRead<T>(path: string, decoder: Decoder<T>, signal?: AbortSignal, key?: string) {
+  return requestJson(path, decodeEnvelope(decoder), key ? { headers: { 'Idempotency-Key': key } } : {}, signal
+    ? (input, init) => fetch(input, { ...init, signal: AbortSignal.any([signal, init.signal!]) })
+    : undefined)
+}
+export function fetchGameExecution(checked: ExecutionReference, signal?: AbortSignal) {
   if (!uuid.test(checked.reference)) throw new Error('Invalid execution reference')
   const id = checked.reference; let path: string
   switch (checked.kind) {
@@ -29,5 +34,5 @@ export function fetchGameExecution(checked: ExecutionReference) {
     case 'GATEWAY': path = `/api/v1/admin/gateways/${id}/execution`; break
     default: throw new Error('Invalid execution kind')
   }
-  return requestJson(path, decodeEnvelope(decodeExecutionStatus))
+  return executionRead(path, decodeExecutionStatus, signal)
 }

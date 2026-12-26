@@ -14,6 +14,7 @@ async function identity(page: Page) {
 }
 async function inspect(page: Page) {
   await page.goto('/admin/gateways'); await page.getByRole('button', { name: '读取网关列表' }).click(); await page.getByRole('button', { name: '检查 Proxy', exact: true }).click()
+  await page.getByRole('button', { name: '端点管理', exact: true }).click()
   await page.getByRole('button', { name: '读取端点与可绑定服务器' }).click(); await page.getByLabel('连接端点', { exact: true }).selectOption('game')
   await page.getByLabel('绑定业务服务器', { exact: true }).selectOption(serverId)
 }

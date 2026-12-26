@@ -193,7 +193,7 @@ public final class AnnouncementFileService {
                     if (row.state().equals("WITHDRAWN")) missing();
                     var allowed =
                             new HashSet<>(
-                                    draft
+                                    draft || row.state().equals("DRAFT")
                                             ? files.draft(id)
                                             : row.currentRevision() == null
                                                     ? List.<UUID>of()

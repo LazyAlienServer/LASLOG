@@ -18,6 +18,7 @@ W07-I（2026-10-17）取代本历史基础的全部领域缺席边界。真实 S
 
 - GET `/api/v1/visitor-capabilities`：普通admin，7`{key,scopeType,ownerAvailable}`。
 - GET `/api/v1/admin/visitor-assignments/targets/{principalId}`：knownnonterminalprofile issuer-subject/principalId/最多100metadata/platformrevision，无SSOsearch/自动entry。
+- GET `/api/v1/admin/visitor-assignments`：要求当前合资格、已初始化且有管理权限的普通平台管理员。按人员、能力、资源类型与精确资源、当前记录状态、有限或无限期及到期上界筛选；受保护游标绑定原登录和条件。来源是邀请兑换或独立授予；不披露邀请码、SSO 主体或变更理由。当前可用记录的提示不代替真实资源权限。
 - POST `/api/v1/admin/visitor-assignments`：`{principalId,capability,scopeId,expiresAt:null|UTC,reason,confirmed:true,expectedRevision}`。
 - PUT `/api/v1/admin/visitor-assignments/{id}`：`{expiresAt,reason,confirmed:true,expectedRevision}`明确extend/shorten，不改scope-cap-recipient。
 - POST `/api/v1/admin/visitor-assignments/{id}/revoke`：`{reason,confirmed:true,expectedRevision}`授权revoke重复noop/nonrevive。
@@ -40,6 +41,8 @@ now>=deadline立即deny非等job。boundedreconcile exclusivegate materializeEXP
 现hook/200只证明localassignment/owner-effectcommit，非gatewayACK/physicaldisconnect。真实server-gameowner启用前W07/W09须冻结reviewed减权执行receipt协议、需要时调整pending-response并live验。无事务等gatewayHTTP、不由基础自动接受跨系统提案、tick不证明gameexpiry终止。
 
 ## 页面与后续
+
+管理列表可以从人员或资源上下文带入筛选。撤销前必须重新检查确切授权，并说明同主体、能力和资源是否另有有效授权记录；没有其他同类记录不代表不存在其他独立业务权益。延长、缩短或撤销仍提交原命令及所检查的平台版本、近期密码、原因和明确确认，不自动重放。
 
 admin目录/availability/known-targetcheck→scopedkey-resourceId-optionalUTC→明确create/modify/revoke/revision-reason-confirm。本人panel强调record非资源/MCaccess。absentselector禁用/无fakeresourceseed，failureconflict清checked重新查，无secret/role/browsercredential。
 
