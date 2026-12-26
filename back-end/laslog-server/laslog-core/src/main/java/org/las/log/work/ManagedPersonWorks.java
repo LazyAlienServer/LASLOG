@@ -8,7 +8,7 @@ import org.las.log.api.ApiException;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.platform.AdminHistoryPage;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -24,14 +24,14 @@ public final class ManagedPersonWorks {
             boolean contributor,
             Instant createdAt) {}
 
-    private final PlatformProfileService profiles;
+    private final ProfileDirectory profiles;
     private final ManagedPersonWorksMapper mapper;
     private final WorkMapper works;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
 
     public ManagedPersonWorks(
-            PlatformProfileService profiles,
+            ProfileDirectory profiles,
             ManagedPersonWorksMapper mapper,
             WorkMapper works,
             ProtectedCursor cursors,

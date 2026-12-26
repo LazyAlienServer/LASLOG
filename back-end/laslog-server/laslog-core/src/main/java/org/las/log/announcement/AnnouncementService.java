@@ -1,7 +1,8 @@
 package org.las.log.announcement;
 
 import static org.las.log.announcement.AnnouncementAuthority.scopeId;
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.*;
@@ -12,7 +13,11 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.api.text.MarkdownSummary;
 import org.las.log.api.text.SearchTerms;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.bulletin.BulletinText;
+import org.las.log.bulletin.BulletinQuery;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
@@ -24,7 +29,7 @@ import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
 import org.las.log.work.*;
 
-/** The caller's current short transaction is owned by WorkAccess, not an old operation receipt. */
+/** The caller's current short transaction is owned by ContentAccess, not an old operation receipt. */
 public final class AnnouncementService {
     public record Create(
             String scopeKind,
@@ -89,36 +94,36 @@ public final class AnnouncementService {
 
     public record Page<T>(List<T> items, String nextCursor) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper mapper;
     private final AnnouncementDetails details;
     private final PlatformJournal journal;
-    private final AnnouncementText text;
+    private final BulletinText text;
     private final ProtectedCursor cursors;
     private final AuthorizationSubjects facts;
     private final org.las.log.time.TimeAuthority time;
     private final AnnouncementFileMapper files;
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
     private final org.las.log.project.ProjectContentAccess projects;
-    private final WorkCommands commandAudit;
+    private final ContentCommandAudit commandAudit;
     private final ReferenceDocuments references;
     private final ReferenceMentions mentions;
     private final ReferenceMentions.PublicationAudience referenceReaders;
 
     public AnnouncementService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
             PlatformJournal journal,
-            AnnouncementText text,
+            BulletinText text,
             ProtectedCursor cursors,
             AuthorizationSubjects facts,
             org.las.log.time.TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
             org.las.log.project.ProjectContentAccess projects,
-            WorkCommands commandAudit,
+            ContentCommandAudit commandAudit,
             ReferenceDocuments references,
             ReferenceMentions mentions,
             ReferenceMentions.PublicationAudience referenceReaders) {
@@ -212,7 +217,7 @@ public final class AnnouncementService {
                 });
     }
 
-    private ReferenceMentions.Audience mentionAudience(WorkAccess.Context caller, UUID id) {
+    private ReferenceMentions.Audience mentionAudience(ContentAccess.Context caller, UUID id) {
         return ids -> referenceReaders.readableRecipients(id, ids, caller.caller().issuer(), now());
     }
 
@@ -457,7 +462,7 @@ public final class AnnouncementService {
                         }
                         case "WITHDRAW" -> {
                             if (!Set.of("PUBLISHED", "ARCHIVED").contains(state)) conflict();
-                            AnnouncementText.plain(body.explanation());
+                            BulletinText.plain(body.explanation());
                             if (body.explanation().isBlank()) invalid();
                             files.clearDraft(id);
                             if (mapper.draft(id) != null) required(mapper.draftDelete(id));
@@ -705,7 +710,7 @@ public final class AnnouncementService {
     }
 
     private List<AnnouncementCenter.SearchHit> search(
-            WorkAccess.Context c, SearchTerms query, int limit, long offset) {
+            ContentAccess.Context c, SearchTerms query, int limit, long offset) {
         try {
             var rows = mapper.searchPublished(c.caller(), query, time.instant(), limit, offset);
             if (!rows.isEmpty()) {
@@ -723,7 +728,7 @@ public final class AnnouncementService {
 
     public NumberedPage<AnnouncementCenter.Item> center(
             EntryActor actor, BulletinQuery query, boolean manageable) {
-        query.validateAnnouncementFilters();
+        AnnouncementCenter.validateFilters(query);
         return access.withContentReader(
                 actor,
                 true,
@@ -767,7 +772,7 @@ public final class AnnouncementService {
                 });
     }
 
-    Receipt replay(WorkAccess.Context c, String key, String fingerprint) {
+    Receipt replay(ContentAccess.Context c, String key, String fingerprint) {
         mapper.keyLock(c.caller().id(), hash(key));
         var prior = mapper.key(c.caller().id(), hash(key));
         if (prior == null) return null;
@@ -782,7 +787,7 @@ public final class AnnouncementService {
     }
 
     Receipt store(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             AnnouncementMapper.Row row,
             String action,
             UUID target,
@@ -818,7 +823,7 @@ public final class AnnouncementService {
     }
 
     void record(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             AnnouncementMapper.Row row,
             String action,
             UUID target,
@@ -893,7 +898,7 @@ public final class AnnouncementService {
                 });
     }
 
-    private AnnouncementMapper.Row acknowledgementTarget(WorkAccess.Context c, UUID id) {
+    private AnnouncementMapper.Row acknowledgementTarget(ContentAccess.Context c, UUID id) {
         var row = authority.manage(c.caller(), id, false, null);
         if (!authority.audience(c.caller(), row)) missing();
         if (!row.requiresAck()
@@ -1082,7 +1087,7 @@ public final class AnnouncementService {
                 });
     }
 
-    private void receiptAccess(WorkAccess.Context c, AnnouncementMapper.Operation operation) {
+    private void receiptAccess(ContentAccess.Context c, AnnouncementMapper.Operation operation) {
         if (!operation.action().equals("ANNOUNCEMENT_DRAFT_DELETED"))
             authority.read(c.caller(), operation.announcementId());
     }
@@ -1241,7 +1246,7 @@ public final class AnnouncementService {
     private <T> T caller(
             EntryActor actor,
             InterventionContext intervention,
-            Function<WorkAccess.Context, T> action) {
+            Function<ContentAccess.Context, T> action) {
         return access.withCaller(
                 actor,
                 List.of(),

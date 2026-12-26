@@ -1,6 +1,7 @@
 package org.las.log.work;
 
 import java.time.*;
+import java.util.function.IntConsumer;
 import org.las.log.storage.ContentFileMaintenance;
 import org.las.log.storage.ContentStorageOperations;
 import org.slf4j.Logger;
@@ -19,8 +20,8 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
     private final WorkProperties properties;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile boolean running;
-    private final org.las.log.announcement.AnnouncementMaintenance announcements;
-    private final org.las.log.poll.PollMaintenance polls;
+    private final IntConsumer expireAnnouncements;
+    private final IntConsumer reconcilePollDeadlines;
     private final org.las.log.project.ProjectMediaService projectMedia;
 
     public WorkMaintenanceScheduler(
@@ -29,16 +30,16 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
             ContentStorageOperations operations,
             Duration worker,
             WorkProperties properties,
-            org.las.log.announcement.AnnouncementMaintenance announcements,
-            org.las.log.poll.PollMaintenance polls,
+            IntConsumer expireAnnouncements,
+            IntConsumer reconcilePollDeadlines,
             org.las.log.project.ProjectMediaService projectMedia) {
         this.attributions = attributions;
         this.files = files;
         this.operations = operations;
         this.worker = worker;
         this.properties = properties;
-        this.announcements = announcements;
-        this.polls = polls;
+        this.expireAnnouncements = expireAnnouncements;
+        this.reconcilePollDeadlines = reconcilePollDeadlines;
         this.projectMedia = projectMedia;
     }
 
@@ -68,9 +69,9 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
 
     void reconcileOverdue() {
         int batch = Math.min(100, properties.cleanup().batch());
-        run("poll reconciliation", () -> polls.reconcileOverdue(batch));
+        run("poll reconciliation", () -> reconcilePollDeadlines.accept(batch));
         run("attribution expiration", () -> attributions.expireDueBatch(batch));
-        run("announcement expiration", () -> announcements.expire(batch));
+        run("announcement expiration", () -> expireAnnouncements.accept(batch));
     }
 
     private static void run(String lane, Runnable work) {

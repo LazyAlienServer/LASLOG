@@ -25,16 +25,19 @@ public final class WorkController extends WorkHttp {
     private static final JsonMapper QUERY_JSON =
             JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final WorkService service;
+    private final WorkQueries reads;
     private final WorkAuditService audit;
     private final WorkCatalogue catalogue;
 
     public WorkController(
             WorkService service,
+            WorkQueries reads,
             WorkAuditService audit,
             BrowserSessionAccess browserSession,
             WorkCatalogue catalogue) {
         super(browserSession);
         this.service = service;
+        this.reads = reads;
         this.audit = audit;
         this.catalogue = catalogue;
     }
@@ -112,9 +115,9 @@ public final class WorkController extends WorkHttp {
         String owner = query(request, "ownerId");
         return response(
                 request,
-                service.list(
+                reads.list(
                         actor(request, auth),
-                        new WorkService.ListQuery(
+                        new WorkQueries.ListQuery(
                                 query(request, "relationship"),
                                 query(request, "ownerType"),
                                 owner == null ? null : uuid(owner),
@@ -186,7 +189,7 @@ public final class WorkController extends WorkHttp {
         var tags = query(request, "tags");
         return response(
                 request,
-                service.catalogue(
+                catalogue.list(
                         actor(request, auth),
                         new WorkCatalogue.Query(
                                 query(request, "relationship"),
@@ -222,7 +225,7 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> tags(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        var result = service.tags(actor(request, auth), uuid(w));
+        var result = reads.tags(actor(request, auth), uuid(w));
         return versioned(result, result.version());
     }
 
@@ -265,7 +268,7 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> detail(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        var result = service.detail(actor(request, auth), uuid(w));
+        var result = reads.detail(actor(request, auth), uuid(w));
         return versioned(result, result.version());
     }
 
@@ -276,8 +279,8 @@ public final class WorkController extends WorkHttp {
         var actor = actor(request, auth);
         var id = uuid(w);
         return switch (requiredQuery(request, "view")) {
-            case "reader" -> response(request, service.readerBody(actor, id));
-            case "author" -> response(request, service.authorBody(actor, id));
+            case "reader" -> response(request, reads.readerBody(actor, id));
+            case "author" -> response(request, reads.authorBody(actor, id));
             default -> throw new ApiException(ApiErrorCode.INVALID_REQUEST);
         };
     }
@@ -325,7 +328,7 @@ public final class WorkController extends WorkHttp {
     ResponseEntity<?> authority(
             @PathVariable String w, HttpServletRequest request, Authentication auth) {
         queries(request);
-        return response(request, service.authority(actor(request, auth), uuid(w)));
+        return response(request, reads.authority(actor(request, auth), uuid(w)));
     }
 
     @PutMapping(

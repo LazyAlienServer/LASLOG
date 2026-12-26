@@ -1,8 +1,9 @@
 package org.las.log.work;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
-import org.las.log.project.ProjectProfileService;
+import org.las.log.project.ProjectCompletionOperations;
 import org.las.log.storage.ContentFileStore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -12,16 +13,17 @@ import org.springframework.web.bind.annotation.*;
 /**
  * Only published images of an exact project completion occurrence; staging is never readable here.
  */
+@ContentFileRangeResponse
 @RestController
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 public final class ProjectCompletionMediaController extends WorkHttp {
-    private final ProjectProfileService projects;
+    private final ProjectCompletionOperations projects;
     private final ProjectMediaTransfers transfers;
 
     public ProjectCompletionMediaController(
-            BrowserSessionAccess browser, ProjectProfileService projects, ContentFileStore store) {
+            BrowserSessionAccess browser, ProjectCompletionOperations projects, ContentFileStore store) {
         super(browser);
         this.projects = projects;
         this.transfers = new ProjectMediaTransfers(store);

@@ -14,11 +14,11 @@ import org.las.log.api.ApiException;
 import org.las.log.api.text.SearchTerms;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.PlatformEntryService;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.project.ProjectTaskQueries;
 import org.las.log.server.ServerRulesAcceptanceService;
-import org.las.log.work.WorkService;
+import org.las.log.work.WorkCatalogue;
 
 /** View-only orchestration. Each call performs the owning domain's current authorization. */
 public final class GlobalSearch {
@@ -101,20 +101,20 @@ public final class GlobalSearch {
     public record View(Map<Section, SectionPreview> sections) {}
 
     private final PlatformEntryService entry;
-    private final PlatformProfileService people;
+    private final ProfileDirectory people;
     private final ServerRulesAcceptanceService servers;
     private final ProjectQueryService projects;
     private final ProjectTaskQueries tasks;
-    private final WorkService works;
+    private final WorkCatalogue works;
     private final AnnouncementService announcements;
 
     public GlobalSearch(
             PlatformEntryService entry,
-            PlatformProfileService people,
+            ProfileDirectory people,
             ServerRulesAcceptanceService servers,
             ProjectQueryService projects,
             ProjectTaskQueries tasks,
-            WorkService works,
+            WorkCatalogue works,
             AnnouncementService announcements) {
         this.entry = entry;
         this.people = people;

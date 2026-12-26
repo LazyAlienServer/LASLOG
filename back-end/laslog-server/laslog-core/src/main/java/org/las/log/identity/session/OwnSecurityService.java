@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.PlatformAuthority;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.infrastructure.persistence.OwnSecurityMapper;
 import org.las.log.platform.PlatformJournal;

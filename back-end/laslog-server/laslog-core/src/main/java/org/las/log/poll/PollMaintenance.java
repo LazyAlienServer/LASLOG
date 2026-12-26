@@ -1,6 +1,7 @@
 package org.las.log.poll;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.time.Instant;
 import java.util.UUID;

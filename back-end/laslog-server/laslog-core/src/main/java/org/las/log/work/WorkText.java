@@ -36,26 +36,6 @@ public final class WorkText {
         return blank(normalized) ? null : normalized;
     }
 
-    public String fileName(String value) {
-        if (value == null) invalid();
-        unicode(value);
-        int length = value.codePointCount(0, value.length());
-        if (length < 1
-                || length > 255
-                || value.equals(".")
-                || value.equals("..")
-                || value.endsWith(" ")
-                || value.endsWith(".")
-                || value.codePoints()
-                        .anyMatch(
-                                cp ->
-                                        Character.isISOControl(cp)
-                                                || cp == 0x2028
-                                                || cp == 0x2029
-                                                || "<>:\"/\\|?*".indexOf(cp) >= 0)) invalid();
-        return value;
-    }
-
     private static void unicode(String value) {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);

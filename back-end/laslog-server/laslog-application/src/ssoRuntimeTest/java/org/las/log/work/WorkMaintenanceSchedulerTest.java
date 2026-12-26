@@ -30,12 +30,15 @@ class WorkMaintenanceSchedulerTest {
                         mock(ContentStorageOperations.class),
                         Duration.ofMinutes(1),
                         properties,
-                        announcements,
-                        polls,
+                        announcements::expire,
+                        polls::reconcileOverdue,
                         mock(ProjectMediaService.class));
 
         scheduler.reconcileOverdue();
 
-        verify(announcements).expire(1);
+        var order = inOrder(polls, attributions, announcements);
+        order.verify(polls).reconcileOverdue(1);
+        order.verify(attributions).expireDueBatch(1);
+        order.verify(announcements).expire(1);
     }
 }

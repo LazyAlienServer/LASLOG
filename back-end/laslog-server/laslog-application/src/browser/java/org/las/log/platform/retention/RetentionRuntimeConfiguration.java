@@ -28,7 +28,7 @@ public class RetentionRuntimeConfiguration {
 
     @Bean
     AuditTrailRead auditTrailRead(
-            org.las.log.work.WorkAccess access,
+            org.las.log.authorization.ContentAccess access,
             org.las.log.platform.retention.infrastructure.AuditTrailMapper mapper,
             org.las.log.api.pagination.ProtectedCursor cursors) {
         return new AuditTrailRead(access, mapper, cursors, time);
@@ -44,7 +44,7 @@ public class RetentionRuntimeConfiguration {
                 service,
                 policy.workerInterval(),
                 Math.min(100, policy.workerBatch()),
-                polls,
+                polls::reconcileOverdue,
                 entry);
     }
 }

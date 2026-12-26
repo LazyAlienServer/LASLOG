@@ -1,6 +1,7 @@
-package org.las.log.authorization;
+package org.las.log.platform;
 
 import org.las.log.api.*;
+import org.las.log.authorization.CapabilityCatalog;
 import org.las.log.platform.entry.EntrySubjects;
 
 /**

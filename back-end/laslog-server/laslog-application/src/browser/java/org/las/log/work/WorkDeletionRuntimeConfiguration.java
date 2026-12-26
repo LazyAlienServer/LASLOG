@@ -1,9 +1,11 @@
 package org.las.log.work;
 
 import java.time.*;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.access.SsoAccessProperties;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.deletion.SuppressionLedger;
 import org.las.log.platform.governance.AuthorityRevision;
 import org.las.log.platform.notification.NotificationPublisher;
@@ -25,15 +27,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class WorkDeletionRuntimeConfiguration {
     @Bean
     WorkDeletionService workDeletion(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             ProjectAuthority projects,
             WorkMapper works,
             WorkDeletionMapper mapper,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             PasswordEvidenceCustody passwords) {
         return new WorkDeletionService(
-                access, authority, projects, works, mapper, commands, passwords);
+                access, authority, projects, works, mapper, commands, commandAudit, passwords);
     }
 
     @Bean

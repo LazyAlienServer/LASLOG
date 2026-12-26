@@ -637,10 +637,16 @@ public final class VisitorAssignmentService {
 
     private boolean eligible(
             UUID principal, VisitorResourceOwner.Resource resource, VisitorCapability capability) {
+        return supports(resource, capability)
+                && mapper.scope(principal, capability.key(), resource.scope().id()).stream()
+                        .anyMatch(this::current);
+    }
+
+    private static boolean supports(
+            VisitorResourceOwner.Resource resource, VisitorCapability capability) {
         return resource.usable()
                 && (capability == VisitorCapability.SERVER_ACCESS_QUALIFY
-                        || resource.visitorAdmitted())
-                && !effective(principal, capability, resource.scope().id()).isEmpty();
+                        || resource.visitorAdmitted());
     }
 
     /**
@@ -658,23 +664,16 @@ public final class VisitorAssignmentService {
                 capability == VisitorCapability.POLL_VOTE
                         ? resources.resource(type, resourceId, VisitorCapability.POLL_READ)
                         : null;
-        boolean candidate =
-                eligible(principal, resource, capability)
-                        && (readable == null
-                                || eligible(principal, readable, VisitorCapability.POLL_READ));
-        Instant until =
-                candidate
-                        ? unionUntil(effective(principal, capability, resource.scope().id()))
-                        : null;
-        if (candidate && readable != null) {
-            Instant readUntil =
-                    unionUntil(
-                            effective(
-                                    principal, VisitorCapability.POLL_READ, readable.scope().id()));
-            if (until == null || (readUntil != null && readUntil.isBefore(until)))
-                until = readUntil;
+        var grant = grantWindow(principal, resource, capability);
+        if (!grant.present()) return new AuthorityProof(false, resource, readable, null);
+        Instant until = grant.until();
+        if (readable != null) {
+            var read = grantWindow(principal, readable, VisitorCapability.POLL_READ);
+            if (!read.present()) return new AuthorityProof(false, resource, readable, null);
+            var readUntil = read.until();
+            if (until == null || (readUntil != null && readUntil.isBefore(until))) until = readUntil;
         }
-        return new AuthorityProof(candidate, resource, readable, until);
+        return new AuthorityProof(true, resource, readable, until);
     }
 
     public void recheckAuthorityProof(
@@ -686,13 +685,24 @@ public final class VisitorAssignmentService {
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
-    private static Instant unionUntil(List<VisitorAssignment> assignments) {
-        return assignments.stream().anyMatch(a -> a.expiresAt() == null)
-                ? null
-                : assignments.stream()
-                        .map(VisitorAssignment::expiresAt)
-                        .max(Instant::compareTo)
-                        .orElse(null);
+    private record GrantWindow(boolean present, Instant until) {
+        private static final GrantWindow NONE = new GrantWindow(false, null);
+        private static final GrantWindow UNBOUNDED = new GrantWindow(true, null);
+    }
+
+    private GrantWindow grantWindow(
+            UUID principal, VisitorResourceOwner.Resource resource, VisitorCapability capability) {
+        if (!supports(resource, capability)) return GrantWindow.NONE;
+        var rows = mapper.scope(principal, capability.key(), resource.scope().id());
+        Instant at = now();
+        Instant until = null;
+        for (var row : rows) {
+            if (!current(row, at)) continue;
+            var expiry = row.expiresAt();
+            if (expiry == null) return GrantWindow.UNBOUNDED;
+            if (until == null || expiry.isAfter(until)) until = expiry;
+        }
+        return until == null ? GrantWindow.NONE : new GrantWindow(true, until);
     }
 
     private List<VisitorAssignment> effective(
@@ -792,7 +802,7 @@ public final class VisitorAssignmentService {
                                                 var profile =
                                                         entry.profileWithReadiness(principal.id());
                                                 if (admin)
-                                                    org.las.log.authorization.PlatformAuthority
+                                                    org.las.log.platform.PlatformAuthority
                                                             .require(
                                                                     "platform.visitor_access.manage",
                                                                     principal,

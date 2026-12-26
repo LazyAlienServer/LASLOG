@@ -229,7 +229,7 @@ public final class PlatformNotificationService {
                     actor,
                     () -> {
                         var principal = principal(actor);
-                        org.las.log.authorization.PlatformAuthority.require(
+                        org.las.log.platform.PlatformAuthority.require(
                                 "notification.self.preferences.update",
                                 principal,
                                 entry.profile(principal.id()),
@@ -401,7 +401,7 @@ public final class PlatformNotificationService {
         var profile = entry.profile(principal.id());
         if (profile == null) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
         if (profile.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-        org.las.log.authorization.PlatformAuthority.require(
+        org.las.log.platform.PlatformAuthority.require(
                 "notification.self.read", principal, profile, false);
         return principal;
     }

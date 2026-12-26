@@ -14,21 +14,21 @@ import org.las.log.api.text.SearchTerms;
 import org.las.log.overview.GlobalSearch.Section;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.PlatformEntryService;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.project.ProjectTaskQueries;
 import org.las.log.server.ServerRulesAcceptanceService;
-import org.las.log.work.WorkService;
+import org.las.log.work.WorkCatalogue;
 
 class GlobalSearchTest {
     private final EntryActor actor = new EntryActor("https://example.test", new UUID(0, 10), null);
     private final SearchTerms terms = SearchTerms.require("车站");
     private final PlatformEntryService entry = mock(PlatformEntryService.class);
-    private final PlatformProfileService people = mock(PlatformProfileService.class);
+    private final ProfileDirectory people = mock(ProfileDirectory.class);
     private final ServerRulesAcceptanceService servers = mock(ServerRulesAcceptanceService.class);
     private final ProjectQueryService projects = mock(ProjectQueryService.class);
     private final ProjectTaskQueries tasks = mock(ProjectTaskQueries.class);
-    private final WorkService works = mock(WorkService.class);
+    private final WorkCatalogue works = mock(WorkCatalogue.class);
     private final AnnouncementService announcements = mock(AnnouncementService.class);
     private final GlobalSearch search =
             new GlobalSearch(entry, people, servers, projects, tasks, works, announcements);

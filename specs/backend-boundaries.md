@@ -8,13 +8,15 @@ This is a modular monolith. Keep the Java 21, Spring Boot, MyBatis and PostgreSQ
 | --- | --- |
 | identity | Local sessions, token custody, password evidence, SSO observations and synchronization generations. No business roles. |
 | platform | Entry, invitations, membership, profiles, administrators, visitors, recovery, audit, notifications, retention and deletion coordination. |
-| authorization | Capability catalog and fact evaluation. The owning service still checks current permissions and limits. |
+| authorization | Capability catalog, fact evaluation and shared current-caller checks. The owning service still checks current resource permissions and limits. |
 | server | Server rules, applications, entitlement sources, bans, reminders, deletion and the separate suppression ledger. |
 | gateway | Machine identities, endpoints, bindings, connections, execution receipts and activity. Server eligibility is not physical execution. |
 | project | Projects, visibility, ownership, memberships, fixed governance, progress and tasks. |
 | work | Works, attribution, file references and private storage coordination. Storage access is not content authorization. |
 | announcement | Drafts, revisions, pins, file links and acknowledgements. Reading a notification does not acknowledge an announcement. |
 | poll | Polls, options, ballots, results, de-identification and closure. Check reading, voting and investigating separately. |
+| bulletin | Common restricted text, attachment inspection and authorized numbered-page mechanics for announcements and polls. Each owner supplies and checks its own lifecycle filters. |
+| storage | Shared physical file mechanics. Consumers own file authorization, reference SQL and business lifecycle. |
 | api, time, persistence, config | Protocol, cursors, deadlines, adapters and wiring, not business workflows. |
 
 ## Change one use case at a time
@@ -35,7 +37,7 @@ At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 
 
 ## Coverage and open work
 
-The exception counts in individual comparisons are historical. The V104 receiver gate covers 60 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+The exception counts in individual comparisons are historical. The current V104 manifest lists 62 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
 
 The six reference directions point from announcement, poll, platform, project, server and work into the reference graph. The graph reads targets through narrow owner contracts and has no reverse business-domain dependency. Owner operations authorize reads and commit required reference and notice changes with publication. Completion history, private legacy evidence, ordered post images and credit consent remain with their exact business owners.
 
@@ -52,6 +54,14 @@ The V104 inventory is 103 Flyway migrations (V1–V104, excluding V72). The loca
 |R10 · common rules|Keep existing versions, request errors, deadlines and idempotency semantics|No general transaction wrapper. Check replay, stale versions and redaction per command.|
 |R11 · automation|Gradle module check and compiled domain gate; a gateway reference to the entry mapper is rejected even though gateway → platform is allowed|Neither check proves authorization, SQL efficiency, or absence of business cycles.|
 |R12 · compatibility|The login cleanup, role split and cooldown batch do not change database shape or wire fields. Roll back each operation with its wiring and callers.|Before project or content migration, enumerate unclassified projects, effective permission gains/losses, creator/credit differences and file references. Do not guess assignments, reverse Flyway or use archived data as defaults.|
+
+## Shared content boundaries
+
+`ContentAccess` checks the current browser login, platform state, caller facts and applicable deadlines. It is neither a grant nor a replacement for owner locks and rechecks. Platform capability checks remain with the platform; identity does not call the authorization implementation. Bulletin state and priority, ballot disclosure and credit consent stay in their owners. Work credit detail can still record expiry and audit in the same locked transaction.
+
+Bulletin text and numbered paging share only the formats and lock-and-recheck mechanism common to both owners. Profile text and lifecycle policy remain local. Generic command checks preserve strong `If-Match` and body versions as separate conditions and keep the persisted fingerprint encoding. Each owner retains receipt/replay scope, cursor filters, audit and outbox ordering.
+
+Announcement and poll consumers depend on `bulletin`; cross-feature scheduling is assembled with named, bounded callbacks. Retention requires poll catch-up before cleanup, while the periodic maintenance lanes isolate failures. The bytecode gate rejects retired identity, poll, platform and work reverse edges and keeps bulletin and storage free of business-domain dependencies. Remaining approved directions are not blanket permission; SQL joins, lock order, policy checks and runtime composition still require review. Revert the Java, SQL fragments, wiring, direction table and source locators together. No schema or HTTP representation changes are required.
 
 ## V104 bounded query comparison
 

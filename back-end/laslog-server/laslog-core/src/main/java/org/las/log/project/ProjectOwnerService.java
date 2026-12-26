@@ -447,7 +447,7 @@ public final class ProjectOwnerService {
             String key,
             String requestId) {
         validate(guard, key);
-        String text = intervention(context, reason);
+        String text = ProjectAuthority.interventionReason(context, reason);
         if (target == null
                 || !"ARCHIVED".equals(lifecycle)
                 || archiveReason == null
@@ -525,7 +525,7 @@ public final class ProjectOwnerService {
             String key,
             String requestId) {
         validate(guard, key);
-        String text = intervention(context, reason);
+        String text = ProjectAuthority.interventionReason(context, reason);
         if (target == null) invalid();
         return browser(
                 actor,
@@ -792,25 +792,12 @@ public final class ProjectOwnerService {
         }
     }
 
-    private static String intervention(String context, String reason) {
-        if (context == null
-                || !Set.of(
-                                "VIOLATION",
-                                "SECURITY_EVENT",
-                                "OWNER_UNAVAILABLE",
-                                "DISPUTE",
-                                "OWNER_REQUEST")
-                        .contains(context)) invalid();
-        return ServerText.text(reason, 512, true, false);
-    }
-
     private static void validate(Guard guard, String key) {
         if (guard == null
                 || guard.managementVersion() < 0
                 || guard.ownerSetVersion() < 0
-                || !guard.confirmed()
-                || key == null
-                || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
+                || !guard.confirmed()) invalid();
+        org.las.log.api.ContentCommandChecks.validKey(key);
     }
 
     private static int limit(Integer requested) {

@@ -1,10 +1,14 @@
 package org.las.log.announcement;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.api.text.ContentFileName;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinAttachmentType;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
@@ -17,32 +21,30 @@ import org.las.log.work.*;
  * Receives bytes outside DB transactions; references commit only after a fresh caller/scope check.
  */
 public final class AnnouncementFileService {
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final AnnouncementAuthority authority;
     private final AnnouncementMapper announcements;
     private final AnnouncementFileMapper files;
 
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
-    private final AnnouncementFileType types;
-    private final WorkText names;
+    private final BulletinAttachmentType types;
     private final org.las.log.time.TimeAuthority time;
     private final AnnouncementService commands;
-    private final WorkCommands commandAudit;
+    private final ContentCommandAudit commandAudit;
     private final org.las.log.identity.session.PasswordEvidenceCustody passwords;
 
     public AnnouncementFileService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper announcements,
             AnnouncementFileMapper files,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            AnnouncementFileType types,
-            WorkText names,
+            BulletinAttachmentType types,
             org.las.log.time.TimeAuthority time,
             AnnouncementService commands,
-            WorkCommands commandAudit,
+            ContentCommandAudit commandAudit,
             org.las.log.identity.session.PasswordEvidenceCustody passwords) {
         this.access = access;
         this.authority = authority;
@@ -52,7 +54,6 @@ public final class AnnouncementFileService {
         this.store = store;
         this.coordinator = coordinator;
         this.types = types;
-        this.names = names;
         this.time = time;
         this.commands = commands;
         this.commandAudit = commandAudit;
@@ -87,7 +88,7 @@ public final class AnnouncementFileService {
             String request,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {
         validKey(key);
-        String filename = names.fileName(name);
+        String filename = ContentFileName.require(name);
         if (size < 1 || size > 20_000_000) throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
         String fingerprint = hash("FILE_UPLOAD", id, name, media, size, intervention);
         var prior =
@@ -117,7 +118,7 @@ public final class AnnouncementFileService {
             }
             String actual;
             try (var lease = store.pinRead(file, size, received.sha256())) {
-                actual = types.validate(filename, media, lease);
+                actual = types.validate(filename, media, lease::open);
             }
             var receipt =
                     caller(
@@ -167,7 +168,7 @@ public final class AnnouncementFileService {
     }
 
     private AnnouncementMapper.Row mutable(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             UUID id,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {
         var row = authority.manage(c.caller(), id, true, intervention);
@@ -287,7 +288,7 @@ public final class AnnouncementFileService {
     private <T> T caller(
             EntryActor actor,
             org.las.log.project.ProjectAuthority.InterventionContext intervention,
-            java.util.function.Function<WorkAccess.Context, T> action) {
+            java.util.function.Function<ContentAccess.Context, T> action) {
         return access.withCaller(
                 actor,
                 List.of(),

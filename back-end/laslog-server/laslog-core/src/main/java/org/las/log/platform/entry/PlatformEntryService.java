@@ -521,7 +521,7 @@ public final class PlatformEntryService {
                 mapper.shareProfile(principal.id())
                         ? mapper.profileWithReadiness(principal.id())
                         : null;
-        org.las.log.authorization.PlatformAuthority.require(
+        org.las.log.platform.PlatformAuthority.require(
                 "platform.invitation.manage",
                 principal,
                 facts == null ? null : facts.base(),

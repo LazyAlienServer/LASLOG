@@ -9,6 +9,7 @@ import java.time.*;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.las.log.api.*;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.gateway.activity.GatewayReportingCoverage;
 import org.las.log.gateway.execution.GatewayExecutionService;
 import org.las.log.identity.access.SsoReconciliationService;
@@ -91,7 +92,7 @@ public final class OperationsStatusRead {
 
     private static final Set<Section> ALL = Set.of(Section.values());
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final ApplicationAvailability application;
     private final ContentStorageOperations storage;
     private final GatewayReportingCoverage gateway;
@@ -107,7 +108,7 @@ public final class OperationsStatusRead {
     private final boolean reconciliationEnabled;
 
     public OperationsStatusRead(
-            WorkAccess access,
+            ContentAccess access,
             ApplicationAvailability application,
             ContentStorageOperations storage,
             GatewayReportingCoverage gateway,
@@ -148,7 +149,7 @@ public final class OperationsStatusRead {
                 actor,
                 true,
                 c -> {
-                    if (!WorkAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     return current(sections);
                 });
     }

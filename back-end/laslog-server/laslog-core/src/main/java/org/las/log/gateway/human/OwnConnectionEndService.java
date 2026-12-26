@@ -5,7 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.PlatformAuthority;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.gateway.execution.*;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;

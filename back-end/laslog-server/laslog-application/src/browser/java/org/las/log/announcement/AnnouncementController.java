@@ -3,6 +3,7 @@ package org.las.log.announcement;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import org.las.log.api.*;
+import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
@@ -14,6 +15,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
+@ContentFileRangeResponse
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
@@ -35,7 +37,7 @@ public final class AnnouncementController extends WorkHttp {
     ResponseEntity<?> detail(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r);
         var data = service.detail(actor(r, a), uuid(id));
-        String tag = "\"" + WorkCommands.hash(data) + "\"";
+        String tag = "\"" + ContentCommandChecks.hash(data) + "\"";
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .eTag(tag)
@@ -296,7 +298,7 @@ public final class AnnouncementController extends WorkHttp {
             Authentication a) {
         queries(r);
         fields(b, platform(r), "version", "position", "confirmed");
-        WorkCommands.confirmed(bool(b, "confirmed"));
+        ContentCommandChecks.confirmed(bool(b, "confirmed"));
         String position = nullable(b, "position");
         Integer target = position == null ? null : Math.toIntExact(decimal(position));
         return response(
@@ -353,7 +355,7 @@ public final class AnnouncementController extends WorkHttp {
             Authentication a) {
         queries(r);
         fields(b, platform(r), "version", "confirmed");
-        WorkCommands.confirmed(bool(b, "confirmed"));
+        ContentCommandChecks.confirmed(bool(b, "confirmed"));
         return response(
                 r,
                 platform(r)
@@ -387,7 +389,7 @@ public final class AnnouncementController extends WorkHttp {
             Authentication a) {
         queries(r);
         fields(b, platform(r), "version", "fileIds", "confirmed");
-        WorkCommands.confirmed(bool(b, "confirmed"));
+        ContentCommandChecks.confirmed(bool(b, "confirmed"));
         return response(
                 r,
                 platform(r)

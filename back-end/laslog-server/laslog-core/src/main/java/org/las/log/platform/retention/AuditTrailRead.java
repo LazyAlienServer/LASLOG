@@ -9,7 +9,7 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.retention.infrastructure.AuditTrailMapper;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.WorkAccess;
+import org.las.log.authorization.ContentAccess;
 
 /**
  * A bounded current view of retained ordinary central events, separate from CSV and investigations.
@@ -122,13 +122,13 @@ public final class AuditTrailRead {
                     Map.entry("POLL_EXTEND", TargetKind.POLL),
                     Map.entry("POLL_DRAFT_SAVED", TargetKind.POLL));
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final AuditTrailMapper audit;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
 
     public AuditTrailRead(
-            WorkAccess access,
+            ContentAccess access,
             AuditTrailMapper audit,
             ProtectedCursor cursors,
             TimeAuthority time) {
@@ -256,12 +256,12 @@ public final class AuditTrailRead {
                 });
     }
 
-    private <T> T qualified(EntryActor actor, Function<WorkAccess.Context, T> action) {
+    private <T> T qualified(EntryActor actor, Function<ContentAccess.Context, T> action) {
         return access.withCaller(
                 actor,
                 true,
                 c -> {
-                    if (!WorkAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     return action.apply(c);
                 });
     }

@@ -15,7 +15,7 @@ import org.las.log.poll.PollService;
 import org.las.log.project.ProjectMembershipService;
 import org.las.log.project.ProjectOwnerService;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.WorkAttributionService;
+import org.las.log.work.WorkAttributionQueries;
 
 /** No task table or local HTTP fan-out. Each source owns its current eligibility decision. */
 public final class PersonalActions {
@@ -36,7 +36,7 @@ public final class PersonalActions {
     private final PlatformEntryService entry;
     private final ProjectMembershipService members;
     private final ProjectOwnerService owners;
-    private final WorkAttributionService credits;
+    private final WorkAttributionQueries credits;
     private final AnnouncementService announcements;
     private final PollService polls;
     private final ProtectedCursor cursors;
@@ -46,7 +46,7 @@ public final class PersonalActions {
             PlatformEntryService entry,
             ProjectMembershipService members,
             ProjectOwnerService owners,
-            WorkAttributionService credits,
+            WorkAttributionQueries credits,
             AnnouncementService announcements,
             PollService polls,
             ProtectedCursor cursors,

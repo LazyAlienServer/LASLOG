@@ -1,13 +1,17 @@
 package org.las.log.poll;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.math.BigInteger;
 import java.time.*;
 import java.util.*;
-import org.las.log.announcement.AnnouncementText;
+import org.las.log.bulletin.BulletinText;
 import org.las.log.api.*;
 import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinQuery;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.action.ActionItem;
 import org.las.log.platform.entry.EntryActor;
@@ -56,18 +60,14 @@ public final class PollService {
             String version,
             Instant acceptedAt) {}
 
-    public record OwnBallot(
-            UUID ballotId, boolean abstention, List<UUID> optionIds, Instant acceptedAt) {}
-
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final PollAuthority authority;
     private final PollMapper polls;
     private final PollPageQuery pages;
-    private final PollResults results;
     private final PlatformJournal journal;
     private final TimeAuthority time;
-    private final AnnouncementText text;
-    private final WorkCommands audit;
+    private final BulletinText text;
+    private final ContentCommandAudit audit;
     private final org.las.log.authorization.AuthorizationSubjects facts;
     private final org.las.log.api.pagination.ProtectedCursor cursorCodec;
     private final org.las.log.project.ProjectContentAccess projects;
@@ -76,14 +76,13 @@ public final class PollService {
     private final ReferenceMentions.PublicationAudience referenceReaders;
 
     public PollService(
-            WorkAccess access,
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
-            PollResults results,
             PlatformJournal journal,
             TimeAuthority time,
-            AnnouncementText text,
-            WorkCommands audit,
+            BulletinText text,
+            ContentCommandAudit audit,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursorCodec,
             org.las.log.project.ProjectContentAccess projects,
@@ -94,7 +93,6 @@ public final class PollService {
         this.authority = authority;
         this.polls = polls;
         this.pages = new PollPageQuery(polls, authority, cursorCodec);
-        this.results = results;
         this.journal = journal;
         this.time = time;
         this.text = text;
@@ -105,28 +103,6 @@ public final class PollService {
         this.references = references;
         this.mentions = mentions;
         this.referenceReaders = referenceReaders;
-    }
-
-    public byte[] avatar(
-            EntryActor actor,
-            UUID pollId,
-            UUID principalId,
-            String issuer,
-            org.las.log.platform.profile.AvatarBudget.Lease lease,
-            java.util.function.Function<UUID, byte[]> readThumb) {
-        return access.withAvatarCaller(
-                actor,
-                lease,
-                c -> {
-                    if (!c.actor().issuer().equals(issuer)) missing();
-                    authority.read(c.caller(), pollId);
-                    var current = polls.lock(pollId);
-                    if (current == null
-                            || !current.privacy().equals("NAMED")
-                            || !authority.state(current).equals("CLOSED")) missing();
-                    authority.read(c.caller(), pollId);
-                    return readThumb.apply(principalId);
-                });
     }
 
     public Detail detail(EntryActor actor, UUID id) {
@@ -174,7 +150,7 @@ public final class PollService {
                     var row = authority.read(c.caller(), id);
                     return new Availability(
                             authority.canManage(c.caller(), row),
-                            row.projectId() != null && WorkAccess.platform(c));
+                            row.projectId() != null && ContentAccess.platform(c));
                 });
     }
 
@@ -289,7 +265,7 @@ public final class PollService {
                 });
     }
 
-    private ReferenceMentions.Audience mentionAudience(WorkAccess.Context caller, UUID id) {
+    private ReferenceMentions.Audience mentionAudience(ContentAccess.Context caller, UUID id) {
         return ids -> referenceReaders.readableRecipients(id, ids, caller.caller().issuer(), now());
     }
 
@@ -474,7 +450,7 @@ public final class PollService {
     }
 
     Receipt record(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             PollMapper.Row row,
             String action,
             String reason,
@@ -594,49 +570,6 @@ public final class PollService {
                 });
     }
 
-    public OwnBallot ownBallot(EntryActor actor, UUID id) {
-        return access.withContentReader(
-                actor,
-                false,
-                c -> {
-                    var row = authority.read(c.caller(), id);
-                    var ballot = polls.currentRetained(id, c.caller().id(), now());
-                    if (ballot == null || row.state().equals("CANCELLED")) missing();
-                    if (ballot.associationUntil() != null) time.before(ballot.associationUntil());
-                    return new OwnBallot(
-                            ballot.ballotId(),
-                            ballot.abstention(),
-                            List.copyOf(polls.choices(ballot.ballotId())),
-                            ballot.acceptedAt());
-                });
-    }
-
-    public PollResults.Result results(EntryActor actor, UUID id) {
-        return access.withContentReader(
-                actor,
-                true,
-                c -> {
-                    authority.read(c.caller(), id);
-                    var row = polls.lock(id);
-                    if (row == null) missing();
-                    authority.read(c.caller(), id);
-                    String state = authority.state(row);
-                    if (state.equals("CANCELLED") || state.equals("DRAFT")) missing();
-                    if (!state.equals("CLOSED")
-                            && !row.resultVisibility().equals("LIVE")
-                            && !(row.resultVisibility().equals("AFTER_VOTE")
-                                    && polls.current(id, c.caller().id()) != null))
-                        throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-                    var result = results.calculate(row);
-                    authority.read(c.caller(), id);
-                    if (state.equals("OPEN") && row.deadline() != null) time.before(row.deadline());
-                    return state.equals("CLOSED")
-                            ? result
-                            : new PollResults.Result(
-                                    result.participation(), result.options(), null);
-                });
-    }
-
     private static void conflict() {
         throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
@@ -679,7 +612,7 @@ public final class PollService {
         }
     }
 
-    Receipt saved(WorkAccess.Context c, Receipt receipt, String key, String fingerprint) {
+    Receipt saved(ContentAccess.Context c, Receipt receipt, String key, String fingerprint) {
         required(
                 polls.operationInsert(
                         new PollMapper.Operation(
@@ -701,7 +634,7 @@ public final class PollService {
         return receipt;
     }
 
-    Receipt replay(WorkAccess.Context c, String key, String fingerprint) {
+    Receipt replay(ContentAccess.Context c, String key, String fingerprint) {
         validKey(key);
         if (!polls.keyLock(c.caller().id(), hash(key))) unavailable();
         var prior = polls.key(c.caller().id(), hash(key));
@@ -753,7 +686,7 @@ public final class PollService {
     }
 
     private void notifyAudience(
-            WorkAccess.Context c, PollMapper.Row row, UUID event, String action, Instant at) {
+            ContentAccess.Context c, PollMapper.Row row, UUID event, String action, Instant at) {
         UUID after = null;
         for (; ; ) {
             var batch = polls.principals(after, 100);
@@ -777,7 +710,7 @@ public final class PollService {
         }
     }
 
-    private void receiptAccess(WorkAccess.Context c, PollMapper.Operation op) {
+    private void receiptAccess(ContentAccess.Context c, PollMapper.Operation op) {
         if (op.pollId() == null) {
             if (!Set.of("POLL_BALLOT_SUBMITTED", "POLL_BALLOT_WITHDRAWN").contains(op.action()))
                 missing();
@@ -826,15 +759,6 @@ public final class PollService {
     }
 
     public record Page<T>(List<T> items, String nextCursor) {}
-
-    public record NamedBallot(
-            UUID principalId,
-            String attributionKind,
-            boolean abstention,
-            List<UUID> optionIds,
-            String displayName,
-            String handle,
-            boolean hasAvatar) {}
 
     public Page<Detail> list(
             EntryActor actor,
@@ -893,7 +817,7 @@ public final class PollService {
 
     public NumberedPage<PollCenter.Item> center(
             EntryActor actor, BulletinQuery query, boolean manageable) {
-        query.validatePollFilters();
+        PollCenter.validateFilters(query);
         return access.withContentReader(
                 actor,
                 true,
@@ -929,82 +853,8 @@ public final class PollService {
                 });
     }
 
-    public Page<NamedBallot> named(EntryActor actor, UUID id, Integer requested, String cursor) {
-        int limit = PageParameters.of(requested, cursor).limit();
-        return access.withCaller(
-                actor,
-                List.of(),
-                c -> {
-                    authority.read(c.caller(), id);
-                    var row = polls.lock(id);
-                    if (row == null
-                            || !row.privacy().equals("NAMED")
-                            || !authority.state(row).equals("CLOSED")) missing();
-                    authority.read(c.caller(), id);
-                    var binding =
-                            new org.las.log.api.pagination.ProtectedCursor.Context(
-                                    "POLL_NAMED_FINAL",
-                                    c.caller().id(),
-                                    actor.login().loginId(),
-                                    c.proof().generation(),
-                                    id.toString(),
-                                    "CURRENT",
-                                    "BALLOT_ASC",
-                                    limit);
-                    var page =
-                            cursor == null
-                                    ? cursorCodec.first(binding)
-                                    : cursorCodec.read(binding, cursor);
-                    var records = polls.named(id, page.lastId(), limit + 1);
-                    boolean more = records.size() > limit;
-                    if (more) records = records.subList(0, limit);
-                    var people = new HashMap<UUID, PollMapper.Person>();
-                    var ids =
-                            records.stream()
-                                    .map(PollMapper.Ballot::principalId)
-                                    .filter(Objects::nonNull)
-                                    .distinct()
-                                    .toList();
-                    if (!ids.isEmpty())
-                        for (var person : polls.people(ids))
-                            people.put(person.principalId(), person);
-                    var choices = new HashMap<UUID, List<UUID>>();
-                    if (!records.isEmpty())
-                        for (var choice :
-                                polls.choicePage(
-                                        records.stream().map(PollMapper.Ballot::ballotId).toList()))
-                            choices.computeIfAbsent(choice.ballotId(), ignored -> new ArrayList<>())
-                                    .add(choice.optionId());
-                    var items = new ArrayList<NamedBallot>();
-                    for (var ballot : records) {
-                        var person =
-                                ballot.principalId() == null
-                                        ? null
-                                        : people.get(ballot.principalId());
-                        boolean deleted =
-                                person == null || person.attributionKind().equals("DELETED_USER");
-                        items.add(
-                                new NamedBallot(
-                                        ballot.principalId(),
-                                        deleted ? "DELETED_USER" : "PRINCIPAL",
-                                        ballot.abstention(),
-                                        List.copyOf(
-                                                choices.getOrDefault(ballot.ballotId(), List.of())),
-                                        deleted ? null : person.displayName(),
-                                        deleted ? null : person.handle(),
-                                        !deleted && person.hasAvatar()));
-                    }
-                    return new Page<>(
-                            List.copyOf(items),
-                            more
-                                    ? cursorCodec.next(
-                                            binding, page, "BALLOT", records.getLast().ballotId())
-                                    : null);
-                });
-    }
-
     void interventionNotice(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             PollMapper.Row row,
             Receipt receipt,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {

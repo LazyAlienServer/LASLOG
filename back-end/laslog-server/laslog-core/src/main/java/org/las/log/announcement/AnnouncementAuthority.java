@@ -1,6 +1,6 @@
 package org.las.log.announcement;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.util.*;
 import org.las.log.api.*;
@@ -10,7 +10,6 @@ import org.las.log.project.*;
 import org.las.log.server.*;
 import org.las.log.server.ServerScopes;
 import org.las.log.time.TimeAuthority;
-import org.las.log.work.WorkAuthority;
 
 /** Current scope authority. Authorship and old receipts never confer authority. */
 public final class AnnouncementAuthority {
@@ -74,7 +73,7 @@ public final class AnnouncementAuthority {
                     if (management == null) missing();
                     if (!management.direct()) {
                         if (intervention == null) missing();
-                        WorkAuthority.intervention(caller, intervention);
+                        ProjectAuthority.requireIntervention(caller, intervention);
                     }
                     if (management.until() != null) time.before(management.until());
                 }

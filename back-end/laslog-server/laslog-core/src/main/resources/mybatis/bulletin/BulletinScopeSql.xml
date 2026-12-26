@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="org.las.log.work.BulletinScopeSql">
+<mapper namespace="org.las.log.bulletin.BulletinScopeSql">
     <!-- Predicates are the set counterpart of ProjectContentAccess, ServerAuthority and
          VisitorAssignmentService. The owners supply their own lifecycle and admission policy. -->
     <sql id="caller">
@@ -54,8 +54,8 @@
         (baseline.base_read OR guest.present)
         AND CASE bulletin.scope_kind
             WHEN 'PLATFORM' THEN true
-            WHEN 'SERVER' THEN <include refid="org.las.log.work.BulletinScopeSql.serverAvailable"/>
-            WHEN 'PROJECT' THEN <include refid="org.las.log.work.BulletinScopeSql.projectAvailable"/>
+            WHEN 'SERVER' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.serverAvailable"/>
+            WHEN 'PROJECT' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>
                 AND (NOT relation.suspended OR relation.owner OR (reader.is_member AND reader.is_admin))
             ELSE false END
     </sql>
@@ -78,9 +78,9 @@
     <sql id="canManage">
         reader.is_member AND CASE bulletin.scope_kind
             WHEN 'PLATFORM' THEN reader.is_admin
-            WHEN 'SERVER' THEN <include refid="org.las.log.work.BulletinScopeSql.serverAvailable"/>
+            WHEN 'SERVER' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.serverAvailable"/>
                 AND (reader.is_admin OR server_manager.present)
-            WHEN 'PROJECT' THEN <include refid="org.las.log.work.BulletinScopeSql.projectAvailable"/>
+            WHEN 'PROJECT' THEN <include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>
                 AND relation.participant AND (relation.owner OR coalesce(project_manager.present,false))
                 AND (NOT relation.suspended OR relation.owner OR reader.is_admin)
             ELSE false END

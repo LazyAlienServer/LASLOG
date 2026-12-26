@@ -19,7 +19,7 @@ import org.las.log.server.ServerManagementService;
 import org.las.log.server.ServerRulesAcceptanceService;
 import org.las.log.time.TimeAuthority;
 import org.las.log.work.WorkCatalogue;
-import org.las.log.work.WorkService;
+import org.las.log.work.WorkQueries;
 
 /** Each section runs the owner's authorized read. No shared write transaction or HTTP fan-out. */
 public final class HomeOverview {
@@ -93,7 +93,7 @@ public final class HomeOverview {
     private final ServerManagementService management;
     private final ProjectQueryService projects;
     private final ProjectTaskQueries progress;
-    private final WorkService works;
+    private final WorkQueries works;
     private final WorkCatalogue catalogue;
     private final AnnouncementService announcements;
     private final PersonalActions actions;
@@ -108,7 +108,7 @@ public final class HomeOverview {
             ServerManagementService management,
             ProjectQueryService projects,
             ProjectTaskQueries progress,
-            WorkService works,
+            WorkQueries works,
             WorkCatalogue catalogue,
             AnnouncementService announcements,
             PersonalActions actions,
@@ -302,7 +302,7 @@ public final class HomeOverview {
                             works
                                     .list(
                                             actor,
-                                            new WorkService.ListQuery(
+                                            new WorkQueries.ListQuery(
                                                     "MINE", null, null, null, 3, null))
                                     .items()
                                     .stream()

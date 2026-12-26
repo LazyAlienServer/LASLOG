@@ -169,25 +169,14 @@ class PlatformRecoveryIntegrationTest {
         var avatars =
                 new org.las.log.platform.profile.AvatarBudget(
                         16, 4, 2, 8, 2, 1, 150994944, 134217728, 5000);
-        var cursors =
-                new org.las.log.api.pagination.ProtectedCursor(
-                        keys, new org.las.log.time.TimeAuthority(clock, () -> clock.nanos));
+        var profileAccess =
+                new org.las.log.platform.profile.ProfileAccess(
+                        profileMapper, entry, access, sessions, passwords, "https://auth.example");
         profiles =
                 new org.las.log.platform.profile.PlatformProfileService(
-                        profileMapper,
-                        profileActivity,
-                        entry,
-                        access,
-                        sessions,
-                        passwords,
-                        clock,
-                        "https://auth.example",
-                        transactions,
-                        event -> {},
-                        avatars,
-                        cursors);
+                        profileMapper, profileActivity, entry, profileAccess, passwords, clock,
+                        "https://auth.example", transactions, event -> {}, avatars);
     }
-
     @Autowired org.las.log.platform.profile.ProfileActivity profileActivity;
 
     @Test

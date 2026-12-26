@@ -1,10 +1,11 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.IOException;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.storage.ContentFileStore;
@@ -14,14 +15,14 @@ import org.las.log.storage.ImageHeaderInspector;
  * Authorized short pin acquisition, header I/O outside transactions, final immutable-fact cache.
  */
 public final class WorkImages {
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final WorkFileMapper files;
     private final ContentFileStore store;
     private final ImageHeaderInspector inspector;
 
     public WorkImages(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkFileMapper files,
             ContentFileStore store,
@@ -41,7 +42,7 @@ public final class WorkImages {
         try {
             access.withContentCaller(
                     actor,
-                    intervention,
+                    intervention != null,
                     c -> {
                         authority.write(c.caller(), work, "work.edit", false, intervention);
                         var rows = files.lock(work, ids.stream().sorted().toList());

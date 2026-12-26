@@ -1,6 +1,6 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.util.*;
 import org.las.log.api.*;
@@ -111,7 +111,7 @@ public final class WorkAuthority implements DomainAuthority {
         } else {
             if (!caller.member()) missing();
             if (intervention == null && !caller.id().equals(initial.ownerPrincipalId())) missing();
-            if (intervention != null) intervention(caller, intervention);
+            if (intervention != null) ProjectAuthority.requireIntervention(caller, intervention);
         }
         var row = works.lock(id);
         if (row == null) missing();
@@ -177,20 +177,6 @@ public final class WorkAuthority implements DomainAuthority {
 
     public void deadline(WorkMapper.Access scope) {
         if (scope.supportUntil() != null) time.before(scope.supportUntil());
-    }
-
-    public static void intervention(Facts caller, ProjectAuthority.InterventionContext context) {
-        if (!caller.member() || !caller.administrator())
-            throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-        if (context == null
-                || !Set.of(
-                                "VIOLATION",
-                                "SECURITY_EVENT",
-                                "OWNER_UNAVAILABLE",
-                                "DISPUTE",
-                                "OWNER_REQUEST")
-                        .contains(context.context())) invalid();
-        org.las.log.server.ServerText.text(context.reason(), 512, true, false);
     }
 
     @Override

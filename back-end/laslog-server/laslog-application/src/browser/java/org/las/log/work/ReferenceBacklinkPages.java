@@ -3,6 +3,7 @@ package org.las.log.work;
 import java.util.List;
 import java.util.UUID;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.reference.ReferenceBacklinks;
 import org.las.log.reference.ReferenceKey;
@@ -12,12 +13,12 @@ import org.las.log.reference.ReferenceSource;
 public final class ReferenceBacklinkPages {
     public record Page(List<ReferenceBacklinks.Link> items, String nextCursor) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final ReferenceBacklinks backlinks;
     private final ProtectedCursor cursors;
 
     public ReferenceBacklinkPages(
-            WorkAccess access, ReferenceBacklinks backlinks, ProtectedCursor cursors) {
+            ContentAccess access, ReferenceBacklinks backlinks, ProtectedCursor cursors) {
         this.access = access;
         this.backlinks = backlinks;
         this.cursors = cursors;

@@ -73,11 +73,11 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                                 checked,
                                 key),
                 ApiErrorCode.IDEMPOTENCY_CONFLICT);
-        var first = service.completionHistory(owner, project, FIRST).items().getFirst();
+        var first = completionOperations.completionHistory(owner, project, FIRST).items().getFirst();
         assertThat(first.completedAt()).isEqualTo(at);
         assertThat(first.reopenedAt()).isNull();
         code(
-                () -> service.completion(owner, foreign, first.completionId()),
+                () -> completionOperations.completion(owner, foreign, first.completionId()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
 
         var inbox = inbox();
@@ -94,14 +94,15 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                         new NoticeContext.Destination(NoticeContext.Target.PROJECT, project, null),
                         service.profile(other, project).name(),
                         null);
-        assertThat(service.completion(other, project, first.completionId()).summaryMarkdown())
+        assertThat(completionOperations.completion(other, project, first.completionId())
+                        .summaryMarkdown())
                 .isEqualTo("**First result**");
         assertThat(contexts.open(other, notice.id())).isEqualTo(view);
 
         wall.current = at.plusSeconds(1);
         change(project, "IN_PROGRESS", null, null, guard(project), key());
         assertThat(contexts.open(other, notice.id())).isEqualTo(view);
-        assertThat(service.completion(owner, project, first.completionId()))
+        assertThat(completionOperations.completion(owner, project, first.completionId()))
                 .satisfies(
                         document -> {
                             assertThat(document.summaryMarkdown()).isEqualTo("**First result**");
@@ -121,11 +122,11 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                                         legacyKey)
                                 .repeated())
                 .isTrue();
-        var history = service.completionHistory(owner, project, FIRST);
+        var history = completionOperations.completionHistory(owner, project, FIRST);
         assertThat(history.total()).isEqualTo(2);
         assertThat(history.items().getFirst().completionId()).isNotEqualTo(first.completionId());
         assertThat(
-                        service.completion(
+                        completionOperations.completion(
                                         owner, project, history.items().getFirst().completionId())
                                 .summaryMarkdown())
                 .isNull();
@@ -140,7 +141,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                 key(),
                 "leave");
         code(
-                () -> service.completion(other, project, first.completionId()),
+                () -> completionOperations.completion(other, project, first.completionId()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
         assertThat(contexts.open(other, notice.id())).isEqualTo(NoticeContext.missing());
     }
@@ -151,7 +152,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
         UUID project = create(), foreign = create(), uploadKey = UUID.randomUUID();
         var checked = guard(project);
         assertThat(
-                        service.completionUpload(
+                        completionOperations.completionUpload(
                                         owner, project, checked, tag(checked), null, uploadKey)
                                 .available())
                 .isFalse();
@@ -178,7 +179,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
             var first =
                     workers.submit(
                             () ->
-                                    service.stageCompletionImage(
+                                    completionOperations.stageCompletionImage(
                                             owner,
                                             project,
                                             checked,
@@ -191,7 +192,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                 assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
                 code(
                         () ->
-                                service.stageCompletionImage(
+                                completionOperations.stageCompletionImage(
                                         owner,
                                         project,
                                         checked,
@@ -206,11 +207,11 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
             }
             staged = first.get(10, TimeUnit.SECONDS);
         }
-        assertThat(service.completionUpload(owner, project, checked, tag(checked), null, uploadKey))
+        assertThat(completionOperations.completionUpload(owner, project, checked, tag(checked), null, uploadKey))
                 .isEqualTo(staged);
         code(
                 () ->
-                        service.completionImage(
+                        completionOperations.completionImage(
                                 owner,
                                 project,
                                 staged.attemptId(),
@@ -239,10 +240,10 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                         + staged.imageId()
                         + "/content?disposition=inline)";
         change(project, "COMPLETED", null, new Input(markdown, staged.attemptId()), checked, key());
-        assertThat(service.completion(owner, project, staged.attemptId()).summaryMarkdown())
+        assertThat(completionOperations.completion(owner, project, staged.attemptId()).summaryMarkdown())
                 .isEqualTo(markdown);
         assertThat(
-                        service.<UUID>completionImage(
+                        completionOperations.<UUID>completionImage(
                                 owner,
                                 project,
                                 staged.attemptId(),
@@ -251,7 +252,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                 .isEqualTo(staged.imageId());
         change(project, "IN_PROGRESS", null, null, guard(project), key());
         assertThat(
-                        service.<UUID>completionImage(
+                        completionOperations.<UUID>completionImage(
                                 owner,
                                 project,
                                 staged.attemptId(),
@@ -304,10 +305,10 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
         var target = new ReferenceKey(ReferenceKey.Kind.PROJECT, project);
         var protectedTarget = new ReferenceKey(ReferenceKey.Kind.PROJECT, hidden);
         code(
-                () -> service.qualifyCompletionTargets(reader, project, List.of(target)),
+                () -> completionOperations.qualifyCompletionTargets(reader, project, List.of(target)),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
         assertThat(
-                        service.qualifyCompletionTargets(
+                        completionOperations.qualifyCompletionTargets(
                                 owner, project, List.of(target, protectedTarget)))
                 .extracting(ReferenceProjection::id)
                 .containsExactly(project);
@@ -322,11 +323,11 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                                 key()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
         assertThat(service.profile(owner, project).businessStatus()).isEqualTo("PREPARING");
-        assertThat(service.completionHistory(owner, project, FIRST).total()).isZero();
-        assertThat(service.completionHistory(reader, hidden, FIRST).total()).isZero();
+        assertThat(completionOperations.completionHistory(owner, project, FIRST).total()).isZero();
+        assertThat(completionOperations.completionHistory(reader, hidden, FIRST).total()).isZero();
         change(project, "COMPLETED", null, null, guard(project), key());
         code(
-                () -> service.qualifyCompletionTargets(owner, project, List.of(target)),
+                () -> completionOperations.qualifyCompletionTargets(owner, project, List.of(target)),
                 ApiErrorCode.STATE_CONFLICT);
     }
 
@@ -363,7 +364,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                 .containsExactly(expected.getLast());
         assertThat(next.next()).isNull();
         code(
-                () -> service.completion(other, privateProject, privateOccurrence),
+                () -> completionOperations.completion(other, privateProject, privateOccurrence),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
 
         UUID revoked = next.items().getFirst().projectId();
@@ -372,7 +373,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
         assertThat(changed.items()).isEmpty();
         assertThat(changed.next()).isNull();
         code(
-                () -> service.completion(other, revoked, expected.getLast()),
+                () -> completionOperations.completion(other, revoked, expected.getLast()),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
     }
 
@@ -380,8 +381,8 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
         String markdown = ":project[]{id=\"" + target + "\"}";
         change(project, "COMPLETED", null, new Input(markdown, null), guard(project), key());
         var occurrence =
-                service.completionHistory(owner, project, FIRST).items().getFirst().completionId();
-        assertThat(service.completion(owner, project, occurrence).resources())
+                completionOperations.completionHistory(owner, project, FIRST).items().getFirst().completionId();
+        assertThat(completionOperations.completion(owner, project, occurrence).resources())
                 .extracting(ReferenceProjection::id)
                 .containsExactly(target);
         return occurrence;
@@ -424,7 +425,7 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
                             () -> change(project, "COMPLETED", null, structured, checked, original))
                     .isInstanceOf(DataAccessException.class);
             assertThat(service.profile(owner, project).businessStatus()).isEqualTo("PREPARING");
-            assertThat(service.completionHistory(owner, project, FIRST).total()).isZero();
+            assertThat(completionOperations.completionHistory(owner, project, FIRST).total()).isZero();
         } finally {
             jdbc.sql(
                             "DROP TRIGGER IF EXISTS fixture_reject_v102_notice ON laslog.platform_notification_outbox")
@@ -434,9 +435,8 @@ class ProjectCompletionIntegrationTest extends ProjectProfileFixture {
         var accepted = change(project, "COMPLETED", null, structured, checked, original);
         assertThat(accepted.repeated()).isFalse();
         assertThat(accepted.notificationStatus()).isEqualTo("INTENT_RECORDED");
-        assertThat(service.completionHistory(owner, project, FIRST).total()).isEqualTo(1);
+        assertThat(completionOperations.completionHistory(owner, project, FIRST).total()).isEqualTo(1);
     }
-
     private UUID create() {
         return service.create(
                         owner,

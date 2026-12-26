@@ -5,6 +5,7 @@ import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.profile.ProfileReferenceOwner;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
@@ -17,9 +18,8 @@ import org.las.log.time.TimeAuthority;
 import org.las.log.work.ProjectReferenceEditorController;
 import org.las.log.work.ReferenceBacklinkController;
 import org.las.log.work.ReferenceBacklinkPages;
-import org.las.log.work.WorkAccess;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.work.WorkAuthority;
-import org.las.log.work.WorkCommands;
 import org.las.log.work.WorkMapper;
 import org.las.log.work.WorkReferenceOwner;
 import org.springframework.context.annotation.Bean;
@@ -91,7 +91,7 @@ public class ReferenceRuntimeConfiguration {
 
     @Bean
     ReferenceBacklinkPages referenceBacklinkPages(
-            WorkAccess access, ReferenceBacklinks backlinks, ProtectedCursor cursors) {
+            ContentAccess access, ReferenceBacklinks backlinks, ProtectedCursor cursors) {
         return new ReferenceBacklinkPages(access, backlinks, cursors);
     }
 
@@ -117,7 +117,7 @@ public class ReferenceRuntimeConfiguration {
                                             null,
                                             notice.requestId(),
                                             at,
-                                            WorkCommands.retain(at)))
+                                            ContentCommandAudit.retain(at)))
                             != 1) {
                         throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
                     }

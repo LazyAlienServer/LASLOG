@@ -17,14 +17,17 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class ProjectProfileController {
     private final ProjectProfileService service;
+    private final ProjectCompletionOperations completions;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
 
     public ProjectProfileController(
             ProjectProfileService service,
+            ProjectCompletionOperations completions,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors) {
         this.service = service;
+        this.completions = completions;
         this.browserSession = browserSession;
         this.errors = errors;
     }
@@ -137,7 +140,7 @@ public final class ProjectProfileController {
         queryKeys(request, Set.of("page", "limit"));
         return response(
                 request,
-                service.completionHistory(
+                completions.completionHistory(
                         browserSession.actor(request, auth),
                         uuid(project),
                         NumberedPageParameters.parse(
@@ -153,7 +156,7 @@ public final class ProjectProfileController {
         noQuery(request);
         return response(
                 request,
-                service.completion(
+                completions.completion(
                         browserSession.actor(request, auth), uuid(project), uuid(completion)));
     }
 
@@ -171,7 +174,7 @@ public final class ProjectProfileController {
         String length = header(request, "Content-Length", false);
         if (length != null && decimal(length) != size) invalid();
         var staged =
-                service.stageCompletionImage(
+                completions.stageCompletionImage(
                         browserSession.actor(request, auth),
                         uuid(project),
                         uploadGuard(request),
@@ -194,7 +197,7 @@ public final class ProjectProfileController {
         queryKeys(request, Set.of("managementVersion", "ownerSetVersion", "attemptId"));
         return response(
                 request,
-                service.completionUpload(
+                completions.completionUpload(
                         browserSession.actor(request, auth),
                         uuid(project),
                         uploadGuard(request),

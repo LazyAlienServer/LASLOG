@@ -4,11 +4,13 @@ import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.bff.BffProperties;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.interaction.ContentLikes;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.BrowserGate;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
@@ -50,14 +52,14 @@ import org.springframework.transaction.PlatformTransactionManager;
 })
 public class WorkRuntimeConfiguration {
     @Bean
-    WorkAccess workAccess(
+    ContentAccess contentAccess(
             BrowserGate entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
             SsoAccessObservationService access,
             TimeAuthority time,
             SsoAccessProperties query) {
-        return new WorkAccess(entry, facts, sessions, access, time, query.issuer());
+        return new ContentAccess(entry, facts, sessions, access, time, query.issuer());
     }
 
     @Bean
@@ -66,9 +68,14 @@ public class WorkRuntimeConfiguration {
             WorkAuditMapper audit,
             WorkMapper works,
             PlatformJournal entry,
-            TimeAuthority time,
-            PlatformTransactionManager transactions) {
-        return new WorkCommands(operations, audit, works, entry, time, transactions);
+            TimeAuthority time) {
+        return new WorkCommands(operations, audit, works, entry, time);
+    }
+
+    @Bean
+    ContentCommandAudit contentCommandAudit(
+            PlatformJournal journal, TimeAuthority time, PlatformTransactionManager transactions) {
+        return new ContentCommandAudit(journal, time, transactions);
     }
 
     @Bean
@@ -102,7 +109,7 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     StorageAdministration storageAdministration(
-            WorkAccess access,
+            ContentAccess access,
             StorageResourceMapper resources,
             ContentStorageOperations operations,
             ProtectedCursor cursors,
@@ -183,7 +190,7 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkImages workImages(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkFileMapper files,
             ContentFileStore store,
@@ -193,7 +200,7 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkCatalogue workCatalogue(
-            WorkAccess access,
+            ContentAccess access,
             WorkMapper mapper,
             ProtectedCursor cursors,
             TimeAuthority time,
@@ -202,20 +209,25 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean
+    WorkQueries workQueries(
+            ContentAccess access, WorkAuthority authority, WorkMapper works, WorkAttributionMapper attributions,
+            ProtectedCursor cursors, ContentLikes likes, ReferenceDocuments references, TimeAuthority time) {
+        return new WorkQueries(access, authority, works, attributions, cursors, likes, references, time);
+    }
+
+    @Bean
     WorkService workService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             ProjectAuthority projects,
             WorkMapper works,
             WorkAttributionMapper attributions,
             WorkFileMapper files,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             WorkText text,
             WorkImageReferences refs,
             WorkImages images,
-            ProtectedCursor cursors,
-            WorkCatalogue catalogue,
-            ContentLikes likes,
             ProjectActivityEvents activity,
             ReferenceDocuments referenceDocuments,
             ReferenceMentions referenceMentions) {
@@ -227,12 +239,10 @@ public class WorkRuntimeConfiguration {
                 attributions,
                 files,
                 commands,
+                commandAudit,
                 text,
                 refs,
                 images,
-                cursors,
-                catalogue,
-                likes,
                 activity,
                 referenceDocuments,
                 referenceMentions);
@@ -240,7 +250,7 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkInteractions workInteractions(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkLikeAccessMapper creators,
             ContentLikes likes,
@@ -251,13 +261,13 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkFileService workFileService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkFileMapper files,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             WorkProperties properties,
-            WorkText text,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             WorkImages images,
@@ -270,8 +280,8 @@ public class WorkRuntimeConfiguration {
                 works,
                 files,
                 commands,
+                commandAudit,
                 properties,
-                text,
                 store,
                 coordinator,
                 images,
@@ -281,15 +291,30 @@ public class WorkRuntimeConfiguration {
     }
 
     @Bean
+    WorkAttributionExpiry workAttributionExpiry(
+            WorkAttributionMapper mapper, WorkAuditMapper audit, TimeAuthority time,
+            SsoAccessProperties query) {
+        return new WorkAttributionExpiry(mapper, audit, time, query.issuer());
+    }
+
+    @Bean
+    WorkAttributionQueries workAttributionQueries(
+            ContentAccess access, WorkAuthority authority, WorkAttributionMapper mapper,
+            WorkAttributionExpiry expiry, ProtectedCursor cursors, TimeAuthority time, BffProperties bff) {
+        return new WorkAttributionQueries(
+                access, authority, mapper, expiry, cursors, time, bff.issuer().toString());
+    }
+
+    @Bean
     WorkAttributionService workAttributions(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkAttributionMapper mapper,
-            WorkAuditMapper audit,
+            WorkAttributionExpiry expiry,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             AuthorizationSubjects facts,
-            ProtectedCursor cursors,
             TimeAuthority time,
             PlatformTransactionManager transactions,
             SsoAccessProperties query) {
@@ -298,10 +323,10 @@ public class WorkRuntimeConfiguration {
                 authority,
                 works,
                 mapper,
-                audit,
+                expiry,
                 commands,
+                commandAudit,
                 facts,
-                cursors,
                 time,
                 transactions,
                 query.issuer());
@@ -335,7 +360,7 @@ public class WorkRuntimeConfiguration {
 
     @Bean
     WorkAuditService workAudit(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkDeletionMapper deletions,
@@ -361,8 +386,8 @@ public class WorkRuntimeConfiguration {
                 operations,
                 bff.workerInterval(),
                 properties,
-                announcements,
-                polls,
+                announcements::expire,
+                polls::reconcileOverdue,
                 media);
     }
 

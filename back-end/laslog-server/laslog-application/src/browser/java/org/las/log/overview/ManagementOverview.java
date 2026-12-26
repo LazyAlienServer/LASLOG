@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.governance.OperationsStatusRead;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
 import org.las.log.platform.retention.AuditTrailRead;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.server.ServerQueueService;
@@ -77,7 +77,7 @@ public final class ManagementOverview {
                     OperationsStatusRead.Section.DELIVERY);
 
     private final ServerQueueService servers;
-    private final PlatformProfileService people;
+    private final ProfileDirectory people;
     private final ProjectQueryService projects;
     private final OperationsStatusRead operations;
     private final StorageAdministration storage;
@@ -87,7 +87,7 @@ public final class ManagementOverview {
 
     public ManagementOverview(
             ServerQueueService servers,
-            PlatformProfileService people,
+            ProfileDirectory people,
             ProjectQueryService projects,
             OperationsStatusRead operations,
             StorageAdministration storage,

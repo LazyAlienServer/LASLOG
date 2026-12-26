@@ -5,7 +5,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
 import org.las.log.api.*;
-import org.las.log.authorization.PlatformAuthority;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;

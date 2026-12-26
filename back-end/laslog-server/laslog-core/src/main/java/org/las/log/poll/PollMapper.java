@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.*;
 import org.apache.ibatis.annotations.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
-import org.las.log.work.BulletinQuery;
+import org.las.log.bulletin.BulletinQuery;
 
 @Mapper
 public interface PollMapper {

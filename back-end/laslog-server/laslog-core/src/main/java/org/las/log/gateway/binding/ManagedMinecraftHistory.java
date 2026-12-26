@@ -7,7 +7,7 @@ import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.gateway.binding.infrastructure.ManagedMinecraftHistoryMapper;
 import org.las.log.platform.AdminHistoryPage;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -25,14 +25,14 @@ public final class ManagedMinecraftHistory {
 
     public record Connection(String mode, Instant confirmedAt, Instant endedAt) {}
 
-    private final PlatformProfileService profiles;
+    private final ProfileDirectory profiles;
     private final MinecraftDisplay display;
     private final ManagedMinecraftHistoryMapper mapper;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
 
     public ManagedMinecraftHistory(
-            PlatformProfileService profiles,
+            ProfileDirectory profiles,
             MinecraftDisplay display,
             ManagedMinecraftHistoryMapper mapper,
             ProtectedCursor cursors,

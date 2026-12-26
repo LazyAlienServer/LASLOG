@@ -2,6 +2,7 @@ package org.las.log.poll;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.api.BinaryResponse;
+import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
@@ -12,6 +13,7 @@ import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+@ContentFileRangeResponse
 @RestController
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},

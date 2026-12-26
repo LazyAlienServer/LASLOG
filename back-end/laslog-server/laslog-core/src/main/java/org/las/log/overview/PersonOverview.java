@@ -3,7 +3,8 @@ package org.las.log.overview;
 import java.util.List;
 import java.util.UUID;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
+import org.las.log.project.ProjectPersonQueries;
 import org.las.log.project.ProjectQueryService;
 import org.las.log.work.WorkCatalogue;
 
@@ -15,14 +16,14 @@ public final class PersonOverview {
     public record Summary(
             Totals totals,
             List<WorkCatalogue.Card> works,
-            List<ProjectQueryService.PersonProject> projects) {}
+            List<ProjectPersonQueries.PersonProject> projects) {}
 
-    private final PlatformProfileService profiles;
-    private final ProjectQueryService projects;
+    private final ProfileDirectory profiles;
+    private final ProjectPersonQueries projects;
     private final WorkCatalogue works;
 
     public PersonOverview(
-            PlatformProfileService profiles, ProjectQueryService projects, WorkCatalogue works) {
+            ProfileDirectory profiles, ProjectPersonQueries projects, WorkCatalogue works) {
         this.profiles = profiles;
         this.projects = projects;
         this.works = works;
@@ -37,7 +38,7 @@ public final class PersonOverview {
                     var projectRows =
                             previews
                                     ? projects.profilePreview(scope)
-                                    : List.<ProjectQueryService.PersonProject>of();
+                                    : List.<ProjectPersonQueries.PersonProject>of();
                     var workTotals = works.profileTotals(scope);
                     var workRows =
                             previews ? works.profilePreview(scope) : List.<WorkCatalogue.Card>of();
@@ -52,7 +53,7 @@ public final class PersonOverview {
                 });
     }
 
-    public ProjectQueryService.Page<ProjectQueryService.PersonProject> projects(
+    public ProjectQueryService.Page<ProjectPersonQueries.PersonProject> projects(
             EntryActor actor,
             UUID person,
             String lifecycle,

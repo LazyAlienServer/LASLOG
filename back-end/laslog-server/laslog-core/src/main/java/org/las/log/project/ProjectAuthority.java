@@ -332,10 +332,19 @@ public final class ProjectAuthority implements DomainAuthority {
         return subject.member() && subject.administrator();
     }
 
+    public static void requireIntervention(Facts caller, InterventionContext intervention) {
+        if (!platform(caller)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+        if (intervention == null) invalid();
+        validateIntervention(intervention);
+    }
+
     private static void validateIntervention(InterventionContext intervention) {
-        if (intervention.context() == null
-                || !INTERVENTION_CONTEXTS.contains(intervention.context())) invalid();
-        ServerText.text(intervention.reason(), 512, true, false);
+        interventionReason(intervention.context(), intervention.reason());
+    }
+
+    static String interventionReason(String context, String reason) {
+        if (context == null || !INTERVENTION_CONTEXTS.contains(context)) invalid();
+        return ServerText.text(reason, 512, true, false);
     }
 
     private static void missing() {

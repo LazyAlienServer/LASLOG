@@ -1,11 +1,13 @@
 package org.las.log.work;
 
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.time.TimeAuthority;
@@ -29,79 +31,21 @@ public final class WorkCommands {
     private final WorkMapper works;
     private final PlatformJournal journal;
     private final TimeAuthority time;
-    private final org.springframework.transaction.support.TransactionTemplate failureTx;
 
     public WorkCommands(
             WorkOperationMapper operations,
             WorkAuditMapper audit,
             WorkMapper works,
             PlatformJournal journal,
-            TimeAuthority time,
-            org.springframework.transaction.PlatformTransactionManager transactions) {
+            TimeAuthority time) {
         this.operations = operations;
         this.audit = audit;
         this.works = works;
         this.journal = journal;
         this.time = time;
-        failureTx = new org.springframework.transaction.support.TransactionTemplate(transactions);
-        failureTx.setPropagationBehavior(
-                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public <T> T mutation(
-            org.las.log.platform.entry.EntryActor actor,
-            UUID target,
-            String action,
-            String request,
-            java.util.function.Supplier<T> operation) {
-        try {
-            return operation.get();
-        } catch (ApiException failure) {
-            failed(actor, target, action, request, failure.code());
-            throw failure;
-        } catch (org.las.log.identity.access.SsoStateUnavailableException failure) {
-            failed(actor, target, action, request, ApiErrorCode.SSO_STATE_UNAVAILABLE);
-            throw failure;
-        } catch (org.las.log.identity.session.SecurityStateException failure) {
-            failed(actor, target, action, request, ApiErrorCode.AUTHENTICATION_STATE_UNAVAILABLE);
-            throw failure;
-        } catch (org.springframework.dao.DataAccessException failure) {
-            failed(actor, target, action, request, ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            throw failure;
-        } catch (RuntimeException failure) {
-            failed(actor, target, action, request, ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        }
-    }
-
-    private void failed(
-            org.las.log.platform.entry.EntryActor actor,
-            UUID target,
-            String action,
-            String request,
-            ApiErrorCode code) {
-        failureTx.executeWithoutResult(
-                status -> {
-                    Instant at = time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-                    required(
-                            journal.audit(
-                                    new PlatformJournal.Audit(
-                                            BusinessIds.at(at),
-                                            actor.issuer(),
-                                            actor.subject(),
-                                            action,
-                                            target,
-                                            code.status() >= 500 ? "UNAVAILABLE" : "DENIED",
-                                            code.publicCode(),
-                                            null,
-                                            null,
-                                            request,
-                                            at,
-                                            retain(at))));
-                });
-    }
-
-    public Receipt replay(WorkAccess.Context c, String key, String fingerprint) {
+    public Receipt replay(ContentAccess.Context c, String key, String fingerprint) {
         validKey(key);
         if (!operations.keyLock(c.caller().id(), key)) unavailable();
         var saved = operations.key(c.caller().id(), hash(key));
@@ -114,18 +58,18 @@ public final class WorkCommands {
         return receipt(operation(c, saved.operationId()), true);
     }
 
-    public Receipt byKey(WorkAccess.Context c, String key) {
+    public Receipt byKey(ContentAccess.Context c, String key) {
         validKey(key);
         var saved = operations.key(c.caller().id(), hash(key));
         if (saved == null || saved.operationId() == null) missing();
         return receipt(operation(c, saved.operationId()), true);
     }
 
-    public Receipt byId(WorkAccess.Context c, UUID id) {
+    public Receipt byId(ContentAccess.Context c, UUID id) {
         return receipt(operation(c, id), true);
     }
 
-    private WorkOperationMapper.Operation operation(WorkAccess.Context c, UUID id) {
+    private WorkOperationMapper.Operation operation(ContentAccess.Context c, UUID id) {
         var row = operations.operation(id, c.caller().id());
         if (row == null || !now().isBefore(row.retainUntil())) missing();
         time.before(row.retainUntil());
@@ -133,7 +77,7 @@ public final class WorkCommands {
     }
 
     public Receipt store(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             UUID work,
             String action,
             UUID target,
@@ -163,7 +107,7 @@ public final class WorkCommands {
     }
 
     public void record(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             WorkMapper.Row before,
             WorkMapper.Row after,
             String action,
@@ -221,45 +165,6 @@ public final class WorkCommands {
         return time.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
-    public static Instant retain(Instant at) {
-        return at.atOffset(ZoneOffset.UTC).plusYears(2).toInstant();
-    }
-
-    public static String hash(Object... fields) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (Object field : fields) {
-                digest.update((byte) (field == null ? 0 : 1));
-                if (field != null) {
-                    byte[] bytes = field.toString().getBytes(StandardCharsets.UTF_8);
-                    int n = bytes.length;
-                    digest.update((byte) (n >>> 24));
-                    digest.update((byte) (n >>> 16));
-                    digest.update((byte) (n >>> 8));
-                    digest.update((byte) n);
-                    digest.update(bytes);
-                }
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
-    public static void validKey(String key) {
-        if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
-    }
-
-    public static void confirmed(boolean value) {
-        if (!value) invalid();
-    }
-
-    public static void version(long actual, long expected, String match) {
-        if (expected < 0) invalid();
-        new ResourceVersion(actual).requireIfMatch(match);
-        if (actual != expected) throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-    }
-
     private static Receipt receipt(WorkOperationMapper.Operation row, boolean repeated) {
         return new Receipt(
                 row.operationId(),
@@ -273,19 +178,4 @@ public final class WorkCommands {
                 row.filesVersion() == null ? null : row.filesVersion().toString());
     }
 
-    public static void required(int count) {
-        if (count != 1) unavailable();
-    }
-
-    public static void invalid() {
-        throw new ApiException(ApiErrorCode.INVALID_REQUEST);
-    }
-
-    public static void missing() {
-        throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-    }
-
-    public static void unavailable() {
-        throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-    }
 }

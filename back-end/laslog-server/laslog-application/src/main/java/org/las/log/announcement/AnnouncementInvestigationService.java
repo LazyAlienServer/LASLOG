@@ -1,10 +1,12 @@
 package org.las.log.announcement;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.IOException;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.bulletin.BulletinText;
 import org.las.log.identity.session.PasswordEvidenceCustody;
 import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.entry.EntryActor;
@@ -24,7 +26,7 @@ public final class AnnouncementInvestigationService {
     public record Evidence(
             AnnouncementMapper.Revision revision, List<AnnouncementFileMapper.File> files) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final AnnouncementMapper announcements;
     private final AnnouncementFileMapper files;
     private final PasswordEvidenceCustody passwords;
@@ -33,7 +35,7 @@ public final class AnnouncementInvestigationService {
     private final TimeAuthority time;
 
     public AnnouncementInvestigationService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementMapper announcements,
             AnnouncementFileMapper files,
             PasswordEvidenceCustody passwords,
@@ -70,7 +72,7 @@ public final class AnnouncementInvestigationService {
                             actor,
                             List.of(),
                             c -> {
-                                if (!WorkAccess.platform(c))
+                                if (!ContentAccess.platform(c))
                                     throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                                 return passwords.withRecent(
                                         actor.login(),
@@ -126,7 +128,7 @@ public final class AnnouncementInvestigationService {
                                     actor,
                                     List.of(),
                                     c -> {
-                                        if (!WorkAccess.platform(c))
+                                        if (!ContentAccess.platform(c))
                                             throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                                         return passwords.withRecentDeadline(
                                                 actor.login(),
@@ -204,7 +206,7 @@ public final class AnnouncementInvestigationService {
 
     private static void validate(String reason, boolean confirmed) {
         confirmed(confirmed);
-        AnnouncementText.plain(reason);
+        BulletinText.plain(reason);
         if (reason.isBlank()) invalid();
     }
 }

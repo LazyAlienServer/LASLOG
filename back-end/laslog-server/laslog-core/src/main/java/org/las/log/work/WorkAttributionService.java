@@ -1,20 +1,21 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
+import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.api.pagination.VisibleWindow;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessState;
-import org.las.log.platform.action.ActionItem;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.*;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.time.TimeAuthority;
+import org.las.log.work.WorkCommands.Receipt;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,83 +30,27 @@ public final class WorkAttributionService {
 
     public record Remove(long attributionVersion, boolean confirmed) {}
 
-    public record Request(
-            UUID requestId,
-            UUID workId,
-            UUID principalId,
-            String type,
-            Instant createdAt,
-            Instant expiresAt,
-            String state,
-            String revision,
-            UUID initiatorId,
-            Instant endedAt,
-            boolean authorEditDisclosed,
-            UUID authorEditFor) {}
-
-    public record Pending(
-            UUID requestId,
-            UUID workId,
-            UUID principalId,
-            String type,
-            Instant createdAt,
-            Instant expiresAt,
-            String effectiveState,
-            UUID initiatorId,
-            WorkAttributionMapper.Person principal) {}
-
-    public record Attribution(
-            UUID attributionId,
-            UUID workId,
-            UUID principalId,
-            String type,
-            String position,
-            String revision,
-            Instant acceptedAt) {}
-
-    public record Current(Attribution attribution, WorkAttributionMapper.Person principal) {}
-
-    public record Requests(List<Pending> items, String nextCursor, long pendingCount) {}
-
-    public record Target(
-            UUID principalId,
-            String displayName,
-            String handle,
-            boolean hasAvatar,
-            String kind,
-            boolean projectMember) {}
-
-    public record Own(
-            UUID workId,
-            WorkService.Owner owner,
-            String type,
-            UUID requestId,
-            UUID attributionId,
-            Instant deadline,
-            String effectiveState,
-            Instant acceptedAt) {}
-
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final WorkMapper works;
     private final WorkAttributionMapper mapper;
-    private final WorkAuditMapper audit;
+    private final WorkAttributionExpiry expiry;
     private final WorkCommands commands;
+    private final ContentCommandAudit commandAudit;
     private final AuthorizationSubjects facts;
-    private final ProtectedCursor cursors;
     private final TimeAuthority time;
     private final TransactionTemplate tx;
     private final String issuer;
 
     public WorkAttributionService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkAttributionMapper mapper,
-            WorkAuditMapper audit,
+            WorkAttributionExpiry expiry,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             AuthorizationSubjects facts,
-            ProtectedCursor cursors,
             TimeAuthority time,
             PlatformTransactionManager transactions,
             String issuer) {
@@ -113,10 +58,10 @@ public final class WorkAttributionService {
         this.authority = authority;
         this.works = works;
         this.mapper = mapper;
-        this.audit = audit;
+        this.expiry = expiry;
         this.commands = commands;
+        this.commandAudit = commandAudit;
         this.facts = facts;
-        this.cursors = cursors;
         this.time = time;
         this.tx = new TransactionTemplate(transactions);
         this.issuer = issuer;
@@ -131,7 +76,7 @@ public final class WorkAttributionService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_ATTRIBUTION_REQUESTED",
@@ -156,7 +101,7 @@ public final class WorkAttributionService {
             String match,
             String key,
             String request) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_ATTRIBUTION_RESPONDED",
@@ -173,7 +118,7 @@ public final class WorkAttributionService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_ATTRIBUTION_CANCELLED",
@@ -190,7 +135,7 @@ public final class WorkAttributionService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_ATTRIBUTION_REMOVED",
@@ -208,7 +153,7 @@ public final class WorkAttributionService {
             String request,
             InterventionContext intervention) {
         if (body == null || body.principalId() == null) invalid();
-        type(body.type());
+        requireType(body.type());
         confirmed(body.confirmed());
         validKey(key);
         if (authorEditFor != null && (intervention != null || !body.type().equals("AUTHOR")))
@@ -339,60 +284,6 @@ public final class WorkAttributionService {
                 });
     }
 
-    public byte[] avatar(
-            EntryActor actor,
-            UUID work,
-            UUID principal,
-            org.las.log.platform.profile.AvatarBudget.Lease lease,
-            java.util.function.Function<UUID, byte[]> readThumb) {
-        if (principal == null || readThumb == null) invalid();
-        return access.withAvatarCaller(
-                actor,
-                lease,
-                c -> {
-                    authority.read(c.caller(), work);
-                    UUID allowed = mapper.avatarPrincipal(work, principal, issuer);
-                    if (allowed == null) missing();
-                    byte[] image = readThumb.apply(allowed);
-                    authority.read(c.caller(), work);
-                    if (image == null) missing();
-                    return image;
-                });
-    }
-
-    public Request detail(EntryActor actor, UUID work, UUID id) {
-        return access.withUnreadyCaller(
-                actor,
-                c -> {
-                    var root = authority.lockForSelf(work);
-                    var row = mapper.request(work, id);
-                    if (row == null) missing();
-                    if (!row.principalId().equals(c.caller().id())) {
-                        access.requireReady(c);
-                        manageRead(c, work);
-                    }
-                    expire(root, row);
-                    row = mapper.request(work, id);
-                    if (row.state().equals("PENDING")) time.before(row.expiresAt());
-                    return view(row);
-                });
-    }
-
-    public Attribution detailAttribution(EntryActor actor, UUID work, UUID id) {
-        return access.withUnreadyCaller(
-                actor,
-                c -> {
-                    authority.lockForSelf(work);
-                    var row = mapper.relation(work, id);
-                    if (row == null) missing();
-                    if (!row.principalId().equals(c.caller().id())) {
-                        access.requireReady(c);
-                        authority.read(c.caller(), work);
-                    }
-                    return view(row);
-                });
-    }
-
     private Receipt respondCommand(
             EntryActor actor,
             UUID work,
@@ -424,7 +315,7 @@ public final class WorkAttributionService {
                             authority.selfMutable(c.caller(), work);
                             if (row.state().equals("PENDING")
                                     && !commands.now().isBefore(row.expiresAt())) {
-                                expire(root, row);
+                                expiry.expire(root, row);
                                 return new ResponseCheck(null, true, null);
                             }
                             if (row.authorEditFor() != null && row.state().equals("CANCELLED"))
@@ -495,7 +386,7 @@ public final class WorkAttributionService {
     private record ResponseCheck(Receipt receipt, boolean expired, UUID inviter) {}
 
     private UUID confirmInviter(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             WorkAttributionMapper.Request row,
             SsoAccessObservation observed) {
         var inviter = facts.targetWithReadiness(row.initiatorId());
@@ -591,7 +482,7 @@ public final class WorkAttributionService {
                         Instant at = commands.now();
                         if (at.isBefore(pending.expiresAt()))
                             required(mapper.transition(pending.requestId(), "CANCELLED", at));
-                        else expire(before, pending);
+                        else expiry.expire(before, pending);
                     }
                     required(mapper.remove(id));
                     required(works.advance(work, false, commands.now()));
@@ -612,7 +503,7 @@ public final class WorkAttributionService {
             String command,
             Object payload,
             List<SsoAccessObservation> observations,
-            java.util.function.BiFunction<WorkAccess.Context, WorkMapper.Row, String> operation) {
+            java.util.function.BiFunction<ContentAccess.Context, WorkMapper.Row, String> operation) {
         confirmed(confirmed);
         validKey(key);
         String fingerprint = hash(work, target, version, match, command, payload, intervention);
@@ -637,7 +528,7 @@ public final class WorkAttributionService {
                         principal = row.principalId();
                         if (!principal.equals(c.caller().id()) || intervention != null) {
                             access.requireReady(c);
-                            manageRead(c, work);
+                            authority.manager(c.caller(), work);
                         }
                     } else {
                         var row = mapper.request(work, target);
@@ -645,7 +536,7 @@ public final class WorkAttributionService {
                         principal = row.principalId();
                         if (command.equals("RESPONSE")) {
                             if (!principal.equals(c.caller().id())) missing();
-                        } else manageRead(c, work);
+                        } else authority.manager(c.caller(), work);
                     }
                     authority.selfMutable(c.caller(), work);
                     String action = WorkService.action(operation.apply(c, before), intervention);
@@ -673,38 +564,8 @@ public final class WorkAttributionService {
                 });
     }
 
-    private void manageRead(WorkAccess.Context c, UUID work) {
-        authority.manager(c.caller(), work);
-    }
-
     private void expireWork(WorkMapper.Row work) {
-        for (var row : mapper.workDue(work.workId(), commands.now())) expire(work, row);
-    }
-
-    private void expire(WorkMapper.Row work, WorkAttributionMapper.Request row) {
-        if (!row.state().equals("PENDING") || commands.now().isBefore(row.expiresAt())) return;
-        Instant at = commands.now();
-        required(mapper.transition(row.requestId(), "EXPIRED", at));
-        UUID event = BusinessIds.at(at);
-        required(
-                audit.insert(
-                        new WorkAuditMapper.Change(
-                                event,
-                                work.workId(),
-                                work.ownerType(),
-                                work.ownerId(),
-                                null,
-                                "WORK_ATTRIBUTION_EXPIRED",
-                                row.requestId(),
-                                "SUCCEEDED",
-                                "EXPIRATION",
-                                work.state(),
-                                work.state(),
-                                work.version(),
-                                work.filesVersion(),
-                                at,
-                                retain(at))));
-        required(mapper.expiredAudit(event, issuer, work.workId(), at, retain(at)));
+        for (var row : mapper.workDue(work.workId(), commands.now())) expiry.expire(work, row);
     }
 
     public int expireDueBatch(int limit) {
@@ -721,340 +582,19 @@ public final class WorkAttributionService {
                                 if (current == null
                                         || !current.state().equals("PENDING")
                                         || commands.now().isBefore(current.expiresAt())) return 0;
-                                expire(work, current);
+                                expiry.expire(work, current);
                                 return 1;
                             });
         return changed;
-    }
-
-    public Requests list(EntryActor actor, UUID work, Integer requested, String cursor) {
-        int limit = PageParameters.of(requested, cursor).limit();
-        return access.withCaller(
-                actor,
-                List.of(),
-                c -> {
-                    manageRead(c, work);
-                    var binding =
-                            WorkService.binding(
-                                    c, "WORK_CONSENT", "WORK:" + work, "", "CREATED_ASC", limit);
-                    var page =
-                            cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    Instant at = commands.now();
-                    var rows = mapper.requests(work, at, last(page), page.lastId(), limit + 1);
-                    long count = mapper.pendingCount(work, at);
-                    for (var row : rows) time.before(row.expiresAt());
-                    String next = null;
-                    if (rows.size() > limit) {
-                        rows = rows.subList(0, limit);
-                        var tail = rows.getLast();
-                        next =
-                                cursors.next(
-                                        binding,
-                                        page,
-                                        tail.createdAt().toString(),
-                                        tail.requestId());
-                    }
-                    var people =
-                            people(
-                                    rows.stream()
-                                            .map(WorkAttributionMapper.Request::principalId)
-                                            .distinct()
-                                            .toList());
-                    manageRead(c, work);
-                    return new Requests(
-                            rows.stream()
-                                    .map(
-                                            row ->
-                                                    new Pending(
-                                                            row.requestId(),
-                                                            row.workId(),
-                                                            row.principalId(),
-                                                            row.type(),
-                                                            row.createdAt(),
-                                                            row.expiresAt(),
-                                                            row.state(),
-                                                            row.initiatorId(),
-                                                            people.get(row.principalId())))
-                                    .toList(),
-                            next,
-                            count);
-                });
-    }
-
-    public WorkService.Page<Current> current(
-            EntryActor actor, UUID work, Integer requested, String cursor) {
-        int limit = PageParameters.of(requested, cursor).limit();
-        return access.withContentReader(
-                actor,
-                true,
-                c -> {
-                    authority.read(c.caller(), work);
-                    var binding =
-                            WorkService.binding(
-                                    c,
-                                    "WORK_ATTRIBUTIONS",
-                                    "WORK:" + work,
-                                    "",
-                                    "POSITION_ASC",
-                                    limit);
-                    var page =
-                            cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows =
-                            mapper.relations(
-                                    work,
-                                    page.lastTime() == null ? null : Long.valueOf(page.lastTime()),
-                                    limit + 1);
-                    String next = null;
-                    if (rows.size() > limit) {
-                        rows = rows.subList(0, limit);
-                        var tail = rows.getLast();
-                        next =
-                                cursors.next(
-                                        binding,
-                                        page,
-                                        Long.toString(tail.position()),
-                                        tail.attributionId());
-                    }
-                    var people =
-                            people(
-                                    rows.stream()
-                                            .map(WorkAttributionMapper.Relation::principalId)
-                                            .distinct()
-                                            .toList());
-                    var result =
-                            rows.stream()
-                                    .map(
-                                            row ->
-                                                    new Current(
-                                                            view(row),
-                                                            people.get(row.principalId())))
-                                    .toList();
-                    authority.read(c.caller(), work);
-                    return new WorkService.Page<>(result, next);
-                });
-    }
-
-    private Map<UUID, WorkAttributionMapper.Person> people(List<UUID> ids) {
-        if (ids.isEmpty()) return Map.of();
-        var result = new HashMap<UUID, WorkAttributionMapper.Person>();
-        for (var person : mapper.people(ids)) result.put(person.principalId(), person);
-        return result;
-    }
-
-    public WorkService.Page<Own> ownInbox(
-            EntryActor actor, String state, Integer requested, String cursor) {
-        String filter = state == null ? "PENDING" : state;
-        if (!Set.of("PENDING", "ACCEPTED", "REJECTED", "CANCELLED", "EXPIRED").contains(filter))
-            invalid();
-        int limit = PageParameters.of(requested, cursor).limit();
-        return access.withOrdinaryCaller(
-                actor,
-                false,
-                c -> {
-                    var binding =
-                            WorkService.binding(
-                                    c, "OWN_WORK_CONSENT", "SELF", filter, "CREATED_ASC", limit);
-                    var page =
-                            cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows =
-                            mapper.ownRequests(
-                                    c.caller().id(),
-                                    filter,
-                                    commands.now(),
-                                    last(page),
-                                    page.lastId(),
-                                    limit + 1);
-                    if (filter.equals("PENDING")) for (var row : rows) time.before(row.deadline());
-                    return personalPage(rows, binding, page);
-                });
-    }
-
-    public WorkService.Page<Own> ownAttributions(
-            EntryActor actor, String type, UUID work, Integer requested, String cursor) {
-        if (type != null) type(type);
-        int limit = PageParameters.of(requested, cursor).limit();
-        return access.withOrdinaryCaller(
-                actor,
-                false,
-                c -> {
-                    var binding =
-                            WorkService.binding(
-                                    c,
-                                    "OWN_WORK_ATTRIBUTIONS",
-                                    "SELF",
-                                    hash(type, work),
-                                    "CREATED_ASC",
-                                    limit);
-                    var page =
-                            cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows =
-                            mapper.ownRelations(
-                                    c.caller().id(),
-                                    work,
-                                    type,
-                                    last(page),
-                                    page.lastId(),
-                                    limit + 1);
-                    return personalPage(rows, binding, page);
-                });
-    }
-
-    private WorkService.Page<Own> personalPage(
-            List<WorkAttributionMapper.PersonalCredit> rows,
-            ProtectedCursor.Context binding,
-            ProtectedCursor.Page page) {
-        String next = null;
-        if (rows.size() > binding.limit()) {
-            rows = rows.subList(0, binding.limit());
-            var tail = rows.getLast();
-            next =
-                    cursors.next(
-                            binding,
-                            page,
-                            tail.occurredAt().toString(),
-                            tail.requestId() != null ? tail.requestId() : tail.attributionId());
-        }
-        return new WorkService.Page<>(
-                rows.stream()
-                        .map(
-                                row ->
-                                        new Own(
-                                                row.workId(),
-                                                new WorkService.Owner(
-                                                        row.ownerType(), row.ownerId(), null),
-                                                row.type(),
-                                                row.requestId(),
-                                                row.attributionId(),
-                                                row.deadline(),
-                                                row.state(),
-                                                row.attributionId() == null
-                                                        ? null
-                                                        : row.occurredAt()))
-                        .toList(),
-                next);
-    }
-
-    public WorkService.Page<Target> targets(
-            EntryActor actor,
-            UUID work,
-            Integer requested,
-            String cursor,
-            String q,
-            UUID principal) {
-        if (principal != null && (q != null || cursor != null)) invalid();
-        var search = org.las.log.authorization.CandidateSearch.of(q);
-        int limit = PageParameters.of(requested, cursor).limit();
-        return access.withCaller(
-                actor,
-                List.of(),
-                c -> {
-                    var scope = candidateScope(c, work);
-                    var binding =
-                            WorkService.binding(
-                                    c,
-                                    "WORK_ATTRIBUTION_TARGETS",
-                                    "WORK:" + work,
-                                    search.filter(),
-                                    "MEMBERS_FIRST",
-                                    limit);
-                    var page =
-                            cursor == null ? cursors.first(binding) : cursors.read(binding, cursor);
-                    var rows =
-                            mapper.targets(
-                                    work,
-                                    scope.work().projectId(),
-                                    issuer,
-                                    search,
-                                    principal,
-                                    commands.now(),
-                                    page.lastTime() == null
-                                            ? null
-                                            : Integer.valueOf(page.lastTime()),
-                                    page.lastId(),
-                                    limit + 1);
-                    String next = null;
-                    if (rows.size() > limit) {
-                        rows = rows.subList(0, limit);
-                        var tail = rows.getLast();
-                        next =
-                                cursors.next(
-                                        binding,
-                                        page,
-                                        Integer.toString(tail.projectRank()),
-                                        tail.principalId());
-                    }
-                    candidateScope(c, work);
-                    return new WorkService.Page<>(
-                            rows.stream()
-                                    .map(
-                                            row ->
-                                                    new Target(
-                                                            row.principalId(),
-                                                            row.displayName(),
-                                                            row.handle(),
-                                                            row.hasAvatar(),
-                                                            row.kind(),
-                                                            row.projectRank() == 0))
-                                    .toList(),
-                            next);
-                });
-    }
-
-    private WorkMapper.Access candidateScope(WorkAccess.Context c, UUID work) {
-        var scope = authority.manager(c.caller(), work);
-        if (scope.frozen()) throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
-        if (!scope.dailyManager()) missing();
-        return scope;
-    }
-
-    private static Instant last(ProtectedCursor.Page page) {
-        return page.lastTime() == null ? null : Instant.parse(page.lastTime());
     }
 
     private static void pending(WorkAttributionMapper.Request row) {
         if (!row.state().equals("PENDING")) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
     }
 
-    private static void type(String value) {
+    static void requireType(String value) {
         if (value == null || !Set.of("AUTHOR", "CONTRIBUTOR").contains(value)) invalid();
     }
 
-    private static Request view(WorkAttributionMapper.Request row) {
-        return new Request(
-                row.requestId(),
-                row.workId(),
-                row.principalId(),
-                row.type(),
-                row.createdAt(),
-                row.expiresAt(),
-                row.state(),
-                Long.toString(row.revision()),
-                row.initiatorId(),
-                row.endedAt(),
-                row.authorEditDisclosed(),
-                row.authorEditFor());
-    }
 
-    private static Attribution view(WorkAttributionMapper.Relation row) {
-        return new Attribution(
-                row.attributionId(),
-                row.workId(),
-                row.principalId(),
-                row.type(),
-                Long.toString(row.position()),
-                Long.toString(row.revision()),
-                row.acceptedAt());
-    }
-
-    public VisibleWindow<ActionItem> pendingActions(EntryActor actor, UUID after, int limit) {
-        return access.withOrdinaryCaller(
-                actor,
-                false,
-                c ->
-                        ActionItem.page(
-                                mapper.pendingActions(
-                                        c.caller().id(), commands.now(), after, limit + 1),
-                                limit,
-                                time::before));
-    }
 }

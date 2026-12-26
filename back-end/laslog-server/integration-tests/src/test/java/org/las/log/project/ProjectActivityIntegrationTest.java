@@ -20,6 +20,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.las.log.api.ApiErrorCode;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.notification.PlatformNotificationService;
@@ -72,10 +73,10 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                         events,
                         references);
         progressRead = new ProjectTaskQueries(projectAccess, tasks, cursor, references);
-        var workAccess = new WorkAccess(entry, facts, sessions, access, time, ISSUER);
+        var workAccess = new ContentAccess(entry, facts, sessions, access, time, ISSUER);
         var workAuthority = new WorkAuthority(works, attribution, authority, time, () -> null);
         var workCommands =
-                new WorkCommands(workOperations, workAudit, works, entry, time, transactions);
+                new WorkCommands(workOperations, workAudit, works, entry, time);
         workInteractions =
                 new WorkInteractions(
                         workAccess, workAuthority, workLikes, likes, workCommands, cursor);

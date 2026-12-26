@@ -1,14 +1,13 @@
-package org.las.log.announcement;
+package org.las.log.bulletin;
 
 import java.io.*;
 import java.nio.*;
 import java.nio.charset.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.storage.ContentFileStore;
 
 /** Bounded signatures and streaming UTF-8 validation. Never loads an attachment into memory. */
-public final class AnnouncementFileType {
+public final class BulletinAttachmentType {
     private static final Map<String, String> TYPES =
             Map.of(
                     "jpg",
@@ -28,12 +27,17 @@ public final class AnnouncementFileType {
                     "md",
                     "text/markdown");
 
-    public String validate(String name, String declared, ContentFileStore.FileReadLease lease)
+    @FunctionalInterface
+    public interface OpenContent {
+        InputStream open() throws IOException;
+    }
+
+    public String validate(String name, String declared, OpenContent content)
             throws IOException {
         int dot = name.lastIndexOf('.');
         String type = dot < 0 ? null : TYPES.get(name.substring(dot + 1).toLowerCase(Locale.ROOT));
         if (type == null || !type.equals(declared)) invalid();
-        try (var input = lease.open()) {
+        try (var input = content.open()) {
             byte[] prefix = input.readNBytes(16);
             boolean valid =
                     switch (type) {
@@ -58,7 +62,7 @@ public final class AnnouncementFileType {
                             .newDecoder()
                             .onMalformedInput(CodingErrorAction.REPORT)
                             .onUnmappableCharacter(CodingErrorAction.REPORT);
-            try (var reader = new InputStreamReader(lease.open(), decoder)) {
+            try (var reader = new InputStreamReader(content.open(), decoder)) {
                 char[] buffer = new char[8192];
                 for (int n; (n = reader.read(buffer)) >= 0; )
                     for (int i = 0; i < n; i++)

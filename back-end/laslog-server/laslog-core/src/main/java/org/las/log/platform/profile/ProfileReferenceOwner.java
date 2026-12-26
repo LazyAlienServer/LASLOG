@@ -7,7 +7,7 @@ import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.ResourceReader;
 import org.las.log.authorization.CapabilityCatalog;
-import org.las.log.authorization.PlatformAuthority;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
 import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceProjection;

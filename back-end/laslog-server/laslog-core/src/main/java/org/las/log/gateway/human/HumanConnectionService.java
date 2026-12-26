@@ -11,6 +11,7 @@ import org.las.log.authorization.*;
 import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.entry.EntrySubjects;
 import org.las.log.platform.visitor.VisitorCapability;

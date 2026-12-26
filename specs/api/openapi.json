@@ -12308,7 +12308,7 @@
           "laslog.sso.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/ContentInvestigationController.java",
         "security": [
           {
             "SessionCookie": [],
@@ -13711,7 +13711,7 @@
           "laslog.sso.enabled",
           "laslog.onboarding.enabled"
         ],
-        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/poll/ContentInvestigationController.java",
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/overview/ContentInvestigationController.java",
         "security": [
           {
             "SessionCookie": [],

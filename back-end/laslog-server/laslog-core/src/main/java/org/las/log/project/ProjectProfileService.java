@@ -1,23 +1,17 @@
 package org.las.log.project;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
+import static org.las.log.api.ContentCommandChecks.hash;
+import static org.las.log.project.ProjectProfileAccess.platform;
+
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.AuthorizationSubjects;
-import org.las.log.authorization.AuthorizationSubjects.Facts;
-import org.las.log.identity.access.*;
-import org.las.log.identity.session.*;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.reference.ReferenceKey;
-import org.las.log.reference.ReferenceProjection;
+import org.las.log.project.ProjectProfileAccess.Context;
 import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
@@ -58,16 +52,11 @@ public final class ProjectProfileService {
 
     public record Guard(long managementVersion, long ownerSetVersion, boolean confirmed) {}
 
-    private record Context(EntryActor actor, Facts caller, Instant deadline) {}
-
-    private static final Set<String> INTERVENTIONS =
-            Set.of("VIOLATION", "SECURITY_EVENT", "OWNER_UNAVAILABLE", "DISPUTE", "OWNER_REQUEST");
     private final ProjectProfileMapper profiles;
     private final ProjectMembershipMapper members;
     private final ProjectMapper projects;
     private final PlatformMutation entry;
-    private final AuthorizationSubjects facts;
-    private final BrowserLoginAuthority loginAuthority;
+    private final ProjectProfileAccess callerAccess;
     private final TimeAuthority time;
     private final String issuer;
     private final ProjectActivityEvents activity;
@@ -78,9 +67,7 @@ public final class ProjectProfileService {
             ProjectMembershipMapper members,
             ProjectMapper projects,
             PlatformMutation entry,
-            AuthorizationSubjects facts,
-            SessionTokenCustody sessions,
-            SsoAccessObservationService access,
+            ProjectProfileAccess callerAccess,
             TimeAuthority time,
             String issuer,
             ProjectActivityEvents activity,
@@ -89,8 +76,7 @@ public final class ProjectProfileService {
         this.members = members;
         this.projects = projects;
         this.entry = entry;
-        this.facts = facts;
-        this.loginAuthority = new BrowserLoginAuthority(entry, sessions, access, issuer);
+        this.callerAccess = callerAccess;
         this.time = time;
         this.issuer = issuer;
         this.activity = activity;
@@ -98,178 +84,32 @@ public final class ProjectProfileService {
     }
 
     public Profile profile(EntryActor actor, UUID project) {
-        return loginAuthority.reviewable(
+        return callerAccess.review(
                 actor,
-                (login, deadline, qualified) ->
-                        authorized(
-                                actor,
+                (c, qualified) -> {
+                var scope =
+                        projects.access(
+                                project,
+                                c.caller().id(),
+                                c.caller().member(),
                                 false,
-                                deadline,
-                                c -> {
-                                    var scope =
-                                            projects.access(
-                                                    project,
-                                                    c.caller().id(),
-                                                    c.caller().member(),
-                                                    false,
-                                                    now());
-                                    if ((scope == null || !scope.readable()) && platform(c))
-                                        BrowserLoginAuthority.requireQualification(qualified);
-                                    var row =
-                                            readable(c, project, qualified && platform(c))
-                                                    .project();
-                                    var value =
-                                            new Profile(
-                                                    row.projectId(),
-                                                    row.name(),
-                                                    row.summary(),
-                                                    Long.toString(row.managementVersion()),
-                                                    row.projectType(),
-                                                    row.businessStatus());
-                                    readable(c, project, qualified && platform(c));
-                                    return value;
-                                }));
-    }
-
-    public NumberedPage<ProjectCompletions.Item> completionHistory(
-            EntryActor actor, UUID project, NumberedPageParameters page) {
-        return completionRead(actor, project, c -> completions.history(project, page));
-    }
-
-    public ProjectCompletions.Detail completion(EntryActor actor, UUID project, UUID completion) {
-        return completionRead(
-                actor, project, c -> completions.read(c.caller(), project, completion));
-    }
-
-    public List<ReferenceProjection> qualifyCompletionTargets(
-            EntryActor actor, UUID project, List<ReferenceKey> targets) {
-        return loginAuthority.qualified(
-                actor,
-                (login, deadline) ->
-                        authorized(
-                                actor,
-                                false,
-                                deadline,
-                                c -> {
-                                    var before = stateScope(c, project, false);
-                                    if (before.project().businessStatus().equals("COMPLETED"))
-                                        conflict();
-                                    var visible = completions.qualify(c.caller(), targets);
-                                    if (!before.equals(stateScope(c, project, false))) conflict();
-                                    return visible;
-                                }));
-    }
-
-    public <T> T completionImage(
-            EntryActor actor,
-            UUID project,
-            UUID completion,
-            UUID image,
-            Function<ProjectMediaService.Read, T> open) {
-        return completionRead(
-                actor,
-                project,
-                c -> {
-                    var pinned = time.proof();
-                    return open.apply(
-                            new ProjectMediaService.Read(
-                                    c.caller().id(),
-                                    completions.published(project, completion, image),
-                                    c.deadline(),
-                                    pinned));
+                                now());
+                if ((scope == null || !scope.readable()) && platform(c))
+                    BrowserLoginAuthority.requireQualification(qualified);
+                var row =
+                        callerAccess.readable(c, project, qualified && platform(c))
+                                .project();
+                var value =
+                        new Profile(
+                                row.projectId(),
+                                row.name(),
+                                row.summary(),
+                                Long.toString(row.managementVersion()),
+                                row.projectType(),
+                                row.businessStatus());
+                callerAccess.readable(c, project, qualified && platform(c));
+                return value;
                 });
-    }
-
-    public ProjectCompletions.Upload stageCompletionImage(
-            EntryActor actor,
-            UUID project,
-            Guard guard,
-            String match,
-            UUID attempt,
-            UUID uploadKey,
-            long size,
-            InputStream input) {
-        validate(guard, uploadKey.toString());
-        var plan =
-                browser(
-                        actor,
-                        true,
-                        c -> {
-                            completionUploadScope(c, project, guard, match);
-                            return completions.prepare(
-                                    c.caller(), project, guard, attempt, uploadKey, size, now());
-                        });
-        return completions.stage(
-                plan,
-                input,
-                commit ->
-                        browser(
-                                actor,
-                                true,
-                                c -> {
-                                    completionUploadScope(c, project, guard, match);
-                                    if (!c.caller().id().equals(plan.principal())) missing();
-                                    return commit.apply(now());
-                                }));
-    }
-
-    public ProjectCompletions.Upload completionUpload(
-            EntryActor actor,
-            UUID project,
-            Guard guard,
-            String match,
-            UUID attempt,
-            UUID uploadKey) {
-        validate(guard, uploadKey.toString());
-        return browser(
-                actor,
-                true,
-                c -> {
-                    completionUploadScope(c, project, guard, match);
-                    return completions.uploaded(
-                            c.caller(), project, guard, attempt, uploadKey, now());
-                });
-    }
-
-    private void completionUploadScope(Context c, UUID project, Guard guard, String match) {
-        var locked = members.lock(project);
-        if (locked == null) missing();
-        var row = stateScope(c, project, false).project();
-        versions(locked, guard, match);
-        if (row.businessStatus().equals("COMPLETED")) conflict();
-    }
-
-    private <T> T completionRead(EntryActor actor, UUID project, Function<Context, T> work) {
-        return loginAuthority.reviewable(
-                actor,
-                (login, deadline, qualified) ->
-                        authorized(
-                                actor,
-                                false,
-                                deadline,
-                                c -> {
-                                    if (members.share(project) == null
-                                            || profiles.suppressed(project)) missing();
-                                    var ordinary =
-                                            projects.access(
-                                                    project,
-                                                    c.caller().id(),
-                                                    c.caller().member(),
-                                                    false,
-                                                    now());
-                                    if ((ordinary == null || !ordinary.readable()) && platform(c))
-                                        BrowserLoginAuthority.requireQualification(qualified);
-                                    var proof = readable(c, project, qualified && platform(c));
-                                    if (proof.project().deletionExecuting()) missing();
-                                    Instant support = proof.authorityUntil();
-                                    var current =
-                                            support != null && support.isBefore(c.deadline())
-                                                    ? new Context(c.actor(), c.caller(), support)
-                                                    : c;
-                                    T result = work.apply(current);
-                                    readable(c, project, qualified && platform(c));
-                                    return result;
-                                }));
     }
 
     public ProjectMembershipService.Receipt create(
@@ -308,7 +148,7 @@ public final class ProjectProfileService {
                                 confirmed,
                                 type,
                                 status);
-        return browser(
+        return callerAccess.write(
                 actor,
                 false,
                 c -> {
@@ -345,31 +185,26 @@ public final class ProjectProfileService {
     }
 
     public ClassificationPreview classificationPreview(EntryActor actor, UUID project) {
-        return loginAuthority.qualified(
+        return callerAccess.qualifiedRead(
                 actor,
-                (login, deadline) ->
-                        authorized(
-                                actor,
-                                false,
-                                deadline,
-                                c -> {
-                                    var row = stateScope(c, project, true).project();
-                                    if (row.projectType() != null) conflict();
-                                    var impact = impact(row);
-                                    return new ClassificationPreview(
-                                            project,
-                                            Long.toString(row.managementVersion()),
-                                            Long.toString(row.ownerSetVersion()),
-                                            impact.digest(),
-                                            impact.terms().stream()
-                                                    .map(
-                                                            term ->
-                                                                    new AffectedTerm(
-                                                                            term.startsAt(),
-                                                                            term.expiresAt(),
-                                                                            term.locallyEligible()))
-                                                    .toList());
-                                }));
+                c -> {
+                var row = callerAccess.stateScope(c, project, true).project();
+                if (row.projectType() != null) conflict();
+                var impact = impact(row);
+                return new ClassificationPreview(
+                        project,
+                        Long.toString(row.managementVersion()),
+                        Long.toString(row.ownerSetVersion()),
+                        impact.digest(),
+                        impact.terms().stream()
+                                .map(
+                                        term ->
+                                                new AffectedTerm(
+                                                        term.startsAt(),
+                                                        term.expiresAt(),
+                                                        term.locallyEligible()))
+                                .toList());
+                });
     }
 
     public ProjectMembershipService.Receipt classify(
@@ -466,14 +301,14 @@ public final class ProjectProfileService {
                                 legacyFingerprint,
                                 completion.summaryMarkdown(),
                                 completion.attemptId());
-        return browser(
+        return callerAccess.write(
                 actor,
                 true,
                 c -> {
                     var prior = replay(c, key, fingerprint);
                     var locked = members.lock(project);
                     if (locked == null) missing();
-                    var row = stateScope(c, project, classification).project();
+                    var row = callerAccess.stateScope(c, project, classification).project();
                     if (prior != null) return prior;
                     versions(locked, guard, match);
                     Impact impact = null;
@@ -518,7 +353,7 @@ public final class ProjectProfileService {
                                     decision,
                                     request,
                                     at);
-                    stateScope(c, project, classification);
+                    callerAccess.stateScope(c, project, classification);
                     if (impact != null
                             && !impact.terms().equals(profiles.affectedTerms(project, now())))
                         throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
@@ -533,20 +368,6 @@ public final class ProjectProfileService {
                             at,
                             notified);
                 });
-    }
-
-    private ProjectMapper.Access stateScope(Context c, UUID project, boolean classification) {
-        var scope = projects.access(project, c.caller().id(), c.caller().member(), false, now());
-        if (scope == null
-                || !scope.member()
-                || (classification ? !scope.owner() : !scope.businessStatusManager())) missing();
-        if (profiles.suppressed(project)) missing();
-        if (!scope.project().lifecycle().equals("ACTIVE")
-                || scope.suspended()
-                || scope.project().deletionExecuting())
-            throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);
-        if (!scope.owner()) deadline(scope);
-        return scope;
     }
 
     private Impact impact(ProjectMapper.Row row) {
@@ -595,14 +416,13 @@ public final class ProjectProfileService {
             String match,
             String key,
             String request) {
-        if (context == null || !INTERVENTIONS.contains(context)) invalid();
         return change(
                 actor,
                 project,
                 name,
                 summary,
                 context,
-                ServerText.text(reason, 512, true, false),
+                ProjectAuthority.interventionReason(context, reason),
                 guard,
                 match,
                 key,
@@ -635,7 +455,7 @@ public final class ProjectProfileService {
                         match,
                         context,
                         reason);
-        return browser(
+        return callerAccess.write(
                 actor,
                 context != null,
                 c -> {
@@ -676,16 +496,8 @@ public final class ProjectProfileService {
                 });
     }
 
-    private ProjectMapper.Access readable(Context c, UUID project, boolean inherited) {
-        var scope =
-                projects.access(project, c.caller().id(), c.caller().member(), inherited, now());
-        if (scope == null || !scope.readable()) missing();
-        deadline(scope);
-        return scope;
-    }
-
     private ProjectMapper.Access manager(Context c, UUID project, boolean intervention) {
-        var scope = readable(c, project, intervention);
+        var scope = callerAccess.readable(c, project, intervention);
         if (!intervention && !scope.profileUpdate()) missing();
         return scope;
     }
@@ -695,11 +507,7 @@ public final class ProjectProfileService {
                 || scope.suspended()
                 || members.executing(scope.project().projectId()))
             throw new ApiException(ApiErrorCode.PROJECT_READ_ONLY);
-        deadline(scope);
-    }
-
-    private void deadline(ProjectMapper.Access scope) {
-        if (scope.authorityUntil() != null) time.before(scope.authorityUntil());
+        callerAccess.deadline(scope);
     }
 
     private void creation(Context c) {
@@ -881,31 +689,6 @@ public final class ProjectProfileService {
                 notified ? "INTENT_RECORDED" : "NOT_REQUIRED");
     }
 
-    private <T> T browser(EntryActor actor, boolean governance, Function<Context, T> work) {
-        return governance
-                ? loginAuthority.qualified(
-                        actor, (login, deadline) -> authorized(actor, true, deadline, work))
-                : loginAuthority.ordinary(
-                        actor, (login, deadline) -> authorized(actor, true, deadline, work));
-    }
-
-    private <T> T authorized(
-            EntryActor actor, boolean write, Instant deadline, Function<Context, T> work) {
-        if (!(write ? entry.exclusiveGate() : entry.shareGate())) unavailable();
-        var caller = facts.own(issuer, actor.subject());
-        usable(caller);
-        facts.shareProfiles(List.of(caller.id()));
-        caller = facts.ownWithReadiness(issuer, actor.subject());
-        usable(caller);
-        org.las.log.authorization.PeopleAdmission.requireCaller(
-                Boolean.TRUE.equals(caller.ready()));
-        T result = work.apply(new Context(actor, caller, deadline));
-        var current = facts.own(issuer, actor.subject());
-        usable(current);
-        time.before(deadline);
-        return result;
-    }
-
     private static String name(String value) {
         if (value != null && value.codePoints().anyMatch(cp -> cp == 0x2028 || cp == 0x2029))
             invalid();
@@ -916,54 +699,23 @@ public final class ProjectProfileService {
         return canonical;
     }
 
-    private static void versions(ProjectMapper.Row row, Guard guard, String match) {
+    static void versions(ProjectMapper.Row row, Guard guard, String match) {
         new ResourceVersion(row.managementVersion()).requireIfMatch(match);
         if (row.managementVersion() != guard.managementVersion()
                 || row.ownerSetVersion() != guard.ownerSetVersion())
             throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
     }
 
-    private static void validate(Guard guard, String key) {
+    static void validate(Guard guard, String key) {
         if (guard == null || guard.managementVersion() < 0 || guard.ownerSetVersion() < 0)
             invalid();
         validKey(key, guard.confirmed());
     }
 
     private static void validKey(String key, boolean confirmed) {
-        if (!confirmed || key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
+        if (!confirmed) invalid();
+        ContentCommandChecks.validKey(key);
     }
-
-    private static boolean platform(Context c) {
-        return c.caller().member() && c.caller().administrator();
-    }
-
-    private static void usable(Facts f) {
-        if (f == null || !f.entered()) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
-        if (f.terminal()) throw new ApiException(ApiErrorCode.SSO_ACCESS_DENIED);
-        if (f.suspended()) throw new ApiException(ApiErrorCode.PLATFORM_ACCESS_SUSPENDED);
-    }
-
-    private static String hash(Object... fields) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            for (Object field : fields) {
-                digest.update((byte) (field == null ? 0 : 1));
-                if (field != null) {
-                    byte[] bytes = field.toString().getBytes(StandardCharsets.UTF_8);
-                    int n = bytes.length;
-                    digest.update((byte) (n >>> 24));
-                    digest.update((byte) (n >>> 16));
-                    digest.update((byte) (n >>> 8));
-                    digest.update((byte) n);
-                    digest.update(bytes);
-                }
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
-
     private Instant now() {
         return time.instant().truncatedTo(ChronoUnit.MICROS);
     }

@@ -1,4 +1,4 @@
-package org.las.log.work;
+package org.las.log.bulletin;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,18 +22,16 @@ public record BulletinQuery(
         String state,
         String priority,
         NumberedPageParameters paging) {
-    private static final Set<String> ANNOUNCEMENT_STATES =
-            Set.of("DRAFT", "PUBLISHED", "ARCHIVED", "WITHDRAWN");
-    private static final Set<String> POLL_STATES = Set.of("DRAFT", "OPEN", "CLOSED", "CANCELLED");
-    private static final Set<String> PRIORITIES = Set.of("NORMAL", "IMPORTANT", "URGENT");
+    private static final Set<String> SCOPES = Set.of("PLATFORM", "SERVER", "PROJECT");
+    private static final Set<String> SORTS = Set.of("NEWEST", "OLDEST", "TITLE_ASC", "TITLE_DESC");
 
     public BulletinQuery {
-        if (scopeKind != null && !Set.of("PLATFORM", "SERVER", "PROJECT").contains(scopeKind)
+        if (scopeKind != null && !SCOPES.contains(scopeKind)
                 || scopeId != null && (scopeKind == null || scopeKind.equals("PLATFORM"))) {
             throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
         }
         if (sort == null) sort = "NEWEST";
-        if (!Set.of("NEWEST", "OLDEST", "TITLE_ASC", "TITLE_DESC").contains(sort)) {
+        if (!SORTS.contains(sort)) {
             throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
         }
         if (q != null) {
@@ -44,18 +42,6 @@ public record BulletinQuery(
             }
             if (q.isEmpty()) q = null;
         }
-    }
-
-    public void validateAnnouncementFilters() {
-        if (state != null && !ANNOUNCEMENT_STATES.contains(state)
-                || priority != null && !PRIORITIES.contains(priority))
-            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
-    }
-
-    public void validatePollFilters() {
-        if (state != null && !POLL_STATES.contains(state))
-            throw new ApiException(ApiErrorCode.VALIDATION_FAILED);
-        if (priority != null) throw new ApiException(ApiErrorCode.INVALID_REQUEST);
     }
 
     public interface Row<T> {

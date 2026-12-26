@@ -2,6 +2,8 @@ package org.las.log.work;
 
 import java.time.*;
 import java.util.UUID;
+import org.las.log.api.ContentCommandChecks;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.deletion.*;
 import org.las.log.platform.governance.AuthorityRevision;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,11 +67,11 @@ public final class PersonalWorkDeletionExecutor implements SuppressionReplay.Own
                                 var current = mapper.nextPrincipal();
                                 if (current == null) return null;
                                 if (current.claimedAt() == null) {
-                                    WorkCommands.required(
+                                    ContentCommandChecks.required(
                                             mapper.claimPrincipal(current.principalId(), now()));
                                     audit(root(current, 0));
                                 }
-                                WorkCommands.required(
+                                ContentCommandChecks.required(
                                         mapper.attemptPrincipal(current.principalId()));
                                 return current;
                             });
@@ -101,7 +103,7 @@ public final class PersonalWorkDeletionExecutor implements SuppressionReplay.Own
                     int inserted = mapper.root(root, ledgerId);
                     if (inserted != 0 && inserted != 1 || !mapper.rootMatches(root, ledgerId))
                         throw unavailable();
-                    if (now().isBefore(WorkCommands.retain(root.deletedAt()))) audit(root);
+                    if (now().isBefore(ContentCommandAudit.retain(root.deletedAt()))) audit(root);
                     mapper.purgePersonal(root.rootId());
                     int changed = mapper.finishPrincipal(root.rootId());
                     if (changed != 0 && changed != 1) throw unavailable();
@@ -121,7 +123,7 @@ public final class PersonalWorkDeletionExecutor implements SuppressionReplay.Own
     }
 
     private void audit(SuppressionLedger.Root root) {
-        int inserted = mapper.systemAudit(root, issuer, WorkCommands.retain(root.deletedAt()));
+        int inserted = mapper.systemAudit(root, issuer, ContentCommandAudit.retain(root.deletedAt()));
         if (inserted != 0 && inserted != 1 || !mapper.auditMatches(root)) throw unavailable();
     }
 

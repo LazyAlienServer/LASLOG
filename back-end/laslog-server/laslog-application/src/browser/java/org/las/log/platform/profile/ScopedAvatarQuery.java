@@ -1,53 +1,46 @@
 package org.las.log.platform.profile;
 
 import java.util.UUID;
-import org.las.log.api.*;
+import java.util.function.Function;
+import org.las.log.api.ApiErrorCode;
+import org.las.log.api.ApiException;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.platform.profile.infrastructure.ProfileMapper;
-import org.las.log.poll.PollService;
-import org.las.log.work.WorkAttributionService;
 
-/** A scoped avatar can only be read inside the owning resource's authorization callback. */
+/** Reads the thumbnail while the resource owner holds its exact attribution or ballot proof. */
 public final class ScopedAvatarQuery {
+    @FunctionalInterface
+    interface AuthorizedRead {
+        byte[] read(
+                EntryActor caller, UUID resource, UUID target, AvatarBudget.Lease lease,
+                Function<UUID, byte[]> thumbnail);
+    }
+
     private final AvatarBudget budget;
     private final ProfileMapper profiles;
-    private final WorkAttributionService works;
-    private final PollService polls;
+    private final AuthorizedRead work;
+    private final AuthorizedRead namedBallot;
 
     ScopedAvatarQuery(
-            AvatarBudget budget,
-            ProfileMapper profiles,
-            WorkAttributionService works,
-            PollService polls) {
+            AvatarBudget budget, ProfileMapper profiles, AuthorizedRead work, AuthorizedRead namedBallot) {
         this.budget = budget;
         this.profiles = profiles;
-        this.works = works;
-        this.polls = polls;
+        this.work = work;
+        this.namedBallot = namedBallot;
     }
 
-    public byte[] work(EntryActor caller, UUID work, UUID target, AvatarBudget.Lease lease) {
-        return works.avatar(
-                caller,
-                work,
-                target,
-                lease,
-                principal -> {
-                    budget.requireOpen();
-                    return png(profiles.workAttributionAvatar(work, principal, caller.issuer()));
-                });
+    public byte[] work(EntryActor caller, UUID id, UUID target, AvatarBudget.Lease lease) {
+        return work.read(caller, id, target, lease, principal -> {
+            budget.requireOpen();
+            return png(profiles.workAttributionAvatar(id, principal, caller.issuer()));
+        });
     }
 
-    public byte[] namedBallot(EntryActor caller, UUID poll, UUID target, AvatarBudget.Lease lease) {
-        return polls.avatar(
-                caller,
-                poll,
-                target,
-                caller.issuer(),
-                lease,
-                principal -> {
-                    budget.requireOpen();
-                    return png(profiles.namedPollAvatar(poll, principal, caller.issuer()));
-                });
+    public byte[] namedBallot(EntryActor caller, UUID id, UUID target, AvatarBudget.Lease lease) {
+        return namedBallot.read(caller, id, target, lease, principal -> {
+            budget.requireOpen();
+            return png(profiles.namedPollAvatar(id, principal, caller.issuer()));
+        });
     }
 
     private static byte[] png(ProfileMapper.ResourceAvatar avatar) {

@@ -1,6 +1,6 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.util.*;
 import org.las.log.authorization.AuthorizationSubjects;

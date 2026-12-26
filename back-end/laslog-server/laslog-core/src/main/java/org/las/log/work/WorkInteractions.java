@@ -5,6 +5,7 @@ import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.PageParameters;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.entry.EntryActor;
 
@@ -14,7 +15,7 @@ public final class WorkInteractions {
 
     public record LikeNotice(UUID workId, ContentLikes.NoticeSummary summary) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final WorkLikeAccessMapper recipients;
     private final ContentLikes likes;
@@ -22,7 +23,7 @@ public final class WorkInteractions {
     private final ProtectedCursor cursors;
 
     public WorkInteractions(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkLikeAccessMapper recipients,
             ContentLikes likes,
@@ -42,7 +43,7 @@ public final class WorkInteractions {
                 java.util.List.of(),
                 c -> {
                     var scope = resource(c, id);
-                    WorkAccess.member(c);
+                    ContentAccess.member(c);
                     if (scope.frozen()) throw new ApiException(ApiErrorCode.WORK_READ_ONLY);
                     var result =
                             likes.desired(
@@ -66,7 +67,7 @@ public final class WorkInteractions {
                 true,
                 c -> {
                     var scope = resource(c, id);
-                    WorkAccess.member(c);
+                    ContentAccess.member(c);
                     var binding =
                             WorkService.binding(
                                     c,
@@ -106,7 +107,7 @@ public final class WorkInteractions {
                 });
     }
 
-    private WorkMapper.Access resource(WorkAccess.Context c, UUID id) {
+    private WorkMapper.Access resource(ContentAccess.Context c, UUID id) {
         var scope = authority.read(c.caller(), id);
         if (!visible(scope) || recipients.suppressed(id))
             throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);

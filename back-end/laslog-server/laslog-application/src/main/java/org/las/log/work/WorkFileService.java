@@ -1,12 +1,15 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.time.Instant;
 import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.api.text.ContentFileName;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.storage.ContentFileMaintenance;
@@ -14,8 +17,9 @@ import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
 import org.las.log.storage.ContentStorageCoordinator;
 import org.las.log.storage.ImageHeaderInspector;
-import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
+import org.las.log.work.WorkCommands.Receipt;
 
 public final class WorkFileService {
     public record Upload(String fileName, long size) {}
@@ -50,13 +54,13 @@ public final class WorkFileService {
             String unusedBytes,
             String maxTotalBytes) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final WorkMapper works;
     private final WorkFileMapper files;
     private final WorkCommands commands;
+    private final ContentCommandAudit commandAudit;
     private final WorkProperties properties;
-    private final WorkText text;
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
     private final WorkImages images;
@@ -65,13 +69,13 @@ public final class WorkFileService {
     private final ContentFileMaintenance maintenance;
 
     public WorkFileService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             WorkMapper works,
             WorkFileMapper files,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             WorkProperties properties,
-            WorkText text,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
             WorkImages images,
@@ -83,8 +87,8 @@ public final class WorkFileService {
         this.works = works;
         this.files = files;
         this.commands = commands;
+        this.commandAudit = commandAudit;
         this.properties = properties;
-        this.text = text;
         this.store = store;
         this.coordinator = coordinator;
         this.images = images;
@@ -101,7 +105,7 @@ public final class WorkFileService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_FILE_UPLOADED",
@@ -117,7 +121,7 @@ public final class WorkFileService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_FILE_USES_CHANGED",
@@ -134,7 +138,7 @@ public final class WorkFileService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 work,
                 "WORK_FILE_DELETED",
@@ -239,12 +243,12 @@ public final class WorkFileService {
             InterventionContext intervention) {
         if (body == null || body.size() < 0) invalid();
         validKey(key);
-        String name = text.fileName(body.fileName());
+        String name = ContentFileName.require(body.fileName());
         String fingerprint = hash("WORK_FILE_UPLOADED", work, name, body.size(), intervention);
         var first =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var prior = commands.replay(c, key, fingerprint);
                             if (prior != null) return new UploadStart(prior, null);
@@ -267,7 +271,7 @@ public final class WorkFileService {
             var receipt =
                     access.withContentCaller(
                             actor,
-                            intervention,
+                            intervention != null,
                             c -> {
                                 var prior = commands.replay(c, key, fingerprint);
                                 if (prior != null) return prior;
@@ -369,7 +373,7 @@ public final class WorkFileService {
         var prior =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var saved = commands.replay(c, key, fingerprint);
                             if (saved == null)
@@ -381,7 +385,7 @@ public final class WorkFileService {
         var prepared = images.prepare(actor, work, cover, intervention);
         return access.withContentCaller(
                 actor,
-                intervention,
+                intervention != null,
                 c -> {
                     var saved = commands.replay(c, key, fingerprint);
                     if (saved != null) return saved;
@@ -455,7 +459,7 @@ public final class WorkFileService {
         var receipt =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var prior = commands.replay(c, key, fingerprint);
                             if (prior != null) return prior;
@@ -582,7 +586,7 @@ public final class WorkFileService {
     }
 
     private Instant readModeUntil(
-            WorkAccess.Context context,
+            ContentAccess.Context context,
             WorkMapper.Access permission,
             WorkFileMapper.File file,
             ReadMode mode) {
@@ -598,7 +602,7 @@ public final class WorkFileService {
     }
 
     private WorkFileMapper.File visible(
-            WorkAccess.Context c, WorkMapper.Access permission, UUID id) {
+            ContentAccess.Context c, WorkMapper.Access permission, UUID id) {
         var row = files.find(permission.workId(), id);
         WorkImages.active(row);
         if (row.uses().isEmpty()) authority.fileManager(c.caller(), permission.workId());

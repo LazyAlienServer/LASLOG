@@ -16,9 +16,12 @@ public class ProfileRuntimeConfiguration {
     ScopedAvatarQuery scopedAvatarQuery(
             AvatarBudget budget,
             org.las.log.platform.profile.infrastructure.ProfileMapper profiles,
-            org.las.log.work.WorkAttributionService works,
-            org.las.log.poll.PollService polls) {
-        return new ScopedAvatarQuery(budget, profiles, works, polls);
+            org.las.log.work.WorkAttributionQueries works,
+            org.las.log.poll.PollBallotQueries polls) {
+        return new ScopedAvatarQuery(
+                budget, profiles, works::avatar,
+                (caller, resource, target, lease, thumbnail) ->
+                        polls.avatar(caller, resource, target, caller.issuer(), lease, thumbnail));
     }
 
     private final org.las.log.time.TimeAuthority time;
@@ -62,30 +65,42 @@ public class ProfileRuntimeConfiguration {
     }
 
     @Bean
+    ProfileAccess profileAccess(
+            org.las.log.platform.profile.infrastructure.ProfileMapper mapper,
+            org.las.log.platform.entry.infrastructure.EntryMapper entry,
+            org.las.log.identity.access.SsoAccessObservationService access,
+            org.las.log.identity.session.SessionTokenCustody sessions,
+            org.las.log.identity.session.PasswordEvidenceCustody passwords,
+            org.las.log.identity.bff.BffProperties bff) {
+        return new ProfileAccess(mapper, entry, access, sessions, passwords, bff.issuer().toString());
+    }
+
+    @Bean
+    ProfileDirectory profileDirectory(
+            ProfileAccess access,
+            org.las.log.platform.profile.infrastructure.ProfileMapper mapper,
+            ProfileActivity activity,
+            org.las.log.platform.entry.infrastructure.EntryMapper entry,
+            AvatarBudget avatarBudget,
+            ProtectedCursor cursors,
+            org.las.log.identity.bff.BffProperties bff) {
+        return new ProfileDirectory(
+                access, mapper, activity, entry, avatarBudget, cursors, time, bff.issuer().toString());
+    }
+
+    @Bean
     PlatformProfileService platformProfileService(
             org.las.log.platform.profile.infrastructure.ProfileMapper mapper,
             ProfileActivity activity,
             org.las.log.platform.entry.infrastructure.EntryMapper entry,
-            org.las.log.identity.access.SsoAccessObservationService access,
-            org.las.log.identity.session.SessionTokenCustody sessions,
+            ProfileAccess access,
             org.las.log.identity.bff.BffProperties bff,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
             org.springframework.transaction.PlatformTransactionManager transactions,
             org.springframework.context.ApplicationEventPublisher events,
-            AvatarBudget avatarBudget,
-            ProtectedCursor cursors) {
+            AvatarBudget avatarBudget) {
         return new PlatformProfileService(
-                mapper,
-                activity,
-                entry,
-                access,
-                sessions,
-                passwords,
-                time,
-                bff.issuer().toString(),
-                transactions,
-                events,
-                avatarBudget,
-                cursors);
+                mapper, activity, entry, access, passwords, time, bff.issuer().toString(),
+                transactions, events, avatarBudget);
     }
 }

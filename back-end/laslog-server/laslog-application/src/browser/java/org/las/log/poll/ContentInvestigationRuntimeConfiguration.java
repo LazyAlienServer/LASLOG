@@ -1,7 +1,9 @@
 package org.las.log.poll;
 
 import org.las.log.announcement.*;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.session.PasswordEvidenceCustody;
+import org.las.log.overview.ContentInvestigationController;
 import org.las.log.platform.audit.ContentInvestigationAudit;
 import org.las.log.platform.audit.InvestigationAccessMapper;
 import org.las.log.platform.entry.infrastructure.EntryMapper;
@@ -16,7 +18,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
-@Import(ContentInvestigationController.class)
+@Import({ContentInvestigationController.class, AnnouncementInvestigationFileController.class})
 public class ContentInvestigationRuntimeConfiguration {
     @Bean
     ContentInvestigationAudit contentInvestigationAudit(
@@ -29,7 +31,7 @@ public class ContentInvestigationRuntimeConfiguration {
 
     @Bean
     PollInvestigationService pollInvestigation(
-            WorkAccess access,
+            ContentAccess access,
             PollMapper polls,
             PollInvestigationMapper evidence,
             PasswordEvidenceCustody passwords,
@@ -42,7 +44,7 @@ public class ContentInvestigationRuntimeConfiguration {
 
     @Bean
     AnnouncementInvestigationService announcementInvestigation(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementMapper announcements,
             AnnouncementFileMapper files,
             PasswordEvidenceCustody passwords,

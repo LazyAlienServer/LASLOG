@@ -3,6 +3,7 @@ package org.las.log.authorization;
 import static org.assertj.core.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.las.log.api.ApiException;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.platform.visitor.VisitorCapability;
 
 class CapabilityCatalogTest {

@@ -70,6 +70,7 @@ abstract class ProjectProfileFixture {
     Path mediaRoot;
     private ProjectMediaStoreFixture mediaFixture;
     ProjectProfileService service;
+    ProjectCompletionOperations completionOperations;
     ProjectQueryService queries;
     ProjectMembershipService membership;
     ProtectedCursor cursor;
@@ -115,19 +116,22 @@ abstract class ProjectProfileFixture {
                         ISSUER,
                         time,
                         null);
+        var callerAccess =
+                new ProjectProfileAccess(profiles, projects, entry, facts, sessions, access, time, ISSUER);
+        var completions = new ProjectCompletions(completionRows, documents(), references());
+        completionOperations =
+                new ProjectCompletionOperations(callerAccess, profiles, members, projects, completions, time);
         service =
                 new ProjectProfileService(
                         profiles,
                         members,
                         projects,
                         entry,
-                        facts,
-                        sessions,
-                        access,
+                        callerAccess,
                         time,
                         ISSUER,
                         new ProjectActivityEvents(activityMapper, entry),
-                        new ProjectCompletions(completionRows, documents(), references()));
+                        completions);
         queries =
                 new ProjectQueryService(
                         projects, entry, facts, sessions, access, time, cursor, ISSUER);

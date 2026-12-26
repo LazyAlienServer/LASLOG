@@ -41,7 +41,7 @@
         </constructor>
     </resultMap>
     <sql id="readerGrantJoin">
-        <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
             <property name="grantScope" value="ANNOUNCEMENT"/>
             <property name="idColumn" value="announcement_id"/>
             <property name="grantCapability" value="announcement.read"/>
@@ -61,8 +61,8 @@
     </resultMap>
     <sql id="publishedSearchFrom">
         FROM laslog.announcements bulletin
-        <include refid="org.las.log.work.BulletinScopeSql.caller"/>
-        <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
+        <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+        <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
         <include refid="readerGrantJoin"/>
         JOIN laslog.announcement_revisions revision
           ON revision.revision_id=bulletin.current_revision AND revision.announcement_id=bulletin.announcement_id
@@ -72,7 +72,7 @@
         </include>
         WHERE bulletin.state='PUBLISHED' AND revision.ended_at IS NULL
           AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
-          AND <include refid="org.las.log.work.BulletinScopeSql.canRead"/>
+          AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
           AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=bulletin.project_id)
     </sql>
     <select id="searchPublished" resultMap="searchRow" useCache="false" flushCache="true">
@@ -88,15 +88,15 @@
     </select>
     <sql id="centerOrder">
         <if test="query.sort == 'NEWEST'">pin_position ASC NULLS LAST,</if>
-        <include refid="org.las.log.work.BulletinScopeSql.order"/>
+        <include refid="org.las.log.bulletin.BulletinScopeSql.order"/>
     </sql>
     <sql id="ackPopulation">
         CROSS JOIN readers reader
-        <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
+        <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
         <include refid="readerGrantJoin"/>
         LEFT JOIN laslog.announcement_acknowledgements ack
             ON ack.revision_id=bulletin.confirmation_revision AND ack.principal_id=reader.principal_id
-        WHERE bulletin.confirmation_revision IS NOT NULL AND <include refid="org.las.log.work.BulletinScopeSql.canRead"/>
+        WHERE bulletin.confirmation_revision IS NOT NULL AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
     </sql>
     <sql id="readers">
         SELECT p.principal_id, p.member AS is_member, coalesce(a.active,false) AS is_admin
@@ -132,11 +132,11 @@
                                   AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
                             THEN bulletin.current_revision END AS confirmation_revision</if>
             FROM laslog.announcements bulletin
-            <include refid="org.las.log.work.BulletinScopeSql.caller"/>
-            <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
             <choose>
                 <when test="manageable">
-                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins"/>
+                    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
                 </when>
                 <otherwise><include refid="readerGrantJoin"/></otherwise>
             </choose>
@@ -145,21 +145,21 @@
             LEFT JOIN laslog.announcement_drafts draft ON draft.announcement_id=bulletin.announcement_id AND bulletin.state='DRAFT'
             WHERE <choose>
                 <when test="manageable">
-                    bulletin.state&lt;&gt;'WITHDRAWN' AND <include refid="org.las.log.work.BulletinScopeSql.canManage"/>
+                    bulletin.state&lt;&gt;'WITHDRAWN' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>
                 </when>
                 <otherwise>
                     bulletin.state&lt;&gt;'DRAFT' AND (bulletin.state&lt;&gt;'WITHDRAWN' OR baseline.base_read)
-                    AND <include refid="org.las.log.work.BulletinScopeSql.canRead"/>
+                    AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
                 </otherwise>
             </choose>
             AND (bulletin.state='WITHDRAWN' OR revision.title IS NOT NULL OR draft.title IS NOT NULL)
-            <include refid="org.las.log.work.BulletinScopeSql.filters"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.filters"/>
             <if test="!query.archived and query.state != 'ARCHIVED'">AND (bulletin.state&lt;&gt;'ARCHIVED'
                 AND (bulletin.state&lt;&gt;'PUBLISHED' OR bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at}))</if>
         ), authorized AS MATERIALIZED (
             SELECT * FROM candidates
             <where>
-                <include refid="org.las.log.work.BulletinScopeSql.displayFilters"/>
+                <include refid="org.las.log.bulletin.BulletinScopeSql.displayFilters"/>
                 <if test="query.priority != null">AND priority=#{query.priority}</if>
             </where>
         ), page AS MATERIALIZED (
@@ -189,7 +189,7 @@
         ORDER BY <include refid="centerOrder"/>
     </select>
     <select id="pinCenterPage" resultType="java.util.UUID" useCache="false" flushCache="true">
-        <include refid="org.las.log.work.BulletinScopeSql.lockPage">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage">
             <property name="table" value="announcements"/>
             <property name="idColumn" value="announcement_id"/>
         </include>

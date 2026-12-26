@@ -17,10 +17,13 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class PollController extends WorkHttp {
     private final PollService service;
+    private final PollBallotQueries ballots;
 
-    public PollController(PollService service, BrowserSessionAccess browserSession) {
+    public PollController(
+            PollService service, PollBallotQueries ballots, BrowserSessionAccess browserSession) {
         super(browserSession);
         this.service = service;
+        this.ballots = ballots;
     }
 
     @GetMapping("/api/v1/me/poll-operations/{id}")
@@ -172,13 +175,13 @@ public final class PollController extends WorkHttp {
     @GetMapping("/api/v1/polls/{id}/ballots/self")
     ResponseEntity<?> own(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r);
-        return response(r, service.ownBallot(actor(r, a), uuid(id)));
+        return response(r, ballots.ownBallot(actor(r, a), uuid(id)));
     }
 
     @GetMapping("/api/v1/polls/{id}/results")
     ResponseEntity<?> results(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r);
-        return response(r, service.results(actor(r, a), uuid(id)));
+        return response(r, ballots.results(actor(r, a), uuid(id)));
     }
 
     @GetMapping("/api/v1/polls")
@@ -235,7 +238,7 @@ public final class PollController extends WorkHttp {
     @GetMapping("/api/v1/polls/{id}/ballots/named")
     ResponseEntity<?> named(@PathVariable String id, HttpServletRequest r, Authentication a) {
         queries(r, "limit", "cursor");
-        return response(r, service.named(actor(r, a), uuid(id), limit(r), query(r, "cursor")));
+        return response(r, ballots.named(actor(r, a), uuid(id), limit(r), query(r, "cursor")));
     }
 
     @GetMapping("/api/v1/me/pending-decisions")

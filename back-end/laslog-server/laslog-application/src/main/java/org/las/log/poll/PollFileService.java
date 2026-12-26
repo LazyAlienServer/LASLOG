@@ -1,11 +1,14 @@
 package org.las.log.poll;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import java.io.*;
 import java.util.*;
-import org.las.log.announcement.AnnouncementFileType;
+import org.las.log.api.text.ContentFileName;
+import org.las.log.bulletin.BulletinAttachmentType;
 import org.las.log.api.*;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
@@ -15,28 +18,26 @@ import org.las.log.storage.OpenedContentFile;
 import org.las.log.work.*;
 
 public final class PollFileService {
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final PollAuthority authority;
     private final PollMapper polls;
     private final PollFileMapper files;
     private final ContentFileStore store;
     private final ContentStorageCoordinator coordinator;
-    private final AnnouncementFileType types;
-    private final WorkText names;
+    private final BulletinAttachmentType types;
     private final PollService commands;
-    private final WorkCommands failures;
+    private final ContentCommandAudit failures;
 
     public PollFileService(
-            WorkAccess access,
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
             PollFileMapper files,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            AnnouncementFileType types,
-            WorkText names,
+            BulletinAttachmentType types,
             PollService commands,
-            WorkCommands failures) {
+            ContentCommandAudit failures) {
         this.access = access;
         this.authority = authority;
         this.polls = polls;
@@ -44,7 +45,6 @@ public final class PollFileService {
         this.store = store;
         this.coordinator = coordinator;
         this.types = types;
-        this.names = names;
         this.commands = commands;
         this.failures = failures;
     }
@@ -78,7 +78,7 @@ public final class PollFileService {
                 request,
                 () -> {
                     validKey(key);
-                    String filename = names.fileName(name);
+                    String filename = ContentFileName.require(name);
                     if (size < 1 || size > 20_000_000)
                         throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
                     String fingerprint =
@@ -111,7 +111,7 @@ public final class PollFileService {
                         }
                         String actual;
                         try (var lease = store.pinRead(file, size, received.sha256())) {
-                            actual = types.validate(filename, media, lease);
+                            actual = types.validate(filename, media, lease::open);
                         }
                         var result =
                                 access.withCaller(
@@ -220,7 +220,7 @@ public final class PollFileService {
     }
 
     private PollMapper.Row draft(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             UUID id,
             org.las.log.project.ProjectAuthority.InterventionContext intervention) {
         var row = authority.manage(c.caller(), id, intervention);

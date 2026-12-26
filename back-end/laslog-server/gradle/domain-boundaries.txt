@@ -1,6 +1,7 @@
 # Cross-domain directions in production bytecode (except configuration and API/time; cross-domain persistence is forbidden).
 # This is a ceiling, not a reason to add a reverse edge. Review new public contracts explicitly.
 announcement -> authorization
+announcement -> bulletin
 announcement -> identity
 announcement -> platform
 announcement -> project
@@ -15,7 +16,6 @@ gateway -> authorization
 gateway -> identity
 gateway -> platform
 gateway -> server
-identity -> authorization
 identity -> platform
 interaction -> platform
 overview -> announcement
@@ -28,13 +28,12 @@ overview -> work
 platform -> authorization
 platform -> gateway
 platform -> identity
-platform -> poll
 platform -> reference
 platform -> server
 platform -> storage
 platform -> work
-poll -> announcement
 poll -> authorization
+poll -> bulletin
 poll -> identity
 poll -> platform
 poll -> project
@@ -54,12 +53,11 @@ server -> gateway
 server -> identity
 server -> platform
 server -> reference
-work -> announcement
 work -> authorization
+work -> bulletin
 work -> identity
 work -> interaction
 work -> platform
-work -> poll
 work -> project
 work -> reference
 work -> server

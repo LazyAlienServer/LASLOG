@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.storage.ContentStorageCoordinator;
 import org.las.log.storage.ContentStorageOperations;
@@ -71,14 +72,14 @@ public final class StorageAdministration {
             Transfer preview,
             Derivatives derivatives) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final StorageResourceMapper resources;
     private final ContentStorageOperations operations;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
 
     public StorageAdministration(
-            WorkAccess access,
+            ContentAccess access,
             StorageResourceMapper resources,
             ContentStorageOperations operations,
             ProtectedCursor cursors,
@@ -244,12 +245,12 @@ public final class StorageAdministration {
         return found.getFirst();
     }
 
-    private <T> T qualified(EntryActor actor, Function<WorkAccess.Context, T> read) {
+    private <T> T qualified(EntryActor actor, Function<ContentAccess.Context, T> read) {
         return access.withCaller(
                 actor,
                 true,
                 c -> {
-                    if (!WorkAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     return read.apply(c);
                 });
     }

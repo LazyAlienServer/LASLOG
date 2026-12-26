@@ -1,6 +1,8 @@
 package org.las.log.poll;
 
-import org.las.log.announcement.AnnouncementText;
+import org.las.log.bulletin.BulletinText;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
@@ -57,15 +59,21 @@ public class PollRuntimeConfiguration {
     }
 
     @Bean
+    PollBallotQueries pollBallotQueries(
+            ContentAccess access, PollAuthority authority, PollMapper polls, PollResults results,
+            org.las.log.api.pagination.ProtectedCursor cursors, TimeAuthority time) {
+        return new PollBallotQueries(access, authority, polls, results, cursors, time);
+    }
+
+    @Bean
     PollService pollService(
-            WorkAccess access,
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
-            PollResults results,
             PlatformJournal entry,
             TimeAuthority time,
-            AnnouncementText text,
-            WorkCommands audit,
+            BulletinText text,
+            ContentCommandAudit audit,
             org.las.log.authorization.AuthorizationSubjects facts,
             org.las.log.api.pagination.ProtectedCursor cursors,
             ProjectContentAccess projects,
@@ -77,7 +85,6 @@ public class PollRuntimeConfiguration {
                 access,
                 authority,
                 polls,
-                results,
                 entry,
                 time,
                 text,
@@ -102,16 +109,15 @@ public class PollRuntimeConfiguration {
 
     @Bean
     PollFileService pollFiles(
-            WorkAccess access,
+            ContentAccess access,
             PollAuthority authority,
             PollMapper polls,
             PollFileMapper files,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            org.las.log.announcement.AnnouncementFileType types,
-            WorkText names,
+            org.las.log.bulletin.BulletinAttachmentType types,
             PollService commands,
-            WorkCommands failures) {
+            ContentCommandAudit failures) {
         return new PollFileService(
                 access,
                 authority,
@@ -120,7 +126,6 @@ public class PollRuntimeConfiguration {
                 store,
                 coordinator,
                 types,
-                names,
                 commands,
                 failures);
     }

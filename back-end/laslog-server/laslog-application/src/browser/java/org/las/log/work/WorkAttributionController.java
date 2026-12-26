@@ -13,11 +13,14 @@ import tools.jackson.databind.JsonNode;
 @RestController
 public final class WorkAttributionController extends WorkHttp {
     private final WorkAttributionService service;
+    private final WorkAttributionQueries queries;
 
     public WorkAttributionController(
-            WorkAttributionService service, BrowserSessionAccess browserSession) {
+            WorkAttributionService service, WorkAttributionQueries queries,
+            BrowserSessionAccess browserSession) {
         super(browserSession);
         this.service = service;
+        this.queries = queries;
     }
 
     @GetMapping("/api/v1/works/{w}/attributions")
@@ -26,7 +29,7 @@ public final class WorkAttributionController extends WorkHttp {
         queries(request, "limit", "cursor");
         return response(
                 request,
-                service.current(
+                queries.current(
                         actor(request, auth), uuid(w), limit(request), query(request, "cursor")));
     }
 
@@ -37,7 +40,7 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        var result = service.detailAttribution(actor(request, auth), uuid(w), uuid(a));
+        var result = queries.detailAttribution(actor(request, auth), uuid(w), uuid(a));
         return versioned(result, result.revision());
     }
 
@@ -48,7 +51,7 @@ public final class WorkAttributionController extends WorkHttp {
         String principal = query(request, "principalId");
         return response(
                 request,
-                service.targets(
+                queries.targets(
                         actor(request, auth),
                         uuid(w),
                         limit(request),
@@ -63,7 +66,7 @@ public final class WorkAttributionController extends WorkHttp {
         queries(request, "limit", "cursor");
         return response(
                 request,
-                service.list(
+                queries.list(
                         actor(request, auth), uuid(w), limit(request), query(request, "cursor")));
     }
 
@@ -114,7 +117,7 @@ public final class WorkAttributionController extends WorkHttp {
             HttpServletRequest request,
             Authentication auth) {
         queries(request);
-        var result = service.detail(actor(request, auth), uuid(w), uuid(r));
+        var result = queries.detail(actor(request, auth), uuid(w), uuid(r));
         return versioned(result, result.revision());
     }
 
@@ -209,7 +212,7 @@ public final class WorkAttributionController extends WorkHttp {
         queries(request, "state", "limit", "cursor");
         return response(
                 request,
-                service.ownInbox(
+                queries.ownInbox(
                         actor(request, auth),
                         query(request, "state"),
                         limit(request),
@@ -222,7 +225,7 @@ public final class WorkAttributionController extends WorkHttp {
         String work = query(request, "workId");
         return response(
                 request,
-                service.ownAttributions(
+                queries.ownAttributions(
                         actor(request, auth),
                         query(request, "type"),
                         work == null ? null : uuid(work),

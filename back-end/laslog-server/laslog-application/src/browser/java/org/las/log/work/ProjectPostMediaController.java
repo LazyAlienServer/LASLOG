@@ -3,6 +3,7 @@ package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.Map;
+import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectActivityService;
 import org.las.log.storage.ContentFileStore;
@@ -12,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
+@ContentFileRangeResponse
 @RestController
 @RequestMapping("/api/v1/projects/{project}/media/post")
 @ConditionalOnProperty(

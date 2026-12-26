@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.las.log.api.BinaryResponse;
+import org.las.log.api.ContentFileRangeResponse;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.project.ProjectAuthority.InterventionContext;
 import org.las.log.storage.ContentFileReadScope;
@@ -19,6 +20,7 @@ import tools.jackson.databind.JsonNode;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
+@ContentFileRangeResponse
 @RestController
 public final class WorkFileController extends WorkHttp {
     private final WorkFileService service;

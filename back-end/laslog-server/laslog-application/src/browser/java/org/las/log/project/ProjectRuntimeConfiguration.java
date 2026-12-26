@@ -30,6 +30,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 })
 public class ProjectRuntimeConfiguration {
     @Bean
+    ProjectPersonQueries projectPersonQueries(
+            ProjectMapper mapper, org.las.log.time.TimeAuthority time,
+            org.las.log.api.pagination.ProtectedCursor cursors) {
+        return new ProjectPersonQueries(mapper, time, cursors);
+    }
+
+    @Bean
     ProjectQueryService projectQueries(
             ProjectMapper mapper,
             BrowserGate entry,

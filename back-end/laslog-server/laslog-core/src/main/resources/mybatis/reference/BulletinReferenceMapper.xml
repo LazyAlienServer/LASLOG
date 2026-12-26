@@ -9,13 +9,13 @@
     FROM laslog.announcements bulletin
     LEFT JOIN laslog.announcement_revisions r ON r.revision_id=bulletin.current_revision
     LEFT JOIN laslog.announcement_drafts d ON d.announcement_id=bulletin.announcement_id AND bulletin.state='DRAFT'
-    <include refid="org.las.log.work.BulletinScopeSql.caller"/>
-    <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
-    <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+    <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
       <property name="grantScope" value="ANNOUNCEMENT"/><property name="idColumn" value="announcement_id"/>
       <property name="grantCapability" value="announcement.read"/>
     </include>
-    <include refid="org.las.log.work.BulletinScopeSql.managerJoins"><property name="manageCapability" value="project.announcement.manage"/></include>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"><property name="manageCapability" value="project.announcement.manage"/></include>
     WHERE
     <choose>
       <when test="target != null">
@@ -30,8 +30,8 @@
       <otherwise>bulletin.announcement_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></otherwise>
     </choose>
     AND coalesce(r.title,d.title) IS NOT NULL AND (
-      (bulletin.state='DRAFT' AND (<include refid="org.las.log.work.BulletinScopeSql.canManage"/>))
-      OR (bulletin.state IN ('PUBLISHED','ARCHIVED') AND (<include refid="org.las.log.work.BulletinScopeSql.canRead"/>))
+      (bulletin.state='DRAFT' AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>))
+      OR (bulletin.state IN ('PUBLISHED','ARCHIVED') AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>))
     )
     ORDER BY bulletin.announcement_id <if test="target != null">LIMIT #{limit}</if>
   </select>
@@ -41,13 +41,13 @@
       bulletin.version,CASE WHEN bulletin.state='DRAFT' THEN coalesce(server_manager.until,project_manager.until)
                             WHEN NOT baseline.base_read THEN guest.until END AS until
     FROM laslog.polls bulletin
-    <include refid="org.las.log.work.BulletinScopeSql.caller"/>
-    <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
-    <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+    <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
       <property name="grantScope" value="POLL"/><property name="idColumn" value="poll_id"/>
       <property name="grantCapability" value="poll.read"/>
     </include>
-    <include refid="org.las.log.work.BulletinScopeSql.managerJoins"><property name="manageCapability" value="project.poll.manage"/></include>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"><property name="manageCapability" value="project.poll.manage"/></include>
     WHERE
     <choose>
       <when test="target != null">
@@ -59,41 +59,41 @@
       </when>
       <otherwise>bulletin.poll_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></otherwise>
     </choose>
-    AND ((bulletin.state='DRAFT' AND ((<include refid="org.las.log.work.BulletinScopeSql.canManage"/>)
-          OR (bulletin.project_id IS NOT NULL AND reader.is_member AND reader.is_admin AND (<include refid="org.las.log.work.BulletinScopeSql.projectAvailable"/>))))
-      OR (bulletin.state&lt;&gt;'DRAFT' AND (<include refid="org.las.log.work.BulletinScopeSql.canRead"/>)))
+    AND ((bulletin.state='DRAFT' AND ((<include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>)
+          OR (bulletin.project_id IS NOT NULL AND reader.is_member AND reader.is_admin AND (<include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>))))
+      OR (bulletin.state&lt;&gt;'DRAFT' AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>)))
     ORDER BY bulletin.poll_id <if test="target != null">LIMIT #{limit}</if>
   </select>
   <select id="announcementReaders" resultType="java.util.UUID" useCache="false" flushCache="true">
     SELECT reader.principal_id FROM laslog.announcements bulletin
     <include refid="org.las.log.reference.ReferenceMentionAudienceSql.readers"/>
-    <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
-    <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+    <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
       <property name="grantScope" value="ANNOUNCEMENT"/><property name="idColumn" value="announcement_id"/>
       <property name="grantCapability" value="announcement.read"/>
     </include>
     WHERE bulletin.announcement_id=#{id} AND bulletin.state IN ('DRAFT','PUBLISHED')
       AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
-      AND (<include refid="org.las.log.work.BulletinScopeSql.canRead"/>)
+      AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>)
     ORDER BY reader.principal_id
   </select>
   <select id="pollReaders" resultType="java.util.UUID" useCache="false" flushCache="true">
     SELECT reader.principal_id FROM laslog.polls bulletin
     <include refid="org.las.log.reference.ReferenceMentionAudienceSql.readers"/>
-    <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
-    <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+    <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
       <property name="grantScope" value="POLL"/><property name="idColumn" value="poll_id"/>
       <property name="grantCapability" value="poll.read"/>
     </include>
     WHERE bulletin.poll_id=#{id} AND bulletin.state IN ('DRAFT','OPEN')
       AND (bulletin.deadline IS NULL OR bulletin.deadline&gt;#{at})
-      AND (<include refid="org.las.log.work.BulletinScopeSql.canRead"/>)
+      AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>)
     ORDER BY reader.principal_id
   </select>
   <select id="pinAnnouncements" resultType="java.util.UUID" useCache="false" flushCache="true">
-    <include refid="org.las.log.work.BulletinScopeSql.lockPage"><property name="idColumn" value="announcement_id"/><property name="table" value="announcements"/></include>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage"><property name="idColumn" value="announcement_id"/><property name="table" value="announcements"/></include>
   </select>
   <select id="pinPolls" resultType="java.util.UUID" useCache="false" flushCache="true">
-    <include refid="org.las.log.work.BulletinScopeSql.lockPage"><property name="idColumn" value="poll_id"/><property name="table" value="polls"/></include>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage"><property name="idColumn" value="poll_id"/><property name="table" value="polls"/></include>
   </select>
 </mapper>

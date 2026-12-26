@@ -1,10 +1,9 @@
-package org.las.log.work;
+package org.las.log.authorization;
 
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import org.las.log.api.*;
-import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.*;
@@ -15,7 +14,7 @@ import org.las.log.platform.profile.AvatarBudget;
 import org.las.log.time.TimeAuthority;
 
 /** Owns short, current-identity transactions, never file I/O. */
-public final class WorkAccess {
+public final class ContentAccess {
     public record Context(
             EntryActor actor, Facts caller, TimeAuthority.Proof proof, Instant deadline) {}
 
@@ -27,7 +26,7 @@ public final class WorkAccess {
     private final TimeAuthority time;
     private final String issuer;
 
-    public WorkAccess(
+    public ContentAccess(
             BrowserGate entry,
             AuthorizationSubjects facts,
             SessionTokenCustody sessions,
@@ -59,7 +58,7 @@ public final class WorkAccess {
         return withCaller(actor, List.of(), requireReady, null, operation);
     }
 
-    <T> T withCaller(
+    public <T> T withCaller(
             EntryActor actor,
             List<SsoAccessObservation> additional,
             boolean requireReady,
@@ -75,11 +74,11 @@ public final class WorkAccess {
     /** Ordinary content work; any explicit intervention retains actor SSO qualification. */
     public <T> T withContentCaller(
             EntryActor actor,
-            org.las.log.project.ProjectAuthority.InterventionContext intervention,
+            boolean qualified,
             Function<Context, T> operation) {
-        return intervention == null
-                ? withOrdinaryCaller(actor, true, operation)
-                : withCaller(actor, List.of(), operation);
+        return qualified
+                ? withCaller(actor, List.of(), operation)
+                : withOrdinaryCaller(actor, true, operation);
     }
 
     public <T> T withOrdinaryCaller(
@@ -196,7 +195,7 @@ public final class WorkAccess {
                         : facts.own(issuer, actor.subject());
         usable(caller);
         if (requireReady)
-            org.las.log.authorization.PeopleAdmission.requireCaller(
+            PeopleAdmission.requireCaller(
                     Boolean.TRUE.equals(caller.ready()));
         if (login.expiresAt().isBefore(deadline)) deadline = login.expiresAt();
         T result = operation.apply(new Context(actor, caller, time.proof(), deadline));
@@ -213,13 +212,13 @@ public final class WorkAccess {
      */
     public void requireReady(Context c) {
         if (c.caller().ready() != null) {
-            org.las.log.authorization.PeopleAdmission.requireCaller(
+            PeopleAdmission.requireCaller(
                     Boolean.TRUE.equals(c.caller().ready()));
             return;
         }
         Facts caller = facts.ownWithReadiness(issuer, c.actor().subject());
         usable(caller);
-        org.las.log.authorization.PeopleAdmission.requireCaller(
+        PeopleAdmission.requireCaller(
                 Boolean.TRUE.equals(caller.ready()));
     }
 

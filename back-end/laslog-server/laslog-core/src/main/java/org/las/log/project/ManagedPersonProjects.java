@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.platform.AdminHistoryPage;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.profile.PlatformProfileService;
+import org.las.log.platform.profile.ProfileDirectory;
 import org.las.log.project.infrastructure.ManagedPersonProjectsMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -32,12 +32,12 @@ public final class ManagedPersonProjects {
         }
     }
 
-    private final PlatformProfileService profiles;
+    private final ProfileDirectory profiles;
     private final ManagedPersonProjectsMapper mapper;
     private final ProtectedCursor cursors;
 
     public ManagedPersonProjects(
-            PlatformProfileService profiles,
+            ProfileDirectory profiles,
             ManagedPersonProjectsMapper mapper,
             ProtectedCursor cursors) {
         this.profiles = profiles;

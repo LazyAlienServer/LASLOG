@@ -3,6 +3,7 @@ package org.las.log.work;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import org.las.log.api.*;
+import org.las.log.bulletin.BulletinQuery;
 import org.las.log.identity.bff.BrowserSessionAccess;
 import org.las.log.identity.session.SecurityStateException;
 import org.las.log.platform.entry.EntryActor;
@@ -210,7 +211,7 @@ public abstract class WorkHttp {
 
     protected static String key(HttpServletRequest request) {
         String key = header(request, "Idempotency-Key", true);
-        WorkCommands.validKey(key);
+        ContentCommandChecks.validKey(key);
         return key;
     }
 

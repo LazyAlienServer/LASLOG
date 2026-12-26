@@ -20,6 +20,7 @@ import tools.jackson.databind.JsonNode;
         havingValue = "true")
 public final class ProfileController {
     private final PlatformProfileService service;
+    private final ProfileDirectory directory;
     private final BrowserSessionAccess browserSession;
     private final ApiErrorWriter errors;
     private static final java.util.Set<String> INITIALIZATION_FIELDS =
@@ -70,11 +71,13 @@ public final class ProfileController {
 
     public ProfileController(
             PlatformProfileService service,
+            ProfileDirectory directory,
             BrowserSessionAccess browserSession,
             ApiErrorWriter errors,
             AvatarResponse avatars,
             AvatarBudget avatarBudget) {
         this.service = service;
+        this.directory = directory;
         this.browserSession = browserSession;
         this.errors = errors;
         this.avatars = avatars;
@@ -251,7 +254,7 @@ public final class ProfileController {
                     .cacheControl(CacheControl.noStore())
                     .body(
                             ApiResponse.versioned(
-                                    service.searchMembers(
+                                    directory.searchMembers(
                                             browserSession.actor(request, auth),
                                             org.las.log.api.text.SearchTerms.require(q),
                                             NumberedPageParameters.parse(
@@ -264,7 +267,7 @@ public final class ProfileController {
                     .cacheControl(CacheControl.noStore())
                     .body(
                             ApiResponse.versioned(
-                                    service.numberedDirectory(
+                                    directory.numberedDirectory(
                                             browserSession.actor(request, auth),
                                             q,
                                             relationship,
@@ -278,7 +281,7 @@ public final class ProfileController {
                 .cacheControl(CacheControl.noStore())
                 .body(
                         ApiResponse.versioned(
-                                service.directory(
+                                directory.directory(
                                         browserSession.actor(request, auth),
                                         q,
                                         relationship,
@@ -287,22 +290,22 @@ public final class ProfileController {
     }
 
     @GetMapping("/api/v1/profiles/{selector}")
-    public ResponseEntity<ApiResponse<PlatformProfileService.Detail>> detail(
+    public ResponseEntity<ApiResponse<ProfileDirectory.Detail>> detail(
             @PathVariable String selector, HttpServletRequest request, Authentication auth) {
         noQuery(request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(
                         ApiResponse.versioned(
-                                service.communityDetail(
+                                directory.communityDetail(
                                         browserSession.actor(request, auth), selector)));
     }
 
     @GetMapping("/api/v1/admin/people")
     public ResponseEntity<
                     ApiResponse<
-                            PlatformProfileService.DirectoryPage<
-                                    PlatformProfileService.GovernancePerson>>>
+                            ProfileDirectory.DirectoryPage<
+                                    ProfileDirectory.GovernancePerson>>>
             adminPeople(
                     @RequestParam(required = false) String q,
                     @RequestParam(required = false) String state,
@@ -317,7 +320,7 @@ public final class ProfileController {
                 .cacheControl(CacheControl.noStore())
                 .body(
                         ApiResponse.versioned(
-                                service.governanceDirectory(
+                                directory.governanceDirectory(
                                         browserSession.actor(request, auth),
                                         q,
                                         state,
@@ -328,14 +331,14 @@ public final class ProfileController {
     }
 
     @GetMapping("/api/v1/admin/people/{selector}")
-    public ResponseEntity<ApiResponse<PlatformProfileService.ManagedPerson>> managedPerson(
+    public ResponseEntity<ApiResponse<ProfileDirectory.ManagedPerson>> managedPerson(
             @PathVariable String selector, HttpServletRequest request, Authentication auth) {
         noQuery(request);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(
                         ApiResponse.versioned(
-                                service.managedPerson(
+                                directory.managedPerson(
                                         browserSession.actor(request, auth), selector)));
     }
 
@@ -353,7 +356,7 @@ public final class ProfileController {
                 AvatarResponse.subject(auth),
                 true,
                 lease ->
-                        service.managedThumbnail(
+                        directory.managedThumbnail(
                                 lease.database(() -> browserSession.actor(request, auth)),
                                 selector,
                                 lease));
@@ -379,7 +382,7 @@ public final class ProfileController {
                 AvatarResponse.subject(auth),
                 false,
                 lease ->
-                        service.otherAvatar(
+                        directory.otherAvatar(
                                 lease.database(() -> browserSession.actor(request, auth)),
                                 () -> principal(principalId),
                                 lease,
@@ -400,7 +403,7 @@ public final class ProfileController {
                 AvatarResponse.subject(auth),
                 true,
                 lease ->
-                        service.otherAvatar(
+                        directory.otherAvatar(
                                 lease.database(() -> browserSession.actor(request, auth)),
                                 () -> principal(principalId),
                                 lease,

@@ -30,39 +30,39 @@
                            <otherwise>guest.until</otherwise>
                        </choose>) AS access_until
             FROM laslog.polls bulletin
-            <include refid="org.las.log.work.BulletinScopeSql.caller"/>
-            <include refid="org.las.log.work.BulletinScopeSql.parentJoins"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
             <choose>
                 <when test="manageable">
-                    <include refid="org.las.log.work.BulletinScopeSql.managerJoins"/>
+                    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
                     WHERE (bulletin.server_id IS NULL OR parent_server.state='ACTIVE')
                       AND (bulletin.project_id IS NULL OR parent_project.lifecycle='ACTIVE' AND NOT relation.suspended)
-                      AND <include refid="org.las.log.work.BulletinScopeSql.canManage"/>
+                      AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>
                 </when>
                 <otherwise>
-                    <include refid="org.las.log.work.BulletinScopeSql.visitorJoin">
+                    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
                         <property name="grantScope" value="POLL"/>
                         <property name="idColumn" value="poll_id"/>
                         <property name="grantCapability" value="poll.read"/>
                     </include>
-                    WHERE bulletin.state&lt;&gt;'DRAFT' AND <include refid="org.las.log.work.BulletinScopeSql.canRead"/>
+                    WHERE bulletin.state&lt;&gt;'DRAFT' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
                 </otherwise>
             </choose>
-            <include refid="org.las.log.work.BulletinScopeSql.filters"/>
+            <include refid="org.las.log.bulletin.BulletinScopeSql.filters"/>
             <if test="!query.archived">AND NOT bulletin.archived</if>
         ), authorized AS MATERIALIZED (
-            SELECT * FROM candidates <where><include refid="org.las.log.work.BulletinScopeSql.displayFilters"/></where>
+            SELECT * FROM candidates <where><include refid="org.las.log.bulletin.BulletinScopeSql.displayFilters"/></where>
         ), page AS (
-            SELECT * FROM authorized ORDER BY <include refid="org.las.log.work.BulletinScopeSql.order"/>
+            SELECT * FROM authorized ORDER BY <include refid="org.las.log.bulletin.BulletinScopeSql.order"/>
             LIMIT #{query.paging.limit} OFFSET #{offset}
         ), totals AS (
             SELECT count(*) AS total,min(access_until) AS valid_until FROM authorized
         )
         SELECT page.id,scope_kind,scope_id,scope_name,title,state,archived,updated_at,version,total,valid_until
-        FROM totals LEFT JOIN page ON true ORDER BY <include refid="org.las.log.work.BulletinScopeSql.order"/>
+        FROM totals LEFT JOIN page ON true ORDER BY <include refid="org.las.log.bulletin.BulletinScopeSql.order"/>
     </select>
     <select id="pinCenterPage" resultType="java.util.UUID" useCache="false" flushCache="true">
-        <include refid="org.las.log.work.BulletinScopeSql.lockPage">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage">
             <property name="table" value="polls"/>
             <property name="idColumn" value="poll_id"/>
         </include>

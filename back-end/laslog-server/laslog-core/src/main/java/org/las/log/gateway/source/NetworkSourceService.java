@@ -7,7 +7,7 @@ import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationRequest;
 import org.las.log.authorization.AuthorizationSubjects;
-import org.las.log.authorization.PlatformAuthority;
+import org.las.log.platform.PlatformAuthority;
 import org.las.log.gateway.GatewayServiceIdentity;
 import org.las.log.gateway.login.infrastructure.GatewayLoginMapper;
 import org.las.log.identity.access.*;

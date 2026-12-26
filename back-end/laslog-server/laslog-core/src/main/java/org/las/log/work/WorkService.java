@@ -1,6 +1,6 @@
 package org.las.log.work;
 
-import static org.las.log.work.WorkCommands.*;
+import static org.las.log.api.ContentCommandChecks.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
@@ -8,7 +8,8 @@ import java.util.*;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
 import org.las.log.api.text.MarkdownSummary;
-import org.las.log.interaction.ContentLikes;
+import org.las.log.authorization.ContentAccess;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectActivityEvents;
 import org.las.log.project.ProjectAuthority;
@@ -18,6 +19,7 @@ import org.las.log.reference.ReferenceKey;
 import org.las.log.reference.ReferenceMentions;
 import org.las.log.reference.ReferenceProjection;
 import org.las.log.reference.ReferenceSource;
+import org.las.log.work.WorkCommands.Receipt;
 
 /** Only current content is persisted; inventory transfers do not advance its CAS version. */
 public final class WorkService {
@@ -63,8 +65,6 @@ public final class WorkService {
         }
     }
 
-    public record Tags(List<String> items, String version) {}
-
     public record Lifecycle(
             long version, String action, boolean confirmed, List<UUID> notifyMentions) {}
 
@@ -72,87 +72,35 @@ public final class WorkService {
 
     public record VisitorAdmission(long version, boolean enabled, boolean confirmed) {}
 
-    public record ListQuery(
-            String relationship,
-            String ownerType,
-            UUID ownerId,
-            String state,
-            Integer limit,
-            String cursor) {}
-
-    public record Owner(
-            String type,
-            UUID id,
-            @JsonInclude(JsonInclude.Include.NON_NULL) WorkAttributionMapper.Person person) {}
-
-    @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record Detail(
-            UUID workId,
-            Owner owner,
-            String title,
-            String summary,
-            String body,
-            String state,
-            boolean everPublished,
-            String visibility,
-            Boolean visitorAdmission,
-            UUID coverFileId,
-            String version,
-            Instant createdAt,
-            Instant updatedAt,
-            ContentLikes.State likes,
-            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean referenceContent) {}
-
-    public record Body(String version, String markdown, List<ReferenceProjection> resources) {}
-
-    public record Authority(
-            boolean readable,
-            boolean mutable,
-            boolean edit,
-            boolean publish,
-            boolean archive,
-            boolean visibilityManage,
-            boolean visitorAdmissionManage,
-            boolean attributionManage,
-            boolean draftDelete,
-            boolean deletionRequest,
-            boolean deletionCancel,
-            boolean owner,
-            boolean platformReview) {}
-
     public record Page<T>(List<T> items, String nextCursor) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkAuthority authority;
     private final ProjectAuthority projects;
     private final WorkMapper works;
     private final WorkAttributionMapper attributions;
     private final WorkFileMapper files;
     private final WorkCommands commands;
+    private final ContentCommandAudit commandAudit;
     private final WorkText text;
     private final WorkImageReferences references;
     private final WorkImages images;
-    private final ProtectedCursor cursors;
-    private final WorkCatalogue catalogue;
-    private final ContentLikes likes;
     private final ProjectActivityEvents activity;
     private final ReferenceDocuments referenceDocuments;
     private final ReferenceMentions referenceMentions;
 
     public WorkService(
-            WorkAccess access,
+            ContentAccess access,
             WorkAuthority authority,
             ProjectAuthority projects,
             WorkMapper works,
             WorkAttributionMapper attributions,
             WorkFileMapper files,
             WorkCommands commands,
+            ContentCommandAudit commandAudit,
             WorkText text,
             WorkImageReferences references,
             WorkImages images,
-            ProtectedCursor cursors,
-            WorkCatalogue catalogue,
-            ContentLikes likes,
             ProjectActivityEvents activity,
             ReferenceDocuments referenceDocuments,
             ReferenceMentions referenceMentions) {
@@ -163,12 +111,10 @@ public final class WorkService {
         this.attributions = attributions;
         this.files = files;
         this.commands = commands;
+        this.commandAudit = commandAudit;
         this.text = text;
         this.references = references;
         this.images = images;
-        this.cursors = cursors;
-        this.catalogue = catalogue;
-        this.likes = likes;
         this.activity = activity;
         this.referenceDocuments = referenceDocuments;
         this.referenceMentions = referenceMentions;
@@ -180,7 +126,7 @@ public final class WorkService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 null,
                 "WORK_CREATED",
@@ -196,7 +142,7 @@ public final class WorkService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 id,
                 "WORK_CONTENT_UPDATED",
@@ -212,7 +158,7 @@ public final class WorkService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 id,
                 "WORK_LIFECYCLE",
@@ -228,7 +174,7 @@ public final class WorkService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 id,
                 "WORK_VISIBILITY_CHANGED",
@@ -244,59 +190,12 @@ public final class WorkService {
             String key,
             String request,
             InterventionContext intervention) {
-        return commands.mutation(
+        return commandAudit.mutation(
                 actor,
                 id,
                 "WORK_VISITOR_ADMISSION_CHANGED",
                 request,
                 () -> visitorAdmissionCommand(actor, id, body, match, key, request, intervention));
-    }
-
-    public Page<WorkCatalogue.Card> catalogue(EntryActor actor, WorkCatalogue.Query query) {
-        return catalogue.list(actor, query);
-    }
-
-    public List<WorkCatalogue.SearchHit> search(EntryActor actor, String query, int limit) {
-        return catalogue.search(actor, query, limit);
-    }
-
-    public Tags tags(EntryActor actor, UUID id) {
-        return access.withContentReader(
-                actor,
-                true,
-                c -> {
-                    var work = authority.read(c.caller(), id).work();
-                    var result = new Tags(works.tags(id), Long.toString(work.version()));
-                    authority.read(c.caller(), id);
-                    return result;
-                });
-    }
-
-    public Detail detail(EntryActor actor, UUID id) {
-        return access.withContentReader(
-                actor,
-                true,
-                c -> {
-                    var scope = authority.read(c.caller(), id);
-                    var state =
-                            WorkInteractions.visible(scope)
-                                    ? likes.state(
-                                            ContentLikes.Kind.WORK,
-                                            id,
-                                            c.caller().id(),
-                                            c.caller().member() && !scope.frozen(),
-                                            c.caller().member())
-                                    : null;
-                    var result =
-                            view(
-                                    scope.work(),
-                                    null,
-                                    works.cover(id),
-                                    state,
-                                    scope.referenceContent());
-                    authority.read(c.caller(), id);
-                    return result;
-                });
     }
 
     public List<ReferenceProjection> referenceTargets(
@@ -352,204 +251,14 @@ public final class WorkService {
                 });
     }
 
-    private ReferenceMentions.Audience mentionAudience(WorkAccess.Context context, UUID id) {
+    private ReferenceMentions.Audience mentionAudience(ContentAccess.Context context, UUID id) {
         return ids ->
                 Set.copyOf(
                         works.mentionReaders(id, ids, context.caller().issuer(), commands.now()));
     }
 
-    public Body readerBody(EntryActor actor, UUID id) {
-        return access.withContentReader(
-                actor,
-                true,
-                caller -> {
-                    var work = authority.read(caller.caller(), id).work();
-                    var page =
-                            referenceDocuments.read(
-                                    caller.caller(), source(id), work.body(), false);
-                    authority.read(caller.caller(), id);
-                    return new Body(
-                            Long.toString(work.version()), page.markdown(), page.resources());
-                });
-    }
-
-    public Body authorBody(EntryActor actor, UUID id) {
-        return access.withContentCaller(
-                actor,
-                null,
-                caller -> {
-                    var work =
-                            authority.write(caller.caller(), id, "work.edit", false, null).work();
-                    return new Body(Long.toString(work.version()), work.body(), null);
-                });
-    }
-
-    private static ReferenceSource source(UUID id) {
+    static ReferenceSource source(UUID id) {
         return new ReferenceSource(ReferenceSource.Field.WORK_BODY, id, null);
-    }
-
-    public Page<Detail> list(EntryActor actor, ListQuery query) {
-        if (query == null) invalid();
-        String relationship = query.relationship() == null ? "READABLE" : query.relationship();
-        if (!Set.of("READABLE", "MANAGEABLE", "MINE").contains(relationship)
-                || query.ownerType() != null
-                        && !Set.of("PERSONAL", "PROJECT").contains(query.ownerType())
-                || query.state() != null
-                        && !Set.of("DRAFT", "PUBLISHED", "ARCHIVED").contains(query.state()))
-            invalid();
-        int limit = PageParameters.of(query.limit(), query.cursor()).limit();
-        return access.withContentReader(
-                actor,
-                true,
-                c -> {
-                    var binding =
-                            binding(
-                                    c,
-                                    "WORKS",
-                                    "ALL",
-                                    hash(
-                                            relationship,
-                                            query.ownerType(),
-                                            query.ownerId(),
-                                            query.state()),
-                                    "CREATED_DESC",
-                                    limit);
-                    var page =
-                            query.cursor() == null
-                                    ? cursors.first(binding)
-                                    : cursors.read(binding, query.cursor());
-                    Instant last = page.lastTime() == null ? null : Instant.parse(page.lastTime());
-                    var initial = listRows(c, query, relationship, last, page.lastId(), limit + 1);
-                    var parents =
-                            initial.stream()
-                                    .map(row -> row.work().projectId())
-                                    .filter(Objects::nonNull)
-                                    .distinct()
-                                    .sorted()
-                                    .toList();
-                    if (!parents.isEmpty()
-                            && works.lockReadParents(parents).size() != parents.size()) missing();
-                    var ids = initial.stream().map(WorkMapper.Access::workId).sorted().toList();
-                    if (!ids.isEmpty() && works.lockReadWorks(ids).size() != ids.size()) missing();
-                    var rows = listRows(c, query, relationship, last, page.lastId(), limit + 1);
-                    if (!initial.equals(rows)) throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                    for (var row : rows) authority.deadline(row);
-                    String next = null;
-                    if (rows.size() > limit) {
-                        rows = rows.subList(0, limit);
-                        var tail = rows.getLast().work();
-                        next =
-                                cursors.next(
-                                        binding, page, tail.createdAt().toString(), tail.workId());
-                    }
-                    var owners =
-                            rows.stream()
-                                    .map(WorkMapper.Access::work)
-                                    .filter(work -> work.ownerType().equals("PERSONAL"))
-                                    .map(WorkMapper.Row::ownerId)
-                                    .distinct()
-                                    .toList();
-                    var people = new HashMap<UUID, WorkAttributionMapper.Person>();
-                    if (!owners.isEmpty())
-                        for (var person : attributions.people(owners))
-                            people.put(person.principalId(), person);
-                    var covers = new HashMap<UUID, UUID>();
-                    if (!rows.isEmpty()) {
-                        for (var cover : works.covers(rows))
-                            covers.put(cover.workId(), cover.fileId());
-                    }
-                    var liked =
-                            likes.batch(
-                                    ContentLikes.Kind.WORK,
-                                    rows.stream()
-                                            .filter(WorkInteractions::visible)
-                                            .map(WorkMapper.Access::workId)
-                                            .toList(),
-                                    c.caller().id(),
-                                    false,
-                                    c.caller().member());
-                    var result =
-                            new Page<>(
-                                    rows.stream()
-                                            .map(
-                                                    row -> {
-                                                        var work = row.work();
-                                                        var person =
-                                                                work.ownerType().equals("PERSONAL")
-                                                                        ? people.get(work.ownerId())
-                                                                        : null;
-                                                        return view(
-                                                                work,
-                                                                person,
-                                                                covers.get(work.workId()),
-                                                                WorkInteractions.visible(row)
-                                                                        ? ContentLikes.forTarget(
-                                                                                liked,
-                                                                                work.workId(),
-                                                                                c.caller().member()
-                                                                                        && !row
-                                                                                                .frozen(),
-                                                                                c.caller().member())
-                                                                        : null,
-                                                                row.referenceContent());
-                                                    })
-                                            .toList(),
-                                    next);
-                    if (!initial.equals(
-                            listRows(c, query, relationship, last, page.lastId(), limit + 1)))
-                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                    return result;
-                });
-    }
-
-    private List<WorkMapper.Access> listRows(
-            WorkAccess.Context c,
-            ListQuery query,
-            String relationship,
-            Instant last,
-            UUID lastId,
-            int limit) {
-        return works.list(
-                c.caller().id(),
-                c.caller().member(),
-                WorkAccess.platform(c),
-                relationship,
-                query.ownerType(),
-                query.ownerId(),
-                query.state(),
-                last,
-                lastId,
-                limit,
-                commands.now());
-    }
-
-    public Authority authority(EntryActor actor, UUID id) {
-        return access.withContentReader(
-                actor,
-                true,
-                c -> {
-                    var scope = authority.read(c.caller(), id);
-                    boolean edit = can(scope, "work.edit"),
-                            publish = can(scope, "work.publish"),
-                            archive = can(scope, "work.archive"),
-                            attribution = can(scope, "work.attribution.manage"),
-                            draft = can(scope, "work.draft.delete");
-                    boolean personal = scope.work().ownerType().equals("PERSONAL");
-                    return new Authority(
-                            true,
-                            !scope.frozen() && edit,
-                            edit,
-                            publish,
-                            archive,
-                            personal && can(scope, "work.visibility.manage"),
-                            personal && can(scope, "work.visitor_admission.manage"),
-                            attribution,
-                            draft,
-                            scope.owner(),
-                            scope.owner(),
-                            scope.owner(),
-                            WorkAccess.platform(c));
-                });
     }
 
     private Receipt createCommand(
@@ -581,11 +290,11 @@ public final class WorkService {
         String generated = summary == null ? MarkdownSummary.extract(graph.summarySource()) : null;
         return access.withContentCaller(
                 actor,
-                intervention,
+                intervention != null,
                 c -> {
                     var prior = commands.replay(c, key, fingerprint);
                     if (prior != null) return prior;
-                    WorkAccess.member(c);
+                    ContentAccess.member(c);
                     ProjectAuthority.WorkScopeProof proof = null;
                     if (body.projectId() != null)
                         proof =
@@ -681,7 +390,7 @@ public final class WorkService {
         var replay =
                 access.withContentCaller(
                         actor,
-                        intervention,
+                        intervention != null,
                         c -> {
                             var prior = commands.replay(c, key, fingerprint);
                             if (prior == null)
@@ -695,7 +404,7 @@ public final class WorkService {
         var prepared = images.prepare(actor, id, ids, intervention);
         return access.withContentCaller(
                 actor,
-                intervention,
+                intervention != null,
                 c -> {
                     var prior = commands.replay(c, key, fingerprint);
                     if (prior != null) return prior;
@@ -910,7 +619,7 @@ public final class WorkService {
             InterventionContext intervention,
             String capability,
             Object payload,
-            java.util.function.Function<WorkAccess.Context, String> mutation,
+            java.util.function.Function<ContentAccess.Context, String> mutation,
             boolean allowArchived) {
         confirmed(confirmed);
         validKey(key);
@@ -959,12 +668,6 @@ public final class WorkService {
                 });
     }
 
-    private static boolean can(WorkMapper.Access scope, String key) {
-        if (!WorkAuthority.mutable(scope, key.equals("work.archive"))) return false;
-        if (scope.work().ownerType().equals("PERSONAL")) return scope.owner();
-        return WorkAuthority.ordinaryProjectAction(scope, key);
-    }
-
     public Receipt operation(EntryActor actor, UUID id) {
         return access.withOrdinaryCaller(actor, false, c -> receipt(c, commands.byId(c, id)));
     }
@@ -973,38 +676,14 @@ public final class WorkService {
         return access.withOrdinaryCaller(actor, false, c -> receipt(c, commands.byKey(c, key)));
     }
 
-    private Receipt receipt(WorkAccess.Context c, Receipt row) {
+    private Receipt receipt(ContentAccess.Context c, Receipt row) {
         if (!row.action().equals("WORK_ATTRIBUTION_WITHDRAWN")
                 && !row.action().equals("WORK_ATTRIBUTION_REJECTED")) access.requireReady(c);
         return row;
     }
 
-    private static Detail view(
-            WorkMapper.Row row,
-            WorkAttributionMapper.Person person,
-            UUID cover,
-            ContentLikes.State likes,
-            boolean tracked) {
-        return new Detail(
-                row.workId(),
-                new Owner(row.ownerType(), row.ownerId(), person),
-                row.title(),
-                row.summary(),
-                ReferenceDocuments.neutralBody(row.body(), tracked),
-                row.state(),
-                row.everPublished(),
-                row.visibility(),
-                row.projectId() == null ? row.visitorAdmission() : null,
-                cover,
-                Long.toString(row.version()),
-                row.createdAt(),
-                row.updatedAt(),
-                likes,
-                tracked);
-    }
-
     public static ProtectedCursor.Context binding(
-            WorkAccess.Context c,
+            ContentAccess.Context c,
             String purpose,
             String scope,
             String filter,

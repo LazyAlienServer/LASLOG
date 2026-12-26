@@ -1,7 +1,11 @@
 package org.las.log.announcement;
 
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.bulletin.BulletinAttachmentType;
+import org.las.log.bulletin.BulletinText;
+import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.PlatformGate;
 import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.visitor.VisitorAssignmentService;
@@ -26,13 +30,13 @@ import org.springframework.context.annotation.*;
 @Import(AnnouncementController.class)
 public class AnnouncementRuntimeConfiguration {
     @Bean
-    AnnouncementText announcementText() {
-        return new AnnouncementText();
+    BulletinText bulletinText() {
+        return new BulletinText();
     }
 
     @Bean
-    AnnouncementFileType announcementFileType() {
-        return new AnnouncementFileType();
+    BulletinAttachmentType bulletinAttachmentType() {
+        return new BulletinAttachmentType();
     }
 
     @Bean
@@ -59,18 +63,18 @@ public class AnnouncementRuntimeConfiguration {
 
     @Bean
     AnnouncementService announcementService(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
             PlatformJournal entry,
-            AnnouncementText text,
+            BulletinText text,
             ProtectedCursor cursors,
             AuthorizationSubjects facts,
             TimeAuthority time,
             AnnouncementFileMapper files,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
             ProjectContentAccess projects,
-            WorkCommands commandAudit,
+            ContentCommandAudit commandAudit,
             ReferenceDocuments references,
             ReferenceMentions mentions,
             @Qualifier("announcementReferenceOwner")
@@ -95,17 +99,16 @@ public class AnnouncementRuntimeConfiguration {
 
     @Bean
     AnnouncementFileService announcementFiles(
-            WorkAccess access,
+            ContentAccess access,
             AnnouncementAuthority authority,
             AnnouncementMapper mapper,
             AnnouncementFileMapper files,
             ContentFileStore store,
             ContentStorageCoordinator coordinator,
-            AnnouncementFileType types,
-            WorkText names,
+            BulletinAttachmentType types,
             TimeAuthority time,
             AnnouncementService commands,
-            WorkCommands commandAudit,
+            ContentCommandAudit commandAudit,
             org.las.log.identity.session.PasswordEvidenceCustody passwords) {
         return new AnnouncementFileService(
                 access,
@@ -115,7 +118,6 @@ public class AnnouncementRuntimeConfiguration {
                 store,
                 coordinator,
                 types,
-                names,
                 time,
                 commands,
                 commandAudit,

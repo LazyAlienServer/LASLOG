@@ -7,9 +7,10 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.las.log.api.*;
 import org.las.log.api.pagination.ProtectedCursor;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.interaction.ContentLikes;
 import org.las.log.platform.entry.EntryActor;
-import org.las.log.platform.profile.PlatformProfileService.CommunityScope;
+import org.las.log.platform.profile.ProfileDirectory.CommunityScope;
 import org.las.log.time.TimeAuthority;
 
 /** Current authorized catalogue projection and its aggregate-search seam. */
@@ -115,14 +116,14 @@ public final class WorkCatalogue {
             String authorLabel,
             String projectName) {}
 
-    private final WorkAccess access;
+    private final ContentAccess access;
     private final WorkMapper mapper;
     private final ProtectedCursor cursors;
     private final TimeAuthority time;
     private final ContentLikes likes;
 
     public WorkCatalogue(
-            WorkAccess access,
+            ContentAccess access,
             WorkMapper mapper,
             ProtectedCursor cursors,
             TimeAuthority time,
@@ -156,7 +157,7 @@ public final class WorkCatalogue {
                             stableTotals(
                                     principal,
                                     context.caller().member(),
-                                    WorkAccess.platform(context),
+                                    ContentAccess.platform(context),
                                     actor.issuer(),
                                     principal,
                                     true);
@@ -215,15 +216,15 @@ public final class WorkCatalogue {
     }
 
     private record Reader(UUID viewer, boolean member, boolean platform, String issuer) {
-        private Reader(WorkAccess.Context c) {
-            this(c.caller().id(), c.caller().member(), WorkAccess.platform(c), c.actor().issuer());
+        private Reader(ContentAccess.Context c) {
+            this(c.caller().id(), c.caller().member(), ContentAccess.platform(c), c.actor().issuer());
         }
     }
 
     WorkService.Page<Card> list(EntryActor actor, Query query) {
         Selection selection = select(query);
         int limit = PageParameters.of(query.limit(), query.cursor()).limit();
-        if (query.anchor() != null && query.cursor() != null) WorkCommands.invalid();
+        if (query.anchor() != null && query.cursor() != null) ContentCommandChecks.invalid();
         return access.withContentReader(
                 actor,
                 true,
@@ -233,7 +234,7 @@ public final class WorkCatalogue {
                                     c,
                                     "WORK_CATALOGUE_V1",
                                     "ALL",
-                                    WorkCommands.hash(
+                                    ContentCommandChecks.hash(
                                             selection.relationship(),
                                             selection.state(),
                                             selection.project(),
@@ -241,7 +242,7 @@ public final class WorkCatalogue {
                                             selection.person(),
                                             selection.phrase(),
                                             selection.anyTag(),
-                                            WorkCommands.hash(selection.tags().toArray())),
+                                            ContentCommandChecks.hash(selection.tags().toArray())),
                                     selection.sort(),
                                     limit);
                     if (selection.state().equals("PUBLISHED")
@@ -260,7 +261,7 @@ public final class WorkCatalogue {
                                         selection,
                                         new Point(0, null, query.anchor(), true),
                                         1);
-                        if (exact.isEmpty()) WorkCommands.missing();
+                        if (exact.isEmpty()) ContentCommandChecks.missing();
                         anchor = exact.getFirst();
                         point = new Point(anchor.rank(), anchor.sortTime(), anchor.id(), true);
                     } else if (page.lastTime() != null) {
@@ -306,7 +307,7 @@ public final class WorkCatalogue {
                 || request.updatedFrom() != null
                         && request.updatedBefore() != null
                         && !request.updatedFrom().isBefore(request.updatedBefore()))
-            WorkCommands.invalid();
+            ContentCommandChecks.invalid();
         var filter =
                 new GovernanceFilter(
                         title,
@@ -322,13 +323,13 @@ public final class WorkCatalogue {
                 actor,
                 true,
                 c -> {
-                    if (!WorkAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
+                    if (!ContentAccess.platform(c)) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
                     var binding =
                             WorkService.binding(
                                     c,
                                     "PLATFORM_WORKS",
                                     "ALL",
-                                    WorkCommands.hash(
+                                    ContentCommandChecks.hash(
                                             title,
                                             filter.ownerType(),
                                             filter.project(),
@@ -412,9 +413,9 @@ public final class WorkCatalogue {
                 });
     }
 
-    List<SearchHit> search(EntryActor actor, String q, int limit) {
+    public List<SearchHit> search(EntryActor actor, String q, int limit) {
         if (limit < 1 || limit > 20 || WorkTags.normalizeSpace(q, 120).isEmpty())
-            WorkCommands.invalid();
+            ContentCommandChecks.invalid();
         var selection =
                 select(
                         new Query(
@@ -474,7 +475,7 @@ public final class WorkCatalogue {
                             mapper.tagSuggestions(
                                     c.caller().id(),
                                     c.caller().member(),
-                                    WorkAccess.platform(c),
+                                    ContentAccess.platform(c),
                                     actor.issuer(),
                                     selection,
                                     prefix,
@@ -617,7 +618,7 @@ public final class WorkCatalogue {
                                 || !author.matches("[a-z0-9]+(?:[-_][a-z0-9]+)*"))
                 || query.person() != null
                         && (!state.equals("PUBLISHED") || !relationship.equals("READABLE")))
-            WorkCommands.invalid();
+            ContentCommandChecks.invalid();
         var tags =
                 WorkTags.normalize(query.tags()).stream().map(WorkTags.Tag::key).sorted().toList();
         return new Selection(

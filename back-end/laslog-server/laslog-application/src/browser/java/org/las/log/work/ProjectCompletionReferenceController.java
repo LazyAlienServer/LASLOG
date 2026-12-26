@@ -2,7 +2,7 @@ package org.las.log.work;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.las.log.identity.bff.BrowserSessionAccess;
-import org.las.log.project.ProjectProfileService;
+import org.las.log.project.ProjectCompletionOperations;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -14,10 +14,10 @@ import tools.jackson.databind.JsonNode;
         name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
         havingValue = "true")
 public final class ProjectCompletionReferenceController extends WorkHttp {
-    private final ProjectProfileService projects;
+    private final ProjectCompletionOperations projects;
 
     public ProjectCompletionReferenceController(
-            BrowserSessionAccess browser, ProjectProfileService projects) {
+            BrowserSessionAccess browser, ProjectCompletionOperations projects) {
         super(browser);
         this.projects = projects;
     }

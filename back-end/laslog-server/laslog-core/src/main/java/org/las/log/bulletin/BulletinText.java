@@ -1,4 +1,4 @@
-package org.las.log.announcement;
+package org.las.log.bulletin;
 
 import java.net.URI;
 import org.commonmark.node.*;
@@ -6,7 +6,7 @@ import org.commonmark.parser.Parser;
 import org.las.log.api.*;
 
 /** Validate parsed Markdown nodes: examples inside code or escaped text are never HTML nodes. */
-public final class AnnouncementText {
+public final class BulletinText {
     private final Parser parser = Parser.builder().build();
 
     public String title(String value) {
