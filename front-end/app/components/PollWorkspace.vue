@@ -8,6 +8,7 @@ import type { CheckedPoll, Poll, PollAttempt, PollDraftOutcome, PollReceipt, Pol
 const props = defineProps<{ entry: EntryState, serverId?: string, projectId?: string, projectCompose?: boolean, overview?: boolean, managementConsole?: boolean }>()
 const localMarks = useContentDraftMarks(() => props.entry.principalId, 'poll')
 const route = useRoute(), router = useRouter()
+const session = useSession()
 const fixed = computed(() => fixedBulletinScope(props.serverId, props.projectId))
 const serverOverview = computed(() => props.overview && fixed.value?.kind === 'SERVER')
 const member = computed(() => props.entry.relationship === 'MEMBER')
@@ -26,7 +27,9 @@ const createMode = ref<'routine' | 'intervention' | null>(null), createBusy = re
 const canInterveneOnCreate = ref(false)
 const createRoutineAvailable = ref(false)
 const createContext = ref(''), createReason = ref('')
-let listGeneration = 0, detailGeneration = 0, createGeneration = 0
+let listGeneration = 0, createGeneration = 0
+let pendingRequest: AbortController | undefined
+let detailRequest: AbortController | undefined
 let disposed = false
 watch(kind, () => { scopeId.value = '' })
 watch(createScope, () => {
@@ -84,46 +87,70 @@ async function loadList() {
   catch (e) { if (generation === listGeneration) listError.value = pollError(e) }
   finally { if (generation === listGeneration) listBusy.value = false }
 }
+function resetPending() {
+  pendingRequest?.abort()
+  pendingRequest = undefined
+  pending.value = []; pendingCursor.value = null; pendingRead.value = false
+  pendingBusy.value = false; pendingError.value = ''
+}
 async function loadPending(more = false) {
-  if (fixed.value !== undefined || pendingBusy.value) return
+  if (disposed || session.resuming.value || fixed.value !== undefined || (more && pendingBusy.value)) return
+  if (!more) resetPending()
   pendingRequested = true
+  const request = pendingRequest = new AbortController()
   pendingBusy.value = true; pendingError.value = ''
-  if (!more) { pending.value = []; pendingCursor.value = null; pendingRead.value = false }
   try {
-    const page = await pendingPolls(more ? pendingCursor.value : null)
-    pending.value = [...pending.value, ...page.items]; pendingCursor.value = page.cursor; pendingRead.value = true
+    const page = await pendingPolls(more ? pendingCursor.value : null, request.signal)
+    if (request.signal.aborted) return
+    pending.value = more ? [...pending.value, ...page.items] : page.items
+    pendingCursor.value = page.cursor; pendingRead.value = true
   }
-  catch (e) { pendingError.value = pollError(e) }
-  finally { pendingBusy.value = false }
+  catch (e) { if (!request.signal.aborted) pendingError.value = pollError(e) }
+  finally {
+    if (pendingRequest === request) { pendingRequest = undefined; pendingBusy.value = false }
+  }
 }
 async function loadDetail(id: string | null) {
-  const generation = ++detailGeneration
+  detailRequest?.abort()
+  detailRequest = undefined
   selected.value = null; detailError.value = ''; detailBusy.value = false
-  if (!id) return
+  if (disposed || session.resuming.value || !id) return
   if (!pollUuid.test(id)) { detailError.value = '投票标识格式无效。'; return }
+  const request = detailRequest = new AbortController()
   detailBusy.value = true
   try {
-    const data = await inspectPoll(id.toLowerCase())
-    if (generation !== detailGeneration) return
+    const data = await inspectPoll(id.toLowerCase(), request.signal)
+    if (request.signal.aborted) return
     if (fixed.value && (data.kind !== fixed.value.kind || data.scopeId !== fixed.value.id)) {
       detailError.value = '记录不存在或当前账号不可读取。'; return
     }
     selected.value = data
   }
-  catch (e) { if (generation === detailGeneration) detailError.value = pollError(e) }
-  finally { if (generation === detailGeneration) detailBusy.value = false }
+  catch (e) { if (!request.signal.aborted) detailError.value = pollError(e) }
+  finally {
+    if (detailRequest === request) { detailRequest = undefined; detailBusy.value = false }
+  }
 }
 const currentId = computed(() => !props.overview && fixed.value !== null && typeof route.query.poll === 'string' ? route.query.poll : null)
 const { detail: detailRef, location } = useBulletinDetail('polls')
 function draftLocation(id: string) {
   return location(id, fixed.value === undefined && !props.managementConsole ? 'manage' : undefined)
 }
-watch([currentId, fixed], ([id]) => { void loadDetail(id) })
+watch([currentId, fixed, () => props.entry.principalId, session.resuming, session.resumeRevision], ([id]) => {
+  void loadDetail(id)
+}, { flush: 'sync' })
+watch([fixed, () => props.entry.principalId, session.resuming, session.resumeRevision], () => {
+  if (pendingRequested && fixed.value === undefined && !session.resuming.value) void loadPending()
+  else resetPending()
+}, { flush: 'sync' })
 onMounted(() => {
   void loadList()
   void loadDetail(currentId.value)
 })
-onBeforeUnmount(() => { disposed = true; listGeneration++; detailGeneration++; createGeneration++ })
+onBeforeUnmount(() => {
+  disposed = true; listGeneration++; createGeneration++
+  pendingRequest?.abort(); detailRequest?.abort()
+})
 async function accepted(data: PollReceipt) {
   await finishDraft?.(data)
   finishDraft = undefined
@@ -131,11 +158,12 @@ async function accepted(data: PollReceipt) {
   receipt.value = data; unknown.value = false; notice.value = ''; creating.value = false
   if (attempt.value) attempt.value = { ...attempt.value, operationId: data.operationId }
   const selectedId = currentId.value?.toLowerCase()
+  const target = data.pollId ?? attempt.value?.pollId
   if (data.action === 'POLL_DRAFT_DELETED' && selectedId === data.pollId) await router.replace(location())
   else if (data.action === 'POLL_CREATED' && fixed.value !== null && selectedId !== data.pollId && data.pollId) {
     await router.replace(draftLocation(data.pollId))
   }
-  else if (selectedId && selectedId === data.pollId) void loadDetail(selectedId)
+  else if (selectedId && selectedId === target) void loadDetail(selectedId)
   if (disposed) return
   refresh.value++; void loadList()
   if (pendingRequested) void loadPending()
@@ -231,19 +259,28 @@ async function endTracking() {
       <NuxtLink v-if="receipt?.action === 'POLL_CREATED' && receipt.pollId && receipt.pollId !== selected?.id" class="text-link" :to="draftLocation(receipt.pollId)">打开草稿继续设置</NuxtLink>
       <div class="poll-actions"><button v-if="attempt" class="button secondary" :disabled="busy" @click="checkReceipt">读取本次回执</button><button v-if="unknown" class="button secondary" :disabled="busy" @click="endTracking">结束跟踪并刷新</button></div>
     </WorkspaceCard>
-    <p v-if="detailBusy" role="status">正在读取投票详情…</p>
-    <div v-else-if="detailError"><p role="alert">{{ detailError }}</p><button class="button secondary" @click="loadDetail(currentId)">重读详情</button><NuxtLink class="button secondary" :to="location()" replace>关闭详情</NuxtLink></div>
-    <section v-else-if="selected" ref="detailRef" tabindex="-1" aria-label="投票详情">
-      <NuxtLink class="button secondary" :to="location()" replace>关闭详情</NuxtLink>
-      <PollDetail :key="selected.id" :poll="selected" :entry="entry" :blocked="busy || unknown" :pending-eligible="pending.some(p => p.id === selected?.id)" @mutate="write" @refresh="loadDetail(currentId)" />
+    <section v-if="currentId" ref="detailRef" class="poll-selection" tabindex="-1" aria-label="投票详情">
+      <div class="poll-actions">
+        <NuxtLink class="button secondary" :to="location()" replace>关闭详情</NuxtLink>
+        <button v-if="detailError" class="button secondary" type="button" @click="loadDetail(currentId)">重读详情</button>
+      </div>
+      <p v-if="detailBusy" role="status">正在读取投票详情…</p>
+      <p v-else-if="detailError" role="alert">{{ detailError }}</p>
+      <PollDetail v-else-if="selected" :key="selected.id" :poll="selected" :entry="entry" :blocked="busy || unknown" :pending-eligible="pending.some(p => p.id === selected?.id)" @mutate="write" @refresh="loadDetail(currentId)" />
     </section>
   </div>
 </template>
 
 <style scoped>
-.poll-workspace, .poll-filter {
+.poll-workspace, .poll-filter, .poll-selection {
   display: grid;
+  min-inline-size: 0;
   gap: 1rem;
+}
+
+.poll-selection:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 
 .poll-list {

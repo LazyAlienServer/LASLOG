@@ -250,6 +250,82 @@ test('shows actual people and times only after an authorized current-revision ro
   await expect(publish).toBeEnabled()
 })
 
+test('a failed poll detail receives visible keyboard focus and returns it to the opener', async ({ page }) => {
+  await entry(page, false)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const poll = id(58)
+  await page.route('**/api/v1/polls/browse?*', route => route.fulfill({ json: { data: { items: [{
+    id: poll, title: '暂无法读取的投票', scopeKind: 'PLATFORM', scopeId: null, scopeName: null,
+    state: 'OPEN', archived: false, updatedAt: at,
+  }], total: 1 } } }))
+  await page.route(`**/api/v1/polls/${poll}`, route => route.fulfill({
+    status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } },
+  }))
+  await page.goto(`${staticOrigin}/polls`)
+  const opener = page.getByRole('link', { name: '暂无法读取的投票' })
+  await opener.press('Enter')
+  const detail = page.getByRole('region', { name: '投票详情' })
+  await expect(detail.getByRole('alert')).toContainText('记录不存在或当前账号不可读取')
+  await expect(detail).toBeFocused()
+  await expect(detail).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Tab')
+  const close = detail.getByRole('link', { name: '关闭详情' })
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(opener).toBeFocused()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})
+
+test('a successful ballot replaces an in-flight pending-decision page', async ({ page }) => {
+  await entry(page, false)
+  const pollId = id(60), option = id(61)
+  const base = `/api/v1/polls/${pollId}`
+  const record = { poll: {
+    pollId, scopeKind: 'PLATFORM', serverId: null, projectId: null, title: '待投票的社区决策', description: '', state: 'OPEN',
+    archived: false, version: 1, privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1,
+    abstention: false, resultVisibility: 'AFTER_CLOSE', outcomeType: 'DECISION', quorum: null,
+    ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false,
+    cancellationReason: null, cancelledAt: null, cancelledBy: null, updatedAt: at,
+  }, effectiveState: 'OPEN', options: [{ optionId: option, label: 'APPROVE', position: 1 }, { optionId: id(62), label: 'REJECT', position: 2 }] }
+  const started = Promise.withResolvers<undefined>(), release = Promise.withResolvers<undefined>()
+  let voted = false
+  await page.route('**/api/v1/polls/browse?*', route => route.fulfill({ json: { data: { items: [], total: 0 } } }))
+  await page.route('**/api/v1/me/pending-decisions?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams
+    if (query.has('cursor')) {
+      started.resolve(undefined)
+      await release.promise
+      await route.fulfill({ json: { data: { items: [record], nextCursor: null } } }).catch(() => {})
+      return
+    }
+    return route.fulfill({ json: { data: { items: voted ? [] : [record], nextCursor: voted ? null : 'later' } } })
+  })
+  await page.route(`**${base}`, route => route.fulfill({ headers: { ETag: `"${'a'.repeat(64)}"` }, json: { data: record } }))
+  await page.route(`**${base}/authority`, route => route.fulfill({ json: { data: { canManage: false, canIntervene: false } } }))
+  await page.route(`**${base}/files`, route => route.fulfill({ json: { data: [] } }))
+  await page.route(`**${base}/results`, route => route.fulfill({ status: 403, json: { error: { code: 'ACCESS_DENIED' } } }))
+  await page.route(`**${base}/ballots/self`, route => voted
+    ? route.fulfill({ json: { data: { ballotId: id(63), optionIds: [option], abstention: false, acceptedAt: at } } })
+    : route.fulfill({ status: 404, json: { error: { code: 'RESOURCE_NOT_FOUND' } } }))
+  await page.route(`**${base}/ballots`, (route) => {
+    voted = true
+    return route.fulfill({ json: { data: { operationId: id(64), pollId: null, action: 'POLL_BALLOT_SUBMITTED', outcome: 'SUCCEEDED', version: '1', acceptedAt: at } } })
+  })
+  await page.goto(`${staticOrigin}/polls`)
+  await page.getByRole('button', { name: '读取待决策', exact: true }).click()
+  await page.getByRole('link', { name: record.poll.title }).click()
+  await page.getByRole('button', { name: '更多待决策' }).click()
+  try {
+    await started.promise
+    await page.getByRole('radio', { name: '赞成' }).check()
+    await page.getByRole('checkbox', { name: '确认提交本次选票。' }).check()
+    await page.getByRole('button', { name: '提交选票', exact: true }).click()
+    await expect(page.getByText('目前没有待决策。')).toBeVisible()
+  } finally { release.resolve(undefined) }
+  await expect(page.getByText('当前选票：赞成', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: record.poll.title })).toHaveCount(0)
+})
+
 test('shows multichoice participation percentages, keeps undisclosed totals and individual ballots off the result panel', async ({ page }, info) => {
   await entry(page, true)
   const hidden = id(40), open = id(41), first = id(42), second = id(43), decision = id(44), draft = id(45)

@@ -22,7 +22,7 @@ const otherPrincipal = 'c4308734-41d5-43a6-aab0-1833736c547f'
 const server = (detail: string, title = '建造服', at: string | null = null) => ({ status: 'DATA', items: [{ id: serverId, title, detail, at }] })
 const data = (route: Route, value: unknown) => route.fulfill({ json: { data: value } })
 
-async function setup(page: Page, opening = server('OPEN'), relationship: 'MEMBER' | 'VISITOR' = 'MEMBER') {
+async function setup(page: Page, opening = server('OPEN'), relationship: 'MEMBER' | 'VISITOR' = 'MEMBER', projectTitle = '保留的项目') {
   const scopeReads: string[] = []
   let principal = principalId
   let scoped = (route: Route) => data(route, { entry: entry(), sections: { SERVERS: server('PENDING') } })
@@ -41,7 +41,7 @@ async function setup(page: Page, opening = server('OPEN'), relationship: 'MEMBER
     if (selection === 'ACTIONS') return data(route, { entry: entry(), sections: {}, actions })
     return data(route, { entry: entry(), actions, sections: {
       PROFILE: { status: 'DATA', items: [{ id: principal, title: principal === principalId ? '建造者' : '另一位成员', detail: 'builder' }] },
-      PROJECTS: { status: 'DATA', items: [{ id: serverId, title: '保留的项目', detail: 'ACTIVE' }] },
+      PROJECTS: { status: 'DATA', items: [{ id: serverId, title: projectTitle, detail: 'ACTIVE' }] },
       SERVERS: principal === principalId ? opening : server('PAUSED', '新账号的服务器'),
       IDENTITIES: empty, MANAGEMENT: empty, WORKS: empty, ANNOUNCEMENTS: empty,
     } })
@@ -65,6 +65,21 @@ async function setup(page: Page, opening = server('OPEN'), relationship: 'MEMBER
     applicationState: (state: typeof ownApplications) => { ownApplications = state },
   }
 }
+
+test('keeps a long project link within the 375px workspace and shows keyboard focus', async ({ page }) => {
+  const title = 'CommunityProjectWithoutSpaces'.repeat(8)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await setup(page, undefined, undefined, title)
+  await page.goto('/workspace')
+  const project = page.getByRole('link', { name: title })
+  await expect(project).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  const more = page.getByRole('heading', { name: '我的项目' }).locator('..').getByRole('link', { name: '查看全部' })
+  await more.focus()
+  await page.keyboard.press('Tab')
+  await expect(project).toBeFocused()
+  await expect(project).toHaveCSS('outline-style', 'solid')
+})
 
 const badge = (page: Page) => page.getByRole('button', { name: '建造服 · 查看规则与申请' })
 async function confirmApplication(form: Locator, renewal = false) {

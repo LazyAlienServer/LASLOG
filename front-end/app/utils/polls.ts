@@ -69,15 +69,15 @@ export function listPolls(kind: PollScope, scope: string, archived: boolean, cur
     return result
   }, signal)
 }
-export function pendingPolls(cursor: string | null) {
-  return read(`/api/v1/me/pending-decisions?${pagination(cursor)}`, page(value => { const d = detail(value); return d.state === 'OPEN' && d.outcomeType === 'DECISION' ? d : invalid() }))
+export function pendingPolls(cursor: string | null, signal?: AbortSignal) {
+  return read(`/api/v1/me/pending-decisions?${pagination(cursor)}`, page(value => { const d = detail(value); return d.state === 'OPEN' && d.outcomeType === 'DECISION' ? d : invalid() }), signal)
 }
-export function inspectPoll(pollId: string) {
+export function inspectPoll(pollId: string, signal?: AbortSignal) {
   return requestJson(pollPath(pollId), decodeEnvelope((value, response): CheckedPoll => {
     const d = detail(value), tag = response?.headers.get('ETag')
     if (d.id !== pollId || !tag || !tagPattern.test(tag)) return invalid()
     return { ...d, tag, updatedAt: instant(record(record(value).poll).updatedAt) }
-  }))
+  }), { signal })
 }
 export function readPollBody(poll: CheckedPoll, signal?: AbortSignal) {
   return requestJson(`${pollPath(poll.id)}/content`, decodeEnvelope((value, response) =>
@@ -94,10 +94,22 @@ export interface PollFile { id: string; name: string; size: number }
 export function pollAuthority(pollId: string) { return read<PollAuthority>(`${pollPath(pollId)}/authority`, v => { const r = record(v); return { canManage: boolean(r.canManage), canIntervene: boolean(r.canIntervene) } }) }
 function ballot(v: unknown): PollBallot { const r = record(v); return { abstention: boolean(r.abstention), optionIds: array(r.optionIds, id) } }
 export function ownBallot(pollId: string) { return read<PollOwnBallot>(`${pollPath(pollId)}/ballots/self`, v => { const r = record(v); return { ...ballot(r), id: id(r.ballotId), acceptedAt: instant(r.acceptedAt) } }) }
-export function pollResults(pollId: string) { return read<PollResult>(`${pollPath(pollId)}/results`, v => {
-  const r = record(v)
-  return { participation: uint(r.participation), options: array(r.options, item => { const c = record(item); return { id: id(c.optionId), total: uint(c.total) } }), conclusion: nullable(r.conclusion, c => choice(c, ['PASSED', 'FAILED', 'NO_QUORUM'])) }
-}) }
+export function pollResults(poll: Pick<Poll, 'id' | 'options' | 'outcomeType'>, signal?: AbortSignal) {
+  return read<PollResult>(`${pollPath(poll.id)}/results`, value => {
+    const result = record(value)
+    const participation = uint(result.participation)
+    const conclusion = nullable(result.conclusion, c => choice(c, ['PASSED', 'FAILED', 'NO_QUORUM'] as const))
+    if (!Array.isArray(result.options) || result.options.length !== poll.options.length
+      || (poll.outcomeType === 'SURVEY' && conclusion !== null)) return invalid()
+    const expected = new Set(poll.options.map(option => option.id))
+    const options = result.options.map(item => {
+      const row = record(item), optionId = id(row.optionId), total = uint(row.total)
+      if (!expected.delete(optionId) || total > participation) return invalid()
+      return { id: optionId, total }
+    })
+    return { participation, options, conclusion }
+  }, signal)
+}
 export function pollFiles(pollId: string) { return read<PollFile[]>(`${pollPath(pollId)}/files`, v => array(v, item => {
   const r = record(item); if (id(r.pollId) !== pollId) invalid()
   return { id: id(r.fileId), name: text(r.displayName), size: uint(r.size) }

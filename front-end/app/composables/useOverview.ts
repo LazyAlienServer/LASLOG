@@ -32,16 +32,22 @@ export function useOverview() {
       if (background) reset()
       return
     }
-    if (login.status !== 'authenticated' || ['/minecraft-confirm', '/login', '/signed-out', '/', '/setup'].includes(path)) {
+    if (login.status !== 'authenticated' || session.resuming.value || ['/minecraft-confirm', '/login', '/signed-out', '/', '/setup'].includes(path)) {
       return
     }
     const ticket = ++sequence.value
+    const resume = session.resumeRevision.value
     const serversAtStart = serversRevision.value
+    const stillCurrent = () => {
+      const current = session.state.value
+      return ticket === sequence.value && path === route.path
+        && !session.resuming.value && resume === session.resumeRevision.value
+        && current.status === 'authenticated' && current.user.sub === login.user.sub
+    }
     busy.value = true
     try {
       const result = await fetchOverview(path === '/workspace' ? undefined : 'MANAGEMENT')
-      const current = session.state.value
-      if (ticket !== sequence.value || path !== route.path || current.status !== 'authenticated' || current.user.sub !== login.user.sub) return
+      if (!stillCurrent()) return
       const visible = state.value
       // An overlapping home read must not restore a pre-command server summary.
       if (visible && path === '/workspace' && serversAtStart !== serversRevision.value
@@ -49,7 +55,7 @@ export function useOverview() {
       state.value = result
     } catch {
       // A failed identity or scope check cannot leave a previously available card visible.
-      if (ticket === sequence.value) reset()
+      if (stillCurrent()) reset()
     } finally {
       if (ticket === sequence.value) busy.value = false
     }

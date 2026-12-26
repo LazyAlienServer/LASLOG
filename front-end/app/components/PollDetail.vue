@@ -78,19 +78,29 @@ function expiryCheck() {
   if (remaining <= 0) { expired.value = true; emit('refresh'); return }
   deadlineTimer = setTimeout(expiryCheck, Math.min(remaining, 2_147_483_647))
 }
+let resultRequest: AbortController | undefined
 async function loadResults() {
-  if (resultBusy.value) return
-  resultBusy.value = true; result.value = null; resultError.value = ''
+  resultRequest?.abort()
+  result.value = null; resultError.value = ''; resultBusy.value = false
+  const poll = props.poll
+  if (poll.state === 'DRAFT' || poll.state === 'CANCELLED') return
+  const request = resultRequest = new AbortController()
+  resultBusy.value = true
   try {
-    const data = await pollResults(props.poll.id)
-    if (data.options.length !== props.poll.options.length || new Set(data.options.map(o => o.id)).size !== data.options.length
-      || data.options.some(o => o.total > data.participation || !props.poll.options.some(option => option.id === o.id))
-      || (props.poll.outcomeType === 'SURVEY' && data.conclusion !== null)) throw new Error('Invalid counts')
-    result.value = data
+    const data = await pollResults(poll, request.signal)
+    if (!request.signal.aborted) result.value = data
   }
-  catch (e) { resultError.value = e instanceof ApiFailure && e.status === 403 && e.code === 'ACCESS_DENIED' ? '服务未披露汇总结果。无法从隐藏状态判断参与人数或选项票数。' : pollError(e) }
-  finally { resultBusy.value = false }
+  catch (e) {
+    if (!request.signal.aborted) {
+      resultError.value = e instanceof ApiFailure && e.status === 403 && e.code === 'ACCESS_DENIED'
+        ? '服务未披露汇总结果。无法从隐藏状态判断参与人数或选项票数。' : pollError(e)
+    }
+  }
+  finally {
+    if (resultRequest === request) { resultRequest = undefined; resultBusy.value = false }
+  }
 }
+watch([() => props.poll, () => props.entry.principalId], loadResults, { immediate: true, flush: 'sync' })
 function choose(id: string, event: Event) {
   const selected = (event.target as HTMLInputElement).checked
   picked.value = props.poll.selectionMode === 'SINGLE_CHOICE' ? [id] : selected ? [...picked.value, id] : picked.value.filter(value => value !== id)
@@ -180,11 +190,10 @@ onMounted(() => {
   else {
     void ownBallot(props.poll.id).then(data => { assertChoices(data); own.value = data; picked.value = [...data.optionIds]; ballotMode.value = data.abstention ? 'abstain' : 'choices' })
       .catch(e => { if (!(e instanceof ApiFailure && e.status === 404)) ownError.value = pollError(e) }).finally(() => { ownBusy.value = false })
-    void loadResults()
   }
   void loadFiles()
 })
-onBeforeUnmount(() => { clearTimeout(deadlineTimer) })
+onBeforeUnmount(() => { clearTimeout(deadlineTimer); resultRequest?.abort() })
 </script>
 
 <template>
