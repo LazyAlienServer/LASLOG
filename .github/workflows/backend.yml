@@ -19,6 +19,12 @@ on:
       upload-binaries:
         type: boolean
         default: false
+      community-only:
+        type: boolean
+        default: false
+      community-site-artifact-id:
+        type: string
+        default: ''
     outputs:
       artifact-id:
         value: ${{ jobs.verify.outputs.artifact-id }}
@@ -29,14 +35,14 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: ${{ inputs.community-only && 20 || 40 }}
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.community-only && 1 || 0 }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -69,6 +75,7 @@ jobs:
       - name: Require a working Docker engine for PostgreSQL tests
         run: docker info --format '{{.ServerVersion}}'
       - name: Resolve the Java formatting baseline
+        if: ${{ !inputs.community-only }}
         id: format
         shell: bash
         env:
@@ -90,20 +97,68 @@ jobs:
             exit 1
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
-      - name: Build once with reviewed SDK and standard tests
+      - name: Require the exact frontend artifact for COMMUNITY
+        if: inputs.community-only || inputs.upload-binaries
+        env:
+          SITE_ARTIFACT_ID: ${{ inputs.community-site-artifact-id }}
+        shell: bash
+        run: |
+          if [[ ! "$SITE_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::COMMUNITY requires the browser-tested static site artifact from this workflow run.'
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.community-site-artifact-id != ''
+        with:
+          artifact-ids: ${{ inputs.community-site-artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/community-site
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: inputs.community-site-artifact-id != ''
+        with:
+          node-version-file: front-end/.node-version
+          package-manager-cache: false
+      - name: Prepare Chromium and the exact generated site without rebuilding
+        if: inputs.community-site-artifact-id != ''
+        working-directory: front-end
+        shell: bash
+        run: |
+          npm install --global corepack@0.34.0 --no-audit --no-fund
+          corepack enable
+          yarn install --immutable
+          yarn playwright install --with-deps chromium
+          test -f "$RUNNER_TEMP/community-site/web-dist/polls/index.html"
+          mkdir -p .output
+          mv "$RUNNER_TEMP/community-site/web-dist" .output/public
+      - name: Run the requested verification with the reviewed SDK
         id: gradle
         working-directory: back-end/laslog-server
         env:
           BASE_SHA: ${{ steps.format.outputs.base }}
+          COMMUNITY_ONLY: ${{ inputs.community-only }}
+          SITE_ARTIFACT_ID: ${{ inputs.community-site-artifact-id }}
+        shell: bash
         run: |
-          ./gradlew clean spotlessJavaCheck build \
-            :integration-tests:compileGatewayNativeTestJava :integration-tests:compileGatewayBrowserTestJava \
-            :integration-tests:compileHumanBrowserTestJava --no-daemon --no-build-cache --console=plain \
-            "-PlaslogFormatBase=$BASE_SHA" "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven"
+          tasks=(clean)
+          args=(--no-daemon --no-build-cache --console=plain "-PlasSsoArtifactRepository=$RUNNER_TEMP/las-sso-maven")
+          if [[ "$COMMUNITY_ONLY" != true ]]; then
+            tasks+=(spotlessJavaCheck build :integration-tests:compileGatewayNativeTestJava
+              :integration-tests:compileGatewayBrowserTestJava :integration-tests:compileHumanBrowserTestJava)
+            args+=("-PlaslogFormatBase=$BASE_SHA")
+          fi
+          if [[ -n "$SITE_ARTIFACT_ID" ]]; then
+            tasks+=(:integration-tests:verifyHumanBrowserFlow)
+            args+=(-PlaslogHumanBrowserMode=COMMUNITY "-PlaslogBrowserNode=$(command -v node)")
+          fi
+          ./gradlew "${tasks[@]}" "${args[@]}"
       - name: Require executed PostgreSQL tests even if Gradle skipped them
-        if: ${{ !cancelled() && (steps.gradle.outcome == 'success' || steps.gradle.outcome == 'failure') }}
+        if: ${{ !inputs.community-only && !cancelled() && (steps.gradle.outcome == 'success' || steps.gradle.outcome == 'failure') }}
         shell: bash
         run: python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results | tee "$RUNNER_TEMP/backend-test-summary.txt"
+      - name: Require an executed and passing COMMUNITY test
+        if: ${{ inputs.community-site-artifact-id != '' && !cancelled() && (steps.gradle.outcome == 'success' || steps.gradle.outcome == 'failure') }}
+        shell: bash
+        run: python tools/ci/verify_backend_reports.py --community-only back-end/laslog-server/build/test-results | tee -a "$RUNNER_TEMP/backend-test-summary.txt"
       - name: Package verified outputs and SHA-256 checksums
         if: inputs.upload-binaries
         run: |

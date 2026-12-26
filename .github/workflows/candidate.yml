@@ -46,10 +46,11 @@ jobs:
           fi
           printf 'version=%s\nchannel=%s\n' "$version" "$channel" >> "$GITHUB_OUTPUT"
   backend:
-    needs: source
+    needs: [source, frontend]
     uses: ./.github/workflows/backend.yml
     with:
       upload-binaries: true
+      community-site-artifact-id: ${{ needs.frontend.outputs.artifact-id }}
   frontend:
     needs: source
     uses: ./.github/workflows/frontend.yml

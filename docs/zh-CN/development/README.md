@@ -98,7 +98,7 @@ $source = 'laslog-core/src/main/java/org/las/log/project/ProjectRoleService.java
 .\gradlew.bat :integration-tests:verifyHumanBrowserFlow -PlaslogHumanBrowserMode=COMMUNITY "-PlaslogBrowserNode=<已核验的 Node>" "-PlasSsoArtifactRepository=<固定 SDK Maven 仓库>"
 ```
 
-须显式选择 `COMMUNITY`；历史默认 `T01` 所需旧工作脚本不在当前源码内。浏览器使用夹具身份走实际 BFF 和数据库，并非真实 SSO 登录，也不等同于拦截 API 的静态测试。
+`COMMUNITY` 是默认模式，CI 仍显式指定。明确指定 `T01` 等历史模式时，必须提供对应的历史工作脚本；缺失时报错，不会改跑 `COMMUNITY`。浏览器使用夹具身份走实际 BFF 和数据库，并非真实 SSO 登录，也不等同于拦截 API 的静态测试。
 
 不用生产库、真实用户凭据或现有游戏世界做开发和测试。
 
@@ -133,7 +133,8 @@ PR 与 `develop`、`release/**` 的推送按改动路径触发[后端](../../../
 
 前端构建链的 `@vercel/nft` 引入 `@mapbox/node-pre-gyp` 和 `tar` 7.x。后者仍有高危告警，8.x 已取消上游所用的回调和 Node 流接口，不能强制替换。构建须使用隔离环境和固定输入，不处理外来归档。发布站点只取实际通过浏览器测试的 `.output/public/`，不分发 `node_modules` 或运行 Nitro 服务。正式放行前须复审该工具链。
 
-- **后端：**CI 要求可用 Docker，在一次 Gradle 调用中检查变更的 Java 文件、执行标准构建，并编译（不执行）隔离浏览器和原生测试源码。格式基线为 PR 目标提交与 HEAD 的共同祖先；非 `develop` 的分支或标签运行与 `origin/develop` 比较；`develop` 推送用推送前提交，手动运行或首次推送用父提交。无法找到共同祖先时构建前报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产依赖；`verifyApplicationDistribution` 另查实际打包内容。
+- **后端：**CI 要求可用 Docker。标准构建在一次 Gradle 调用中检查变更的 Java 文件、执行标准检查，并编译隔离浏览器和原生测试源码。格式基线为 PR 目标提交与 HEAD 的共同祖先；非 `develop` 的分支或标签运行与 `origin/develop` 比较；`develop` 推送用推送前提交，手动运行或首次推送用父提交。无法找到共同祖先时构建前报错。可用 `.\gradlew.bat spotlessJavaCheck "-PlaslogFormatBase=<基准提交>"` 复查。`check` 包含 `verifyModuleBoundaries`，检查生产依赖；`verifyApplicationDistribution` 另查实际打包内容。
++- **社区联调：**涉及前端、BFF、项目、投票或浏览器验证夹具的 PR，在生成站点的静态检查后执行 `COMMUNITY`。候选构建在同一次后端 Gradle 调用中执行此检查，并复用将要打包的同一份静态站点。缺少报告、测试未执行、失败或跳过，均阻止候选继续。
 - **文档：**从仓库根运行 `python -B tools/ci/verify_guides.py`，对应[文档工作流](../../../.github/workflows/docs.yml)。只改指南时选这个检查；改变 API 契约时另运行下列契约检查。
 - **测试报告：**从仓库根运行 `python tools/ci/verify_backend_reports.py back-end/laslog-server/build/test-results`，要求同一次标准构建的五组报告覆盖相应源码目录下的 `*Test.java`，保留关键数据库用例检查。包名与目录对应，公共夹具不要命名为 `*Test`。过滤用例后不要混用旧报告，也不要把两轮重叠的测试数相加。
 - **前端：**CI 只生成一次站点。Vitest 和静态 Chromium 报告不得为空、失败或跳过；不允许 `.only`。静态浏览器组覆盖入站、人员、资料、服务器及原有的会话、项目、游戏确认和活动流程。
