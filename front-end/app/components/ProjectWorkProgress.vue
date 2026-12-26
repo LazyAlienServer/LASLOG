@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LocationQuery } from 'vue-router'
 import { fetchProgressAuthority, fetchProjectStageBody, fetchWorkProgress, workReadError, workReference } from '~/utils/project-work'
 import { scopedReferenceAuthoring } from '~/utils/reference-authoring'
 import type { WorkAction, WorkStage } from '~/utils/project-work'
@@ -33,7 +34,7 @@ const title = ref('')
 const description = ref('')
 const modeDraft = ref<'AUTOMATIC' | 'MANUAL' | null>(null)
 const percent = ref<number | ''>('')
-const queryStage = computed(() => workReference(route.query.stage))
+const queryStage = computed(() => progressReference(route.query))
 const originQuery = computed(() => route.query.from === 'archived' || route.query.from === 'discover' ? { from: route.query.from } : {})
 
 const { data, failure, loading, login, refresh } = useProjectWorkRead(() => workReference(props.projectId), async (projectId, signal) => {
@@ -46,6 +47,13 @@ const { data, failure, loading, login, refresh } = useProjectWorkRead(() => work
 const progress = computed(() => data.value?.progress)
 const authority = computed(() => data.value?.authority)
 const stageName = computed(() => progress.value?.projectType === 'ENGINEERING' ? '阶段' : '里程碑')
+function progressReference(query: LocationQuery) {
+  if (progress.value?.projectType === 'LONG_TERM') {
+    return query.milestone === undefined ? workReference(query.stage)
+      : query.stage === undefined ? workReference(query.milestone) : null
+  }
+  return query.milestone === undefined ? workReference(query.stage) : null
+}
 function stageDocument(id: string): ProjectWorkDocument {
   return { projectId: props.projectId, documentId: id, purpose: progress.value?.projectType === 'ENGINEERING' ? 'stage' : 'milestone' }
 }
@@ -54,8 +62,8 @@ const stageDraft = useProjectDocumentDraft(description, async owner => {
   const stage = current.stages.find(row => row.stageId === owner.documentId)
   if (!stage) return null
   const source = stage.referenceContent ? (await fetchProjectStageBody(current, owner.documentId, true)).markdown : stage.description
-  return { version: current.tag, body: source ?? '' }
-})
+  return { version: current.tag, body: source ?? '', title: stage.title }
+}, title)
 const primary = computed(() => progress.value?.stages.find(stage => stage.primary))
 const selected = computed(() => progress.value?.stages.find(stage => stage.stageId === queryStage.value) ?? primary.value ?? progress.value?.stages[0])
 const deleting = computed(() => progress.value?.stages.find(stage => stage.stageId === deletingId.value))
@@ -99,7 +107,7 @@ const { run, busy, error, command, receipt, retryConfirmed, retry, lookup, forge
     await nextTick()
     if (action.kind === 'stageCreate') await choose(result.targetId)
     if (action.kind === 'stageDelete' && queryStage.value === action.stageId) {
-      const query = { ...route.query }; delete query.stage
+      const query = { ...route.query }; delete query.stage; delete query.milestone
       await router.replace({ query })
     }
     await refresh()
@@ -111,12 +119,19 @@ const { run, busy, error, command, receipt, retryConfirmed, retry, lookup, forge
   void refresh()
 })
 const disabled = computed(() => readOnly.value || busy.value || !!command.value || stageDraft.staging.value)
-const dirty = computed(() => !!command.value || busy.value || modeChanged.value
-  || (!!edit.value && (edit.value.title !== title.value || edit.value.description !== description.value)))
-const confirmLeave = useProjectWorkDraftGuard(() => dirty.value)
+const dirty = computed(() => !!command.value || busy.value || stageDraft.staging.value || modeChanged.value
+  || (!!edit.value && !edit.value.stage && (edit.value.title !== title.value || edit.value.description !== description.value)))
+const confirmLeave = useProjectWorkDraftGuard(() => dirty.value, (to, from) => to.path === from.path
+  && to.query.tab === from.query.tab && progressReference(to.query) === progressReference(from.query))
 
 watch([selected, width, end], () => showSelection(), { immediate: true })
-watch(() => selected.value?.stageId, () => { reviewStageId.value = null })
+watch(() => selected.value?.stageId, id => {
+  reviewStageId.value = null
+  if (edit.value?.stage && edit.value.stage.stageId !== id) {
+    edit.value = null
+    stageDraft.reset()
+  }
+})
 watch(() => progress.value?.tag, () => { discardSummary.value = false })
 function showSelection() {
   const index = selected.value?.position ?? 0
@@ -161,11 +176,18 @@ async function focusStage(stageId: string) {
   stageNav.value?.querySelector<HTMLButtonElement>(`[data-stage="${stageId}"]`)?.focus()
 }
 async function choose(stageId: string, focus = false) {
-  if (queryStage.value !== stageId) {
-    if (edit.value?.stage && !await stageDraft.close()) return
-    const failed = await router.replace({ query: { ...route.query, stage: stageId } })
-    if (failed) return
+  if (queryStage.value !== stageId && selected.value?.stageId !== stageId) {
+    if (busy.value || stageDraft.staging.value) return
+    const query = { ...route.query }
+    delete query.stage; delete query.milestone
+    query[progress.value?.projectType === 'LONG_TERM' ? 'milestone' : 'stage'] = stageId
+    const failed = await router.replace({ query })
+    if (failed) {
+      if (focus) await focusStage(selected.value?.stageId ?? stageId)
+      return
+    }
     edit.value = null
+    stageDraft.reset()
     modeDraft.value = null
   }
   if (focus) { showSelection(); await focusStage(stageId) }
@@ -202,11 +224,14 @@ async function openEdit(stage: WorkStage | null) {
   if (!progress.value || !authority.value?.canManageStages || !confirmLeave()) return
   if (edit.value?.stage && !await stageDraft.close()) return
   edit.value = null
+  const project = props.projectId
   if (stage && !await stageDraft.start(stageDocument(stage.stageId))) return
-  if (!progress.value || !authority.value?.canManageStages) return
-  title.value = stage?.title ?? ''
-  if (!stage) description.value = ''
-  edit.value = { stage, title: title.value, description: stage?.description ?? '', tag: progress.value.tag }
+  if (!progress.value || !authority.value?.canManageStages || project !== props.projectId || (stage && selected.value?.stageId !== stage.stageId)) {
+    stageDraft.reset()
+    return
+  }
+  if (!stage) { title.value = ''; description.value = '' }
+  edit.value = { stage, title: stage?.title ?? '', description: stage?.description ?? '', tag: progress.value.tag }
   modeDraft.value = null
 }
 async function closeEdit() {
@@ -230,11 +255,13 @@ function rebaseStage() {
 }
 async function saveStage() {
   const current = edit.value, source = progress.value
-  if (!current || !source || current.tag !== source.tag || disabled.value) return
+  if (!current || !source || current.tag !== source.tag || disabled.value
+    || (current.stage && current.stage.stageId !== selected.value?.stageId)) return
   if (!current.stage) { submit({ kind: 'stageCreate', title: title.value, description: description.value }); return }
   const markdown = await stageDraft.prepare(source.tag)
   if (markdown === undefined) return
-  if (edit.value !== current || progress.value?.tag !== source.tag || !authority.value?.canManageStages || disabled.value) {
+  if (edit.value !== current || selected.value?.stageId !== current.stage.stageId
+    || progress.value?.tag !== source.tag || !authority.value?.canManageStages || disabled.value) {
     stageDraft.finishSubmission()
     return
   }
@@ -382,20 +409,20 @@ function saveMode() {
         </aside>
       </div>
       <p v-if="(!edit || !stageDraft.ready.value) && (stageDraft.mediaError.value || stageDraft.error.value)" role="alert">{{ stageDraft.mediaError.value || stageDraft.error.value }}</p>
-      <form v-if="edit && authority?.canManageStages && (!edit.stage || stageDraft.ready.value)" class="entry-confirm stage-editor" @submit.prevent="saveStage">
+      <form v-if="edit && authority?.canManageStages && (!edit.stage || edit.stage.stageId === selected?.stageId && stageDraft.ready.value)" class="entry-confirm stage-editor" @submit.prevent="saveStage">
         <h3>{{ edit.stage ? '编辑' : '新增' }}{{ stageName }}</h3>
         <div v-if="edit.tag !== progress.tag" role="alert">
           <p>项目进度已更新。草稿未丢失，请对照当前{{ stageName }}说明。</p>
           <button v-if="!edit.stage || progress.stages.some(stage => stage.stageId === edit?.stage?.stageId)" type="button" class="button secondary" :disabled="disabled" @click="rebaseStage">保留草稿并使用当前版本</button>
         </div>
-        <label>{{ stageName }}名称 <input v-model="title" required :disabled="disabled" /></label>
+        <label>{{ stageName }}名称 <input v-model="title" required :disabled="disabled || !!stageDraft.conflict.value" /></label>
         <ContentEditor
           v-model="description" :label="`${stageName}说明（可选）`" :disabled="disabled || !!stageDraft.conflict.value" :media-document="edit.stage ? stageDocument(edit.stage.stageId) : undefined"
           :local-images="edit.stage ? stageDraft.images.value : undefined" :image-budget="stageDraft.budget.value ?? undefined" :reference-authoring="stageAuthoring" @images="stageDraft.images.value = $event" />
         <template v-if="edit.stage">
           <ProjectMediaCapacity :capacity="stageDraft.capacity.value" />
-          <p>{{ stageName }}说明仅自动保存在此设备。手动保存时才同步到云端。</p>
-          <ContentDraftStatus :unsynced="stageDraft.unsynced.value" :writing="stageDraft.writing.value" :error="stageDraft.mediaError.value || stageDraft.error.value" :conflict="stageDraft.conflict.value" :labels="{ body: `${stageName}说明` }" :disabled="disabled" @discard="stageDraft.discard" @review="stageDraft.refreshRemote" @resolve="stageDraft.resolve" />
+          <p>{{ stageName }}名称和说明仅自动保存在此设备。手动保存时才同步到云端。</p>
+          <ContentDraftStatus :unsynced="stageDraft.unsynced.value" :writing="stageDraft.writing.value" :error="stageDraft.mediaError.value || stageDraft.error.value" :conflict="stageDraft.conflict.value" :labels="{ title: `${stageName}名称`, body: `${stageName}说明` }" :disabled="disabled" @discard="stageDraft.discard" @review="stageDraft.refreshRemote" @resolve="stageDraft.resolve" />
         </template>
         <div class="progress-actions">
           <button class="button primary" :disabled="disabled || !!stageDraft.conflict.value || !title.trim() || edit.tag !== progress.tag">保存{{ stageName }}</button>

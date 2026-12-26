@@ -117,7 +117,11 @@ watch([mode, root], async ([kind, host], _, cleanup) => {
     slash: () => { if (!cancelled && !locked.value) openMenu('insert') },
     mention: () => !cancelled && openReferencePicker('user', true),
     siteLink: (raw: string) => !cancelled ? siteLink(raw) : undefined,
-    pastedSiteLink: (href: string, replace: (markdown: string) => boolean) => { if (!cancelled) offerPaste(href, replace) },
+    pastedSiteLink(href: string, replace: (markdown: string) => boolean) {
+      // The editor has inserted the ordinary link; wait for the component
+      // model to receive that edit before binding the conversion offer to it.
+      void nextTick(() => { if (!cancelled && !locked.value) offerPaste(href, replace) })
+    },
     reference: (target: ResourceReference, replace: (markdown?: string) => boolean, trigger: HTMLButtonElement) => {
       if (!cancelled) void inspectReference(target, replace, trigger)
     },
@@ -385,9 +389,15 @@ async function convertPaste(form: ReferenceForm) {
   pastePending.value = true
   pasteRequest = request
   try {
-    const [target] = await adapter.resolve([offer.target], request.signal)
+    // Older milestone links used the same query key as stages. Qualify both
+    // possible kinds using the owner-scoped lookup, never label a guess.
+    const candidates: ResourceKey[] = [offer.target]
+    if (offer.target.kind === 'stage') candidates.push({ kind: 'milestone', id: offer.target.id })
+    const matches = (await adapter.resolve(candidates, request.signal))
+      .filter(target => !offer.target.projectId || offer.target.projectId === target.projectId)
     if (pasteRequest !== request || pasteOffer.value !== offer || offer.source !== text.value) return
-    if (!target || (offer.target.projectId && offer.target.projectId !== target.projectId)) { discardPaste(); return }
+    const target = matches.length === 1 ? matches[0] : undefined
+    if (!target) { discardPaste(); return }
     const value = resourceMarkdown(target, form)
     if (value) {
       const replacement = form === 'inline' ? value : `\n\n${value}\n\n`
@@ -503,7 +513,7 @@ async function replaceRange(start: number, end: number, value: string, selection
         <span v-if="referenceError" role="alert">显示名称无效。</span>
       </div>
       <div v-if="pasteOffer && !locked" class="editor-menu" role="group" aria-label="转换站内链接">
-        <span>已识别{{ resourceName[pasteOffer.target.kind] }}链接</span>
+        <span>已识别{{ pasteOffer.target.kind === 'stage' ? '项目进度' : resourceName[pasteOffer.target.kind] }}链接</span>
         <button type="button" class="button secondary" :disabled="pastePending" @click="convertPaste('inline')">行内引用</button>
         <button type="button" class="button secondary" :disabled="pastePending" @click="convertPaste('compact')">紧凑卡片</button>
         <button type="button" class="button secondary" :disabled="pastePending" @click="convertPaste('full')">完整卡片</button>

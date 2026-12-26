@@ -10,7 +10,8 @@ import { postImageBytes, postImageCapacity, postImageLimit, postImageOwner, rese
 import { normalizeServerText } from '~/utils/servers'
 
 type Post = Extract<ActivityItem, { type: 'POST' }>
-const props = defineProps<{ projectId: string, sessionRef: string, post?: Post, disabled?: boolean }>()
+const props = defineProps<{ projectId: string, sessionRef: string, post?: Post, disabled?: boolean, receiptOnly?: boolean }>()
+const recovery = useNuxtApp().$projectPostRecovery
 const emit = defineEmits<{ saved: [], canceled: [], blocked: [], saving: [active: boolean] }>()
 const label = computed(() => props.post ? '编辑成员动态' : '发布成员动态')
 const fieldId = useId()
@@ -25,12 +26,15 @@ const initialized = ref(false)
 const attempt = ref<string | null>(null)
 const capacity = shallowRef<Awaited<ReturnType<typeof postImageCapacity>> | null>(null)
 const owner = computed(() => props.post ? postImageOwner(props.projectId, props.post.id) : undefined)
-const pending = shallowRef<{ key: string, body: string, imageIds: string[], stagedPostId?: string }>()
+const pending = computed(() => props.post ? undefined : recovery.get(props.sessionRef, props.projectId))
 let generation = 0
 const length = computed(() => [...body.value].length)
 
 async function currentLogin() {
-  if (await fetchCurrentBrowserSessionRef() !== props.sessionRef) throw new Error('Browser login changed')
+  const expected = props.sessionRef, stamp = generation
+  const reference = await fetchCurrentBrowserSessionRef()
+  if (stamp === generation) recovery.observe(reference)
+  if (stamp !== generation || reference !== expected || props.sessionRef !== expected) throw new Error('Browser login changed')
 }
 
 async function editable() {
@@ -95,6 +99,7 @@ function remove(index: number) {
 }
 
 async function open() {
+  if (props.receiptOnly) return
   const stamp = ++generation
   initialized.value = false
   principal.value = null
@@ -124,13 +129,46 @@ async function close() {
   if (!draft.ready.value) emit('canceled')
 }
 
+async function reconcile() {
+  const command = pending.value, stamp = generation
+  if (!command || props.disabled || saving.value) return
+  saving.value = true
+  emit('saving', true)
+  error.value = ''
+  try {
+    await currentLogin()
+    if (pending.value !== command) return
+    await recovery.lookup(props.projectId, command)
+    if (stamp !== generation) return
+    await currentLogin()
+    if (pending.value !== command || !recovery.remove(props.sessionRef, props.projectId, command)) return
+    await command.clearDraft()
+    if (stamp === generation) emit('saved')
+  } catch {
+    if (stamp === generation) error.value = pending.value === command
+      ? '未取得原发布回执。这不代表未发布，也没有重新发布。'
+      : '此浏览器登录已变化，或发布已确认但无法清理此设备的草稿。请重新读取。'
+  } finally {
+    saving.value = false
+    if (stamp === generation) emit('saving', false)
+  }
+}
+
+function forget() {
+  const command = pending.value
+  if (!command || saving.value || !window.confirm('停止核对这次发布？原发布可能已生效，停止核对不会撤销它。')) return
+  if (recovery.remove(props.sessionRef, props.projectId, command)) error.value = ''
+}
+
 async function save() {
-  if (props.disabled || saving.value || !draft.authorized() || draft.conflict.value) return
+  if (props.receiptOnly || props.disabled || saving.value || pending.value || !draft.authorized() || draft.conflict.value) return
   const stamp = generation
   const initialVersion = draft.base.value?.version
   saving.value = true
   emit('saving', true)
   error.value = ''
+  let sentKey: string | undefined
+  let acknowledged = false
   try {
     if (!await draft.refreshRemote() || stamp !== generation || !draft.authorized() || draft.conflict.value) return
     if (draft.base.value?.version !== initialVersion) throw new Error('Post changed')
@@ -138,57 +176,68 @@ async function save() {
     const csrf = await fetchProof()
     await currentLogin()
     if (stamp !== generation || !draft.authorized()) return
-    let command = pending.value
-    if (!command) {
-      const text = normalizeServerText(body.value, 2000, true, true)
-      if (!text) { error.value = '请输入动态正文。'; return }
-      const local = localImages.value
-      const ordered = [...order.value]
-      let bytes = 0
-      for (const id of ordered) {
-        if (contentId(id)) continue
-        const image = local.get(id)
-        if (!image) throw new Error('Missing local attachment')
-        bytes += image.blob.size
-      }
-      if (ordered.length > postImageLimit || bytes > postImageBytes) {
-        error.value = '每条动态最多 9 张图片，合计不超过 10 MB。'
-        return
-      }
-      let document = owner.value
-      let stagedPostId: string | undefined
-      if (!document && bytes) {
-        stagedPostId = attempt.value ?? await reservePostImages(props.projectId, csrf)
-        if (stamp !== generation || !draft.authorized()) return
-        attempt.value = stagedPostId
-        document = postImageOwner(props.projectId, stagedPostId)
-      }
-      const imageIds: string[] = []
-      for (const id of ordered) {
-        if (contentId(id)) { imageIds.push(id); continue }
-        if (!document) throw new Error('Missing upload scope')
-        await currentLogin()
-        if (stamp !== generation || !draft.authorized()) return
-        imageIds.push(await stagePostImage(document, local.get(id)!, csrf, props.post ? initialVersion : undefined))
-      }
-      command = { key: crypto.randomUUID(), body: text, imageIds, stagedPostId }
+    const text = normalizeServerText(body.value, 2000, true, true)
+    if (!text) { error.value = '请输入动态正文。'; return }
+    const local = localImages.value
+    const ordered = [...order.value]
+    let bytes = 0
+    for (const id of ordered) {
+      if (contentId(id)) continue
+      const image = local.get(id)
+      if (!image) throw new Error('Missing local attachment')
+      bytes += image.blob.size
+    }
+    if (ordered.length > postImageLimit || bytes > postImageBytes) {
+      error.value = '每条动态最多 9 张图片，合计不超过 10 MB。'
+      return
+    }
+    let document = owner.value
+    let stagedPostId: string | undefined
+    if (!document && bytes) {
+      stagedPostId = attempt.value ?? await reservePostImages(props.projectId, csrf)
+      if (stamp !== generation || !draft.authorized()) return
+      attempt.value = stagedPostId
+      document = postImageOwner(props.projectId, stagedPostId)
+    }
+    const imageIds: string[] = []
+    for (const id of ordered) {
+      if (contentId(id)) { imageIds.push(id); continue }
+      if (!document) throw new Error('Missing upload scope')
+      await currentLogin()
+      if (stamp !== generation || !draft.authorized()) return
+      imageIds.push(await stagePostImage(document, local.get(id)!, csrf, props.post ? initialVersion : undefined))
     }
     await currentLogin()
     if (stamp !== generation || !draft.authorized()) return
     if (props.post) {
       if (!initialVersion) return
-      await mutateProjectPost(props.projectId, { ...props.post, etag: initialVersion }, { body: command.body, imageIds: command.imageIds }, csrf)
+      await mutateProjectPost(props.projectId, { ...props.post, etag: initialVersion }, { body: text, imageIds }, csrf)
+      if (stamp !== generation) return
+      await currentLogin()
+      if (!draft.authorized()) return
+      await draft.markSynced({ body: text, attachments: imageIds.join(',') }, null)
     } else {
-      pending.value = command
+      const command = { key: crypto.randomUUID(), body: text, imageIds, stagedPostId, clearDraft: draft.captureSubmission() }
+      if (!recovery.retain(props.sessionRef, props.projectId, command)) return
+      sentKey = command.key
       await createProjectPost(props.projectId, command.body, command.imageIds, command.key, csrf, command.stagedPostId)
+      acknowledged = true
+      if (stamp !== generation) return
+      await currentLogin()
+      if (!recovery.remove(props.sessionRef, props.projectId, command)) return
+      await command.clearDraft()
     }
-    if (stamp !== generation || !draft.authorized()) return
-    await draft.markSynced({ body: command.body, attachments: command.imageIds.join(',') }, null)
-    pending.value = undefined
+    if (stamp !== generation) return
     attempt.value = null
     emit('saved')
   } catch (failure) {
     if (stamp !== generation) return
+    const command = sentKey ? recovery.get(props.sessionRef, props.projectId) : undefined
+    if (!acknowledged && command && command.key === sentKey && failure instanceof ApiFailure
+      && (failure.kind === 'csrf-required' || failure.kind === 'http' && !!failure.code
+        && [400, 401, 403, 404, 409, 412, 422, 429].includes(failure.status ?? 0))) {
+      recovery.remove(props.sessionRef, props.projectId, command)
+    }
     if (failure instanceof ApiFailure && failure.code === 'FILE_LIMIT_EXCEEDED') {
       error.value = '此动态的服务器图片空间不足：最多 9 张，合计 10 MB（含暂存图片）。'
     } else {
@@ -205,18 +254,26 @@ async function save() {
   } finally {
     draft.finishSubmission()
     saving.value = false
-    emit('saving', false)
+    if (stamp === generation) emit('saving', false)
   }
 }
 
-watch(() => [props.projectId, props.post?.id, props.sessionRef], () => { void open() }, { immediate: true })
+defineExpose({ confirmLeave: draft.confirmLeave })
+watch(() => [props.projectId, props.post?.id, props.sessionRef, props.receiptOnly], () => { void open() }, { immediate: true })
 onBeforeUnmount(() => { generation++ })
 </script>
 
 <template>
   <form class="entry-form" :aria-busy="saving || draft.opening.value" @submit.prevent="save">
-    <p v-if="draft.opening.value" role="status">正在核验编辑权限和本地草稿…</p>
-    <template v-if="initialized && draft.ready.value">
+    <div v-if="pending" class="entry-confirm">
+      <p role="status">上次发布结果未确认。请先核对原发布回执；不会自动重新发布。</p>
+      <div class="actions">
+        <button type="button" class="button secondary" :disabled="disabled || saving" @click="reconcile">核对原发布回执</button>
+        <button type="button" class="button secondary" :disabled="disabled || saving" @click="forget">停止核对</button>
+      </div>
+    </div>
+    <p v-if="!receiptOnly && draft.opening.value" role="status">正在核验编辑权限和本地草稿…</p>
+    <template v-if="!receiptOnly && initialized && draft.ready.value">
       <label :for="fieldId">{{ label }}</label>
       <textarea :id="fieldId" v-model="body" :readonly="locked" rows="4" required />
       <p class="caption">{{ length }} / 2000 字 · 图片显示在正文下方，每条最多 9 张、合计 10 MB。</p>
@@ -240,14 +297,14 @@ onBeforeUnmount(() => { generation++ })
         <button type="button" class="button secondary" @click="draft.resolve(draft.conflict.value?.latest ?? {})">使用最新内容</button>
       </div>
       <div class="actions">
-        <button type="submit" class="button primary" :disabled="disabled || saving || !!draft.conflict.value || !body.trim() || length > 2000">
-          {{ pending ? '重试原发布' : post ? '保存编辑' : '发布动态' }}
+        <button type="submit" class="button primary" :disabled="locked || !body.trim() || length > 2000">
+          {{ post ? '保存编辑' : '发布动态' }}
         </button>
       </div>
     </template>
     <p v-if="error || draft.error.value" role="alert">{{ error || draft.error.value }}</p>
     <div class="actions">
-      <button v-if="!initialized" type="button" class="button secondary" :disabled="draft.opening.value || saving" @click="open">重新核验编辑权限</button>
+      <button v-if="!initialized && !receiptOnly" type="button" class="button secondary" :disabled="draft.opening.value || saving" @click="open">重新核验编辑权限</button>
       <button v-if="post" type="button" class="button secondary" :disabled="saving" @click="close">取消编辑</button>
     </div>
   </form>

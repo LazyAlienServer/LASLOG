@@ -6,9 +6,9 @@ import { cloudDraftImageMarkdown, referencedDraftImages } from '~/utils/draft-im
 import { fetchEntry } from '~/utils/entry'
 import { documentImagePath, fetchDocumentBudget, projectDescriptionText, stageProjectDocumentImage } from '~/utils/project-media'
 
-export interface ProjectDraftBody { body: string, version: string }
+export interface ProjectDraftBody { body: string, version: string, title?: string }
 
-export function useProjectDocumentDraft(text: Ref<string>, readEditable: (document: ProjectWorkDocument) => Promise<ProjectDraftBody | null>) {
+export function useProjectDocumentDraft(text: Ref<string>, readEditable: (document: ProjectWorkDocument) => Promise<ProjectDraftBody | null>, title?: Ref<string>) {
   const scope = shallowRef<ProjectWorkDocument | null>(null)
   const principal = ref<string | null>(null)
   const capacity = shallowRef<Awaited<ReturnType<typeof fetchDocumentBudget>> | null>(null)
@@ -22,15 +22,22 @@ export function useProjectDocumentDraft(text: Ref<string>, readEditable: (docume
     return { current, quota }
   }
 
+  function base(current: ProjectDraftBody) {
+    return { fields: { body: current.body, ...(current.title === undefined ? {} : { title: current.title }) }, version: current.version }
+  }
+
   const draft = useContentDraft({
     key: () => scope.value && principal.value ? [principal.value, scope.value.purpose, `${scope.value.projectId}:${scope.value.documentId}`] : null,
-    fields: () => ({ body: text.value }),
-    apply: fields => { text.value = fields.body ?? '' },
+    fields: () => ({ body: text.value, ...(title ? { title: title.value } : {}) }),
+    apply(fields) {
+      text.value = fields.body ?? ''
+      if (title) title.value = fields.title ?? ''
+    },
     async readRemote() {
       const owner = scope.value
       if (!owner) return null
       const { current } = await inspect(owner)
-      return owner === scope.value && current ? { fields: { body: current.body }, version: current.version } : null
+      return owner === scope.value && current ? base(current) : null
     },
   })
 
@@ -47,7 +54,7 @@ export function useProjectDocumentDraft(text: Ref<string>, readEditable: (docume
       principal.value = identity.principalId
       scope.value = owner
       capacity.value = quota
-      return await draft.open({ fields: { body: current.body }, version: current.version })
+      return await draft.open(base(current))
     } catch {
       if (stamp === generation) error.value = '未确认当前编辑权限。没有读取或显示此设备的草稿。'
       return false
@@ -57,9 +64,14 @@ export function useProjectDocumentDraft(text: Ref<string>, readEditable: (docume
   async function close() {
     await draft.close()
     if (draft.ready.value) return false
-    generation++
-    capacity.value = null; scope.value = null; principal.value = null; staging.value = false
+    reset()
     return true
+  }
+
+  function reset() {
+    generation++
+    draft.hide()
+    capacity.value = null; scope.value = null; principal.value = null; staging.value = false
   }
 
   async function prepare(expected: string) {
@@ -99,5 +111,5 @@ export function useProjectDocumentDraft(text: Ref<string>, readEditable: (docume
     await draft.markSynced({ body }, null)
   }
   onScopeDispose(() => { generation++ })
-  return { ...draft, scope, staging, mediaError: error, capacity, budget, start: open, close, prepare, accepted }
+  return { ...draft, scope, staging, mediaError: error, capacity, budget, start: open, close, reset, prepare, accepted }
 }

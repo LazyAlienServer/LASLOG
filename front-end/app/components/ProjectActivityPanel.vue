@@ -11,6 +11,8 @@ type Post = Extract<ActivityItem, { type: 'POST' }>
 const props = defineProps<{ projectId: string }>()
 const route = useRoute()
 const session = useSession()
+const recovery = useNuxtApp().$projectPostRecovery
+const newPost = useTemplateRef('newPost')
 const filter = ref<ActivityFilter>('ALL')
 const page = shallowRef<ActivityPage | null>(null)
 const linked = shallowRef<Post | null>(null)
@@ -51,6 +53,7 @@ async function load(cursor: string | null = null) {
   try {
     const login = await fetchCurrentBrowserSessionRef().catch(() => null)
     if (stamp !== generation) return
+    recovery.observe(login)
     if (sessionRef.value && login && login !== sessionRef.value) {
       clear()
       error.value = '浏览器登录已变化。请重新读取后再操作。'
@@ -84,10 +87,14 @@ async function load(cursor: string | null = null) {
   }
 }
 
-function changeFilter(value: ActivityFilter) {
-  if (busy.value || filter.value === value) return
+async function refresh() {
+  if (busy.value || !await (newPost.value?.confirmLeave() ?? true)) return
+  await load()
+}
+async function changeFilter(value: ActivityFilter) {
+  if (busy.value || filter.value === value || !await (newPost.value?.confirmLeave() ?? true)) return
   filter.value = value
-  void load()
+  await load()
 }
 
 async function run(command: (csrf: CsrfProof) => Promise<unknown>) {
@@ -98,7 +105,10 @@ async function run(command: (csrf: CsrfProof) => Promise<unknown>) {
   commandError.value = ''; message.value = ''
   try {
     const csrf = await fetchProof()
-    if (await fetchCurrentBrowserSessionRef() !== expected) {
+    const reference = await fetchCurrentBrowserSessionRef()
+    if (stamp !== generation) return
+    recovery.observe(reference)
+    if (reference !== expected) {
       if (stamp === generation) { clear(); error.value = '浏览器登录已变化。请重新读取后再操作。' }
       return
     }
@@ -164,12 +174,13 @@ onBeforeUnmount(() => { generation++ })
         <h3 :id="heading">项目动态</h3>
         <p>按时间浏览成员动态、作品发布与项目事件。</p>
       </div>
-      <button class="button secondary" type="button" :disabled="busy" @click="load()">重新读取</button>
+      <button class="button secondary" type="button" :disabled="busy" @click="refresh">重新读取</button>
     </header>
     <p v-if="page?.readOnly" class="caption">项目当前只读。</p>
     <p v-if="page?.canPost && !sessionRef" class="caption">未确认当前登录的发布权限；可重新读取。</p>
     <ProjectPostComposer
-      v-if="page?.canPost && sessionRef" :project-id="projectId" :session-ref="sessionRef" :disabled="!!editing || loading || writing"
+      v-if="page && sessionRef && (page.canPost || recovery.get(sessionRef, projectId))" :key="sessionRef" ref="newPost"
+      :project-id="projectId" :session-ref="sessionRef" :disabled="!!editing || loading || writing" :receipt-only="!page.canPost"
       @saving="composerWriting = $event" @saved="saved" @blocked="invalidate"
     />
     <nav class="actions" aria-label="动态分类">

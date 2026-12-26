@@ -103,8 +103,9 @@ function parseDirect(kind: ResourceKind, query: string, project: ResourceKey | u
   if (uuid.test(query)) return { kind, id: query.toLowerCase() }
   if (!import.meta.client) return
   const found = resourceFromLocation(query, location.origin)
-  if (!found || found.kind !== kind || (projectResource(kind) && found.projectId !== project?.id)) return
-  return { kind: found.kind, id: found.id }
+  if (!found || (found.kind !== kind && !(kind === 'milestone' && found.kind === 'stage'))
+    || (projectResource(kind) && found.projectId !== project?.id)) return
+  return { kind, id: found.id }
 }
 
 async function discover(kind: ResourceKind, query: string, next: string | undefined, scope: Scope | undefined, signal: AbortSignal): Promise<CandidatePage> {

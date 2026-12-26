@@ -68,6 +68,8 @@ function tabLink(selected: Tab) {
   if (selected !== 'works') delete query.person
   if (selected !== 'activity') delete query.post
   if (selected !== 'overview') delete query.completionId
+  if (selected === 'tasks' && query.stage === undefined && query.milestone !== undefined) query.stage = query.milestone
+  if (selected !== 'progress') delete query.milestone
   if (selected !== 'tasks' && selected !== 'progress') delete query.stage
   if (selected === 'overview' && !proposal.value) delete query.tab
   else query.tab = selected

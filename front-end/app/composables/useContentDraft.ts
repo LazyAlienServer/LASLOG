@@ -1,7 +1,10 @@
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ApiFailure } from '~/utils/api'
 import { activeContentDrafts, draftLogoutPending, notifyContentSaved, onDraftEvent, readContentDraft, trackContentDraft, writeContentDraft } from '~/utils/content-draft-store'
 import type { DraftData, DraftFields, DraftImage, DraftKey, DraftKind, DraftRead } from '~/utils/content-draft-store'
 import { referencedDraftImages } from '~/utils/draft-images'
+
+const closingWrites = new Map<string, Promise<boolean>>()
 
 export type DraftBase = DraftData['base']
 export interface DraftConflict {
@@ -50,6 +53,7 @@ export function useContentDraft(options: {
   let original: DraftFields | null = null
   let otherImages: DraftImage[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
+  let revision = 0
   let generation = 0
   let flight: Promise<boolean> | null = null
   let applying = false
@@ -71,6 +75,7 @@ export function useContentDraft(options: {
   function hide() {
     generation++
     clearTimeout(timer)
+    timer = undefined
     ready.value = false; opening.value = false; writing.value = false
     saved = null; cloud = null; original = null; key = null; subject = null; flight = null; submission = null
     refreshPending = false; cloudRefreshPending = false; sharedReady = false
@@ -82,6 +87,14 @@ export function useContentDraft(options: {
     const originalBase = base.value
     if (!originalBase || conflict.value?.source === 'tab' || originalBase.version === remote.version && equal(originalBase.fields, remote.fields)) return
     const mine = options.fields()
+    if (equal(originalBase.fields, remote.fields) && !equal(mine, remote.fields)) {
+      // A representation version can also advance for changes outside these
+      // fields (for example, editing a different stage in the project).
+      base.value = remote
+      conflict.value = null
+      schedule()
+      return
+    }
     if (equal(mine, originalBase.fields) || equal(mine, remote.fields)) {
       base.value = remote; conflict.value = null
       fill(remote.fields, [])
@@ -98,15 +111,22 @@ export function useContentDraft(options: {
     key = scope; subject = account; cloud = remote; saved = null
     conflict.value = null; otherImages = []; base.value = remote; original = remote.fields
     let restored: DraftRead | null = null
-    try { restored = await readContentDraft(scope) }
+    try {
+      await closingWrites.get(JSON.stringify(scope))
+      if (stamp !== generation || !authorized()) return false
+      restored = await readContentDraft(scope)
+    }
     catch { if (stamp === generation) error.value = '无法读取本地草稿。此设备上的修改可能无法保留。' }
     if (disposed || stamp !== generation) return false
     if (!authorized() || resume !== session.resumeRevision.value) { hide(); return false }
     saved = restored
     if (saved?.data) {
-      base.value = saved.data.base
-      original = saved.data.fields
-      fill(saved.data.fields, saved.data.images)
+      // Older drafts may not contain a field now covered by the same editor.
+      // Use its checked value rather than initializing it to empty on restore.
+      const { data } = saved
+      base.value = { ...data.base, fields: { ...remote.fields, ...data.base.fields } }
+      original = { ...base.value.fields, ...data.fields }
+      fill(original, data.images)
       review(remote)
     } else fill(remote.fields, [])
     sharedReady = foreground()
@@ -155,25 +175,27 @@ export function useContentDraft(options: {
       if (old?.data && !remoteChecked) void refreshRemote()
       return
     }
-    if (original && (equal(mine, original) || equal(mine, next.data.fields))) {
-      base.value = next.data.base
-      original = next.data.fields
+    const nextBase = { ...next.data.base, fields: { ...cloud?.fields, ...next.data.base.fields } }
+    const nextFields = { ...nextBase.fields, ...next.data.fields }
+    if (original && (equal(mine, original) || equal(mine, nextFields))) {
+      base.value = nextBase
+      original = nextFields
       conflict.value = null; otherImages = []
-      fill(next.data.fields, next.data.images)
+      fill(nextFields, next.data.images)
       if (cloud) review(cloud)
       return
     }
-    conflict.value = { ...compareDraftFields(original ?? next.data.base.fields, mine, next.data.fields, 'tab'), savedAt: old?.savedAt, latestAt: next.savedAt }
+    conflict.value = { ...compareDraftFields(original ?? nextBase.fields, mine, nextFields, 'tab'), savedAt: old?.savedAt, latestAt: next.savedAt }
     otherImages = next.data.images
   }
   async function refreshShared(remoteChecked = false) {
     const scope = key
     if (!scope || !authorized() || !ready.value || !sharedReady || !foreground()) return
     if (flight || submission) { refreshPending = true; return }
-    const stamp = generation, resume = session.resumeRevision.value
+    const stamp = generation, resume = session.resumeRevision.value, before = saved
     try {
       const latest = await readContentDraft(scope)
-      if (stamp === generation && resume === session.resumeRevision.value && foreground() && !flight && !submission) acceptShared(latest, remoteChecked)
+      if (stamp === generation && resume === session.resumeRevision.value && foreground() && !flight && !submission && saved === before) acceptShared(latest, remoteChecked)
     } catch { if (stamp === generation) error.value = '无法检查其他标签页保存的草稿。' }
   }
   async function persist() {
@@ -197,7 +219,11 @@ export function useContentDraft(options: {
       const before = saved
       const result = await writeContentDraft(scope, before, local ? { base: currentBase, fields, images: kept } : null)
       if (stamp !== generation) return false
-      if (!result.committed) { acceptShared(result.state); return false }
+      if (!result.committed) {
+        if (!sharedReady || !foreground()) refreshPending = true
+        else acceptShared(result.state)
+        return false
+      }
       if (submission?.expected === before) submission.expected = result.state
       saved = result.state; original = fields; error.value = ''
       if (equal(fields, options.fields())) images.value = kept
@@ -207,23 +233,35 @@ export function useContentDraft(options: {
         ? '设备空间不足，本次修改未保存至本地。请同步云端或清理设备空间。'
         : '本地保存失败。请勿关闭页面；可手动同步云端或复制修改。'
       return authorized() && !conflict.value
-    } finally { if (stamp === generation) writing.value = false }
+    }
   }
   function flush() {
     clearTimeout(timer)
-    if (!flight) {
-      const pending = persist().finally(() => {
-        if (flight !== pending) return
-        flight = null
-        writing.value = false
-        if (refreshPending) { refreshPending = false; void refreshShared() }
-      })
-      flight = pending
+    timer = undefined
+    if (flight) return flight
+    const stamp = generation
+    const drain = async () => {
+      let result: boolean, attempted: number
+      do {
+        attempted = revision
+        clearTimeout(timer)
+        timer = undefined
+        result = await persist()
+      } while (stamp === generation && result && attempted !== revision)
+      return stamp === generation && result
     }
-    return flight
+    const pending = drain().finally(() => {
+      if (flight !== pending) return
+      flight = null
+      writing.value = timer !== undefined
+      if (refreshPending) { refreshPending = false; void refreshShared() }
+    })
+    flight = pending
+    return pending
   }
   function schedule() {
     if (disposed) return
+    revision++
     writing.value = true
     clearTimeout(timer)
     timer = setTimeout(() => { void flush() }, 350)
@@ -234,6 +272,16 @@ export function useContentDraft(options: {
     if (!await flush() || !ready.value || !authorized() || conflict.value) return false
     submission = { expected: saved }
     return true
+  }
+  function captureSubmission() {
+    const scope = key, expected = submission?.expected
+    return async () => {
+      // A receipt may be recovered by a replacement editor. Clear only the
+      // exact local generation that was used for this command.
+      if (!scope || !expected?.data) return
+      await writeContentDraft(scope, expected, null)
+      notifyContentSaved(scope)
+    }
   }
   function finishSubmission() {
     submission = null
@@ -272,7 +320,7 @@ export function useContentDraft(options: {
     conflict.value = null; otherImages = []
     if (side === 'cloud' && cloud) base.value = cloud
     if (side === 'tab' && saved?.data) {
-      base.value = saved.data.base
+      base.value = { ...saved.data.base, fields: { ...cloud?.fields, ...saved.data.base.fields } }
       if (cloud) review(cloud)
     }
     schedule()
@@ -282,13 +330,29 @@ export function useContentDraft(options: {
     const remote = await refreshRemote()
     if (remote && ready.value) await markSynced(remote.fields, remote.version, true)
   }
+  function hasUnpersisted() {
+    if (!ready.value || !authorized() || !base.value) return false
+    const fields = options.fields()
+    const local = saved?.data
+    if (!equal(fields, local ? { ...base.value.fields, ...local.fields } : base.value.fields)) return true
+    const current = referencedDraftImages(fields, images.value)
+    return current.length !== (local?.images.length ?? 0) || current.some((image, i) => image !== local?.images[i])
+  }
+  async function confirmLeave() {
+    if (!hasUnpersisted() && !flight) return true
+    await flush()
+    return !hasUnpersisted() || window.confirm('此编辑器中的部分修改未保存到本地。仍要离开吗？')
+  }
   async function close() {
-    if (ready.value) {
-      if (flight) await flight
-      await flush()
-      if (unsynced.value && (!original || !equal(original, options.fields())) && !window.confirm('此编辑器中的部分修改未保存到本地。仍要关闭吗？')) return
-    }
-    hide()
+    const stamp = generation
+    if (await confirmLeave() && stamp === generation) hide()
+  }
+  onBeforeRouteLeave(confirmLeave)
+  onBeforeRouteUpdate(confirmLeave)
+  function beforeUnload(event: BeforeUnloadEvent) {
+    if (!hasUnpersisted()) return
+    event.preventDefault()
+    event.returnValue = true
   }
   watch(options.fields, () => { if (!applying && ready.value && authorized()) schedule() }, { flush: 'sync' })
   watch(identity, account => { if (subject && account !== subject) hide() }, { flush: 'sync' })
@@ -304,18 +368,25 @@ export function useContentDraft(options: {
     }
   })
   const pageHide = () => {
-    if (!ready.value || !unsynced.value && !saved?.data) return
-    if (flight) void flight.then(flush)
-    else void flush()
+    if (hasUnpersisted() || flight) void flush()
   }
-  onMounted(() => { window.addEventListener('pagehide', pageHide) })
+  onMounted(() => {
+    window.addEventListener('pagehide', pageHide)
+    window.addEventListener('beforeunload', beforeUnload)
+  })
   onBeforeUnmount(() => {
     disposed = true
-    pageHide(); stop(); stopTracking(); clearTimeout(timer)
+    if (key && (hasUnpersisted() || flight)) {
+      const scope = JSON.stringify(key), pending = flush()
+      closingWrites.set(scope, pending)
+      void pending.finally(() => { if (closingWrites.get(scope) === pending) closingWrites.delete(scope) })
+    }
+    stop(); stopTracking(); clearTimeout(timer)
     if (ready.value) trackContentDraft(false)
     window.removeEventListener('pagehide', pageHide)
+    window.removeEventListener('beforeunload', beforeUnload)
   })
-  return { base, images, conflict, error, ready, opening, writing, unsynced, open, close, hide, flush, prepareCommit, finishSubmission, markSynced, refreshRemote, review, resolve, discard, authorized }
+  return { base, images, conflict, error, ready, opening, writing, unsynced, open, close, hide, flush, prepareCommit, captureSubmission, finishSubmission, markSynced, refreshRemote, review, resolve, discard, authorized, confirmLeave }
 }
 
 export function useContentDraftMarks(principal: () => string | null, kind: DraftKind) {

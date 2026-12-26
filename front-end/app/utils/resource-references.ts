@@ -173,7 +173,7 @@ export function resourceLocation(resource: ResourceProjection) {
   if (!uuid.test(id)) return undefined
   if (kind === 'task' || kind === 'stage' || kind === 'milestone') {
     if (!projectId || !uuid.test(projectId)) return undefined
-    return `/projects/${projectId}?tab=${kind === 'task' ? 'tasks&task' : 'progress&stage'}=${id}`
+    return `/projects/${projectId}?tab=${kind === 'task' ? 'tasks' : 'progress'}&${kind}=${id}`
   }
   return routes[kind] + id
 }
