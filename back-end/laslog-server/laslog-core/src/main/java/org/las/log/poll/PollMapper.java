@@ -151,10 +151,6 @@ public interface PollMapper {
             @Param("fingerprint") String fingerprint,
             @Param("at") Instant at);
 
-    @Select(
-            "SELECT p.principal_id FROM laslog.platform_profiles p JOIN laslog.platform_principals i USING(principal_id) WHERE NOT p.suspended AND NOT i.terminal AND (CAST(#{after} AS uuid) IS NULL OR p.principal_id>#{after}) ORDER BY p.principal_id LIMIT #{limit}")
-    List<UUID> principals(@Param("after") UUID after, @Param("limit") int limit);
-
     @Select("SELECT laslog.anchor_poll_ballots(#{id})")
     int anchor(@Param("id") UUID id);
 
@@ -202,7 +198,8 @@ public interface PollMapper {
             @Param("at") Instant at,
             @Param("until") Instant until);
 
-    List<UUID> participants(@Param("poll") UUID poll);
+    List<UUID> participants(
+            @Param("poll") UUID poll, @Param("after") UUID after, @Param("limit") int limit);
 
     List<UUID> due(@Param("at") Instant at, @Param("limit") int limit);
 

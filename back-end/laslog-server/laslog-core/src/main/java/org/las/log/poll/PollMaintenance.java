@@ -65,8 +65,7 @@ public final class PollMaintenance {
         required(
                 polls.audit(event, id, null, "POLL_DEADLINE_CLOSED", "DEADLINE_REACHED", at, retention));
         required(polls.systemCloseAudit(event, id, at, retention));
-        for (UUID principal : polls.participants(id))
-            required(journal.publish(event, principal, "POLL_CLOSE", at));
+        PollNotices.participants(polls, journal, id, event, "POLL_CLOSE", at);
     }
 
     public void startup() {

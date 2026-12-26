@@ -5,6 +5,7 @@ import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
@@ -27,6 +28,8 @@ public final class PollOperations {
             String outcome,
             String version,
             Instant acceptedAt) {}
+
+    private static final int AUDIENCE_BATCH = 100;
 
     private final ContentAccess access;
     private final PollAuthority authority;
@@ -82,8 +85,7 @@ public final class PollOperations {
                                 at,
                                 retain(at))));
         if (action.equals("POLL_CLOSE") || action.equals("POLL_EXTEND"))
-            for (UUID principal : polls.participants(row.pollId()))
-                required(journal.publish(event, principal, action, at));
+            PollNotices.participants(polls, journal, row.pollId(), event, action, at);
         if (action.equals("POLL_CANCEL")
                 || action.equals("POLL_OPEN")
                         && (row.outcomeType().equals("DECISION") || row.notifyEligible()))
@@ -94,12 +96,13 @@ public final class PollOperations {
 
     private void notifyAudience(PollMapper.Row row, UUID event, String action, Instant at) {
         UUID after = null;
+        boolean opening = action.equals("POLL_OPEN");
+        var recipients = new ArrayList<UUID>(AUDIENCE_BATCH);
         for (; ; ) {
-            var batch = polls.principals(after, 100);
-            for (UUID id : batch) {
-                var candidate = facts.target(id);
-                if (candidate == null || !authority.audience(candidate, row)) continue;
-                if (action.equals("POLL_OPEN")) {
+            var batch = facts.activeProfilesAfter(after, AUDIENCE_BATCH);
+            for (var candidate : batch) {
+                if (!authority.audience(candidate, row)) continue;
+                if (opening) {
                     try {
                         authority.vote(candidate, row);
                     } catch (ApiException denied) {
@@ -109,10 +112,12 @@ public final class PollOperations {
                         throw denied;
                     }
                 }
-                required(journal.publish(event, id, action, at));
+                recipients.add(candidate.id());
             }
-            if (batch.size() < 100) break;
-            after = batch.getLast();
+            PollNotices.publish(journal, event, recipients, action, at);
+            if (batch.size() < AUDIENCE_BATCH) return;
+            recipients.clear();
+            after = batch.getLast().id();
         }
     }
 
@@ -133,13 +138,12 @@ public final class PollOperations {
                         reason,
                         at,
                         retain(at)));
-        for (UUID owner : projects.owners(row.projectId()))
-            required(
-                    journal.publish(
-                            receipt.operationId(),
-                            owner,
-                            "POLL_INTERVENTION",
-                            receipt.acceptedAt()));
+        PollNotices.publish(
+                journal,
+                receipt.operationId(),
+                projects.owners(row.projectId()),
+                "POLL_INTERVENTION",
+                receipt.acceptedAt());
     }
 
     Receipt saved(ContentAccess.Context c, Receipt receipt, String key, String fingerprint) {
