@@ -19,9 +19,22 @@ public final class ProjectActivityEvents {
     }
 
     boolean projectState(
-            EntryActor actor, UUID project, String before, String after, UUID audit, Instant at) {
+            EntryActor actor,
+            UUID project,
+            String before,
+            String after,
+            UUID audit,
+            UUID completionId,
+            Instant at) {
         if (after.equals("COMPLETED")) {
-            event(project, null, "PROJECT_COMPLETED", at);
+            ProjectTaskAccess.require(
+                    mapper.event(
+                            project,
+                            BusinessIds.at(at),
+                            "PROJECT_COMPLETED",
+                            null,
+                            completionId,
+                            at));
             return notify(actor, project, audit, "PROJECT_COMPLETED", at);
         }
         if (before.equals("PREPARING") && after.equals("IN_PROGRESS")) {
@@ -42,7 +55,8 @@ public final class ProjectActivityEvents {
     }
 
     private void event(UUID project, UUID progress, String kind, Instant at) {
-        ProjectTaskAccess.require(mapper.event(project, BusinessIds.at(at), kind, progress, at));
+        ProjectTaskAccess.require(
+                mapper.event(project, BusinessIds.at(at), kind, progress, null, at));
     }
 
     private void important(

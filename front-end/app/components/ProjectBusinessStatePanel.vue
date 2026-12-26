@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { fetchCurrentBrowserSessionRef } from '~/utils/browser-sessions'
 import { fetchProof } from '~/utils/csrf'
-import { changeProjectState, fetchProjectClassification, fetchProjectProfileOperation } from '~/utils/project-profile'
+import { changeProjectState, fetchProjectClassification, fetchProjectProfile, fetchProjectProfileOperation } from '~/utils/project-profile'
+import { projectCompletionAuthoring } from '~/utils/project-completion-ui'
+import type { CompletionStatusReceipt } from '~/utils/project-completion-ui'
 import type { ClassificationPreview, ProjectProfile, ProjectStateCommand } from '~/utils/project-profile'
 import { projectStatuses, projectTypes } from '~/utils/project-state'
 import type { ProjectBusinessStatus, ProjectType } from '~/utils/project-state'
 import { fetchProjectAuthority } from '~/utils/projects'
 import type { ProjectAuthority } from '~/utils/projects'
-import { normalizeServerText } from '~/utils/servers'
 
-const props = defineProps<{ profile: ProjectProfile }>()
+const props = defineProps<{ profile: ProjectProfile, principalId: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const session = useSession()
 const authority = shallowRef<ProjectAuthority | null>(null)
@@ -18,7 +19,9 @@ const inspectedLogin = ref<string | null>(null)
 const projectType = ref<ProjectType | ''>('')
 const businessStatus = ref<ProjectBusinessStatus | ''>('')
 const acknowledged = ref(false)
-const note = ref('')
+const completionProfile = shallowRef<ProjectProfile | null>(null)
+const completionReceipt = shallowRef<CompletionStatusReceipt | null>(null)
+const completing = computed(() => !preview.value && businessStatus.value === 'COMPLETED' && !!inspectedLogin.value)
 const classification = computed(() => props.profile.projectType === null)
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 const options = computed(() => (Object.keys(projectStatuses) as ProjectBusinessStatus[]).filter(status => {
@@ -26,17 +29,8 @@ const options = computed(() => (Object.keys(projectStatuses) as ProjectBusinessS
   return current !== status && (current !== 'COMPLETED' || status === 'IN_PROGRESS')
 }))
 const editable = computed(() => classification.value ? preview.value !== null : authority.value?.businessStatusManage === true)
-const completionNote = computed(() => {
-  try {
-    return normalizeServerText(note.value, 512, false, true)
-  } catch {
-    return undefined
-  }
-})
-const ready = computed(() => editable.value && !!businessStatus.value
-  && (classification.value
-    ? !!projectType.value && (!preview.value?.affectedTerms.length || acknowledged.value)
-    : businessStatus.value !== 'COMPLETED' || completionNote.value !== undefined))
+const ready = computed(() => editable.value && !!businessStatus.value && !completing.value
+  && (!classification.value || (!!projectType.value && (!preview.value?.affectedTerms.length || acknowledged.value))))
 
 function resetInspection() {
   authority.value = null
@@ -45,7 +39,7 @@ function resetInspection() {
   projectType.value = ''
   businessStatus.value = ''
   acknowledged.value = false
-  note.value = ''
+  completionProfile.value = null
 }
 
 async function requireLogin(original: string) {
@@ -69,7 +63,7 @@ const { busy, error, command, receipt, confirmed, retryConfirmed, run, clearComm
       sessionRef: inspectedLogin.value,
       mutation: { ...versioned, action: 'PROJECT_CLASSIFIED', projectType: projectType.value, impact: preview.value.impact, acknowledged: acknowledged.value },
     }
-    return { sessionRef: inspectedLogin.value, mutation: { ...versioned, action: 'PROJECT_BUSINESS_STATUS_CHANGED', note: businessStatus.value === 'COMPLETED' ? completionNote.value ?? null : null } }
+    return { sessionRef: inspectedLogin.value, mutation: { ...versioned, action: 'PROJECT_BUSINESS_STATUS_CHANGED', note: null } }
   },
   execute: async ({ sessionRef, mutation }) => {
     const csrf = await fetchProof()
@@ -91,42 +85,71 @@ const { busy, error, command, receipt, confirmed, retryConfirmed, run, clearComm
   lookupError: '未取得原操作回执，不代表请求未执行；未发送新命令。',
 })
 
-function inspect() {
+function inspect(retainCompletion = false) {
   if (busy.value || command.value) return
-  resetInspection()
+  const openingLogin = inspectedLogin.value
+  if (!retainCompletion) {
+    resetInspection()
+    completionReceipt.value = null
+  }
   confirmed.value = false
   return run(async () => {
+    const id = props.profile.projectId
     const sessionRef = await fetchCurrentBrowserSessionRef()
-    const scope = await fetchProjectAuthority(props.profile.projectId)
-    const inspection = scope.classificationAvailable && classification.value
-      ? await fetchProjectClassification(props.profile.projectId) : null
+    if (retainCompletion && sessionRef !== openingLogin) {
+      clearState()
+      error.value = '浏览器登录已变化。请重新核对项目状态。'
+      throw new Error('Project completion login changed')
+    }
+    const [scope, profile] = await Promise.all([
+      fetchProjectAuthority(id), retainCompletion ? fetchProjectProfile(id) : props.profile,
+    ])
+    const inspection = scope.classificationAvailable && profile.projectType === null ? await fetchProjectClassification(id) : null
     await requireLogin(sessionRef)
-    if (scope.managementVersion !== props.profile.revision
+    if (scope.managementVersion !== profile.revision || profile.projectId !== props.profile.projectId
       || (inspection && (inspection.managementVersion !== scope.managementVersion || inspection.ownerSetVersion !== scope.ownerSetVersion))) {
       throw new Error('Project changed during inspection')
     }
-    return { scope, inspection, sessionRef }
-  }, ({ scope, inspection, sessionRef }) => {
+    return { scope, inspection, sessionRef, profile }
+  }, ({ scope, inspection, sessionRef, profile }) => {
+    if (retainCompletion) completionProfile.value = profile
     authority.value = scope
     preview.value = inspection
     inspectedLogin.value = sessionRef
-  }, () => { error.value = '未能确认项目业务状态操作权限或分类影响。请刷新资料并重新检查。' })
+  }, () => {
+    if (retainCompletion) authority.value = null
+    error.value = '未能确认项目业务状态操作权限或分类影响。请刷新资料并重新检查。'
+  })
 }
 
-watch([projectType, businessStatus, acknowledged, note], () => { confirmed.value = false }, { flush: 'sync' })
-watch(() => props.profile.revision, resetInspection, { flush: 'sync' })
-watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync' })
+function completed(result: CompletionStatusReceipt) {
+  completionReceipt.value = result
+  resetInspection()
+  emit('changed')
+}
+function clearState() {
+  clearCommand()
+  resetInspection()
+  completionReceipt.value = null
+}
+watch([projectType, businessStatus, acknowledged], () => { confirmed.value = false }, { flush: 'sync' })
+watch(() => props.profile.revision, () => {
+  if (completing.value) completionProfile.value = null
+  else resetInspection()
+}, { flush: 'sync' })
+watch([() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null,
+  () => props.profile.projectId, () => props.principalId], clearState, { flush: 'sync' })
 </script>
 
 <template>
   <section class="project-state-controls" aria-labelledby="project-business-state-heading" :aria-busy="busy">
     <h3 id="project-business-state-heading">类型与业务状态</h3>
     <p>业务状态不影响项目归档、平台暂停或内容可见性；标为完成不会冻结协作。</p>
-    <div v-if="!command && !editable" class="actions">
-      <button class="button secondary" :disabled="busy" @click="inspect">{{ classification ? '查看分类影响' : '更改业务状态' }}</button>
+    <div v-if="!command && !editable && !completing" class="actions">
+      <button class="button secondary" :disabled="busy" @click="inspect()">{{ classification ? '查看分类影响' : '更改业务状态' }}</button>
     </div>
     <p v-if="authority && !editable" role="status">当前没有可用的业务状态操作。</p>
-    <form v-if="editable && !command" class="project-state-form" @submit.prevent="submit()">
+    <form v-if="editable && !command && !completing" class="project-state-form" @submit.prevent="submit()">
       <template v-if="preview">
         <p>仅项目负责人可以一次性分类。类型确认后不可更改；在任且有效的项目管理员将获得业务状态管理权，不获得核心治理权。</p>
         <p v-if="preview.affectedTerms.length === 0">没有发现受影响的未结束、未到期管理员任期。</p>
@@ -150,18 +173,23 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
         <option value="" disabled>选择状态</option>
         <option v-for="status in options" :key="status" :value="status">{{ projectStatuses[status] }}</option>
       </select>
-      <template v-if="businessStatus === 'COMPLETED' && !preview">
-        <LazyProjectWorkCompletionReview v-if="profile.projectType" :project-id="profile.projectId" :scope="{ kind: 'PROJECT', projectType: profile.projectType }" />
-        <label for="project-completion-note">完成备注（可选，最多 512 码点）</label>
-        <textarea id="project-completion-note" v-model="note" rows="3" :disabled="busy" />
-        <p v-if="completionNote === undefined" role="alert">请缩短备注或移除不受支持的字符。</p>
-      </template>
       <label class="checkbox-label"><input v-model="confirmed" type="checkbox" :disabled="busy || !ready" />{{ preview ? '确认一次性分类并记录决定' : '确认变更项目业务状态' }}</label>
       <div class="actions">
         <button class="button primary" :disabled="busy || !ready || !confirmed">{{ preview ? '确认分类' : '更新业务状态' }}</button>
         <button type="button" class="button secondary" :disabled="busy" @click="resetInspection">取消</button>
       </div>
     </form>
+    <LazyProjectCompletionTransition
+      v-if="completing && inspectedLogin"
+      :profile="completionProfile ?? profile" :authority="authority" :principal-id="principalId" :session-ref="inspectedLogin"
+      :authoring="projectCompletionAuthoring" @accepted="completed" @reinspect="inspect(true)" @cancel="businessStatus = ''"
+    >
+      <template #completion-review>
+        <LazyProjectWorkCompletionReview
+          v-if="profile.projectType" :project-id="profile.projectId" :scope="{ kind: 'PROJECT', projectType: profile.projectType }"
+        />
+      </template>
+    </LazyProjectCompletionTransition>
     <div v-if="command && !busy" class="project-state-form">
       <p>原操作可能已经提交。不会自动重放或生成新的操作键。</p>
       <button class="button secondary" @click="lookup">按原操作键检查状态变更回执</button>
@@ -170,6 +198,7 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
       <button class="button secondary" @click="clearCommand">放弃内存中的原命令</button>
     </div>
     <p v-if="receipt" role="status">{{ receipt.action === 'PROJECT_CLASSIFIED' ? '分类已记录' : '业务状态变更已记录' }}。{{ receipt.notificationStatus === 'INTENT_RECORDED' ? '通知意图已记录，不代表已送达。' : '此操作无需发送通知。' }}</p>
+    <p v-if="completionReceipt" role="status">项目完成已记录。{{ completionReceipt.notificationStatus === 'INTENT_RECORDED' ? '通知意图已记录，不代表已送达。' : '' }}</p>
     <p v-if="busy" role="status">正在检查项目状态操作或提交已确认的命令。</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
@@ -198,7 +227,7 @@ watch(session.state, () => { clearCommand(); resetInspection() }, { flush: 'sync
   padding-inline-start: 1.4rem;
 }
 
-.project-state-form :is(select, textarea) {
+.project-state-form select {
   min-block-size: 2.75rem;
   inline-size: min(100%, 32rem);
   border: 1px solid var(--color-border);

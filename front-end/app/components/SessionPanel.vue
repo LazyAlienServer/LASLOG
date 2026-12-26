@@ -75,9 +75,17 @@ const persistLogin = ref(true)
 </template>
 
 <style scoped>
+/* Keep the foreground and surface paired when the theme changes. */
+.button.secondary {
+  color: var(--color-primary-hover);
+  background: var(--color-soft);
+  transition: none;
+}
+
 .button.secondary:disabled {
   opacity: 1;
   color: var(--color-muted);
-  background: var(--color-soft);
 }
+
+.button.secondary:hover:not(:disabled) { background: var(--color-soft-hover); }
 </style>

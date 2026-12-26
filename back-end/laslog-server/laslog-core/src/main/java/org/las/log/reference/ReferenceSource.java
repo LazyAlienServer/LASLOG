@@ -14,7 +14,8 @@ public record ReferenceSource(Field field, UUID id, UUID revision, UUID projectI
         TASK_DESCRIPTION,
         TASK_COMPLETION,
         STAGE_DESCRIPTION,
-        MILESTONE_DESCRIPTION
+        MILESTONE_DESCRIPTION,
+        PROJECT_COMPLETION
     }
 
     public ReferenceSource(Field field, UUID id, UUID revision) {
@@ -30,7 +31,8 @@ public record ReferenceSource(Field field, UUID id, UUID revision, UUID projectI
                 field == Field.TASK_DESCRIPTION
                         || field == Field.TASK_COMPLETION
                         || field == Field.STAGE_DESCRIPTION
-                        || field == Field.MILESTONE_DESCRIPTION;
+                        || field == Field.MILESTONE_DESCRIPTION
+                        || field == Field.PROJECT_COMPLETION;
         if (field == null
                 || id == null
                 || (revision != null && field != Field.ANNOUNCEMENT_BODY)

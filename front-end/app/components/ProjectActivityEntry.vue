@@ -39,6 +39,10 @@ defineEmits<{ edit: [post: Post], remove: [post: Post], pin: [post: Post, pinned
     <template v-else>
       <h4>{{ activityEvents[item.event] }}</h4>
       <p v-if="item.title">{{ item.title }}</p>
+      <NuxtLink
+        v-if="item.event === 'PROJECT_COMPLETED' && item.completionId" class="text-link"
+        :to="{ path: `/projects/${projectId}`, query: { completionId: item.completionId } }" no-prefetch
+      >查看完成记录</NuxtLink>
     </template>
   </article>
 </template>

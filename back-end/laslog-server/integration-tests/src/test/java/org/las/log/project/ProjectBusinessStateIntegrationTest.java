@@ -425,6 +425,7 @@ class ProjectBusinessStateIntegrationTest extends ProjectProfileFixture {
                 project,
                 status,
                 note,
+                null,
                 checked,
                 new ResourceVersion(checked.managementVersion()).etag(),
                 key,

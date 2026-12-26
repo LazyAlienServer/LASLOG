@@ -50570,6 +50570,427 @@
           }
         ]
       }
+    },
+    "/api/v1/projects/{project}/completions": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "listProjectCompletions",
+        "description": "Current authorized completion history. Metadata only, newest first, including prior occurrences after reopen.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectCompletionHistory"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+      }
+    },
+    "/api/v1/projects/{project}/completions/{completion}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectCompletion",
+        "description": "Lazy read of a specific occurrence in its actual project. No history query or validator. Only currently readable reference targets are disclosed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectCompletionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectCompletionDetail"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+      }
+    },
+    "/api/v1/projects/{project}/completions/reference-targets": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "qualifyProjectCompletionReferenceTargets",
+        "description": "Current fixed completion manager only. Qualifies an explicit bounded set under each target's actual current read authority. No body, attempt, record, audit or notice is created.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/ReferenceTargetLookup"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferenceTargets"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionReferenceController.java"
+      }
+    },
+    "/api/v1/projects/{project}/completions/uploads": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "stageProjectCompletionImage",
+        "description": "Explicit image upload before completion. First upload allocates an exact attempt; staged bytes are not yet readable. Send an existing attempt ID for further uploads.",
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/Origin"
+          },
+          {
+            "$ref": "#/components/parameters/CompletionManagementVersion"
+          },
+          {
+            "$ref": "#/components/parameters/CompletionOwnerSetVersion"
+          },
+          {
+            "$ref": "#/components/parameters/CompletionUploadAttempt"
+          },
+          {
+            "name": "confirmed",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "true"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/ProjectCompletionUpload"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+      }
+    },
+    "/api/v1/projects/{project}/completions/uploads/{upload}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getProjectCompletionUpload",
+        "description": "Check the original exact upload key and current project, manager, attempt and checked versions. Never creates an attempt or returns pixels.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CompletionManagementVersion"
+          },
+          {
+            "$ref": "#/components/parameters/CompletionOwnerSetVersion"
+          },
+          {
+            "$ref": "#/components/parameters/CompletionUploadAttempt"
+          },
+          {
+            "name": "upload",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ProjectCompletionUpload"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+      }
+    },
+    "/api/v1/projects/{project}/media/completion/{completion}/{image}/content": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "$ref": "#/components/parameters/ProjectCompletionId"
+        },
+        {
+          "name": "image",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "disposition",
+          "in": "query",
+          "schema": {
+            "const": "inline"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "readProjectCompletionImage",
+        "description": "Read a referenced image of the exact committed occurrence under current project authorization; not a staging download.",
+        "parameters": [
+          {
+            "name": "variant",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "preview",
+                "thumbnail"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private raster.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Authorized byte range.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionMediaController.java"
+      },
+      "head": {
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "headProjectCompletionImage",
+        "description": "Metadata only, under the same current project and occurrence authorization as GET.",
+        "responses": {
+          "200": {
+            "description": "Authorized private raster metadata."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionMediaController.java"
+      }
     }
   },
   "components": {
@@ -50701,6 +51122,37 @@
         "description": "Opaque continuation for the same login and target.",
         "schema": {
           "type": "string"
+        }
+      },
+      "ProjectCompletionId": {
+        "name": "completion",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "CompletionManagementVersion": {
+        "name": "managementVersion",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/DecimalVersion"
+        }
+      },
+      "CompletionOwnerSetVersion": {
+        "name": "ownerSetVersion",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/DecimalVersion"
+        }
+      },
+      "CompletionUploadAttempt": {
+        "name": "attemptId",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
         }
       }
     },
@@ -52500,6 +52952,128 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProjectCompletionHistory": {
+        "description": "Current authorized completion metadata from a single snapshot.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          },
+          "X-Request-Id": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestId"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestId",
+                "data"
+              ],
+              "properties": {
+                "requestId": {
+                  "$ref": "#/components/schemas/RequestId"
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProjectCompletionItem"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProjectCompletionDetail": {
+        "description": "Exact currently authorized completion document.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          },
+          "X-Request-Id": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestId"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestId",
+                "data"
+              ],
+              "properties": {
+                "requestId": {
+                  "$ref": "#/components/schemas/RequestId"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/ProjectCompletionDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProjectCompletionUpload": {
+        "description": "Original or newly accepted exact upload, not a published image.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store"
+            }
+          },
+          "X-Request-Id": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestId"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestId",
+                "data"
+              ],
+              "properties": {
+                "requestId": {
+                  "$ref": "#/components/schemas/RequestId"
+                },
+                "data": {
+                  "$ref": "#/components/schemas/ProjectCompletionUpload"
                 }
               }
             }
@@ -63614,8 +64188,48 @@
           "businessStatus": { "$ref": "#/components/schemas/ProjectBusinessStatus" },
           "managementVersion": { "$ref": "#/components/schemas/DecimalVersion" },
           "ownerSetVersion": { "$ref": "#/components/schemas/DecimalVersion" },
-          "note": { "type": ["string", "null"], "description": "Optional plain-text completion note, at most 512 Unicode code points after normalization." },
+          "note": {
+            "type": ["string", "null"],
+            "description": "Optional legacy plain-text audit note, at most 512 Unicode code points after normalization."
+          },
+          "completion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "summaryMarkdown"
+            ],
+            "properties": {
+              "summaryMarkdown": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 16000
+              },
+              "attemptId": {
+                "$ref": "#/components/schemas/Uuid"
+              }
+            }
+          },
           "confirmed": { "const": true }
+        },
+        "not": {
+          "required": [
+            "note",
+            "completion"
+          ]
+        },
+        "if": {
+          "required": [
+            "completion"
+          ]
+        },
+        "then": {
+          "properties": {
+            "businessStatus": {
+              "const": "COMPLETED"
+            }
+          }
         }
       },
       "ProjectStateOperationReceipt": {
@@ -72254,6 +72868,10 @@
           },
           "canPin": {
             "type": "boolean"
+          },
+          "completionId": {
+            "description": "Present only on a project completion event with a V102 occurrence. Fetch the document explicitly with current project authorization.",
+            "$ref": "#/components/schemas/Uuid"
           }
         }
       },
@@ -73588,7 +74206,8 @@
               "TASK_DESCRIPTION",
               "TASK_COMPLETION",
               "STAGE_DESCRIPTION",
-              "MILESTONE_DESCRIPTION"
+              "MILESTONE_DESCRIPTION",
+              "PROJECT_COMPLETION"
             ]
           },
           "id": {
@@ -73600,7 +74219,23 @@
           "title": {
             "type": "string"
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "field": {
+                  "const": "PROJECT_COMPLETION"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "projectId"
+              ]
+            }
+          }
+        ]
       },
       "ResourceReferenceKey": {
         "type": "object",
@@ -73695,6 +74330,114 @@
           "frozenLabel": {
             "type": "string",
             "description": "Publication-time label disclosed only while the target remains readable."
+          }
+        }
+      },
+      "ProjectCompletionItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "completionId",
+          "completedAt",
+          "reopenedAt"
+        ],
+        "properties": {
+          "completionId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "completedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "reopenedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProjectCompletionDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "completionId",
+          "completedAt",
+          "reopenedAt",
+          "summaryMarkdown",
+          "resources"
+        ],
+        "properties": {
+          "projectId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "completionId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "completedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "reopenedAt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summaryMarkdown": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "resources": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ResourceReferenceProjection"
+            }
+          }
+        }
+      },
+      "ProjectCompletionUpload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attemptId",
+          "imageId",
+          "available"
+        ],
+        "properties": {
+          "attemptId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "imageId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean"
           }
         }
       }

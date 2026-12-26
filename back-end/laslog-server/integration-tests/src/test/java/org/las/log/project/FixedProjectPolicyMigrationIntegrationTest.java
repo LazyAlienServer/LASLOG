@@ -332,7 +332,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void orderedUpgradeThroughV101PreservesLegacyBodiesAndEnforcesReferencePurgeManifests()
+    void orderedUpgradeThroughV102PreservesLegacyEvidenceAndEnforcesReferencePurgeManifests()
             throws Exception {
         String name = "events_" + UUID.randomUUID().toString().replace("-", "");
         String user = PG.getUsername(), pass = PG.getPassword();
@@ -669,6 +669,53 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                     .single())
                     .isZero();
             proveReferencePurgeManifests(db, person, announcement, legacyRevision);
+
+            UUID priorCompletion = UUID.randomUUID();
+            db.sql(
+                            """
+                        INSERT INTO laslog.projects(project_id,name,visibility,project_type,business_status,created_at,updated_at)
+                        VALUES(:project,'Legacy completed project','PROJECT_PRIVATE','ENGINEERING','COMPLETED',now(),now())
+                        """)
+                    .param("project", priorCompletion)
+                    .update();
+            db.sql(
+                            """
+                        INSERT INTO laslog.project_changes(event_id,project_id,actor_id,action,reason,occurred_at,retain_until,
+                                                          previous_business_status,resulting_business_status)
+                        VALUES(uuidv7(),:project,:person,'PROJECT_BUSINESS_STATUS_CHANGED','Private legacy audit note',now(),
+                            now()+interval '2 years','IN_PROGRESS','COMPLETED')
+                        """)
+                    .param("project", priorCompletion)
+                    .param("person", person)
+                    .update();
+            db.sql(
+                            """
+                        INSERT INTO laslog.project_activity_events(event_id,project_id,kind,occurred_at)
+                        VALUES(uuidv7(),:project,'PROJECT_COMPLETED',now())
+                        """)
+                    .param("project", priorCompletion)
+                    .update();
+            migrate(url, user, pass, "102");
+            assertThat(
+                            db.sql(
+                                            """
+                            SELECT p.business_status,c.reason,a.completion_id IS NULL AS legacy_event
+                            FROM laslog.projects p JOIN laslog.project_changes c USING(project_id)
+                                JOIN laslog.project_activity_events a USING(project_id)
+                            WHERE p.project_id=:project AND a.kind='PROJECT_COMPLETED'
+                            """)
+                                    .param("project", priorCompletion)
+                                    .query()
+                                    .singleRow())
+                    .containsEntry("business_status", "COMPLETED")
+                    .containsEntry("reason", "Private legacy audit note")
+                    .containsEntry("legacy_event", true);
+            assertThat(
+                            db.sql("SELECT count(*) FROM laslog.project_completion_occurrences")
+                                    .query(Long.class)
+                                    .single())
+                    .isZero();
+
             db.sql(
                             "UPDATE public.flyway_schema_history SET checksum=checksum # 1 WHERE version='101'")
                     .update();
@@ -676,7 +723,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                             () ->
                                     Flyway.configure()
                                             .dataSource(url, user, pass)
-                                            .target("101")
+                                            .target("102")
                                             .load()
                                             .validate())
                     .hasMessageContaining("Migration checksum mismatch for migration version 101");

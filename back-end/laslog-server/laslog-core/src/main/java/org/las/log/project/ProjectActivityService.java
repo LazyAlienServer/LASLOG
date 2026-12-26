@@ -38,6 +38,9 @@ public final class ProjectActivityService {
             UUID coverId,
             String event,
             UUID progressId,
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                    UUID completionId,
             ContentLikes.State likes,
             boolean canEdit,
             boolean canRemove,
@@ -510,6 +513,7 @@ public final class ProjectActivityService {
                 row.coverId(),
                 row.event(),
                 row.progressId(),
+                row.completionId(),
                 state,
                 edit,
                 edit || manage,

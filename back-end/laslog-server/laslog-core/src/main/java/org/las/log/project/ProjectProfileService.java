@@ -1,5 +1,6 @@
 package org.las.log.project;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.time.*;
@@ -15,6 +16,8 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.PlatformMutation;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.platform.entry.EntryActor;
+import org.las.log.reference.ReferenceKey;
+import org.las.log.reference.ReferenceProjection;
 import org.las.log.server.ServerText;
 import org.las.log.time.TimeAuthority;
 
@@ -55,7 +58,7 @@ public final class ProjectProfileService {
 
     public record Guard(long managementVersion, long ownerSetVersion, boolean confirmed) {}
 
-    private record Context(EntryActor actor, Facts caller) {}
+    private record Context(EntryActor actor, Facts caller, Instant deadline) {}
 
     private static final Set<String> INTERVENTIONS =
             Set.of("VIOLATION", "SECURITY_EVENT", "OWNER_UNAVAILABLE", "DISPUTE", "OWNER_REQUEST");
@@ -68,6 +71,7 @@ public final class ProjectProfileService {
     private final TimeAuthority time;
     private final String issuer;
     private final ProjectActivityEvents activity;
+    private final ProjectCompletions completions;
 
     public ProjectProfileService(
             ProjectProfileMapper profiles,
@@ -79,7 +83,8 @@ public final class ProjectProfileService {
             SsoAccessObservationService access,
             TimeAuthority time,
             String issuer,
-            ProjectActivityEvents activity) {
+            ProjectActivityEvents activity,
+            ProjectCompletions completions) {
         this.profiles = profiles;
         this.members = members;
         this.projects = projects;
@@ -89,6 +94,7 @@ public final class ProjectProfileService {
         this.time = time;
         this.issuer = issuer;
         this.activity = activity;
+        this.completions = completions;
     }
 
     public Profile profile(EntryActor actor, UUID project) {
@@ -122,6 +128,147 @@ public final class ProjectProfileService {
                                                     row.businessStatus());
                                     readable(c, project, qualified && platform(c));
                                     return value;
+                                }));
+    }
+
+    public NumberedPage<ProjectCompletions.Item> completionHistory(
+            EntryActor actor, UUID project, NumberedPageParameters page) {
+        return completionRead(actor, project, c -> completions.history(project, page));
+    }
+
+    public ProjectCompletions.Detail completion(EntryActor actor, UUID project, UUID completion) {
+        return completionRead(
+                actor, project, c -> completions.read(c.caller(), project, completion));
+    }
+
+    public List<ReferenceProjection> qualifyCompletionTargets(
+            EntryActor actor, UUID project, List<ReferenceKey> targets) {
+        return loginAuthority.qualified(
+                actor,
+                (login, deadline) ->
+                        authorized(
+                                actor,
+                                false,
+                                deadline,
+                                c -> {
+                                    var before = stateScope(c, project, false);
+                                    if (before.project().businessStatus().equals("COMPLETED"))
+                                        conflict();
+                                    var visible = completions.qualify(c.caller(), targets);
+                                    if (!before.equals(stateScope(c, project, false))) conflict();
+                                    return visible;
+                                }));
+    }
+
+    public <T> T completionImage(
+            EntryActor actor,
+            UUID project,
+            UUID completion,
+            UUID image,
+            Function<ProjectMediaService.Read, T> open) {
+        return completionRead(
+                actor,
+                project,
+                c -> {
+                    var pinned = time.proof();
+                    return open.apply(
+                            new ProjectMediaService.Read(
+                                    c.caller().id(),
+                                    completions.published(project, completion, image),
+                                    c.deadline(),
+                                    pinned));
+                });
+    }
+
+    public ProjectCompletions.Upload stageCompletionImage(
+            EntryActor actor,
+            UUID project,
+            Guard guard,
+            String match,
+            UUID attempt,
+            UUID uploadKey,
+            long size,
+            InputStream input) {
+        validate(guard, uploadKey.toString());
+        var plan =
+                browser(
+                        actor,
+                        true,
+                        c -> {
+                            completionUploadScope(c, project, guard, match);
+                            return completions.prepare(
+                                    c.caller(), project, guard, attempt, uploadKey, size, now());
+                        });
+        return completions.stage(
+                plan,
+                input,
+                commit ->
+                        browser(
+                                actor,
+                                true,
+                                c -> {
+                                    completionUploadScope(c, project, guard, match);
+                                    if (!c.caller().id().equals(plan.principal())) missing();
+                                    return commit.apply(now());
+                                }));
+    }
+
+    public ProjectCompletions.Upload completionUpload(
+            EntryActor actor,
+            UUID project,
+            Guard guard,
+            String match,
+            UUID attempt,
+            UUID uploadKey) {
+        validate(guard, uploadKey.toString());
+        return browser(
+                actor,
+                true,
+                c -> {
+                    completionUploadScope(c, project, guard, match);
+                    return completions.uploaded(
+                            c.caller(), project, guard, attempt, uploadKey, now());
+                });
+    }
+
+    private void completionUploadScope(Context c, UUID project, Guard guard, String match) {
+        var locked = members.lock(project);
+        if (locked == null) missing();
+        var row = stateScope(c, project, false).project();
+        versions(locked, guard, match);
+        if (row.businessStatus().equals("COMPLETED")) conflict();
+    }
+
+    private <T> T completionRead(EntryActor actor, UUID project, Function<Context, T> work) {
+        return loginAuthority.reviewable(
+                actor,
+                (login, deadline, qualified) ->
+                        authorized(
+                                actor,
+                                false,
+                                deadline,
+                                c -> {
+                                    if (members.share(project) == null
+                                            || profiles.suppressed(project)) missing();
+                                    var ordinary =
+                                            projects.access(
+                                                    project,
+                                                    c.caller().id(),
+                                                    c.caller().member(),
+                                                    false,
+                                                    now());
+                                    if ((ordinary == null || !ordinary.readable()) && platform(c))
+                                        BrowserLoginAuthority.requireQualification(qualified);
+                                    var proof = readable(c, project, qualified && platform(c));
+                                    if (proof.project().deletionExecuting()) missing();
+                                    Instant support = proof.authorityUntil();
+                                    var current =
+                                            support != null && support.isBefore(c.deadline())
+                                                    ? new Context(c.actor(), c.caller(), support)
+                                                    : c;
+                                    T result = work.apply(current);
+                                    readable(c, project, qualified && platform(c));
+                                    return result;
                                 }));
     }
 
@@ -187,6 +334,8 @@ public final class ProjectProfileService {
                                 status,
                                 null,
                                 null,
+                                null,
+                                null,
                                 "CHANGE_CONFIRMED",
                                 request,
                                 at);
@@ -242,6 +391,7 @@ public final class ProjectProfileService {
                 type,
                 status,
                 null,
+                null,
                 impact,
                 acknowledged,
                 guard,
@@ -255,19 +405,22 @@ public final class ProjectProfileService {
             UUID project,
             String status,
             String note,
+            ProjectCompletions.Input completion,
             Guard guard,
             String match,
             String key,
             String request) {
         if (status == null || !STATUSES.contains(status)) invalid();
         String normalizedNote = ServerText.text(note, 512, false, true);
-        if (normalizedNote != null && !status.equals("COMPLETED")) invalid();
+        if ((normalizedNote != null || completion != null) && !status.equals("COMPLETED")
+                || note != null && completion != null) invalid();
         return changeState(
                 actor,
                 project,
                 null,
                 status,
                 normalizedNote,
+                completion,
                 null,
                 false,
                 guard,
@@ -282,6 +435,7 @@ public final class ProjectProfileService {
             String type,
             String status,
             String note,
+            ProjectCompletions.Input completion,
             String checkedImpact,
             boolean acknowledged,
             Guard guard,
@@ -291,7 +445,7 @@ public final class ProjectProfileService {
         validate(guard, key);
         boolean classification = type != null;
         String action = classification ? "PROJECT_CLASSIFIED" : "PROJECT_BUSINESS_STATUS_CHANGED";
-        String fingerprint =
+        String legacyFingerprint =
                 hash(
                         action,
                         project,
@@ -304,6 +458,14 @@ public final class ProjectProfileService {
                         guard.ownerSetVersion(),
                         guard.confirmed(),
                         match);
+        String fingerprint =
+                completion == null
+                        ? legacyFingerprint
+                        : hash(
+                                "PROJECT_COMPLETION_V102",
+                                legacyFingerprint,
+                                completion.summaryMarkdown(),
+                                completion.attemptId());
         return browser(
                 actor,
                 true,
@@ -351,6 +513,8 @@ public final class ProjectProfileService {
                                     status,
                                     checkedImpact,
                                     classification ? acknowledged : null,
+                                    completion,
+                                    guard,
                                     decision,
                                     request,
                                     at);
@@ -575,6 +739,8 @@ public final class ProjectProfileService {
             String status,
             String impact,
             Boolean acknowledged,
+            ProjectCompletions.Input completion,
+            Guard guard,
             String decision,
             String request,
             Instant at) {
@@ -599,8 +765,12 @@ public final class ProjectProfileService {
             publish(c, project, action, decision, event, request, at, until);
             return true;
         }
+        UUID completionId = null;
+        if (status.equals("COMPLETED"))
+            completionId = completions.append(c.caller(), project, completion, guard, event, at);
+        else if ("COMPLETED".equals(previous)) completions.reopen(project, at);
         audit(c, project, action, decision, event, request, at, until);
-        return activity.projectState(c.actor(), project, previous, status, event, at);
+        return activity.projectState(c.actor(), project, previous, status, event, completionId, at);
     }
 
     private void publish(
@@ -729,7 +899,7 @@ public final class ProjectProfileService {
         usable(caller);
         org.las.log.authorization.PeopleAdmission.requireCaller(
                 Boolean.TRUE.equals(caller.ready()));
-        T result = work.apply(new Context(actor, caller));
+        T result = work.apply(new Context(actor, caller, deadline));
         var current = facts.own(issuer, actor.subject());
         usable(current);
         time.before(deadline);

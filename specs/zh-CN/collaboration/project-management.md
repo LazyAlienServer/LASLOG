@@ -19,6 +19,20 @@
 - `GET /api/v1/projects/{project}/classification` 检查现时影响和两版本，不提供影响快照 ETag。`POST` 同路径提交显式类型、状态、`impact`、`acknowledged`。`POST /api/v1/projects/{project}/business-status` 提交目标 `businessStatus`，完成可带 `note`。两命令要求当前登录、来源和 CSRF、项目强 `If-Match`、`managementVersion`、`ownerSetVersion`、`confirmed:true`、`Idempotency-Key`。重放仍核当前权限，原键在原 24 小时窗口只返回原回执。版本或影响过时返回 412，状态／幂等冲突返回 409，缺少 If-Match 返回 428；不对无权调用者披露对象。
 - 业务审计记录决定、分类影响的确认或状态前后值，使用原业务文字规则保留完成备注。项目版本、必需业务和中央审计、负责人 Outbox 通知意图及原回执同事务提交。收到回执不等于送达；未知结果可先按原键读本人回执。
 
+## 项目完成记录（V102）
+
+明确完成项目生成独立编号及服务器完成时间 `completedAt`；重开只回到 `IN_PROGRESS` 并记录 `reopenedAt`，不改写已提交内容。再次完成生成新记录。完成不会冻结协作，也不改变任务、阶段、里程碑或归档状态，里程碑自身完成是独立操作。旧项目标记为完成不补造记录或时间。
+
+原业务状态命令在选择 `COMPLETED` 时可传 `completion:{summaryMarkdown,attemptId?}`，不得同时发送 `note`。Markdown 总结、正文成果图和关联作品均可不填；提前完成无需理由，不改剩余任务。旧 `note` 仍是受保护的纯文本审计字段，保留原有重放规则，不转为公开总结。继续核验当前负责人或固定项目管理员、准确的两个版本、强 `If-Match`、CSRF 和原幂等键。
+
+概览仅以 `/projects/{project}?completionId={occurrence}` 打开指定记录，不支持 `completion` 别名。`GET /api/v1/projects/{project}/completions` 是独立的数字分页历史，只返回元数据。仅明确打开单条记录时读取正文并按当前权限核对引用及图片；历史列表、动态和回执不会隐式读取正文。V97 完成动态可链接该记录，不改变受众或通知；重开不新增完成动态。
+
+完成编辑器使用 `POST /api/v1/projects/{project}/completions/reference-targets`，按当前完成管理权限核对所选的引用目标；查询不创建记录、上传尝试、审计或通知，提交完成时会再次核对。已保存的引用可在现有目标反链页显示该条完成记录，排序和分页前先检查当前记录的读取权限，隐藏记录不会影响列表、计数或游标。点击时仍须重新授权；完成记录不能作为引用目标。
+
+打开表单或恢复草稿不会创建上传尝试。第一次明确上传绑定检查时的项目、两个版本、当前管理者及原上传键，后续上传绑定同一尝试。完成只使同一尝试中正文实际引用的图片可读，未引用图片沿用七天清理。归档仍只读，平台暂停、抑制和经确认的删除规则继续适用于记录和图片。
+
+验收涵盖提前完成、多次重开、旧备注重放、资格撤回、私有／归档读取、版本与并发、错项目／操作者／尝试、原上传键核查、引用和图片绑定。用独立 PostgreSQL 及真实浏览器 HTTP 验证必需审计、Outbox、媒体或引用失败时整笔回滚，并验证升级、全新安装和项目清除。
+
 ## 项目进度与任务（V95）
 
 [English contract](../../project-tasks.md) · [OpenAPI](../../api/openapi.json)

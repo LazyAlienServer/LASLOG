@@ -1,7 +1,11 @@
-import { decodeEnvelope, isRecord, requestJson } from './api'
+import { ApiFailure, decodeEnvelope, isRecord, requestJson } from './api'
 import type { CsrfProof } from './api'
 import { fetchProof } from './csrf'
+import { projectCompletionFetcher, projectCompletionLookup, projectCompletionSummaryLimit, projectCompletionWrite } from './project-completion'
+import type { ProjectCompletionInspection } from './project-completion'
 import { pageInstant } from './protected-page'
+import { decodeResourceProjection } from './resource-references'
+import { resourceKey } from './resource-picker'
 import { normalizeServerText } from './servers'
 import type { ProjectGovernance } from './projects'
 import type { InterventionContext } from './project-owners'
@@ -68,6 +72,91 @@ export function fetchProjectClassification(projectId: string) {
     })
     return { projectId: id, managementVersion: value.managementVersion, ownerSetVersion: value.ownerSetVersion, impact: value.impact, affectedTerms }
   }))
+}
+
+export interface ProjectCompletionItem {
+  completionId: string
+  completedAt: string
+  reopenedAt: string | null
+}
+
+export interface ProjectCompletionSubmission {
+  inspection: ProjectCompletionInspection
+  key: string
+  businessStatus: 'COMPLETED'
+  completion: { summaryMarkdown: string | null, attemptId?: string }
+}
+
+function completionItem(value: unknown): ProjectCompletionItem {
+  if (!isRecord(value) || typeof value.completionId !== 'string' || !pageInstant(value.completedAt)
+    || (value.reopenedAt !== null && !pageInstant(value.reopenedAt))) throw new Error('Invalid project completion item')
+  return { completionId: ref(value.completionId), completedAt: value.completedAt, reopenedAt: value.reopenedAt }
+}
+
+export function fetchProjectCompletionHistory(projectId: string, page: number, limit: number, signal?: AbortSignal) {
+  if (!Number.isInteger(page) || page < 1 || page > 2147483647 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error('Invalid completion history page')
+  }
+  return requestJson(`/api/v1/projects/${ref(projectId)}/completions?page=${page}&limit=${limit}`, decodeEnvelope((value, response) => {
+    if (response?.headers.has('ETag') || !isRecord(value) || !Array.isArray(value.items) || typeof value.total !== 'number' || !Number.isSafeInteger(value.total)
+      || value.total < value.items.length || value.items.length > limit) throw new Error('Invalid project completion history')
+    return { items: value.items.map(completionItem), total: value.total }
+  }), {}, projectCompletionFetcher(signal))
+}
+
+export function fetchProjectCompletion(projectId: string, completionId: string, signal: AbortSignal) {
+  const project = ref(projectId), completion = ref(completionId)
+  return requestJson(`/api/v1/projects/${project}/completions/${completion}`, decodeEnvelope((value, response) => {
+    const item = completionItem(value)
+    if (response?.headers.has('ETag') || !isRecord(value) || value.projectId !== project || item.completionId !== completion
+      || !(value.summaryMarkdown === null || typeof value.summaryMarkdown === 'string')
+      || !Array.isArray(value.resources) || value.resources.length > 100) throw new Error('Invalid completion document')
+    const resources = value.resources.map(decodeResourceProjection)
+    if (new Set(resources.map(resourceKey)).size !== resources.length) throw new Error('Duplicate completion resource')
+    return { ...item, projectId: project, summaryMarkdown: value.summaryMarkdown, resources }
+  }), {}, projectCompletionFetcher(signal))
+}
+
+function completionReceipt(value: unknown, projectId: string) {
+  const action = 'PROJECT_BUSINESS_STATUS_CHANGED' as const
+  return { ...receipt(value, action, projectId), action }
+}
+
+export function submitProjectCompletion(original: ProjectCompletionSubmission, signal: AbortSignal) {
+  const { inspection, key, businessStatus, completion } = original
+  if (businessStatus !== 'COMPLETED' || !revision(inspection.managementVersion) || !revision(inspection.ownerSetVersion)) {
+    throw new Error('Invalid completion inspection')
+  }
+  const project = ref(inspection.projectId)
+  const body = {
+    businessStatus,
+    managementVersion: inspection.managementVersion,
+    ownerSetVersion: inspection.ownerSetVersion,
+    confirmed: true,
+    completion: {
+      summaryMarkdown: normalizeServerText(completion.summaryMarkdown, projectCompletionSummaryLimit, false, true),
+      ...(completion.attemptId !== undefined ? { attemptId: ref(completion.attemptId) } : {}),
+    },
+  }
+  return projectCompletionWrite(inspection.sessionRef, signal, (csrf, fetcher) => requestJson(
+    `/api/v1/projects/${project}/business-status`, decodeEnvelope(value => completionReceipt(value, project)),
+    { method: 'POST', csrf, headers: { 'Idempotency-Key': key, 'If-Match': `"v${inspection.managementVersion}"` }, body }, fetcher,
+  ))
+}
+
+export function findProjectCompletionSubmission(original: ProjectCompletionSubmission, signal: AbortSignal) {
+  const { inspection, key } = original
+  const project = ref(inspection.projectId)
+  return projectCompletionLookup(inspection.sessionRef, signal, async (fetcher) => {
+    try {
+      return await requestJson('/api/v1/me/project-operations/by-key', decodeEnvelope(value => completionReceipt(value, project)),
+        { headers: { 'Idempotency-Key': key } }, fetcher)
+    }
+    catch (failure) {
+      if (failure instanceof ApiFailure && failure.status === 404 && failure.code === 'RESOURCE_NOT_FOUND') return null
+      throw failure
+    }
+  })
 }
 
 export function changeProjectState(command: ProjectStateCommand, csrf: CsrfProof) {

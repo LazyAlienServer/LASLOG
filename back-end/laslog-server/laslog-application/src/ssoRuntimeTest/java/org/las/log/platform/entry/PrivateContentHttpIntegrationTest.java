@@ -699,6 +699,145 @@ class PrivateContentHttpIntegrationTest {
     }
 
     @Test
+    void completionRoutesBindExactAttemptOccurrenceAndCurrentBrowserScope() throws Exception {
+        browser.initializeEmptyStream();
+        var editor = login(true);
+        var reader = login(false);
+        String csrf = proof(editor);
+        UUID project =
+                referenceProject(editor, csrf, "Completion with private bytes", "ENGINEERING");
+        UUID unrelated = referenceProject(editor, csrf, "Visible reference target", "LONG_TERM");
+        String root = "/api/v1/projects/" + project;
+        String completions = root + "/completions";
+        var media =
+                responseData(
+                        mvc.perform(get(root + "/media").session(editor.session()))
+                                .andExpect(status().isOk())
+                                .andReturn());
+        String version = media.path("version").stringValue();
+        String owners = media.path("ownerSetVersion").stringValue();
+        String match = "\"v" + version + "\"";
+        var lookup =
+                Map.of("targets", List.of(Map.of("kind", "project", "id", unrelated.toString())));
+        mvc.perform(
+                        referenceCommand(
+                                post(completions + "/reference-targets"),
+                                editor,
+                                csrf,
+                                null,
+                                lookup))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(unrelated.toString()));
+        mvc.perform(
+                        referenceCommand(
+                                post(completions + "/reference-targets"),
+                                reader,
+                                proof(reader),
+                                null,
+                                lookup))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(completions).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+
+        byte[] pixels = image(16, 16);
+        String key = UUID.randomUUID().toString();
+        var staged =
+                responseData(
+                        mvc.perform(
+                                        post(completions + "/uploads")
+                                                .session(editor.session())
+                                                .header("Origin", ORIGIN)
+                                                .header("X-CSRF-TOKEN", csrf)
+                                                .header("If-Match", match)
+                                                .header("Idempotency-Key", key)
+                                                .contentType("application/octet-stream")
+                                                .content(pixels)
+                                                .param("managementVersion", version)
+                                                .param("ownerSetVersion", owners)
+                                                .param("confirmed", "true")
+                                                .param("size", Integer.toString(pixels.length)))
+                                .andExpect(status().isCreated())
+                                .andReturn());
+        String occurrence = staged.path("attemptId").stringValue();
+        String image = staged.path("imageId").stringValue();
+        mvc.perform(
+                        get(completions + "/uploads/" + key)
+                                .session(editor.session())
+                                .header("If-Match", match)
+                                .param("managementVersion", version)
+                                .param("ownerSetVersion", owners))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.imageId").value(image));
+        String binary = root + "/media/completion/" + occurrence + "/" + image + "/content";
+        mvc.perform(get(binary).session(editor.session())).andExpect(status().isNotFound());
+        var structured =
+                Map.of(
+                        "summaryMarkdown",
+                        ":project[]{id=\""
+                                + unrelated
+                                + "\"}\n\n![Result]("
+                                + binary
+                                + "?disposition=inline)",
+                        "attemptId",
+                        occurrence);
+        mvc.perform(
+                        referenceCommand(
+                                post(root + "/business-status"),
+                                editor,
+                                csrf,
+                                match,
+                                Map.of(
+                                        "managementVersion",
+                                        version,
+                                        "ownerSetVersion",
+                                        owners,
+                                        "confirmed",
+                                        true,
+                                        "businessStatus",
+                                        "COMPLETED",
+                                        "completion",
+                                        structured)))
+                .andExpect(status().isOk());
+        mvc.perform(
+                        get(completions)
+                                .session(reader.session())
+                                .param("page", "1")
+                                .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].completionId").value(occurrence))
+                .andExpect(jsonPath("$.data.items[0].summaryMarkdown").doesNotExist());
+        mvc.perform(get(completions + "/" + occurrence).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.data.resources[0].id").value(unrelated.toString()));
+        mvc.perform(
+                        get("/api/v1/projects/" + unrelated + "/completions/" + occurrence)
+                                .session(reader.session()))
+                .andExpect(status().isNotFound());
+        String reverse = "/api/v1/projects/" + unrelated + "/referenced-by";
+        mvc.perform(get(reverse).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].field").value("PROJECT_COMPLETION"))
+                .andExpect(jsonPath("$.data.items[0].id").value(occurrence))
+                .andExpect(jsonPath("$.data.items[0].projectId").value(project.toString()));
+        mvc.perform(get(binary).session(reader.session()).param("disposition", "inline"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"));
+        mvc.perform(head(binary).session(reader.session())).andExpect(status().isOk());
+        jdbc.sql("UPDATE laslog.projects SET visibility='PROJECT_PRIVATE' WHERE project_id=:p")
+                .param("p", project)
+                .update();
+        mvc.perform(get(completions + "/" + occurrence).session(reader.session()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(binary).session(reader.session())).andExpect(status().isNotFound());
+        mvc.perform(get(reverse).session(reader.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
     void projectReferenceBodiesAndBacklinksUseCurrentProjectAndTaskScope() throws Exception {
         browser.initializeEmptyStream();
         var editor = login(true);

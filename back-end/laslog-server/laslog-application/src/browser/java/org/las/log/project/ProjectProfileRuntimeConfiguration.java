@@ -4,6 +4,7 @@ import org.las.log.authorization.AuthorizationSubjects;
 import org.las.log.identity.access.*;
 import org.las.log.identity.session.SessionTokenCustody;
 import org.las.log.platform.PlatformMutation;
+import org.las.log.reference.ReferenceDocuments;
 import org.las.log.time.TimeAuthority;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -12,6 +13,21 @@ import org.springframework.context.annotation.*;
 @ConditionalOnProperty(prefix = "laslog.onboarding", name = "enabled", havingValue = "true")
 @Import(ProjectProfileController.class)
 public class ProjectProfileRuntimeConfiguration {
+    @Bean
+    ProjectCompletions projectCompletions(
+            ProjectCompletionMapper rows,
+            ProjectMediaDocuments media,
+            ReferenceDocuments references) {
+        return new ProjectCompletions(rows, media, references);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "laslog.sso.enabled", havingValue = "true")
+    ProjectCompletionBacklinks projectCompletionBacklinks(
+            ProjectCompletionMapper completions, ProjectMapper projects, TimeAuthority time) {
+        return new ProjectCompletionBacklinks(completions, projects, time);
+    }
+
     @Bean
     ProjectProfileService projectProfile(
             ProjectProfileMapper profiles,
@@ -23,7 +39,8 @@ public class ProjectProfileRuntimeConfiguration {
             SsoAccessObservationService access,
             TimeAuthority time,
             SsoAccessProperties properties,
-            ProjectActivityEvents activity) {
+            ProjectActivityEvents activity,
+            ProjectCompletions completions) {
         return new ProjectProfileService(
                 profiles,
                 members,
@@ -34,6 +51,7 @@ public class ProjectProfileRuntimeConfiguration {
                 access,
                 time,
                 properties.issuer(),
-                activity);
+                activity,
+                completions);
     }
 }

@@ -14,7 +14,7 @@
     <arg column="edited_at" javaType="java.time.Instant"/><arg column="revision" javaType="java.lang.Long"/>
     <arg column="title" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/>
     <arg column="cover_id" javaType="java.util.UUID"/><arg column="event_kind" javaType="java.lang.String"/>
-    <arg column="progress_id" javaType="java.util.UUID"/>
+    <arg column="progress_id" javaType="java.util.UUID"/><arg column="completion_id" javaType="java.util.UUID"/>
   </constructor></resultMap>
   <select id="suppressed" resultType="boolean" useCache="false">SELECT EXISTS(
     SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=#{project})</select>
@@ -24,7 +24,8 @@
   <sql id="author">CASE WHEN laslog.profile_is_suppressed(p.author_id) THEN NULL ELSE d.display_name END</sql>
   <select id="postRow" resultMap="row" useCache="false">
     SELECT p.post_id AS id,1 AS source,p.published_at AS occurred_at,p.author_id,<include refid="author"/> AS author_name,
-      p.body,p.edited_at,p.revision,NULL AS title,NULL AS summary,NULL AS cover_id,NULL AS event_kind,NULL AS progress_id
+      p.body,p.edited_at,p.revision,NULL AS title,NULL AS summary,NULL AS cover_id,NULL AS event_kind,
+      NULL AS progress_id,NULL AS completion_id
     FROM laslog.project_posts p LEFT JOIN laslog.platform_profiles d ON d.principal_id=p.author_id
     WHERE p.project_id=#{project} AND p.post_id=#{post}
   </select>
@@ -54,7 +55,8 @@
       ) AS sources ORDER BY occurred_at DESC,id DESC,source DESC LIMIT #{limit}
     )
     SELECT x.*,p.author_id,<include refid="author"/> AS author_name,p.body,p.edited_at,p.revision,
-      COALESCE(w.title,s.title) AS title,w.summary,w.cover_id,e.kind AS event_kind,s.stage_id AS progress_id
+      COALESCE(w.title,s.title) AS title,w.summary,w.cover_id,e.kind AS event_kind,s.stage_id AS progress_id,
+      e.completion_id
     FROM page x
     LEFT JOIN laslog.project_posts p ON x.source=1 AND p.post_id=x.id
     LEFT JOIN laslog.platform_profiles d ON d.principal_id=p.author_id
@@ -74,8 +76,8 @@
     WHERE project_id=#{project} AND post_id=#{post}</update>
   <delete id="remove">DELETE FROM laslog.project_posts WHERE project_id=#{project} AND post_id=#{post}</delete>
   <update id="setPin">UPDATE laslog.project_posts SET pinned=#{pinned},revision=revision+1 WHERE project_id=#{project} AND post_id=#{post}</update>
-  <insert id="event">INSERT INTO laslog.project_activity_events(event_id,project_id,kind,progress_id,occurred_at)
-    VALUES(#{event},#{project},#{kind},#{progress},#{at})</insert>
+  <insert id="event">INSERT INTO laslog.project_activity_events(event_id,project_id,kind,progress_id,completion_id,occurred_at)
+    VALUES(#{event},#{project},#{kind},#{progress},#{completion},#{at})</insert>
   <select id="recipients" resultType="java.util.UUID" useCache="false" flushCache="true">
     SELECT m.principal_id FROM laslog.project_memberships m JOIN laslog.community_notice_members i USING(principal_id)
     WHERE m.project_id=#{project} AND m.ended_at IS NULL AND i.issuer=#{issuer} ORDER BY m.principal_id

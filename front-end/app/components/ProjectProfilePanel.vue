@@ -63,9 +63,11 @@ function tabLink(selected: Tab) {
     delete query.assignment
     delete query.assignee
     delete query.completedBy
+    delete query.completion
   }
   if (selected !== 'works') delete query.person
   if (selected !== 'activity') delete query.post
+  if (selected !== 'overview') delete query.completionId
   if (selected !== 'tasks' && selected !== 'progress') delete query.stage
   if (selected === 'overview' && !proposal.value) delete query.tab
   else query.tab = selected
@@ -160,6 +162,7 @@ onBeforeUnmount(() => { generation++; proposalGeneration++ })
           <p v-else>项目暂未填写简介。</p>
           <ProjectMediaPanel v-if="entry.principalId" :key="`${profile.projectId}:${entry.principalId}`" :project-id="profile.projectId" :principal="entry.principalId" />
           <LazyResourceBacklinks :id="profile.projectId" kind="project" :revision="profile.revision" />
+          <LazyProjectCompletionHistory v-if="entry.principalId" :key="`${profile.projectId}:${entry.principalId}`" :project-id="profile.projectId" />
         </section>
         <aside class="detail-secondary" aria-label="项目信息和快捷入口">
           <section v-if="authority || settingsError" class="detail-block">
@@ -187,7 +190,10 @@ onBeforeUnmount(() => { generation++; proposalGeneration++ })
       <section v-else-if="tab === 'settings'" class="detail-block detail-settings" :aria-busy="busy">
         <h2>项目设置</h2>
         <template v-if="canManage && authority">
-          <ProjectBusinessStatePanel v-if="authority.classificationAvailable || authority.businessStatusManage" :profile="profile" @changed="inspect(true)" />
+          <ProjectBusinessStatePanel
+            v-if="entry.principalId && (authority.classificationAvailable || authority.businessStatusManage)"
+            :profile="profile" :principal-id="entry.principalId" @changed="inspect(true)"
+          />
           <p v-else>当前没有可用的分类或业务状态操作。</p>
           <div class="actions">
             <NuxtLink class="detail-link" :to="{ path: '/manage/projects', query: { project: profile.projectId } }">更多治理设置 <AppIcon name="arrow" :size="16" /></NuxtLink>

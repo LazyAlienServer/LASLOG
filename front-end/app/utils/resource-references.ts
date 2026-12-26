@@ -143,14 +143,15 @@ const backlinkSourceKinds = {
 } as const
 
 export interface BacklinkSource {
-  field: keyof typeof backlinkSourceKinds
+  field: keyof typeof backlinkSourceKinds | 'PROJECT_COMPLETION'
   id: string
   projectId?: string
   title: string
 }
 export function decodeBacklinkSource(value: unknown): BacklinkSource {
   if (!isRecord(value) || typeof value.field !== 'string'
-    || !Object.hasOwn(backlinkSourceKinds, value.field)
+    || !(Object.hasOwn(backlinkSourceKinds, value.field) || value.field === 'PROJECT_COMPLETION')
+    || (value.field === 'PROJECT_COMPLETION' && value.projectId === undefined)
     || typeof value.id !== 'string' || !uuid.test(value.id) || typeof value.title !== 'string'
     || (value.projectId !== undefined && (typeof value.projectId !== 'string' || !uuid.test(value.projectId)))) throw new Error('Invalid backlink source')
   return { field: value.field as BacklinkSource['field'], id: value.id, projectId: value.projectId, title: value.title }
@@ -158,6 +159,10 @@ export function decodeBacklinkSource(value: unknown): BacklinkSource {
 export const backlinkKey = (source: BacklinkSource) => `${source.field}:${source.id}`
 export function backlinkLocation(source: BacklinkSource) {
   if (!uuid.test(source.id)) return
+  if (source.field === 'PROJECT_COMPLETION') {
+    if (!source.projectId || !uuid.test(source.projectId)) return
+    return { href: `/projects/${source.projectId}?completionId=${source.id}`, label: '项目完成记录' }
+  }
   const kind = backlinkSourceKinds[source.field]
   const href = resourceLocation({ ...source, kind })
   return href ? { href, label: resourceName[kind] } : undefined

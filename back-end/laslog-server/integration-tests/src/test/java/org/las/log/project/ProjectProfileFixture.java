@@ -54,10 +54,11 @@ abstract class ProjectProfileFixture {
     @Autowired ProjectMembershipMapper members;
     @Autowired ProjectMapper projects;
     @Autowired ProjectProfileMapper profiles;
-    @Autowired ProjectActivityMapper activityMapper;
-    @Autowired ProjectMediaMapper documentMedia;
+    @Autowired ProjectCompletionMapper completionRows;
     @Autowired ReferenceMapper referenceMapper;
     @Autowired PlanningReferenceMapper planningReferences;
+    @Autowired ProjectActivityMapper activityMapper;
+    @Autowired ProjectMediaMapper ownerMedia;
     @Autowired ContentFileMapper mediaCatalog;
     @Autowired WorkFileMapper mediaFiles;
     @TempDir static Path mediaFixtureRoot;
@@ -72,20 +73,6 @@ abstract class ProjectProfileFixture {
     TimeAuthority time;
     Instant at;
     EntryActor owner, other, admin;
-
-    ReferenceDocuments references() {
-        return new ReferenceDocuments(
-                referenceMapper,
-                new ReferenceResolver(
-                        List.of(
-                                new ProjectReferenceOwner(projects, time),
-                                new PlanningReferenceOwner(
-                                        ReferenceKey.Kind.TASK, planningReferences, time),
-                                new PlanningReferenceOwner(
-                                        ReferenceKey.Kind.STAGE, planningReferences, time),
-                                new PlanningReferenceOwner(
-                                        ReferenceKey.Kind.MILESTONE, planningReferences, time))));
-    }
 
     @BeforeEach
     void setup() {
@@ -133,7 +120,8 @@ abstract class ProjectProfileFixture {
                         access,
                         time,
                         ISSUER,
-                        new ProjectActivityEvents(activityMapper, entry));
+                        new ProjectActivityEvents(activityMapper, entry),
+                        new ProjectCompletions(completionRows, documents(), references()));
         queries =
                 new ProjectQueryService(
                         projects, entry, facts, sessions, access, time, cursor, ISSUER);
@@ -142,13 +130,31 @@ abstract class ProjectProfileFixture {
                         members, projects, entry, facts, sessions, access, time, cursor, ISSUER);
     }
 
-    ProjectMediaDocuments documents() {
+    ReferenceDocuments references() {
+        return new ReferenceDocuments(
+                referenceMapper,
+                new ReferenceResolver(
+                        List.of(
+                                new ProjectReferenceOwner(projects, time),
+                                new PlanningReferenceOwner(
+                                        ReferenceKey.Kind.TASK, planningReferences, time),
+                                new PlanningReferenceOwner(
+                                        ReferenceKey.Kind.STAGE, planningReferences, time),
+                                new PlanningReferenceOwner(
+                                        ReferenceKey.Kind.MILESTONE, planningReferences, time))));
+    }
+
+    ProjectMediaStoreFixture mediaStore() {
         if (mediaFixture == null)
             mediaFixture =
                     ProjectMediaStoreFixture.open(
                             mediaFixtureRoot, mediaCatalog, mediaFiles, time, transactions);
+        return mediaFixture;
+    }
+
+    ProjectMediaDocuments documents() {
         return new ProjectMediaDocuments(
-                documentMedia, mediaFixture.media(), members, entry, time, transactions);
+                ownerMedia, mediaStore().media(), members, entry, time, transactions);
     }
 
     @AfterEach

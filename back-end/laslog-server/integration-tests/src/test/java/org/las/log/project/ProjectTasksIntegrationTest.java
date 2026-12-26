@@ -217,7 +217,7 @@ class ProjectTasksIntegrationTest extends ProjectProfileFixture {
                 create(
                         kind == ProjectMediaDocuments.Kind.MILESTONE ? "LONG_TERM" : "ENGINEERING",
                         "IN_PROGRESS");
-        var integrity = new ProjectMediaIntegrity(documentMedia, transactions, List.of());
+        var integrity = new ProjectMediaIntegrity(ownerMedia, transactions, List.of());
         ProjectMediaDocuments.Key document;
         UUID image;
         if (kind == ProjectMediaDocuments.Kind.TASK

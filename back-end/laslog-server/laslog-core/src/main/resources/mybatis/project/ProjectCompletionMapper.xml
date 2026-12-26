@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.project.ProjectCompletionMapper">
+    <insert id="insert">
+        INSERT INTO laslog.project_completion_occurrences
+            (project_id,completion_id,completion_audit_id,summary_markdown,completed_at)
+        VALUES (#{project},#{completion},#{audit},#{summary,jdbcType=VARCHAR},#{at})
+    </insert>
+    <update id="reopen">
+        UPDATE laslog.project_completion_occurrences SET reopened_at=#{at}
+        WHERE project_id=#{project} AND reopened_at IS NULL
+    </update>
+    <select id="find" resultType="org.las.log.project.ProjectCompletionMapper$Row" useCache="false">
+        SELECT completed_at,reopened_at,summary_markdown
+        FROM laslog.project_completion_occurrences WHERE project_id=#{project} AND completion_id=#{completion}
+    </select>
+    <select id="history" resultType="org.las.log.project.ProjectCompletionMapper$PageRow" useCache="false">
+        WITH completion_page AS (
+            SELECT completion_id,completed_at,reopened_at
+            FROM laslog.project_completion_occurrences WHERE project_id=#{project}
+            ORDER BY completed_at DESC,completion_id DESC LIMIT #{limit} OFFSET #{offset}
+        )
+        SELECT w.completion_id,w.completed_at,w.reopened_at,q.total
+        FROM (SELECT count(*) AS total FROM laslog.project_completion_occurrences WHERE project_id=#{project}) q
+        LEFT JOIN completion_page w ON true
+        ORDER BY w.completed_at DESC,w.completion_id DESC
+    </select>
+    <select id="unboundSources" resultType="org.las.log.project.ProjectCompletionMapper$UnboundSource" useCache="false">
+        SELECT c.completion_id,c.project_id,c.summary_markdown
+        FROM laslog.project_completion_occurrences c
+        WHERE c.summary_markdown IS NOT NULL
+        <if test="after != null">AND c.completion_id &gt; #{after}</if>
+        AND NOT EXISTS (
+            SELECT 1 FROM laslog.project_media_documents m
+            WHERE m.project_id=c.project_id AND m.document_kind='PROJECT_COMPLETION'
+              AND m.document_id=c.completion_id AND m.state='BOUND')
+        ORDER BY c.completion_id LIMIT #{limit}
+    </select>
+    <select id="readableSources" resultType="org.las.log.project.ProjectCompletionMapper$Source" useCache="false" flushCache="true">
+        SELECT c.completion_id,p.project_id,p.name AS title,proof.authority_until
+        FROM laslog.projects p JOIN laslog.project_completion_occurrences c USING (project_id)
+        <include refid="org.las.log.project.ProjectMapper.proofJoins"/>
+        WHERE proof.readable AND NOT p.deletion_executing AND c.summary_markdown IS NOT NULL
+          AND NOT EXISTS (SELECT FROM laslog.project_suppression_roots root WHERE root.project_id=p.project_id)
+          AND EXISTS (
+            SELECT FROM laslog.reference_documents source JOIN laslog.resource_references target USING (document_id)
+            WHERE source.source_field='PROJECT_COMPLETION' AND source.source_project=p.project_id
+              AND source.source_id=c.completion_id AND source.completion_id=c.completion_id
+              AND target.target_kind=#{target.kind} AND target.target_id=#{target.id})
+          <if test="after != null">AND c.completion_id &gt; #{after}</if>
+        ORDER BY c.completion_id LIMIT #{limit}
+    </select>
+    <select id="firstUpload" resultType="java.util.UUID" useCache="false">
+        SELECT document_id FROM laslog.project_media_documents
+        WHERE project_id=#{project} AND document_kind='PROJECT_COMPLETION' AND state='STAGING'
+          AND attempt_principal=#{principal} AND completion_first_upload_key=#{key}
+    </select>
+    <update id="bindFirstUpload">
+        UPDATE laslog.project_media_documents SET completion_first_upload_key=#{key}
+        WHERE project_id=#{project} AND document_kind='PROJECT_COMPLETION' AND state='STAGING'
+          AND document_id=#{completion} AND attempt_principal=#{principal}
+          AND completion_first_upload_key IS NULL
+    </update>
+    <update id="clearFirstUpload">
+        UPDATE laslog.project_media_documents SET completion_first_upload_key=NULL
+        WHERE project_id=#{project} AND document_kind='PROJECT_COMPLETION' AND document_id=#{completion}
+    </update>
+</mapper>

@@ -11,7 +11,7 @@ export type ActivityItem = { id: string, occurredAt: string } & (
   { type: 'POST', author: string | null, body: string, editedAt: string | null, etag: string,
     likes: LikeState, canEdit: boolean, canRemove: boolean, canPin: boolean }
   | { type: 'WORK', title: string, summary: string | null, coverId: string | null, likes: LikeState }
-  | { type: 'EVENT', title: string | null, event: keyof typeof activityEvents, progressId: string | null }
+  | { type: 'EVENT', title: string | null, event: keyof typeof activityEvents, progressId: string | null, completionId?: string }
 )
 export type ActivityPage = { items: ActivityItem[], pinned: Extract<ActivityItem, { type: 'POST' }> | null, canPost: boolean, readOnly: boolean, nextCursor: string | null }
 const fail = (): never => { throw new Error('Invalid project activity projection') }
@@ -39,8 +39,10 @@ export function decodeActivityItem(value: unknown): ActivityItem {
     return { ...base, type: value.type, title: value.title, summary: nullableText(value.summary), coverId: value.coverId ?? null, likes: decodeLikeState(value.likes) }
   }
   if (value.type !== 'EVENT' || typeof value.event !== 'string' || !Object.hasOwn(activityEvents, value.event)
-    || (value.progressId != null && !contentId(value.progressId)) || value.likes != null) return fail()
-  return { ...base, type: value.type, title: nullableText(value.title), event: value.event as keyof typeof activityEvents, progressId: value.progressId ?? null }
+    || (value.progressId != null && !contentId(value.progressId)) || value.likes != null
+    || (value.completionId != null && (value.event !== 'PROJECT_COMPLETED' || !contentId(value.completionId)))) return fail()
+  return { ...base, type: value.type, title: nullableText(value.title), event: value.event as keyof typeof activityEvents,
+    progressId: value.progressId ?? null, ...(value.completionId != null ? { completionId: id(value.completionId) } : {}) }
 }
 
 export function decodeProjectActivity(value: unknown, filter: ActivityFilter): ActivityPage {

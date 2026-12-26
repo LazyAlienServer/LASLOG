@@ -2,7 +2,7 @@
 
 [中文](zh-CN/community-workspace.md) · [Browser API](../specs/zh-CN/api/README.md)
 
-This guide describes the development source through database migration V101, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
+This guide describes the development source through database migration V102, not the contents of the RC4 package or proof that a site is configured. For installation and upgrade use the [version-specific instructions](README.md). For release and operator checks see the [release gates](zh-CN/development/README.md#构建候选与发布) and [monitoring guide](operations/monitoring.md#3-validation-and-release-verification).
 
 Sign in and open /workspace. Complete entry and profile initialization first. The dashboard shows your handle and membership, up to six previewable servers, three game identities, three participating projects, three works you created and five published platform announcements. A missing game name is shown as not recorded. Pinned announcements precede newer updates.
 
@@ -36,6 +36,8 @@ Open **Activity** within a readable project to filter member posts, published wo
 ## Project descriptions and private media
 
 In a readable project, use **Read description and cover** to load the current Markdown and cover. Editing uses the checked project version and a local draft on this device; staging an image does not publish it. Only the owning document can attach that staged image. Existing task descriptions, completion notes, stages and milestones use their own versions and draft scopes. Unreferenced images can be reclaimed after seven days.
+
+Review any outstanding tasks before explicitly confirming project completion. Each completion can have its own summary and staged images. Reopening preserves earlier records and never completes child tasks. Older audit notes are not turned into public completion summaries.
 
 A project invitee may see the current cover thumbnail in their own pending invitation. This does not grant project access or access to the original. When the invitation is answered, replaced or expires, or when the cover changes, the previous link no longer opens the image. A missing thumbnail does not load the original.
 

@@ -124,7 +124,7 @@ def approved_files():
                 checksum = crc32(line.encode('utf-8'), checksum)
             signed_checksum = checksum - (1 << 32) if checksum >= (1 << 31) else checksum
             scripts[version] = [str(version), name.replace('_', ' '), 'SQL', Path(item.filename).name, signed_checksum]
-    require(set(scripts) == set(range(1, 102)) - {72} and
+    require(set(scripts) == set(range(1, 103)) - {72} and
             scripts[79][3] == 'V79__people_profile_identity.sql' and
             scripts[80][3] == 'V80__deferred_invitation_bundles.sql' and
             scripts[88][3] == 'V88__activity_rank_snapshots.sql' and
@@ -140,8 +140,9 @@ def approved_files():
             scripts[98][3] == 'V98__project_task_deadline_notices.sql' and
             scripts[99][3] == 'V99__project_private_media.sql' and
             scripts[100][3] == 'V100__announcement_search_summary.sql' and
-            scripts[101][3] == 'V101__content_resource_references.sql',
-            'Wrong core JAR migration inventory; expected V1–V101, without V72.')
+            scripts[101][3] == 'V101__content_resource_references.sql' and
+            scripts[102][3] == 'V102__project_completion_occurrences.sql',
+            'Wrong core JAR migration inventory; expected V1–V102, without V72.')
     return dict(sorted(scripts.items()))
 
 

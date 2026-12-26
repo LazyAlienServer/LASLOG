@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 512,
+    "annotated": 519,
     "protocol": 10,
-    "total": 522,
+    "total": 529,
     "byChannel": {
-      "browser": 497,
+      "browser": 504,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 461
+    "typedEligible": 468
   },
   "routes": [
     {
@@ -2669,6 +2669,51 @@
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectRosterController.java"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/completions",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/completions/reference-targets",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionReferenceController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/completions/uploads",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/octet-stream"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/completions/uploads/{upload}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/completions/{completion}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectProfileController.java"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/projects/{project}/deletion",
       "channel": "browser",
@@ -2731,6 +2776,22 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectMediaController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/media/completion/{completion}/{image}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionMediaController.java"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/projects/{project}/media/completion/{completion}/{image}/content",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionMediaController.java"
     },
     {
       "method": "PUT",

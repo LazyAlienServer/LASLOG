@@ -652,6 +652,9 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/projects/*/members",
                                         "/api/v1/projects/*/collaboration-roster",
                                         "/api/v1/projects/*/classification",
+                                        "/api/v1/projects/*/completions",
+                                        "/api/v1/projects/*/completions/*",
+                                        "/api/v1/projects/*/completions/uploads/*",
                                         "/api/v1/projects/*/activity",
                                         "/api/v1/projects/*/posts/*",
                                         "/api/v1/projects/*/posts/*/likes",
@@ -720,7 +723,9 @@ public class BffRuntimeConfiguration {
                                         "/api/v1/projects/*/classification",
                                         "/api/v1/projects/*/business-status",
                                         "/api/v1/projects/*/media/*/uploads",
-                                        "/api/v1/projects/*/media/*/*/uploads")
+                                        "/api/v1/projects/*/media/*/*/uploads",
+                                        "/api/v1/projects/*/completions/uploads",
+                                        "/api/v1/projects/*/completions/reference-targets")
                                 .authenticated()
                                 .requestMatchers(
                                         HttpMethod.PUT,

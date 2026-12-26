@@ -1,4 +1,6 @@
 import { ApiFailure, decodeEnvelope, requestJson } from './api'
+import type { CsrfProof, Fetcher } from './api'
+import { projectCompletionWrite } from './project-completion'
 import { readAnnouncements } from './announcements'
 import type { Scope } from './announcements'
 import { fetchProof } from './csrf'
@@ -14,6 +16,7 @@ import { fetchWorkCatalogue } from './work-catalogue'
 
 type Owner = { kind: 'work' | 'announcement' | 'poll', id: string, bulletinScope?: Scope }
   | { kind: 'description' | 'task' | 'task-completion' | 'stage', projectId: string, id?: string }
+  | { kind: 'project-completion', projectId: string, projectName: string, sessionRef: string }
 type CandidatePage = { keys: ResourceKey[], next?: string }
 export interface ReferenceAuthoring {
   picker: ResourcePickerAdapter
@@ -27,9 +30,11 @@ export function scopedReferenceAuthoring(owner: Owner): ReferenceAuthoring {
   let endpoint: string
   let bulletinScope: Scope | undefined
   if ('projectId' in owner) {
-    const { projectId, id, kind } = owner
+    const { projectId, kind } = owner
+    const id = 'id' in owner ? owner.id : undefined
     if (!uuid.test(projectId) || (id !== undefined && !uuid.test(id))) throw new Error('Invalid owner identity')
-    const path = kind === 'description' ? 'media/description' : kind === 'stage' ? 'progress/stages' : 'tasks'
+    const path = kind === 'project-completion' ? 'completions' : kind === 'description' ? 'media/description'
+      : kind === 'stage' ? 'progress/stages' : 'tasks'
     const field = kind === 'task' ? '?field=description' : kind === 'task-completion' ? '?field=completion' : ''
     endpoint = `/api/v1/projects/${projectId}/${path}${id ? `/${id}` : ''}/reference-targets${field}`
     bulletinScope = { scopeKind: 'PROJECT', scopeId: projectId }
@@ -43,9 +48,7 @@ export function scopedReferenceAuthoring(owner: Owner): ReferenceAuthoring {
     signal.throwIfAborted()
     const requested = new Set(input.map(resourceKey))
     if (input.length > 100 || requested.size !== input.length || input.some(({ kind, id }) => !resourceKinds.includes(kind) || !uuid.test(id))) throw new Error('Invalid resource target')
-    const csrf = await fetchProof()
-    signal.throwIfAborted()
-    return requestJson(endpoint, decodeEnvelope((value, response) => {
+    const lookup = (csrf: CsrfProof, fetcher?: Fetcher) => requestJson(endpoint, decodeEnvelope((value, response) => {
       if (response?.headers.has('ETag') || !Array.isArray(value) || value.length > input.length) throw new Error('Invalid resource lookup')
       const seen = new Set<string>()
       return value.map((row) => {
@@ -54,10 +57,17 @@ export function scopedReferenceAuthoring(owner: Owner): ReferenceAuthoring {
         seen.add(key)
         return projection
       })
-    }), { method: 'POST', body: { targets: input.map(({ kind, id }) => ({ kind, id })) }, csrf, signal })
+    }), { method: 'POST', body: { targets: input.map(({ kind, id }) => ({ kind, id })) }, csrf, signal }, fetcher)
+    if (owner.kind === 'project-completion') return projectCompletionWrite(owner.sessionRef, signal, lookup)
+    const csrf = await fetchProof()
+    signal.throwIfAborted()
+    return lookup(csrf)
   }
   const picker: ResourcePickerAdapter = {
     kinds: resourceKinds,
+    ...(owner.kind === 'project-completion' ? {
+      initialProject: { kind: 'project', id: owner.projectId, title: owner.projectName },
+    } : {}),
     async search(kind, query, project, next, signal) {
       const direct = !next && parseDirect(kind, query, project)
       if (direct) return { items: (await resolve([direct], signal)).filter(item => !projectResource(kind) || item.projectId === project?.id) }

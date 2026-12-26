@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { browserLoginFixture, captureCommand } from '../fixtures/browser-login'
+import { browserLoginFixture, captureCommand, newLoginRef } from '../fixtures/browser-login'
 import type { CapturedCommand } from '../fixtures/browser-login'
 
 const id = '019a0000-0000-7000-8000-000000000041'
@@ -13,7 +13,7 @@ const path = `/api/v1/projects/${id}`
 const unfinishedTask = '019a0000-0000-7000-8000-000000000043'
 
 async function stateFixture(page: Page) {
-  await browserLoginFixture(page)
+  const login = await browserLoginFixture(page)
   const state = {
     projectType: null as string | null,
     businessStatus: null as string | null,
@@ -75,11 +75,19 @@ async function stateFixture(page: Page) {
     state.version++
     return route.fulfill({ json: { data: { projectId: id, targetId: id, operationId, action: 'PROJECT_BUSINESS_STATUS_CHANGED', acceptedAt: now, outcome: 'SUCCEEDED', repeated: false, notificationStatus: 'INTENT_RECORDED' } } })
   })
-  return { state, writes, reviewReads }
+  return { state, writes, login, reviewReads }
 }
 
 async function settings(page: Page) {
   await page.getByRole('navigation', { name: '项目详情导航' }).getByRole('link', { name: '设置', exact: true }).click()
+}
+
+async function openCompletion(page: Page) {
+  await page.goto(`/projects/${id}?tab=settings`)
+  await page.getByRole('button', { name: '更改业务状态' }).click()
+  await page.getByLabel('选择新业务状态').selectOption('COMPLETED')
+  await page.getByRole('button', { name: '源码', exact: true }).click()
+  return page.getByRole('textbox', { name: '完成摘要 Markdown', exact: true })
 }
 
 async function fillClassification(page: Page) {
@@ -142,10 +150,14 @@ test('current administrator completes and only reopens to in progress; an ordina
   await expect(review.getByRole('link', { name: '查看未完成任务 →' })).toHaveAttribute('href', `/projects/${id}?tab=tasks&completion=OUTSTANDING`)
   expect(reviewReads).toEqual(['progress'])
   await page.screenshot({ path: testInfo.outputPath('engineering-completion-review.png'), fullPage: true })
-  await page.getByLabel(/完成备注/).fill('已核对交付成果')
-  await expect(page.getByRole('button', { name: '更新业务状态' })).toBeDisabled()
-  await page.getByRole('checkbox', { name: '确认变更项目业务状态' }).check()
-  await page.getByRole('button', { name: '更新业务状态' }).click()
+  await page.getByRole('button', { name: '源码', exact: true }).click()
+  await page.getByRole('textbox', { name: '完成摘要 Markdown', exact: true }).fill('已核对交付成果')
+  const complete = page.getByRole('button', { name: '确认完成项目', exact: true })
+  await expect(complete).toBeDisabled()
+  expect(writes).toEqual([])
+  await page.screenshot({ path: testInfo.outputPath('completion-authoring-desktop.png'), fullPage: true })
+  await page.getByRole('checkbox', { name: '确认将项目标为完成；不改变子任务状态。' }).check()
+  await complete.click()
   await expect(page.getByText('已完成', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '更改业务状态' }).click()
   await expect(status.getByRole('option')).toHaveText(['选择状态', '进行中'])
@@ -155,7 +167,7 @@ test('current administrator completes and only reopens to in progress; an ordina
   await page.getByRole('button', { name: '更新业务状态' }).click()
   await expect(page.getByText('进行中', { exact: true })).toBeVisible()
   expect(writes.map(({ body, match }) => ({ body, match }))).toEqual([
-    { body: { businessStatus: 'COMPLETED', note: '已核对交付成果', confirmed: true, managementVersion: '3', ownerSetVersion: '1' }, match: '"v3"' },
+    { body: { businessStatus: 'COMPLETED', completion: { summaryMarkdown: '已核对交付成果' }, confirmed: true, managementVersion: '3', ownerSetVersion: '1' }, match: '"v3"' },
     { body: { businessStatus: 'IN_PROGRESS', note: null, confirmed: true, managementVersion: '4', ownerSetVersion: '1' }, match: '"v4"' },
   ])
   state.relationship = 'READER'
@@ -179,12 +191,96 @@ test('long-term completion reviews exact outstanding tasks without a percentage 
   await expect(review).not.toContainText('%')
   await expect(review.getByRole('link', { name: '查看未完成任务 →' })).toHaveAttribute('href', `/projects/${id}?tab=tasks&completion=OUTSTANDING`)
   expect(reviewReads).toEqual(['?page=1&limit=1&completion=OUTSTANDING'])
-  await page.getByRole('checkbox', { name: '确认变更项目业务状态' }).check()
-  await page.getByRole('button', { name: '更新业务状态' }).click()
+  await page.getByRole('checkbox', { name: '确认将项目标为完成；不改变子任务状态。' }).check()
+  await page.getByRole('button', { name: '确认完成项目', exact: true }).click()
   const header = page.locator('header').filter({ has: page.getByRole('navigation', { name: '项目详情导航' }) })
   await expect(header.getByText('长期型', { exact: true })).toBeVisible()
   await expect(header.getByText('已完成', { exact: true })).toBeVisible()
-  expect(writes.map(write => write.body)).toEqual([{ confirmed: true, businessStatus: 'COMPLETED', note: null, managementVersion: '3', ownerSetVersion: '1' }])
+  expect(writes.map(write => write.body)).toEqual([{ confirmed: true, businessStatus: 'COMPLETED', completion: { summaryMarkdown: null }, managementVersion: '3', ownerSetVersion: '1' }])
+})
+
+test('a saved completion draft resumes across tabs but a moved project version requires explicit review', async ({ context, page }, testInfo) => {
+  const first = await stateFixture(page)
+  Object.assign(first.state, { projectType: 'ENGINEERING', businessStatus: 'IN_PROGRESS' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const draft = await openCompletion(page)
+  await draft.fill('初次完成草稿')
+  await page.getByRole('button', { name: '关闭编辑' }).click()
+  await expect(page.getByLabel('选择新业务状态')).toBeVisible()
+
+  const sibling = await context.newPage()
+  await sibling.setViewportSize({ width: 390, height: 844 })
+  const second = await stateFixture(sibling)
+  Object.assign(second.state, { projectType: 'ENGINEERING', businessStatus: 'IN_PROGRESS' })
+  await expect(await openCompletion(sibling)).toHaveText('初次完成草稿')
+  await sibling.getByRole('button', { name: '关闭编辑' }).click()
+  second.state.version++
+  await sibling.reload()
+  await sibling.getByRole('button', { name: '更改业务状态' }).click()
+  await sibling.getByLabel('选择新业务状态').selectOption('COMPLETED')
+  await expect(sibling.getByText('项目版本已变化；请明确选择要用于这次完成的摘要。', { exact: false })).toBeVisible()
+  await expect(sibling.getByRole('textbox', { name: '完成摘要 Markdown', exact: true })).toHaveCount(0)
+  await expect(sibling.getByRole('button', { name: '确认完成项目' })).toBeDisabled()
+  await sibling.screenshot({ path: testInfo.outputPath('completion-draft-conflict-mobile.png'), fullPage: true })
+  await sibling.getByRole('button', { name: '应用合并结果' }).click()
+  await sibling.getByRole('button', { name: '源码', exact: true }).click()
+  await expect(sibling.getByRole('textbox', { name: '完成摘要 Markdown', exact: true })).toHaveText('初次完成草稿')
+  expect([...first.writes, ...second.writes]).toEqual([])
+})
+
+test('a replaced browser login hides completion draft data and cannot submit the old confirmation', async ({ page }) => {
+  const { state, login, writes } = await stateFixture(page)
+  Object.assign(state, { projectType: 'ENGINEERING', businessStatus: 'IN_PROGRESS' })
+  await (await openCompletion(page)).fill('不能在新登录显示的草稿')
+  await page.getByRole('checkbox', { name: '确认将项目标为完成；不改变子任务状态。' }).check()
+  login.reference = newLoginRef
+  await page.getByRole('button', { name: '确认完成项目' }).click()
+  await expect(page.getByText(/已隐藏本地草稿并放弃原会话操作/)).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '完成摘要 Markdown', exact: true })).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test('a failed completion send keeps the original key and does not offer retry while lookup is unavailable', async ({ page }) => {
+  const { state, writes } = await stateFixture(page)
+  Object.assign(state, { projectType: 'ENGINEERING', businessStatus: 'IN_PROGRESS' })
+  await page.route(`**${path}/business-status`, route => route.abort('failed'))
+  await page.route('**/api/v1/me/project-operations/by-key', route => route.abort('failed'))
+  await (await openCompletion(page)).fill('在核对之前不重试')
+  await page.getByRole('checkbox', { name: '确认将项目标为完成；不改变子任务状态。' }).check()
+  const send = page.waitForRequest(request => new URL(request.url()).pathname === `${path}/business-status`)
+  await page.getByRole('button', { name: '确认完成项目' }).click()
+  const key = (await send).headers()['idempotency-key']
+  expect(key).toMatch(/^[a-f0-9-]{36}$/)
+  await expect(page.getByRole('button', { name: '重试原完成提交' })).toHaveCount(0)
+  const lookup = page.waitForRequest(request => new URL(request.url()).pathname === '/api/v1/me/project-operations/by-key')
+  await page.getByRole('button', { name: '检查原完成回执' }).click()
+  expect((await lookup).headers()['idempotency-key']).toBe(key)
+  await expect(page.getByText('没有取得原提交的回执；这不表示请求没有执行。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '重试原完成提交' })).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test('an occurrence link requests only exact detail; an unavailable or malformed link never displays a summary', async ({ page }, testInfo) => {
+  await stateFixture(page)
+  const requests: string[] = []
+  const exact = `${path}/completions/${operationId}`
+  await page.route(`**${exact}`, route => route.abort('failed'))
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith(`${path}/completions`)) requests.push(`${url.pathname}${url.search}`)
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto(`/projects/${id}?completionId=${operationId}`)
+  await expect(page.getByText('当前无法查看这条完成记录。', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '完成记录详情' })).toBeFocused()
+  expect(requests).toEqual([exact])
+  await page.screenshot({ path: testInfo.outputPath('completion-unavailable-mobile.png'), fullPage: true })
+  await page.getByRole('link', { name: '关闭记录详情' }).click()
+  await expect(page.getByRole('heading', { name: '完成记录详情' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '查看完成历史' })).toBeFocused()
+  await page.goto(`/projects/${id}?completionId=invalid`)
+  await expect(page.getByText('此完成记录链接无效。', { exact: true })).toBeVisible()
+  expect(requests).toEqual([exact])
 })
 
 test('list filters scope queries without converting unclassified records into an initial state', async ({ page }, testInfo) => {

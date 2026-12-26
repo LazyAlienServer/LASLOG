@@ -83,13 +83,11 @@ describe('protected navigation contract', () => {
     ]) expect(resourceFromLocation(url, origin), url).toBeUndefined()
   })
 
-  it('keeps task backlink owner qualification and rejects source types that V101 does not own', () => {
+  it('keeps task backlink owner qualification and rejects project activity posts as reference sources', () => {
     expect(backlinkLocation({ field: 'TASK_COMPLETION', id: user, projectId: work, title: 'Visible task' }))
       .toEqual({ href: `/projects/${work}?tab=tasks&task=${user}`, label: '任务' })
     expect(backlinkLocation({ field: 'TASK_COMPLETION', id: user, title: 'Missing owner' })).toBeUndefined()
-    for (const field of ['PROJECT_ACTIVITY_POST', 'PROJECT_COMPLETION']) {
-      expect(() => decodeBacklinkSource({ field, id: user, projectId: work, title: 'Not owned by V101' })).toThrow()
-    }
+    expect(() => decodeBacklinkSource({ field: 'PROJECT_ACTIVITY_POST', id: user, projectId: work, title: 'Not a reference source' })).toThrow()
   })
 
   it('rejects stale revisions and entity validators on caller-dependent reader bodies', () => {

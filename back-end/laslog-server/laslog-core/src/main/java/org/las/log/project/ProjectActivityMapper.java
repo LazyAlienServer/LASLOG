@@ -31,7 +31,8 @@ public interface ProjectActivityMapper {
             String summary,
             UUID coverId,
             String event,
-            UUID progressId) {}
+            UUID progressId,
+            UUID completionId) {}
 
     boolean suppressed(@Param("project") UUID project);
 
@@ -76,6 +77,7 @@ public interface ProjectActivityMapper {
             @Param("event") UUID event,
             @Param("kind") String kind,
             @Param("progress") UUID progress,
+            @Param("completion") UUID completion,
             @Param("at") Instant at);
 
     List<UUID> recipients(@Param("project") UUID project, @Param("issuer") String issuer);

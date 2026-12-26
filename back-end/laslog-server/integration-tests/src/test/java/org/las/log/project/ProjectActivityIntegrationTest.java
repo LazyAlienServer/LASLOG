@@ -446,7 +446,12 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                                 false));
             } else {
                 activityMapper.event(
-                        project, UUID.randomUUID(), "PROJECT_COMPLETED", null, at.minusSeconds(1));
+                        project,
+                        UUID.randomUUID(),
+                        "PROJECT_COMPLETED",
+                        null,
+                        null,
+                        at.minusSeconds(1));
             }
         }
         code(() -> feed.list(owner, project, "ALL", 101, null), ApiErrorCode.VALIDATION_FAILED);

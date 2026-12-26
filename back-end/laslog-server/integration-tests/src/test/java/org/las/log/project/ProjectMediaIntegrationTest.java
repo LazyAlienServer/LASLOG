@@ -8,12 +8,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import org.las.log.api.*;
 import org.las.log.platform.entry.BrowserLoginAuthority;
 import org.las.log.work.*;
@@ -22,11 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class ProjectMediaIntegrationTest extends ProjectProfileFixture {
     private static final byte[] PNG = image();
-    @TempDir static Path root;
-    @Autowired ProjectMediaMapper ownerMedia;
     @Autowired ProjectVisibilityMapper visibility;
-    @Autowired ContentFileMapper catalog;
-    @Autowired WorkFileMapper files;
     @Autowired WorkMapper works;
     @Autowired ProjectTaskMapper taskMapper;
     @Autowired ProjectRosterMapper rosterMapper;
@@ -37,13 +31,11 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
 
     @BeforeEach
     void openStore() {
-        var scratch = ProjectMediaStoreFixture.open(root, catalog, files, time, transactions);
+        var scratch = mediaStore();
         store = scratch.store();
         maintenance = scratch.maintenance();
         var authority = new ProjectAuthority(projects, members, visibility, time);
-        var documents =
-                new ProjectMediaDocuments(
-                        ownerMedia, scratch.media(), members, entry, time, transactions);
+        var documents = documents();
         var taskAccess =
                 new ProjectTaskAccess(
                         entry, authority, facts, taskMapper, sessions, access, time, ISSUER);
@@ -70,11 +62,6 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                         cursor,
                         documents,
                         time);
-    }
-
-    @AfterEach
-    void closeStore() throws Exception {
-        if (store != null) store.close();
     }
 
     @Test
@@ -149,8 +136,8 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                                 image,
                                 ProjectMediaService.Read::image))
                 .isEqualTo(observed);
-        var object = ProjectMediaStoreFixture.object(root, image);
-        var unavailable = root.resolve(image + ".unavailable");
+        var object = ProjectMediaStoreFixture.object(mediaFixtureRoot, image);
+        var unavailable = mediaFixtureRoot.resolve(image + ".unavailable");
         Files.move(object, unavailable);
         try {
             try (var lease =
@@ -203,7 +190,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                     ApiErrorCode.RESOURCE_NOT_FOUND);
             assertThat(media.uploaded(owner, project, DESCRIPTION, attempt).available()).isFalse();
             assertThat(media.expireBatch(100)).isPositive();
-            assertThat(catalog.known(image)).isFalse();
+            assertThat(mediaCatalog.known(image)).isFalse();
             maintenance.cleanup();
             assertThat(hasDeletion(image)).isTrue();
             try (var stream = pin.open()) {
@@ -455,7 +442,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                                     ProjectMediaDocuments.Key.root(
                                             project, ProjectMediaDocuments.Kind.DESCRIPTION),
                                     image);
-                            assertThat(catalog.known(image)).isFalse();
+                            assertThat(mediaCatalog.known(image)).isFalse();
                             assertThat(media.read(owner, project).description()).isEqualTo(body);
                             code(integrity::verifyDocuments, ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
                             status.setRollbackOnly();
@@ -513,7 +500,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                     assertThat(hasDeletion(draft)).isTrue();
                     status.setRollbackOnly();
                 });
-        assertThat(catalog.known(draft)).isTrue();
+        assertThat(mediaCatalog.known(draft)).isTrue();
         assertThat(hasDeletion(draft)).isFalse();
         assertThat(
                         jdbc.sql("SELECT count(*) FROM laslog.project_posts WHERE post_id=:id")
@@ -536,7 +523,7 @@ class ProjectMediaIntegrationTest extends ProjectProfileFixture {
                                 .single())
                 .isZero();
         for (UUID image : List.of(before, after, linked, draft)) {
-            assertThat(catalog.known(image)).isFalse();
+            assertThat(mediaCatalog.known(image)).isFalse();
             assertThat(hasDeletion(image)).isTrue();
         }
         missing(owner, project, COVER, after);
