@@ -761,27 +761,28 @@ public final class PollService {
                     var principal = c.caller().id();
                     var ids = rows.stream().map(PollMapper.Row::pollId).toList();
                     var voted = polls.currentPollIds(principal, ids);
-                    var result =
-                            pages.page(
-                                    binding,
-                                    page,
-                                    rows,
-                                    row -> {
-                                        if (!authority.audience(c.caller(), row)
-                                                || voted.contains(row.pollId())) return false;
-                                        try {
-                                            authority.requireVoteEligibilityAfterAudience(
-                                                    c.caller(), row);
-                                            return true;
-                                        } catch (ApiException denied) {
-                                            if (denied.code() == ApiErrorCode.ACCESS_DENIED
-                                                    || denied.code()
-                                                            == ApiErrorCode.RESOURCE_NOT_FOUND
-                                                    || denied.code() == ApiErrorCode.SERVER_BANNED)
-                                                return false;
-                                            throw denied;
-                                        }
-                                    });
+                    Page<Detail> result;
+                    try (var authorityRead = authority.pendingVisitors(c.caller(), rows)) {
+                        result =
+                                pages.page(
+                                        binding,
+                                        page,
+                                        rows,
+                                        row -> {
+                                            if (!authorityRead.audience(row)
+                                                    || voted.contains(row.pollId())) return false;
+                                            try {
+                                                authorityRead.requireVoteEligibility(row);
+                                                return true;
+                                            } catch (ApiException denied) {
+                                                if (denied.code() == ApiErrorCode.ACCESS_DENIED
+                                                        || denied.code() == ApiErrorCode.RESOURCE_NOT_FOUND
+                                                        || denied.code() == ApiErrorCode.SERVER_BANNED)
+                                                    return false;
+                                                throw denied;
+                                            }
+                                        });
+                    }
                     // A concurrent vote after the scan must not surface a stale decision as
                     // actionable.
                     if (!result.items().isEmpty()

@@ -189,22 +189,9 @@ public final class ServerRulesAcceptanceService {
                                                 owner,
                                                 subject.id(),
                                                 policy.memberDirectory(subject, rows));
-                                    var proofs = new ArrayList<ServerParticipationPolicy.Proof>();
-                                    for (var row : rows) {
-                                        var proof = policy.resolve(subject, row.id());
-                                        if (proof != null) proofs.add(proof);
-                                    }
-                                    var result =
-                                            query.read(
-                                                    owner,
-                                                    subject.id(),
-                                                    proofs.stream()
-                                                            .map(
-                                                                    ServerParticipationPolicy.Proof
-                                                                            ::server)
-                                                            .toList());
-                                    for (var proof : proofs) policy.recheck(subject, proof);
-                                    return result;
+                                    return policy.visitorDirectory(
+                                            subject, rows,
+                                            qualified -> query.read(owner, subject.id(), qualified));
                                 }));
     }
 

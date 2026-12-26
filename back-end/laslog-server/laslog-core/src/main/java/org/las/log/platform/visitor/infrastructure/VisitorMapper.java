@@ -2,6 +2,7 @@ package org.las.log.platform.visitor.infrastructure;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -54,6 +55,10 @@ public interface VisitorMapper {
             @Param("principal") UUID principal,
             @Param("capability") String capability,
             @Param("scope") UUID scope);
+
+    record ScopeKey(String capability, UUID scopeId) {}
+
+    List<Row> scopes(@Param("principal") UUID principal, @Param("keys") Set<ScopeKey> keys);
 
     int change(Change change);
 

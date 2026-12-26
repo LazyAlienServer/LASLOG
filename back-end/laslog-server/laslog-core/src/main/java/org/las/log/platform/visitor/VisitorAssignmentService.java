@@ -3,11 +3,18 @@ package org.las.log.platform.visitor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.las.log.api.*;
+import org.las.log.api.pagination.VisibleWindow;
 import org.las.log.gateway.execution.GameExecutionQuery;
 import org.las.log.gateway.execution.GameExecutionStatus;
 import org.las.log.identity.access.*;
@@ -19,6 +26,7 @@ import org.las.log.platform.governance.infrastructure.GovernanceMapper;
 import org.las.log.platform.visitor.VisitorCapability.ScopeType;
 import org.las.log.platform.visitor.infrastructure.VisitorMapper;
 import org.las.log.platform.visitor.infrastructure.VisitorMapper.Row;
+import org.las.log.platform.visitor.infrastructure.VisitorMapper.ScopeKey;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -655,20 +663,40 @@ public final class VisitorAssignmentService {
      */
     public AuthorityProof authorityProof(
             UUID principal, ScopeType type, UUID resourceId, String key) {
-        if (!org.springframework.transaction.support.TransactionSynchronizationManager
-                .isActualTransactionActive())
-            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        requireProofTransaction();
         var capability = VisitorCapability.from(key);
-        var resource = resources.resource(type, resourceId, capability);
+        return authorityProof(
+                resources.read(),
+                type,
+                resourceId,
+                capability,
+                scope -> mapper.scope(principal, scope.capability(), scope.scopeId()));
+    }
+
+    private AuthorityProof authorityProof(
+            VisitorResourceRegistry.Read owner,
+            ScopeType type,
+            UUID resourceId,
+            VisitorCapability capability,
+            Function<ScopeKey, List<Row>> grants) {
+        var resource = owner.resource(type, resourceId, capability);
         var readable =
                 capability == VisitorCapability.POLL_VOTE
-                        ? resources.resource(type, resourceId, VisitorCapability.POLL_READ)
+                        ? owner.resource(type, resourceId, VisitorCapability.POLL_READ)
                         : null;
-        var grant = grantWindow(principal, resource, capability);
+        return combineProof(resource, capability, readable, grants);
+    }
+
+    private AuthorityProof combineProof(
+            VisitorResourceOwner.Resource resource,
+            VisitorCapability capability,
+            VisitorResourceOwner.Resource readable,
+            Function<ScopeKey, List<Row>> grants) {
+        var grant = grantWindow(resource, capability, grants);
         if (!grant.present()) return new AuthorityProof(false, resource, readable, null);
         Instant until = grant.until();
         if (readable != null) {
-            var read = grantWindow(principal, readable, VisitorCapability.POLL_READ);
+            var read = grantWindow(readable, VisitorCapability.POLL_READ, grants);
             if (!read.present()) return new AuthorityProof(false, resource, readable, null);
             var readUntil = read.until();
             if (until == null || (readUntil != null && readUntil.isBefore(until))) until = readUntil;
@@ -678,11 +706,143 @@ public final class VisitorAssignmentService {
 
     public void recheckAuthorityProof(
             UUID principal, ScopeType type, UUID id, String key, AuthorityProof original) {
-        var current = authorityProof(principal, type, id, key);
+        requireSameProof(original, authorityProof(principal, type, id, key));
+    }
+
+    private static void requireSameProof(AuthorityProof original, AuthorityProof current) {
         if (!current.candidate()
                 || !current.resource().equals(original.resource())
                 || !Objects.equals(current.readable(), original.readable()))
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+    }
+
+    public record PollScope(UUID id, UUID project, UUID server) {}
+
+    /** A pending-decision scan prefetches grants, but resolves only the polls it visits. */
+    public PollRead pollRead(UUID principal, List<PollScope> candidates) {
+        requireProofTransaction();
+        if (candidates.isEmpty() || candidates.size() > VisibleWindow.SCAN_LIMIT) invalid();
+        return new PollRead(principal, candidates);
+    }
+
+    public final class PollRead implements AutoCloseable {
+        private final UUID principal;
+        private final Set<UUID> ids = new java.util.HashSet<>();
+        private final GrantBatch initial;
+        private VisitorResourceRegistry.Read owner;
+        private VisitorResourceRegistry.Read finalOwner;
+        private boolean open = true;
+
+        private PollRead(UUID principal, List<PollScope> candidates) {
+            this.principal = principal;
+            var keys = new LinkedHashSet<ScopeKey>();
+            for (var poll : candidates) {
+                ids.add(poll.id());
+                keys.add(new ScopeKey(VisitorCapability.POLL_READ.key(), poll.id()));
+                keys.add(new ScopeKey(VisitorCapability.POLL_VOTE.key(), poll.id()));
+                if (poll.project() != null)
+                    keys.add(
+                            new ScopeKey(VisitorCapability.PROJECT_CONTENT_READ.key(), poll.project()));
+                if (poll.server() != null)
+                    keys.add(new ScopeKey(VisitorCapability.SERVER_CONTENT_READ.key(), poll.server()));
+            }
+            initial = new GrantBatch(principal, keys);
+        }
+
+        public AuthorityProof prove(UUID id, VisitorCapability capability) {
+            requirePoll(id, capability);
+            if (owner == null) owner = resources.read();
+            return authorityProof(owner, ScopeType.POLL, id, capability, initial::rows);
+        }
+
+        public void recheck(UUID id, VisitorCapability capability, AuthorityProof original) {
+            requirePoll(id, capability);
+            if (finalOwner == null) finalOwner = resources.read();
+            requireSameProof(
+                    original,
+                    authorityProof(
+                            finalOwner,
+                            ScopeType.POLL,
+                            id,
+                            capability,
+                            scope -> mapper.scope(principal, scope.capability(), scope.scopeId())));
+        }
+
+        private void requirePoll(UUID id, VisitorCapability capability) {
+            requireProofTransaction();
+            if (!open
+                    || !ids.contains(id)
+                    || (capability != VisitorCapability.POLL_READ
+                            && capability != VisitorCapability.POLL_VOTE
+                            && capability != VisitorCapability.PROJECT_CONTENT_READ
+                            && capability != VisitorCapability.SERVER_CONTENT_READ)) invalid();
+        }
+
+        @Override
+        public void close() {
+            open = false;
+        }
+    }
+
+    /** Exact server qualifications after the participation owner has pinned directory candidates. */
+    public <T> T withServerQualifications(
+            UUID principal, List<UUID> ids, Function<Set<UUID>, T> query) {
+        requireProofTransaction();
+        if (ids.size() > 100) invalid();
+        if (ids.isEmpty()) return query.apply(Set.of());
+        var initial = serverQualifications(principal, ids);
+        var eligible = new LinkedHashSet<UUID>();
+        initial.forEach((id, proof) -> {
+            if (proof.candidate()) eligible.add(id);
+        });
+        T result = query.apply(Set.copyOf(eligible));
+        if (!eligible.isEmpty()) {
+            var current = serverQualifications(principal, List.copyOf(eligible));
+            for (UUID id : eligible) requireSameProof(initial.get(id), current.get(id));
+        }
+        return result;
+    }
+
+    private Map<UUID, AuthorityProof> serverQualifications(UUID principal, List<UUID> ids) {
+        var capability = VisitorCapability.SERVER_ACCESS_QUALIFY;
+        var rows = resources.read().serverQualifications(ids);
+        var keys = new LinkedHashSet<ScopeKey>();
+        for (UUID id : ids) keys.add(new ScopeKey(capability.key(), id));
+        var grants = new GrantBatch(principal, keys);
+        var result = new LinkedHashMap<UUID, AuthorityProof>();
+        rows.forEach((id, row) -> result.put(id, combineProof(row, capability, null, grants::rows)));
+        return result;
+    }
+
+    private final class GrantBatch {
+        private final UUID principal;
+        private final Set<ScopeKey> keys;
+        private Map<ScopeKey, List<Row>> byScope;
+
+        private GrantBatch(UUID principal, Set<ScopeKey> keys) {
+            this.principal = principal;
+            this.keys = keys;
+        }
+
+        List<Row> rows(ScopeKey key) {
+            // A child owner, never the scan's candidate, supplies the actual grant scope.
+            if (!keys.contains(key)) return mapper.scope(principal, key.capability(), key.scopeId());
+            if (byScope == null) {
+                byScope = new HashMap<>();
+                for (var row : mapper.scopes(principal, keys))
+                    byScope.computeIfAbsent(
+                                    new ScopeKey(row.capability(), row.scopeId()),
+                                    ignored -> new ArrayList<>())
+                            .add(row);
+            }
+            return byScope.getOrDefault(key, List.of());
+        }
+    }
+
+    private static void requireProofTransaction() {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager
+                .isActualTransactionActive())
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
     }
 
     private record GrantWindow(boolean present, Instant until) {
@@ -691,9 +851,10 @@ public final class VisitorAssignmentService {
     }
 
     private GrantWindow grantWindow(
-            UUID principal, VisitorResourceOwner.Resource resource, VisitorCapability capability) {
+            VisitorResourceOwner.Resource resource, VisitorCapability capability,
+            Function<ScopeKey, List<Row>> grants) {
         if (!supports(resource, capability)) return GrantWindow.NONE;
-        var rows = mapper.scope(principal, capability.key(), resource.scope().id());
+        var rows = grants.apply(new ScopeKey(capability.key(), resource.scope().id()));
         Instant at = now();
         Instant until = null;
         for (var row : rows) {

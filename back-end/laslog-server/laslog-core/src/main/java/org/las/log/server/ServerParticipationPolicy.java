@@ -1,6 +1,7 @@
 package org.las.log.server;
 
 import java.util.*;
+import java.util.function.Function;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.platform.visitor.*;
@@ -42,8 +43,7 @@ public final class ServerParticipationPolicy {
     }
 
     /**
-     * Same ordered shared locks and final suppression check as resolve/recheck. Visitors need
-     * individual proofs.
+     * Same ordered shared locks and final suppression check as resolve/recheck.
      */
     List<ServerMapper.Row> memberDirectory(Facts subject, List<ServerMapper.Row> candidates) {
         if (!org.springframework.transaction.support.TransactionSynchronizationManager
@@ -62,6 +62,30 @@ public final class ServerParticipationPolicy {
                                 current.stream().map(ServerMapper.Row::id).toList())))
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         return current;
+    }
+
+    <T> T visitorDirectory(
+            Facts subject,
+            List<ServerMapper.Row> candidates,
+            Function<List<ServerMapper.Row>, T> query) {
+        if (candidates.isEmpty()) return query.apply(List.of());
+        // Discovery is UUID-ordered and the directory consumes its entire bounded page.
+        var initial =
+                servers.shareOrderedRows(candidates.stream().map(ServerMapper.Row::id).toList());
+        var active = initial.stream().filter(row -> row.state().equals("ACTIVE")).toList();
+        return visitors.withServerQualifications(
+                subject.id(),
+                active.stream().map(ServerMapper.Row::id).toList(),
+                eligible -> {
+                    var qualified = active.stream().filter(row -> eligible.contains(row.id())).toList();
+                    T result = query.apply(qualified);
+                    if (!qualified.isEmpty()
+                            && !qualified.equals(
+                                    servers.shareOrderedRows(
+                                            qualified.stream().map(ServerMapper.Row::id).toList())))
+                        throw new ApiException(ApiErrorCode.STATE_CONFLICT);
+                    return result;
+                });
     }
 
     /**

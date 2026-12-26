@@ -4,6 +4,7 @@ import static org.las.log.api.ContentCommandChecks.*;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.function.BiPredicate;
 import org.las.log.api.*;
 import org.las.log.authorization.AuthorizationSubjects.Facts;
 import org.las.log.platform.visitor.*;
@@ -102,12 +103,18 @@ public final class PollAuthority {
     }
 
     public boolean audience(Facts c, PollMapper.Audience row) {
+        return audience(c, row, (id, capability) -> visitor(c, id, capability));
+    }
+
+    private boolean audience(
+            Facts c, PollMapper.Audience row, BiPredicate<UUID, VisitorCapability> visitor) {
         if (c == null || !c.entered() || c.terminal() || c.suspended()) return false;
         if (row.projectId() != null) {
             return switch (content.audience(c, row.projectId())) {
                 case MEMBER -> true;
                 case CHECK_VISITOR ->
-                        row.visitorAdmission() && visitor(c, row, "project.content.read");
+                        row.visitorAdmission()
+                                && visitor.test(row.pollId(), VisitorCapability.PROJECT_CONTENT_READ);
                 case HIDDEN -> false;
             };
         }
@@ -117,9 +124,9 @@ public final class PollAuthority {
         }
         return c.member()
                 || row.visitorAdmission()
-                        && (visitor(c, row, "poll.read")
+                        && (visitor.test(row.pollId(), VisitorCapability.POLL_READ)
                                 || row.serverId() != null
-                                        && visitor(c, row, "server.content.read"));
+                                        && visitor.test(row.pollId(), VisitorCapability.SERVER_CONTENT_READ));
     }
 
     public void vote(Facts c, PollMapper.Audience row) {
@@ -129,6 +136,11 @@ public final class PollAuthority {
 
     /** Requires a successful audience check for this poll in the same protected transaction. */
     void requireVoteEligibilityAfterAudience(Facts c, PollMapper.Audience row) {
+        requireVoteEligibilityAfterAudience(c, row, (id, capability) -> visitor(c, id, capability));
+    }
+
+    private void requireVoteEligibilityAfterAudience(
+            Facts c, PollMapper.Audience row, BiPredicate<UUID, VisitorCapability> visitor) {
         boolean eligible;
         if (c.member())
             eligible =
@@ -145,20 +157,67 @@ public final class PollAuthority {
                         }
                         default -> false;
                     };
-        else eligible = row.visitorVoting() && visitor(c, row, "poll.vote");
+        else eligible = row.visitorVoting() && visitor.test(row.pollId(), VisitorCapability.POLL_VOTE);
         if (!eligible) throw new ApiException(ApiErrorCode.ACCESS_DENIED);
     }
 
-    private boolean visitor(Facts c, PollMapper.Audience row, String key) {
+    private boolean visitor(Facts c, UUID id, VisitorCapability capability) {
         var service = visitors.get();
         if (service == null) unavailable();
         var proof =
-                service.authorityProof(c.id(), VisitorCapability.ScopeType.POLL, row.pollId(), key);
+                service.authorityProof(c.id(), VisitorCapability.ScopeType.POLL, id, capability.key());
         if (!proof.candidate()) return false;
         if (proof.supportUntil() != null) time.before(proof.supportUntil());
         service.recheckAuthorityProof(
-                c.id(), VisitorCapability.ScopeType.POLL, row.pollId(), key, proof);
+                c.id(), VisitorCapability.ScopeType.POLL, id, capability.key(), proof);
         return true;
+    }
+
+    PendingVisitors pendingVisitors(Facts caller, List<PollMapper.Row> candidates) {
+        return new PendingVisitors(caller, candidates);
+    }
+
+    final class PendingVisitors implements AutoCloseable {
+        private final Facts caller;
+        private final List<PollMapper.Row> candidates;
+        private VisitorAssignmentService.PollRead read;
+
+        private PendingVisitors(Facts caller, List<PollMapper.Row> candidates) {
+            this.caller = caller;
+            this.candidates = candidates;
+        }
+
+        boolean audience(PollMapper.Row row) {
+            return PollAuthority.this.audience(caller, row, this::visitor);
+        }
+
+        void requireVoteEligibility(PollMapper.Row row) {
+            requireVoteEligibilityAfterAudience(caller, row, this::visitor);
+        }
+
+        private boolean visitor(UUID id, VisitorCapability capability) {
+            if (read == null) {
+                var service = visitors.get();
+                if (service == null) unavailable();
+                read =
+                        service.pollRead(
+                                caller.id(),
+                                candidates.stream()
+                                        .map(row -> new VisitorAssignmentService.PollScope(
+                                                row.pollId(), row.projectId(), row.serverId()))
+                                        .toList());
+            }
+            var proof = read.prove(id, capability);
+            if (!proof.candidate()) return false;
+            if (proof.supportUntil() != null) time.before(proof.supportUntil());
+            read.recheck(id, capability, proof);
+            return true;
+        }
+
+        @Override
+        public void close() {
+            if (read != null) read.close();
+        }
     }
 
     public static UUID scopeId(PollMapper.Row r) {

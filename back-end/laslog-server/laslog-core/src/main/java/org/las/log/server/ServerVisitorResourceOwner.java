@@ -55,19 +55,33 @@ public final class ServerVisitorResourceOwner implements VisitorResourceOwner {
         transaction();
         if (!supports(capability))
             throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        var row = servers.share(id);
-        return row == null
-                ? null
-                : new Scope(
-                        type(), id, Long.toString(row.revision()), row.state().equals("ACTIVE"));
+        var row = servers.shareScope(id);
+        return row == null ? null : scope(row);
     }
 
     @Override
     public Resource resolve(UUID id, VisitorCapability capability) {
         var scope = assignmentScope(id, capability);
-        return scope == null
-                ? null
-                : new Resource(id, scope, scope.revision(), scope.assignable(), false);
+        return scope == null ? null : resource(scope);
+    }
+
+    @Override
+    public Map<UUID, Resource> resolveBatch(List<UUID> ids, VisitorCapability capability) {
+        transaction();
+        if (!supports(capability))
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        if (ids.isEmpty()) return Map.of();
+        var result = new LinkedHashMap<UUID, Resource>();
+        for (var row : servers.shareScopes(ids)) result.put(row.id(), resource(scope(row)));
+        return result;
+    }
+
+    private Scope scope(ServerScopes.Scope row) {
+        return new Scope(type(), row.id(), Long.toString(row.revision()), row.state().equals("ACTIVE"));
+    }
+
+    private static Resource resource(Scope scope) {
+        return new Resource(scope.id(), scope, scope.revision(), scope.assignable(), false);
     }
 
     @Override

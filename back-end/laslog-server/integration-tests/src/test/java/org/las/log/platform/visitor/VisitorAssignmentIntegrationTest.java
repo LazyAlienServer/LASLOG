@@ -252,6 +252,66 @@ class VisitorAssignmentIntegrationTest {
     }
 
     @Test
+    void pendingProofReevaluatesPreviouslyDeniedReadAndExpiresAtItsExactBoundary() {
+        admit(poll, true);
+        var initial = clock.instant();
+        var until = initial.plusSeconds(2);
+        grant("poll.vote", poll, null);
+        clock.advance(1);
+        grant("poll.read", poll, until);
+        clock.time = initial;
+
+        new org.springframework.transaction.support.TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> {
+                            assertThat(entry.shareGate()).isTrue();
+                            try (var read =
+                                    service.pollRead(
+                                            principal,
+                                            List.of(new VisitorAssignmentService.PollScope(
+                                                    poll, null, null)))) {
+                                assertThat(read.prove(poll, VisitorCapability.POLL_VOTE).candidate())
+                                        .isFalse();
+                                clock.advance(1);
+                                var proof = read.prove(poll, VisitorCapability.POLL_VOTE);
+                                assertThat(proof.candidate()).isTrue();
+                                assertThat(proof.supportUntil()).isEqualTo(until);
+                                read.recheck(poll, VisitorCapability.POLL_VOTE, proof);
+
+                                clock.advance(1);
+                                assertCode(
+                                        () -> read.recheck(poll, VisitorCapability.POLL_VOTE, proof),
+                                        ApiErrorCode.STATE_CONFLICT);
+                            }
+                        });
+    }
+
+    @Test
+    void pendingProofRejectsAChangedOwnerEvenWhenTheGrantStillApplies() {
+        admit(poll, true);
+        grant("poll.read", poll, null);
+        new org.springframework.transaction.support.TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> {
+                            assertThat(entry.shareGate()).isTrue();
+                            try (var read =
+                                    service.pollRead(
+                                            principal,
+                                            List.of(new VisitorAssignmentService.PollScope(
+                                                    poll, null, null)))) {
+                                var proof = read.prove(poll, VisitorCapability.POLL_READ);
+                                assertThat(proof.candidate()).isTrue();
+                                // Still admitted, but the owning presentation changed.
+                                admit(poll, true);
+                                assertCode(
+                                        () -> read.recheck(poll, VisitorCapability.POLL_READ, proof),
+                                        ApiErrorCode.STATE_CONFLICT);
+                                status.setRollbackOnly();
+                            }
+                        });
+    }
+
+    @Test
     void extendShortenRevokeAndTerminalNonrevivalUseCurrentRevision() {
         var row = grant("server.access.qualify", server, clock.instant().plusSeconds(200));
         // Promotion preserves the handle but leaves the visitor pending until member QQ is

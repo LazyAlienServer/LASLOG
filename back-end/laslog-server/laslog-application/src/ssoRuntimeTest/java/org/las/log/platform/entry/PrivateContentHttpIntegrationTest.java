@@ -2129,6 +2129,102 @@ class PrivateContentHttpIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void pendingVisitorWindowKeepsReadIndependentAndDefersUnvisitedOwnerErrors() throws Exception {
+        browser.initializeEmptyStream();
+        var visitor = login(false);
+        jdbc.sql("UPDATE laslog.platform_profiles SET member=false WHERE principal_id=:id")
+                .param("id", visitor.principal())
+                .update();
+        var server = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.managed_servers(server_id,name,created_at,updated_at)
+                        VALUES (:server,'Pending decision fallback',now(),now())
+                        """)
+                .param("server", server)
+                .update();
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.polls
+                            (poll_id,scope_kind,server_id,title,description,state,ever_opened,privacy,
+                             selection_mode,max_selections,abstention,result_visibility,outcome_type,
+                             visitor_admission,visitor_voting,created_at,updated_at,opened_at)
+                        SELECT CAST('00000000-0000-0000-0000-' || lpad(to_hex(i),12,'0') AS uuid),
+                               CASE WHEN i=1004 THEN 'SERVER' ELSE 'PLATFORM' END,
+                               CASE WHEN i=1004 THEN CAST(:server AS uuid) END,
+                               'Pending visitor fixture ' || i, 'Decision', 'OPEN', true, 'PROTECTED',
+                               'SINGLE_CHOICE', 1, false, 'AFTER_CLOSE', 'DECISION',
+                               i>=1001, i BETWEEN 1001 AND 1003, now(),now(),now()
+                        FROM generate_series(1,1004) i
+                        """)
+                .param("server", server)
+                .update();
+        var noRead = new UUID(0L, 1001L);
+        var first = new UUID(0L, 1002L);
+        var second = new UUID(0L, 1003L);
+        var unsupported = new UUID(0L, 1004L);
+        try {
+            for (UUID id : List.of(noRead, first, second)) {
+                pendingPollGrant(visitor, id, "poll.vote");
+                if (!id.equals(noRead)) pendingPollGrant(visitor, id, "poll.read");
+            }
+            String route = "/api/v1/me/pending-decisions";
+            var empty =
+                    mvc.perform(get(route).session(visitor.session()).param("limit", "1"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.data.items").isEmpty())
+                            .andReturn();
+            String afterHidden = responseData(empty).path("nextCursor").stringValue();
+            assertThat(afterHidden).isNotBlank();
+            var visible =
+                    mvc.perform(
+                                    get(route)
+                                            .session(visitor.session())
+                                            .param("limit", "1")
+                                            .param("cursor", afterHidden))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.data.items.length()").value(1))
+                            .andExpect(jsonPath("$.data.items[0].poll.pollId").value(first.toString()))
+                            .andReturn();
+            String afterFirst = responseData(visible).path("nextCursor").stringValue();
+            assertThat(afterFirst).isNotBlank();
+
+            // Now the scan reaches the unsupported broad server-content capability after the result.
+            mvc.perform(get(route).session(visitor.session()).param("limit", "1").param("cursor", afterFirst))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error.code").value("AUTHORIZATION_STATE_UNAVAILABLE"));
+            pendingPollGrant(visitor, unsupported, "poll.read");
+            mvc.perform(get(route).session(visitor.session()).param("limit", "1").param("cursor", afterFirst))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.items[0].poll.pollId").value(second.toString()))
+                    .andExpect(jsonPath("$.data.nextCursor").isEmpty());
+        } finally {
+            jdbc.sql(
+                            """
+                            UPDATE laslog.polls SET state='CLOSED',archived=true,closed_at=now()
+                            WHERE poll_id BETWEEN :first AND :last
+                            """)
+                    .param("first", new UUID(0L, 1L))
+                    .param("last", unsupported)
+                    .update();
+        }
+    }
+
+    private void pendingPollGrant(Login visitor, UUID poll, String capability) {
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.visitor_access_assignments
+                            (assignment_id,principal_id,capability,scope_type,scope_id,created_at,state)
+                        VALUES (uuidv7(),:principal,:capability,'POLL',:poll,now(),'ACTIVE')
+                        """)
+                .param("principal", visitor.principal())
+                .param("capability", capability)
+                .param("poll", poll)
+                .update();
+    }
+
     private UUID createCatalogueWork(
             Login login, String csrf, String title, String tags, String body) throws Exception {
         var result =
