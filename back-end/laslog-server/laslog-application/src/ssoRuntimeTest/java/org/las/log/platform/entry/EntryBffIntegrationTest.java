@@ -2866,8 +2866,38 @@ class EntryBffIntegrationTest {
         long populatedWindow =
                 projectSearchStatements(viewer, proof, sections, keyword, 3, 3, true);
         assertThat(populatedWindow).isEqualTo(firstWindow).isBetween(1L, 6L);
+        UUID matchedServer = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.managed_servers(server_id,name,state,created_at,updated_at)
+                VALUES(:server,'Lantern Station','ACTIVE',now(),now())
+                """)
+                .param("server", matchedServer)
+                .update();
+        seedCenter("PLATFORM", null, "Lantern Notice", 1, false);
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.works(work_id,owner_type,owner_principal_id,created_by_principal_id,
+                  title,state,ever_published,first_published_at,visibility,created_at,updated_at)
+                SELECT gen_random_uuid(),'PERSONAL',:creator,:creator,'Lantern Work '||n,
+                  'PUBLISHED',true,now(),'MEMBER_VISIBLE',now()-n*interval '1 second',now()
+                FROM generate_series(1,4) fixture(n)
+                """)
+                .param("creator", creator)
+                .update();
+        final int maxGlobalSearchPrepares = 74;
         String preview =
-                projectSearch(viewer, proof, sections, keyword)
+                performWithinSqlBudget(
+                                "full member search",
+                                maxGlobalSearchPrepares,
+                                post("/api/v1/overview/search")
+                                        .session(viewer.session)
+                                        .header("Origin", "https://log.example")
+                                        .header("X-CSRF-TOKEN", proof)
+                                        .contentType("application/json")
+                                        .content(keyword))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.sections.length()").value(6))
                         .andExpect(
                                 jsonPath(
                                         "$.data.sections.PROJECTS.items[*].id",
@@ -2883,6 +2913,14 @@ class EntryBffIntegrationTest {
                                                 archiveTask.toString(),
                                                 firstTask.toString())))
                         .andExpect(jsonPath("$.data.sections.TASKS.total").doesNotExist())
+                        .andExpect(jsonPath("$.data.sections.WORKS.items.length()").value(3))
+                        .andExpect(jsonPath("$.data.sections.WORKS.hasMore").value(true))
+                        .andExpect(
+                                jsonPath("$.data.sections.ANNOUNCEMENTS.items[0].title")
+                                        .value("Lantern Notice 1"))
+                        .andExpect(
+                                jsonPath("$.data.sections.SERVERS.items[0].id")
+                                        .value(matchedServer.toString()))
                         .andReturn()
                         .getResponse()
                         .getContentAsString();
@@ -3152,6 +3190,27 @@ class EntryBffIntegrationTest {
                                 .value(false))
                 .andExpect(jsonPath("$.data.actions.tasks.items[0].prerequisiteId").doesNotExist())
                 .andExpect(jsonPath("$.data.actions.tasks.items[0].description").doesNotExist());
+        final int maxFullHomePrepares = 182;
+        performWithinSqlBudget(
+                        "full member Home",
+                        maxFullHomePrepares,
+                        get(home)
+                                .session(caller.session)
+                                .param(
+                                        "sections",
+                                        "PROFILE,IDENTITIES,SERVERS,PROJECTS,WORKS,ANNOUNCEMENTS,MANAGEMENT,ACTIONS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections.length()").value(7))
+                .andExpect(jsonPath("$.data.sections.PROFILE.summary.works").value(2))
+                .andExpect(
+                        jsonPath("$.data.sections.PROJECTS.items[0].id").value(project.toString()))
+                .andExpect(
+                        jsonPath("$.data.sections.WORKS.items[*].title")
+                                .value(
+                                        org.hamcrest.Matchers.containsInAnyOrder(
+                                                "Private owned work", "PUBLISHED project work")))
+                .andExpect(jsonPath("$.data.actions.business.groups.length()").value(6))
+                .andExpect(jsonPath("$.data.actions.tasks.items[0].taskId").value(task.toString()));
         mvc.perform(get(home).session(caller.session).param("sections", "PROFILE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.actions").doesNotExist());
@@ -4458,12 +4517,15 @@ class EntryBffIntegrationTest {
                                     ? now.minusSeconds(60)
                                     : now.plusSeconds(3600)));
         }
+        final int maxPlatformManagementPrepares = 67;
         var shown =
-                mvc.perform(
-                                get("/api/v1/overview/management")
-                                        .param("sections", "GOVERNANCE,OPERATIONS,STORAGE")
-                                        .session(admin.session))
+                performWithinSqlBudget(
+                                "full platform management",
+                                maxPlatformManagementPrepares,
+                                get("/api/v1/overview/management").session(admin.session))
                         .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.scope").value("PLATFORM"))
+                        .andExpect(jsonPath("$.data.sections.length()").value(6))
                         .andExpect(jsonPath("$.data.sections.GOVERNANCE.data.limited").value(false))
                         .andExpect(
                                 jsonPath("$.data.sections.GOVERNANCE.data.items.length()").value(5))
@@ -9611,10 +9673,15 @@ class EntryBffIntegrationTest {
                 .param("me", me)
                 .param("owner", owner)
                 .update();
+        final int maxAllActionItemsPrepares = 59;
         var first =
-                mvc.perform(get(path).session(user.session).param("limit", "1"))
+                performWithinSqlBudget(
+                                "all personal action groups",
+                                maxAllActionItemsPrepares,
+                                get(path).session(user.session).param("limit", "1"))
                         .andExpect(status().isOk())
                         .andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(jsonPath("$.data.groups.length()").value(6))
                         .andExpect(jsonPath("$.data.principalId").value(me.toString()))
                         .andExpect(
                                 jsonPath(
@@ -9852,13 +9919,133 @@ class EntryBffIntegrationTest {
                                         org.hamcrest.Matchers.containsInAnyOrder(
                                                 "poll-1", "poll-2")))
                 .andExpect(jsonPath("$.data.groups[0].items[0].description").doesNotExist());
-        mvc.perform(get("/api/v1/me/pending-decisions").session(reader.session))
+        String pending = "/api/v1/me/pending-decisions";
+        final int maxMemberPendingPrepares = 15;
+        performWithinSqlBudget(
+                        "member pending decisions",
+                        maxMemberPendingPrepares,
+                        get(pending).session(reader.session))
                 .andExpect(status().isOk())
                 .andExpect(
                         jsonPath("$.data.items[*].poll.title")
                                 .value(
                                         org.hamcrest.Matchers.containsInAnyOrder(
                                                 "poll-1", "poll-2")));
+
+        var visitor = login();
+        var readOnly = login();
+        UUID guest = fixtureMember(visitor), denied = fixtureMember(readOnly);
+        jdbc.sql(
+                        "UPDATE laslog.platform_profiles SET member=false WHERE principal_id IN (:guest,:denied)")
+                .param("guest", guest)
+                .param("denied", denied)
+                .update();
+        seedPendingVisitorDecisions(guest, denied);
+        final int maxMixedVisitorPendingPrepares = 57;
+        performWithinSqlBudget(
+                        "mixed visitor pending decisions",
+                        maxMixedVisitorPendingPrepares,
+                        get(pending).session(visitor.session).param("limit", "3"))
+                .andExpect(status().isOk())
+                .andExpect(
+                        jsonPath("$.data.items[*].poll.title")
+                                .value(
+                                        org.hamcrest.Matchers.contains(
+                                                "Visitor poll 1", "Visitor poll 5")))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+        final int maxReadOnlyVisitorPendingPrepares = 49;
+        performWithinSqlBudget(
+                        "read-only visitor pending decisions",
+                        maxReadOnlyVisitorPendingPrepares,
+                        get(pending).session(readOnly.session).param("limit", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+    }
+
+    private void seedPendingVisitorDecisions(UUID guest, UUID readOnly) {
+        // #2 lacks the poll-read prerequisite, #3 has an expired vote grant, and #4 is hidden.
+        // #5 has a withdrawn ballot and #6 a current ballot; only #1 and #5 are actionable.
+        UUID project =
+                seedSearchProject("Visitor poll scope", null, "ACTIVE", "PROJECT_PRIVATE", 1);
+        jdbc.sql("UPDATE laslog.projects SET visitor_admission=true WHERE project_id=:project")
+                .param("project", project)
+                .update();
+        UUID server = UUID.randomUUID();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.managed_servers(server_id,name,state,created_at,updated_at)
+                VALUES(:server,'Visitor poll scope','ACTIVE',now(),now())
+                """)
+                .param("server", server)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.polls (poll_id,scope_kind,project_id,server_id,title,description,state,
+                  privacy,selection_mode,max_selections,abstention,result_visibility,outcome_type,
+                  visitor_admission,visitor_voting,created_at,updated_at)
+                SELECT ('01000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
+                  CASE WHEN n=2 THEN 'PROJECT' WHEN n>=5 THEN 'SERVER' ELSE 'PLATFORM' END,
+                  CASE WHEN n=2 THEN CAST(:project AS uuid) END,
+                  CASE WHEN n>=5 THEN CAST(:server AS uuid) END,
+                  'Visitor poll '||n,'Fixture detail','DRAFT','NAMED','SINGLE_CHOICE',1,true,'LIVE',
+                  'DECISION',n<>4,n<>4,now(),now()
+                FROM generate_series(1,6) fixture(n)
+                """)
+                .param("project", project)
+                .param("server", server)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.poll_options(poll_id,option_id,label,position)
+                SELECT poll_id,gen_random_uuid(),'Yes',1 FROM laslog.polls
+                WHERE state='DRAFT' AND title LIKE 'Visitor poll %'
+                """)
+                .update();
+        jdbc.sql(
+                        """
+                UPDATE laslog.polls SET state='OPEN',ever_opened=true,opened_at=now(),version=1,
+                  deadline=now()+interval '1 day'
+                WHERE state='DRAFT' AND title LIKE 'Visitor poll %'
+                """)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.visitor_access_assignments
+                  (assignment_id,principal_id,capability,scope_type,scope_id,created_at,expires_at,state)
+                SELECT gen_random_uuid(),principal,'project.content.read','PROJECT',:project,
+                  now(),now()+interval '1 day','ACTIVE'
+                FROM (VALUES (CAST(:guest AS uuid)), (CAST(:readOnly AS uuid))) subjects(principal)
+                UNION ALL
+                SELECT gen_random_uuid(),principal,'poll.read','POLL',poll_id,
+                  now(),now()+interval '1 day','ACTIVE'
+                FROM laslog.polls CROSS JOIN
+                  (VALUES (CAST(:guest AS uuid)), (CAST(:readOnly AS uuid))) subjects(principal)
+                WHERE visitor_admission AND project_id IS NULL
+                UNION ALL
+                SELECT gen_random_uuid(),:guest,'poll.vote','POLL',poll_id,now()-interval '2 days',
+                  CASE WHEN title='Visitor poll 3' THEN now()-interval '1 day'
+                    ELSE now()+interval '1 day' END,'ACTIVE'
+                FROM laslog.polls WHERE visitor_admission
+                """)
+                .param("guest", guest)
+                .param("readOnly", readOnly)
+                .param("project", project)
+                .update();
+        jdbc.sql(
+                        """
+                INSERT INTO laslog.poll_ballots(ballot_id,poll_id,principal_id,state,abstention,accepted_at)
+                SELECT gen_random_uuid(),poll_id,:guest,'CURRENT',true,now()
+                FROM laslog.polls WHERE title IN ('Visitor poll 5','Visitor poll 6')
+                """)
+                .param("guest", guest)
+                .update();
+        jdbc.sql(
+                        """
+                UPDATE laslog.poll_ballots SET state='WITHDRAWN',ended_at=now()
+                WHERE poll_id=(SELECT poll_id FROM laslog.polls WHERE title='Visitor poll 5')
+                """)
+                .update();
     }
 
     @Test
@@ -10085,6 +10272,26 @@ class EntryBffIntegrationTest {
         jdbc.sql("UPDATE laslog.platform_authority_gate SET initialized=true").update();
     }
 
+    private org.springframework.test.web.servlet.ResultActions performWithinSqlBudget(
+            String scenario,
+            int maximum,
+            org.springframework.test.web.servlet.RequestBuilder request)
+            throws Exception {
+        var trace = new BulletinSqlTrace.Trace(null);
+        org.springframework.test.web.servlet.ResultActions result;
+        bulletinSql.trace.set(trace);
+        try {
+            result = mvc.perform(request);
+        } finally {
+            bulletinSql.trace.remove();
+        }
+        // It must exercise the instrumented database path, not just meet the upper bound.
+        assertThat(trace.statements)
+                .as("%s prepared SQL statements", scenario)
+                .isBetween(1, maximum);
+        return result;
+    }
+
     private String proof(MockHttpSession session) throws Exception {
         var result =
                 mvc.perform(get("/api/auth/csrf").session(session))
@@ -10130,11 +10337,12 @@ class EntryBffIntegrationTest {
                     (org.apache.ibatis.executor.statement.StatementHandler) invocation.getTarget();
             String sql = handler.getBoundSql().getSql().stripLeading();
             boolean projection = sql.startsWith("WITH candidates AS");
-            if (invocation.getMethod().getName().equals("prepare")) {
+            Object result = invocation.proceed();
+            if (invocation.getMethod().getName().equals("prepare")
+                    && result instanceof java.sql.PreparedStatement) {
                 active.statements++;
                 if (projection || sql.startsWith("WITH picked AS MATERIALIZED")) active.centers++;
             }
-            Object result = invocation.proceed();
             if (projection
                     && invocation.getMethod().getName().equals("query")
                     && active.afterProjection != null
