@@ -75,6 +75,7 @@ public final class PlatformAdministratorService {
     private final String issuer;
     private final TransactionTemplate auditTransaction;
     private final PlatformResponsibilityRegistry responsibilities;
+    private final PlatformAccessTransition accessTransition;
 
     public PlatformAdministratorService(
             GovernanceMapper mapper,
@@ -122,6 +123,7 @@ public final class PlatformAdministratorService {
         auditTransaction.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.responsibilities = responsibilities;
+        accessTransition = new PlatformAccessTransition(mapper, entry, responsibilities, clock);
     }
 
     public Overview overview(EntryActor actor) {
@@ -352,8 +354,8 @@ public final class PlatformAdministratorService {
                         var gate = mapper.lockGate();
                         if (gate.revision() != expected)
                             throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
-                        var preview = impact(selected, snapshot, gate.revision());
-                        if (!preview.impactDigest().equals(expectedImpactDigest))
+                        var plan = accessPlan(selected, snapshot.target(), gate.revision());
+                        if (!plan.digest().equals(expectedImpactDigest))
                             throw new ApiException(ApiErrorCode.PRECONDITION_FAILED);
                         var profile = snapshot.target();
                         boolean member =
@@ -365,7 +367,7 @@ public final class PlatformAdministratorService {
                                     case DEMOTE -> profile.suspended();
                                 };
                         if (member == profile.member() && suspended == profile.suspended()) {
-                            if (!preview.impacts().isEmpty())
+                            if (!plan.impacts().isEmpty())
                                 throw new ApiException(ApiErrorCode.STATE_CONFLICT);
                             return accessResult(
                                     target,
@@ -383,88 +385,14 @@ public final class PlatformAdministratorService {
                                                         !row.id().equals(target)
                                                                 && usable(row, snapshot)))
                             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
-                        var owned =
-                                preview.impacts().stream()
-                                        .filter(i -> !i.domain().equals("platform"))
-                                        .toList();
-                        var recipients =
-                                new java.util.TreeSet<UUID>(
-                                        responsibilities.apply(target, selected, owned));
-                        Instant time = now();
-                        UUID event = BusinessIds.at(time);
-                        long revision = Math.addExact(mapper.lockGate().revision(), 1);
-                        if (selected == PlatformAccessAction.DEMOTE && profile.administrator()) {
-                            require(mapper.revoke(target));
-                            require(
-                                    mapper.recordChange(
-                                            new GovernanceMapper.Change(
-                                                    event,
-                                                    actor.issuer(),
-                                                    actor.subject(),
-                                                    target,
-                                                    profile.issuer(),
-                                                    profile.subject(),
-                                                    true,
-                                                    false,
-                                                    revision,
-                                                    time)));
-                            require(
-                                    mapper.recordReason(
-                                            event,
-                                            reason,
-                                            time.atOffset(java.time.ZoneOffset.UTC)
-                                                    .plusYears(2)
-                                                    .toInstant()));
-                        }
-                        require(mapper.accessState(target, member, suspended));
-                        require(mapper.advanceGate());
-                        require(
-                                mapper.recordAccessChange(
-                                        new GovernanceMapper.AccessChange(
-                                                event,
-                                                actor.issuer(),
-                                                actor.subject(),
-                                                target,
-                                                selected.name(),
-                                                profile.member(),
-                                                member,
-                                                profile.suspended(),
-                                                suspended,
-                                                revision,
-                                                preview.impactDigest(),
-                                                reason,
-                                                time,
-                                                time.atOffset(java.time.ZoneOffset.UTC)
-                                                        .plusYears(2)
-                                                        .toInstant())));
-                        require(
-                                entry.audit(
-                                        new PlatformJournal.Audit(
-                                                event,
-                                                actor.issuer(),
-                                                actor.subject(),
-                                                "PLATFORM_" + selected.name(),
-                                                target,
-                                                "SUCCEEDED",
-                                                "CHANGE_CONFIRMED",
-                                                profile.member() ? "MEMBER" : "VISITOR",
-                                                member ? "MEMBER" : "VISITOR",
-                                                requestId,
-                                                time,
-                                                time.atOffset(java.time.ZoneOffset.UTC)
-                                                        .plusYears(2)
-                                                        .toInstant())));
-                        recipients.add(target);
-                        snapshot.administrators().forEach(row -> recipients.add(row.id()));
-                        for (var recipient : recipients)
-                            require(
-                                    entry.publish(
-                                            event,
-                                            recipient,
-                                            selected == PlatformAccessAction.DEMOTE
-                                                    ? "PLATFORM_MEMBERSHIP_REMOVED"
-                                                    : "PLATFORM_ACCESS_CHANGED",
-                                            time));
+                        long revision =
+                                accessTransition.apply(
+                                        actor,
+                                        new PlatformAccessTransition.Change(
+                                                selected, profile, plan, member, suspended),
+                                        snapshot.administrators(),
+                                        reason,
+                                        requestId);
                         return accessResult(
                                 target, member, suspended, Long.toString(revision), true);
                     });
@@ -533,11 +461,7 @@ public final class PlatformAdministratorService {
 
     private AccessImpact impact(PlatformAccessAction action, Snapshot snapshot, long revision) {
         var target = snapshot.target();
-        if (target == null || target.terminal())
-            throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
-        if (!target.issuer().equals(issuer))
-            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
-        var plan = PlatformAccessImpactPlan.preview(action, revision, target, responsibilities);
+        var plan = accessPlan(action, target, revision);
         long remaining =
                 snapshot.administrators().stream()
                         .filter(
@@ -556,6 +480,15 @@ public final class PlatformAdministratorService {
                 plan.impacts(),
                 plan.digest(),
                 Long.toString(remaining));
+    }
+
+    private PlatformAccessImpactPlan accessPlan(
+            PlatformAccessAction action, Profile target, long revision) {
+        if (target == null || target.terminal())
+            throw new ApiException(ApiErrorCode.RESOURCE_NOT_FOUND);
+        if (!target.issuer().equals(issuer))
+            throw new ApiException(ApiErrorCode.AUTHORIZATION_STATE_UNAVAILABLE);
+        return PlatformAccessImpactPlan.preview(action, revision, target, responsibilities);
     }
 
     private static PlatformAccessAction action(String value) {
