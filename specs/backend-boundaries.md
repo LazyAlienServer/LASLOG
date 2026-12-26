@@ -37,13 +37,13 @@ At 941e0e6: 469 production Java sources (301 core, 166 application and 2 host), 
 
 ## Coverage and open work
 
-The exception counts in individual comparisons are historical. The current V104 manifest lists 62 approved domain directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
+The exception counts in individual comparisons are historical. The domain manifest retains the V104 receiver's 62 approved directions and permits **no** cross-owner persistence or controller persistence exceptions. This is not a release sign-off.
 
 The six reference directions point from announcement, poll, platform, project, server and work into the reference graph. The graph reads targets through narrow owner contracts and has no reverse business-domain dependency. Owner operations authorize reads and commit required reference and notice changes with publication. Completion history, private legacy evidence, ordered post images and credit consent remain with their exact business owners.
 
 V105 keeps the same suppression roots, lock order, transaction guards and retention policy. For each repeated purge step, one ordered manifest supplies both the checked owner list and the only table names allowed to execute. Catalog checks can reject an unknown owner but never supply a table name to the purge. Special cleanup stays explicit. Amend the owner's literal manifest, SQL or reviewed FK in an additive migration; do not patch rendered function definitions. See [ADR-0030](zh-CN/adr/0030-separate-server-suppression-database-from-business-restores.md).
 
-The V104 inventory is 103 Flyway migrations (V1–V104, excluding V72). The local compatibility checks use a fresh PostgreSQL 18.4 install and a seeded V102 upgrade that blocks on unresolved credits before continuing through V103 and V104. Post-image reads still require the exact live owner. The local checks verify the built core and its executable embedding; a release ZIP, runtime image and target-site authorization each need their own evidence.
+The V104 receiver inventory contained 103 Flyway migrations (V1–V104, excluding V72). Its local compatibility checks covered a fresh PostgreSQL 18.4 install, a seeded V102 upgrade that blocked unresolved credits before continuing through V103 and V104, and the built core and its executable embedding. Post-image reads still require the exact live owner. That evidence does not verify a V105 ZIP, runtime image, or target-site authorization.
 
 |Area|Evidence in this branch|Still needs verification or design|
 |---|---|---|
