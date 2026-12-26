@@ -140,10 +140,11 @@ public final class NoticeContexts {
                     "PROJECT_TASK_DEADLINE_CHANGED",
                     "PROJECT_TASK_BLOCKED",
                     "PROJECT_TASK_REOPENED",
-                    "PROJECT_STARTED",
                     "PROJECT_COMPLETED",
-                    "STAGE_COMPLETED",
-                    "MILESTONE_COMPLETED",
+                    "PROJECT_POST_PINNED",
+                    "PROJECT_PROGRESS_STAGE_MARKED",
+                    "PROJECT_READY_TO_COMPLETE",
+                    "PROJECT_MILESTONE_READY_TO_COMPLETE",
                     "OWNER_APPROVE",
                     "OWNER_REJECT",
                     "INVITATION_ACCEPTED",
@@ -151,9 +152,15 @@ public final class NoticeContexts {
                     "INVITATION_REVOKED" ->
                     Family.PROJECT;
             case "WHITELIST_APPLICATION_REVIEWED", "WHITELIST_APPLICATION_ENDED" -> Family.SERVER;
-            case "WORK_PUBLISHED", "WORK_ATTRIBUTION_ACCEPTED", "WORK_ATTRIBUTION_REJECTED" ->
+            case "WORK_PUBLISHED",
+                    "PROJECT_WORK_FIRST_PUBLISHED",
+                    "WORK_MENTIONED",
+                    "WORK_ATTRIBUTION_ACCEPTED",
+                    "WORK_ATTRIBUTION_REJECTED" ->
                     Family.WORK;
-            case "POLL_CLOSE", "POLL_EXTEND", "POLL_CANCEL", "POLL_DEADLINE_CLOSED" -> Family.POLL;
+            case "ANNOUNCEMENT_MENTIONED" -> Family.ANNOUNCEMENT;
+            case "POLL_CLOSE", "POLL_EXTEND", "POLL_CANCEL", "POLL_DEADLINE_CLOSED", "POLL_MENTIONED" ->
+                    Family.POLL;
             case "INVITATION_BUNDLE_APPLIED", "INVITATION_REDEEMED" -> Family.ENTRY;
             default -> null;
         };

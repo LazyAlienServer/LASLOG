@@ -3,11 +3,19 @@
 <mapper namespace="org.las.log.poll.PollNoticeMapper">
     <select id="read" resultMap="org.las.log.platform.notification.infrastructure.NotificationMapper.contextMatch" useCache="false">
         WITH <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contextEvents"/>,
-        candidates AS MATERIALIZED (
-            SELECT e.event_id,n.notice_kind,p.*
+        evidence AS (
+            SELECT e.event_id,n.notice_kind,e.poll_id
             FROM requested n JOIN laslog.poll_changes e ON e.event_id=n.event_id AND n.notice_kind=e.action
-            JOIN laslog.polls p ON p.poll_id=e.poll_id
-            WHERE e.retain_until&gt;#{now} AND p.state&lt;&gt;'DRAFT'
+            WHERE e.retain_until&gt;#{now}
+            UNION ALL
+            SELECT e.event_id,n.notice_kind,e.target_id
+            FROM requested n JOIN laslog.platform_audit_events e ON e.event_id=n.event_id AND e.action=n.notice_kind
+            WHERE n.notice_kind='POLL_MENTIONED' AND e.outcome='SUCCEEDED'
+              AND e.reason='CHANGE_CONFIRMED' AND e.retain_until&gt;#{now} AND #{viewer.ready}
+        ), candidates AS MATERIALIZED (
+            SELECT e.event_id,e.notice_kind,p.*
+            FROM evidence e JOIN laslog.polls p ON p.poll_id=e.poll_id
+            WHERE p.state&lt;&gt;'DRAFT'
             ORDER BY p.poll_id FOR SHARE OF p
         ),
         <include refid="org.las.log.platform.notification.infrastructure.NotificationMapper.contentAudience">
@@ -33,14 +41,16 @@
             FROM audience a
         )
         SELECT a.event_id,
-          CASE WHEN a.state&lt;&gt;'OPEN' OR a.deadline&lt;=#{now} THEN 'CLOSED'
+          CASE WHEN a.notice_kind='POLL_MENTIONED' THEN 'AVAILABLE'
+               WHEN a.state&lt;&gt;'OPEN' OR a.deadline&lt;=#{now} THEN 'CLOSED'
                WHEN a.notice_kind&lt;&gt;'POLL_OPEN' OR NOT a.can_vote THEN 'AVAILABLE'
                WHEN EXISTS(SELECT 1 FROM laslog.poll_ballots b WHERE b.poll_id=a.poll_id AND b.principal_id=#{viewer.principal}
                     AND b.state='CURRENT' AND (b.association_until IS NULL OR b.association_until&gt;#{now})
                     AND (a.privacy&lt;&gt;'PROTECTED' OR coalesce(laslog.poll_hard_cutoff(a.poll_id),b.association_until,'infinity')&gt;#{now})) THEN 'PARTICIPATED'
                ELSE 'PENDING' END AS status,
           'POLL' AS target_kind,a.poll_id AS target_id,NULL::uuid AS parent_id,a.title AS label,
-          CASE WHEN a.state='OPEN' AND a.deadline&gt;#{now} THEN a.deadline END AS deadline,a.read_until AS authority_until
+          CASE WHEN a.notice_kind&lt;&gt;'POLL_MENTIONED' AND a.state='OPEN' AND a.deadline&gt;#{now} THEN a.deadline END AS deadline,
+          a.read_until AS authority_until
         FROM eligibility a
     </select>
 </mapper>

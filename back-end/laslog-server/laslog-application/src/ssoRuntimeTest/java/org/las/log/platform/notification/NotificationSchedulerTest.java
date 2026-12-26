@@ -22,7 +22,8 @@ class NotificationSchedulerTest {
                             return 10;
                         });
         var scheduler =
-                new NotificationWorkScheduler(service::deliverBatch, Duration.ofSeconds(10), 10);
+                new NotificationWorkScheduler(
+                        "notifications", service::deliverBatch, Duration.ofSeconds(10), 10);
         try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             var first = executor.submit(scheduler::runBatch);
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
@@ -42,7 +43,8 @@ class NotificationSchedulerTest {
                 .thenThrow(new IllegalStateException("fixture database down"))
                 .thenReturn(2);
         var scheduler =
-                new NotificationWorkScheduler(service::deliverBatch, Duration.ofSeconds(10), 10);
+                new NotificationWorkScheduler(
+                        "notifications", service::deliverBatch, Duration.ofSeconds(10), 10);
         try {
             assertThatThrownBy(scheduler::runBatch).isInstanceOf(IllegalStateException.class);
             assertThat(scheduler.runBatch()).isEqualTo(2);

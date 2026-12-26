@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "laslog.onboarding", name = "enabled", havingValue = "true")
@@ -69,20 +70,22 @@ public class NotificationRuntimeConfiguration {
     }
 
     @Bean
+    @Primary
     NotificationWorkScheduler notificationWorkScheduler(
-            PlatformNotificationService service,
-            ProjectTaskDeadlineReminders reminders,
-            org.las.log.identity.bff.BffProperties bff) {
+            PlatformNotificationService service, org.las.log.identity.bff.BffProperties bff) {
         return new NotificationWorkScheduler(
-                limit -> {
-                    try {
-                        reminders.runBatch(limit);
-                    } catch (RuntimeException unavailable) {
-                        org.slf4j.LoggerFactory.getLogger(ProjectTaskDeadlineReminders.class)
-                                .warn("Project task reminder tick unavailable");
-                    }
-                    return service.deliverBatch(limit);
-                },
+                "notifications",
+                service::deliverBatch,
+                bff.workerInterval(),
+                Math.min(100, bff.workerBatch()));
+    }
+
+    @Bean
+    NotificationWorkScheduler projectTaskReminderScheduler(
+            ProjectTaskDeadlineReminders reminders, org.las.log.identity.bff.BffProperties bff) {
+        return new NotificationWorkScheduler(
+                "project-task-reminders",
+                reminders::runBatch,
                 bff.workerInterval(),
                 Math.min(100, bff.workerBatch()));
     }
