@@ -340,7 +340,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
-    void orderedUpgradeThroughV102PreservesLegacyEvidenceAndEnforcesReferencePurgeManifests()
+    void orderedUpgradeThroughV105PreservesLegacyEvidenceAndEnforcesReferencePurgeManifests()
             throws Exception {
         String name = "events_" + UUID.randomUUID().toString().replace("-", "");
         String user = PG.getUsername(), pass = PG.getPassword();
@@ -676,7 +676,6 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                     .query(Long.class)
                                     .single())
                     .isZero();
-            proveReferencePurgeManifests(db, person, announcement, legacyRevision);
 
             UUID priorCompletion = UUID.randomUUID();
             db.sql(
@@ -724,6 +723,25 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                     .single())
                     .isZero();
 
+            migrate(url, user, pass, "104");
+            var routineSecurity =
+                    db.sql(
+                                    """
+                                SELECT p.oid, p.proname, p.proowner, p.proacl::text AS acl, p.prosecdef,
+                                    p.proconfig::text AS configuration
+                                FROM pg_catalog.pg_proc p
+                                JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+                                WHERE n.nspname='laslog'
+                                ORDER BY p.oid
+                                """)
+                            .query();
+            var priorRoutineSecurity = routineSecurity.listOfRows();
+            var baseline = proveReferencePurgeManifests(db, person, announcement, legacyRevision);
+            migrate(url, user, pass, "105");
+            assertThat(routineSecurity.listOfRows()).isEqualTo(priorRoutineSecurity);
+            assertThat(proveReferencePurgeManifests(db, person, announcement, legacyRevision))
+                    .isEqualTo(baseline);
+
             db.sql(
                             "UPDATE public.flyway_schema_history SET checksum=checksum # 1 WHERE version='101'")
                     .update();
@@ -731,7 +749,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                             () ->
                                     Flyway.configure()
                                             .dataSource(url, user, pass)
-                                            .target("102")
+                                            .target("105")
                                             .load()
                                             .validate())
                     .hasMessageContaining("Migration checksum mismatch for migration version 101");
@@ -743,9 +761,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
         }
     }
 
-    private static void proveReferencePurgeManifests(
+    private static List<Integer> proveReferencePurgeManifests(
             JdbcClient db, UUID person, UUID announcement, UUID revision) {
         UUID root = UUID.randomUUID(), work = UUID.randomUUID(), poll = UUID.randomUUID();
+        UUID completion = UUID.randomUUID(), audit = UUID.randomUUID(), image = UUID.randomUUID();
+        UUID suppressedWork = UUID.randomUUID();
         db.sql(
                         """
                     INSERT INTO laslog.projects
@@ -757,10 +777,15 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
         db.sql(
                         """
                     INSERT INTO laslog.works
-                        (work_id,owner_type,owner_principal_id,created_by_principal_id,title,state,visibility,created_at,updated_at)
-                    VALUES(:work,'PERSONAL',:person,:person,'Referenced draft','DRAFT','PRIVATE',now(),now())
+                        (work_id,owner_type,owner_principal_id,created_by_principal_id,title,state,visibility,
+                         created_at,updated_at,ever_published,first_published_at)
+                    VALUES(:work,'PERSONAL',:person,:person,'Referenced draft','DRAFT','PRIVATE',
+                               now(),now(),false,NULL),
+                          (:suppressed,'PERSONAL',:person,:person,'Suppressed work','PUBLISHED','PRIVATE',
+                               now(),now(),true,now())
                     """)
                 .param("work", work)
+                .param("suppressed", suppressedWork)
                 .param("person", person)
                 .update();
         db.sql(
@@ -777,9 +802,75 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
 
         db.sql(
                         """
+                    INSERT INTO laslog.project_changes(event_id,project_id,actor_id,action,reason,occurred_at,retain_until,
+                                                      previous_business_status,resulting_business_status)
+                    VALUES(:audit,:root,:person,'PROJECT_BUSINESS_STATUS_CHANGED','Independent completion evidence',
+                        now(),now()+interval '2 years','IN_PROGRESS','COMPLETED')
+                    """)
+                .param("audit", audit)
+                .param("root", root)
+                .param("person", person)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.project_completion_occurrences
+                        (completion_id,project_id,completion_audit_id,completed_at,reopened_at,summary_markdown)
+                    VALUES(:completion,:root,:audit,now(),now(),'Fixture completion')
+                    """)
+                .param("completion", completion)
+                .param("root", root)
+                .param("audit", audit)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.project_activity_events(event_id,project_id,kind,occurred_at,completion_id)
+                    VALUES(uuidv7(),:root,'PROJECT_COMPLETED',now(),:completion)
+                    """)
+                .param("root", root)
+                .param("completion", completion)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.project_media_documents(project_id,document_kind,document_id,state)
+                    VALUES(:root,'PROJECT_COMPLETION',:completion,'BOUND')
+                    """)
+                .param("root", root)
+                .param("completion", completion)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.content_files(file_id,owner_kind,owner_id,store_id,size,sha256,state,created_at)
+                    SELECT :image,'PROJECT_MEDIA',:root,store_id,68,repeat('a',64),'ACTIVE',now()
+                    FROM laslog.content_file_store WHERE singleton
+                    """)
+                .param("image", image)
+                .param("root", root)
+                .update();
+        db.sql(
+                        """
+                    INSERT INTO laslog.project_media_images
+                        (image_id,project_id,document_kind,document_id,uploader_id,upload_key,media_type,width,height,animated)
+                    VALUES(:image,:root,'PROJECT_COMPLETION',:completion,:person,uuidv7(),'image/png',1,1,false)
+                    """)
+                .param("image", image)
+                .param("root", root)
+                .param("completion", completion)
+                .param("person", person)
+                .update();
+
+        db.sql(
+                        """
+                    INSERT INTO laslog.reference_documents(source_field,source_id,announcement_revision)
+                    VALUES('ANNOUNCEMENT_BODY',:announcement,:revision) ON CONFLICT DO NOTHING
+                    """)
+                .param("announcement", announcement)
+                .param("revision", revision)
+                .update();
+        db.sql(
+                        """
                     WITH source AS (
-                        INSERT INTO laslog.reference_documents(source_field,source_id,announcement_revision)
-                        VALUES('ANNOUNCEMENT_BODY',:announcement,:revision) RETURNING document_id
+                        SELECT document_id FROM laslog.reference_documents
+                        WHERE source_field='ANNOUNCEMENT_BODY' AND source_id=:announcement AND announcement_revision=:revision
                     )
                     INSERT INTO laslog.resource_references(document_id,target_kind,target_id,frozen_title)
                     SELECT source.document_id,target.kind,target.id,target.title
@@ -788,6 +879,7 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                         ('POLL',CAST(:poll AS uuid),'Poll title'),
                         ('USER',CAST(:person AS uuid),'Surviving user')
                     ) AS target(kind,id,title)
+                    ON CONFLICT DO NOTHING
                     """)
                 .param("announcement", announcement)
                 .param("revision", revision)
@@ -798,8 +890,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
         db.sql(
                         """
                     WITH sources AS (
-                        INSERT INTO laslog.reference_documents(source_field,source_id,work_id,poll_id)
-                        VALUES('WORK_BODY',:work,:work,NULL),('POLL_DESCRIPTION',:poll,NULL,:poll)
+                        INSERT INTO laslog.reference_documents
+                            (source_field,source_id,work_id,poll_id,source_project,completion_id)
+                        VALUES('WORK_BODY',:work,:work,NULL,NULL,NULL),
+                            ('POLL_DESCRIPTION',:poll,NULL,:poll,NULL,NULL),
+                            ('PROJECT_COMPLETION',:completion,NULL,NULL,:root,:completion)
                         RETURNING document_id
                     )
                     INSERT INTO laslog.resource_references(document_id,target_kind,target_id)
@@ -807,6 +902,8 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                     """)
                 .param("work", work)
                 .param("poll", poll)
+                .param("root", root)
+                .param("completion", completion)
                 .param("person", person)
                 .update();
         db.sql(
@@ -819,11 +916,27 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                 .param("poll", poll)
                 .param("person", person)
                 .update();
+        assertThatThrownBy(
+                        () ->
+                                db.sql("SELECT laslog.purge_suppressed_project(:root)")
+                                        .param("root", root)
+                                        .query(Integer.class)
+                                        .single())
+                .hasMessageContaining("Verified PROJECT suppression root required");
         db.sql(
                         "INSERT INTO laslog.project_suppression_roots VALUES(:root,uuidv7(),1,now(),1,uuidv7(),uuidv7())")
                 .param("root", root)
                 .update();
 
+        db.sql("CREATE TABLE laslog.unknown_project_purge_owner(project_id uuid NOT NULL)").update();
+        assertThatThrownBy(
+                        () ->
+                                db.sql("SELECT laslog.purge_suppressed_project(:root)")
+                                        .param("root", root)
+                                        .query(Integer.class)
+                                        .single())
+                .hasMessageContaining("Unregistered project deletion owner: unknown_project_purge_owner");
+        db.sql("DROP TABLE laslog.unknown_project_purge_owner").update();
         db.sql("CREATE TABLE laslog.v101_unknown_work_owner(work_id uuid NOT NULL)").update();
         assertThatThrownBy(
                         () ->
@@ -843,19 +956,87 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                 .hasMessageContaining("Unregistered poll deletion owner: v101_unknown_poll_owner");
         db.sql("DROP TABLE laslog.v101_unknown_poll_owner").update();
         assertThat(
-                        db.sql("SELECT count(*) FROM laslog.resource_references")
-                                .query(Long.class)
-                                .single())
-                .isEqualTo(5);
+                            db.sql("SELECT count(*) FROM laslog.resource_references")
+                                    .query(Long.class)
+                                    .single())
+                    .isEqualTo(6);
 
-        db.sql("SELECT laslog.purge_work_draft(:work)")
-                .param("work", work)
-                .query(Integer.class)
-                .single();
-        db.sql("SELECT laslog.purge_suppressed_project(:root)")
-                .param("root", root)
-                .query(Integer.class)
-                .single();
+        int workRows =
+                db.sql("SELECT laslog.purge_work_draft(:work)")
+                        .param("work", work)
+                        .query(Integer.class)
+                        .single();
+        db.sql(
+                        """
+                    INSERT INTO laslog.work_suppression_roots
+                    VALUES(:work,uuidv7(),1,now(),1,uuidv7(),uuidv7(),'PERSONAL')
+                    """)
+                .param("work", suppressedWork)
+                .update();
+        int suppressedWorkRows =
+                db.sql("SELECT laslog.purge_suppressed_work(:work)")
+                        .param("work", suppressedWork)
+                        .query(Integer.class)
+                        .single();
+        assertThat(
+                        db.sql("SELECT laslog.purge_suppressed_work(:work)")
+                                .param("work", suppressedWork)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+        assertThat(
+                        db.sql(
+                                        """
+                                    SELECT NOT EXISTS(SELECT 1 FROM laslog.works WHERE work_id=:work)
+                                        AND EXISTS(SELECT 1 FROM laslog.work_deletion_tombstones WHERE work_id=:work)
+                                        AND NOT EXISTS(SELECT 1 FROM laslog.work_purge_context WHERE work_id=:work)
+                                    """)
+                                .param("work", suppressedWork)
+                                .query(Boolean.class)
+                                .single())
+                .isTrue();
+        int projectRows =
+                db.sql("SELECT laslog.purge_suppressed_project(:root)")
+                        .param("root", root)
+                        .query(Integer.class)
+                        .single();
+        assertThat(
+                        db.sql("SELECT laslog.purge_suppressed_project(:root)")
+                                .param("root", root)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+        assertThat(
+                        db.sql(
+                                        """
+                                    SELECT NOT EXISTS(SELECT FROM laslog.project_media_documents WHERE project_id=:root
+                                        UNION ALL SELECT FROM laslog.project_completion_occurrences WHERE project_id=:root
+                                        UNION ALL SELECT FROM laslog.project_activity_events WHERE project_id=:root
+                                        UNION ALL SELECT FROM laslog.project_purge_context WHERE project_id=:root
+                                        UNION ALL SELECT FROM laslog.content_files WHERE file_id=:image)
+                                    """)
+                                .param("root", root)
+                                .param("image", image)
+                                .query(Boolean.class)
+                                .single())
+                .isTrue();
+        assertThat(
+                        db.sql(
+                                        """
+                                    SELECT expected_size,expected_sha256 FROM laslog.content_file_deletions
+                                    WHERE file_id=:image
+                                    """)
+                                .param("image", image)
+                                .query()
+                                .singleRow())
+                .containsEntry("expected_size", 68L)
+                .containsEntry("expected_sha256", "a".repeat(64));
+        assertThat(
+                        db.sql("SELECT reason FROM laslog.project_changes WHERE event_id=:audit")
+                                .param("audit", audit)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("Independent completion evidence");
         assertThat(
                         db.sql("SELECT source_id FROM laslog.reference_documents")
                                 .query(UUID.class)
@@ -867,10 +1048,11 @@ class FixedProjectPolicyMigrationIntegrationTest extends ProjectProfileFixture {
                                 .list())
                 .containsExactly("Surviving user");
         assertThat(
-                        db.sql("SELECT count(*) FROM laslog.reference_mention_state")
-                                .query(Long.class)
-                                .single())
-                .isZero();
+                            db.sql("SELECT count(*) FROM laslog.reference_mention_state")
+                                    .query(Long.class)
+                                    .single())
+                    .isZero();
+        return List.of(workRows, suppressedWorkRows, projectRows);
     }
 
     private static <T> Boot<T> boot(

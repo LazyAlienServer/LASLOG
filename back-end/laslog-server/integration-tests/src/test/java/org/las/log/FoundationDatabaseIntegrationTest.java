@@ -85,6 +85,8 @@ class FoundationDatabaseIntegrationTest {
                 .query(Long.class).single()).isOne();
         assertThat(jdbc.sql("SELECT count(*) FROM public.flyway_schema_history WHERE version = '17' AND success")
                 .query(Long.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT version FROM public.flyway_schema_history WHERE version IN ('72', '105') AND success")
+                .query(String.class).list()).containsExactly("105");
         mvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
         mvc.perform(get("/api/v1/gateway/connections"))

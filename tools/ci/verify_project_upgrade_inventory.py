@@ -28,7 +28,8 @@ V101 = PREFIX + 'V101__content_resource_references.sql'
 V102 = PREFIX + 'V102__project_completion_occurrences.sql'
 V103 = PREFIX + 'V103__work_credit_identity.sql'
 V104 = PREFIX + 'V104__project_post_image_order.sql'
-SCHEMA_VERSION = 104
+V105 = PREFIX + 'V105__closed_manifest_purges.sql'
+SCHEMA_VERSION = 105
 RUNTIME_JAR = 'opt/laslog/application.jar'
 
 
@@ -74,7 +75,7 @@ def verify(core):
                 raise AssertionError(f'{label}: mutated inventory was accepted')
 
         protected = {94: V94, 95: V95, 96: V96, 97: V97, 98: V98, 99: V99, 100: V100, 101: V101,
-                     102: V102, 103: V103, 104: V104}
+                     102: V102, 103: V103, 104: V104, 105: V105}
         for version, script in protected.items():
             rejected(f'missing V{version}', omit=script)
             rejected(f'duplicate V{version} version', extra=PREFIX + f'V{version}__duplicate.sql',
@@ -238,7 +239,7 @@ def main():
         parser.error('The distribution ZIP and runtime TAR checks require --application')
     core = args.core_jar.resolve(strict=True)
     verify(core)
-    print(f'V{SCHEMA_VERSION} actual core inventory accepted: {SCHEMA_VERSION - 1} migrations, V72 absent; 47 mutations rejected.')
+    print(f'V{SCHEMA_VERSION} actual core inventory accepted: {SCHEMA_VERSION - 1} migrations, V72 absent; 51 mutations rejected.')
     if args.application:
         application = args.application.resolve(strict=True)
         with core.open('rb') as jar:
