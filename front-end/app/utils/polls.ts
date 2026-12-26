@@ -46,7 +46,7 @@ function detail(value: unknown): Poll {
     visitorAdmission: boolean(r.visitorAdmission), visitorVoting: boolean(r.visitorVoting), deadline: nullable(r.deadline, instant), notifyEligible: boolean(r.notifyEligible),
     cancellationReason: nullable(r.cancellationReason, text), cancelledAt: nullable(r.cancelledAt, instant), cancelledBy: nullable(r.cancelledBy, id), options }
 }
-export type CheckedPoll = Poll & { tag: string }
+export type CheckedPoll = Poll & { tag: string, updatedAt: string }
 const base = '/api/v1/polls'
 export const pollPath = (pollId: string) => `${base}/${id(pollId)}`
 function read<T>(path: string, decoder: (v: unknown) => T) { return requestJson(path, decodeEnvelope(decoder)) }
@@ -71,9 +71,10 @@ export function pendingPolls(cursor: string | null) {
   return read(`/api/v1/me/pending-decisions?${pagination(cursor)}`, page(value => { const d = detail(value); return d.state === 'OPEN' && d.outcomeType === 'DECISION' ? d : invalid() }))
 }
 export function inspectPoll(pollId: string) {
-  return requestJson(pollPath(pollId), decodeEnvelope((value, response) => {
+  return requestJson(pollPath(pollId), decodeEnvelope((value, response): CheckedPoll => {
     const d = detail(value), tag = response?.headers.get('ETag')
-    return d.id === pollId && tag && tagPattern.test(tag) ? { ...d, tag } : invalid()
+    if (d.id !== pollId || !tag || !tagPattern.test(tag)) return invalid()
+    return { ...d, tag, updatedAt: instant(record(record(value).poll).updatedAt) }
   }))
 }
 export interface PollAuthority { canManage: boolean; canIntervene: boolean }

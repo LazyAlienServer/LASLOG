@@ -550,16 +550,19 @@ test('announcement browser restores a correction draft while published readers k
   expect(sent).toEqual([`"${'a'.repeat(64)}"`])
 })
 
-test('unopened poll restores edited explanation and options without opening the poll', async ({ page, context }) => {
+test('unopened poll restores drafts and compares the owning revision timestamp, not the deadline', async ({ page, context }) => {
   await serve(context)
+  await page.clock.setFixedTime(new Date(now))
   const base = `/api/v1/polls/${workId}`
-  let version = 1, description = 'Server explanation', options = ['One', 'Two']
+  const deadline = '2027-01-20T18:00:00Z'
+  const latestAt = '2026-12-20T13:15:00Z'
+  let version = 1, description = 'Server explanation', options = ['One', 'Two'], updatedAt = '2026-12-19T06:00:00Z'
   const writes: string[] = []
   const current = () => ({ effectiveState: 'DRAFT', options: options.map((label, position) => ({ label, position, optionId: position === 0 ? otherWorkId : fileId })),
     poll: { pollId: workId, scopeKind: 'PLATFORM', projectId: null, serverId: null, title: 'Draft poll', description, state: 'DRAFT', archived: false,
       version, privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1, abstention: false, resultVisibility: 'AFTER_CLOSE', outcomeType: 'SURVEY',
-      quorum: null, ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false,
-      cancellationReason: null, cancelledAt: null, cancelledBy: null } })
+      quorum: null, ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline, notifyEligible: false,
+      cancellationReason: null, cancelledAt: null, cancelledBy: null, updatedAt } })
   await context.route(/\/api\/v1\/polls(?:[/?]|$)/, (route) => {
     const request = route.request(), path = new URL(request.url()).pathname
     const fulfill = (data: unknown, tag?: string) => route.fulfill({ json: { data }, headers: tag ? { ETag: tag } : {} })
@@ -570,8 +573,8 @@ test('unopened poll restores edited explanation and options without opening the 
     if (path === `${base}/draft` && request.method() === 'PUT') {
       const payload = request.postDataJSON()
       writes.push(request.headers()['if-match']!)
-      expect(payload.version).toBe('1')
-      description = payload.description; options = payload.options; version++
+      expect(payload.version).toBe('2')
+      description = payload.description; options = payload.options; updatedAt = '2026-12-20T14:00:00Z'; version++
       return fulfill({ operationId: doneId, pollId: workId, action: 'POLL_DRAFT_SAVED', outcome: 'SUCCEEDED', version: String(version), acceptedAt: now })
     }
     return route.fallback()
@@ -582,10 +585,25 @@ test('unopened poll restores edited explanation and options without opening the 
   await edit.click()
   await editor.fill('Local explanation')
   await page.getByRole('textbox', { name: '选项（每行一项）' }).fill('One\nLocal option')
+  await expect(page.getByText('未同步云端', { exact: true })).toBeVisible()
   await expect(page.getByText('正在保存到此设备…')).toHaveCount(0)
+  description = 'Revised server explanation'; version = 2; updatedAt = latestAt
   await page.reload()
-  await expect(page.getByText('Server explanation', { exact: true })).toBeVisible()
+  await expect(page.getByText('Revised server explanation', { exact: true })).toBeVisible()
   await edit.click()
+  const comparison = page.getByRole('region', { name: '说明差异' })
+  await expect(comparison.locator('.cm-content').first()).toHaveText('Local explanation')
+  await expect(comparison.locator('.cm-content').last()).toHaveText('Revised server explanation')
+  const [revisionTime, deadlineTime, localTime] = await page.evaluate(values => {
+    const format = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
+    return values.map(value => format.format(new Date(value)))
+  }, [latestAt, deadline, now])
+  await expect(page.getByText(`我的本地保存时间：${localTime}`, { exact: true })).toBeVisible()
+  await expect(page.getByText(`服务器最新内容修改时间：${revisionTime}`, { exact: true })).toBeVisible()
+  await expect(page.getByText(`服务器最新内容修改时间：${deadlineTime}`, { exact: true })).toHaveCount(0)
+  expect(writes).toEqual([])
+  await comparison.getByRole('button', { name: '采用我的修改' }).click()
+  await page.getByRole('button', { name: '应用合并结果' }).click()
   await expect(editor).toHaveText('Local explanation')
   await expect(page.getByRole('textbox', { name: '选项（每行一项）' })).toHaveValue('One\nLocal option')
   expect(writes).toEqual([])
@@ -593,7 +611,7 @@ test('unopened poll restores edited explanation and options without opening the 
   await page.getByRole('button', { name: '保存草稿', exact: true }).click()
   await expect(page.getByText('服务已确认 POLL_DRAFT_SAVED', { exact: false })).toBeVisible()
   await expect(page.getByText('Local explanation', { exact: true })).toBeVisible()
-  expect(writes).toEqual([`"${'1'.repeat(64)}"`])
+  expect(writes).toEqual([`"${'2'.repeat(64)}"`])
 })
 
 test('project profile reopens authorized plain text and keeps the versioned manual commit', async ({ page, context }) => {

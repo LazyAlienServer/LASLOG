@@ -140,7 +140,7 @@ test('fixed server poll detail ignores a readable poll from another server befor
     poll: { pollId: contentId, scopeKind: 'SERVER', serverId: otherId, projectId: null, title: '另一服的投票', description: '', state: 'OPEN', archived: false, version: 3,
       privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1, abstention: false, resultVisibility: 'LIVE', outcomeType: 'SURVEY', quorum: null,
       ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false,
-      cancellationReason: null, cancelledAt: null, cancelledBy: null },
+      cancellationReason: null, cancelledAt: null, cancelledBy: null, updatedAt: at },
     effectiveState: 'OPEN', options: [{ optionId: otherId, label: '木构风格', position: 1 }],
   } } }))
   await page.goto(`${space}?tab=polls`)

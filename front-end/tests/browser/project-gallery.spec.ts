@@ -247,6 +247,7 @@ test('a scoped poll opens in place and a foreign poll never mounts its detail on
     state: 'OPEN', archived: false, version: 3, privacy: 'PROTECTED', selectionMode: 'SINGLE_CHOICE', maxSelections: 1,
     abstention: false, resultVisibility: 'AFTER_CLOSE', outcomeType: 'SURVEY', quorum: null, ratioNumerator: null, ratioDenominator: null,
     visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false, cancellationReason: null, cancelledAt: null, cancelledBy: null,
+    updatedAt: '2027-01-01T00:00:00Z',
   }
   const row = { poll, effectiveState: poll.state, options: [{ optionId: ids[0], label: '东岸', position: 1 }] }
   const headers = { ETag: `"${'c'.repeat(64)}"` }
@@ -255,7 +256,7 @@ test('a scoped poll opens in place and a foreign poll never mounts its detail on
     expect([params.get('scopeKind'), params.get('scopeId')]).toEqual(['PROJECT', ids[0]])
     return route.fulfill({ json: { data: { total: 1, items: [{
       id: pollId, scopeKind: 'PROJECT', scopeId: ids[0], scopeName: '主城重建计划',
-      title: poll.title, state: poll.state, archived: false, updatedAt: '2027-01-01T00:00:00Z',
+      title: poll.title, state: poll.state, archived: false, updatedAt: poll.updatedAt,
     }] } } })
   })
   await page.route(`**/api/v1/polls/${pollId}`, route => route.fulfill({ headers, json: { data: row } }))

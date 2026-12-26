@@ -42,6 +42,9 @@ function fields(poll: Poll): DraftFields {
     visitorAdmission: String(poll.visitorAdmission), visitorVoting: String(poll.visitorVoting), notifyEligible: String(poll.notifyEligible),
     deadline: localDeadline(poll.deadline), options: poll.outcomeType === 'SURVEY' ? poll.options.map(o => o.label).join('\n') : '' }
 }
+function draftBase(poll: CheckedPoll) {
+  return { version: poll.tag, fields: fields(poll), updatedAt: poll.updatedAt }
+}
 const localDraft = useContentDraft({
   key: () => props.draft && props.principal ? [props.principal, 'poll', props.draft.id] : null,
   fields: () => ({ title: title.value, description: description.value, privacy: privacy.value, selectionMode: selectionMode.value,
@@ -62,7 +65,7 @@ const localDraft = useContentDraft({
   },
   async readRemote() {
     checked.value = await props.readDraft?.() ?? null
-    return checked.value ? { version: checked.value.tag, fields: fields(checked.value) } : null
+    return checked.value ? draftBase(checked.value) : null
   },
 })
 const locked = computed(() => props.disabled || saving.value || !!props.draft && (!localDraft.ready.value || !!localDraft.conflict.value))
@@ -77,7 +80,7 @@ onMounted(async () => {
     const fresh = await props.readDraft?.()
     if (!fresh) { error.value = '草稿目前不可编辑。'; return }
     checked.value = fresh
-    await localDraft.open({ version: fresh.tag, fields: fields(fresh) })
+    await localDraft.open(draftBase(fresh))
   } catch { error.value = '无法核验草稿的当前编辑权限。' }
 })
 function decimal(input: string) {

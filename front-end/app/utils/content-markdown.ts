@@ -131,8 +131,10 @@ export function parseContentMarkdown(source: string, workId?: string, authorPrev
   const warnings: { line: number, type: 'duplicate' | 'invalid' }[] = []
   for (const [index, token] of tokens.entries()) {
     if (token.type === 'laslog_footnote_def') {
-      if (footnotes.has(token.info)) token.type = 'text'
-      else footnotes.add(token.info)
+      if (footnotes.has(token.info)) {
+        token.type = 'text'
+        token.content = `[^${token.info}]: ${token.content}`
+      } else footnotes.add(token.info)
     }
     if (token.type === 'inline' && tokens[index - 2]?.type === 'list_item_open') {
       const first = token.children?.[0]

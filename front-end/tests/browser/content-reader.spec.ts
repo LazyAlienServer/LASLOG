@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { devices, expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
@@ -567,16 +568,108 @@ test('unsupported Markdown remains byte-exact and safe preview renders bounded e
   const preview = page.locator('.editor .content-markdown')
   await expect(preview.locator('math')).toHaveCount(1)
   await preview.getByRole('link', { name: '脚注 note' }).click()
-  await expect(preview.getByText('note. Footnote text')).toBeFocused()
+  await expect(preview.locator('.markdown-footnote')).toBeFocused()
+  await expect(preview.locator('.markdown-footnote')).toContainText('Footnote text')
   await expect(preview.locator('strong').filter({ hasText: 'callout' })).toBeVisible()
   await expect(preview.getByText('Hidden passage.')).not.toBeVisible()
   await preview.getByText('Expand details').click()
   await expect(preview.getByText('Hidden passage.')).toBeVisible()
   await expect(preview.getByRole('img', { name: '流程图' })).toHaveCount(1)
-  await expect(preview.getByText(/此图不符合安全流程图语法/)).toBeVisible()
+  await expect(preview.getByText(/此图不符合安全 Mermaid 语法/)).toBeVisible()
   await expect(preview.locator('foreignObject, iframe, a[href^="https://example.invalid"]')).toHaveCount(0)
   expect(external).toEqual([])
   expect(await markdownSource(await openMarkdownSource(page))).toBe(source)
+})
+
+test('shared Markdown parity renders sequence diagrams, exact highlighted code, rich footnotes and block math under CSP', async ({ page, context }, testInfo) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  // CodeMirror only mounts visible lines. Copy the whole selected document as an author would.
+  const copiedSource = async () => {
+    const sourceEditor = await openMarkdownSource(page)
+    await sourceEditor.press('Control+a')
+    await sourceEditor.press('Control+c')
+    return page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
+  }
+  const javascript = 'const label = "<button>Only code</button>";\n  // keep this indentation\n'
+  const json = '{\n  "count": 2\n}\n'
+  const passive = 'echo <img src="https://example.invalid/code.png">\n'
+  const source = [
+    '## Rendered notes', '', 'See the details[^notes].', '',
+    '[^notes]: A **strong** note with `inline code`.',
+    '    The first continuation.',
+    '',
+    '    A second *paragraph* and [reference][help].', '',
+    '[help]: https://example.invalid/help', '',
+    '$$', '\\frac{1}{2} + x^2', '$$', '',
+    '```mermaid', 'sequenceDiagram', 'participant A as Author', 'A->>B: Request', 'B-->>A: Response', '```', '',
+    '```mermaid', 'sequenceDiagram', 'A->>B: <img src="https://example.invalid/diagram.png">', '```', '',
+    '```js', javascript.trimEnd(), '```', '', '```json', json.trimEnd(), '```', '', '```shell', passive.trimEnd(), '```', '',
+  ].join('\n')
+  const external: string[] = []
+  await page.route('https://example.invalid/**', (route) => { external.push(route.request().url()); return route.abort() })
+  await page.route(url => url.pathname === '/works', async (route) => {
+    const response = await route.fetch()
+    const html = await response.text()
+    const hashes = [...html.matchAll(/<script(?: type="importmap")?>([^<]+)<\/script>/g)]
+      .filter(([, script]) => script!.startsWith('{"imports"') || script!.startsWith('window.__NUXT__='))
+      .map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': `script-src 'self' ${hashes.join(' ')}; object-src 'none'; base-uri 'self'` } })
+  })
+  await fixture(page, { body: source }, async (route) => { throw new Error(`Unexpected media request ${route.request().url()}`) })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(readURL)
+  const article = page.locator('.markdown-article').first()
+  const sequence = article.getByRole('img', { name: '时序图' })
+  await expect(sequence).toBeVisible()
+  await expect(sequence.locator('desc')).toHaveText('Author → B：Request；B → Author：Response')
+  await expect(article.getByText(/此图不符合安全 Mermaid 语法/)).toHaveCount(1)
+  await expect(article.locator('div.markdown-math math[display="block"]')).toBeVisible()
+  const js = article.locator('pre code').filter({ hasText: 'Only code' })
+  const data = article.locator('pre code').filter({ hasText: '"count"' })
+  await expect(js.locator('.syntax-keyword')).toHaveText('const')
+  await expect(data.locator('.syntax-literal')).toHaveText('2')
+  expect(await js.textContent()).toBe(javascript)
+  expect(await data.textContent()).toBe(json)
+  const plain = article.locator('pre code').filter({ hasText: 'echo' })
+  expect(await plain.textContent()).toBe(passive)
+  await expect(plain.locator('span')).toHaveCount(0)
+  await expect(article.locator('img, foreignObject, iframe, svg a, code button')).toHaveCount(0)
+  const notes = article.locator('.markdown-footnote')
+  const offlineRequests: string[] = []
+  const recordRequest = (request: { url: () => string }) => { offlineRequests.push(request.url()) }
+  page.on('request', recordRequest)
+  await page.context().setOffline(true)
+  try {
+    await article.getByRole('link', { name: '脚注 notes' }).press('Enter')
+    await expect(notes).toBeFocused()
+    expect(offlineRequests).toEqual([])
+  } finally {
+    page.off('request', recordRequest)
+    await page.context().setOffline(false)
+  }
+  await expect(notes.locator('p')).toHaveCount(2)
+  await expect(notes.locator('strong').last()).toHaveText('strong')
+  await expect(notes.getByRole('link', { name: 'reference' })).toHaveAttribute('referrerpolicy', 'no-referrer')
+  await page.screenshot({ path: testInfo.outputPath('markdown-parity-desktop.png'), fullPage: true })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 375, height: 812 })
+  const scroll = article.getByRole('figure', { name: 'Mermaid 时序图' })
+  await scroll.focus()
+  await expect(scroll).toBeFocused()
+  await scroll.press('ArrowRight')
+  await expect.poll(() => scroll.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  expect(await js.locator('.syntax-keyword').evaluate(el => getComputedStyle(el).color)).not.toBe(await js.evaluate(el => getComputedStyle(el).color))
+  await page.screenshot({ path: testInfo.outputPath('markdown-parity-mobile-dark.png'), fullPage: true })
+  await page.getByRole('button', { name: '编辑当前内容' }).click()
+  expect(await copiedSource()).toBe(source)
+  await page.getByRole('button', { name: '预览', exact: true }).click()
+  const editor = page.locator('.editor .content-markdown')
+  await expect(editor.getByRole('img', { name: '时序图' })).toBeVisible()
+  await expect(editor.locator('div.markdown-math math[display="block"]')).toBeVisible()
+  await expect(editor.locator('pre code .syntax-keyword')).toHaveText('const')
+  expect(await copiedSource()).toBe(source)
+  expect(external).toEqual([])
 })
 
 test('mobile visual editing supports dark mode, slash insertion, RTL and IME', async ({ page, context }, testInfo) => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseContentMarkdown } from '../../app/utils/content-markdown'
 import { needsLiteralSource, sourceEdit } from '../../app/utils/markdown-authoring'
 import { mermaidFlowchart } from '../../app/utils/mermaid-flowchart'
+import { mermaidSequence } from '../../app/utils/mermaid-sequence'
 
 describe('safe Markdown editor boundaries', () => {
   it('keeps syntax that cannot be visually serialized in its original source mode', () => {
@@ -29,6 +30,55 @@ describe('safe Markdown editor boundaries', () => {
     ])
     expect(footnotes.has('one')).toBe(true)
     expect(tokens.find(token => token.type === 'code_inline')?.content).toBe('$literal$')
+  })
+
+  it('renders rich footnote continuations without swallowing prose, activating HTML, or replacing the first definition', () => {
+    const source = [
+      'Read this[^note].',
+      '',
+      '[^note]: The **first** line.',
+      '    Continuation with `code` and [Guide][guide].',
+      '',
+      '    Another *paragraph* with <span>literal HTML</span>.',
+      '',
+      'Keep this paragraph outside the note.',
+      '',
+      '[^note]: A duplicate.',
+      '',
+      '[guide]: /works',
+    ].join('\n')
+    const { parts, footnotes } = parseContentMarkdown(source)
+    const tokens = parts.flatMap(part => 'token' in part ? [part.token] : [])
+    const definition = tokens.find(token => token.type === 'laslog_footnote_def')
+    const paragraphs = definition?.children?.filter(token => token.type === 'inline')
+    expect(footnotes).toEqual(new Set(['note']))
+    expect(paragraphs).toHaveLength(2)
+    expect(paragraphs?.[0]?.children?.map(token => token.type)).toEqual(expect.arrayContaining(['strong_open', 'code_inline', 'link_open', 'softbreak']))
+    expect(paragraphs?.[0]?.children?.find(token => token.type === 'link_open')?.attrGet('href')).toBe('/works')
+    expect(paragraphs?.[1]?.children?.map(token => token.content).join('')).toContain('with <span>literal HTML</span>.')
+    expect(paragraphs?.[1]?.children?.some(token => token.type === 'html_inline')).toBe(false)
+    expect(tokens).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'inline', content: 'Keep this paragraph outside the note.' }),
+      expect.objectContaining({ type: 'text', content: '[^note]: A duplicate.' }),
+    ]))
+    expect(parseContentMarkdown(`[^over]: ${'x'.repeat(8001)}`).footnotes.has('over')).toBe(false)
+  })
+
+  it('lays out ordered sequence calls and rejects active or over-budget syntax', () => {
+    const diagram = mermaidSequence('sequenceDiagram\nparticipant A as 作者\nA->>B: 提交\nB-->>A: 回执\nB->>B: 验证')
+    expect(diagram?.description).toBe('作者 → B：提交；B → 作者：回执；B → B：验证')
+    expect(diagram?.arrows.map(arrow => arrow.reply)).toEqual([false, true, false])
+    expect(diagram?.arrows[2]?.points.split(' ')).toHaveLength(4)
+    for (const body of [
+      'A->>B: request\nclick A "https://example.invalid"',
+      'A->>B: <img src=x>',
+      'link A: https://example.invalid\nA->>B: request',
+      'A->>B: https://example.invalid',
+      'participant A as Writer\nparticipant A as Other\nA->>B: request',
+      'A->>B: ' + 'x'.repeat(49),
+      'A->>B: request\n'.repeat(21),
+      Array.from({ length: 8 }, (_, index) => `A->>B${index}: request`).join('\n'),
+    ]) expect(mermaidSequence(`sequenceDiagram\n${body}`)).toBeNull()
   })
 
   it('rejects directives, cycles and external references from the strict Mermaid grammar', () => {

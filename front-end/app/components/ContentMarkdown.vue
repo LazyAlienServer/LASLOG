@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, h } from 'vue'
 import type { VNodeChild } from 'vue'
+import MarkdownCode from './MarkdownCode.vue'
 import WorkMarkdownFigure from './WorkMarkdownFigure.vue'
 import WorkMarkdownImage from './WorkMarkdownImage.vue'
 import { markdownImage, markdownLink, parseContentMarkdown, readMarkdownAnchor } from '~/utils/content-markdown'
@@ -290,11 +291,17 @@ function renderTokens(parts: (MarkdownPart | MarkdownToken)[], key = '') {
       output.push(...renderTokens(token.children ?? [], nodeKey))
     } else if (token.type === 'code_inline') output.push(h('code', token.content))
     else if (token.type === 'fence' && token.info.trim() === 'mermaid') output.push(h(MermaidPreview, { source: token.content }))
-    else if (token.type === 'fence' || token.type === 'code_block') output.push(h('pre', h('code', token.content)))
-    else if (token.type === 'laslog_math_block' || token.type === 'laslog_math_inline') {
+    else if (token.type === 'fence' || token.type === 'code_block') {
+      const language = token.type === 'fence' && token.content.length <= 16000 ? token.info.trim().toLowerCase() : ''
+      output.push(language === 'js' || language === 'javascript' || language === 'json'
+        ? h(MarkdownCode, { key: nodeKey, source: token.content, language })
+        : h('pre', h('code', token.content)))
+    } else if (token.type === 'laslog_math_block' || token.type === 'laslog_math_inline') {
       output.push(h(MathPreview, { source: token.content, block: token.type === 'laslog_math_block' }))
     } else if (token.type === 'laslog_footnote_def') {
-      output.push(h('aside', { id: `${documentId}-footnote-${token.info}`, tabindex: -1, class: 'markdown-footnote' }, `${token.info}. ${token.content}`))
+      output.push(h('aside', { id: `${documentId}-footnote-${token.info}`, tabindex: -1, class: 'markdown-footnote' }, [
+        h('strong', `${token.info}.`), ...renderTokens(token.children ?? [], nodeKey),
+      ]))
     } else if (token.type === 'laslog_footnote_ref') {
       const id = `${documentId}-footnote-${token.content}`
       output.push(parsed.value.footnotes.has(token.content) ? h('sup', h('a', {
@@ -505,6 +512,20 @@ const MarkdownBody = () => renderTokens(parsed.value.parts)
 .content-markdown :deep(.markdown-callout summary) {
   min-block-size: 44px;
   cursor: pointer;
+}
+
+.content-markdown :deep(.syntax-keyword) {
+  color: var(--color-primary-hover);
+  font-weight: 650;
+}
+
+.content-markdown :deep(.syntax-string) { color: var(--color-success); }
+.content-markdown :deep(.syntax-literal) { color: var(--color-warning); }
+.content-markdown :deep(.syntax-property) { color: var(--color-info); }
+
+.content-markdown :deep(.syntax-comment) {
+  color: var(--color-muted);
+  font-style: italic;
 }
 
 .content-markdown :deep(.markdown-footnote) {

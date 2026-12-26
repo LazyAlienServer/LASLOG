@@ -32,13 +32,29 @@ export function addMarkdownExtensions(parser: MarkdownIt) {
     if (state.sCount[start]! - state.blkIndent >= 4) return false
     const line = (index: number) => state.src.slice(state.bMarks[index]! + state.tShift[index]!, state.eMarks[index]!)
     const first = line(start)
-    const footnote = /^\[\^([a-z\d_-]{1,32})\]:[ \t]+(.+)$/i.exec(first)
+    const footnote = /^\[\^([a-z\d_-]{1,32})\]:(?:[ \t]+(.*))?$/i.exec(first)
     if (footnote) {
+      const opening = footnote[2] ?? ''
+      const indent = state.blkIndent + 4
+      let close = start + 1
+      let length = opening.length
+      let tooLong = length > 8000
+      // Blank lines only belong to the note when another indented line follows.
+      for (let next = close; next < end && !tooLong; next++) {
+        if (state.isEmpty(next)) { if (next - start >= 64) break; continue }
+        if (state.sCount[next]! < indent) break
+        length += state.eMarks[next]! - state.bMarks[next]! + next - close + 1
+        tooLong = next - start > 64 || length > 8000
+        close = next + 1
+      }
+      if (!opening.trim() && close === start + 1) return false
       if (silent) return true
-      const token = state.push('laslog_footnote_def', 'aside', 0)
-      token.content = footnote[2]!
+      const token = state.push(tooLong ? 'text' : 'laslog_footnote_def', 'aside', 0)
       token.info = footnote[1]!
-      state.line = start + 1
+      token.content = tooLong ? first
+        : close === start + 1 ? opening
+          : (opening ? `${opening}\n` : '') + state.getLines(start + 1, close, indent, false)
+      state.line = tooLong ? start + 1 : close
       return true
     }
     const match = /^:::(note|tip|warning|important|details)(?:[ \t]+(.{1,100}))?[ \t]*$/.exec(first)
@@ -64,4 +80,18 @@ export function addMarkdownExtensions(parser: MarkdownIt) {
     state.line = close + 1
     return true
   }, { alt: ['paragraph', 'reference', 'blockquote'] })
+  // Use the same inline rules and reference definitions as the containing document.
+  parser.core.ruler.after('inline', 'laslog_footnote_inline', (state) => {
+    for (const token of state.tokens) {
+      if (token.type !== 'laslog_footnote_def') continue
+      token.children = []
+      for (const paragraph of token.content.split(/\n[ \t]*\n+/)) {
+        if (!paragraph.trim()) continue
+        const inline = new state.Token('inline', '', 0)
+        inline.children = []
+        state.md.inline.parse(paragraph, state.md, state.env, inline.children)
+        token.children.push(new state.Token('paragraph_open', 'p', 1), inline, new state.Token('paragraph_close', 'p', -1))
+      }
+    }
+  })
 }

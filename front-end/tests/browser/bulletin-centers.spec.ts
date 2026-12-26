@@ -270,7 +270,7 @@ test('shows multichoice participation percentages, keeps undisclosed totals and 
         archived: false, version: 3, privacy: 'NAMED', selectionMode: survey ? 'MULTIPLE_CHOICE' : 'SINGLE_CHOICE', maxSelections: survey ? 2 : 1,
         abstention: true, resultVisibility: 'AFTER_CLOSE', outcomeType: survey ? 'SURVEY' : 'DECISION', quorum: survey ? null : 3,
         ratioNumerator: null, ratioDenominator: null, visitorAdmission: false, visitorVoting: false, deadline: null, notifyEligible: false,
-        cancellationReason: null, cancelledAt: null, cancelledBy: null }, effectiveState: state,
+        cancellationReason: null, cancelledAt: null, cancelledBy: null, updatedAt: at }, effectiveState: state,
       options: [{ optionId: first, label: survey ? '木构' : 'APPROVE', position: 1 }, { optionId: second, label: survey ? '玻璃' : 'REJECT', position: 2 }],
     } } }))
     await page.route(`**/api/v1/polls/${pollId}/authority`, route => route.fulfill({ json: { data: { canManage: true, canIntervene: false } } }))

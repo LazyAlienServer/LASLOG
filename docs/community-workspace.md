@@ -59,7 +59,9 @@ If the project is too large, narrow to a stage or milestone, omit direct neighbo
 
 Works, announcement bodies and poll descriptions have **Visual**, **Source**, and **Preview** modes. Visual opens by default when it can edit the document safely. Select text for quick formatting or use the toolbar for undo, redo, formatting, insertion and full screen. Type `/` at the start of an editable paragraph to open quick insert. Use **Source** for exact Markdown, image layout and fixed section IDs. Switching modes without edits keeps the original Markdown; documents with unsupported syntax open in Source rather than converting it.
 
-Image and link targets are inert in Visual mode. Preview can show protected images, including staged work images, and follow permitted links. Paste or drop HTML as text, not active content. Preview supports math, footnotes, callouts, collapsible sections and bounded Mermaid flowcharts with plain nodes and arrows. Unsupported diagrams stay as source; custom HTML, diagram actions and external assets are not enabled.
+Image and link targets are inert in Visual mode. Preview can show protected images, including staged work images, and follow permitted links. Paste or drop HTML as text, not active content. Reading and Preview support inline and block math, formatted footnotes with four-space continuations, callouts, and collapsible sections. Fences labelled `js`, `javascript`, or `json` use syntax highlighting; other code stays plain.
+
+Mermaid accepts bounded flowcharts and `sequenceDiagram`: declare participants before messages, or name them in messages such as `A->>B: Request` and `B-->>A: Reply`. Labels are plain text. Unsupported diagrams show their source; HTML, clickable diagram elements, and external assets are not enabled.
 
 ## Drafts on this device
 

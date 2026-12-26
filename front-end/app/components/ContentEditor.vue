@@ -178,6 +178,7 @@ const insertTools: { title: string, command: EditorCommand }[] = [
 const extensions = [
   { title: '数学公式（源码）', value: '$$\nx^2\n$$' },
   { title: '流程图（源码）', value: '```mermaid\nflowchart TD\nA[开始] --> B[结束]\n```' },
+  { title: '时序图（源码）', value: '```mermaid\nsequenceDiagram\nA->>B: 请求\nB-->>A: 响应\n```' },
   { title: '脚注（源码）', value: '注释标记[^note]\n\n[^note]: 脚注内容' },
   { title: '提示块（源码）', value: ':::note\n补充说明\n:::' },
   { title: '折叠块（源码）', value: ':::details 查看详情\n详情内容\n:::' },
