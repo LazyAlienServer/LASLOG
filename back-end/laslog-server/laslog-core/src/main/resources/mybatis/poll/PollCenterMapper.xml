@@ -21,8 +21,7 @@
             SELECT bulletin.poll_id AS id, bulletin.scope_kind,
                    coalesce(bulletin.server_id,bulletin.project_id) AS scope_id,
                    coalesce(parent_server.name,parent_project.name) AS scope_name, bulletin.title,
-                   CASE WHEN bulletin.state='OPEN' AND bulletin.deadline&lt;=#{at}
-                        THEN 'CLOSED' ELSE bulletin.state END AS state,
+                   <include refid="org.las.log.poll.PollReadSql.effectiveState"/> AS state,
                    bulletin.archived, bulletin.updated_at, bulletin.version,
                    LEAST(CASE WHEN bulletin.state='OPEN' AND bulletin.deadline&gt;#{at} THEN bulletin.deadline END,
                        <choose>
@@ -35,16 +34,10 @@
             <choose>
                 <when test="manageable">
                     <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
-                    WHERE (bulletin.server_id IS NULL OR parent_server.state='ACTIVE')
-                      AND (bulletin.project_id IS NULL OR parent_project.lifecycle='ACTIVE' AND NOT relation.suspended)
-                      AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>
+                    WHERE <include refid="org.las.log.poll.PollReadSql.canManage"/>
                 </when>
                 <otherwise>
-                    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
-                        <property name="grantScope" value="POLL"/>
-                        <property name="idColumn" value="poll_id"/>
-                        <property name="grantCapability" value="poll.read"/>
-                    </include>
+                    <include refid="org.las.log.poll.PollReadSql.readerGrants"/>
                     WHERE bulletin.state&lt;&gt;'DRAFT' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
                 </otherwise>
             </choose>
@@ -62,9 +55,6 @@
         FROM totals LEFT JOIN page ON true ORDER BY <include refid="org.las.log.bulletin.BulletinScopeSql.order"/>
     </select>
     <select id="pinCenterPage" resultType="java.util.UUID" useCache="false" flushCache="true">
-        <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage">
-            <property name="table" value="polls"/>
-            <property name="idColumn" value="poll_id"/>
-        </include>
+        <include refid="org.las.log.poll.PollReadSql.pinPage"/>
     </select>
 </mapper>

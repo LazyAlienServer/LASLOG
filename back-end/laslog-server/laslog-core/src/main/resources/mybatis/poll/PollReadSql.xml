@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.poll.PollReadSql">
+    <!-- The caller projection uses the bulletin, reader and parent aliases from BulletinScopeSql. -->
+    <sql id="readerGrants">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
+            <property name="grantScope" value="POLL"/>
+            <property name="idColumn" value="poll_id"/>
+            <property name="grantCapability" value="poll.read"/>
+        </include>
+    </sql>
+    <sql id="effectiveState">
+        CASE WHEN bulletin.state='OPEN' AND bulletin.deadline&lt;=#{at} THEN 'CLOSED' ELSE bulletin.state END
+    </sql>
+    <sql id="canManage">
+        (bulletin.server_id IS NULL OR parent_server.state='ACTIVE')
+        AND (bulletin.project_id IS NULL OR parent_project.lifecycle='ACTIVE' AND NOT relation.suspended)
+        AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>
+    </sql>
+    <!-- Reference cards retain the existing scope proof, not the center's active-management filter.
+         A platform administrator's inherited project draft review does not confer management. -->
+    <sql id="projectDraftReview">
+        bulletin.project_id IS NOT NULL AND reader.is_member AND reader.is_admin
+        AND <include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>
+    </sql>
+    <sql id="readableReference">
+        (bulletin.state='DRAFT' AND (
+            (<include refid="org.las.log.poll.PollReadSql.projectDraftReview"/>)
+            OR (<include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>)
+        ))
+        OR (bulletin.state&lt;&gt;'DRAFT' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>)
+    </sql>
+    <sql id="pinPage">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage">
+            <property name="table" value="polls"/>
+            <property name="idColumn" value="poll_id"/>
+        </include>
+    </sql>
+</mapper>

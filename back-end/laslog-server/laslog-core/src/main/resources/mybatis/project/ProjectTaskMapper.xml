@@ -102,14 +102,12 @@
     </constructor></resultMap>
     <sql id="authorizedSearchFrom">
         FROM laslog.projects p JOIN laslog.project_tasks t USING(project_id)
-        <include refid="org.las.log.project.ProjectMapper.proofJoins"/>
+        <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
         <include refid="org.las.log.api.text.SearchSql.relevance">
             <property name="primary" value="t.title"/>
             <property name="auxiliary" value="p.name"/>
         </include>
-        WHERE p.project_type IS NOT NULL AND NOT p.deletion_executing
-          AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
-          AND relation.is_member AND proof.readable
+        WHERE <include refid="org.las.log.project.ProjectReadSql.taskReadable"/>
     </sql>
     <select id="searchAuthorized" resultMap="searchRow" useCache="false" flushCache="true">
         SELECT p.project_id,t.task_id,t.title,p.name,t.state,relevance.rank,proof.authority_until
@@ -147,11 +145,10 @@
                    p.business_status,p.lifecycle
             FROM laslog.projects p JOIN laslog.project_tasks t USING(project_id)
             <if test="project == null">
-                <include refid="org.las.log.project.ProjectMapper.proofJoins"/>
+                <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
                 JOIN laslog.project_memberships m ON m.project_id=p.project_id AND m.principal_id=#{principal} AND m.ended_at IS NULL
             </if>
-            WHERE p.project_type IS NOT NULL AND NOT p.deletion_executing
-            AND NOT EXISTS(SELECT 1 FROM laslog.project_suppression_roots s WHERE s.project_id=p.project_id)
+            WHERE <include refid="org.las.log.project.ProjectReadSql.typedCurrent"/>
             <choose>
                 <when test="project != null">
                     AND p.project_id=#{project}

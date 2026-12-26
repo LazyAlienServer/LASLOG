@@ -40,13 +40,6 @@
             <arg column="valid_until" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
-    <sql id="readerGrantJoin">
-        <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
-            <property name="grantScope" value="ANNOUNCEMENT"/>
-            <property name="idColumn" value="announcement_id"/>
-            <property name="grantCapability" value="announcement.read"/>
-        </include>
-    </sql>
     <resultMap id="searchRow" type="org.las.log.announcement.AnnouncementCenter$SearchRow">
         <constructor>
             <arg column="id" javaType="java.util.UUID"/>
@@ -63,7 +56,7 @@
         FROM laslog.announcements bulletin
         <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
         <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
-        <include refid="readerGrantJoin"/>
+        <include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/>
         JOIN laslog.announcement_revisions revision
           ON revision.revision_id=bulletin.current_revision AND revision.announcement_id=bulletin.announcement_id
         <include refid="org.las.log.api.text.SearchSql.relevance">
@@ -93,7 +86,7 @@
     <sql id="ackPopulation">
         CROSS JOIN readers reader
         <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
-        <include refid="readerGrantJoin"/>
+        <include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/>
         LEFT JOIN laslog.announcement_acknowledgements ack
             ON ack.revision_id=bulletin.confirmation_revision AND ack.principal_id=reader.principal_id
         WHERE bulletin.confirmation_revision IS NOT NULL AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>
@@ -115,9 +108,8 @@
             SELECT bulletin.announcement_id AS id, bulletin.scope_kind,
                    coalesce(bulletin.server_id,bulletin.project_id) AS scope_id,
                    coalesce(parent_server.name,parent_project.name) AS scope_name,
-                   CASE WHEN bulletin.state='DRAFT' THEN draft.title ELSE revision.title END AS title,
-                   CASE WHEN bulletin.state='PUBLISHED' AND bulletin.expires_at&lt;=#{at}
-                        THEN 'ARCHIVED' ELSE bulletin.state END AS state,
+                   <include refid="org.las.log.announcement.AnnouncementReadSql.title"/> AS title,
+                   <include refid="org.las.log.announcement.AnnouncementReadSql.effectiveState"/> AS state,
                    CASE WHEN bulletin.state&lt;&gt;'WITHDRAWN' THEN bulletin.priority END AS priority,
                    CASE WHEN bulletin.state='PUBLISHED' AND (bulletin.expires_at IS NULL OR bulletin.expires_at&gt;#{at})
                         THEN bulletin.pin_position END AS pin_position,
@@ -138,11 +130,9 @@
                 <when test="manageable">
                     <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
                 </when>
-                <otherwise><include refid="readerGrantJoin"/></otherwise>
+                <otherwise><include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/></otherwise>
             </choose>
-            LEFT JOIN laslog.announcement_revisions revision ON revision.revision_id=bulletin.current_revision
-                AND revision.announcement_id=bulletin.announcement_id AND bulletin.state&lt;&gt;'WITHDRAWN'
-            LEFT JOIN laslog.announcement_drafts draft ON draft.announcement_id=bulletin.announcement_id AND bulletin.state='DRAFT'
+            <include refid="org.las.log.announcement.AnnouncementReadSql.titleRevisions"/>
             WHERE <choose>
                 <when test="manageable">
                     bulletin.state&lt;&gt;'WITHDRAWN' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>
@@ -189,10 +179,7 @@
         ORDER BY <include refid="centerOrder"/>
     </select>
     <select id="pinCenterPage" resultType="java.util.UUID" useCache="false" flushCache="true">
-        <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage">
-            <property name="table" value="announcements"/>
-            <property name="idColumn" value="announcement_id"/>
-        </include>
+        <include refid="org.las.log.announcement.AnnouncementReadSql.pinPage"/>
     </select>
     <select id="confirmation" resultMap="confirmation" useCache="false" flushCache="true">
         WITH readers AS (<include refid="readers"/>), target AS (<include refid="ackTarget"/>), eligible AS (

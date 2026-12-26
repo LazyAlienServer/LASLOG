@@ -2,20 +2,16 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.las.log.reference.BulletinReferenceMapper">
   <select id="announcements" resultType="org.las.log.reference.BulletinReferenceMapper$Target" useCache="false">
-    SELECT bulletin.announcement_id AS id,bulletin.project_id,coalesce(r.title,d.title) AS title,
-      CASE WHEN bulletin.state='PUBLISHED' AND bulletin.expires_at&lt;=#{at} THEN 'ARCHIVED' ELSE bulletin.state END AS state,
+    SELECT bulletin.announcement_id AS id,bulletin.project_id,<include refid="org.las.log.announcement.AnnouncementReadSql.referenceTitle"/> AS title,
+      <include refid="org.las.log.announcement.AnnouncementReadSql.effectiveState"/> AS state,
       bulletin.version,CASE WHEN bulletin.state='DRAFT' THEN coalesce(server_manager.until,project_manager.until)
                             WHEN NOT baseline.base_read THEN guest.until END AS until
     FROM laslog.announcements bulletin
-    LEFT JOIN laslog.announcement_revisions r ON r.revision_id=bulletin.current_revision
-    LEFT JOIN laslog.announcement_drafts d ON d.announcement_id=bulletin.announcement_id AND bulletin.state='DRAFT'
+    <include refid="org.las.log.announcement.AnnouncementReadSql.referenceTitleRevisions"/>
     <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
     <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
-    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
-      <property name="grantScope" value="ANNOUNCEMENT"/><property name="idColumn" value="announcement_id"/>
-      <property name="grantCapability" value="announcement.read"/>
-    </include>
-    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"><property name="manageCapability" value="project.announcement.manage"/></include>
+    <include refid="org.las.log.announcement.AnnouncementReadSql.readerGrants"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
     WHERE
     <choose>
       <when test="target != null">
@@ -29,25 +25,19 @@
       </when>
       <otherwise>bulletin.announcement_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></otherwise>
     </choose>
-    AND coalesce(r.title,d.title) IS NOT NULL AND (
-      (bulletin.state='DRAFT' AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>))
-      OR (bulletin.state IN ('PUBLISHED','ARCHIVED') AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>))
-    )
+    AND <include refid="org.las.log.announcement.AnnouncementReadSql.readableReference"/>
     ORDER BY bulletin.announcement_id <if test="target != null">LIMIT #{limit}</if>
   </select>
   <select id="polls" resultType="org.las.log.reference.BulletinReferenceMapper$Target" useCache="false">
     SELECT bulletin.poll_id AS id,bulletin.project_id,bulletin.title,
-      CASE WHEN bulletin.state='OPEN' AND bulletin.deadline&lt;=#{at} THEN 'CLOSED' ELSE bulletin.state END AS state,
+      <include refid="org.las.log.poll.PollReadSql.effectiveState"/> AS state,
       bulletin.version,CASE WHEN bulletin.state='DRAFT' THEN coalesce(server_manager.until,project_manager.until)
                             WHEN NOT baseline.base_read THEN guest.until END AS until
     FROM laslog.polls bulletin
     <include refid="org.las.log.bulletin.BulletinScopeSql.caller"/>
     <include refid="org.las.log.bulletin.BulletinScopeSql.parentJoins"/>
-    <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
-      <property name="grantScope" value="POLL"/><property name="idColumn" value="poll_id"/>
-      <property name="grantCapability" value="poll.read"/>
-    </include>
-    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"><property name="manageCapability" value="project.poll.manage"/></include>
+    <include refid="org.las.log.poll.PollReadSql.readerGrants"/>
+    <include refid="org.las.log.bulletin.BulletinScopeSql.managerJoins"/>
     WHERE
     <choose>
       <when test="target != null">
@@ -59,9 +49,7 @@
       </when>
       <otherwise>bulletin.poll_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></otherwise>
     </choose>
-    AND ((bulletin.state='DRAFT' AND ((<include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>)
-          OR (bulletin.project_id IS NOT NULL AND reader.is_member AND reader.is_admin AND (<include refid="org.las.log.bulletin.BulletinScopeSql.projectAvailable"/>))))
-      OR (bulletin.state&lt;&gt;'DRAFT' AND (<include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>)))
+    AND (<include refid="org.las.log.poll.PollReadSql.readableReference"/>)
     ORDER BY bulletin.poll_id <if test="target != null">LIMIT #{limit}</if>
   </select>
   <select id="announcementReaders" resultType="java.util.UUID" useCache="false" flushCache="true">
@@ -91,9 +79,9 @@
     ORDER BY reader.principal_id
   </select>
   <select id="pinAnnouncements" resultType="java.util.UUID" useCache="false" flushCache="true">
-    <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage"><property name="idColumn" value="announcement_id"/><property name="table" value="announcements"/></include>
+    <include refid="org.las.log.announcement.AnnouncementReadSql.pinPage"/>
   </select>
   <select id="pinPolls" resultType="java.util.UUID" useCache="false" flushCache="true">
-    <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage"><property name="idColumn" value="poll_id"/><property name="table" value="polls"/></include>
+    <include refid="org.las.log.poll.PollReadSql.pinPage"/>
   </select>
 </mapper>

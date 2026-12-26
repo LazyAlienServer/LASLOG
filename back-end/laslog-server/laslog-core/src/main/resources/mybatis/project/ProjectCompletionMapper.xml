@@ -39,9 +39,8 @@
     <select id="readableSources" resultType="org.las.log.project.ProjectCompletionMapper$Source" useCache="false" flushCache="true">
         SELECT c.completion_id,p.project_id,p.name AS title,proof.authority_until
         FROM laslog.projects p JOIN laslog.project_completion_occurrences c USING (project_id)
-        <include refid="org.las.log.project.ProjectMapper.proofJoins"/>
-        WHERE proof.readable AND NOT p.deletion_executing AND c.summary_markdown IS NOT NULL
-          AND NOT EXISTS (SELECT FROM laslog.project_suppression_roots root WHERE root.project_id=p.project_id)
+        <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+        WHERE <include refid="org.las.log.project.ProjectReadSql.currentReadable"/> AND c.summary_markdown IS NOT NULL
           AND EXISTS (
             SELECT FROM laslog.reference_documents source JOIN laslog.resource_references target USING (document_id)
             WHERE source.source_field='PROJECT_COMPLETION' AND source.source_project=p.project_id

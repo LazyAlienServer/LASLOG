@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.las.log.announcement.AnnouncementReadSql">
+    <!-- The caller projection uses the bulletin, reader and parent aliases from BulletinScopeSql. -->
+    <sql id="readerGrants">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.visitorJoin">
+            <property name="grantScope" value="ANNOUNCEMENT"/>
+            <property name="idColumn" value="announcement_id"/>
+            <property name="grantCapability" value="announcement.read"/>
+        </include>
+    </sql>
+    <sql id="titleRevisions">
+        LEFT JOIN laslog.announcement_revisions revision ON revision.revision_id=bulletin.current_revision
+            AND revision.announcement_id=bulletin.announcement_id AND bulletin.state&lt;&gt;'WITHDRAWN'
+        LEFT JOIN laslog.announcement_drafts draft ON draft.announcement_id=bulletin.announcement_id AND bulletin.state='DRAFT'
+    </sql>
+    <sql id="title">
+        CASE WHEN bulletin.state='DRAFT' THEN draft.title ELSE revision.title END
+    </sql>
+    <sql id="effectiveState">
+        CASE WHEN bulletin.state='PUBLISHED' AND bulletin.expires_at&lt;=#{at} THEN 'ARCHIVED' ELSE bulletin.state END
+    </sql>
+    <!-- Keep the reference projection's current-revision fallback separate from the center title. -->
+    <sql id="referenceTitleRevisions">
+        LEFT JOIN laslog.announcement_revisions revision ON revision.revision_id=bulletin.current_revision
+        LEFT JOIN laslog.announcement_drafts draft ON draft.announcement_id=bulletin.announcement_id AND bulletin.state='DRAFT'
+    </sql>
+    <sql id="referenceTitle">coalesce(revision.title,draft.title)</sql>
+    <sql id="readableReference">
+        (<include refid="org.las.log.announcement.AnnouncementReadSql.referenceTitle"/>) IS NOT NULL AND (
+            (bulletin.state='DRAFT' AND <include refid="org.las.log.bulletin.BulletinScopeSql.canManage"/>)
+            OR (bulletin.state IN ('PUBLISHED','ARCHIVED') AND <include refid="org.las.log.bulletin.BulletinScopeSql.canRead"/>)
+        )
+    </sql>
+    <sql id="pinPage">
+        <include refid="org.las.log.bulletin.BulletinScopeSql.lockPage">
+            <property name="table" value="announcements"/>
+            <property name="idColumn" value="announcement_id"/>
+        </include>
+    </sql>
+</mapper>

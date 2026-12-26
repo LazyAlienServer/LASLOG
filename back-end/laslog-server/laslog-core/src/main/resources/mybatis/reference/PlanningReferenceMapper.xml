@@ -4,14 +4,8 @@
   <sql id="planningPage">
     SELECT p.project_id,item.${idColumn} AS id,item.title,${stateColumn} AS state,proof.authority_until AS until
     FROM laslog.projects p JOIN laslog.${itemTable} item USING (project_id)
-    <include refid="org.las.log.project.ProjectMapper.proofJoins"/>
-    WHERE #{platformMember} AND proof.readable AND p.project_type IS NOT NULL AND NOT p.deletion_executing
-      AND NOT EXISTS(SELECT FROM laslog.project_suppression_roots root WHERE root.project_id=p.project_id)
-      <choose>
-        <when test="kind.name() == 'TASK'">AND relation.is_member</when>
-        <when test="kind.name() == 'STAGE'">AND p.project_type='ENGINEERING'</when>
-        <otherwise>AND p.project_type='LONG_TERM'</otherwise>
-      </choose>
+    <include refid="org.las.log.project.ProjectReadSql.proofJoins"/>
+    WHERE #{platformMember} AND (<include refid="${readable}"/>)
       <!-- Stored directives carry an opaque id, not a caller-chosen project. An ambiguous id resolves nowhere. -->
       AND NOT EXISTS (SELECT FROM laslog.${itemTable} sibling
         WHERE sibling.${idColumn}=item.${idColumn} AND sibling.project_id&lt;&gt;p.project_id)
@@ -39,6 +33,7 @@
       <when test="kind.name() == 'TASK'">
         <include refid="planningPage">
           <property name="itemTable" value="project_tasks"/><property name="idColumn" value="task_id"/>
+          <property name="readable" value="org.las.log.project.ProjectReadSql.taskReadable"/>
           <property name="stateColumn" value="item.state"/><property name="sourceField" value="TASK_DESCRIPTION"/>
         </include>
       </when>
@@ -46,6 +41,7 @@
         <include refid="planningPage">
           <property name="itemTable" value="project_progress_stages"/><property name="idColumn" value="stage_id"/>
           <property name="stateColumn" value="CASE WHEN item.completed_at IS NULL THEN 'OPEN' ELSE 'COMPLETED' END"/>
+          <property name="readable" value="org.las.log.project.ProjectReadSql.stageReadable"/>
           <property name="sourceField" value="STAGE_DESCRIPTION"/>
         </include>
       </when>
@@ -53,6 +49,7 @@
         <include refid="planningPage">
           <property name="itemTable" value="project_progress_stages"/><property name="idColumn" value="stage_id"/>
           <property name="stateColumn" value="CASE WHEN item.completed_at IS NULL THEN 'OPEN' ELSE 'COMPLETED' END"/>
+          <property name="readable" value="org.las.log.project.ProjectReadSql.milestoneReadable"/>
           <property name="sourceField" value="MILESTONE_DESCRIPTION"/>
         </include>
       </otherwise>
