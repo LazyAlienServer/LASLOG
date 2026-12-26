@@ -19,7 +19,9 @@ public class ProfileRuntimeConfiguration {
             org.las.log.work.WorkAttributionQueries works,
             org.las.log.poll.PollBallotQueries polls) {
         return new ScopedAvatarQuery(
-                budget, profiles, works::avatar,
+                budget,
+                profiles,
+                works::avatar,
                 (caller, resource, target, lease, thumbnail) ->
                         polls.avatar(caller, resource, target, caller.issuer(), lease, thumbnail));
     }
@@ -65,14 +67,15 @@ public class ProfileRuntimeConfiguration {
     }
 
     @Bean
-    ProfileAccess profileAccess(
+    ProfileAccess profileCallerAccess(
             org.las.log.platform.profile.infrastructure.ProfileMapper mapper,
             org.las.log.platform.entry.infrastructure.EntryMapper entry,
             org.las.log.identity.access.SsoAccessObservationService access,
             org.las.log.identity.session.SessionTokenCustody sessions,
             org.las.log.identity.session.PasswordEvidenceCustody passwords,
             org.las.log.identity.bff.BffProperties bff) {
-        return new ProfileAccess(mapper, entry, access, sessions, passwords, bff.issuer().toString());
+        return new ProfileAccess(
+                mapper, entry, access, sessions, passwords, bff.issuer().toString());
     }
 
     @Bean
@@ -85,7 +88,14 @@ public class ProfileRuntimeConfiguration {
             ProtectedCursor cursors,
             org.las.log.identity.bff.BffProperties bff) {
         return new ProfileDirectory(
-                access, mapper, activity, entry, avatarBudget, cursors, time, bff.issuer().toString());
+                access,
+                mapper,
+                activity,
+                entry,
+                avatarBudget,
+                cursors,
+                time,
+                bff.issuer().toString());
     }
 
     @Bean
@@ -100,7 +110,15 @@ public class ProfileRuntimeConfiguration {
             org.springframework.context.ApplicationEventPublisher events,
             AvatarBudget avatarBudget) {
         return new PlatformProfileService(
-                mapper, activity, entry, access, passwords, time, bff.issuer().toString(),
-                transactions, events, avatarBudget);
+                mapper,
+                activity,
+                entry,
+                access,
+                passwords,
+                time,
+                bff.issuer().toString(),
+                transactions,
+                events,
+                avatarBudget);
     }
 }

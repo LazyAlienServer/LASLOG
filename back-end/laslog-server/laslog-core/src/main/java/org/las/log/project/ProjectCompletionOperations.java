@@ -29,9 +29,12 @@ public final class ProjectCompletionOperations {
     private final TimeAuthority time;
 
     ProjectCompletionOperations(
-            ProjectProfileAccess callerAccess, ProjectProfileMapper profiles,
-            ProjectMembershipMapper members, ProjectMapper projects,
-            ProjectCompletions completions, TimeAuthority time) {
+            ProjectProfileAccess callerAccess,
+            ProjectProfileMapper profiles,
+            ProjectMembershipMapper members,
+            ProjectMapper projects,
+            ProjectCompletions completions,
+            TimeAuthority time) {
         this.callerAccess = callerAccess;
         this.profiles = profiles;
         this.members = members;
@@ -55,12 +58,11 @@ public final class ProjectCompletionOperations {
         return callerAccess.qualifiedRead(
                 actor,
                 c -> {
-                var before = callerAccess.stateScope(c, project, false);
-                if (before.project().businessStatus().equals("COMPLETED"))
-                    conflict();
-                var visible = completions.qualify(c.caller(), targets);
-                if (!before.equals(callerAccess.stateScope(c, project, false))) conflict();
-                return visible;
+                    var before = callerAccess.stateScope(c, project, false);
+                    if (before.project().businessStatus().equals("COMPLETED")) conflict();
+                    var visible = completions.qualify(c.caller(), targets);
+                    if (!before.equals(callerAccess.stateScope(c, project, false))) conflict();
+                    return visible;
                 });
     }
 
@@ -147,27 +149,22 @@ public final class ProjectCompletionOperations {
         return callerAccess.review(
                 actor,
                 (c, qualified) -> {
-                if (members.share(project) == null
-                        || profiles.suppressed(project)) missing();
-                var ordinary =
-                        projects.access(
-                                project,
-                                c.caller().id(),
-                                c.caller().member(),
-                                false,
-                                now());
-                if ((ordinary == null || !ordinary.readable()) && platform(c))
-                    BrowserLoginAuthority.requireQualification(qualified);
-                var proof = callerAccess.readable(c, project, qualified && platform(c));
-                if (proof.project().deletionExecuting()) missing();
-                Instant support = proof.authorityUntil();
-                var current =
-                        support != null && support.isBefore(c.deadline())
-                                ? new Context(c.actor(), c.caller(), support)
-                                : c;
-                T result = work.apply(current);
-                callerAccess.readable(c, project, qualified && platform(c));
-                return result;
+                    if (members.share(project) == null || profiles.suppressed(project)) missing();
+                    var ordinary =
+                            projects.access(
+                                    project, c.caller().id(), c.caller().member(), false, now());
+                    if ((ordinary == null || !ordinary.readable()) && platform(c))
+                        BrowserLoginAuthority.requireQualification(qualified);
+                    var proof = callerAccess.readable(c, project, qualified && platform(c));
+                    if (proof.project().deletionExecuting()) missing();
+                    Instant support = proof.authorityUntil();
+                    var current =
+                            support != null && support.isBefore(c.deadline())
+                                    ? new Context(c.actor(), c.caller(), support)
+                                    : c;
+                    T result = work.apply(current);
+                    callerAccess.readable(c, project, qualified && platform(c));
+                    return result;
                 });
     }
 

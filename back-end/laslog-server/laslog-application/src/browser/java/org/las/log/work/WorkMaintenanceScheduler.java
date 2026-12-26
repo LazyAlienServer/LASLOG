@@ -56,7 +56,9 @@ public final class WorkMaintenanceScheduler implements SmartLifecycle, Disposabl
                 () -> {
                     run(
                             "project media expiration",
-                            () -> projectMedia.expireBatch(Math.min(100, properties.cleanup().batch())));
+                            () ->
+                                    projectMedia.expireBatch(
+                                            Math.min(100, properties.cleanup().batch())));
                     run("physical file cleanup", files::cleanup);
                 },
                 Instant.now().plus(properties.cleanup().interval()),

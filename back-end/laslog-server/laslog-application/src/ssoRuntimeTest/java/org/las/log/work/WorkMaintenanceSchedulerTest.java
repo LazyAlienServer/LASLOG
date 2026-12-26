@@ -22,7 +22,9 @@ class WorkMaintenanceSchedulerTest {
                 .thenThrow(new IllegalStateException("attribution fixture"));
         var properties = mock(WorkProperties.class);
         when(properties.cleanup())
-                .thenReturn(new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), 1, Duration.ofHours(24)));
+                .thenReturn(
+                        new ContentStorageSettings.Cleanup(
+                                Duration.ofMinutes(15), 1, Duration.ofHours(24)));
         var scheduler =
                 new WorkMaintenanceScheduler(
                         attributions,

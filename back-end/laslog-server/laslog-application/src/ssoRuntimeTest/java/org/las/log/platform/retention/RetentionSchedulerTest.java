@@ -31,7 +31,10 @@ class RetentionSchedulerTest {
                         });
         var scheduler =
                 new RetentionScheduler(
-                        service, Duration.ofSeconds(10), 10, batch -> {},
+                        service,
+                        Duration.ofSeconds(10),
+                        10,
+                        batch -> {},
                         mock(PlatformEntryService.class));
         try (var threads = Executors.newSingleThreadExecutor()) {
             var first = threads.submit(scheduler::runBatch);
@@ -54,7 +57,10 @@ class RetentionSchedulerTest {
                 .thenReturn(1);
         var scheduler =
                 new RetentionScheduler(
-                        service, Duration.ofSeconds(10), 10, batch -> {},
+                        service,
+                        Duration.ofSeconds(10),
+                        10,
+                        batch -> {},
                         mock(PlatformEntryService.class));
         try {
             assertThatThrownBy(scheduler::runBatch).isInstanceOf(IllegalStateException.class);

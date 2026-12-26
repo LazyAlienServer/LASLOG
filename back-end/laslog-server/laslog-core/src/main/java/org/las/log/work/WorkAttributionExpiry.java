@@ -16,7 +16,10 @@ final class WorkAttributionExpiry {
     private final String issuer;
 
     WorkAttributionExpiry(
-            WorkAttributionMapper mapper, WorkAuditMapper audit, TimeAuthority time, String issuer) {
+            WorkAttributionMapper mapper,
+            WorkAuditMapper audit,
+            TimeAuthority time,
+            String issuer) {
         this.mapper = mapper;
         this.audit = audit;
         this.time = time;

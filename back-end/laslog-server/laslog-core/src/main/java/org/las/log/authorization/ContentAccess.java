@@ -73,9 +73,7 @@ public final class ContentAccess {
 
     /** Ordinary content work; any explicit intervention retains actor SSO qualification. */
     public <T> T withContentCaller(
-            EntryActor actor,
-            boolean qualified,
-            Function<Context, T> operation) {
+            EntryActor actor, boolean qualified, Function<Context, T> operation) {
         return qualified
                 ? withCaller(actor, List.of(), operation)
                 : withOrdinaryCaller(actor, true, operation);
@@ -194,9 +192,7 @@ public final class ContentAccess {
                         ? facts.ownWithReadiness(issuer, actor.subject())
                         : facts.own(issuer, actor.subject());
         usable(caller);
-        if (requireReady)
-            PeopleAdmission.requireCaller(
-                    Boolean.TRUE.equals(caller.ready()));
+        if (requireReady) PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
         if (login.expiresAt().isBefore(deadline)) deadline = login.expiresAt();
         T result = operation.apply(new Context(actor, caller, time.proof(), deadline));
         Facts current = facts.own(issuer, actor.subject());
@@ -212,14 +208,12 @@ public final class ContentAccess {
      */
     public void requireReady(Context c) {
         if (c.caller().ready() != null) {
-            PeopleAdmission.requireCaller(
-                    Boolean.TRUE.equals(c.caller().ready()));
+            PeopleAdmission.requireCaller(Boolean.TRUE.equals(c.caller().ready()));
             return;
         }
         Facts caller = facts.ownWithReadiness(issuer, c.actor().subject());
         usable(caller);
-        PeopleAdmission.requireCaller(
-                Boolean.TRUE.equals(caller.ready()));
+        PeopleAdmission.requireCaller(Boolean.TRUE.equals(caller.ready()));
     }
 
     public SsoAccessObservation observe(UUID principal) {
