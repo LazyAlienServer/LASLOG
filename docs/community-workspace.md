@@ -33,6 +33,9 @@ Sign in and open /workspace. Complete entry and profile initialization first. Th
 
 Open **Activity** within a readable project to filter member posts, published works and project or milestone changes. Editing a post retains its original place; current project managers can pin one post. The timeline and the full work share the same likes. Only qualified members can see the permitted names of current likers. Open a like notice to check the current total, still-active likes from its original time window, and any permitted recent names. Lost access or an unavailable target does not disclose its identity. See the [activity contract](../specs/project-activity.md).
 
+Posts use plain text and show their images below, in the order you choose. A post can include **up to 9 images totaling 10 MB**. Pictures stay on this device until you explicitly publish or save; JPEG, PNG, WebP and GIF are supported. Keep the image optimization or choose the original if it fits. Readers can open only the images still attached to a post they can read.
+
+
 ## Project descriptions and private media
 
 In a readable project, use **Read description and cover** to load the current Markdown and cover. Editing uses the checked project version and a local draft on this device; staging an image does not publish it. Only the owning document can attach that staged image. Existing task descriptions, completion notes, stages and milestones use their own versions and draft scopes. Unreferenced images can be reclaimed after seven days.

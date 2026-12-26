@@ -672,6 +672,7 @@ public class BffRuntimeConfiguration {
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/v1/projects/*/posts",
+                                        "/api/v1/projects/*/media/post/attempts",
                                         "/api/v1/projects/*/progress/mode",
                                         "/api/v1/projects/*/progress/stages",
                                         "/api/v1/projects/*/progress/stages/*/edit",

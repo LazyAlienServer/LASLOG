@@ -78,7 +78,8 @@ export async function requestJson<T>(
     if (expected !== undefined) {
       const match = /^"v(0|[1-9][0-9]{0,18})(?:-text[1-7])?"$/.exec(expected)
       const contentTag = /^\/api\/v1\/(?:platform\/)?(?:announcements|polls)\//.test(path) && /^"[0-9a-f]{64}"$/.test(expected)
-      const post = (method === 'PUT' || method === 'DELETE') ? postPath.exec(path)?.[1] : undefined
+      const post = (method === 'PUT' || method === 'DELETE') ? postPath.exec(path)?.[1]
+        : method === 'POST' ? /^\/api\/v1\/projects\/[0-9a-f-]{36}\/media\/post\/([0-9a-f-]{36})\/uploads\?confirmed=true&size=[1-9][0-9]{0,7}$/.exec(path)?.[1] : undefined
       const media = method === 'POST' ? workMediaUpload.exec(path) : null
       const ownerPath = media ? `/api/v1/projects/${media[1]}/${media[2]!.startsWith('task') ? `tasks/${media[3]}/edit` : 'progress/mode'}` : path
       const valid = method === 'POST' && workPath.test(ownerPath)

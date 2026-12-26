@@ -33,6 +33,7 @@ import org.springframework.transaction.PlatformTransactionManager;
     ProjectMediaController.class,
     ProjectInviteeThumbnailController.class,
     WorkFileController.class,
+    ProjectPostMediaController.class,
     WorkAttributionController.class,
     WorkFileRangeResponseAdvice.class,
     ReferenceRuntimeConfiguration.class

@@ -2,15 +2,15 @@
   "version": "v1",
   "scope": "Production core and application main/browser declared mappings plus supported non-controller routes; framework implicit HEAD/OPTIONS, denied framework endpoints and SPA routes are not separate operations.",
   "counts": {
-    "annotated": 519,
+    "annotated": 525,
     "protocol": 10,
-    "total": 529,
+    "total": 535,
     "byChannel": {
-      "browser": 504,
+      "browser": 510,
       "internal": 3,
       "machine": 22
     },
-    "typedEligible": 468
+    "typedEligible": 471
   },
   "routes": [
     {
@@ -2842,6 +2842,64 @@
       "transport": "json",
       "typedEligible": true,
       "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectReferenceEditorController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/media/post/attempts",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/json"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/media/post/{post}/uploads",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/projects/{project}/media/post/{post}/uploads",
+      "channel": "browser",
+      "transport": "binary-upload",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+      "methodConditions": {
+        "consumes": [
+          "application/octet-stream"
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/media/post/{post}/uploads/{upload}",
+      "channel": "browser",
+      "transport": "json",
+      "typedEligible": true,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/{project}/media/post/{post}/{image}/content",
+      "channel": "browser",
+      "transport": "binary-download",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/v1/projects/{project}/media/post/{post}/{image}/content",
+      "channel": "browser",
+      "transport": "binary-headers",
+      "typedEligible": false,
+      "source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java"
     },
     {
       "method": "GET",

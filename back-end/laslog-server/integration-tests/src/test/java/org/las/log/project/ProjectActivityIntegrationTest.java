@@ -2,6 +2,9 @@ package org.las.log.project;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -10,6 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.plugin.*;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -56,7 +60,9 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                         likes,
                         cursor,
                         entry,
-                        events);
+                        events,
+                        documents(),
+                        time);
         var references = references();
         progress =
                 new ProjectProgressCommands(
@@ -76,37 +82,229 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
     }
 
     @Test
+    void stagedImagesBindOnlyWithTheirExactPostAndRespectTheAggregateBudget() throws Exception {
+        UUID project = createProject();
+        members.join(UUID.randomUUID(), project, id(other), at);
+        UUID draft = feed.reserveImages(owner, project);
+        var image = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB), "png", image);
+        byte[] bytes = image.toByteArray();
+        UUID first =
+                feed.uploadImage(
+                                owner,
+                                project,
+                                draft,
+                                true,
+                                null,
+                                UUID.randomUUID(),
+                                bytes.length,
+                                new ByteArrayInputStream(bytes))
+                        .imageId();
+        code(
+                () -> feed.imageCapacity(other, project, draft, true),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () -> feed.readImage(other, project, draft, first, read -> read.image()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () ->
+                        feed.uploadImage(
+                                owner,
+                                project,
+                                draft,
+                                true,
+                                null,
+                                UUID.randomUUID(),
+                                10_000_000L,
+                                new ByteArrayInputStream(bytes)),
+                ApiErrorCode.FILE_LIMIT_EXCEEDED);
+        UUID second =
+                feed.uploadImage(
+                                owner,
+                                project,
+                                draft,
+                                true,
+                                null,
+                                UUID.randomUUID(),
+                                bytes.length,
+                                new ByteArrayInputStream(bytes))
+                        .imageId();
+        for (int i = 2; i < 9; i++) {
+            feed.uploadImage(
+                    owner,
+                    project,
+                    draft,
+                    true,
+                    null,
+                    UUID.randomUUID(),
+                    bytes.length,
+                    new ByteArrayInputStream(bytes));
+        }
+        assertThat(feed.imageCapacity(owner, project, draft, true).usedImages()).isEqualTo(9);
+        code(
+                () ->
+                        feed.uploadImage(
+                                owner,
+                                project,
+                                draft,
+                                true,
+                                null,
+                                UUID.randomUUID(),
+                                bytes.length,
+                                new ByteArrayInputStream(bytes)),
+                ApiErrorCode.FILE_LIMIT_EXCEEDED);
+        String body = "**Bridge** ![literal text](https://example.invalid/image.jpg)";
+        var originalOrder = List.of(first, second);
+        code(
+                () -> feed.create(other, project, body, originalOrder, draft, key(), "test"),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () ->
+                        feed.create(
+                                owner, project, body, List.of(first, first), draft, key(), "test"),
+                ApiErrorCode.INVALID_REQUEST);
+        String command = key();
+        assertThat(
+                        feed.create(owner, project, body, originalOrder, draft, command, "test")
+                                .postId())
+                .isEqualTo(draft);
+        assertThat(
+                        feed.create(owner, project, body, originalOrder, draft, command, "test")
+                                .postId())
+                .isEqualTo(draft);
+        var prior = feed.post(owner, project, draft);
+        assertThat(prior.body()).isEqualTo(body);
+        assertThat(prior.imageIds()).containsExactly(first, second);
+        var integrity =
+                new ProjectMediaIntegrity(
+                        ownerMedia,
+                        transactions,
+                        List.of(ProjectActivityService.imageOwner(activityMapper)));
+        integrity.verifyDocuments();
+        jdbc.sql(
+                        "ALTER TABLE laslog.platform_audit_events ADD CONSTRAINT post_edit_rollback "
+                                + "CHECK (target_id <> '"
+                                + draft
+                                + "' OR action <> 'PROJECT_POST_EDITED') NOT VALID")
+                .update();
+        try {
+            assertThatThrownBy(
+                            () ->
+                                    feed.edit(
+                                            owner,
+                                            project,
+                                            draft,
+                                            body,
+                                            List.of(second),
+                                            prior.etag(),
+                                            "test"))
+                    .isInstanceOf(DataAccessException.class);
+            assertThat(feed.post(other, project, draft))
+                    .satisfies(
+                            row -> {
+                                assertThat(row.etag()).isEqualTo(prior.etag());
+                                assertThat(row.imageIds()).containsExactly(first, second);
+                            });
+            integrity.verifyDocuments();
+        } finally {
+            jdbc.sql("ALTER TABLE laslog.platform_audit_events DROP CONSTRAINT post_edit_rollback")
+                    .update();
+        }
+        feed.edit(owner, project, draft, body, List.of(second, first), prior.etag(), "test");
+        var reordered = feed.post(owner, project, draft);
+        assertThat(reordered.etag()).isNotEqualTo(prior.etag());
+        assertThat(reordered.imageIds()).containsExactly(second, first);
+        integrity.verifyDocuments();
+        UUID visible = feed.readImage(other, project, draft, first, read -> read.image().imageId());
+        assertThat(visible).isEqualTo(first);
+        UUID unrelated =
+                feed.create(owner, project, "Unrelated", List.of(), null, key(), "test").postId();
+        jdbc.sql(
+                        "UPDATE laslog.project_posts SET image_ids=ARRAY[:image]::uuid[] WHERE post_id=:post")
+                .param("post", unrelated)
+                .param("image", first)
+                .update();
+        try {
+            code(integrity::verifyDocuments, ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
+        } finally {
+            jdbc.sql("UPDATE laslog.project_posts SET image_ids='{}'::uuid[] WHERE post_id=:post")
+                    .param("post", unrelated)
+                    .update();
+        }
+        code(
+                () -> feed.readImage(other, project, unrelated, first, read -> read.image()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        code(
+                () ->
+                        feed.edit(
+                                owner,
+                                project,
+                                unrelated,
+                                "Foreign reference",
+                                List.of(first),
+                                feed.post(owner, project, unrelated).etag(),
+                                "test"),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        feed.edit(owner, project, draft, "No attachment now", List.of(), reordered.etag(), "test");
+        code(
+                () -> feed.readImage(other, project, draft, first, read -> read.image()),
+                ApiErrorCode.RESOURCE_NOT_FOUND);
+        feed.remove(owner, project, draft, feed.post(owner, project, draft).etag(), "test");
+        code(() -> feed.post(other, project, draft), ApiErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
     void authorVersionsAndModerationDoNotSplitTheTimelineOrRewriteHistory() {
         UUID project = createProject();
         members.join(UUID.randomUUID(), project, id(other), at);
         String originalKey = key();
-        UUID first = feed.create(other, project, "Original", originalKey, "test").postId();
-        assertThat(feed.create(other, project, "Original", originalKey, "test").postId())
+        UUID first =
+                feed.create(other, project, "Original", List.of(), null, originalKey, "test")
+                        .postId();
+        assertThat(
+                        feed.create(
+                                        other,
+                                        project,
+                                        "Original",
+                                        List.of(),
+                                        null,
+                                        originalKey,
+                                        "test")
+                                .postId())
                 .isEqualTo(first);
         code(
-                () -> feed.create(other, project, "Changed", originalKey, "test"),
+                () -> feed.create(other, project, "Changed", List.of(), null, originalKey, "test"),
                 ApiErrorCode.IDEMPOTENCY_CONFLICT);
         code(
-                () -> feed.create(admin, project, "Not a project member", key(), "test"),
+                () ->
+                        feed.create(
+                                admin,
+                                project,
+                                "Not a project member",
+                                List.of(),
+                                null,
+                                key(),
+                                "test"),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
         code(
-                () -> feed.create(owner, project, "界".repeat(2001), key(), "test"),
+                () -> feed.create(owner, project, "界".repeat(2001), List.of(), null, key(), "test"),
                 ApiErrorCode.INVALID_REQUEST);
         var before = feed.post(owner, project, first);
         code(
-                () -> feed.edit(owner, project, first, "Not my post", before.etag(), "test"),
+                () -> feed.edit(owner, project, first, "Not my post", null, before.etag(), "test"),
                 ApiErrorCode.RESOURCE_NOT_FOUND);
         assertThat(feed.like(admin, project, first, true, "test").count()).isEqualTo("1");
         wall.current = at.plusSeconds(1);
-        feed.edit(other, project, first, "Updated", before.etag(), "test");
+        feed.edit(other, project, first, "Updated", null, before.etag(), "test");
         var edited = feed.post(other, project, first);
         assertThat(edited.occurredAt()).isEqualTo(before.occurredAt());
         assertThat(edited.editedAt()).isEqualTo(wall.current);
         assertThat(edited.likes().count()).isEqualTo("1");
         code(
-                () -> feed.edit(other, project, first, "Stale", before.etag(), "test"),
+                () -> feed.edit(other, project, first, "Stale", null, before.etag(), "test"),
                 ApiErrorCode.PRECONDITION_FAILED);
-        UUID second = feed.create(owner, project, "Replacement", key(), "test").postId();
+        UUID second =
+                feed.create(owner, project, "Replacement", List.of(), null, key(), "test").postId();
         feed.pin(owner, project, first, true, edited.etag(), "test");
         feed.pin(owner, project, second, true, feed.post(owner, project, second).etag(), "test");
         var list = feed.list(owner, project, "POST", 20, null);
@@ -189,7 +387,16 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
     void likeWindowCoalescesAndHistorySurvivesTheRecipientsLossOfScope() {
         UUID project = createProject();
         members.join(UUID.randomUUID(), project, id(other), at);
-        UUID post = feed.create(other, project, "A current project post", key(), "test").postId();
+        UUID post =
+                feed.create(
+                                other,
+                                project,
+                                "A current project post",
+                                List.of(),
+                                null,
+                                key(),
+                                "test")
+                        .postId();
         feed.like(other, project, post, true, "test");
         feed.like(owner, project, post, true, "test");
         feed.like(owner, project, post, false, "test");
@@ -214,7 +421,9 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                 .extracting(ContentLikes.RecentLiker::handle)
                 .containsExactlyInAnyOrder(handle(owner), handle(admin));
         code(() -> feed.notice(owner, event), ApiErrorCode.RESOURCE_NOT_FOUND);
-        UUID unrelated = feed.create(other, project, "A separate post", key(), "test").postId();
+        UUID unrelated =
+                feed.create(other, project, "A separate post", List.of(), null, key(), "test")
+                        .postId();
         feed.like(owner, project, unrelated, true, "test");
         assertThat(
                         jdbc.sql(
@@ -289,7 +498,9 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
     @Test
     void suppressionHidesTheProjectAndPurgesItsNewDependentContent() {
         UUID project = createProject();
-        UUID post = feed.create(owner, project, "Remove with project", key(), "test").postId();
+        UUID post =
+                feed.create(owner, project, "Remove with project", List.of(), null, key(), "test")
+                        .postId();
         feed.like(admin, project, post, true, "test");
         UUID work = seedWork(project, "Remove this too");
         works.state(work, "PUBLISHED", at);
@@ -345,7 +556,9 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                 .param("from", date(at.plusSeconds(2)))
                 .param("until", date(at.plusSeconds(15)))
                 .update();
-        UUID post = feed.create(owner, project, "Shared update", key(), "test").postId();
+        UUID post =
+                feed.create(owner, project, "Shared update", List.of(), null, key(), "test")
+                        .postId();
         UUID release = seedWork(project, "Published with parent admission");
         works.state(release, "PUBLISHED", at);
         var initial = progressRead.progress(owner, project);
@@ -379,8 +592,9 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
     @Test
     void necessaryPinOutboxFailsAtomicallyAndApprovedStageEventsRemainSeparate() {
         UUID project = createProject();
-        UUID first = feed.create(owner, project, "First", key(), "test").postId();
-        UUID second = feed.create(owner, project, "Second", key(), "test").postId();
+        UUID first = feed.create(owner, project, "First", List.of(), null, key(), "test").postId();
+        UUID second =
+                feed.create(owner, project, "Second", List.of(), null, key(), "test").postId();
         feed.pin(owner, project, first, true, feed.post(owner, project, first).etag(), "test");
         var before = feed.post(owner, project, second);
         String trigger = "reject_pin_" + UUID.randomUUID().toString().replace("-", "");
@@ -443,7 +657,8 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                                 at,
                                 null,
                                 0,
-                                false));
+                                false,
+                                ""));
             } else {
                 activityMapper.event(
                         project,

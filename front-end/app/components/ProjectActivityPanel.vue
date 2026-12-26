@@ -4,9 +4,8 @@ import type { CsrfProof } from '~/utils/api'
 import { fetchCurrentBrowserSessionRef } from '~/utils/browser-sessions'
 import { contentId } from '~/utils/content-likes'
 import { fetchProof } from '~/utils/csrf'
-import { activityFilters, createProjectPost, fetchProjectActivity, fetchProjectPost, mutateProjectPost } from '~/utils/project-activity'
+import { activityFilters, fetchProjectActivity, fetchProjectPost, mutateProjectPost } from '~/utils/project-activity'
 import type { ActivityFilter, ActivityItem, ActivityPage } from '~/utils/project-activity'
-import { normalizeServerText } from '~/utils/servers'
 
 type Post = Extract<ActivityItem, { type: 'POST' }>
 const props = defineProps<{ projectId: string }>()
@@ -19,36 +18,24 @@ const linkedUnavailable = ref(false)
 const sessionRef = ref<string | null>(null)
 const loading = ref(false)
 const writing = ref(false)
+const composerWriting = ref(false)
 const error = ref('')
 const commandError = ref('')
 const message = ref('')
-const draft = ref('')
-const originalCreate = shallowRef<{ key: string, body: string } | null>(null)
 const editing = shallowRef<Post | null>(null)
-const editBody = ref('')
-const editor = ref<HTMLTextAreaElement | null>(null)
 const heading = useId()
-const composerLabel = useId()
-const editLabel = useId()
 let generation = 0
 const subject = computed(() => session.state.value.status === 'authenticated' ? session.state.value.user.sub : null)
 const linkedId = computed(() => filter.value === 'ALL' && contentId(route.query.post) ? route.query.post : null)
-const busy = computed(() => loading.value || writing.value)
-const draftLength = computed(() => [...draft.value].length)
+const busy = computed(() => loading.value || writing.value || composerWriting.value)
 const linkedFirst = computed(() => linked.value && !page.value?.items.some(item => item.type === 'POST' && item.id === linked.value?.id) && linked.value.id !== page.value?.pinned?.id ? linked.value : null)
-const editChanged = computed(() => {
-  const old = editing.value
-  if (!old || !page.value) return false
-  const current = [page.value.pinned, linked.value, ...page.value.items].find(item => item?.type === 'POST' && item.id === old.id)
-  return current?.type !== 'POST' || !current.canEdit || current.etag !== old.etag
-})
 
 function clear() {
   generation++
   page.value = null; linked.value = null; linkedUnavailable.value = false; sessionRef.value = null
-  draft.value = ''; originalCreate.value = null; editing.value = null; editBody.value = ''
+  editing.value = null
   error.value = ''; commandError.value = ''; message.value = ''
-  loading.value = false; writing.value = false
+  loading.value = false; writing.value = false; composerWriting.value = false
 }
 
 async function load(cursor: string | null = null) {
@@ -137,42 +124,14 @@ async function run(command: (csrf: CsrfProof) => Promise<unknown>) {
   }
 }
 
-function publish() {
-  if (!page.value?.canPost || busy.value) return
-  let body: string | null
-  try { body = normalizeServerText(draft.value, 2000, true, true) }
-  catch { commandError.value = '请填写 1–2000 字的正文。'; return }
-  if (!body) return
-  if (originalCreate.value && originalCreate.value.body !== body) {
-    commandError.value = '原发布结果尚未确认。请重试原正文，或先确认动态中是否已有该内容。'
-    return
-  }
-  const op = originalCreate.value ?? { body, key: crypto.randomUUID() }
-  originalCreate.value = op
-  void run(async csrf => {
-    await createProjectPost(props.projectId, op.body, op.key, csrf)
-    originalCreate.value = null; draft.value = ''
-  })
-}
-
 function startEdit(item: Post) {
-  if (editing.value && editBody.value !== editing.value.body && !window.confirm('放弃尚未保存的编辑？')) return
-  editing.value = item
-  editBody.value = item.body
-  nextTick(() => editor.value?.focus())
+  if (!editing.value) editing.value = item
 }
 
-function save() {
-  const item = editing.value
-  if (!item || editChanged.value) return
-  let body: string | null
-  try { body = normalizeServerText(editBody.value, 2000, true, true) }
-  catch { commandError.value = '请填写 1–2000 字的正文。'; return }
-  if (!body) return
-  void run(async csrf => {
-    await mutateProjectPost(props.projectId, item, { body }, csrf)
-    editing.value = null
-  })
+function saved() {
+  editing.value = null
+  message.value = '操作已保存。'
+  void load()
 }
 
 function remove(item: Post) {
@@ -209,32 +168,22 @@ onBeforeUnmount(() => { generation++ })
     </header>
     <p v-if="page?.readOnly" class="caption">项目当前只读。</p>
     <p v-if="page?.canPost && !sessionRef" class="caption">未确认当前登录的发布权限；可重新读取。</p>
-    <form v-if="page?.canPost && sessionRef" class="entry-form activity-composer" @submit.prevent="publish">
-      <label :for="composerLabel">发布成员动态</label>
-      <textarea :id="composerLabel" v-model="draft" rows="3" :readonly="busy || originalCreate !== null" required />
-      <div class="actions">
-        <button class="button primary" :disabled="busy || !draft.trim() || draftLength > 2000">{{ originalCreate ? '重试原发布' : '发布动态' }}</button>
-        <button v-if="originalCreate && !busy" class="button secondary" type="button" @click="invalidate()">结束查证，重新读取</button>
-        <span class="caption">{{ draftLength }} / 2000 字</span>
-      </div>
-    </form>
+    <ProjectPostComposer
+      v-if="page?.canPost && sessionRef" :project-id="projectId" :session-ref="sessionRef" :disabled="!!editing || loading || writing"
+      @saving="composerWriting = $event" @saved="saved" @blocked="invalidate"
+    />
     <nav class="actions" aria-label="动态分类">
       <button v-for="(label, value) in activityFilters" :key="value" type="button" class="button secondary" :aria-pressed="filter === value" :disabled="busy" @click="changeFilter(value)">{{ label }}</button>
     </nav>
     <p v-if="loading" role="status">正在读取项目动态…</p>
-    <p v-if="writing" role="status">正在提交操作…</p>
+    <p v-if="writing || composerWriting" role="status">正在提交操作…</p>
     <p v-if="error || commandError" role="alert">{{ error || commandError }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="linkedUnavailable" role="status">链接的动态当前不可用。</p>
-    <form v-if="editing" class="entry-form activity-composer" @submit.prevent="save">
-      <label :for="editLabel">编辑成员动态</label>
-      <textarea :id="editLabel" ref="editor" v-model="editBody" rows="4" :readonly="busy" required />
-      <p v-if="editChanged" role="alert">动态状态已变化；可复制草稿，但不能覆盖更新。</p>
-      <div class="actions">
-        <button class="button primary" :disabled="busy || editChanged">保存编辑</button>
-        <button class="button secondary" type="button" :disabled="busy" @click="editing = null">取消编辑</button>
-      </div>
-    </form>
+    <ProjectPostComposer
+      v-if="editing && sessionRef" :key="editing.id" :post="editing" :project-id="projectId" :session-ref="sessionRef"
+      :disabled="loading || writing" @saving="composerWriting = $event" @saved="saved" @canceled="editing = null" @blocked="invalidate"
+    />
     <ProjectActivityEntry v-if="page?.pinned" :key="page.pinned.id" :item="page.pinned" :project-id="projectId" :session-ref="sessionRef" :busy="busy" pinned @edit="startEdit" @remove="remove" @pin="pin" @invalidated="invalidate" />
     <ProjectActivityEntry v-if="linkedFirst" :key="linkedFirst.id" :item="linkedFirst" :project-id="projectId" :session-ref="sessionRef" :busy="busy" linked @edit="startEdit" @remove="remove" @pin="pin" @invalidated="invalidate" />
     <p v-if="page && !page.items.length && !page.pinned && !linkedFirst">当前分类还没有可见动态。</p>
@@ -271,11 +220,6 @@ onBeforeUnmount(() => { generation++ })
 }
 
 .activity-heading h3, .activity-heading p { margin: 0; }
-
-.activity-composer textarea {
-  font-size: 1rem;
-  resize: vertical;
-}
 
 .project-feed button { min-height: 44px; }
 

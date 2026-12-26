@@ -6,8 +6,11 @@ import static org.las.log.project.ProjectRoleRequestParser.uuid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiErrorWriter;
 import org.las.log.api.ApiException;
@@ -78,7 +81,9 @@ public final class ProjectActivityController {
                 activity.create(
                         browser.actor(r, auth),
                         uuid(project),
-                        text(body),
+                        bodyText(body, true),
+                        imageIds(body),
+                        stagedPost(body),
                         header(r, "Idempotency-Key"),
                         RequestIdFilter.requestId(r));
         return ResponseEntity.status(201)
@@ -98,7 +103,8 @@ public final class ProjectActivityController {
                 browser.actor(r, auth),
                 uuid(project),
                 uuid(post),
-                text(body),
+                bodyText(body, false),
+                imageIds(body),
                 header(r, "If-Match"),
                 RequestIdFilter.requestId(r));
         return ok(r, Map.of());
@@ -200,10 +206,37 @@ public final class ProjectActivityController {
         return body.get(name);
     }
 
-    private static String text(JsonNode body) {
-        var value = property(body, "body");
+    private static String bodyText(JsonNode body, boolean creating) {
+        if (body == null
+                || !body.isObject()
+                || !body.has("body")
+                || body.size()
+                        != 1
+                                + (body.has("imageIds") ? 1 : 0)
+                                + (creating && body.has("stagedPostId") ? 1 : 0)) invalid();
+        var value = body.get("body");
         if (!value.isString()) invalid();
         return value.stringValue();
+    }
+
+    private static List<UUID> imageIds(JsonNode body) {
+        var value = body.get("imageIds");
+        if (value == null) return null;
+        if (!value.isArray()) invalid();
+        if (value.size() > 9) throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
+        var ids = new ArrayList<UUID>(value.size());
+        for (var item : value) {
+            if (!item.isString()) invalid();
+            ids.add(uuid(item.stringValue()));
+        }
+        return ids;
+    }
+
+    private static UUID stagedPost(JsonNode body) {
+        var value = body.get("stagedPostId");
+        if (value == null) return null;
+        if (!value.isString()) invalid();
+        return uuid(value.stringValue());
     }
 
     private static boolean bool(JsonNode body, String name) {

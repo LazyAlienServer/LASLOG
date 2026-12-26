@@ -2,11 +2,18 @@ package org.las.log.project;
 
 import static org.las.log.project.ProjectTaskAccess.*;
 
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.las.log.api.ApiErrorCode;
 import org.las.log.api.ApiException;
 import org.las.log.api.BusinessIds;
@@ -18,12 +25,21 @@ import org.las.log.platform.PlatformJournal;
 import org.las.log.platform.entry.EntryActor;
 import org.las.log.project.ProjectActivityMapper.Post;
 import org.las.log.project.ProjectActivityMapper.Row;
+import org.las.log.project.ProjectMediaDocuments.AttemptOwner;
+import org.las.log.project.ProjectMediaDocuments.Budget;
+import org.las.log.project.ProjectMediaDocuments.Capacity;
+import org.las.log.project.ProjectMediaDocuments.Key;
+import org.las.log.project.ProjectMediaDocuments.Kind;
+import org.las.log.project.ProjectMediaService.Read;
+import org.las.log.project.ProjectMediaService.Upload;
 import org.las.log.server.ServerText;
+import org.las.log.time.TimeAuthority;
 
 /** Project-owned manual posts and the authorized, current project timeline. */
 public final class ProjectActivityService {
     private static final ContentLikes.Kind POST = ContentLikes.Kind.PROJECT_POST;
     private static final ContentLikes.Kind WORK = ContentLikes.Kind.WORK;
+    private static final Budget IMAGE_BUDGET = new Budget(9, 10_000_000L, 10_000_000L);
 
     public record Activity(
             UUID id,
@@ -42,6 +58,7 @@ public final class ProjectActivityService {
                             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
                     UUID completionId,
             ContentLikes.State likes,
+            List<UUID> imageIds,
             boolean canEdit,
             boolean canRemove,
             boolean canPin) {}
@@ -65,6 +82,8 @@ public final class ProjectActivityService {
     private final ProtectedCursor cursors;
     private final PlatformJournal journal;
     private final ProjectActivityEvents events;
+    private final ProjectMediaDocuments media;
+    private final TimeAuthority time;
 
     ProjectActivityService(
             ProjectTaskAccess browser,
@@ -74,7 +93,9 @@ public final class ProjectActivityService {
             ContentLikes likes,
             ProtectedCursor cursors,
             PlatformJournal journal,
-            ProjectActivityEvents events) {
+            ProjectActivityEvents events,
+            ProjectMediaDocuments media,
+            TimeAuthority time) {
         this.browser = browser;
         this.authority = authority;
         this.members = members;
@@ -83,6 +104,8 @@ public final class ProjectActivityService {
         this.cursors = cursors;
         this.journal = journal;
         this.events = events;
+        this.media = media;
+        this.time = time;
     }
 
     public Page list(EntryActor actor, UUID project, String filter, Integer limit, String cursor) {
@@ -215,11 +238,23 @@ public final class ProjectActivityService {
     }
 
     public PostReceipt create(
-            EntryActor actor, UUID project, String text, String key, String request) {
+            EntryActor actor,
+            UUID project,
+            String text,
+            List<UUID> images,
+            UUID stagedPost,
+            String key,
+            String request) {
         if (key == null || !key.matches("[A-Za-z0-9._:-]{8,128}")) invalid();
         String body = ServerText.text(text, 2000, true, true);
+        String order = checkedImageOrder(images);
+        if (stagedPost == null && !order.isEmpty()) invalid();
         String action = "PROJECT_POST_CREATED";
-        String fingerprint = ProjectRoleFingerprint.digest(List.of(action, project, body));
+        String fingerprint =
+                ProjectRoleFingerprint.digest(
+                        stagedPost == null
+                                ? List.of(action, project, body)
+                                : List.of(action, project, body, stagedPost, order));
         return browser.run(
                 actor,
                 true,
@@ -242,10 +277,22 @@ public final class ProjectActivityService {
                         return new PostReceipt(prior.targetId());
                     }
                     Instant at = browser.now();
-                    UUID post = BusinessIds.at(at);
+                    UUID post = stagedPost == null ? BusinessIds.at(at) : stagedPost;
+                    var imageKey = mediaKey(project, post);
+                    var imageAttempt = stagedPost == null ? null : attempt(c, project, parent);
+                    if (imageAttempt != null) media.reserve(imageAttempt, post, at);
                     require(
                             mapper.insert(
-                                    new Post(post, project, c.id(), body, at, null, 0, false)));
+                                    new Post(
+                                            post, project, c.id(), body, at, null, 0, false,
+                                            order)));
+                    if (imageAttempt != null)
+                        media.adopt(
+                                imageKey,
+                                imageAttempt,
+                                mediaReferences(imageKey, order),
+                                IMAGE_BUDGET,
+                                at);
                     record(actor, project, post, c.id(), action, request, at);
                     var operation =
                             new ProjectMembershipMapper.Operation(
@@ -270,8 +317,15 @@ public final class ProjectActivityService {
     }
 
     public void edit(
-            EntryActor actor, UUID project, UUID post, String text, String match, String request) {
+            EntryActor actor,
+            UUID project,
+            UUID post,
+            String text,
+            List<UUID> images,
+            String match,
+            String request) {
         String body = ServerText.text(text, 2000, true, true);
+        String requestedOrder = images == null ? null : checkedImageOrder(images);
         mutate(
                 actor,
                 project,
@@ -280,8 +334,12 @@ public final class ProjectActivityService {
                 request,
                 "PROJECT_POST_EDITED",
                 (c, scope, row, at) -> {
-                    if (row.body().equals(body)) return false;
-                    require(mapper.edit(project, post, body, at));
+                    String order = requestedOrder == null ? row.imageOrder() : requestedOrder;
+                    boolean changed = !row.imageOrder().equals(order);
+                    if (!changed && row.body().equals(body)) return false;
+                    var imageKey = mediaKey(project, post);
+                    media.adopt(imageKey, mediaReferences(imageKey, order), IMAGE_BUDGET, at);
+                    require(mapper.edit(project, post, body, order, at));
                     return true;
                 });
     }
@@ -295,6 +353,7 @@ public final class ProjectActivityService {
                 request,
                 "PROJECT_POST_REMOVED",
                 (c, scope, row, at) -> {
+                    media.release(mediaKey(project, post), at);
                     require(mapper.remove(project, post));
                     return true;
                 });
@@ -363,6 +422,191 @@ public final class ProjectActivityService {
     @FunctionalInterface
     private interface PostMutation {
         boolean apply(Caller caller, ProjectAuthority.ScopeProof scope, Post post, Instant at);
+    }
+
+    public UUID reserveImages(EntryActor actor, UUID project) {
+        return browser.run(
+                actor,
+                true,
+                c -> {
+                    var parent = members.lock(project);
+                    if (parent == null) missing();
+                    var scope = write(c, project);
+                    var key = media.reserve(attempt(c, project, parent), null, browser.now());
+                    authority.recheckMember(c.facts(), scope);
+                    return key.document();
+                });
+    }
+
+    public Upload uploadImage(
+            EntryActor actor,
+            UUID project,
+            UUID post,
+            boolean staged,
+            String match,
+            UUID upload,
+            long size,
+            InputStream input) {
+        var key = mediaKey(project, post);
+        if (!staged && match == null) throw new ApiException(ApiErrorCode.PRECONDITION_REQUIRED);
+        var plan =
+                withImageEditor(
+                        actor,
+                        key,
+                        staged,
+                        match,
+                        (c, attempt) ->
+                                media.prepare(
+                                        key,
+                                        c.id(),
+                                        upload,
+                                        size,
+                                        IMAGE_BUDGET,
+                                        attempt,
+                                        browser.now()));
+        return media.stage(
+                plan,
+                input,
+                commit ->
+                        withImageEditor(
+                                actor,
+                                key,
+                                staged,
+                                match,
+                                (c, attempt) -> {
+                                    if (!c.id().equals(plan.principal())
+                                            || !Objects.equals(attempt, plan.attempt())) missing();
+                                    return commit.apply(browser.now());
+                                }));
+    }
+
+    public Upload uploadedImage(
+            EntryActor actor, UUID project, UUID post, boolean staged, UUID upload) {
+        var key = mediaKey(project, post);
+        return withImageEditor(
+                actor,
+                key,
+                staged,
+                null,
+                (c, attempt) -> media.uploaded(key, c.id(), upload, attempt, browser.now()));
+    }
+
+    public Capacity imageCapacity(EntryActor actor, UUID project, UUID post, boolean staged) {
+        var key = mediaKey(project, post);
+        return withImageEditor(
+                actor, key, staged, null, (c, attempt) -> media.capacity(key, IMAGE_BUDGET));
+    }
+
+    private <T> T withImageEditor(
+            EntryActor actor,
+            Key key,
+            boolean staged,
+            String match,
+            BiFunction<Caller, AttemptOwner, T> use) {
+        return browser.run(
+                actor,
+                true,
+                c -> {
+                    var parent = members.lock(key.project());
+                    if (parent == null) missing();
+                    var scope = write(c, key.project());
+                    AttemptOwner owner = null;
+                    if (staged) {
+                        owner = attempt(c, key.project(), parent);
+                        media.reserve(owner, key.document(), browser.now());
+                    } else {
+                        var post = requirePost(key.project(), key.document());
+                        if (!c.id().equals(post.author())) missing();
+                        if (match != null)
+                            ResourceVersion.requireRepresentation(
+                                    match, tag(post.id(), post.revision()));
+                    }
+                    T result = use.apply(c, owner);
+                    authority.recheckMember(c.facts(), scope);
+                    return result;
+                });
+    }
+
+    public <T> T readImage(
+            EntryActor actor, UUID project, UUID post, UUID image, Function<Read, T> pin) {
+        return browser.runAudience(
+                actor,
+                false,
+                c -> {
+                    var scope = read(c, project);
+                    var key = mediaKey(project, post);
+                    var row = requirePost(project, post);
+                    if (!imageIds(row.imageOrder()).contains(image)) missing();
+                    var current = media.published(key, image);
+                    Instant until = scope.access().authorityUntil(), deadline = c.deadline();
+                    if (until != null && until.isBefore(deadline)) deadline = until;
+                    T result = pin.apply(new Read(c.id(), current, deadline, time.proof()));
+                    authority.recheckRead(c.facts(), scope);
+                    return result;
+                });
+    }
+
+    static ProjectMediaDocuments.OwnerProbe imageOwner(ProjectActivityMapper posts) {
+        return new ProjectMediaDocuments.OwnerProbe() {
+            @Override
+            public Kind kind() {
+                return Kind.PROJECT_POST;
+            }
+
+            @Override
+            public Budget budget() {
+                return IMAGE_BUDGET;
+            }
+
+            @Override
+            public void verifySources() {
+                if (posts.hasMissingImageDocument())
+                    throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
+            }
+
+            @Override
+            public ProjectMediaDocuments.Content content(Key key) {
+                var row = posts.find(key.project(), key.document());
+                return new ProjectMediaDocuments.Content(
+                        row != null, row == null ? null : mediaReferences(key, row.imageOrder()));
+            }
+        };
+    }
+
+    private static String checkedImageOrder(List<UUID> images) {
+        if (images == null || images.isEmpty()) return "";
+        if (images.size() > IMAGE_BUDGET.maxImages())
+            throw new ApiException(ApiErrorCode.FILE_LIMIT_EXCEEDED);
+        if (images.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(images).size() != images.size()) invalid();
+        return images.stream().map(UUID::toString).collect(Collectors.joining(","));
+    }
+
+    private static List<UUID> imageIds(String order) {
+        return order == null || order.isEmpty()
+                ? List.of()
+                : Arrays.stream(order.split(",")).map(UUID::fromString).toList();
+    }
+
+    // V99's Markdown-oriented bridge accepts only these generated attachment references.
+    // User text never enters it, and this representation is not stored or rendered.
+    private static String mediaReferences(Key key, String order) {
+        return imageIds(order).stream()
+                .map(image -> "![](" + key.imagePath(image) + ")")
+                .collect(Collectors.joining("\n\n"));
+    }
+
+    private static Key mediaKey(UUID project, UUID post) {
+        return new Key(project, Kind.PROJECT_POST, post);
+    }
+
+    private static AttemptOwner attempt(Caller c, UUID project, ProjectMapper.Row parent) {
+        return new AttemptOwner(
+                project,
+                Kind.PROJECT_POST,
+                c.id(),
+                project,
+                parent.managementVersion() + ":" + parent.ownerSetVersion());
     }
 
     public ContentLikes.State like(
@@ -515,6 +759,7 @@ public final class ProjectActivityService {
                 row.progressId(),
                 row.completionId(),
                 state,
+                post ? imageIds(row.imageOrder()) : List.of(),
                 edit,
                 edit || manage,
                 manage);

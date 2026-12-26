@@ -45936,7 +45936,7 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
         "operationId": "createProjectPost",
-        "description": "Current eligible project member. Returns the exact original post ID on an authorized replay with the same key and body.",
+        "description": "Current eligible project member. Plaintext is not Markdown. Optionally bind the exact ordered images from the author's server-reserved V99 scope atomically. Replay binds the original key, text, image IDs and staged post ID.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ProjectId"
@@ -45966,6 +45966,12 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "stagedPostId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "imageIds": {
+                    "$ref": "#/components/schemas/ProjectPostImageOrder"
                   }
                 }
               }
@@ -46152,7 +46158,7 @@
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/project/ProjectActivityController.java",
         "operationId": "editProjectPost",
-        "description": "Only the author who is still a current project member. Published timestamp, pin and likes remain unchanged.",
+        "description": "Only the author who is still a current project member. Text is literal; imageIds replaces the author's exact attached images in the given order, or preserves them when omitted. Published timestamp, pin and likes remain unchanged.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ProjectId"
@@ -46195,6 +46201,9 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "imageIds": {
+                    "$ref": "#/components/schemas/ProjectPostImageOrder"
                   }
                 }
               }
@@ -51000,6 +51009,667 @@
           "laslog.onboarding.enabled"
         ],
         "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectCompletionMediaController.java"
+      }
+    },
+    "/api/v1/projects/{project}/media/post/attempts": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+        "operationId": "reserveProjectPostImages",
+        "description": "Reserve an author-bound V99 namespace immediately before the first intended upload. Does not create or publish a post.",
+        "parameters": [],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "confirmed"
+                ],
+                "properties": {
+                  "confirmed": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "postId"
+                      ],
+                      "properties": {
+                        "postId": {
+                          "$ref": "#/components/schemas/Uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/media/post/{post}/uploads": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "post",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+        "operationId": "readProjectPostImageCapacity",
+        "description": "Exact current author or prospective scope only. The budget includes staged and not-yet-retired inventory.",
+        "parameters": [
+          {
+            "name": "staged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "true"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "maxImages",
+                        "usedImages",
+                        "perImageBytes",
+                        "totalBytes",
+                        "usedBytes"
+                      ],
+                      "properties": {
+                        "maxImages": {
+                          "const": 9
+                        },
+                        "usedImages": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9
+                        },
+                        "perImageBytes": {
+                          "const": 10000000
+                        },
+                        "totalBytes": {
+                          "const": 10000000
+                        },
+                        "usedBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+        "operationId": "stageProjectPostImage",
+        "description": "Stage bytes under the exact author and post. A prospective scope uses staged=true; an existing post requires its exact If-Match. At most nine originals and 10,000,000 bytes in total per post, subject to current inventory.",
+        "parameters": [
+          {
+            "name": "confirmed",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "true"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            }
+          },
+          {
+            "name": "staged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "true"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectPostTag"
+            }
+          }
+        ],
+        "security": [
+          {
+            "SessionCookie": [],
+            "CsrfProof": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "imageId",
+                        "available"
+                      ],
+                      "properties": {
+                        "imageId": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "available": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "description": "The authorized post has changed."
+          },
+          "413": {
+            "description": "Post image budget exceeded."
+          },
+          "428": {
+            "description": "Missing If-Match for an existing post."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/media/post/{post}/uploads/{upload}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "post",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "upload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+        "operationId": "readProjectPostImageStage",
+        "description": "Read the current author’s exact upload receipt; not authority to read unpublished bytes.",
+        "parameters": [
+          {
+            "name": "staged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "true"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only currently authorized data.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestId",
+                    "data"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "$ref": "#/components/schemas/RequestId"
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "imageId",
+                        "available"
+                      ],
+                      "properties": {
+                        "imageId": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "available": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project}/media/post/{post}/{image}/content": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "post",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        },
+        {
+          "name": "image",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+        "operationId": "readProjectPostImage",
+        "description": "Exact current post read and active image reference, with an authorized preview or original. Unavailable for stale, unrelated or staged-only references.",
+        "parameters": [
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "inline",
+                "attachment"
+              ]
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "preview",
+                "thumbnail"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized image bytes.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Authorized byte range."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "head": {
+        "tags": [
+          "Projects"
+        ],
+        "x-required-properties": [
+          "laslog.sso.enabled",
+          "laslog.onboarding.enabled"
+        ],
+        "x-source": "back-end/laslog-server/laslog-application/src/browser/java/org/las/log/work/ProjectPostMediaController.java",
+        "operationId": "readProjectPostImageHeaders",
+        "description": "Headers for the exact currently authorized image; no bytes returned.",
+        "parameters": [
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "inline",
+                "attachment"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized headers, without a response body."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
       }
     }
   },
@@ -72758,6 +73428,7 @@
           "event",
           "progressId",
           "likes",
+          "imageIds",
           "canEdit",
           "canRemove",
           "canPin"
@@ -72895,6 +73566,9 @@
           "completionId": {
             "description": "Present only on a project completion event with a V102 occurrence. Fetch the document explicitly with current project authorization.",
             "$ref": "#/components/schemas/Uuid"
+          },
+          "imageIds": {
+            "$ref": "#/components/schemas/ProjectPostImageOrder"
           }
         }
       },
@@ -74495,6 +75169,14 @@
             "type": "boolean",
             "description": "Current member of this work's project. False for personal works."
           }
+        }
+      },
+      "ProjectPostImageOrder": {
+        "type": "array",
+        "maxItems": 9,
+        "uniqueItems": true,
+        "items": {
+          "$ref": "#/components/schemas/Uuid"
         }
       }
     },

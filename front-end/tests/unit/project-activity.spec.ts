@@ -4,7 +4,7 @@ import { decodeActivityItem, decodeProjectActivity } from '../../app/utils/proje
 const id = '019a0000-0000-7000-8000-000000000041'
 const occurredAt = '2026-11-14T12:00:00Z'
 const state = { count: '9', likedByMe: true, canLike: true, canSeePeople: true }
-const post = { id, occurredAt, type: 'POST', body: '现在的工作', etag: `"post-${id}-12"`, likes: state, canEdit: true, canRemove: true, canPin: false }
+const post = { id, occurredAt, type: 'POST', body: '现在的工作', imageIds: [], etag: `"post-${id}-12"`, likes: state, canEdit: true, canRemove: true, canPin: false }
 const page = { pinned: post, items: [], canPost: true, readOnly: false, nextCursor: null }
 
 describe('authoritative project activity projection', () => {
@@ -19,6 +19,15 @@ describe('authoritative project activity projection', () => {
     const event = { id, occurredAt, type: 'EVENT', event: 'PROJECT_COMPLETED' }
     expect(decodeActivityItem(event)).not.toHaveProperty('likes')
     expect(() => decodeActivityItem({ ...event, likes: state })).toThrow()
+  })
+
+  it('preserves author image order and rejects ambiguous attachment projections', () => {
+    const a = '019a0000-0000-7000-8000-000000000042'
+    const b = '019a0000-0000-7000-8000-000000000043'
+    expect(decodeActivityItem({ ...post, imageIds: [b, a] })).toMatchObject({ imageIds: [b, a] })
+    for (const imageIds of [[a, a], [null], [a, 'https://example.invalid/image']]) {
+      expect(() => decodeActivityItem({ ...post, imageIds })).toThrow()
+    }
   })
 
   it('does not display a positive personal reaction with zero current likes', () => {

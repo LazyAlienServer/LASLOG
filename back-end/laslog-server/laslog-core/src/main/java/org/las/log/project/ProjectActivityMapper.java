@@ -16,7 +16,8 @@ public interface ProjectActivityMapper {
             Instant publishedAt,
             Instant editedAt,
             long revision,
-            boolean pinned) {}
+            boolean pinned,
+            String imageOrder) {}
 
     record Row(
             UUID id,
@@ -32,9 +33,12 @@ public interface ProjectActivityMapper {
             UUID coverId,
             String event,
             UUID progressId,
-            UUID completionId) {}
+            UUID completionId,
+            String imageOrder) {}
 
     boolean suppressed(@Param("project") UUID project);
+
+    boolean hasMissingImageDocument();
 
     Post find(@Param("project") UUID project, @Param("post") UUID post);
 
@@ -63,6 +67,7 @@ public interface ProjectActivityMapper {
             @Param("project") UUID project,
             @Param("post") UUID post,
             @Param("body") String body,
+            @Param("imageOrder") String imageOrder,
             @Param("at") Instant at);
 
     int remove(@Param("project") UUID project, @Param("post") UUID post);

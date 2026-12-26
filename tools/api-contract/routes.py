@@ -174,11 +174,13 @@ def transport(method, path):
     if re.fullmatch(r'/api/v1/(?:announcements|polls|works)/\{\w+\}/files/\{\w+\}/content', path) or path in (
         '/api/v1/projects/{project}/media/{purpose}/{image}/content',
         '/api/v1/projects/{project}/media/{kind}/{document}/{image}/content',
+        '/api/v1/projects/{project}/media/post/{post}/{image}/content',
     ):
         return 'binary-headers' if method == 'HEAD' else 'binary-download'
     if method == 'POST' and path in (
         '/api/v1/projects/{project}/media/{purpose}/uploads',
         '/api/v1/projects/{project}/media/{kind}/{document}/uploads',
+        '/api/v1/projects/{project}/media/post/{post}/uploads',
     ):
         return 'binary-upload'
     if method == 'POST' and re.fullmatch(

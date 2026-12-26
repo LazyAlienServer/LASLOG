@@ -8,7 +8,7 @@ export const activityFilters = { ALL: '全部', POST: '成员动态', WORK: '作
 export type ActivityFilter = keyof typeof activityFilters
 export const activityEvents = { PROJECT_STARTED: '项目启动', PROJECT_COMPLETED: '项目完成', STAGE_COMPLETED: '阶段完成', MILESTONE_COMPLETED: '里程碑完成' } as const
 export type ActivityItem = { id: string, occurredAt: string } & (
-  { type: 'POST', author: string | null, body: string, editedAt: string | null, etag: string,
+  { type: 'POST', author: string | null, body: string, imageIds: string[], editedAt: string | null, etag: string,
     likes: LikeState, canEdit: boolean, canRemove: boolean, canPin: boolean }
   | { type: 'WORK', title: string, summary: string | null, coverId: string | null, likes: LikeState }
   | { type: 'EVENT', title: string | null, event: keyof typeof activityEvents, progressId: string | null, completionId?: string }
@@ -28,10 +28,11 @@ export function decodeActivityItem(value: unknown): ActivityItem {
   const base = { id: value.id, occurredAt: value.occurredAt }
   if (value.type === 'POST') {
     if (typeof value.body !== 'string' || !value.body.trim() || [...value.body].length > 2000
-      || !projectPostTag(value.etag, value.id)
+      || !Array.isArray(value.imageIds) || value.imageIds.length > 9 || !value.imageIds.every(contentId)
+      || new Set(value.imageIds).size !== value.imageIds.length || !projectPostTag(value.etag, value.id)
       || (value.editedAt != null && !pageInstant(value.editedAt)) || typeof value.canEdit !== 'boolean'
       || typeof value.canRemove !== 'boolean' || typeof value.canPin !== 'boolean' || (value.canEdit && !value.canRemove)) return fail()
-    return { ...base, type: value.type, author: nullableText(value.author), body: value.body, editedAt: value.editedAt ?? null,
+    return { ...base, type: value.type, author: nullableText(value.author), body: value.body, imageIds: value.imageIds, editedAt: value.editedAt ?? null,
       etag: value.etag, likes: decodeLikeState(value.likes), canEdit: value.canEdit, canRemove: value.canRemove, canPin: value.canPin }
   }
   if (value.type === 'WORK') {
@@ -69,14 +70,14 @@ export function fetchProjectPost(project: string, post: string) {
   }))
 }
 
-export function createProjectPost(project: string, body: string, key: string, csrf: CsrfProof) {
+export function createProjectPost(project: string, body: string, imageIds: string[], key: string, csrf: CsrfProof, stagedPostId?: string) {
   return requestJson(projectPath(project) + '/posts', decodeEnvelope(value => {
     if (!isRecord(value)) return fail()
     return id(value.postId)
-  }), { method: 'POST', body: { body }, headers: { 'Idempotency-Key': key }, csrf })
+  }), { method: 'POST', body: { body, imageIds, ...(stagedPostId ? { stagedPostId: id(stagedPostId) } : {}) }, headers: { 'Idempotency-Key': key }, csrf })
 }
 
-export function mutateProjectPost(project: string, post: Extract<ActivityItem, { type: 'POST' }>, command: { body: string } | { pinned: boolean } | { confirmed: true }, csrf: CsrfProof) {
+export function mutateProjectPost(project: string, post: Extract<ActivityItem, { type: 'POST' }>, command: { body: string, imageIds: string[] } | { pinned: boolean } | { confirmed: true }, csrf: CsrfProof) {
   const path = postPath(project, post.id) + ('pinned' in command ? '/pin' : '')
   return requestJson(path, decodeEnvelope(value => {
     if (!isRecord(value) || Object.keys(value).length !== 0) return fail()

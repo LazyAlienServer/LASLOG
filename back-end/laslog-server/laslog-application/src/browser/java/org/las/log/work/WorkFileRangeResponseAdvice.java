@@ -16,6 +16,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
             WorkFileController.class,
             ProjectMediaController.class,
             ProjectCompletionMediaController.class,
+            ProjectPostMediaController.class,
             org.las.log.announcement.AnnouncementController.class,
             org.las.log.poll.PollFileController.class
         })

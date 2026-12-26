@@ -23,6 +23,7 @@ defineEmits<{ edit: [post: Post], remove: [post: Post], pin: [post: Post, pinned
       <h4>来自 {{ item.author ?? '成员' }}</h4>
       <p v-if="item.editedAt" class="caption">已编辑 · <time :datetime="item.editedAt">{{ protectedLocalTime(item.editedAt) }}</time></p>
       <p class="activity-summary">{{ item.body }}</p>
+      <ProjectPostImages v-if="item.imageIds.length" :project-id="projectId" :post-id="item.id" :image-ids="item.imageIds" :session-ref="sessionRef" />
       <ContentLikeControl :target="{ kind: 'PROJECT_POST', id: item.id, project: projectId }" :state="item.likes" :session-ref="sessionRef" @invalidated="$emit('invalidated')" />
       <div v-if="item.canEdit || item.canRemove || item.canPin" class="actions">
         <button v-if="item.canEdit" class="button secondary" type="button" :disabled="busy" @click="$emit('edit', item)">编辑动态</button>

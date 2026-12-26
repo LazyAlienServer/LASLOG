@@ -359,6 +359,103 @@ class ProjectProfileHttpIntegrationTest {
     }
 
     @Test
+    void actualSocketPostImageRequiresItsActiveExactAuthorizedPost() throws Exception {
+        identities.seed();
+        Login owner = login("owner"), reader = login("delegate"), visitor = login("visitor");
+        var project =
+                ok(send(
+                                owner,
+                                "POST",
+                                "/api/v1/projects",
+                                body(
+                                        "name",
+                                        "Post images",
+                                        "summary",
+                                        null,
+                                        "projectType",
+                                        "ENGINEERING",
+                                        "businessStatus",
+                                        "IN_PROGRESS",
+                                        "confirmed",
+                                        true),
+                                key(),
+                                null))
+                        .path("projectId")
+                        .stringValue();
+        String base = "/api/v1/projects/" + project;
+        String media = base + "/media/post";
+        var reserved =
+                send(owner, "POST", media + "/attempts", body("confirmed", true), null, null);
+        assertThat(reserved.status()).isEqualTo(201);
+        String post = reserved.data().path("postId").stringValue();
+        String root = media + "/" + post;
+        assertThat(get(reader, root + "/uploads?staged=true").status()).isEqualTo(404);
+        String proof = get(owner, "/api/auth/csrf").root().path("token").stringValue();
+        byte[] png =
+                Base64.getDecoder()
+                        .decode(
+                                "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGMILZ9JU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULADdulExMjBORAAAAAElFTkSuQmCC");
+        var upload =
+                owner.client()
+                        .send(
+                                request(
+                                                root
+                                                        + "/uploads?confirmed=true&size="
+                                                        + png.length
+                                                        + "&staged=true")
+                                        .header("Cookie", owner.cookie())
+                                        .header("Origin", ORIGIN)
+                                        .header("X-CSRF-TOKEN", proof)
+                                        .header("Idempotency-Key", key())
+                                        .header("Content-Type", "application/octet-stream")
+                                        .POST(HttpRequest.BodyPublishers.ofByteArray(png))
+                                        .build(),
+                                HttpResponse.BodyHandlers.ofString());
+        assertThat(upload.statusCode()).isEqualTo(201);
+        String image = json.readTree(upload.body()).path("data").path("imageId").stringValue();
+        String content = root + "/" + image + "/content?disposition=inline";
+        assertThat(get(reader, content).status()).isEqualTo(404);
+        String literal = "**not bold** ![literal](https://example.invalid/image.png)";
+        var body = body("body", literal, "imageIds", List.of(image), "stagedPostId", post);
+        var published = send(owner, "POST", base + "/posts", body, key(), null);
+        assertThat(published.status()).isEqualTo(201);
+        assertThat(published.data().path("postId").stringValue()).isEqualTo(post);
+        var visible = ok(get(reader, base + "/posts/" + post));
+        assertThat(visible.path("body").stringValue()).isEqualTo(literal);
+        assertThat(visible.path("imageIds").get(0).stringValue()).isEqualTo(image);
+        assertThat(get(visitor, content).status()).isEqualTo(404);
+        var read =
+                reader.client()
+                        .send(
+                                request(content).header("Cookie", reader.cookie()).build(),
+                                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(read.statusCode()).isEqualTo(200);
+        assertThat(read.body()).isEqualTo(png);
+        assertThat(read.headers().firstValue("Cache-Control")).contains("no-store");
+        var head =
+                reader.client()
+                        .send(
+                                request(content)
+                                        .header("Cookie", reader.cookie())
+                                        .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                                        .build(),
+                                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(head.body()).isEmpty();
+        String postPath = base + "/posts/" + post;
+        var edit =
+                send(
+                        owner,
+                        "PUT",
+                        postPath,
+                        body("body", literal, "imageIds", List.of()),
+                        null,
+                        get(owner, postPath).etag());
+        assertThat(edit.status()).isEqualTo(200);
+        assertThat(get(reader, content).status()).isEqualTo(404);
+    }
+
+    @Test
     void projectActivityAndWorkLikesUseCurrentBrowserProofAndTheSamePublishedTarget()
             throws Exception {
         identities.seed();

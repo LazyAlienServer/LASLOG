@@ -142,9 +142,25 @@ public class ProjectRuntimeConfiguration {
             ContentLikes likes,
             ProtectedCursor cursors,
             PlatformMutation journal,
-            ProjectActivityEvents events) {
+            ProjectActivityEvents events,
+            ProjectMediaDocuments media,
+            TimeAuthority time) {
         return new ProjectActivityService(
-                access, authority, memberships, mapper, likes, cursors, journal, events);
+                access,
+                authority,
+                memberships,
+                mapper,
+                likes,
+                cursors,
+                journal,
+                events,
+                media,
+                time);
+    }
+
+    @Bean
+    ProjectMediaDocuments.OwnerProbe projectPostImageOwner(ProjectActivityMapper mapper) {
+        return ProjectActivityService.imageOwner(mapper);
     }
 
     @Bean

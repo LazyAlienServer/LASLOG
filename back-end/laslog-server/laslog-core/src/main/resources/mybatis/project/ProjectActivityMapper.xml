@@ -6,6 +6,7 @@
     <arg column="author_id" javaType="java.util.UUID"/><arg column="body" javaType="java.lang.String"/>
     <arg column="published_at" javaType="java.time.Instant"/><arg column="edited_at" javaType="java.time.Instant"/>
     <arg column="revision" javaType="_long"/><arg column="pinned" javaType="_boolean"/>
+    <arg column="image_order" javaType="java.lang.String"/>
   </constructor></resultMap>
   <resultMap id="row" type="org.las.log.project.ProjectActivityMapper$Row"><constructor>
     <arg column="id" javaType="java.util.UUID"/><arg column="source" javaType="_int"/>
@@ -15,17 +16,33 @@
     <arg column="title" javaType="java.lang.String"/><arg column="summary" javaType="java.lang.String"/>
     <arg column="cover_id" javaType="java.util.UUID"/><arg column="event_kind" javaType="java.lang.String"/>
     <arg column="progress_id" javaType="java.util.UUID"/><arg column="completion_id" javaType="java.util.UUID"/>
+    <arg column="image_order" javaType="java.lang.String"/>
   </constructor></resultMap>
   <select id="suppressed" resultType="boolean" useCache="false">SELECT EXISTS(
     SELECT 1 FROM laslog.project_suppression_roots WHERE project_id=#{project})</select>
-  <select id="find" resultMap="post" useCache="false">SELECT * FROM laslog.project_posts WHERE project_id=#{project} AND post_id=#{post}</select>
+  <select id="hasMissingImageDocument" resultType="boolean" useCache="false" flushCache="true">
+    SELECT EXISTS (
+      SELECT 1 FROM laslog.project_posts p
+      WHERE cardinality(p.image_ids) &gt; 0 AND NOT EXISTS (
+        SELECT 1 FROM laslog.project_media_documents m
+        WHERE m.project_id=p.project_id AND m.document_kind='PROJECT_POST'
+          AND m.document_id=p.post_id AND m.state='BOUND'
+      )
+    )
+  </select>
+  <select id="find" resultMap="post" useCache="false">
+    SELECT post_id,project_id,author_id,body,published_at,edited_at,revision,pinned,
+      COALESCE(array_to_string(image_ids,','),'') AS image_order
+    FROM laslog.project_posts WHERE project_id=#{project} AND post_id=#{post}
+  </select>
   <select id="projectOf" resultType="java.util.UUID" useCache="false">SELECT project_id FROM laslog.project_posts WHERE post_id=#{post}</select>
   <select id="pinned" resultType="java.util.UUID" useCache="false">SELECT post_id FROM laslog.project_posts WHERE project_id=#{project} AND pinned</select>
   <sql id="author">CASE WHEN laslog.profile_is_suppressed(p.author_id) THEN NULL ELSE d.display_name END</sql>
   <select id="postRow" resultMap="row" useCache="false">
     SELECT p.post_id AS id,1 AS source,p.published_at AS occurred_at,p.author_id,<include refid="author"/> AS author_name,
       p.body,p.edited_at,p.revision,NULL AS title,NULL AS summary,NULL AS cover_id,NULL AS event_kind,
-      NULL AS progress_id,NULL AS completion_id
+      NULL AS progress_id,NULL AS completion_id,
+      array_to_string(p.image_ids,',') AS image_order
     FROM laslog.project_posts p LEFT JOIN laslog.platform_profiles d ON d.principal_id=p.author_id
     WHERE p.project_id=#{project} AND p.post_id=#{post}
   </select>
@@ -56,7 +73,8 @@
     )
     SELECT x.*,p.author_id,<include refid="author"/> AS author_name,p.body,p.edited_at,p.revision,
       COALESCE(w.title,s.title) AS title,w.summary,w.cover_id,e.kind AS event_kind,s.stage_id AS progress_id,
-      e.completion_id
+      e.completion_id,
+      array_to_string(p.image_ids,',') AS image_order
     FROM page x
     LEFT JOIN laslog.project_posts p ON x.source=1 AND p.post_id=x.id
     LEFT JOIN laslog.platform_profiles d ON d.principal_id=p.author_id
@@ -70,9 +88,10 @@
     <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     ORDER BY s.work_id FOR SHARE OF s
   </select>
-  <insert id="insert">INSERT INTO laslog.project_posts(post_id,project_id,author_id,body,published_at)
-    VALUES(#{id},#{projectId},#{author},#{body},#{publishedAt})</insert>
-  <update id="edit">UPDATE laslog.project_posts SET body=#{body},edited_at=GREATEST(published_at,#{at}),revision=revision+1
+  <insert id="insert">INSERT INTO laslog.project_posts(post_id,project_id,author_id,body,published_at,image_ids)
+    VALUES(#{id},#{projectId},#{author},#{body},#{publishedAt},string_to_array(#{imageOrder},',')::uuid[])</insert>
+  <update id="edit">UPDATE laslog.project_posts SET body=#{body},image_ids=string_to_array(#{imageOrder},',')::uuid[],
+    edited_at=GREATEST(published_at,#{at}),revision=revision+1
     WHERE project_id=#{project} AND post_id=#{post}</update>
   <delete id="remove">DELETE FROM laslog.project_posts WHERE project_id=#{project} AND post_id=#{post}</delete>
   <update id="setPin">UPDATE laslog.project_posts SET pinned=#{pinned},revision=revision+1 WHERE project_id=#{project} AND post_id=#{post}</update>
