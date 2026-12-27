@@ -363,6 +363,7 @@ function cancelCreate() {
   flex-wrap: wrap;
   gap: .35rem .8rem;
 }
+.quick-create { min-width: 0; }
 .quick-create input { flex: 1 1 13rem; }
 .tasks-work :is(.button, input:not([type='checkbox']), select), .task-scope label { min-height: 44px; }
 
