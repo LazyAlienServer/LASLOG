@@ -1,10 +1,10 @@
 # Deploying and recovering independent browser sessions
 
-[中文](../zh-CN/operations/independent-browser-sessions.md) · [RC4 release notes](../releases/0.1.0-rc.4.md) · [Runbook (Chinese)](../zh-CN/operations/runbook.md) · [Session architecture](../../specs/browser-session.md) · [RC1 configuration migration](#migrating-rc1-sso-configuration)
+[中文](../zh-CN/operations/independent-browser-sessions.md) · [0.2.0-rc.1 candidate guide](../releases/0.2.0-rc.1.md#english) · [Runbook (Chinese)](../zh-CN/operations/runbook.md) · [Session architecture](../../specs/browser-session.md) · [Legacy 0.1.0-rc.1 configuration migration](#migrating-rc1-sso-configuration)
 
 ## Preparing a new Linux website
 
-This section is for a **managed container without LASDeploy**. With LASDeploy, use the [wizard](../zh-CN/operations/runbook.md#lasdeploy-新装); for a host JAR, follow [standalone installation](../zh-CN/operations/runbook.md#独立新装). Verify the ZIP and image as described in the [release notes](../releases/0.1.0-rc.4.md). As the non-root deployment user, extract to `<new-root>/release`; the user-owned `0700` `<new-root>` must contain only `release` at this point. Prepare the [databases, volume, certificates and registration](../zh-CN/operations/runbook.md#1-核验制品准备数据库和登录登记) first.
+This section is for the **bundled managed container installer without LASDeploy**. Use it only with the matching verified ZIP, image archive and image ID. Verify them as described in the [candidate guide](../releases/0.2.0-rc.1.md#english). Without a matching image use the [standalone host JAR](../zh-CN/operations/runbook.md#独立新装). As the non-root deployment user, extract to `<new-root>/release`; the user-owned `0700` root must contain only `release` at this point. Prepare the [databases, volume, certificates and registration](../zh-CN/operations/runbook.md#1-核验制品准备数据库和登录登记) first. For an older bundle use its own instructions.
 
 Save the following as `/srv/las-private/inputs/website-answers.json` outside the installation root with mode `0600`. Replace the example names, paths, UUID and owner with real values. Use bare hostnames, not URLs, and supply paths, never credentials:
 
@@ -18,7 +18,7 @@ Save the following as `/srv/las-private/inputs/website-answers.json` outside the
   "ledger_id": "12345678-1234-4234-8234-123456789abc",
   "ledger_owner": "laslog_ledger_owner",
   "storage": "/srv/las-private/works",
-  "web_root": "/srv/las-public/laslog-rc4",
+  "web_root": "/srv/las-public/laslog-0.2.0-rc.1",
   "tls_cert": "/srv/las-private/tls/fullchain.pem",
   "tls_key": "/srv/las-private/tls/privkey.pem"
 }
@@ -30,11 +30,11 @@ Start in the verified download directory and change to the new installation root
 
 ```bash
 set -euo pipefail
-IMAGE_ARCHIVE="$PWD/laslog-0.1.0-rc.4.tar.gz"
-IMAGE_ID=$(cat laslog-0.1.0-rc.4.image-id)
+IMAGE_ARCHIVE="$PWD/laslog-0.2.0-rc.1.tar.gz"
+IMAGE_ID=$(cat laslog-0.2.0-rc.1.image-id)
 IMAGE_SHA256=$(sha256sum "$IMAGE_ARCHIVE" | cut -d' ' -f1)
 ANSWERS_JSON=/srv/las-private/inputs/website-answers.json
-cd /srv/las-private/laslog-rc4
+cd /srv/las-private/laslog-0.2.0-rc.1
 website=(python3 -E -s -B "$PWD/release/deploy/website.py")
 image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 "${website[@]}" check --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"
@@ -45,17 +45,15 @@ image_args=(--image-id "$IMAGE_ID" --image-sha256 "$IMAGE_SHA256")
 
 ## Staging an upgrade of an existing website
 
-For a managed site with a configuration descriptor, use the same `/release` layout and image arguments as above. From the new root run `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"` with the real old root. It contains `website.json` and the initialized `config/`, not the old `release/` subdirectory. Use the original deployment account. Keep the existing site, databases, ledger, storage and Minecraft settings. This answers file only needs `web_root`, a new path with an existing parent, separate from the old public directory. Omit `ledger_owner`, `handoff`, `service_file` and `tls_key`.
+For an existing official 0.1.0-rc.4 V88 site with unchanged managed settings and a configuration descriptor, use the same `/release` layout and verified candidate image arguments as above. From the new root run `"${website[@]}" migrate --previous-root /absolute/old-root --image "$IMAGE_ARCHIVE" "${image_args[@]}" < "$ANSWERS_JSON"`. The old root contains `website.json` and initialized `config/`, not the old `release/` subdirectory. Use the original deployment account. Keep the existing site, databases, ledger, storage and Minecraft settings. The answers file only needs `web_root`, a new path with an existing parent, separate from the old public directory. Omit `ledger_owner`, `handoff`, `service_file` and `tls_key`.
 
-Migration verifies the old managed settings and storage identity, preserves the existing keys and writes only to the new root. It does not connect to databases, import an image, publish files or control services. If the checks reject the old configuration, review the deployment rather than recreating the config or ledger. Do not run `prepare-site` or initialize a ledger for an upgrade candidate. Follow the deployment gate before switching traffic or starting the new service against shared data.
+Migration verifies the old settings and storage identity, preserves the keys and writes only to the new root. Configuration formats 1 and 2 are not database or release versions: only unchanged delivered settings are eligible. The command does not connect to databases, import an image, publish files or start services. If the managed checks fail, review the settings and use the manual route rather than rewriting managed files or initializing a new ledger. Legacy LASLOG `0.1.0-rc.1` and `0.1.0-rc.2` do not have a configuration descriptor; they must first reach the published 0.1.0-rc.4 V88 following its [pinned guide](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/zh-CN/operations/runbook.md#升级已有站点).
 
-Managed configuration v2 keeps deployment inputs and keys outside the JAR. It imports login, reconciliation and retry settings from the current release, plus Minecraft settings only when the gateway is enabled. Neither import activates a feature by itself. Do not edit the generated files. A v1 installation with a configuration descriptor can migrate only if its original fixed settings still match the delivered values. Review differences rather than discarding them. Released RC1 and RC2 have no configuration descriptor: retain the original installer and follow the [manual upgrade path](../zh-CN/operations/runbook.md#升级已有站点); do not initialize or register the site again.
-
-After switching, check the healthy container's image, account, actual configuration mounts and storage, then check the public HTTPS entry and login. For an upgrade prepared with LASDeploy, run `lasdeploy confirm-update laslog --output /absolute/upgrade --confirm switched` only after those checks. It updates the local version record, not the running service. Keep the candidate at its original location: it is now the installation directory.
+Do not run `prepare-site` or initialize a ledger for an upgrade. Complete the [four offline hops](project-governance-impact.md#packaged-offline-upgrade-from-rc4-v88) before starting. After switching, check the healthy container's image, account, actual configuration mounts and storage with `doctor`, then check public HTTPS, login and revocation. Keep the prepared root in place.
 
 ## Deployment gate
 
-1. Verify the artifacts against their own checksums. [RC4](../releases/0.1.0-rc.4.md) pairs with LAS SSO and embedded SDK `0.1.0-rc.3`, SSO database V20 and LASLOG database V88. The [RC1 release inventory](../releases/0.1.0-rc.1.md) is historical. For upgrades, isolate traffic, stop old writers, retain verified paired backups and run the [read-only database checks](../zh-CN/operations/recovery.md#只读升级预检). If V79/V80 contain experimental activity migrations rather than people and invitation bundles, stop and preserve the database. Do not use `repair`, change checksums or install SSO or reference BFF migrations. V82 initializes revocation progress only when upgrading from before independent browser sessions. Do not import a shadow ACK or convert old cookies. Preserve existing progress and keys.
+1. Verify the [0.2.0-rc.1 candidate artifacts](../releases/0.2.0-rc.1.md#english). LAS SSO and the embedded SDK stay at `0.1.0-rc.3` (SSO database V20); LASLOG goes from official RC4 V88 to V105. For upgrades, isolate traffic, stop old writers, retain verified paired backups and run the [read-only database checks](../zh-CN/operations/recovery.md#只读升级预检) and the offline hops. Experimental V79/V80 or other divergent history is a stop. Do not use `repair`, change checksums or install SSO or reference BFF migrations. Preserve revocation epoch, existing progress and keys; do not import a shadow ACK or convert old cookies.
 2. Ask the LAS SSO administrator to approve and read back three separate registrations:
    - **Browser login** (first-party confidential client, `client_secret_basic`, scopes `openid,profile`): exact callback `https://community.example.org/login/oauth2/code/las-sso`, post-logout `https://community.example.org/logged-out`, and session-required Back-Channel Logout (BCL) `https://community.example.org/internal/oidc/backchannel-logout`. Replace the example domain with the real website domain.
    - **Eligibility queries** (`service-access`): dedicated credentials, approved HTTPS query base and the same issuer. Login alone does not grant community access.
@@ -70,9 +68,9 @@ Healthy revocation propagation is distinct from complete loss of communication. 
 
 ### Migrating RC1 SSO configuration
 
-Move the external YAML and update environment variables together. The current application does not accept the old keys as aliases.
+These keys are from legacy LASLOG `0.1.0-rc.1`, not the `0.2.0-rc.1` candidate. Follow the [published 0.1.0-rc.4 upgrade guide](https://github.com/LazyAlienServer/LASLOG/blob/v0.1.0-rc.4/docs/releases/0.1.0-rc.4.md#已有站点) to reach V88 first. Move external YAML and environment variables together; the newer software does not read the old keys as aliases.
 
-| RC1 YAML | Current YAML |
+| 0.1.0-rc.1 YAML | Newer YAML |
 | --- | --- |
 | `laslog.bff.*` | `laslog.sso.*` (same names for browser login settings) |
 | `las.sso.client.session-idle-lifetime`, `las.sso.client.session-absolute-lifetime` | `laslog.sso.session.idle-timeout`, `laslog.sso.session.absolute-timeout` |
@@ -86,7 +84,7 @@ Keep the **same registered issuer and recipient**: preserve `laslog.sso.issuer` 
 
 ### Before opening the people directory
 
-RC4 maintains avatars automatically when onboarding is enabled. Stop old writers before upgrading. After independent suppression replay, the application fills missing 64×64 thumbnails, verifies both sizes and enforces the non-null constraint. Subsequent starts check the constraint without rescanning images. When restoring a finalized database, set `laslog.profile.avatar.reverify=true` for the recovery start and remove it after verification.
+Automatic avatar maintenance introduced in LASLOG `0.1.0-rc.4` remains enabled with onboarding. After independent suppression replay, the application fills missing 64×64 thumbnails, verifies both sizes and enforces the non-null constraint. Subsequent starts check the constraint without rescanning images. When restoring a finalized database, set `laslog.profile.avatar.reverify=true` for the recovery start and remove it after verification.
 
 Wait for `Avatar reads ready`, then check the directory, person details and both avatar sizes with an authorized account. Until then these reads, your own thumbnail and work/named-ballot avatars can return `503 AUTHORIZATION_STATE_UNAVAILABLE` even when site readiness is up. Editing your own profile and reading your own standard image still use ordinary permissions. For `SQLSTATE 42501`, check table ownership and alteration rights on `laslog.profile_avatars`, not superuser access. For `invalid stored image`, investigate the damaged image; do not bypass validation or fall back to the standard image. The job retries automatically.
 
