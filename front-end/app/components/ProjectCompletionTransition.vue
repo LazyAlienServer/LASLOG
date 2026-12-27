@@ -45,6 +45,7 @@ const local = useContentDraft({
   fields: () => ({ body: source.value }),
   apply: (fields) => { source.value = fields.body ?? '' },
   readRemote: readBase,
+  requireReviewOnVersionChange: true,
 })
 const draftInspection = computed(() => {
   const checked = inspection.value

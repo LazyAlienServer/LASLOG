@@ -36,6 +36,7 @@ export function useContentDraft(options: {
   fields: () => DraftFields,
   apply: (fields: DraftFields) => void,
   readRemote: () => Promise<DraftBase | null>,
+  requireReviewOnVersionChange?: boolean,
 }) {
   const session = useSession()
   const base = shallowRef<DraftBase | null>(null)
@@ -87,7 +88,8 @@ export function useContentDraft(options: {
     const originalBase = base.value
     if (!originalBase || conflict.value?.source === 'tab' || originalBase.version === remote.version && equal(originalBase.fields, remote.fields)) return
     const mine = options.fields()
-    if (equal(originalBase.fields, remote.fields) && !equal(mine, remote.fields)) {
+    const versionNeedsReview = options.requireReviewOnVersionChange && originalBase.version !== remote.version
+    if (!versionNeedsReview && equal(originalBase.fields, remote.fields) && !equal(mine, remote.fields)) {
       // A representation version can also advance for changes outside these
       // fields (for example, editing a different stage in the project).
       base.value = remote
@@ -320,7 +322,10 @@ export function useContentDraft(options: {
     conflict.value = null; otherImages = []
     if (side === 'cloud' && cloud) base.value = cloud
     if (side === 'tab' && saved?.data) {
-      base.value = { ...saved.data.base, fields: { ...cloud?.fields, ...saved.data.base.fields } }
+      // A sibling's newer base does not acknowledge the version for merged local edits.
+      if (!options.requireReviewOnVersionChange || base.value?.version === cloud?.version) {
+        base.value = { ...saved.data.base, fields: { ...cloud?.fields, ...saved.data.base.fields } }
+      }
       if (cloud) review(cloud)
     }
     schedule()
@@ -334,6 +339,7 @@ export function useContentDraft(options: {
     if (!ready.value || !authorized() || !base.value) return false
     const fields = options.fields()
     const local = saved?.data
+    if (options.requireReviewOnVersionChange && local && local.base.version !== base.value.version) return true
     if (!equal(fields, local ? { ...base.value.fields, ...local.fields } : base.value.fields)) return true
     const current = referencedDraftImages(fields, images.value)
     return current.length !== (local?.images.length ?? 0) || current.some((image, i) => image !== local?.images[i])
