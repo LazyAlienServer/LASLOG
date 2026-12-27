@@ -458,18 +458,6 @@ function holdDeletion() {
           <button v-if="authority.visibilityManage" class="button secondary" :disabled="unavailable" @click="changeVisibility">{{ item.visibility === 'PRIVATE' ? '改为成员可见' : '改为私有' }}</button>
           <button v-if="authority.visitorAdmissionManage" class="button secondary" :disabled="unavailable" @click="changeAdmission">{{ item.visitorAdmission ? '关闭' : '开启' }}访客准入</button>
         </div>
-        <dialog v-if="publication" ref="publicationDialog" :aria-labelledby="publicationTitle" @cancel.prevent="closePublication">
-          <form @submit.prevent="publishSelected">
-            <h3 :id="publicationTitle">{{ publication.edit ? '确认保存已发布作品' : '确认发布作品' }}</h3>
-            <p>{{ publication.work.title }}</p>
-            <p v-if="publication.notice" role="status">{{ publication.notice }}</p>
-            <LazyPublicationMentions v-model="notifyMentions" :candidates="publicationCandidates" :disabled="unavailable" />
-            <div class="actions">
-              <button type="button" class="button secondary" @click="closePublication">取消</button>
-              <button type="submit" class="button primary" :disabled="unavailable">{{ publication.edit ? '保存' : '发布' }}</button>
-            </div>
-          </form>
-        </dialog>
         <p v-if="pendingDeletion">永久删除：{{ deletionLabels[pendingDeletion.state] }} · 原定时间 {{ protectedLocalTime(pendingDeletion.dueAt) }}</p>
         <div v-if="authority.draftDelete || authority.deletionRequest || authority.deletionCancel" class="actions">
           <button v-if="authority.draftDelete && !item.everPublished && item.state === 'DRAFT'" class="button secondary" :disabled="unavailable" @click="deleteDraft">永久删除未发布草稿</button>
@@ -483,6 +471,18 @@ function holdDeletion() {
           <div class="actions"><button class="button secondary" :disabled="unavailable || !holdReason.trim()">{{ pendingDeletion.state === 'HELD' ? '解除暂停' : '暂停删除' }}</button></div>
         </form>
       </details>
+      <dialog v-if="authority && publication" ref="publicationDialog" :aria-labelledby="publicationTitle" @cancel.prevent="closePublication">
+        <form @submit.prevent="publishSelected">
+          <h3 :id="publicationTitle">{{ publication.edit ? '确认保存已发布作品' : '确认发布作品' }}</h3>
+          <p>{{ publication.work.title }}</p>
+          <p v-if="publication.notice" role="status">{{ publication.notice }}</p>
+          <LazyPublicationMentions v-model="notifyMentions" :candidates="publicationCandidates" :disabled="unavailable" />
+          <div class="actions">
+            <button type="button" class="button secondary" @click="closePublication">取消</button>
+            <button type="submit" class="button primary" :disabled="unavailable">{{ publication.edit ? '保存' : '发布' }}</button>
+          </div>
+        </form>
+      </dialog>
     </template>
   </WorkspaceCard>
   <WorkAttachments v-if="item" :key="item.workId + ':' + inventoryGeneration" :work="item" :management="inventory" :editable="authority?.mutable === true" :platform-console="platformConsole && authority?.platformReview === true" :blocked="blocked || loading || creditBusy || draftSaving" @image="insertImage" @working="fileBusy = $event" @changed="load($event, true)" />

@@ -442,16 +442,32 @@ test('owner-qualified resources stay opaque until authorized and can be inserted
   const requests: string[] = []
   const projection = { kind: 'user', id: target, title: 'Authorized person' }
   let backlinksAllowed = true
+  let version = '7'
+  let saved = canonical
   await fixture(page, { body: '' }, async route => route.abort())
-  await page.route(`**${workAPI}`, route => route.fulfill({ headers: { ETag: '"v7"' }, json: { data: {
+  await page.route(`**${workAPI}`, route => route.fulfill({ headers: { ETag: `"v${version}"` }, json: { data: {
     workId: work, owner: { type: 'PERSONAL', id: principal }, state: 'PUBLISHED', everPublished: true,
     visibility: 'MEMBER_VISIBLE', visitorAdmission: false, title: 'Reference fixture', summary: null, body: '',
-    referenceContent: true, coverFileId: null, version: '7', createdAt: '2026-12-12T12:00:00Z', updatedAt: '2026-12-12T12:00:00Z',
+    referenceContent: true, coverFileId: null, version, createdAt: '2026-12-12T12:00:00Z', updatedAt: '2026-12-12T12:00:00Z',
   } } }))
   await page.route(`**${workAPI}/content?**`, (route) => {
     const view = new URL(route.request().url()).searchParams.get('view')!
     requests.push(view)
-    return route.fulfill({ json: { data: { version: '7', markdown: view === 'author' ? canonical : canonical.replace(deniedToken, '资源不可用'), resources: view === 'author' ? null : [projection] } } })
+    return route.fulfill({ json: { data: { version, markdown: view === 'author' ? saved : saved.replace(deniedToken, '资源不可用'), resources: view === 'author' ? null : [projection] } } })
+  })
+  await page.route(`**${workAPI}/publication-mentions`, route => route.fulfill({ json: { data: [] } }))
+  await page.route(`**${workAPI}/content`, (route) => {
+    const request = route.request()
+    expect(request.method()).toBe('PUT')
+    expect(request.headers()['if-match']).toBe('"v7"')
+    const body = request.postDataJSON()
+    expect(body).toEqual({ version: '7', title: 'Reference fixture', summary: null, body: expect.any(String), confirmed: true })
+    saved = body.body
+    version = '8'
+    return route.fulfill({ json: { data: {
+      action: 'WORK_CONTENT_UPDATED', outcome: 'SUCCEEDED', operationId: other, targetId: work,
+      workId: work, acceptedAt: '2026-12-12T12:00:00Z', workVersion: version, filesVersion: '2', repeated: false,
+    } } })
   })
   await page.route(`**${workAPI}/reference-targets`, async (route) => {
     requests.push('qualify')
@@ -502,8 +518,21 @@ test('owner-qualified resources stay opaque until authorized and can be inserted
   await expect(visual.getByText('站内资源', { exact: true })).toHaveCount(3)
   const updated = await markdownSource(await openMarkdownSource(page))
   expect(updated.split(allowedToken)).toHaveLength(3)
-  expect(updated).toContain(deniedToken)
+  expect(updated).toContain(`One ${allowedToken} and ${deniedToken}.`)
   expect(requests).toEqual(['reader', 'backlinks', 'backlinks', 'author', 'qualify', 'qualify'])
+
+  await page.getByRole('button', { name: '可视化', exact: true }).click()
+  await page.getByRole('button', { name: '保存内容' }).click()
+  const confirmation = page.getByRole('dialog', { name: '确认保存已发布作品' })
+  await expect(confirmation).toBeVisible()
+  expect(saved).toBe(canonical)
+  await confirmation.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByText('已同步云端', { exact: true })).toBeVisible()
+  expect(saved).toBe(updated)
+  await page.reload()
+  await page.getByRole('button', { name: '编辑当前内容' }).click()
+  await expect(visual.getByText('站内资源', { exact: true })).toHaveCount(3)
+  expect(await markdownSource(await openMarkdownSource(page))).toBe(updated)
 })
 
 test('Crepe edits and round-trips real Markdown without loading image or link targets', async ({ page }, testInfo) => {
