@@ -31,7 +31,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 public class ProjectRuntimeConfiguration {
     @Bean
     ProjectPersonQueries projectPersonQueries(
-            ProjectMapper mapper, org.las.log.time.TimeAuthority time,
+            ProjectMapper mapper,
+            org.las.log.time.TimeAuthority time,
             org.las.log.api.pagination.ProtectedCursor cursors) {
         return new ProjectPersonQueries(mapper, time, cursors);
     }

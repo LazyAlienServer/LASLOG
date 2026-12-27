@@ -1,8 +1,8 @@
 package org.las.log.announcement;
 
 import org.las.log.api.pagination.ProtectedCursor;
-import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.bulletin.BulletinAttachmentType;
 import org.las.log.bulletin.BulletinText;
 import org.las.log.platform.ContentCommandAudit;

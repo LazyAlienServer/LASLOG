@@ -34,11 +34,7 @@ public final class ContentCommandAudit {
     }
 
     public <T> T mutation(
-            EntryActor actor,
-            UUID target,
-            String action,
-            String request,
-            Supplier<T> operation) {
+            EntryActor actor, UUID target, String action, String request, Supplier<T> operation) {
         try {
             return operation.get();
         } catch (ApiException failure) {
@@ -60,11 +56,7 @@ public final class ContentCommandAudit {
     }
 
     private void failed(
-            EntryActor actor,
-            UUID target,
-            String action,
-            String request,
-            ApiErrorCode code) {
+            EntryActor actor, UUID target, String action, String request, ApiErrorCode code) {
         failureTx.executeWithoutResult(
                 status -> {
                     Instant at = time.instant().truncatedTo(ChronoUnit.MICROS);

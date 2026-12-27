@@ -255,7 +255,8 @@ class RetentionIntegrationTest {
             assertThat(loginExists(ended)).isTrue();
             assertThatThrownBy(() -> retention.runBatch(100)).isInstanceOf(RuntimeException.class);
             assertThat(loginExists(ended)).isFalse();
-            assertThat(mapper.businessStatus(clock.instant()).completedAt()).isEqualTo(clock.instant());
+            assertThat(mapper.businessStatus(clock.instant()).completedAt())
+                    .isEqualTo(clock.instant());
         } finally {
             jdbc.sql("DROP TRIGGER fixture_skip_retention ON laslog.platform_audit_events")
                     .update();

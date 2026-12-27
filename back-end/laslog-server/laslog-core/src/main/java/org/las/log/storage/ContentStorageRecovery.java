@@ -2,8 +2,8 @@ package org.las.log.storage;
 
 import java.io.*;
 import java.util.*;
-import org.las.log.api.*;
 import java.util.function.BooleanSupplier;
+import org.las.log.api.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -31,8 +31,7 @@ public final class ContentStorageRecovery {
 
     public void reconcile(BooleanSupplier ownerCatalogsConsistent, Runnable verifyOwners) {
         try {
-            if (!tx.execute(s -> ownerCatalogsConsistent.getAsBoolean()))
-                invalid();
+            if (!tx.execute(s -> ownerCatalogsConsistent.getAsBoolean())) invalid();
             var blobs = tx.execute(s -> catalog.active(null, OBJECT_BATCH));
             UUID registered = tx.execute(s -> catalog.storeId());
             store.initialize(registered, blobs.isEmpty());
@@ -42,7 +41,8 @@ public final class ContentStorageRecovery {
                             if (catalog.register(store.storeId()) != 1) invalid();
                         });
             byte[] buffer =
-                    properties.storage().verificationMode() == ContentStorageSettings.VerificationMode.FULL
+                    properties.storage().verificationMode()
+                                    == ContentStorageSettings.VerificationMode.FULL
                             ? new byte[properties.transfer().bufferBytes()]
                             : null;
             while (!blobs.isEmpty()) {

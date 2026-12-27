@@ -217,7 +217,8 @@ final class IndependentSessionIssuer implements AutoCloseable {
                             1,
                             "scope",
                             "openid",
-                            "id_token", signed(signingKey, claims.build(), "JWT")));
+                            "id_token",
+                            signed(signingKey, claims.build(), "JWT")));
         } catch (GeneralSecurityException | JOSEException failure) {
             throw new IOException("Fixture could not sign the OIDC grant", failure);
         }

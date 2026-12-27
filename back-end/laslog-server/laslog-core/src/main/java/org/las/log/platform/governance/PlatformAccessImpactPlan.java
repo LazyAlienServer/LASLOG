@@ -7,7 +7,9 @@ import org.las.log.platform.governance.infrastructure.GovernanceMapper.Profile;
 record PlatformAccessImpactPlan(
         List<PlatformResponsibilityParticipant.Impact> impacts, String digest) {
     static PlatformAccessImpactPlan preview(
-            PlatformAccessAction action, long revision, Profile target,
+            PlatformAccessAction action,
+            long revision,
+            Profile target,
             PlatformResponsibilityRegistry responsibilities) {
         var impacts =
                 new java.util.ArrayList<PlatformResponsibilityParticipant.Impact>(

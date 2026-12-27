@@ -81,8 +81,13 @@ public final class WorkAttributionQueries {
     private final String issuer;
 
     public WorkAttributionQueries(
-            ContentAccess access, WorkAuthority authority, WorkAttributionMapper mapper,
-            WorkAttributionExpiry expiry, ProtectedCursor cursors, TimeAuthority time, String issuer) {
+            ContentAccess access,
+            WorkAuthority authority,
+            WorkAttributionMapper mapper,
+            WorkAttributionExpiry expiry,
+            ProtectedCursor cursors,
+            TimeAuthority time,
+            String issuer) {
         this.access = access;
         this.authority = authority;
         this.mapper = mapper;
@@ -467,8 +472,7 @@ public final class WorkAttributionQueries {
                 false,
                 c ->
                         ActionItem.page(
-                                mapper.pendingActions(
-                                        c.caller().id(), now(), after, limit + 1),
+                                mapper.pendingActions(c.caller().id(), now(), after, limit + 1),
                                 limit,
                                 time::before));
     }

@@ -27,8 +27,12 @@ public final class ProfileAccess {
     private final PasswordEvidenceCustody passwords;
 
     public ProfileAccess(
-            ProfileMapper mapper, EntryMapper entry, SsoAccessObservationService access,
-            SessionTokenCustody sessions, PasswordEvidenceCustody passwords, String issuer) {
+            ProfileMapper mapper,
+            EntryMapper entry,
+            SsoAccessObservationService access,
+            SessionTokenCustody sessions,
+            PasswordEvidenceCustody passwords,
+            String issuer) {
         this.mapper = mapper;
         this.entry = entry;
         this.browser = new BrowserLoginAuthority(entry, sessions, access, issuer);

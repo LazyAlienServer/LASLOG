@@ -1,10 +1,9 @@
 package org.las.log.api;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -20,7 +19,8 @@ public final class ApiErrorWriter {
         this.mapper = mapper;
     }
 
-    public void write(HttpServletRequest request, HttpServletResponse response, ApiErrorCode code) throws IOException {
+    public void write(HttpServletRequest request, HttpServletResponse response, ApiErrorCode code)
+            throws IOException {
         if (BinaryResponse.handedOff(request)) {
             throw new IOException("Binary response cannot be replaced with JSON");
         }

@@ -18,7 +18,8 @@ public final class ContentFileName {
                 || value.codePoints()
                         .anyMatch(
                                 cp ->
-                                        (cp >= Character.MIN_SURROGATE && cp <= Character.MAX_SURROGATE)
+                                        (cp >= Character.MIN_SURROGATE
+                                                        && cp <= Character.MAX_SURROGATE)
                                                 || Character.isISOControl(cp)
                                                 || cp == 0x2028
                                                 || cp == 0x2029

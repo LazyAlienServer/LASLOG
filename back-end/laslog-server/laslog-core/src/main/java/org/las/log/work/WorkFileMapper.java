@@ -6,7 +6,8 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface WorkFileMapper {
-    @Select("""
+    @Select(
+            """
             SELECT NOT EXISTS (SELECT 1 FROM laslog.content_files c WHERE c.owner_kind='WORK'
                         AND NOT EXISTS (SELECT 1 FROM laslog.work_files f WHERE f.file_id=c.file_id
                             AND f.work_id=c.owner_id AND f.store_id=c.store_id AND f.size=c.size

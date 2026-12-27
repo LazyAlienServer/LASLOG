@@ -159,7 +159,11 @@ public final class NoticeContexts {
                     "WORK_ATTRIBUTION_REJECTED" ->
                     Family.WORK;
             case "ANNOUNCEMENT_MENTIONED" -> Family.ANNOUNCEMENT;
-            case "POLL_CLOSE", "POLL_EXTEND", "POLL_CANCEL", "POLL_DEADLINE_CLOSED", "POLL_MENTIONED" ->
+            case "POLL_CLOSE",
+                    "POLL_EXTEND",
+                    "POLL_CANCEL",
+                    "POLL_DEADLINE_CLOSED",
+                    "POLL_MENTIONED" ->
                     Family.POLL;
             case "INVITATION_BUNDLE_APPLIED", "INVITATION_REDEEMED" -> Family.ENTRY;
             default -> null;

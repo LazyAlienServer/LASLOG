@@ -177,5 +177,4 @@ public final class WorkCommands {
                 row.workVersion() == null ? null : row.workVersion().toString(),
                 row.filesVersion() == null ? null : row.filesVersion().toString());
     }
-
 }

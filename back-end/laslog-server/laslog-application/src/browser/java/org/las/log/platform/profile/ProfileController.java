@@ -303,9 +303,7 @@ public final class ProfileController {
 
     @GetMapping("/api/v1/admin/people")
     public ResponseEntity<
-                    ApiResponse<
-                            ProfileDirectory.DirectoryPage<
-                                    ProfileDirectory.GovernancePerson>>>
+                    ApiResponse<ProfileDirectory.DirectoryPage<ProfileDirectory.GovernancePerson>>>
             adminPeople(
                     @RequestParam(required = false) String q,
                     @RequestParam(required = false) String state,

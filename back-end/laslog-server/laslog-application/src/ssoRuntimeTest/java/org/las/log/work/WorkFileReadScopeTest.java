@@ -35,7 +35,10 @@ class WorkFileReadScopeTest {
         BinaryResponse.handoff(request);
 
         assertThat(response.isCommitted()).isFalse();
-        assertThatThrownBy(() -> errors.write(request, response, ApiErrorCode.FILE_STORAGE_UNAVAILABLE))
+        assertThatThrownBy(
+                        () ->
+                                errors.write(
+                                        request, response, ApiErrorCode.FILE_STORAGE_UNAVAILABLE))
                 .isInstanceOf(IOException.class)
                 .hasMessage("Binary response cannot be replaced with JSON");
         assertThat(response.getContentAsByteArray()).containsExactly(bytes);
@@ -46,19 +49,25 @@ class WorkFileReadScopeTest {
         var properties =
                 new WorkProperties(
                         new ContentStorageSettings.Storage(
-                                root, UUID.randomUUID(), 0, ContentStorageSettings.VerificationMode.SIZE),
+                                root,
+                                UUID.randomUUID(),
+                                0,
+                                ContentStorageSettings.VerificationMode.SIZE),
                         new WorkProperties.Files(50_000_000),
                         new WorkProperties.Text(128, 2000, 100000),
                         new ContentStorageSettings.Transfer(Duration.ofSeconds(20), 8192),
                         new ContentStorageSettings.Upload(4, 2),
                         new ContentStorageSettings.Download(32, 24, 8, 4),
-                        new ContentStorageSettings.Cleanup(Duration.ofMinutes(15), 100, Duration.ofDays(1)),
+                        new ContentStorageSettings.Cleanup(
+                                Duration.ofMinutes(15), 100, Duration.ofDays(1)),
                         new WorkProperties.Http(1572864),
                         new WorkProperties.Uses(100),
                         new ContentStorageSettings.Images(262144));
         var time = new TimeAuthority(Clock.systemUTC(), System::nanoTime);
         var coordinator = new ContentStorageCoordinator(properties.storageSettings());
-        try (var store = new LocalContentFileStore(properties.storageSettings(), coordinator, time, file -> true)) {
+        try (var store =
+                new LocalContentFileStore(
+                        properties.storageSettings(), coordinator, time, file -> true)) {
             store.initialize(null, true);
             store.markReady();
             var filter = new WorkFileReadScopeFilter(properties, coordinator, time);
@@ -113,7 +122,8 @@ class WorkFileReadScopeTest {
                                                 new MockHttpServletResponse(),
                                                 (req, res) -> {
                                                     var scope =
-                                                            ContentFileReadScope.current((HttpServletRequest) req);
+                                                            ContentFileReadScope.current(
+                                                                    (HttpServletRequest) req);
                                                     scope.adopt(
                                                             UUID.randomUUID(),
                                                             broken,
@@ -122,8 +132,12 @@ class WorkFileReadScopeTest {
                                                     scope.preflight();
                                                     assertThat(store.delete(file.fileId()))
                                                             .isFalse();
-                                                    BinaryResponse.handoff((HttpServletRequest) req);
-                                                    scope.response("file", "application/octet-stream", ReadMode.ATTACHMENT)
+                                                    BinaryResponse.handoff(
+                                                            (HttpServletRequest) req);
+                                                    scope.response(
+                                                                    "file",
+                                                                    "application/octet-stream",
+                                                                    ReadMode.ATTACHMENT)
                                                             .resource()
                                                             .getInputStream()
                                                             .read();

@@ -46,17 +46,23 @@ public record ProjectMediaStoreFixture(
                         new WorkProperties.Uses(100),
                         new ContentStorageSettings.Images(262_144));
         var coordinator = new ContentStorageCoordinator(properties.storageSettings());
-        var store = new LocalContentFileStore(properties.storageSettings(), coordinator, time, catalog::known);
+        var store =
+                new LocalContentFileStore(
+                        properties.storageSettings(), coordinator, time, catalog::known);
         store.initialize(registered, registered == null);
         if (registered == null) tx.execute(s -> catalog.register(store.storeId()));
         store.markReady();
         var maintenance =
-                new ContentFileMaintenance(files, catalog, store, properties.storageSettings(), time, transactions);
+                new ContentFileMaintenance(
+                        files, catalog, store, properties.storageSettings(), time, transactions);
         return new ProjectMediaStoreFixture(
                 store,
                 maintenance,
                 new PrivateProjectMediaStorage(
-                        store, coordinator, new ImageHeaderInspector(properties.images().headerMaxBytes()), maintenance));
+                        store,
+                        coordinator,
+                        new ImageHeaderInspector(properties.images().headerMaxBytes()),
+                        maintenance));
     }
 
     public static Path object(Path root, UUID file) {

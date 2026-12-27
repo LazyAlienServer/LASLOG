@@ -75,8 +75,7 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
         progressRead = new ProjectTaskQueries(projectAccess, tasks, cursor, references);
         var workAccess = new ContentAccess(entry, facts, sessions, access, time, ISSUER);
         var workAuthority = new WorkAuthority(works, attribution, authority, time, () -> null);
-        var workCommands =
-                new WorkCommands(workOperations, workAudit, works, entry, time);
+        var workCommands = new WorkCommands(workOperations, workAudit, works, entry, time);
         workInteractions =
                 new WorkInteractions(
                         workAccess, workAuthority, workLikes, likes, workCommands, cursor);
@@ -615,7 +614,9 @@ class ProjectActivityIntegrationTest extends ProjectProfileFixture {
                 .param("p", project)
                 .update();
         var page = feed.list(visitor, project, "WORK", 20, null);
-        assertThat(page.items()).extracting(ProjectActivityService.Activity::id).containsExactly(work);
+        assertThat(page.items())
+                .extracting(ProjectActivityService.Activity::id)
+                .containsExactly(work);
         assertThat(page.readOnly()).isTrue();
         assertThat(page.canPost()).isFalse();
         code(

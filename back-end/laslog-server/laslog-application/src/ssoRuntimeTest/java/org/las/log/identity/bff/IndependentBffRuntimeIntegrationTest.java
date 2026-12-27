@@ -220,7 +220,8 @@ class IndependentBffRuntimeIntegrationTest {
         return new Browser(sid, browserCookie);
     }
 
-    private Browser reauthenticate(HttpClient http, Browser browser, String proof) throws Exception {
+    private Browser reauthenticate(HttpClient http, Browser browser, String proof)
+            throws Exception {
         var response =
                 http.send(
                         browserRequest("/api/auth/reauthenticate", browser.cookie())

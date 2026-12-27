@@ -263,7 +263,9 @@ public final class CustodyAuthorizedClientRepository implements LasSsoAuthorized
         return independentHandle(authentication, request, false);
     }
 
-    /** A comparison marker, not a session identifier or proof. Only SDK-admitted requests have it. */
+    /**
+     * A comparison marker, not a session identifier or proof. Only SDK-admitted requests have it.
+     */
     public UUID loginContext(HttpServletRequest request) {
         var login = LasSsoIndependentSession.current(request);
         if (login == null) return null;

@@ -37,16 +37,37 @@ public final class ProjectPersonQueries {
     public PersonTotals profileTotals(CommunityScope scope) {
         var totals =
                 stablePersonTotals(
-                        mapper, time, scope.viewer(), scope.person(), scope.platformReviewer(), true);
+                        mapper,
+                        time,
+                        scope.viewer(),
+                        scope.person(),
+                        scope.platformReviewer(),
+                        true);
         return new PersonTotals(totals.projects(), totals.postLikes());
     }
 
     static ProjectMapper.PersonTotals stablePersonTotals(
-            ProjectMapper mapper, TimeAuthority time, UUID viewer, UUID person, boolean platformReviewer, boolean includePosts) {
-        var totals = mapper.personTotals(viewer, person, platformReviewer, includePosts, time.instant().truncatedTo(ChronoUnit.MICROS));
+            ProjectMapper mapper,
+            TimeAuthority time,
+            UUID viewer,
+            UUID person,
+            boolean platformReviewer,
+            boolean includePosts) {
+        var totals =
+                mapper.personTotals(
+                        viewer,
+                        person,
+                        platformReviewer,
+                        includePosts,
+                        time.instant().truncatedTo(ChronoUnit.MICROS));
         if (totals.authorityUntil() != null) time.before(totals.authorityUntil());
         if (!totals.equals(
-                mapper.personTotals(viewer, person, platformReviewer, includePosts, time.instant().truncatedTo(ChronoUnit.MICROS))))
+                mapper.personTotals(
+                        viewer,
+                        person,
+                        platformReviewer,
+                        includePosts,
+                        time.instant().truncatedTo(ChronoUnit.MICROS))))
             throw new ApiException(ApiErrorCode.STATE_CONFLICT);
         return totals;
     }
@@ -112,7 +133,8 @@ public final class ProjectPersonQueries {
                             last.lifecycle() + "|" + last.activityAt(),
                             last.projectId());
         }
-        return new ProjectQueryService.Page<>(rows.stream().map(ProjectPersonQueries::personProject).toList(), next);
+        return new ProjectQueryService.Page<>(
+                rows.stream().map(ProjectPersonQueries::personProject).toList(), next);
     }
 
     private List<ProjectMapper.WorkspaceRow> stablePersonProjects(

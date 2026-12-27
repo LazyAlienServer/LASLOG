@@ -12,7 +12,10 @@ public final class ScopedAvatarQuery {
     @FunctionalInterface
     interface AuthorizedRead {
         byte[] read(
-                EntryActor caller, UUID resource, UUID target, AvatarBudget.Lease lease,
+                EntryActor caller,
+                UUID resource,
+                UUID target,
+                AvatarBudget.Lease lease,
                 Function<UUID, byte[]> thumbnail);
     }
 
@@ -22,7 +25,10 @@ public final class ScopedAvatarQuery {
     private final AuthorizedRead namedBallot;
 
     ScopedAvatarQuery(
-            AvatarBudget budget, ProfileMapper profiles, AuthorizedRead work, AuthorizedRead namedBallot) {
+            AvatarBudget budget,
+            ProfileMapper profiles,
+            AuthorizedRead work,
+            AuthorizedRead namedBallot) {
         this.budget = budget;
         this.profiles = profiles;
         this.work = work;
@@ -30,17 +36,27 @@ public final class ScopedAvatarQuery {
     }
 
     public byte[] work(EntryActor caller, UUID id, UUID target, AvatarBudget.Lease lease) {
-        return work.read(caller, id, target, lease, principal -> {
-            budget.requireOpen();
-            return png(profiles.workAttributionAvatar(id, principal, caller.issuer()));
-        });
+        return work.read(
+                caller,
+                id,
+                target,
+                lease,
+                principal -> {
+                    budget.requireOpen();
+                    return png(profiles.workAttributionAvatar(id, principal, caller.issuer()));
+                });
     }
 
     public byte[] namedBallot(EntryActor caller, UUID id, UUID target, AvatarBudget.Lease lease) {
-        return namedBallot.read(caller, id, target, lease, principal -> {
-            budget.requireOpen();
-            return png(profiles.namedPollAvatar(id, principal, caller.issuer()));
-        });
+        return namedBallot.read(
+                caller,
+                id,
+                target,
+                lease,
+                principal -> {
+                    budget.requireOpen();
+                    return png(profiles.namedPollAvatar(id, principal, caller.issuer()));
+                });
     }
 
     private static byte[] png(ProfileMapper.ResourceAvatar avatar) {

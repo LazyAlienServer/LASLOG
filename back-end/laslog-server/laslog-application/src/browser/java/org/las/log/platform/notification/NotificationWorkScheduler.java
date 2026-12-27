@@ -45,7 +45,8 @@ public final class NotificationWorkScheduler implements SmartLifecycle, Disposab
         scheduler.setThreadNamePrefix("laslog-" + lane + "-");
         scheduler.setWaitForTasksToCompleteOnShutdown(false);
         scheduler.setErrorHandler(
-                failure -> LOG.warn("{} tick failed ({})", lane, failure.getClass().getSimpleName()));
+                failure ->
+                        LOG.warn("{} tick failed ({})", lane, failure.getClass().getSimpleName()));
         scheduler.initialize();
         scheduler.scheduleWithFixedDelay(this::runBatch, Instant.now().plus(interval), interval);
         running = true;

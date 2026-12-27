@@ -1,13 +1,12 @@
 package org.las.log.work;
 
 import static org.las.log.api.ContentCommandChecks.*;
-import static org.las.log.platform.ContentCommandAudit.retain;
 
 import java.time.*;
 import java.util.*;
 import org.las.log.api.*;
-import org.las.log.authorization.ContentAccess;
 import org.las.log.authorization.AuthorizationSubjects;
+import org.las.log.authorization.ContentAccess;
 import org.las.log.identity.access.SsoAccessObservation;
 import org.las.log.identity.access.SsoAccessState;
 import org.las.log.platform.ContentCommandAudit;
@@ -503,7 +502,8 @@ public final class WorkAttributionService {
             String command,
             Object payload,
             List<SsoAccessObservation> observations,
-            java.util.function.BiFunction<ContentAccess.Context, WorkMapper.Row, String> operation) {
+            java.util.function.BiFunction<ContentAccess.Context, WorkMapper.Row, String>
+                    operation) {
         confirmed(confirmed);
         validKey(key);
         String fingerprint = hash(work, target, version, match, command, payload, intervention);
@@ -595,6 +595,4 @@ public final class WorkAttributionService {
     static void requireType(String value) {
         if (value == null || !Set.of("AUTHOR", "CONTRIBUTOR").contains(value)) invalid();
     }
-
-
 }

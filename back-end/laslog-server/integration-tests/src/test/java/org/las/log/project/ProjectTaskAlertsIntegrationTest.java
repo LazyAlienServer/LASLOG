@@ -256,7 +256,9 @@ class ProjectTaskAlertsIntegrationTest extends ProjectProfileFixture {
                                 assertThat(contexts.open(other, row.id()).destination())
                                         .isEqualTo(
                                                 new NoticeContext.Destination(
-                                                        NoticeContext.Target.PROJECT_TASK, task, p));
+                                                        NoticeContext.Target.PROJECT_TASK,
+                                                        task,
+                                                        p));
                             });
             end(p, admin);
         } finally {

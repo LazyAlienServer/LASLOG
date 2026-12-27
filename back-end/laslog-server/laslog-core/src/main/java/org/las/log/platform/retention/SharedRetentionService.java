@@ -64,20 +64,21 @@ public final class SharedRetentionService {
             return tx.execute(
                     status -> {
                         int anchored = 0;
-                        int deleted = switch (lane) {
-                            case SHARED -> {
-                                var result = mapper.shared(cutoff, limit);
-                                if (result == null) throw unavailable();
-                                anchored = result.anchored();
-                                yield result.deleted();
-                            }
-                            case SECURITY -> {
-                                var result = mapper.security(cutoff, limit);
-                                if (result == null) throw unavailable();
-                                yield result.deleted();
-                            }
-                            case BUSINESS -> mapper.business(cutoff, limit);
-                        };
+                        int deleted =
+                                switch (lane) {
+                                    case SHARED -> {
+                                        var result = mapper.shared(cutoff, limit);
+                                        if (result == null) throw unavailable();
+                                        anchored = result.anchored();
+                                        yield result.deleted();
+                                    }
+                                    case SECURITY -> {
+                                        var result = mapper.security(cutoff, limit);
+                                        if (result == null) throw unavailable();
+                                        yield result.deleted();
+                                    }
+                                    case BUSINESS -> mapper.business(cutoff, limit);
+                                };
                         if (now().isBefore(cutoff)) throw unavailable();
                         require(mapper.progress(lane.name(), cutoff, deleted, anchored));
                         return deleted + anchored;

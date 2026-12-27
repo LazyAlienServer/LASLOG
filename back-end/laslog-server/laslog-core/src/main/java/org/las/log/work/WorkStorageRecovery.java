@@ -41,10 +41,12 @@ public final class WorkStorageRecovery {
     }
 
     public void reconcile() {
-        storage.reconcile(ownerCatalogsConsistent, () -> {
-            verifyWorks();
-            projectMedia.verifyDocuments();
-        });
+        storage.reconcile(
+                ownerCatalogsConsistent,
+                () -> {
+                    verifyWorks();
+                    projectMedia.verifyDocuments();
+                });
     }
 
     private void verifyWorks() {

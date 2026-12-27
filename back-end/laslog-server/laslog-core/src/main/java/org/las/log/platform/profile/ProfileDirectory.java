@@ -98,8 +98,14 @@ public final class ProfileDirectory {
     private final String issuer;
 
     public ProfileDirectory(
-            ProfileAccess access, ProfileMapper mapper, ProfileActivity activity, EntryMapper entry,
-            AvatarBudget avatarBudget, ProtectedCursor cursors, Clock clock, String issuer) {
+            ProfileAccess access,
+            ProfileMapper mapper,
+            ProfileActivity activity,
+            EntryMapper entry,
+            AvatarBudget avatarBudget,
+            ProtectedCursor cursors,
+            Clock clock,
+            String issuer) {
         this.access = access;
         this.mapper = mapper;
         this.activity = activity;
@@ -113,15 +119,17 @@ public final class ProfileDirectory {
     public byte[] otherAvatar(
             EntryActor actor, Supplier<UUID> target, AvatarBudget.Lease lease, boolean thumbnail) {
         return lease.database(
-                () -> access.own(
-                actor,
-                COMMUNITY_DIRECTORY,
-                viewer -> {
-                    avatarBudget.requireOpen();
-                    var image = mapper.communityAvatar(target.get(), issuer, thumbnail);
-                    if (image == null) throw unavailable();
-                    return image.png();
-                }));
+                () ->
+                        access.own(
+                                actor,
+                                COMMUNITY_DIRECTORY,
+                                viewer -> {
+                                    avatarBudget.requireOpen();
+                                    var image =
+                                            mapper.communityAvatar(target.get(), issuer, thumbnail);
+                                    if (image == null) throw unavailable();
+                                    return image.png();
+                                }));
     }
 
     public byte[] managedThumbnail(EntryActor actor, String selector, AvatarBudget.Lease lease) {
@@ -432,10 +440,7 @@ public final class ProfileDirectory {
                             token,
                             mapper::governance,
                             ProfileMapper.GovernanceRow::id,
-                            rows ->
-                                    rows.stream()
-                                            .map(ProfileDirectory::governancePerson)
-                                            .toList());
+                            rows -> rows.stream().map(ProfileDirectory::governancePerson).toList());
                 });
     }
 

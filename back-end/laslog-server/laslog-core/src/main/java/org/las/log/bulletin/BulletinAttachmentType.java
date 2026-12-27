@@ -32,8 +32,7 @@ public final class BulletinAttachmentType {
         InputStream open() throws IOException;
     }
 
-    public String validate(String name, String declared, OpenContent content)
-            throws IOException {
+    public String validate(String name, String declared, OpenContent content) throws IOException {
         int dot = name.lastIndexOf('.');
         String type = dot < 0 ? null : TYPES.get(name.substring(dot + 1).toLowerCase(Locale.ROOT));
         if (type == null || !type.equals(declared)) invalid();

@@ -13,8 +13,8 @@ import org.las.log.platform.entry.EntryActor;
 import org.las.log.storage.ContentFileReadScope;
 import org.las.log.storage.ContentFileStore;
 import org.las.log.storage.ContentStorageCoordinator;
-import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.storage.OpenedContentFile;
+import org.las.log.storage.OpenedContentFile.ReadMode;
 import org.las.log.work.*;
 
 /**
@@ -259,9 +259,7 @@ public final class AnnouncementFileService {
             return scope.response(
                     selected.displayName(),
                     selected.mediaType(),
-                    variant == null
-                            ? ReadMode.ATTACHMENT
-                            : ReadMode.INLINE);
+                    variant == null ? ReadMode.ATTACHMENT : ReadMode.INLINE);
         } catch (IOException unavailable) {
             throw new ApiException(ApiErrorCode.FILE_STORAGE_UNAVAILABLE);
         }

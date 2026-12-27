@@ -123,7 +123,8 @@ public final class PersonalWorkDeletionExecutor implements SuppressionReplay.Own
     }
 
     private void audit(SuppressionLedger.Root root) {
-        int inserted = mapper.systemAudit(root, issuer, ContentCommandAudit.retain(root.deletedAt()));
+        int inserted =
+                mapper.systemAudit(root, issuer, ContentCommandAudit.retain(root.deletedAt()));
         if (inserted != 0 && inserted != 1 || !mapper.auditMatches(root)) throw unavailable();
     }
 

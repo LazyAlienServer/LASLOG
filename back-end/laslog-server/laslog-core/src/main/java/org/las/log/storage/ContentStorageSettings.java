@@ -7,7 +7,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** Physical limits and volume settings bound by the existing deployment configuration. */
 public record ContentStorageSettings(
-        Storage storage, Transfer transfer, Upload upload, Download download, Cleanup cleanup, Images images) {
+        Storage storage,
+        Transfer transfer,
+        Upload upload,
+        Download download,
+        Cleanup cleanup,
+        Images images) {
     public enum VerificationMode {
         SIZE,
         FULL

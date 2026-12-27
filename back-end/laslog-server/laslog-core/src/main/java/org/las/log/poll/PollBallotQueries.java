@@ -35,8 +35,12 @@ public final class PollBallotQueries {
     private final TimeAuthority time;
 
     public PollBallotQueries(
-            ContentAccess access, PollAuthority authority, PollMapper polls, PollResults results,
-            ProtectedCursor cursorCodec, TimeAuthority time) {
+            ContentAccess access,
+            PollAuthority authority,
+            PollMapper polls,
+            PollResults results,
+            ProtectedCursor cursorCodec,
+            TimeAuthority time) {
         this.access = access;
         this.authority = authority;
         this.polls = polls;
@@ -73,7 +77,11 @@ public final class PollBallotQueries {
                 false,
                 c -> {
                     var row = authority.read(c.caller(), id);
-                    var ballot = polls.currentRetained(id, c.caller().id(), time.instant().truncatedTo(ChronoUnit.MICROS));
+                    var ballot =
+                            polls.currentRetained(
+                                    id,
+                                    c.caller().id(),
+                                    time.instant().truncatedTo(ChronoUnit.MICROS));
                     if (ballot == null || row.state().equals("CANCELLED")) missing();
                     if (ballot.associationUntil() != null) time.before(ballot.associationUntil());
                     return new OwnBallot(
@@ -110,7 +118,8 @@ public final class PollBallotQueries {
                 });
     }
 
-    public PollService.Page<NamedBallot> named(EntryActor actor, UUID id, Integer requested, String cursor) {
+    public PollService.Page<NamedBallot> named(
+            EntryActor actor, UUID id, Integer requested, String cursor) {
         int limit = PageParameters.of(requested, cursor).limit();
         return access.withCaller(
                 actor,

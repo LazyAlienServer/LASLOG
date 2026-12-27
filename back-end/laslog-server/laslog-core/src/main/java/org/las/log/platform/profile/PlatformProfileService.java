@@ -68,8 +68,7 @@ public final class PlatformProfileService {
 
     private record ProfileWrite(View view, boolean changed) {}
 
-    private static final String READ = "profile.self.read",
-            UPDATE = "profile.self.update";
+    private static final String READ = "profile.self.read", UPDATE = "profile.self.update";
     private static final Duration HANDLE_COOLDOWN = Duration.ofDays(30);
     private static final Set<String> RESERVED_HANDLES =
             Set.of("me", "admin", "system", "deleted", "unknown", "api", "las", "sso");
@@ -134,7 +133,8 @@ public final class PlatformProfileService {
                             }
                             String name =
                                     command.displayName().supplied()
-                                            ? ProfileText.normalize(command.displayName().value(), 64, false)
+                                            ? ProfileText.normalize(
+                                                    command.displayName().value(), 64, false)
                                             : row.displayName();
                             String qq =
                                     command.qq().supplied()

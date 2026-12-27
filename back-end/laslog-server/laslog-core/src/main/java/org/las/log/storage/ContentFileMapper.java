@@ -28,7 +28,8 @@ public interface ContentFileMapper {
     })
     List<Blob> active(@Param("after") UUID after, @Param("limit") int limit);
 
-    @Select("""
+    @Select(
+            """
             <script>
             WITH candidates(file_id) AS (
               VALUES <foreach collection="ids" item="id" separator=",">(CAST(#{id} AS uuid))</foreach>

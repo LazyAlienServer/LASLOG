@@ -1,7 +1,7 @@
 package org.las.log.work;
 
-import org.las.log.storage.ContentStorageSettings.*;
 import org.las.log.storage.ContentStorageSettings;
+import org.las.log.storage.ContentStorageSettings.*;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 

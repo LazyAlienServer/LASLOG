@@ -23,7 +23,9 @@ public final class ContentFileReadScope implements AutoCloseable {
     private boolean closed, suppressRange;
 
     public ContentFileReadScope(
-            ContentStorageSettings properties, ContentStorageCoordinator coordinator, TimeAuthority time) {
+            ContentStorageSettings properties,
+            ContentStorageCoordinator coordinator,
+            TimeAuthority time) {
         this.properties = properties;
         this.coordinator = coordinator;
         this.time = time;
@@ -65,8 +67,7 @@ public final class ContentFileReadScope implements AutoCloseable {
                     org.las.log.api.ApiErrorCode.IMAGE_NOT_DISPLAYABLE);
     }
 
-    public OpenedContentFile response(
-            String name, String originalMedia, ReadMode mode) {
+    public OpenedContentFile response(String name, String originalMedia, ReadMode mode) {
         String media = originalMedia;
         boolean animated = false;
         if (lease instanceof ContentFileStore.VariantReadLease variant) {

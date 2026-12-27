@@ -2,8 +2,8 @@ package org.las.log.work;
 
 import java.time.*;
 import java.util.*;
-import org.las.log.api.ContentCommandChecks;
 import org.las.log.api.BusinessIds;
+import org.las.log.api.ContentCommandChecks;
 import org.las.log.platform.ContentCommandAudit;
 import org.las.log.platform.deletion.*;
 import org.las.log.platform.governance.AuthorityRevision;
@@ -93,7 +93,8 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
                                                     current.executionId(),
                                                     current.auditId(),
                                                     at));
-                                    ContentCommandChecks.required(works.advance(work.workId(), false, at));
+                                    ContentCommandChecks.required(
+                                            works.advance(work.workId(), false, at));
                                     audit(root(current, 0));
                                 }
                                 ContentCommandChecks.required(mapper.attempt(current.workId()));
@@ -130,7 +131,8 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
                     var work = works.lock(root.rootId());
                     if (work != null && !work.ownerType().equals(root.ownerType()))
                         throw unavailable();
-                    if (work != null || now().isBefore(ContentCommandAudit.retain(root.deletedAt())))
+                    if (work != null
+                            || now().isBefore(ContentCommandAudit.retain(root.deletedAt())))
                         audit(root);
                     if (work != null)
                         for (UUID recipient : works.recipients(work.workId())) {
@@ -161,7 +163,8 @@ public final class WorkDeletionExecutor implements SuppressionReplay.Owner {
     }
 
     private void audit(SuppressionLedger.Root root) {
-        int inserted = mapper.systemAudit(root, issuer, ContentCommandAudit.retain(root.deletedAt()));
+        int inserted =
+                mapper.systemAudit(root, issuer, ContentCommandAudit.retain(root.deletedAt()));
         if (inserted != 0 && inserted != 1 || !mapper.auditMatches(root)) throw unavailable();
     }
 
