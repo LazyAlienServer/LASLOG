@@ -116,15 +116,6 @@ class AdminOperationsHttpIntegrationTest {
                 .andExpect(jsonPath("$.data.gateway.fresh").value("0"))
                 .andExpect(jsonPath("$.data.execution.pending").value(0))
                 .andExpect(jsonPath("$.data.execution.lowerBound").value(false));
-        jdbc.sql(
-                        """
-                        INSERT INTO laslog.activity_gateway_sessions(gateway_id,process_generation,generation,
-                          credential_generation,watermark,freshness_token,last_sequence,last_accepted_at,previous_token)
-                        VALUES (:id,:process,gen_random_uuid(),1,now(),gen_random_uuid(),1,now(),gen_random_uuid())
-                        """)
-                .param("id", gateway)
-                .param("process", time.generation())
-                .update();
         UUID connection = UUID.randomUUID();
         jdbc.sql(
                         """
@@ -167,6 +158,17 @@ class AdminOperationsHttpIntegrationTest {
                                 .single())
                 .isEqualTo(1002L);
         storage.sample();
+        var acceptedAt = time.instant().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
+        jdbc.sql(
+                        """
+                        INSERT INTO laslog.activity_gateway_sessions(gateway_id,process_generation,generation,
+                          credential_generation,watermark,freshness_token,last_sequence,last_accepted_at,previous_token)
+                        VALUES (:id,:process,gen_random_uuid(),1,:acceptedAt,gen_random_uuid(),1,:acceptedAt,gen_random_uuid())
+                        """)
+                .param("id", gateway)
+                .param("process", time.generation())
+                .param("acceptedAt", acceptedAt)
+                .update();
         var reporting =
                 mvc.perform(get(STATUS).session(admin.session()))
                         .andExpect(status().isOk())

@@ -134,6 +134,8 @@ class ProjectProfileHttpIntegrationTest {
                         "work-owner",
                         UUID.randomUUID(),
                         "activity-owner",
+                        UUID.randomUUID(),
+                        "profile-owner",
                         UUID.randomUUID());
         final Map<String, UUID> subjects =
                 Map.of(
@@ -150,6 +152,8 @@ class ProjectProfileHttpIntegrationTest {
                         "work-owner",
                         UUID.randomUUID(),
                         "activity-owner",
+                        UUID.randomUUID(),
+                        "profile-owner",
                         UUID.randomUUID());
         @Autowired EntryMapper entry;
         @Autowired JdbcClient jdbc;
@@ -911,7 +915,8 @@ class ProjectProfileHttpIntegrationTest {
     void actualSocketCreateProfileDelegationAndPlatformHistoryUseCurrentAuthorityAndOriginalKeys()
             throws Exception {
         identities.seed();
-        var owner = login("owner");
+        var owner = login("profile-owner");
+        var ownerId = identities.principals.get("profile-owner");
         var delegate = login("delegate");
         var visitor = login("visitor");
         var platform = login("platform");
@@ -969,7 +974,7 @@ class ProjectProfileHttpIntegrationTest {
         var members = ok(get(owner, base + "/members?limit=100"));
         assertThat(members.path("items").size()).isEqualTo(1);
         assertThat(members.path("items").get(0).path("principalId").stringValue())
-                .isEqualTo(identities.principals.get("owner").toString());
+                .isEqualTo(ownerId.toString());
         var owners = ok(get(owner, base + "/owners?limit=100"));
         assertThat(owners.path("items").size()).isEqualTo(1);
         assertThat(owners.path("items").get(0).path("source").stringValue())
@@ -1240,9 +1245,7 @@ class ProjectProfileHttpIntegrationTest {
                 .doesNotContain("平台明确修订🙂 <script>", "Plain \\\"quoted\\\" summary");
         assertThat(ok(get(owner, base + "/owners?limit=100"))).isEqualTo(owners);
         String restrictionPath =
-                "/api/v1/platform/principals/"
-                        + identities.principals.get("owner")
-                        + "/project-creation-restriction";
+                "/api/v1/platform/principals/" + ownerId + "/project-creation-restriction";
         var restriction = get(platform, restrictionPath);
         assertThat(
                         send(

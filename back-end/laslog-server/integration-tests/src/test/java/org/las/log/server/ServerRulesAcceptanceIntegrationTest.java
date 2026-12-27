@@ -9758,21 +9758,32 @@ class ServerRulesAcceptanceIntegrationTest {
                             "INSERT INTO laslog.managed_servers(server_id,name,created_at,updated_at) VALUES(:id,'Preserved server',now(),now())")
                     .param("id", server)
                     .update();
-            String before =
-                    fixture.sql("SELECT row_to_json(s)::text FROM laslog.managed_servers s")
-                            .query(String.class)
-                            .single();
+            String legacyConfiguration =
+                    """
+                    SELECT server_id, name, summary, state, application_intake, revision,
+                           current_rules_id, rules_version, created_at, updated_at
+                    FROM laslog.managed_servers
+                    """;
+            var before = fixture.sql(legacyConfiguration).query().singleRow();
             org.flywaydb.core.Flyway.configure()
                     .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
                     .load()
                     .migrate();
+            assertThat(fixture.sql(legacyConfiguration).query().singleRow()).isEqualTo(before);
             assertThat(
-                            fixture.sql("SELECT row_to_json(s)::text FROM laslog.managed_servers s")
-                                    .query(String.class)
-                                    .single())
-                    .isEqualTo(before);
+                            fixture.sql(
+                                            "SELECT connection_address_override, CAST(display_fields AS text) AS fields FROM laslog.managed_servers")
+                                    .query()
+                                    .singleRow())
+                    .containsEntry("connection_address_override", null)
+                    .containsEntry("fields", "[]");
             assertThat(
                             fixture.sql("SELECT count(*) FROM laslog.server_lifecycle_changes")
+                                    .query(Long.class)
+                                    .single())
+                    .isZero();
+            assertThat(
+                            fixture.sql("SELECT count(*) FROM laslog.server_deletion_requests")
                                     .query(Long.class)
                                     .single())
                     .isZero();
