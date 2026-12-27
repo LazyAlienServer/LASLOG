@@ -19,6 +19,7 @@ from prepare_sso_sdk import ARTIFACT, ARTIFACT_SHA256, VERSION as SDK_VERSION
 ROOT = Path(__file__).resolve().parents[2]
 GRADLE = ROOT / 'back-end/laslog-server/build.gradle.kts'
 MIGRATION_LOCATION = 'db/migration/'
+OFFLINE_ENTRY = 'BOOT-INF/classes/org/las/log/OfflineCommunityUpgrade.class'
 MIGRATION_SOURCES = GRADLE.parent / 'laslog-core/src/main/resources' / MIGRATION_LOCATION
 MIGRATION = re.compile(r'V([1-9][0-9]*)__[^/]+\.sql')
 NUMBER = r'(?:0|[1-9][0-9]*)'
@@ -185,6 +186,8 @@ def package(backend, frontend, output, receipt):
             with jar.open(core_entry) as embedded:
                 require(digest(embedded) == jar_hashes[core], 'Executable contains a different core JAR')
             if executable == app:
+                require(sum(member.filename == OFFLINE_ENTRY for member in jar.infolist()) == 1,
+                        'Application JAR is missing the fixed offline upgrade entry')
                 with jar.open(f'BOOT-INF/lib/{ARTIFACT}-{SDK_VERSION}.jar') as starter:
                     require(digest(starter) == ARTIFACT_SHA256, 'Unreviewed Starter in executable JAR')
     files = {f'backend/{name}': backend / name for name in (app, core, host)}
@@ -347,7 +350,19 @@ def verify_distribution(release):
                               encoding='utf-8', capture_output=True)
     require(rejected.returncode == 1 and not rejected.stdout and rejected.stderr.strip()
             and 'Traceback' not in rejected.stderr, 'LASLOG did not safely reject a newer configuration version')
-    print('LASLOG configuration description and standalone migration options verified.')
+    for tool in ('laslog.py', 'website.py'):
+        stage = [*python, f'deploy/{tool}', 'upgrade-stage']
+        usage = subprocess.check_output([*stage, '--help'], cwd=release, encoding='utf-8')
+        require('--target {93,94,102,105}' in usage and '--approval-stdin' in usage,
+                'The extracted upgrade command does not offer the fixed offline hops')
+        options = ('--psql', '/psql', '--service-file', '/profiles', '--storage', '/volume',
+                   '--ledger-id', '00000000-0000-0000-0000-000000000001') if tool == 'laslog.py' else ()
+        for extra in (('--target', '103'), ('--target', '105', '--repair')):
+            result = subprocess.run([*stage, *options, *extra], cwd=release, stdin=subprocess.DEVNULL,
+                                    capture_output=True)
+            require(result.returncode == 2 and not result.stdout and b'Traceback' not in result.stderr,
+                    'The extracted upgrade command did not reject an unsupported invocation')
+    print('LASLOG configuration description, standalone migration options and offline upgrade CLI verified.')
 
 
 def verify_image(output, version, jar_digest):

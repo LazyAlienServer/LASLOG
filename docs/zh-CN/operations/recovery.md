@@ -33,10 +33,10 @@
 python3 -B deploy/database/laslog_db.py preflight --psql "$PSQL" --service-file "$SERVICE_FILE" --ledger-id "$LEDGER_ID"
 ```
 
-- 工具从发布包 `backend/laslog-server-0.1.0-rc.4-core.jar` 的 `db/migration/` 读取正式清单，校验已应用的次序、名称、类型、脚本、Flyway 校验和与成功状态。正式版本为 V1–V88，V72 不存在。`PREFLIGHT_OK` 时可查看业务当前版本、待迁移数量、台账格式／head 和业务重放位置。`NOT_RECORDED` 表示早于 V34 或尚无成功重放记录，不是重放完成。记录落后时由应用按已保全前缀重放；UUID 不匹配、记录领先或前缀不完整则阻断。
+- 工具从同批核心 JAR 的 `db/migration/` 读取正式清单，校验已应用的次序、名称、类型、脚本、Flyway 校验和与成功状态。已发布 RC4 目标为 V88；当前候选目标为 V105，均无 V72。`PREFLIGHT_OK` 时可查看业务当前版本、台账格式／head 和业务重放位置。`NOT_RECORDED` 表示早于 V34 或尚无成功重放记录，不是重放完成。记录落后时由兼容应用按已保全前缀重放；UUID 不匹配、记录领先或前缀不完整则阻断。
 - V79/V80 的正式脚本是人员资料与邀请权益；早期同号活动统计实验、其他应用的历史、失败／跳号／未来版本、或存在业务对象但缺失正常 Flyway 历史的旧库均不能直接接续。停止并保留现场，另审数据迁移方案；不执行 `repair`、`baseline`，不改校验和、不补造历史、不导入 OP 或参考 BFF 的迁移。
 - 格式 1、2 只识别，不自动更新。先独立保全台账并停止所有写入者，确认外部证据后，由所有者使用已审 `tools/deletion-ledger/upgrade-server-roots.sql`（仅 1 → 2）与 `tools/deletion-ledger/upgrade-content-roots.sql`（仅 2 → 3），提供原 `ledger_id` 和现有 `ledger_role`。格式 3 不执行旧脚本，也不要把空台账用作替代。升级后重新预检，成功后才在隔离状态用应用执行 Flyway 并核对重放。`business-checkpoint-upgrade.sql` 属于迁移源码片段，不能手工执行。
-- `PREFLIGHT_OK` 只说明数据库检查通过，不证明停写状态在命令退出后仍保持，不证明备份最新或应用就绪；保全原始备份和独立台账证据后才切换。
+- `PREFLIGHT_OK` 只说明数据库检查通过，不证明停写状态在命令退出后仍保持，不证明备份最新或应用就绪。V88 → V105 必须另行[离线分段升级](project-governance-impact.md#从-rc4-v88-离线分段升级)，要求配对私有卷和当前台账已完成重放；不靠启用新版应用跳过中间复核。
 
 经审核决定更新旧台账时，可使用同一个受保护服务文件中的 `[laslog_ledger_admin]`。先确认连接目标、原 UUID 和原运行角色；格式 2 **跳过第一条**，格式 3 不执行任一条。下面的 `laslog_ledger_owner`、`laslog_ledger_app` 换成现有角色名；第一条失败时停止，不运行第二条。
 

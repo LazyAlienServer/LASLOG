@@ -12,7 +12,10 @@ BEGIN
 END
 $review$;
 
+\if :{?laslog_upgrade_gate}
+\else
 SELECT transaction_timestamp() AS snapshot_at_utc;
+\endif
 
 WITH pending AS (
     SELECT work_id, principal_id, request_id, expires_at,
@@ -41,7 +44,11 @@ WITH pending AS (
            work_id, principal_id, array_agg(request_id ORDER BY expires_at, request_id)
     FROM pending GROUP BY work_id, principal_id HAVING count(*) > 1
 )
+\if :{?laslog_upgrade_gate}
+SELECT to_json(NOT EXISTS (SELECT FROM findings));
+\else
 SELECT finding, work_id, principal_id, records
 FROM findings ORDER BY finding, work_id, principal_id, records;
+\endif
 
 ROLLBACK;

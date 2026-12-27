@@ -64,6 +64,9 @@ SELECT coalesce(json_agg(json_build_array(installed_rank,version,description,typ
 CHECKPOINT = """
 SELECT coalesce((SELECT json_build_array(ledger_id,sequence) FROM laslog.{table} WHERE singleton),'null');
 """
+STORE_ID = """
+SELECT coalesce((SELECT to_json(store_id) FROM laslog.content_file_store WHERE singleton), 'null');
+"""
 LEDGER_SHAPE = """
 SELECT to_regclass('deletion_ledger.identity') IS NOT NULL AS identity_exists,
        to_regclass('deletion_ledger.server_roots') IS NOT NULL AS server_roots_exists,

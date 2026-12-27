@@ -13,28 +13,58 @@ psql -X -v ON_ERROR_STOP=1 --csv -d 'service=laslog_project_restore' \
 
 This inventory describes the **pre-V92 source model**. Run it on a restored pre-V92 snapshot to review legacy input. V92 itself leaves all prior projects explicitly unclassified, and does not classify projects or convert roles. In the application, the current project owner separately inspects and acknowledges the administrator-term impact before a legacy project becomes typed. The old inventory cannot verify that live decision or serve as its approval. See the [project type and business status contract](../../specs/project-business-state.md).
 
-## V94 cutover review
+## Packaged offline upgrade from RC4 V88
 
-The local `0.1.0-rc.4` V104 project-upgrade candidate contained Flyway V1–V104 (no V72). V93 Minecraft profile activity remains independent; V94 is the fixed-policy gate, V95 adds project progress and tasks, V96 adds the work catalogue and tags, V97 adds project activity and likes, V98 adds task deadline notices, and V99 registers private project media. The V94 review still governs the earlier policy change. V99 requires the installed V97 and V98 deletion order; use the matching database and private-file-store backup together. This records candidate inventory, not a published release or a deployment instruction. V100 stores a safe search summary for subsequent announcement revisions without scanning existing bodies.
+This opt-in procedure is for the **V105 candidate bundle**, not the published RC4 V88 ZIP. Verify the full ZIP against its independently obtained checksum and run `python3 -B deploy/laslog.py verify` in a clean extraction. Use the original non-root Linux deployment account, Python 3.11+, Java 21 and stock PostgreSQL/`psql` 18.4. No host Flyway, Compose, Spring application, SSO calls or background workers are used by the upgrade command.
 
-The current source candidate targets V105 (still no V72). V105 itself neither purges nor backfills data. The existing recovery rules still apply: a purge blocked by an unregistered owner must remain blocked until a reviewed forward fix; do not disable protections or repair Flyway history.
+**Rehearse all four hops first on an isolated restore.** Use a paired business backup and complete private file volume, and independently verify and reconcile the latest deletion ledger as described in the [recovery guide](../zh-CN/operations/recovery.md). Before the first hop, resolve known legacy governance and credit blockers with the authorized RC4 workflows. In particular, let normal audited expiry clear duplicate stored `PENDING` slots on the fenced RC4-compatible copy or before taking the final upgrade backup. V94's live-only review can miss expired duplicates, which V103 rejects. Do not edit invitation rows or fabricate expiry events. Rehearsal evidence is not approval of the final database.
 
-Use the same isolated restore rules. For a V88 upgrade rehearsal, first confirm the formal Flyway history and bring the copy to V93 without applying V94. A restored V92 copy is also a supported review baseline. Verify the **full candidate ZIP** against its independently obtained release checksum, then work from a clean extraction of that same cohort, not a source checkout. Stop application writers. With PostgreSQL `psql` and a read-only service that can read the necessary tables (including `public.flyway_schema_history`) and execute the review functions, run:
+Close ingress, stop all old application processes and other writers, fence their reconnections to both databases and run one upgrade operator at a time. Keep matching backups and independent ledger evidence. Use dedicated business and ledger service entries with exact private password files, the original ledger UUID and the matching private volume. The tool requires an official Flyway prefix and a format-3 ledger whose current head equals the business replay checkpoint. It never updates the ledger or replays suppression.
+
+Choose **one** command setup. For a managed site, first prepare a new upgrade root with the [bundled `migrate` workflow](independent-browser-sessions.md#staging-an-upgrade-of-an-existing-website). From that root:
 
 ```sh
-python -B tools/community-preflight/fixed-project-policy-review.py --service laslog_project_restore
+managed="$PWD"
+cd release
+upgrade() { "$managed/upgrade-stage" "$@"; }
+```
+
+For a manual site, from the extracted bundle set `PSQL` to the canonical absolute path to `psql`, `SERVICE_FILE` to the private service file, `LEDGER_ID` to the independently witnessed UUID, and `STORAGE` to the canonical absolute path to the private volume:
+
+```sh
+upgrade() {
+  python3 -B deploy/laslog.py upgrade-stage --psql "$PSQL" --service-file "$SERVICE_FILE" \
+    --ledger-id "$LEDGER_ID" --storage "$STORAGE" "$@"
+}
+```
+
+From the extracted release root, use the following four **separate** operations. Do not proceed unless the command succeeded and printed the expected `UPGRADE_STAGE_OK` hop.
+
+1. `upgrade --target 93` applies V89–V93, only from V88.
+2. At V93, follow the [V94 review below](#v94-cutover-review) for this target. If there are no projects or works and no blockers, run `upgrade --target 94`. Otherwise, after exact approval, run `upgrade --target 94 --approval-stdin < "$APPROVAL_FILE"` with the restricted JSON described below. Check the V94 activation record before proceeding.
+3. `upgrade --target 102` applies V95–V102, only from V94. **Hold at V102.** Run and review the [separate V103 attribution report](work-credit-impact.md#v103-cutover). Missing, partial or nonempty findings are not a pass.
+4. `upgrade --target 105` is allowed only from V102. It reruns the verified V103 report fail-closed and then applies V103–V105. V103 rechecks its rules under database locks. There is no V103-only command or approval override.
+
+Each hop is one PostgreSQL transaction over the shipped Flyway migrations. On failure or interruption, keep the target fenced and check the actual history and preserved evidence before retrying. If blockers are discovered after V88, there is no intermediate maintenance application to start. For supported rollback, restore the **paired pre-upgrade V88 business database and volume** to a separate isolated target with the matching RC4 application; keep and verify the latest independent ledger, never overwrite it with the older backup, and reconcile suppression before any use. Resolve blockers there with authorized workflows, then rehearse and approve again. Do not run reverse SQL, change history, run `repair` or `baseline`, or point the old writer at the partly upgraded schema.
+
+After a verified V105, follow the [runbook's switch and acceptance checks](../zh-CN/operations/runbook.md#升级已有站点) while ingress remains closed. Managed `start` rejects an existing database before V105; fresh installs and restarts of a V105 site do not need the offline command. This procedure does not authorize production deployment.
+
+## V94 cutover review
+
+V93 adds Minecraft profile activity independently of the V94 fixed-policy gate. Use matched database and private-file-store backups for the later changes, including private project media. V105 itself neither purges nor backfills data: if a purge is blocked by an unregistered owner, keep it blocked until a reviewed forward fix.
+
+Use the same isolated restore rules. Bring the V88 copy to V93 with the [packaged offline command](#packaged-offline-upgrade-from-rc4-v88). A restored V92 copy is also a supported *review* baseline, not a source for applying V94. Verify the **full candidate ZIP** and stop application writers. With stock `psql` 18.4 on `PATH`, `PGSERVICEFILE` set to the private offline review service file, and a read-only service that can read the necessary tables (including `public.flyway_schema_history`) and execute the review functions, run:
+
+```sh
+python3 -B tools/community-preflight/fixed-project-policy-review.py --service laslog_project_restore
 ```
 
 The helper verifies the extracted bundle before connecting and reads the exact review query from its core JAR's V94 migration. It does not apply migrations or decide approvals. A successful run yields one CSV row with `evidence`, `digest`, `clean` and `blocker_count`; treat a nonzero exit or partial output as no review. `clean` means there are no projects or works, not that a nonempty snapshot is approved. The restricted evidence binds project/owner-set and work revisions, current membership IDs, exact appointment IDs/revisions/expiry, retained audit references, the legacy capability union and fixed-policy impact, and exact historical/pending credit state. UUIDs are review-only; no identity handles, SSO attributes, content or audit reasons are exported.
 
 1. Reconcile every affected project and appointment with the responsible owner(s) and release authority. Review dormant as well as live benefits, invitations, existing work creator authority and which scopes change. Record explicit authorization of **this digest** and the reviewed decisions in the restricted change record; retain the evidence under the applicable audit policy. No missing authority, assumed consent, wildcard approval, guessed credit, or renewal of a historical term.
 2. A nonzero `blocker_count` cannot be approved. Resolve live ordinary grants by the existing authorized, audited pre-V94 revocation/retirement path, not direct SQL or deletion of receipts. Reconcile incompatible credit overlaps/provenance through the current authorized credit workflow; reject migration if provenance is unknown. Preserve valid historic AUTHOR credit without giving it edit rights. Take a new snapshot after any change. If the release cannot prove the approved facts, leave it on the prior version.
-3. Supply the exact approved digest and restricted case reference for the **one** Flyway session that applies V94. On the offline fixture, append this PgJDBC query parameter to `LASLOG_DB_URL` (`&` when a query already exists); replace the placeholders and URL-encode the reference:
-   ```
-   ?options=-c%20laslog.fixed_policy_review_digest%3D<64-hex-digest>%20-c%20laslog.fixed_policy_review_reference%3D<case-ref>
-   ```
-   Use a migration database role and the ordinary app startup/migration runner; do not edit Flyway history or run the migration piecemeal. Snapshot recalculation, rejection and activation are in one transaction. Missing approval, a different revision, crossed expiry, membership change or new blocker aborts V94 unchanged. Resnapshot and reapprove rather than retrying a stale digest. An empty project/work dataset needs no case; an already-upgraded database starts without either setting.
-4. Confirm the successful Flyway V94 entry and `laslog.fixed_project_policy_activation` digest, case, role, timestamp and counts match the reviewed record. Remove one-shot connection options. Keep historical receipts and the separately retained restricted record; the activation entry holds no per-person review payload. Verify ordinary, administrator, owner and platform boundaries before opening traffic. This does not authorize deployment.
+3. For nonempty evidence, provide the exact approved digest and restricted case reference through `--approval-stdin` only. The protected approval JSON has two fields: `{"digest":"<64 lowercase hex characters>","case":"<exact restricted case ID>"}`. Use a case ID of 1–128 ASCII characters, starting with a letter or digit and containing only letters, digits, `.`, `_`, `:`, `/` and `-`. Do not put either value in command arguments, configuration overrides, environment or shared logs. Snapshot recalculation, rejection and activation are in one transaction. Missing approval, a different revision, crossed expiry, membership change or new blocker aborts V94 unchanged. Resnapshot and reapprove rather than retrying a stale digest. An empty project/work dataset needs no case.
+4. Confirm the successful Flyway V94 entry and `laslog.fixed_project_policy_activation` digest, case, role, timestamp and counts match the reviewed record. No connection options persist after the command. Keep historical receipts and the separately retained restricted record; the activation entry holds no per-person review payload. Verify ordinary, administrator, owner and platform boundaries before opening traffic. This does not authorize deployment.
 
 V94 policy conflicts and [V103 unresolved work credit](work-credit-impact.md#v103-cutover) are separate blockers at different stages. V94 evidence or a V94 approval case does not clear V103. Neither review maps a role or credit automatically.
 
