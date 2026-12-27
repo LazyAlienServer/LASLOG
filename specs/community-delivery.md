@@ -31,7 +31,7 @@ The V104 receiver comparison covered the selected governance, progress and tasks
 
 [COMMUNITY browser acceptance](../docs/zh-CN/development/README.md#联调真实登录游戏与夹具) uses the generated Nuxt site in Chromium with the actual BFF, pinned SSO SDK, and isolated PostgreSQL. `COMMUNITY` is the default and CI selects it explicitly; loopback port `18214` must be free. An explicitly selected historical mode such as `T01` fails if its worker is missing rather than falling back to `COMMUNITY`. Fixture login is not real SSO, and API-intercepted browser tests do not replace this check.
 
-For the current V105 candidate, CI verifies the exact tested core and executable, the distribution ZIP with integer `schemaVersion: 105`, and the saved runtime image before upload. After reloading the image it compares the merged filesystem's application JAR to the ZIP without starting the application. V94 policy review and V103 credit preflight are independent holds. Neither report is approval, proof of an upgrade or restore, or authority to open traffic.
+For the current V105 candidate, CI verifies the exact tested core and executable, the distribution ZIP with integer `schemaVersion: 105`, and the saved runtime image before upload. The runtime build refreshes signed OS updates instead of reusing a cached APT layer. After reloading the image, CI compares the merged filesystem's application JAR to the ZIP without starting the application and scans the exact image. V94 policy review and V103 credit preflight are independent holds. Neither report is approval, proof of an upgrade or restore, or authority to open traffic.
 
 ## Boundary of a change
 

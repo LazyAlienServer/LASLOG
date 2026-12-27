@@ -102,7 +102,8 @@ jobs:
           python -B tools/ci/package_candidate.py verify-distribution "$root/release"
           cd "$root/release"
           jar_sha=$(sha256sum "backend/laslog-server-$VERSION.jar" | cut -d ' ' -f 1)
-          docker build --file deploy/Dockerfile --tag "laslog:$VERSION" --build-arg "JAR_SHA256=$jar_sha" .
+          # Refresh signed OS updates; do not reuse a stale APT layer.
+          docker build --no-cache --file deploy/Dockerfile --tag "laslog:$VERSION" --build-arg "JAR_SHA256=$jar_sha" .
           # The daemon may identify the image by an OCI index, not its configuration.
           docker image inspect --format '{{.Id}}' "laslog:$VERSION" > "$RUNNER_TEMP/runtime-id"
           archive="$candidate/laslog-$VERSION.tar.gz"
