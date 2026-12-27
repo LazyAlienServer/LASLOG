@@ -4,7 +4,7 @@
 
 从源码改后端需要 JDK 21、项目自带的 Gradle Wrapper、Docker Compose v2 和[固定 SSO SDK](#获取固定-sdk)。准备好 SDK 后，从本目录按[本地设置](#本地设置)启动 PostgreSQL 和应用。`bootRun` 只启动后端；回环就绪端点不是网页或登录验收。只想安装站点，请从[对应版本的安装说明](../../docs/README.md)开始；发行应用已内置 Starter。
 
-后端使用 Java 21／Spring Boot 4.1.1／Gradle 9.6.1、PostgreSQL 18.4 和 Flyway。[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API v1](../../specs/zh-CN/api/README.md) · [运维手册](../../docs/zh-CN/operations/runbook.md)
+后端使用 Java 21／Spring Boot 4.1.3／Gradle 9.6.1、PostgreSQL 18.4 和 Flyway。[代码目录、格式和测试选择](../../docs/zh-CN/development/README.md) · [技术架构](../../specs/zh-CN/engineering/v1-technical-implementation.md) · [HTTP API v1](../../specs/zh-CN/api/README.md) · [运维手册](../../docs/zh-CN/operations/runbook.md)
 
 ## 应用与主机工具
 

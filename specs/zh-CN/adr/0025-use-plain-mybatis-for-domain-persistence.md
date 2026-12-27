@@ -8,7 +8,7 @@
 
 新 LASLOG 业务领域默认使用**普通 MyBatis**，不使用 MyBatis-Plus。应用服务负责当前授权和 Spring 事务，Mapper 接口/XML 负责参数化 SQL 与结果映射，PostgreSQL/Flyway 负责约束和 schema。小型固定基础查询及现有 D1-A 可以继续用 JdbcClient；同事务协调时两者必须使用同一 Spring 管理数据源/事务管理器。
 
-版本目录和 Gradle 生成锁固定 `org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0`，解析 core3.5.19/MyBatis-Spring4.1.0、Boot4.1.1/Framework7.0.9。runtime 不引入 jOOQ 或 Plus；隔离对照探针保留为历史选型证据。
+版本目录和 Gradle 生成锁固定 `org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0`。初次选型时解析为 core 3.5.19／MyBatis-Spring 4.1.0、Boot 4.1.1／Framework 7.0.9；当前运行时版本以版本目录和生成锁为准。运行时不引入 jOOQ 或 Plus；隔离对照探针保留为历史选型证据。
 
 ## 理由
 

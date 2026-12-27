@@ -108,7 +108,7 @@ receipt=`{operationId,workId,action,targetId,outcome,acceptedAt,repeated,workVer
 
 同步请求scope持不可变blob pin及所有子流直到Spring转换真正结束，含multipart尾/HEAD/304/416/异常/断连。所有unlink共用coordinator；子流close不还pin，filter finally先关全部handle再pin再槽；不安全close保删除阻挡/health DOWN。逻辑删除拒新pin，既有pin可读完。复制无事务；PT30M软预算/原proof检查只在I/O返回后协作，不硬取消阻塞socket/disk，不即时回收已发/代理缓冲字节。
 
-Spring7.0.9 Resource/ResourceRegion负责GET Range/复制：普通200、有效单/多206、坏/越界/未知单位通常416 bytes */N，专用适配保证空体/Content-Length:0；不自写Range parser/error code。框架最多100段、多段合计<N。独立HEAD授权/open metadata但不读正文，忽略Range，200/full size/Accept-Ranges；If-None-Match可304。GET If-Range仅唯一匹配强SHA tag保Range，弱/date/失配屏蔽Range回完整200。binary no-store/nosniff/X-Request-Id/安全UTF8 disposition/SHA强ETag，无Last-Modified；handoff后异常rethrow/终止，不因尚未committed而追加JSON，预检失败仍JSON。
+Spring Framework 的 `Resource`／`ResourceRegion` 负责 GET Range/复制：普通200、有效单/多206、坏/越界/未知单位通常416 bytes */N，专用适配保证空体/Content-Length:0；不自写Range parser/error code。框架最多100段、多段合计<N。独立HEAD授权/open metadata但不读正文，忽略Range，200/full size/Accept-Ranges；If-None-Match可304。GET If-Range仅唯一匹配强SHA tag保Range，弱/date/失配屏蔽Range回完整200。binary no-store/nosniff/X-Request-Id/安全UTF8 disposition/SHA强ETag，无Last-Modified；handoff后异常rethrow/终止，不因尚未committed而追加JSON，预检失败仍JSON。
 
 错误FILE_LIMIT_EXCEEDED413、FILE_CONTENT_INVALID422、IMAGE_NOT_DISPLAYABLE422、FILE_IN_USE409、FILE_UPLOAD_IN_PROGRESS409、FILE_TRANSFER_BUSY/FILE_STORAGE_UNAVAILABLE/FILE_TRANSFER_FAILED503、WORK_READ_ONLY409。无客户端hash mismatch/必需length/自定义Range码。代理413/408/502/504可能非JSON；错误不带路径/原文/文件内容/异常message。Tomcat30s connection-timeout、threads200/queue100/connections256/accept100不是全上传硬期限；精确代理和日志隐私见[操作手册](../../../docs/zh-CN/operations/recovery.md)。
 
