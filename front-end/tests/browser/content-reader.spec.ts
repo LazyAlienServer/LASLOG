@@ -6,6 +6,7 @@ import { markdownSource, openMarkdownSource, selectSourceLines } from '../fixtur
 
 const principal = '00000000-0000-0000-0000-000000000001'
 const other = '00000000-0000-0000-0000-000000000002'
+const login = { 'X-Laslog-Login-Context': '00000000-0000-0000-0000-000000000004' }
 const work = '00000000-0000-0000-0000-000000000003'
 const readURL = `/works?work=${work}`
 const workAPI = `/api/v1/works/${work}`
@@ -21,13 +22,13 @@ async function fixture(page: Page, runtime: { body: string, revision?: string, p
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     const account = runtime.principal ?? principal
-    const data = (value: unknown) => route.fulfill({ json: { data: value } })
+    const data = (value: unknown) => route.fulfill({ headers: url.pathname === '/api/v1/entry-state' ? login : {}, json: { data: value } })
     const entry = { relationship: 'MEMBER', principalId: account, administrator: false, revision: '0', initialization: { state: 'READY', missing: [] } }
     if (url.pathname === '/api/auth/session') {
       if (runtime.expired) return route.fulfill({ status: 401, json: { error: { code: 'SESSION_EXPIRED' } } })
-      return route.fulfill({ json: { authenticated: true, user: { sub: other, username: 'Fixture account' } } })
+      return route.fulfill({ headers: login, json: { authenticated: true, user: { sub: other, username: 'Fixture account' } } })
     }
-    if (url.pathname === '/api/auth/csrf') return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
+    if (url.pathname === '/api/auth/csrf') return route.fulfill({ headers: login, json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'fixture-proof-123456789012345678901234567890' } })
     if (url.pathname === '/api/auth/logout') {
       runtime.expired = true
       return route.fulfill({ status: 303, headers: { location: '/signed-out' } })

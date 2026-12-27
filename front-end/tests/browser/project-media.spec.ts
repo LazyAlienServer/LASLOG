@@ -8,6 +8,8 @@ const stranger = '019a0000-0000-7000-8000-000000000093'
 const imageId = '019a0000-0000-7000-8000-000000000094'
 const coverId = '019a0000-0000-7000-8000-000000000095'
 const operation = '019a0000-0000-7000-8000-000000000096'
+const ownLogin = '019a0000-0000-7000-8000-000000000097'
+const otherLogin = '019a0000-0000-7000-8000-000000000098'
 const now = '2026-11-14T12:00:00Z'
 
 async function serve(context: BrowserContext) {
@@ -20,10 +22,11 @@ async function serve(context: BrowserContext) {
     const request = route.request()
     const url = new URL(request.url())
     const method = request.method()
-    const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : {} })
+    const login = { 'X-Laslog-Login-Context': state.account === account ? ownLogin : otherLogin }
+    const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : url.pathname === '/api/v1/entry-state' ? login : {} })
     const fail = (status: number, code: string) => route.fulfill({ status, json: { error: { code } } })
-    if (url.pathname === '/api/auth/session') return state.expired ? fail(401, 'SESSION_EXPIRED') : route.fulfill({ json: { authenticated: true, user: { sub: state.account, username: 'Diagram editor' } } })
-    if (url.pathname === '/api/auth/csrf') return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'project-media-fixture-proof-0123456' } })
+    if (url.pathname === '/api/auth/session') return state.expired ? fail(401, 'SESSION_EXPIRED') : route.fulfill({ headers: login, json: { authenticated: true, user: { sub: state.account, username: 'Diagram editor' } } })
+    if (url.pathname === '/api/auth/csrf') return route.fulfill({ headers: login, json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: 'project-media-fixture-proof-0123456' } })
     if (url.pathname === '/api/auth/logout' && method === 'POST') { state.expired = true; return route.fulfill({ status: 303, headers: { Location: '/signed-out' } }) }
     if (url.pathname === '/api/v1/entry-state') return data({ relationship: 'MEMBER', principalId: state.account, revision: '1', administrator: false, initialization: { state: 'READY', missing: [] } })
     if (url.pathname === '/api/v1/projects') return data({ items: [{ projectId: project, name: '桥梁工程', summary: 'Public text', createdAt: now, lifecycle: 'ACTIVE', visibility: 'MEMBER_VISIBLE', projectType: null, businessStatus: null, coverId: state.cover }], nextCursor: null })

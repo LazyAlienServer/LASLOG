@@ -87,15 +87,29 @@ function openDrafts() {
   return connection
 }
 
-async function transaction<T>(mode: IDBTransactionMode, action: (drafts: IDBObjectStore, accounts: IDBObjectStore, result: (value: T) => void) => void) {
-  const db = await openDrafts()
+type DraftTransaction<T> = (drafts: IDBObjectStore, accounts: IDBObjectStore, result: (value: T) => void) => void
+
+function runTransaction<T>(db: IDBDatabase, mode: IDBTransactionMode, action: DraftTransaction<T>, signal?: AbortSignal) {
   const { promise, resolve, reject } = Promise.withResolvers<T>()
   const tx = db.transaction(['drafts', 'accounts'], mode)
+  const abort = () => {
+    try { tx.abort() }
+    catch (error) {
+      // The transaction may already have committed while its completion event is queued.
+      if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+    }
+  }
   let output: T
   tx.oncomplete = () => resolve(output)
-  tx.onabort = () => reject(tx.error)
-  action(tx.objectStore('drafts'), tx.objectStore('accounts'), value => { output = value })
-  return promise
+  tx.onabort = () => reject(signal?.reason ?? tx.error)
+  signal?.addEventListener('abort', abort, { once: true })
+  try { action(tx.objectStore('drafts'), tx.objectStore('accounts'), value => { output = value }) }
+  catch (error) { abort(); reject(error) }
+  return signal ? promise.finally(() => signal.removeEventListener('abort', abort)) : promise
+}
+
+async function transaction<T>(mode: IDBTransactionMode, action: DraftTransaction<T>) {
+  return runTransaction(await openDrafts(), mode, action)
 }
 function getDraft(drafts: IDBObjectStore, accounts: IDBObjectStore, key: DraftKey, result: (state: DraftRead) => void) {
   const epoch = accounts.get(key[0])
@@ -139,11 +153,25 @@ export function activeContentDrafts(principal: string) {
     active.onsuccess = () => result(active.result as DraftKey[])
   })
 }
-export async function clearContentDraftsForLogout(principal: string) {
-  await transaction<undefined>('readwrite', (drafts, accounts, result) => {
-    drafts.delete(IDBKeyRange.bound([principal], [principal, []]))
-    accounts.put(crypto.randomUUID(), principal)
-    result(undefined)
+export function countContentDraftsForLogout(principal: string) {
+  return transaction<number>('readonly', (drafts, _accounts, result) => {
+    const count = drafts.index('active').count(IDBKeyRange.bound([principal, Date.now()], [principal, Infinity], true))
+    count.onsuccess = () => result(count.result)
   })
+}
+
+export async function clearContentDraftsForLogout<T>(principal: string, signal: AbortSignal, verify: () => Promise<T>) {
+  const db = await openDrafts()
+  signal.throwIfAborted()
+  const verified = await verify()
+  signal.throwIfAborted()
+  return runTransaction<T>(db, 'readwrite', (drafts, accounts, result) => {
+    accounts.put(crypto.randomUUID(), principal)
+    drafts.delete(IDBKeyRange.bound([principal], [principal, []]))
+    result(verified)
+  }, signal)
+}
+
+export function notifyContentLogout(principal: string) {
   notify({ logout: principal })
 }

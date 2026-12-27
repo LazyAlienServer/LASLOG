@@ -609,10 +609,54 @@ class EntryBffIntegrationTest {
 
     @Test
     void onboardingRoutesRequireRealBffBindingAndCallbackDoesNotCreateProfile() throws Exception {
-        mvc.perform(get("/api/v1/entry-state")).andExpect(status().isUnauthorized());
+        String markerHeader = "X-Laslog-Login-Context";
+        mvc.perform(get("/api/auth/session"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated").value(false))
+                .andExpect(header().doesNotExist(markerHeader));
+        mvc.perform(get("/api/auth/csrf").header(markerHeader, UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parameterName").value("_csrf"))
+                .andExpect(header().doesNotExist(markerHeader));
+        mvc.perform(get("/api/v1/entry-state"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(markerHeader));
         var login = login();
+        String marker =
+                mvc.perform(get("/api/auth/session").session(login.session))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getHeader(markerHeader);
+        assertThat(marker).isNotBlank();
+        mvc.perform(get("/api/auth/csrf").session(login.session).header(markerHeader, marker))
+                .andExpect(status().isOk())
+                .andExpect(header().string(markerHeader, marker));
+        mvc.perform(get("/api/auth/csrf").session(login.session))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(markerHeader));
+        mvc.perform(
+                        get("/api/auth/csrf")
+                                .session(login.session)
+                                .header(markerHeader, UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(markerHeader));
+        mvc.perform(
+                        get("/api/auth/csrf")
+                                .session(login.session)
+                                .header(markerHeader, marker, marker))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(markerHeader));
+        mvc.perform(
+                        get("/api/auth/csrf")
+                                .session(login.session)
+                                .header(markerHeader, marker)
+                                .header("Origin", "https://evil.example"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(markerHeader));
         mvc.perform(get("/api/v1/entry-state").session(login.session))
                 .andExpect(status().isOk())
+                .andExpect(header().string(markerHeader, marker))
                 .andExpect(jsonPath("$.data.relationship").value("UNENTERED"))
                 .andExpect(jsonPath("$.data.initialization.state").value("NOT_APPLICABLE"))
                 .andExpect(jsonPath("$.data.initialization.missing").isEmpty())
@@ -3711,9 +3755,12 @@ class EntryBffIntegrationTest {
                 })
             mvc.perform(get(path).session(target.session))
                     .andExpect(status().isForbidden())
+                    .andExpect(header().doesNotExist("X-Laslog-Login-Context"))
                     .andExpect(jsonPath("$.error.code").value("PLATFORM_ACCESS_SUSPENDED"));
         assertThat(target.session.isInvalid()).isFalse();
-        mvc.perform(get("/api/auth/csrf").session(target.session)).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/csrf").session(target.session))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-Laslog-Login-Context"));
         var restoration = governance.accessImpact(actor(admin), id, "RESTORE_ACCESS");
         mvc.perform(
                         post("/api/v1/admin/platform-access/" + id)

@@ -8,6 +8,8 @@ const workId = '018f0000-0000-7000-8000-000000000001'
 const otherWorkId = '018f0000-0000-7000-8000-000000000002'
 const accountA = '018f0000-0000-7000-8000-000000000031'
 const accountB = '018f0000-0000-7000-8000-000000000032'
+const contextA = '018f0000-0000-7000-8000-000000000033'
+const contextB = '018f0000-0000-7000-8000-000000000034'
 const fileId = '018f0000-0000-7000-8000-000000000041'
 const doneId = '018f0000-0000-7000-8000-000000000051'
 const now = '2026-12-20T12:00:00Z'
@@ -26,10 +28,11 @@ async function serve(context: BrowserContext) {
     const request = route.request()
     const { pathname, search } = new URL(request.url())
     const method = request.method()
-    const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : {} })
+    const login = { 'X-Laslog-Login-Context': state.account === accountA ? contextA : contextB }
+    const data = (value: unknown, etag?: string) => route.fulfill({ json: { data: value }, headers: etag ? { ETag: etag } : pathname === '/api/v1/entry-state' ? login : {} })
     const fail = (status: number, code: string) => route.fulfill({ status, json: { error: { code } } })
-    if (pathname === '/api/auth/session') return state.expired ? fail(401, 'SESSION_EXPIRED') : route.fulfill({ json: { authenticated: true, user: { sub: state.account, username: 'Draft editor' } } })
-    if (pathname === '/api/auth/csrf') return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: proof } })
+    if (pathname === '/api/auth/session') return state.expired ? fail(401, 'SESSION_EXPIRED') : route.fulfill({ headers: login, json: { authenticated: true, user: { sub: state.account, username: 'Draft editor' } } })
+    if (pathname === '/api/auth/csrf') return route.fulfill({ headers: login, json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: proof } })
     if (pathname === '/api/auth/logout' && method === 'POST') {
       state.expired = true
       return route.fulfill({ status: 303, headers: { Location: '/signed-out' } })

@@ -56,13 +56,19 @@ function validProjectWorkMatch(path: string, expected: string) {
 export async function requestJson<T>(
   path: string,
   decode: Decoder<T>,
-  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string, 'X-Inbox-Login'?: string }, signal?: AbortSignal } = {},
+  options: ({ body?: unknown, octetStream?: never } | { body?: never, octetStream: Blob }) & { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf?: CsrfProof, headers?: { 'Idempotency-Key'?: string, 'If-Match'?: string, 'X-Inbox-Login'?: string, 'X-Laslog-Login-Context'?: string }, signal?: AbortSignal } = {},
   fetcher: Fetcher = globalThis.fetch,
 ): Promise<T> {
   localApiPath(path)
   const method = options.method ?? 'GET'
   const headers = new Headers({ Accept: 'application/json, application/problem+json' })
   if (options.headers) {
+    const context = options.headers['X-Laslog-Login-Context']
+    if (context !== undefined) {
+      if (method !== 'GET' || path !== '/api/auth/csrf' || !new RegExp(`^${workId}$`).test(context))
+        throw new Error('Invalid logout login context')
+      headers.set('X-Laslog-Login-Context', context)
+    }
     const login = options.headers['X-Inbox-Login']
     if (login !== undefined) {
       if (!/^\/api\/v1\/me\/notifications(?:\?|$|\/)/.test(path) || !new RegExp(`^${workId}$`).test(login))

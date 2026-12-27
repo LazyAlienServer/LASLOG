@@ -46,6 +46,7 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -1387,10 +1388,9 @@ public class BffRuntimeConfiguration {
                         .OAuth2AuthorizationRequestRedirectFilter.class);
         var onboardingGate = entryGuard.getIfAvailable();
         if (onboardingGate != null) {
-            http.addFilterBefore(
-                    onboardingGate.browserFilter(errors),
-                    org.springframework.security.web.access.intercept.AuthorizationFilter.class);
+            http.addFilterBefore(onboardingGate.browserFilter(errors), AuthorizationFilter.class);
         }
+        http.addFilterAfter(new BrowserLoginContextFilter(clients), AuthorizationFilter.class);
         http.logout(
                 logout ->
                         logout.logoutSuccessHandler(

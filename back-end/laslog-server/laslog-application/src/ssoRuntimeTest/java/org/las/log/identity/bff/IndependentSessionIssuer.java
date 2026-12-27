@@ -119,7 +119,9 @@ final class IndependentSessionIssuer implements AutoCloseable {
                         sid,
                         authorization.get("nonce"),
                         authorization.get("code_challenge"),
-                        Instant.now().plus(Duration.ofMinutes(2))));
+                        Instant.now().plus(Duration.ofMinutes(2)),
+                        "login".equals(authorization.get("prompt"))
+                                && "0".equals(authorization.get("max_age"))));
         return code;
     }
 
@@ -196,8 +198,12 @@ final class IndependentSessionIssuer implements AutoCloseable {
                                     grant.expiresAt()
                                             .plus(Duration.ofDays(30))
                                             .plusSeconds(3600)
-                                            .getEpochSecond())
-                            .build();
+                                            .getEpochSecond());
+            if (grant.passwordReentry()) {
+                claims.claim("acr", "urn:las:loa:1")
+                        .claim("amr", List.of("pwd"))
+                        .claim("auth_time", now.getEpochSecond());
+            }
             // No RT and the AT is already inside the BFF refresh window at issuance.
             reply(
                     request,
@@ -211,8 +217,7 @@ final class IndependentSessionIssuer implements AutoCloseable {
                             1,
                             "scope",
                             "openid",
-                            "id_token",
-                            signed(signingKey, claims, "JWT")));
+                            "id_token", signed(signingKey, claims.build(), "JWT")));
         } catch (GeneralSecurityException | JOSEException failure) {
             throw new IOException("Fixture could not sign the OIDC grant", failure);
         }
@@ -346,7 +351,8 @@ final class IndependentSessionIssuer implements AutoCloseable {
         tls.close();
     }
 
-    private record Grant(UUID sid, String nonce, String challenge, Instant expiresAt) {}
+    private record Grant(
+            UUID sid, String nonce, String challenge, Instant expiresAt, boolean passwordReentry) {}
 
     private record Revocation(UUID id, UUID sid) {}
 }

@@ -1,5 +1,6 @@
 import { decodeEnvelope, isRecord, requestJson } from './api'
 import { fetchProof } from './csrf'
+import { readLoginContext } from './session'
 import { visitorScopes } from './visitor-assignments'
 import { decodeMemberServers, validateMemberGrants } from './member-invitation-servers'
 import type { MemberServerOffer, MemberServerGrant, MemberServerConsent } from './member-invitation-servers'
@@ -81,6 +82,12 @@ export function decodeIssued(value: unknown): InvitationIssue {
   return { invitationId: value.invitationId, expiresAt: value.expiresAt, token: value.repeated ? null : value.token as string, repeated: value.repeated }
 }
 export function fetchEntry() { return requestJson('/api/v1/entry-state', decodeEnvelope(decodeEntry)) }
+export function fetchLogoutEntry(signal: AbortSignal) {
+  return requestJson('/api/v1/entry-state', (value, response) => ({
+    principal: decodeEnvelope(decodeEntry)(value).principalId,
+    loginContext: readLoginContext(response),
+  }), { signal })
+}
 export async function inspectInvitation(token: string) {
   return requestJson('/api/v1/invitations/inspect', decodeEnvelope((value) => {
     const invitation = decodeInvitation(value)

@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,7 @@ import tools.jackson.databind.json.JsonMapper;
 class IndependentBffRuntimeIntegrationTest {
     private static final String ENTRY = "/api/v1/entry-state";
     private static final String GATEWAY = "/api/v1/gateway/service";
+    private static final String LOGIN_CONTEXT = "X-Laslog-Login-Context";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static volatile Duration utcAdjustment = Duration.ZERO;
     private static IndependentSessionIssuer issuer;
@@ -122,9 +124,29 @@ class IndependentBffRuntimeIntegrationTest {
             var ready =
                     await().atMost(Duration.ofSeconds(8))
                             .until(() -> authorize(http), response -> response.statusCode() != 503);
-            var first = login(http, ready);
+            var original = login(http, ready);
             var sibling = login(http, authorize(http));
-            assertThat(sibling.cookie()).isNotEqualTo(first.cookie());
+            assertThat(sibling.cookie()).isNotEqualTo(original.cookie());
+            String marker = assertLocalIdentity(http, original);
+            String siblingMarker = assertLocalIdentity(http, sibling);
+            assertThat(siblingMarker).isNotEqualTo(marker);
+            var csrf =
+                    http.send(
+                            browserRequest("/api/auth/csrf", original.cookie())
+                                    .header(LOGIN_CONTEXT, marker)
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            assertThat(csrf.statusCode()).isEqualTo(200);
+            assertThat(csrf.headers().firstValue(LOGIN_CONTEXT)).contains(marker);
+            var first = reauthenticate(http, original, body(csrf).path("token").stringValue());
+            assertThat(first.cookie()).isNotEqualTo(original.cookie());
+            assertThat(assertLocalIdentity(http, first)).isEqualTo(marker);
+            assertThat(
+                            get(http, "/api/auth/session", original.cookie(), null)
+                                    .headers()
+                                    .firstValue(LOGIN_CONTEXT))
+                    .isEmpty();
             int eligibilityBefore = issuer.eligibilityRequests();
             assertThat(eligibilityBefore).isPositive();
             issuer.stopEligibility();
@@ -173,7 +195,7 @@ class IndependentBffRuntimeIntegrationTest {
                     .isIn("AUTHENTICATION_REQUIRED", "SESSION_EXPIRED");
             assertLocalIdentity(http, sibling); // Same subject, different signed participation.
             assertThat(issuer.tokenRequests())
-                    .isEqualTo(2); // Only the two authorization-code exchanges, never a refresh.
+                    .isEqualTo(3); // Two logins and one reauthentication, never a refresh.
             assertThat(issuer.eligibilityRequests()).isEqualTo(eligibilityBefore);
         }
     }
@@ -190,16 +212,7 @@ class IndependentBffRuntimeIntegrationTest {
                 .containsEntry("redirect_uri", IndependentSessionIssuer.CALLBACK)
                 .containsEntry("code_challenge_method", "S256");
         UUID sid = UUID.randomUUID();
-        UUID code = issuer.issueCode(sid, authorization);
-        var callback =
-                get(
-                        http,
-                        "/login/oauth2/code/las-sso?code="
-                                + code
-                                + "&state="
-                                + URLEncoder.encode(authorization.get("state"), UTF_8),
-                        pendingCookie,
-                        null);
+        var callback = callback(http, pendingCookie, sid, authorization);
         assertThat(callback.statusCode()).isEqualTo(302);
         assertThat(location(callback).getPath()).isEqualTo("/workspace");
         String browserCookie = cookie(callback);
@@ -207,17 +220,62 @@ class IndependentBffRuntimeIntegrationTest {
         return new Browser(sid, browserCookie);
     }
 
-    private void assertLocalIdentity(HttpClient http, Browser browser) throws Exception {
+    private Browser reauthenticate(HttpClient http, Browser browser, String proof) throws Exception {
+        var response =
+                http.send(
+                        browserRequest("/api/auth/reauthenticate", browser.cookie())
+                                .header("Origin", IndependentSessionIssuer.ORIGIN)
+                                .header("Content-Type", "application/x-www-form-urlencoded")
+                                .POST(
+                                        HttpRequest.BodyPublishers.ofString(
+                                                "_csrf="
+                                                        + URLEncoder.encode(proof, UTF_8)
+                                                        + "&returnTo=%2Fworkspace"))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(303);
+        var start = get(http, location(response).toString(), browser.cookie(), null);
+        assertThat(start.statusCode()).isEqualTo(302);
+        var authorization = query(location(start).getRawQuery());
+        assertThat(authorization).containsEntry("prompt", "login").containsEntry("max_age", "0");
+        var callback = callback(http, browser.cookie(), browser.sid(), authorization);
+        assertThat(callback.statusCode()).isEqualTo(302);
+        assertThat(location(callback).getPath()).isEqualTo("/workspace");
+        String rotated = cookie(callback);
+        var recent = get(http, "/api/auth/recent-password", rotated, null);
+        assertThat(recent.statusCode()).isEqualTo(200);
+        assertThat(body(recent).path("recent").booleanValue()).isTrue();
+        return new Browser(browser.sid(), rotated);
+    }
+
+    private HttpResponse<String> callback(
+            HttpClient http, String cookie, UUID sid, Map<String, String> authorization)
+            throws Exception {
+        UUID code = issuer.issueCode(sid, authorization);
+        return get(
+                http,
+                "/login/oauth2/code/las-sso?code="
+                        + code
+                        + "&state="
+                        + URLEncoder.encode(authorization.get("state"), UTF_8),
+                cookie,
+                null);
+    }
+
+    private String assertLocalIdentity(HttpClient http, Browser browser) throws Exception {
         var session = get(http, "/api/auth/session", browser.cookie(), null);
         assertThat(session.statusCode()).isEqualTo(200);
         var identity = body(session);
         assertThat(identity.path("authenticated").booleanValue()).isTrue();
         assertThat(identity.path("user").path("sub").stringValue())
                 .isEqualTo(issuer.subject().toString());
+        String marker = session.headers().firstValue(LOGIN_CONTEXT).orElseThrow();
         var entry = get(http, ENTRY, browser.cookie(), null);
         assertThat(entry.statusCode()).isEqualTo(200);
+        assertThat(entry.headers().firstValue(LOGIN_CONTEXT)).contains(marker);
         assertThat(body(entry).path("data").path("relationship").stringValue())
                 .isEqualTo("UNENTERED");
+        return marker;
     }
 
     private static void assertAuthenticationRequired(HttpResponse<String> response) {
@@ -226,13 +284,18 @@ class IndependentBffRuntimeIntegrationTest {
                 .isEqualTo("AUTHENTICATION_REQUIRED");
     }
 
-    private HttpResponse<String> get(
-            HttpClient http, String path, String cookie, String machineCredential)
-            throws Exception {
+    private HttpRequest.Builder browserRequest(String path, String cookie) {
         var request =
                 HttpRequest.newBuilder(URI.create("https://127.0.0.1:" + port + path))
                         .timeout(Duration.ofSeconds(4));
         if (cookie != null) request.header("Cookie", cookie);
+        return request;
+    }
+
+    private HttpResponse<String> get(
+            HttpClient http, String path, String cookie, String machineCredential)
+            throws Exception {
+        var request = browserRequest(path, cookie);
         if (machineCredential != null)
             request.header("Authorization", "Bearer " + machineCredential);
         return http.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());

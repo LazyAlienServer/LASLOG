@@ -74,6 +74,7 @@ test('logged-out protocol callback reaches BFF instead of SPA', async ({ request
 })
 
 const logoutProof = 'fixture-proof-123456789012345678901234567890'
+const logoutContext = { 'X-Laslog-Login-Context': 'd3254809-8807-48df-b3be-8b849d233bc2' }
 async function countLogoutProofs(page: Page) {
   const visitProof = 'fixture-foreground-visit-proof-1234567890'
   let proofs = 0
@@ -84,30 +85,33 @@ async function countLogoutProofs(page: Page) {
   await page.route('**/api/auth/csrf', (route) => {
     // V93 requests its own no-referrer proof for a foreground visit.
     const visit = !route.request().headers().referer
-    if (!visit) proofs++
-    return route.fulfill({ json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: visit ? visitProof : logoutProof } })
+    if (!visit) {
+      proofs++
+      expect(route.request().headers()['x-laslog-login-context']).toBe(logoutContext['X-Laslog-Login-Context'])
+    }
+    return route.fulfill({ headers: visit ? {} : logoutContext, json: { headerName: 'X-CSRF-TOKEN', parameterName: '_csrf', token: visit ? visitProof : logoutProof } })
   })
   return () => proofs
 }
 
-test('logout obtains a fresh masked proof and submits one top-level POST', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
+test('logout obtains a fresh masked proof and submits one top-level POST', async ({ page, baseURL }) => {
+  await page.route('**/api/auth/session', route => route.fulfill({ headers: logoutContext, json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
   const proofs = await countLogoutProofs(page)
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ headers: logoutContext, json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   const submitted = page.waitForRequest(request => request.url().endsWith('/api/auth/logout') && request.method() === 'POST')
   await page.getByRole('button', { name: '退出此浏览器' }).click()
   const request = await submitted
   expect(request.isNavigationRequest()).toBe(true)
-  expect(request.headers().origin).toBe('http://127.0.0.1:13000')
+  expect(request.headers().origin).toBe(new URL(baseURL!).origin)
   expect(request.postData()).toBe(`_csrf=${logoutProof}`)
   expect(proofs()).toBe(1)
 })
 
 test('CSRF dependency failure keeps identity and sends no logout', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
+  await page.route('**/api/auth/session', route => route.fulfill({ headers: logoutContext, json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ status: 503, json: { error: { code: 'AUTHENTICATION_STATE_UNAVAILABLE' } } }))
@@ -122,11 +126,11 @@ test('CSRF dependency failure keeps identity and sends no logout', async ({ page
 })
 
 test('global logout requires explicit confirmation and retains redirect form semantics', async ({ page }) => {
-  await page.route('**/api/auth/session', route => route.fulfill({ json: { authenticated: true, user: {
+  await page.route('**/api/auth/session', route => route.fulfill({ headers: logoutContext, json: { authenticated: true, user: {
     sub: 'd3254809-8807-48df-b3be-8b849d233bc1', username: 'Fixture',
   } } }))
   const proofs = await countLogoutProofs(page)
-  await page.route('**/api/v1/entry-state', route => route.fulfill({ json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
+  await page.route('**/api/v1/entry-state', route => route.fulfill({ headers: logoutContext, json: { data: { relationship: 'UNENTERED', principalId: null, revision: null, administrator: false, initialization: { state: 'NOT_APPLICABLE', missing: [] } } } }))
   await page.goto('/me/security')
   await page.getByRole('button', { name: '退出 SSO 会话' }).click()
   await expect(page.getByText('将跳转至 SSO 结束当前 SSO 会话', { exact: false })).toBeVisible()
