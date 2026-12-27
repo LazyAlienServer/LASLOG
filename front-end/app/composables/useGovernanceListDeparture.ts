@@ -1,10 +1,9 @@
 import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave } from 'vue-router'
-import type { RouteLocationNormalized } from 'vue-router'
 
 export function useGovernanceListDeparture() {
   const router = useRouter()
-  const departing = shallowRef<RouteLocationNormalized>()
-  const attempted = new WeakSet<RouteLocationNormalized>()
+  const departing = shallowRef<object>()
+  const attempted = new WeakSet<object>()
   const accessRevision = ref(0)
 
   // The page survives the session check even when its authorized slot does not.
@@ -13,8 +12,8 @@ export function useGovernanceListDeparture() {
     departing.value = to
   })
 
-  function restore(to: RouteLocationNormalized, from: RouteLocationNormalized) {
-    if (!departing.value || router.currentRoute.value.path !== from.path) return
+  function restore(to: object, fromPath: string) {
+    if (!departing.value || router.currentRoute.value.path !== fromPath) return
     if (to !== departing.value && attempted.has(to)) return
     accessRevision.value++
     departing.value = undefined
@@ -22,9 +21,9 @@ export function useGovernanceListDeparture() {
 
   const stopAfter = router.afterEach((to, from, failure) => {
     // A canceled attempt has a successor; let that navigation settle first.
-    if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) restore(to, from)
+    if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) restore(to, from.path)
   })
-  const stopError = router.onError((_error, to, from) => restore(to, from))
+  const stopError = router.onError((_error, to, from) => restore(to, from.path))
   onScopeDispose(() => { stopAfter(); stopError() })
 
   return { departing, accessRevision }
