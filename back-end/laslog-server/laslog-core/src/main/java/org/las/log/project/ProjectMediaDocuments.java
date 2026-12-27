@@ -346,7 +346,9 @@ public final class ProjectMediaDocuments {
                             s -> {
                                 if (!platform.exclusiveGate()) unavailable();
                                 if (membership.lock(row.projectId()) == null) return false;
-                                return media.retire(row.projectId(), row.imageId(), cutoff, now());
+                                Instant at = now();
+                                return media.retire(
+                                        row.projectId(), row.imageId(), at.minus(GRACE), at);
                             }))) retired++;
         var empty = tx.execute(s -> media.emptyExpired(now(), maximum));
         for (var row : Objects.requireNonNull(empty))

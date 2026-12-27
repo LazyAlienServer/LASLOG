@@ -56,7 +56,7 @@ The task command can notify current owners when all tasks in a nonempty engineer
 
 ## Existing task and progress media (V99)
 
-Upload a raster image to the precise task description, task completion note, stage or milestone and supply that owner's current strong version. A successful stage returns an upload reference, not a read grant. The confirmed owner command attaches only references belonging to its exact document in the same transaction. Reopening a task removes the current completion note and its image references. Deleting a task or stage releases its media before deleting the bound owner row; detached bytes remain private pending cleanup. Progress access does not grant task access. No attachment or graph write is implied.
+Upload a raster image to the precise task description, task completion note, stage or milestone and supply that owner's current strong version. A successful stage returns an upload reference, not a read grant. The confirmed owner command attaches only references belonging to its exact document in the same transaction. Reopening a task removes the current completion note and its image references. Deleting a task or stage releases its media before deleting the bound owner row. Detached bytes remain private and are eligible for cleanup only if still unreferenced for at least seven days when eligibility is rechecked under the project lock using current UTC. Progress access does not grant task access. No attachment or graph write is implied.
 
 ## Compatibility
 
