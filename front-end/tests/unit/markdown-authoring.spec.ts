@@ -5,10 +5,22 @@ import { mermaidFlowchart } from '../../app/utils/mermaid-flowchart'
 import { mermaidSequence } from '../../app/utils/mermaid-sequence'
 
 describe('safe Markdown editor boundaries', () => {
+  const resourceId = 'abcdef00-0000-0000-0000-000000000001'
+  it('allows visual editing for supported references with a default label, alias, or standalone card', () => {
+    for (const source of [
+      `Before :user[]{id="${resourceId}"} after.`,
+      `Before :user[Own \\[alias\\]]{id="${resourceId}"} after.`,
+      `::work[Card]{id="${resourceId}" size="full"}`,
+    ]) expect(needsLiteralSource(source), source).toBe(false)
+  })
+
   it('keeps syntax that cannot be visually serialized in its original source mode', () => {
-    for (const source of [':user[]{id="abcdef00-0000-0000-0000-000000000001"}', '::work[Card]{id="unknown"}', ':::details More\ntext\n:::', 'is $x^2$ defined?', '[^note]: Note', '[ref]: https://example.invalid', '## Title {#stable}']) {
-      expect(needsLiteralSource(source)).toBe(true)
-    }
+    for (const source of [
+      ':user[]{id="not-a-uuid"}', '::work[Card]{id="unknown"}',
+      `:user[Alias]{id="${resourceId}" size="full"}`, `:unknown[]{id="${resourceId}"}`,
+      ':::details More\ntext\n:::', 'is $x^2$ defined?', '[^note]: Note',
+      '[ref]: https://example.invalid', '## Title {#stable}',
+    ]) expect(needsLiteralSource(source), source).toBe(true)
     expect(needsLiteralSource('~~~txt\n:user[]{id="literal"} $x$\n~~~\n\n![Alt](https://example.invalid)')).toBe(false)
     expect(needsLiteralSource('* <br />\n\n> <br />')).toBe(false)
     expect(needsLiteralSource('* <br onclick="doNotImport()">')).toBe(true)
