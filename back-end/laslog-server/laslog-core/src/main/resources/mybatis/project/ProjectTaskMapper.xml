@@ -309,16 +309,19 @@
                 AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch)
         ORDER BY m.principal_id
     </select>
+    <sql id="eligibleNoticeRecipient">
+        <include refid="org.las.log.project.ProjectTaskMapper.eligibleParticipant"/>
+        AND NOT EXISTS (
+            SELECT 1 FROM laslog.observed_sso_access o JOIN laslog.sso_access_epoch_barrier e USING(issuer)
+            WHERE o.issuer=p.issuer AND o.subject=p.subject AND o.decision='DENIED' AND NOT o.conflicted
+              AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch
+        )
+    </sql>
     <select id="noticeAudience" resultType="java.util.UUID" useCache="false" flushCache="true">
         SELECT m.principal_id FROM laslog.project_memberships m
         JOIN laslog.platform_profiles f USING(principal_id) JOIN laslog.platform_principals p USING(principal_id)
         WHERE m.project_id=#{project} AND m.ended_at IS NULL AND m.principal_id&lt;&gt;#{actor}
-          AND <include refid="eligibleParticipant"/>
-          AND NOT EXISTS (
-              SELECT 1 FROM laslog.observed_sso_access o JOIN laslog.sso_access_epoch_barrier e USING(issuer)
-              WHERE o.issuer=p.issuer AND o.subject=p.subject AND o.decision='DENIED' AND NOT o.conflicted
-                AND o.security_effects_eligible AND NOT e.blocked AND e.current_epoch=o.state_epoch
-          )
+          AND <include refid="eligibleNoticeRecipient"/>
           <choose>
               <when test="assignedTask == null">AND m.principal_id=#{direct}</when>
               <otherwise>

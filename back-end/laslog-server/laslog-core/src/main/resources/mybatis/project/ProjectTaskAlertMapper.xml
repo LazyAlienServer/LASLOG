@@ -72,8 +72,8 @@
         )
         SELECT r.project_id,r.task_id,r.recipient,r.deadline,r.phase
         FROM recipients r JOIN laslog.platform_profiles f ON f.principal_id=r.recipient
-        WHERE f.member AND NOT f.suspended AND NOT laslog.profile_is_suppressed(r.recipient)
-          AND laslog.people_ready(r.recipient)
+        JOIN laslog.platform_principals p USING(principal_id)
+        WHERE <include refid="org.las.log.project.ProjectTaskMapper.eligibleNoticeRecipient"/>
           AND NOT EXISTS (SELECT 1 FROM laslog.project_task_deadline_notices n
             WHERE n.project_id=r.project_id AND n.task_id=r.task_id AND n.principal_id=r.recipient
               AND n.deadline=r.deadline AND n.phase=r.phase)

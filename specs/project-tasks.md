@@ -32,7 +32,7 @@ Every accepted command records project and central audit and a receipt. Importan
 
 A qualified current owner receives a separate readiness prompt, excluding the actor, only when a nonempty scope crosses into all tasks being complete: the whole engineering project (including ungrouped tasks), or a particular long-term milestone. Moving or deleting tasks can produce this edge; empty scopes, manual or rounded percentages, unrelated edits and exact replay cannot. An already completed project or an explicitly completed milestone does not prompt, nor can archived, forcibly suspended or purging projects produce a new prompt. The prompt is audited and recorded with the command in the mandatory Outbox; it does not mark anything complete, change lifecycle or appear in the project feed.
 
-Ordinary task notices exclude a recipient with a current authoritative SSO denial. A missing or watermark-only observation does not change otherwise eligible task recipients or their assignments. Opening a task notice resolves the current task only for an eligible current project member; if the task or access is gone, the retained notice reveals no task title, deadline, or link.
+Ordinary task notices and deadline reminders exclude recipients with a current authoritative SSO denial. A missing, watermark-only, or otherwise non-authoritative observation does not change otherwise eligible recipients or their assignments. Opening a task notice resolves the current task only for an eligible current project member; if the task or access is gone, the retained notice reveals no task title, deadline, or link.
 
 ## Dependency graph
 
