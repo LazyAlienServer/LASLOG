@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', async ({ request }) => {
+test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', { tag: '@dev-fixture' }, async ({ request }) => {
   const response = await request.post('/api/v1/probe?target=A%2FB', {
     headers: { Cookie: 'fixture_cookie=transport-only' }, data: { confirmed: true },
   })
@@ -13,7 +13,7 @@ test('actual Nuxt proxy preserves API/query/body/cookie and request metadata', a
   expect(response.headers()['cache-control']).toBe('no-store')
 })
 
-test('login, intermediate authorization and callback paths reach upstream intact', async ({ request }) => {
+test('login, intermediate authorization and callback paths reach upstream intact', { tag: '@dev-fixture' }, async ({ request }) => {
   const login = await request.get('/api/auth/login?returnTo=%2Fworkspace', { maxRedirects: 0 })
   expect(login.status()).toBe(302)
   expect(login.headers().location).toBe('/oauth2/authorization/las-sso?returnTo=%2Fworkspace')
@@ -23,14 +23,14 @@ test('login, intermediate authorization and callback paths reach upstream intact
   expect((await callback.json()).url).toBe('/login/oauth2/code/las-sso?code=fixture&state=fixture')
 })
 
-test('logout and back-channel POSTs keep exact protocol paths and form bytes', async ({ request }) => {
+test('logout and back-channel POSTs keep exact protocol paths and form bytes', { tag: '@dev-fixture' }, async ({ request }) => {
   for (const path of ['/api/auth/logout', '/api/auth/logout/global', '/internal/oidc/backchannel-logout']) {
     const response = await request.post(path, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: 'logout_token=fixture%2Bvalue' })
     expect(await response.json()).toMatchObject({ method: 'POST', url: path, body: 'logout_token=fixture%2Bvalue' })
   }
 })
 
-test('dependency failure blocks workspace without a false anonymous redirect', async ({ page }) => {
+test('dependency failure blocks workspace without a false anonymous redirect', { tag: '@dev-fixture' }, async ({ page }) => {
   await page.goto('/workspace')
   await expect(page.getByRole('heading', { name: '暂时无法确认登录状态' })).toBeVisible()
   await expect(page).toHaveURL(/\/workspace$/)
@@ -68,7 +68,7 @@ test('signed-out page alone does not assert logout completion', async ({ page })
   await expect(page.getByText('已成功退出', { exact: true })).toHaveCount(0)
 })
 
-test('logged-out protocol callback reaches BFF instead of SPA', async ({ request }) => {
+test('logged-out protocol callback reaches BFF instead of SPA', { tag: '@dev-fixture' }, async ({ request }) => {
   const response = await request.get('/logged-out?state=fixture-state')
   expect(await response.json()).toMatchObject({ url: '/logged-out?state=fixture-state' })
 })
@@ -186,7 +186,7 @@ test('mobile/reduced-motion/large text keep content usable and keyboard skip wor
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('generated static SPA loads deep links and preserves API failures without HTML fallback', async ({ page, request }, testInfo) => {
+test('generated static SPA loads deep links and preserves API failures without HTML fallback', { tag: '@dev-fixture' }, async ({ page, request }, testInfo) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.setViewportSize({ width: 1440, height: 1000 })

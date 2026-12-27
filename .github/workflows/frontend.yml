@@ -82,10 +82,14 @@ jobs:
           LASLOG_STATIC_TEST_PORT: '18092'
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/static.xml
         run: yarn test:browser --config tests/playwright.static.config.ts --workers=2 --forbid-only --fail-on-flaky-tests --reporter=list,junit
-      - name: Require executed unit and static browser tests
+      - name: Run Nuxt proxy and upstream fixture regressions
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ runner.temp }}/dev.xml
+        run: yarn test:browser --grep @dev-fixture --workers=2 --forbid-only --fail-on-flaky-tests --reporter=list,junit
+      - name: Require executed unit, static and dev browser tests
         shell: bash
         run: |
-          python ../tools/ci/verify_frontend_reports.py "$RUNNER_TEMP/unit.xml" "$RUNNER_TEMP/static.xml" | tee "$RUNNER_TEMP/TEST-SUMMARY.txt"
+          python ../tools/ci/verify_frontend_reports.py "$RUNNER_TEMP/unit.xml" "$RUNNER_TEMP/static.xml" "$RUNNER_TEMP/dev.xml" | tee "$RUNNER_TEMP/TEST-SUMMARY.txt"
       - name: Stage the browser-tested static files
         if: inputs.upload-site || github.event_name == 'pull_request'
         run: |

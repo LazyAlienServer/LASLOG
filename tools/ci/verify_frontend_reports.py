@@ -27,9 +27,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('unit', type=Path)
     parser.add_argument('static', type=Path)
+    parser.add_argument('dev', type=Path)
     args = parser.parse_args()
     try:
-        verify(args.unit)
-        verify(args.static)
+        for path in (args.unit, args.static, args.dev):
+            verify(path)
     except (OSError, KeyError, ValueError, ET.ParseError) as failure:
         parser.exit(1, f'Frontend report gate failed: {failure}\n')
