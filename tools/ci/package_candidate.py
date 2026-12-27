@@ -19,7 +19,8 @@ from prepare_sso_sdk import ARTIFACT, ARTIFACT_SHA256, VERSION as SDK_VERSION
 ROOT = Path(__file__).resolve().parents[2]
 GRADLE = ROOT / 'back-end/laslog-server/build.gradle.kts'
 MIGRATION_LOCATION = 'db/migration/'
-OFFLINE_ENTRY = 'BOOT-INF/classes/org/las/log/OfflineCommunityUpgrade.class'
+LAUNCHER = 'org.las.log.LasLogApplication'
+OFFLINE_FLAG = b'--offline-community-upgrade'
 MIGRATION_SOURCES = GRADLE.parent / 'laslog-core/src/main/resources' / MIGRATION_LOCATION
 MIGRATION = re.compile(r'V([1-9][0-9]*)__[^/]+\.sql')
 NUMBER = r'(?:0|[1-9][0-9]*)'
@@ -172,6 +173,70 @@ def render_tool(source, version):
     return text.replace(b'@LASLOG_VERSION@', version.encode('ascii')).replace(b'@SDK_VERSION@', SDK_VERSION.encode('ascii'))
 
 
+def _verify_launcher_class(data):
+    # JVM constant-pool entries are tagged; an exact Utf8 value is not a substring of a lookalike flag.
+    malformed = 'Invalid LASLOG launcher class file'
+    require(len(data) >= 10 and data.startswith(b'\xca\xfe\xba\xbe'), malformed)
+    name = LAUNCHER.replace('.', '/').encode('ascii')
+    widths = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4,
+              12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
+    count = int.from_bytes(data[8:10], 'big')
+    index, offset = 1, 10
+    names, classes = set(), {}
+    has_flag = False
+    while index < count:
+        require(offset < len(data), malformed)
+        tag = data[offset]
+        offset += 1
+        if tag == 1:  # CONSTANT_Utf8
+            require(offset + 2 <= len(data), malformed)
+            width = int.from_bytes(data[offset:offset + 2], 'big')
+            offset += 2
+            end = offset + width
+            require(end <= len(data), malformed)
+            if data.startswith(name, offset, end) and width == len(name):
+                names.add(index)
+            has_flag |= width == len(OFFLINE_FLAG) and data.startswith(OFFLINE_FLAG, offset, end)
+        else:
+            require(tag in widths, malformed)
+            end = offset + widths[tag]
+            require(end <= len(data), malformed)
+            if tag == 7:  # CONSTANT_Class
+                classes[index] = int.from_bytes(data[offset:end], 'big')
+            if tag in (5, 6):  # Long and double occupy two constant-pool slots.
+                index += 1
+                require(index < count, malformed)
+        index += 1
+        offset = end
+    require(offset + 8 <= len(data), malformed)
+    this_class = int.from_bytes(data[offset + 2:offset + 4], 'big')
+    require(classes.get(this_class) in names, 'Unexpected LASLOG launcher class name')
+    require(has_flag, 'Application launcher is missing the exact offline upgrade flag')
+
+
+def _verify_offline_entry(jar):
+    path = 'BOOT-INF/classes/' + LAUNCHER.replace('.', '/') + '.class'
+    launcher = [member for member in jar.infolist() if member.filename == path]
+    require(len(launcher) == 1, 'Expected one LASLOG launcher class')
+    manifest = [member for member in jar.infolist() if member.filename.upper() == 'META-INF/MANIFEST.MF']
+    require(len(manifest) == 1 and manifest[0].filename == 'META-INF/MANIFEST.MF',
+            'Expected one canonical application JAR manifest')
+    headers = []
+    for line in jar.read(manifest[0]).splitlines():
+        if line.startswith(b' '):
+            require(headers and headers[-1], 'Invalid application JAR manifest continuation')
+            headers[-1] += line[1:]
+        else:
+            headers.append(line)
+    main_end = headers.index(b'') if b'' in headers else len(headers)
+    start_classes = [(index, value) for index, line in enumerate(headers)
+                     for key, _, value in (line.partition(b':'),) if key.lower() == b'start-class']
+    require(len(start_classes) == 1 and start_classes[0][0] < main_end
+            and start_classes[0][1] == b' ' + LAUNCHER.encode('ascii'),
+            'Expected one LASLOG Start-Class in the application JAR manifest')
+    _verify_launcher_class(jar.read(launcher[0]))
+
+
 def package(backend, frontend, output, receipt):
     checkout(receipt)
     version = receipt['version']
@@ -186,8 +251,7 @@ def package(backend, frontend, output, receipt):
             with jar.open(core_entry) as embedded:
                 require(digest(embedded) == jar_hashes[core], 'Executable contains a different core JAR')
             if executable == app:
-                require(sum(member.filename == OFFLINE_ENTRY for member in jar.infolist()) == 1,
-                        'Application JAR is missing the fixed offline upgrade entry')
+                _verify_offline_entry(jar)
                 with jar.open(f'BOOT-INF/lib/{ARTIFACT}-{SDK_VERSION}.jar') as starter:
                     require(digest(starter) == ARTIFACT_SHA256, 'Unreviewed Starter in executable JAR')
     files = {f'backend/{name}': backend / name for name in (app, core, host)}
