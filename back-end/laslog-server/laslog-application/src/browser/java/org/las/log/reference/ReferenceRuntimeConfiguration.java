@@ -19,11 +19,15 @@ import org.las.log.work.ReferenceBacklinkPages;
 import org.las.log.work.WorkAuthority;
 import org.las.log.work.WorkMapper;
 import org.las.log.work.WorkReferenceOwner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(
+        name = {"laslog.onboarding.enabled", "laslog.sso.enabled"},
+        havingValue = "true")
 @Import({ReferenceBacklinkController.class, ProjectReferenceEditorController.class})
 public class ReferenceRuntimeConfiguration {
     @Bean
